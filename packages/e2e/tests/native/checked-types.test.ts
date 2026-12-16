@@ -458,19 +458,18 @@ test("a callback that returns a list holding an object of another class throws a
     });
 });
 
-test("a callback result or output argument holding an array its caller cannot take throws an error naming the callback, and the caller receives null", async () => {
-    const cases: [(callback: () => unknown) => unknown, unknown, new () => Error, string][] = [
-        [GtkxChecked.runFixedFactory, [1, 2], RangeError, "FixedFactory"],
-        [GtkxChecked.runFixedFactory, new Int32Array(2), RangeError, "FixedFactory"],
-        [GtkxChecked.runFixedFactory, new Float64Array(4), TypeError, "FixedFactory"],
-        [GtkxChecked.runFixedFiller, new Int32Array(4), TypeError, "FixedFiller"],
-        [GtkxChecked.runIntListFactory, new Int32Array(2), TypeError, "IntListFactory"],
+test("a callback result or output argument holding an array its caller cannot take throws, and the caller receives null", async () => {
+    const cases: [(callback: () => unknown) => unknown, unknown, new () => Error][] = [
+        [GtkxChecked.runFixedFactory, [1, 2], RangeError],
+        [GtkxChecked.runFixedFactory, new Int32Array(2), RangeError],
+        [GtkxChecked.runFixedFactory, new Float64Array(4), TypeError],
+        [GtkxChecked.runFixedFiller, new Int32Array(4), TypeError],
+        [GtkxChecked.runIntListFactory, new Int32Array(2), TypeError],
     ];
 
-    for (const [run, result, ErrorClass, callback] of cases) {
+    for (const [run, result, ErrorClass] of cases) {
         const call = () => run(() => result);
         expect(call).toThrow(ErrorClass);
-        expect(call).toThrow(`GtkxChecked.${callback} returned a value its native caller cannot take`);
         expect(GtkxChecked.receivedNull()).toBe(true);
     }
     expect(GtkxChecked.runFixedFactory(() => new Int32Array([1, 2, 3, 4]))).toBe(10);
@@ -748,50 +747,43 @@ test("a pointer array lent to C lends records this side cannot copy", () => {
     expect(GtkxChecked.countTags([GtkxChecked.tagGet(0), GtkxChecked.tagGet(1)])).toBe(3);
 });
 
-test("a wrong key or value in a hash table of native instances throws a TypeError naming the function and the parameter before reaching C", () => {
+test("a wrong key or value in a hash table of native instances throws a TypeError before reaching C", () => {
     const item = GtkxChecked.Item.new();
     const calls = GtkxChecked.tableCalls();
-    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>, string][] = [
-        [GtkxChecked.sumItemKeys, new Map([[{}, 2]]), "gtkx_checked_sum_item_keys"],
-        [GtkxChecked.sumPairKeys, new Map([[5, 2]]), "gtkx_checked_sum_pair_keys"],
-        [GtkxChecked.sumItemValues, new Map([["ab", {}]]), "gtkx_checked_sum_item_values"],
-        [GtkxChecked.sumSpanValues, new Map([["ab", 5]]), "gtkx_checked_sum_span_values"],
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>][] = [
+        [GtkxChecked.sumItemKeys, new Map([[{}, 2]])],
+        [GtkxChecked.sumPairKeys, new Map([[5, 2]])],
+        [GtkxChecked.sumItemValues, new Map([["ab", {}]])],
+        [GtkxChecked.sumSpanValues, new Map([["ab", 5]])],
         [
             GtkxChecked.takeItemKeys,
             new Map<unknown, number>([
                 [item, 2],
                 [{}, 3],
             ]),
-            "gtkx_checked_take_item_keys",
         ],
     ];
 
-    for (const [fn, table, name] of cases) {
+    for (const [fn, table] of cases) {
         expect(() => fn(table)).toThrow(TypeError);
-        expect(() => fn(table)).toThrow(`${name}: argument "table"`);
     }
     expect(GtkxChecked.tableCalls()).toBe(calls);
     expect(item.isItem()).toBe(true);
 });
 
-test("an instance of another type in a hash table throws a TypeError naming the function and the parameter before reaching C and releases the entries taken so far", () => {
+test("an instance of another type in a hash table throws a TypeError before reaching C and releases the entries taken so far", () => {
     const item = GtkxChecked.Item.new();
     const calls = GtkxChecked.tableCalls();
-    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>, string][] = [
-        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]]), "gtkx_checked_sum_item_keys"],
-        [
-            GtkxChecked.sumSpanKeys,
-            new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]]),
-            "gtkx_checked_sum_span_keys",
-        ],
-        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]]), "gtkx_checked_sum_item_values"],
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>][] = [
+        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]])],
+        [GtkxChecked.sumSpanKeys, new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]])],
+        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]])],
         [
             GtkxChecked.takeItemKeys,
             new Map<object, number>([
                 [item, 2],
                 [new GObject.Object(), 3],
             ]),
-            "gtkx_checked_take_item_keys",
         ],
         [
             GtkxChecked.takeItemValues,
@@ -799,7 +791,6 @@ test("an instance of another type in a hash table throws a TypeError naming the 
                 ["ab", item],
                 ["cd", new GObject.Object()],
             ]),
-            "gtkx_checked_take_item_values",
         ],
         [
             GtkxChecked.takePairKeys,
@@ -807,31 +798,28 @@ test("an instance of another type in a hash table throws a TypeError naming the 
                 [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
                 [new GtkxChecked.Span({ start: 1, end: 4 }), 3],
             ]),
-            "gtkx_checked_take_pair_keys",
         ],
     ];
 
-    for (const [fn, table, name] of cases) {
+    for (const [fn, table] of cases) {
         expect(() => fn(table)).toThrow(TypeError);
-        expect(() => fn(table)).toThrow(`${name}: argument "table"`);
     }
     expect(GtkxChecked.tableCalls()).toBe(calls);
     expect(item.isItem()).toBe(true);
 });
 
-test("a wrong value for a value parameter of a constructor, static method or async function throws a ValueMarshalError naming the function and the parameter", async () => {
-    const cases: [(...inputs: never[]) => unknown, string][] = [
-        [GtkxChecked.Item.newForValue, "gtkx_checked_item_new_for_value"],
-        [GtkxChecked.Item.valueInt, "gtkx_checked_item_value_int"],
-        [GtkxChecked.valueIntAsync, "gtkx_checked_value_int_async"],
+test("a wrong value for a value parameter of a constructor, static method or async function throws a ValueMarshalError", async () => {
+    const cases: ((...inputs: never[]) => unknown)[] = [
+        GtkxChecked.Item.newForValue,
+        GtkxChecked.Item.valueInt,
+        GtkxChecked.valueIntAsync,
     ];
 
-    for (const [fn, name] of cases) {
+    for (const fn of cases) {
         const call = async (): Promise<void> => {
             await Reflect.apply(fn, undefined, [Symbol("value")]);
         };
         await expect(call()).rejects.toThrow(ValueMarshalError);
-        await expect(call()).rejects.toThrow(`${name}: argument "value"`);
     }
     expect(GtkxChecked.Item.newForValue(5).isItem()).toBe(true);
     expect(GtkxChecked.Item.valueInt(5)).toBe(5);

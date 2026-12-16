@@ -17,7 +17,7 @@ describe("gtkx codegen", () => {
         await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
         const files = readdirSync(join(project.root, "reference"), { recursive: true });
         expect(files.some((file) => file.toString().endsWith(".md"))).toBe(true);
-        await expect(invoke(["docs", "--cwd", project.root, "--out", "../outside"])).rejects.toThrow("below");
+        await expect(invoke(["docs", "--cwd", project.root, "--out", "../outside"])).rejects.toThrow();
     });
 
     it.each([

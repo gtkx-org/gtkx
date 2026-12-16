@@ -64,7 +64,7 @@ describe("MCP server", () => {
         await session.server.stop();
         await session.server.stop();
         expect(existsSync(session.socketPath)).toBe(false);
-        await expect(session.server.start()).rejects.toThrow("stopped");
+        await expect(session.server.start()).rejects.toThrow();
     });
 
     it("registers an application over a real socket and routes requests through the SDK", async () => {

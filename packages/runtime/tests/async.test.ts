@@ -75,15 +75,16 @@ test("finish failures preserve errors and their causes across realms", async () 
 });
 
 test("throwing starts reject and successful finish tuples discard the success flag", async () => {
+    const error = new Error("start failed");
     await expect(
         promisify(
             () => {
-                throw new Error("start failed");
+                throw error;
             },
             () => 0,
             null,
         ),
-    ).rejects.toThrow("start failed");
+    ).rejects.toBe(error);
     const finish = trimFinish((result: { value: number }): [boolean, number] => [true, result.value]);
     await expect(promisify(operation, finish, null, 42)).resolves.toBe(42);
 });

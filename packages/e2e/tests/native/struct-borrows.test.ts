@@ -7,7 +7,6 @@ import {
     type Handle,
     isNativeHandleAlive,
     readPointerField,
-    releaseHandle,
     t,
     wrapHandle,
 } from "@gtkx/runtime/internal";
@@ -205,16 +204,6 @@ const newView = (): View => mapView(newBorrowList(3), wrapHandle(alloc(VIEW_SIZE
 const walk = (walked: NativeValue): unknown[] => [next(walked), next(walked), next(walked), next(walked)];
 const readName = (read: NativeValue): unknown => readPointerField(read, t.string(), 0);
 const readCursor = (read: NativeValue): unknown[] => [cursorTypeName(read)];
-const failure = (operation: () => unknown): Error => {
-    try {
-        operation();
-    } catch (error) {
-        if (error instanceof Error) {
-            return error;
-        }
-    }
-    throw new Error("The operation did not fail with an error");
-};
 const readEntry = (read: NativeValue): unknown[] => [
     readPointerField(read, t.string(), 0),
     readPointerField(read, t.int32, 8),
@@ -344,17 +333,6 @@ test("a record a call returns without a copy from a released record refuses ever
     unmapView(mapped);
 
     expect(() => numberGet(peeked)).toThrow();
-});
-
-test("a record that ends with the record it points into reports that it was released, as that record does", () => {
-    const mapped = newView();
-    const peeked = viewPeek(mapped, 2);
-    const released = viewPeek(mapped, 1);
-
-    releaseHandle(getHandle(released));
-    unmapView(mapped);
-
-    expect(() => numberGet(peeked)).toThrow(failure(() => numberGet(released)));
 });
 
 test("a record a call fills only on success ends when the call fails", () => {

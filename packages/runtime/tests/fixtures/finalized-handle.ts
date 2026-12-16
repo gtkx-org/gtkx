@@ -14,7 +14,7 @@ const failure = (action: () => unknown): string => {
     try {
         action();
     } catch (error) {
-        return String(error);
+        return error instanceof Error ? error.constructor.name : typeof error;
     }
     throw new Error("Expected the call to throw");
 };

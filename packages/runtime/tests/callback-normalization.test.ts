@@ -124,7 +124,7 @@ test.each([-1, 0.5, 2 ** 32, Number.NaN])("callback record output rejects an inv
     const source = alloc(8);
     write(source, t.int32, 0, 42);
 
-    expect(() => visit([wrapHandle(target, Record)], () => wrapHandle(source, Record))).toThrow("record size must fit");
+    expect(() => visit([wrapHandle(target, Record)], () => wrapHandle(source, Record))).toThrow(RangeError);
     expect(read(target, t.int32, 0)).toBe(0);
 });
 
@@ -152,15 +152,15 @@ test("callback user data can precede its function pointer", () => {
 });
 
 test.each([
-    { hasUserData: false, userDataArgIndex: 0 },
-    { hasUserData: true, userDataArgIndex: 3 },
-    { hasUserData: true, userDataArgIndex: -1 },
-    { hasUserData: true, userDataArgIndex: 0.5 },
-    { hasUserData: true, hasDestroy: true, userDataArgIndex: 1, destroyArgIndex: 1 },
-])("invalid callback positions fail before symbol resolution: %j", (options) => {
+    [{ hasUserData: false, userDataArgIndex: 0 }, TypeError],
+    [{ hasUserData: true, userDataArgIndex: 3 }, RangeError],
+    [{ hasUserData: true, userDataArgIndex: -1 }, RangeError],
+    [{ hasUserData: true, userDataArgIndex: 0.5 }, RangeError],
+    [{ hasUserData: true, hasDestroy: true, userDataArgIndex: 1, destroyArgIndex: 1 }, TypeError],
+])("invalid callback positions fail before symbol resolution: %j", (options, ErrorClass) => {
     const callback = t.callback([t.buffer], t.void, { ...options, userDataIndex: 0 });
 
-    expect(() => t.bind("libgtkx-missing.so", "missing", [callback], t.void)).toThrow(/callback.*position/i);
+    expect(() => t.bind("libgtkx-missing.so", "missing", [callback], t.void)).toThrow(ErrorClass);
 });
 
 test.each([false, true])(
@@ -245,7 +245,7 @@ test.each([
             returns: t.void,
             fixedArgCount,
         }),
-    ).toThrow(/callback.*fixed\/variadic boundary/i);
+    ).toThrow(TypeError);
 });
 
 test.each([

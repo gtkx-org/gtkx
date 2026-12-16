@@ -312,11 +312,12 @@ describe("waitFor", () => {
 
     it("takes Testing Library's wait options as a find query's third argument", async () => {
         let timeoutCalls = 0;
+        const custom = new Error("custom");
 
         const onTimeout = (): Error => {
             timeoutCalls += 1;
 
-            return new Error("custom");
+            return custom;
         };
 
         await render(<DebouncedLabel />);
@@ -324,10 +325,10 @@ describe("waitFor", () => {
         await expect(
             screen.findAllByRole(Gtk.AccessibleRole.LABEL, { name: "Settled" }, { interval: 10 }),
         ).resolves.toHaveLength(1);
-        await expect(screen.findByText("Missing", { onTimeout }, { timeout: 100 })).rejects.toThrow("custom");
+        await expect(screen.findByText("Missing", { onTimeout }, { timeout: 100 })).rejects.toBe(custom);
         await expect(
             screen.findAllByText("Missing", { timeout: TEST_TIMEOUT }, { timeout: 100, onTimeout }),
-        ).rejects.toThrow("custom");
+        ).rejects.toBe(custom);
         expect(timeoutCalls).toBe(2);
     });
 });

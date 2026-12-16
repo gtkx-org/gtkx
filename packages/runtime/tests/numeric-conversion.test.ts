@@ -58,10 +58,10 @@ test.each([t.int64, t.uint64])("Number64 $kind fields reject lossy reads without
 
     number.write(storage, 2 ** 53);
     expect(number.read(storage)).toBe(2 ** 53);
-    expect(() => number.write(storage, 2 ** 53 + 2)).toThrow(/out of range/);
+    expect(() => number.write(storage, 2 ** 53 + 2)).toThrow(RangeError);
     expect(number.read(storage)).toBe(2 ** 53);
     exact.write(storage, 2n ** 53n + 1n);
-    expect(() => number.read(storage)).toThrow(/2\^53/);
+    expect(() => number.read(storage)).toThrow(RangeError);
     expect(exact.read(storage)).toBe(2n ** 53n + 1n);
     number.write(storage, 17);
     expect(number.read(storage)).toBe(17);
@@ -75,7 +75,7 @@ test("float32 fields preserve non-finite values and reject finite overflow befor
         field.write(storage, value);
         expect(field.read(storage)).toBe(value);
     }
-    expect(() => field.write(storage, 2 ** 128)).toThrow(/out of range/);
+    expect(() => field.write(storage, 2 ** 128)).toThrow(RangeError);
     expect(field.read(storage)).toBe(0.25);
 });
 

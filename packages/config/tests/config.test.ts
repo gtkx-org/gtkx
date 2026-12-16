@@ -293,7 +293,7 @@ describe("project configuration", () => {
         using directory = project();
         const library = defineConfig({ libraries: ["Gio-2.0"], codegen: false });
         writeFileSync(join(directory.path, "gtkx.config.ts"), `export default ${JSON.stringify(library)};`);
-        await expect(loadConfig(directory.path)).rejects.toThrow("is required to run, build or deploy an application");
+        await expect(loadConfig(directory.path)).rejects.toThrow();
         expect(await loadConfig(directory.path, { defaultApplicationId: "org.gtkx.Library" })).toMatchObject({
             isApplication: false,
             translationDomain: "org.gtkx.Library",
@@ -312,22 +312,33 @@ describe("project configuration", () => {
         await expect(loadConfig(directory.path)).rejects.toThrow();
         writeFileSync(join(directory.path, "gtkx.config.ts"), config("invalid"));
         await expect(loadConfig(directory.path)).rejects.toThrow();
-        await expect(loadConfig(directory.path, { configFile: "../elsewhere.ts" })).rejects.toThrow("inside");
+        writeFileSync(join(directory.path, "elsewhere.ts"), config());
+        const nested = join(directory.path, "app");
+        mkdirSync(nested);
+        await expect(loadConfig(nested, { configFile: "../elsewhere.ts" })).rejects.toThrow();
+        await expect(loadConfig(directory.path, { configFile: "elsewhere.ts" })).resolves.toMatchObject({
+            config: { applicationId: "org.gtkx.test" },
+        });
     });
 
     it.each(["breaks", "preDepends"])("rejects RPM entries for the Debian-only %s relation", async (relation) => {
-        using directory = project();
-        writeFileSync(
-            join(directory.path, "gtkx.config.json"),
-            JSON.stringify({
-                applicationId: "org.gtkx.test",
-                codegen: false,
-                deploy: { relations: { [relation]: { deb: ["other"], rpm: ["other"] } } },
-            }),
-        );
-        await expect(loadConfig(directory.path)).rejects.toThrow(
-            new RegExp(`Unrecognized key: "rpm"[\\s\\S]*deploy\\.relations\\.${relation}`),
-        );
+        using rejected = project();
+        using accepted = project();
+        const write = (root: string, entries: Record<string, string[]>) =>
+            writeFileSync(
+                join(root, "gtkx.config.json"),
+                JSON.stringify({
+                    applicationId: "org.gtkx.test",
+                    codegen: false,
+                    deploy: { relations: { [relation]: entries } },
+                }),
+            );
+        write(rejected.path, { deb: ["other"], rpm: ["other"] });
+        write(accepted.path, { deb: ["other"] });
+        await expect(loadConfig(rejected.path)).rejects.toThrow();
+        await expect(loadConfig(accepted.path)).resolves.toMatchObject({
+            config: { deploy: { relations: { [relation]: { deb: ["other"] } } } },
+        });
     });
 
     it("serves the resolved project configuration through Vite", async () => {

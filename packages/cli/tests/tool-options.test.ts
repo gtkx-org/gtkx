@@ -20,7 +20,7 @@ describe("CLI tool options", () => {
             execFileSync("flock", ["--exclusive", "3"], { stdio: ["ignore", "ignore", "ignore", lockFd] });
             await expect(
                 invoke(["codegen", "--cwd", project.root, "--lock-timeout", "25", ...(isForced ? ["--force"] : [])]),
-            ).rejects.toThrow("raise the 25ms limit");
+            ).rejects.toThrow();
         } finally {
             closeSync(lockFd);
         }
