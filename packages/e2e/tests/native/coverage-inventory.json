@@ -69,6 +69,7 @@
         "shape-matrix-lent-values.test.ts",
         "shared-buffers.test.ts",
         "signals.test.ts",
+        "standard-streams.test.ts",
         "string-lengths.test.ts",
         "strings.test.ts",
         "struct-borrows.test.ts",
