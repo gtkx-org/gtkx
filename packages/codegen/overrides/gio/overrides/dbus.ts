@@ -11,7 +11,6 @@ import {
     DBusPropertyInfoFlags,
     DBusProxy,
     DBusProxyFlags,
-    dbusIsName,
     type UnixFDList,
 } from "../gio.js";
 
@@ -644,8 +643,8 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * @param options the proxy's flags, and a cancellable or `AbortSignal` that cancels its creation
  * @returns a promise of the proxy, once it has loaded the properties unless its flags say otherwise
  * @throws A `GLib.Error` when the XML is malformed, an `Error` when it declares an invalid GVariant type or does not
- * declare the interface, and a `TypeError` when the bus name or path is invalid or a member of the interface has the
- * name of a member the proxy already has, such as `call`.
+ * declare the interface, and a `TypeError` when the bus name, the path or the interface name is invalid or a member of
+ * the interface has the name of a member the proxy already has, such as `call`.
  * @example
  * const counter = await Gio.createDBusProxy(
  *     connection,
@@ -668,11 +667,6 @@ async function createDBusProxy<Xml extends string, Name extends DBusInterfaceNam
     interfaceName: Name,
     options: DBusProxyOptions = {},
 ): Promise<DBusInterfaceProxy<Xml, Name>> {
-    if (busName !== null && !dbusIsName(busName)) {
-        throw new TypeError(`"${busName}" is not a valid D-Bus name`);
-    }
-
-    checkObjectPath(objectPath);
     const iface = introspect(xml, interfaceName);
     const proxy = await DBusProxy.new(
         connection,

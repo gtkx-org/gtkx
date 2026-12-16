@@ -132,7 +132,7 @@ console.log(value === counter.Value);
 
 `connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to these signals as they do to any other. The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair.
 
-A failed call rejects with a `GLib.Error`, and `Gio.DBusError.getRemoteError(error)` returns its D-Bus error name. A reply whose type the XML does not declare rejects as well. `createDBusProxy` throws when the XML is malformed or does not declare the interface, when the bus name or path is invalid, and when a D-Bus member has the name of a `Gio.DBusProxy` member, such as a method called `call`.
+A failed call rejects with a `GLib.Error`, and `Gio.DBusError.getRemoteError(error)` returns its D-Bus error name. A reply whose type the XML does not declare rejects as well. `createDBusProxy` throws when the XML is malformed or does not declare the interface, when the bus name, the path or the interface name is invalid, and when a D-Bus member has the name of a `Gio.DBusProxy` member, such as a method called `call`.
 
 A proxy for a well-known name follows its owner. It can be created while the name has no owner, and then `gNameOwner` and the properties are `null` and calls fail. `notify::g-name-owner` reports when an owner leaves or arrives, and the proxy reloads the properties from the new owner. To act only on a name's owner, watch it with `Gio.busWatchName`, and to follow every object a service exports, use `Gio.DBusObjectManagerClient`.
 

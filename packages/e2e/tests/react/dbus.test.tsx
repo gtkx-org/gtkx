@@ -6,6 +6,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import { once } from "@gtkx/runtime";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
+import { collectLogMessages } from "../native/helpers/log.js";
 
 const SHAPES_XML = `<node>
   <!-- Every argument shape the helpers pack and unpack -->
@@ -150,6 +151,8 @@ const getRemoteError = async (promise: Promise<unknown>): Promise<string | null>
 };
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+const immediately = (promise: Promise<unknown>): Promise<unknown> => Promise.race([promise, settle()]);
 
 const collectUntil = async (isDone: () => boolean): Promise<boolean> => {
     if (globalThis.gc === undefined) {
@@ -652,6 +655,69 @@ describe("exportDBusObject and createDBusProxy", () => {
         await expect(create(xml, "not a name", COUNTER_PATH, COUNTER)).rejects.toThrow(TypeError);
         await expect(create(xml, COUNTER, "relative/path", COUNTER)).rejects.toThrow(TypeError);
         await expect(create(hiding, COUNTER, COUNTER_PATH, COUNTER)).rejects.toThrow(TypeError);
+    });
+
+    it("rejects a bus name, path or interface name that GDBus would refuse without answering", async () => {
+        const connection = await connect();
+        const name = connection.getUniqueName() ?? "";
+        const info = Gio.DBusNodeInfo.newForXml(COUNTER_XML).lookupInterface(COUNTER);
+        const invalidXml = `<node><interface name="counter"><method name="Increment"/></interface></node>`;
+        const flags = Gio.DBusObjectManagerClientFlags.NONE;
+        let calls: Promise<unknown>[] = [];
+
+        const criticals = collectLogMessages("GLib-GIO", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+            calls = [
+                Gio.createDBusProxy(connection, null, COUNTER_PATH, COUNTER_XML, COUNTER),
+                Gio.createDBusProxy(connection, name, COUNTER_PATH, invalidXml, "counter"),
+                Gio.DBusProxy.new(connection, Gio.DBusProxyFlags.NONE, info, null, COUNTER_PATH, COUNTER),
+                Gio.DBusProxy.newForBus(Gio.BusType.NONE, Gio.DBusProxyFlags.NONE, info, name, COUNTER_PATH, COUNTER),
+                Gio.DBusObjectManagerClient.new(connection, flags, "not a name", COUNTER_PATH),
+                Gio.DBusObjectManagerClient.newForBus(Gio.BusType.SESSION, flags, name, "relative/path"),
+            ];
+            expect(() =>
+                Gio.DBusObjectManagerClient.new(connection, flags, name, "relative/path", null, null, null),
+            ).toThrow(TypeError);
+        });
+
+        await Promise.all(calls.map((call) => expect(immediately(call)).rejects.toThrow(TypeError)));
+        expect(criticals).toEqual([]);
+    });
+
+    it("rejects a call that GDBus would refuse without answering", async () => {
+        const connection = await connect();
+        const name = connection.getUniqueName() ?? "";
+        const options = { flags: Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES };
+        const counter = await Gio.createDBusProxy(connection, name, COUNTER_PATH, COUNTER_XML, COUNTER, options);
+        const shapes = await Gio.createDBusProxy(connection, name, SHAPES_PATH, SHAPES_XML, SHAPES, options);
+        const locked = Gio.DBusMessage.newMethodCall(name, COUNTER_PATH, COUNTER, "Increment");
+        locked.lock();
+        const flags = Gio.DBusCallFlags.NONE;
+        let calls: Promise<unknown>[] = [];
+
+        const criticals = collectLogMessages("GLib-GIO", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+            calls = [
+                connection.call(name, COUNTER_PATH, "counter", "Increment", null, null, flags, -1),
+                connection.callWithUnixFdList(
+                    name,
+                    COUNTER_PATH,
+                    COUNTER,
+                    "Increment",
+                    new GLib.Variant("u", 1),
+                    null,
+                    flags,
+                    -1,
+                    null,
+                ),
+                connection.sendMessageWithReply(locked, Gio.DBusSendMessageFlags.NONE, -1),
+                counter.call("not-a-method", null, flags, -1),
+                counter.callWithUnixFdList("Increment", null, flags, -2, null),
+                counter.Increment(1, { timeoutMsec: -2 }),
+                shapes.setRemoteProperty("Title", "second", { timeoutMsec: -2 }),
+            ];
+        });
+
+        await Promise.all(calls.map((call) => expect(immediately(call)).rejects.toThrow(TypeError)));
+        expect(criticals).toEqual([]);
     });
 
     it("serves a client in another process", async () => {
