@@ -21,6 +21,7 @@ import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, vfuncArgs } fro
 type Invoker = (instance: object, inputs: unknown[]) => unknown;
 type InvokerCache = WeakMap<AnyClass, Map<string, Invoker>>;
 type ResolvedSlot = { descriptor: VfuncDescriptor; interfaceType?: bigint };
+type VtableOwner = Pick<BindVfuncOptions, "vtableType" | "interfaceType">;
 
 const NO_BASELINE = -1;
 
@@ -38,6 +39,9 @@ const SEEDED_SLOTS: Record<string, RefSeeds> = {
 const parentInvokers: InvokerCache = new WeakMap();
 const vfuncInvokers: InvokerCache = new WeakMap();
 
+const vtableOwner = (vtableType: bigint, { interfaceType }: ResolvedSlot): VtableOwner =>
+    interfaceType === undefined ? { vtableType } : { vtableType, interfaceType };
+
 function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): Arg[] {
     const counts = foldedInputLengthIndices(descriptor);
 
@@ -48,14 +52,15 @@ function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): Arg[] {
 
 function bindOptionsFor(
     slot: ResolvedSlot,
-    instanceType: bigint | undefined,
+    vtable: VtableOwner,
     argDescriptors: Descriptor[],
     plans: CallPlan,
     label: string,
 ): BindVfuncOptions {
-    const { descriptor, interfaceType } = slot;
+    const { descriptor } = slot;
 
     const options: BindVfuncOptions = {
+        ...vtable,
         byteOffset: descriptor.byteOffset,
         label,
         argDescriptors: plans.args.map((argument) => argument.compiled),
@@ -67,18 +72,10 @@ function bindOptionsFor(
         options.vtableSize = descriptor.vtableSize;
     }
 
-    if (instanceType !== undefined) {
-        options.instanceType = instanceType;
-    }
-
-    if (interfaceType !== undefined) {
-        options.interfaceType = interfaceType;
-    }
-
     return options;
 }
 
-function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, caller: string): Invoker {
+function buildInvoker(slot: ResolvedSlot, vtable: VtableOwner, caller: string): Invoker {
     const { descriptor } = slot;
 
     if (descriptor.canCall === false) {
@@ -101,7 +98,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
     };
 
     const shaped = fromNativeCallable(
-        bindVfunc(bindOptionsFor(slot, instanceType, argDescriptors, plans, label)),
+        bindVfunc(bindOptionsFor(slot, vtable, argDescriptors, plans, label)),
         {
             args,
             returns: descriptor.returnDescriptor,
@@ -172,7 +169,7 @@ function buildParentInvoker(klass: AnyClass, methodName: string): Invoker {
         throw new Error(`callParent: ${klass.name} inherits no '${methodName}' vtable slot`);
     }
 
-    return buildInvoker(slot, parentType, "callParent");
+    return buildInvoker(slot, vtableOwner(parentType, slot), "callParent");
 }
 
 /**
@@ -211,11 +208,7 @@ function resolveOwnerSlot(owner: AnyClass, key: string): ResolvedSlot {
     return { descriptor, interfaceType };
 }
 
-function requiresDefaultVtable(slot: ResolvedSlot, instanceType: bigint): boolean {
-    return slot.interfaceType !== undefined && !typeIsA(instanceType, slot.interfaceType);
-}
-
-function resolveInstanceType(key: string, instance: object, slot: ResolvedSlot): bigint | undefined {
+function resolveVtableOwner(key: string, instance: object, slot: ResolvedSlot): VtableOwner {
     const instanceType = resolveWrapperType(instance);
 
     if (instanceType === TYPE_INVALID) {
@@ -223,7 +216,9 @@ function resolveInstanceType(key: string, instance: object, slot: ResolvedSlot):
         throw new Error(`callVfunc: cannot call '${key}' because ${name} descends from no registered wrapper class`);
     }
 
-    return requiresDefaultVtable(slot, instanceType) ? undefined : instanceType;
+    return slot.interfaceType !== undefined && !typeIsA(instanceType, slot.interfaceType)
+        ? { vtableType: slot.interfaceType }
+        : vtableOwner(instanceType, slot);
 }
 
 /**
@@ -247,10 +242,10 @@ function resolveInstanceType(key: string, instance: object, slot: ResolvedSlot):
  */
 function callVfunc(owner: AnyClass, key: string, instance: object, inputs: unknown[]): unknown {
     const slot = resolveOwnerSlot(owner, key);
-    const instanceType = resolveInstanceType(key, instance, slot);
+    const vtable = resolveVtableOwner(key, instance, slot);
 
-    const invoker = cachedInvoker(vfuncInvokers, owner, `${key}:${String(instanceType)}`, () =>
-        buildInvoker(slot, instanceType, "callVfunc"),
+    const invoker = cachedInvoker(vfuncInvokers, owner, `${key}:${String(vtable.vtableType)}`, () =>
+        buildInvoker(slot, vtable, "callVfunc"),
     );
 
     return invoker(instance, inputs);

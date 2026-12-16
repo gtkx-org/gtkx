@@ -15,7 +15,7 @@ import { LIB, VALUE_SIZE, VALUE_T } from "./library.js";
 import { getHandle, getRecordDescriptor } from "./registry.js";
 import { resolveBoxedType } from "./type.js";
 import { fromValue, getLentBoxedValue, getValueType, intoValue } from "./value.js";
-import { compileDescriptor, resultRejection } from "./scalar-plan.js";
+import { compileCallbackDescriptor, resultRejection } from "./scalar-plan.js";
 
 /**
  * Handler backing a `GClosure`. It receives the closure's parameters already converted from their
@@ -62,9 +62,9 @@ const MARSHAL_T = callbackT(
     },
 );
 
-const marshalPlan = compileDescriptor(MARSHAL_T);
+const marshalPlan = compileCallbackDescriptor(MARSHAL_T);
 const gValueReset = bind(LIB, "g_value_reset", [VALUE_T], voidT);
-const callbackPlans = new Map<string | CallbackDescriptor, ReturnType<typeof compileDescriptor>>();
+const callbackPlans = new Map<string | CallbackDescriptor, ReturnType<typeof compileCallbackDescriptor>>();
 const closureReleaseRegistry: FinalizationRegistry<ClosureRelease> = new FinalizationRegistry((release) => {
     release();
 });
@@ -124,7 +124,6 @@ function createClosure(
     isFloating = false,
 ): ExternalObject<Handle> {
     const marshal = marshalFor(callback, kind, staticScopes, owner);
-    if (marshalPlan.abi.kind !== "callback") throw new TypeError("A closure requires a callback signature");
     const handle = createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
         genericMarshal: false,
@@ -167,8 +166,7 @@ function newCCallbackClosure(
     fn: unknown,
     release?: ClosureRelease,
 ): ExternalObject<Handle> {
-    const plan = callbackPlans.getOrInsertComputed(key, () => compileDescriptor(callback));
-    if (plan.abi.kind !== "callback") throw new TypeError("A closure requires a callback signature");
+    const plan = callbackPlans.getOrInsertComputed(key, () => compileCallbackDescriptor(callback));
     const handle = createFunction(plan.abi.signature, plan.encode(fn), {
         kind: "closure",
         genericMarshal: true,
