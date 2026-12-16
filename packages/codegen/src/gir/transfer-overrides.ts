@@ -8,6 +8,10 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["ostree_repo_finder_resolve_finish", "container"],
     ["ostree_repo_finder_resolve_all_finish", "container"],
     ["ostree_sign_get_all", "container"],
+    /* This deprecated function returns an array it allocates with g_malloc, as gunidecomp.c shows, but its metadata
+     * only lends it.
+     */
+    ["g_unicode_canonical_decomposition", "full"],
     /* TODO: Own the new animation these constructors return until libadwaita annotates them as transfer full.
      * Remove once every libadwaita release GTKX supports carries the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1370
@@ -30,6 +34,20 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["gst_h264_bit_writer_sei:data", "none"],
     ["gst_h264_bit_writer_slice_hdr:data", "none"],
     ["gst_h264_bit_writer_sps:data", "none"],
+    ["gst_h264_quant_matrix_4x4_get_raster_from_zigzag:out_quant", "none"],
+    ["gst_h264_quant_matrix_4x4_get_zigzag_from_raster:out_quant", "none"],
+    ["gst_h264_quant_matrix_8x8_get_raster_from_zigzag:out_quant", "none"],
+    ["gst_h264_quant_matrix_8x8_get_zigzag_from_raster:out_quant", "none"],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_uprightdiagonal:out_quant", "none"],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_zigzag:out_quant", "none"],
+    ["gst_h265_quant_matrix_4x4_get_uprightdiagonal_from_raster:out_quant", "none"],
+    ["gst_h265_quant_matrix_4x4_get_zigzag_from_raster:out_quant", "none"],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_uprightdiagonal:out_quant", "none"],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_zigzag:out_quant", "none"],
+    ["gst_h265_quant_matrix_8x8_get_uprightdiagonal_from_raster:out_quant", "none"],
+    ["gst_h265_quant_matrix_8x8_get_zigzag_from_raster:out_quant", "none"],
+    ["gst_mpeg_video_quant_matrix_get_raster_from_zigzag:out_quant", "none"],
+    ["gst_mpeg_video_quant_matrix_get_zigzag_from_raster:out_quant", "none"],
     ["gst_jpeg_bit_writer_frame_header:data", "none"],
     ["gst_jpeg_bit_writer_huffman_table:data", "none"],
     ["gst_jpeg_bit_writer_quantization_table:data", "none"],

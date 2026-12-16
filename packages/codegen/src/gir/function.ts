@@ -1,5 +1,9 @@
 import type { GirAnnotations } from "./annotations.js";
-import { PARAMETER_ARRAY_LENGTH_OVERRIDES } from "./array-length-overrides.js";
+import {
+    type ArrayLength,
+    PARAMETER_ARRAY_LENGTH_OVERRIDES,
+    RETURN_ARRAY_LENGTH_OVERRIDES,
+} from "./array-length-overrides.js";
 import { PARAMETER_C_TYPE_OVERRIDES } from "./c-type-overrides.js";
 import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
@@ -77,22 +81,22 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
     }
 };
 
-/** The array a parameter declares, or one of the scalar type GIR gives a pointer parameter it leaves unannotated. */
-const getArrayNode = (raw: RawNode): RawNode => {
-    const array = getChild(raw, "array");
-
-    if (array !== undefined) {
-        return array;
-    }
-
+/**
+ * The array a parameter or return value declares, or one of the scalar type GIR gives a pointer it leaves
+ * unannotated, with the length the override tables give it.
+ */
+const getArrayNode = (raw: RawNode, length: ArrayLength, parameters: GirParameter[]): RawNode => {
     const element = getChild(raw, "type");
     const pointerCType = attr(element, "c:type");
-
-    return {
+    const array = getChild(raw, "array") ?? {
         "@_zero-terminated": "0",
         "@_c:type": pointerCType,
         type: { ...element, "@_c:type": pointerCType?.replace(/^const\s+/u, "").replace(/\s*\*$/u, "") },
     };
+
+    return typeof length === "number"
+        ? { ...array, "@_fixed-size": String(length) }
+        : { ...array, "@_length": String(parameters.findIndex(({ name }) => name === length)) };
 };
 
 const applyArrayLengthOverrides = (
@@ -108,12 +112,17 @@ const applyArrayLengthOverrides = (
         const raw = rawParameters[index];
 
         if (length !== undefined && raw !== undefined) {
-            const array = {
-                ...getArrayNode(raw),
-                "@_length": String(parameters.findIndex(({ name }) => name === length)),
-            };
-            parameter.type = typeRefFromNode({ ...raw, array }, context);
+            parameter.type = typeRefFromNode({ ...raw, array: getArrayNode(raw, length, parameters) }, context);
         }
+    }
+};
+
+const applyReturnArrayLengthOverride = (fn: GirFunction, node: RawNode, context: ParseContext): void => {
+    const length = RETURN_ARRAY_LENGTH_OVERRIDES.get(fn.cIdentifier ?? "");
+    const raw = getChild(node, "return-value");
+
+    if (length !== undefined && raw !== undefined) {
+        fn.returnValue.type = typeRefFromNode({ ...raw, array: getArrayNode(raw, length, fn.parameters) }, context);
     }
 };
 
@@ -237,6 +246,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     applyClosureSignatures(fn, context);
     applyReleasedParameters(fn);
     applyCallableOverrides(cIdentifier ?? "", fn, node, context);
+    applyReturnArrayLengthOverride(fn, node, context);
     applyParameterOverrides(cIdentifier ?? "", fn.instance === undefined ? [] : [fn.instance]);
 
     return applyReturnOverrides(fn);
