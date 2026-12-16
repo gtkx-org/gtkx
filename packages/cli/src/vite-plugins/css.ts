@@ -1,9 +1,10 @@
 import type { Plugin } from "vite";
-import { isPathWithin, isRecord } from "@gtkx/utils";
-import { readFileSync } from "node:fs";
+import { isPathInside, isPathWithin, isRecord } from "@gtkx/utils";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import postcss from "postcss";
 import { libraryPackages } from "../internal/linked-packages.js";
+import { moduleRequests, replaceRequests } from "./module-requests.js";
 import { RESOURCE_RESOLVE_OPTION } from "./resource-shared.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
@@ -13,6 +14,8 @@ type CssLoadContext = { addWatchFile: (file: string) => void; warn: (message: st
 
 const CSS_RE = /\.css$/i;
 const STYLESHEET_RUNTIME = "@gtkx/cli/stylesheet-runtime";
+const CSS_PACKAGE = "@gtkx/css";
+const LIBRARY_CSS = "@gtkx/css/library";
 const INJECT_SUFFIX = ".js";
 const VIRTUAL_PREFIX = "\0gtkx-css:";
 const VIRTUAL_ID_RE = new RegExp(`^${VIRTUAL_PREFIX}`);
@@ -23,6 +26,9 @@ const NON_RELATIVE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/|#|$)/i;
 const ABSOLUTE_PATH_RE = /^\//;
 const URL_PLACEHOLDER_RE = /\0gtkx-css-url:(\d+)\0/;
 const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
+
+/** Tells whether the module at a path belongs to a component library rather than to the project that uses it. */
+type LibraryModuleTest = (path: string) => boolean;
 
 type BundledStylesheet = {
     imports: string[];
@@ -125,16 +131,25 @@ const injectedCssExpression = (css: string): string =>
         )
         .join(" + ");
 
-const loadInjectedCss = (ctx: CssLoadContext, id: string, libraries: readonly string[]): string | undefined => {
+const libraryModuleTest = (root: string): LibraryModuleTest => {
+    const project = realpathSync(root);
+    const libraries = libraryPackages(root);
+
+    return (path) =>
+        libraries.some(
+            (library) =>
+                isPathWithin(library, path) && !(isPathInside(library, project) && isPathWithin(project, path)),
+        );
+};
+
+const loadInjectedCss = (ctx: CssLoadContext, id: string, isLibraryModule: LibraryModuleTest): string | undefined => {
     if (!isVirtual(id) || !id.endsWith(INJECT_SUFFIX)) {
         return;
     }
 
     const filePath = fromVirtualId(id.slice(0, -INJECT_SUFFIX.length));
     const { imports, urls, absolutePaths, css } = bundleStylesheet(filePath, readFileSync(filePath, "utf8"));
-    const inject = libraries.some((library) => isPathWithin(library, filePath))
-        ? "injectLibraryGlobal"
-        : "injectGlobal";
+    const inject = isLibraryModule(filePath) ? "injectLibraryGlobal" : "injectGlobal";
     ctx.addWatchFile(filePath);
 
     for (const path of absolutePaths) {
@@ -154,15 +169,25 @@ const loadInjectedCss = (ctx: CssLoadContext, id: string, libraries: readonly st
     ].join("\n");
 };
 
+const rewriteLibraryCssImports = (code: string, id: string, isLibraryModule: LibraryModuleTest) => {
+    if (!isLibraryModule(id)) {
+        return;
+    }
+
+    const requests = moduleRequests(code, id, CSS_PACKAGE);
+
+    return requests.length === 0 ? undefined : { code: replaceRequests(code, requests, LIBRARY_CSS), map: null };
+};
+
 function gtkxCss(): Plugin {
-    const state: { libraries: readonly string[] } = { libraries: [] };
+    const state: { isLibraryModule: LibraryModuleTest } = { isLibraryModule: () => false };
 
     return {
         name: "gtkx:css",
         enforce: "pre",
 
         configResolved(config) {
-            state.libraries = libraryPackages(config.root);
+            state.isLibraryModule = libraryModuleTest(config.root);
         },
 
         resolveId: {
@@ -177,7 +202,15 @@ function gtkxCss(): Plugin {
             filter: { id: VIRTUAL_ID_RE },
 
             handler(id) {
-                return loadInjectedCss(this, id, state.libraries);
+                return loadInjectedCss(this, id, state.isLibraryModule);
+            },
+        },
+
+        transform: {
+            filter: { code: CSS_PACKAGE },
+
+            handler(code, id) {
+                return rewriteLibraryCssImports(code, id, state.isLibraryModule);
             },
         },
     };

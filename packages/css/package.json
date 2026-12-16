@@ -41,6 +41,12 @@
             "import": "./dist/internal.js",
             "require": null,
             "default": "./dist/internal.js"
+        },
+        "./library": {
+            "types": "./dist/library.d.ts",
+            "import": "./dist/library.js",
+            "require": null,
+            "default": "./dist/library.js"
         }
     },
     "sideEffects": false,

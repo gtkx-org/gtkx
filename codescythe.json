@@ -10,6 +10,7 @@
         "packages/config/src/index.ts",
         "packages/create-gtkx/src/index.ts",
         "packages/css/src/index.ts",
+        "packages/css/src/library.ts",
         "packages/forms/src/index.ts",
         "packages/gl/src/index.ts",
         "packages/gl/src/checks.ts",

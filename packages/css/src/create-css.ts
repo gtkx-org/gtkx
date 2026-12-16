@@ -6,7 +6,10 @@ import { StyleSheet } from "./stylesheet.js";
 /** A `cx` argument: a non-empty class name, or a boolean or nullish value that is dropped. */
 type CxToken = string | boolean | undefined | null;
 
-/** The `css`, `cx` and `injectGlobal` helpers bound to one GTK4 stylesheet and its cache of inserted styles. */
+/**
+ * The `css`, `cx` and `injectGlobal` helpers bound to one GTK4 stylesheet. Its generated classes join a registry that
+ * other stylesheets may share, so `cx` and interpolation see the classes of all of them.
+ */
 type Css = {
     /**
      * Serializes the given style interpolations, inserts the resulting rules into the stylesheet, and
@@ -14,9 +17,9 @@ type Css = {
      */
     css: (...args: CSSInterpolation[]) => string;
     /**
-     * Filters out falsy tokens and returns the remaining class names, collapsing two or more
-     * GTKX-generated classes into one merged class where later declarations win. Nested rules
-     * and at-rules follow all merged declarations, as within one `css` call.
+     * Filters out falsy tokens and returns the remaining class names, collapsing two or more classes generated for
+     * one stylesheet into one merged class of that stylesheet where later declarations win. Nested rules and at-rules
+     * follow all merged declarations, as within one `css` call. Classes of different stylesheets stay apart.
      */
     cx: (...classNames: CxToken[]) => string[];
     /** Serializes and inserts the given styles into the stylesheet globally, unscoped by any class. */
@@ -28,35 +31,20 @@ type Css = {
     injectGlobalFor: (owner: string) => (...args: CSSInterpolation[]) => void;
 };
 
-type TokenPartition = { rawClasses: string[]; registeredStyles: string[] };
+type CssRegistry = {
+    registered: RegisteredCache;
+    owners: Map<string, CssState>;
+};
 type CssState = {
+    key: string;
     sheet: StyleSheet;
     global: Set<string>;
     scoped: Set<string>;
-    registered: RegisteredCache;
+    registry: CssRegistry;
 };
 
-const KEY = "gtkx";
-
-const getClassName = (serialized: SerializedStyles): string => `${KEY}-${serialized.name}`;
+const getClassName = (state: CssState, serialized: SerializedStyles): string => `${state.key}-${serialized.name}`;
 const isNonEmptyString = (token: CxToken): token is string => typeof token === "string" && token.length > 0;
-
-const partitionTokens = (tokens: string[], registered: RegisteredCache): TokenPartition => {
-    const rawClasses: string[] = [];
-    const registeredStyles: string[] = [];
-
-    for (const token of tokens) {
-        const styles = registered[token];
-
-        if (styles === undefined) {
-            rawClasses.push(token);
-        } else {
-            registeredStyles.push(styles);
-        }
-    }
-
-    return { rawClasses, registeredStyles };
-};
 
 const didMarkNewStyle = (inserted: Set<string>, serialized: SerializedStyles): boolean => {
     if (inserted.has(serialized.name)) {
@@ -73,12 +61,13 @@ const insertStyles = (state: CssState, serialized: SerializedStyles): void => {
         return;
     }
 
-    const className = getClassName(serialized);
+    const className = getClassName(state, serialized);
     const styles = terminateDeclarations(serialized.styles);
 
     state.sheet.insert(serializeRule(`.${className}{${styles}}`));
 
-    state.registered[className] = styles;
+    state.registry.registered[className] = styles;
+    state.registry.owners.set(className, state);
 };
 
 const insertWithoutScoping = (
@@ -87,7 +76,7 @@ const insertWithoutScoping = (
     args: CSSInterpolation[],
     owner?: string,
 ): void => {
-    const serialized = serializeStyles(args, state.registered);
+    const serialized = serializeStyles(args, state.registry.registered);
 
     if (!didMarkNewStyle(inserted, serialized)) {
         return;
@@ -106,34 +95,42 @@ const injectGlobalFor = (state: CssState, owner: string): Css["injectGlobal"] =>
 };
 
 const cssClassName = (state: CssState, args: CSSInterpolation[]): string => {
-    const serialized = serializeStyles(args, state.registered);
+    const serialized = serializeStyles(args, state.registry.registered);
     insertStyles(state, serialized);
 
-    return getClassName(serialized);
+    return getClassName(state, serialized);
 };
 
-const cxClassNames = (state: CssState, classNames: CxToken[]): string[] => {
-    const tokens = classNames.filter(isNonEmptyString);
-    const { rawClasses, registeredStyles } = partitionTokens(tokens, state.registered);
-
-    if (registeredStyles.length < 2) {
-        return tokens;
+const mergeClasses = (registry: CssRegistry, owner: CssState | undefined, classNames: string[]): string[] => {
+    if (owner === undefined || classNames.length < 2) {
+        return classNames;
     }
 
-    return [...rawClasses, cssClassName(state, [registeredStyles.join("")])];
+    return [cssClassName(owner, [classNames.map((className) => registry.registered[className]).join("")])];
 };
 
-const createCss = (priority: number): Css => {
+const cxClassNames = (registry: CssRegistry, classNames: CxToken[]): string[] =>
+    [...Map.groupBy(classNames.filter(isNonEmptyString), (className) => registry.owners.get(className))].flatMap(
+        ([owner, group]) => mergeClasses(registry, owner, group),
+    );
+
+const createCssRegistry = (): CssRegistry => ({
+    registered: Object.create(null) as RegisteredCache,
+    owners: new Map(),
+});
+
+const createCss = (registry: CssRegistry, key: string, priority: number): Css => {
     const state: CssState = {
+        key,
         sheet: new StyleSheet(priority),
         global: new Set(),
         scoped: new Set(),
-        registered: Object.create(null) as RegisteredCache,
+        registry,
     };
 
     return {
         css: (...args) => cssClassName(state, args),
-        cx: (...classNames) => cxClassNames(state, classNames),
+        cx: (...classNames) => cxClassNames(registry, classNames),
         injectGlobal: (...args) => {
             insertWithoutScoping(state, state.global, args);
         },
@@ -141,4 +138,4 @@ const createCss = (priority: number): Css => {
     };
 };
 
-export { createCss, type Css };
+export { createCss, createCssRegistry, type Css };
