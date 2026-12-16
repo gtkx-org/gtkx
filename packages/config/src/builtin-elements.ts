@@ -143,10 +143,14 @@ const UNSUPPORTED_PROPS: Record<string, string[]> = {
  * Widgets that their library supports only as the child of a widget of certain types, keyed by GLib type name, with
  * those types. Subtypes inherit an entry, and a subtype of one of those types will do. The parent is the widget that
  * holds the widget once it is placed, which may be one inside the element's parent. Elements throw when that parent is
- * of none of the types.
+ * of none of the types. An empty list marks a widget that its library shows only when it presents it, as GTK does a
+ * window and libadwaita a dialog, and that crashes the process or logs criticals in any parent: elements throw before
+ * placing one in a slot that takes any widget, and its component presents it instead.
  */
 const REQUIRED_PARENTS: Record<string, string[]> = {
+    AdwDialog: [],
     GtkFlowBoxChild: ["GtkFlowBox"],
+    GtkRoot: [],
 };
 
 /**

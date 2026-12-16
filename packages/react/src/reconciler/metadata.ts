@@ -49,6 +49,7 @@ type TypeInfo = {
     createProps: Set<string>;
     declaredConstructOnly: Set<string>;
     isLazy: boolean;
+    isPresented: boolean;
     isAccessible: boolean;
     isRebuilt: boolean;
     hasCommittedHook: boolean;
@@ -252,6 +253,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         createProps: new Set(),
         declaredConstructOnly: new Set(),
         isLazy: false,
+        isPresented: chain.some((ancestor) => REQUIRED_PARENTS[ancestor]?.length === 0),
         isAccessible: chain.includes(ACCESSIBLE_TYPE),
         isRebuilt: false,
         hasCommittedHook: false,

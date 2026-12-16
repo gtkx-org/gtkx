@@ -73,6 +73,7 @@ When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
 - A child that no slot of its parent takes throws an error that suggests the props showing a widget of its type, such as `startChild` and `endChild` on a `GtkPaned`. Props that only refer to a widget shown elsewhere, such as `mnemonicWidget` or `focusWidget`, are never suggested.
 - A `GtkFlowBoxChild` works only as the child of a `GtkFlowBox`, and its element throws anywhere else.
+- Windows and Adwaita dialogs are never children of another widget. Their components present them wherever you render them, and a window's or dialog's type name given to `createElement` inside a widget throws.
 - A `GtkShortcutsWindow` takes only `GtkShortcutsSection` children, a section places its `GtkShortcutsGroup` children in its pages, and a group places its `GtkShortcutsShortcut` children under its title. GTK can only add each of these after the others, so removing or moving one, or adding one before another, throws; give the window a key that changes with its content instead.
 
 ## Event controllers

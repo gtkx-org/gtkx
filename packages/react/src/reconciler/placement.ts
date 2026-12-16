@@ -25,7 +25,7 @@ import {
 } from "./behaviors.js";
 import { runCommitWork } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
-import { isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
+import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
     DEFAULT_SLOT,
     createElementNode,
@@ -530,7 +530,12 @@ const hasAncestorOfType = (object: GObject.Object, names: Set<string>): boolean 
 
 const isPageNode = (node: PlaceableNode): node is LazyNode => node.kind === LAZY_KIND && !isLayoutChildNode(node);
 
-const placementError = (parent: ElementNode, entry: PlacedChild, element: string, reason: string): Error => {
+const placementError = (
+    parent: ElementNode,
+    entry: Pick<PlacedChild, "slot">,
+    element: string,
+    reason: string,
+): Error => {
     const placement =
         entry.slot === DEFAULT_SLOT
             ? `cannot be a child of <${parent.typeName}>`
@@ -546,6 +551,43 @@ const parentTypesError = (parent: ElementNode, entry: PlacedChild, types: Set<st
         entry.typeName,
         `its library supports it only as the child of a ${[...types].join(" or ")}, or of a widget that places it in one`,
     );
+
+/**
+ * Whether the slot `entry` fills in `parent` takes any widget: a slot whose child type a widget satisfies, children that
+ * no slot claims, or a prop whose property holds a `GtkWidget`. A slot of a narrower type, such as an application's
+ * windows, a prop of a narrower or wider type, such as `transientFor` or `GObject.Object`, and a setter with no property
+ * only refer to what they take.
+ */
+const takesAnyWidget = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "object">): boolean => {
+    const widgetType = getClassType(Gtk.Widget);
+    const claiming = claimingSlot(typeInfoFor(parent.typeName).behaviors, entry.slot, parent.object, entry.object);
+
+    if (claiming !== undefined) {
+        return slotAcceptsType(claiming, widgetType);
+    }
+
+    const property = getPropertyName(parent.object, entry.slot);
+
+    return (
+        entry.slot === DEFAULT_SLOT ||
+        (property !== undefined && propertyValueType(getInstanceType(parent.object), property) === widgetType)
+    );
+};
+
+/**
+ * Throws when `entry` holds a widget that its library shows only when it presents it, such as a window or a dialog,
+ * and `parent` would place it in a slot that takes any widget: the library crashes the process or logs criticals when
+ * the widget has a parent.
+ */
+const refusePresentedChild = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "object" | "typeName">): void => {
+    if (typeInfoFor(entry.typeName).isPresented && takesAnyWidget(parent, entry)) {
+        const reason =
+            "its library shows it only when it presents it, never inside another widget. Render the component of " +
+            "the same name from @gtkx/jsx, which presents it";
+
+        throw placementError(parent, entry, entry.typeName, reason);
+    }
+};
 
 /**
  * Throws when the widget of `entry`, which `parent` has placed, has a parent its library does not support it in.
@@ -712,6 +754,8 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
             ? unsupportedChildError(parent, entry)
             : unsupportedPropError(parent.typeName, entry.slot);
     }
+
+    refusePresentedChild(parent, entry);
 
     for (const behavior of behaviors) {
         const claiming =
@@ -1131,6 +1175,7 @@ export {
     placeChild,
     readoptLayoutChildren,
     recordConstructedSlots,
+    refusePresentedChild,
     reportUnsupportedPlacement,
     teardownPlacements,
     unplaceChild,

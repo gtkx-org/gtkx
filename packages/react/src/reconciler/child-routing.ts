@@ -10,7 +10,7 @@ import type {
     PropNode,
 } from "./node.js";
 import { DEFAULT_SLOT, ELEMENT_KIND, LAZY_KIND, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
-import { placeChild, unplaceChild } from "./placement.js";
+import { placeChild, refusePresentedChild, unplaceChild } from "./placement.js";
 import { addContent, canAcceptText, isContentElement, removeContent, textRestrictionError } from "./text.js";
 
 const asPlaceable = (node: AnyNode | null): PlaceableNode | null =>
@@ -81,6 +81,10 @@ const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | 
 
     if (child.kind === TEXT_KIND && !canAcceptText(parent)) {
         throw textRestrictionError(child.text);
+    }
+
+    if (child.kind === ELEMENT_KIND && isContentElement(parent, child)) {
+        refusePresentedChild(parent, { slot: DEFAULT_SLOT, object: child.object, typeName: child.typeName });
     }
 
     insertNode(parent.children, child, before);
