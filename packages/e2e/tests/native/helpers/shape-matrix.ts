@@ -1,4 +1,4 @@
-import type { Interface } from "@gtkx/runtime";
+import type { Interface, TypedClass } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -498,7 +498,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
 } & Record<(typeof containerReturns)[number]["jsName"], () => Value[]> &
     Record<(typeof providerSlots)[number]["use"], (provider: object) => number>;
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
-    Object: new () => object;
+    Object: new () => TypedClass;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
 };
 
