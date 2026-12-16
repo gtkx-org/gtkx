@@ -1,5 +1,7 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
+import * as Gio from "@gtkx/gi/gio";
+
 import * as GLib from "@gtkx/gi/glib";
 
 import * as GObject from "@gtkx/gi/gobject";
@@ -8,7 +10,7 @@ import * as Regress from "@gtkx/gi/regress";
 
 import { expect, test } from "vitest";
 
-import { drainGC } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 
 const intValue = (contents: number): GObject.Value => {
     const value = new GObject.Value();
@@ -194,6 +196,15 @@ test("GList of strings round trips across transfer modes", () => {
     expect(GIMarshallingTests.glistUtf8NoneOut()).toEqual(["0", "1", "2"]);
     expect(GIMarshallingTests.glistUtf8ContainerOut()).toEqual(["0", "1", "2"]);
     expect(GIMarshallingTests.glistUtf8FullOut()).toEqual(["0", "1", "2"]);
+});
+
+test("call.return glist<object> full: the caller owns the addresses a resolver lists, and they are released", async () => {
+    await expectReleased(() => {
+        const addresses = Gio.Resolver.getDefault().lookupByName("localhost", null);
+        expect(addresses.length).toBeGreaterThan(0);
+        expect(addresses.every((address) => address.getIsLoopback())).toBe(true);
+        return addresses;
+    });
 });
 
 test("GSList of strings round trips across transfer modes", () => {

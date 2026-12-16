@@ -14,7 +14,7 @@ import { alloc, t, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, test } from "vitest";
 
-import { drainGC } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type Counter = { calls: number };
 
@@ -180,17 +180,19 @@ test("torture signature 2 runs its callback and returns every out value", () => 
     expect(calls).toBe(1);
 });
 
-test("a transfer full object returned from a callback is handed over to C", async () => {
-    let calls = 0;
-    Regress.testCallbackReturnFull(() => {
-        calls += 1;
+test("callback.return object full: C takes over the objects callbacks return, and they are released", async () => {
+    await expectReleased(() =>
+        [() => new Regress.TestObj({ int: 5 }), () => Regress.TestObj.newFromFile("/anything")].map((create) => {
+            const holder: Holder<Regress.TestObj> = { value: null };
+            Regress.testCallbackReturnFull(() => {
+                holder.value = create();
 
-        return new Regress.TestObj({ int: 5 });
-    });
-    expect(calls).toBe(1);
+                return holder.value;
+            });
 
-    Regress.testCallbackReturnFull(() => Regress.TestObj.newFromFile("/anything"));
-    await drainGC();
+            return held(holder);
+        }),
+    );
 });
 
 test("notified scope callbacks persist until the notifications are thawed", () => {

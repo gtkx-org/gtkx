@@ -28,6 +28,7 @@ import {
     writePointerField,
 } from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
+import { expectReleased } from "./helpers/memory.js";
 
 const glib = "libglib-2.0.so.0";
 const gobject = "libgobject-2.0.so.0";
@@ -275,6 +276,16 @@ test("generated accessors read string fields and object fields", () => {
 
     expect(box.string).toBe("hello");
     expect(record.field).toBeNull();
+});
+
+test("field.read object none: an object field reads as the object's wrapper, which is released with the record", async () => {
+    await expectReleased(() => {
+        const record = wrapHandle(alloc(16), Regress.TestStructC);
+        const object = new GObject.Object();
+        writePointerField(getHandle(record), t.object(), 8, getHandle(object));
+        expect(record.obj).toBe(object);
+        return [record, object];
+    });
 });
 
 test("a string field of a record reads its value and takes no assignment or constructor value", () => {

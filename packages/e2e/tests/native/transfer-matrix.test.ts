@@ -2,6 +2,7 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GLib from "@gtkx/gi/glib";
 import * as Regress from "@gtkx/gi/regress";
 import { expect, test } from "vitest";
+import { expectReleased } from "./helpers/memory.js";
 
 const input = ["🅰", "β", "c", "d"];
 const output = ["a", "b", "¢", "🔠"];
@@ -82,12 +83,15 @@ test.each([
     expect(source.map((value) => value.unpack())).toEqual([27, "Hello"]);
 });
 
-test("a fixed full-transfer object array yields independent usable wrappers", () => {
-    const result = Regress.testArrayFixedOutObjects();
-    expect(result).toHaveLength(2);
-    expect(result[0]).toBeInstanceOf(Regress.TestObj);
-    expect(result[1]).toBeInstanceOf(Regress.TestObj);
-    expect(result[0]).not.toBe(result[1]);
+test("call.out carray-fixed<object> full: a fixed full-transfer object array yields independent wrappers, which are released", async () => {
+    await expectReleased(() => {
+        const result = Regress.testArrayFixedOutObjects();
+        expect(result).toHaveLength(2);
+        expect(result[0]).toBeInstanceOf(Regress.TestObj);
+        expect(result[1]).toBeInstanceOf(Regress.TestObj);
+        expect(result[0]).not.toBe(result[1]);
+        return result;
+    });
 });
 
 test("string vectors and pointer-array ownership preserve their contents", () => {
