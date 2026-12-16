@@ -20,7 +20,9 @@ type BoundCall = {
     resolve: () => ExternalObject<Handle>;
 };
 type BindVfuncOptions = {
-    instanceType?: bigint;
+    /** The type whose class holds the vtable: an instance's class, or an interface's default vtable. */
+    vtableType: bigint;
+    /** The interface whose vtable in the class of `vtableType` holds the slot. */
     interfaceType?: bigint;
     byteOffset: number;
     vtableSize?: number;
@@ -110,8 +112,6 @@ const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: Bin
     if (!Number.isSafeInteger(options.byteOffset) || options.byteOffset < 0 || options.byteOffset % 8 !== 0) {
         throw new RangeError(`${options.label}: a vfunc offset must be a nonnegative aligned byte count`);
     }
-    const type = options.instanceType ?? options.interfaceType;
-    if (type === undefined) throw new TypeError(`${options.label}: a vfunc requires an owning type`);
     const signature = bindFunction(argDescriptors, returnDescriptor, options.label, layout);
     const descriptor = compileDescriptor({
         kind: "callback",
@@ -123,10 +123,8 @@ const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: Bin
         releaseWithCompletion: false,
     });
     return lazyCall(signature, () => {
-        const vtable = getTypeClass(type, {
-            ...(options.instanceType === undefined || options.interfaceType === undefined
-                ? {}
-                : { interfaceType: options.interfaceType }),
+        const vtable = getTypeClass(options.vtableType, {
+            ...(options.interfaceType === undefined ? {} : { interfaceType: options.interfaceType }),
             ...(options.vtableSize === undefined ? {} : { vtableSize: options.vtableSize }),
         });
         const callback = readField(descriptor, vtable, options.byteOffset) as DecodedCallback | null;

@@ -22,7 +22,7 @@ import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
 import { fromNative, isInstanceDescriptor, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
-import { compileDescriptor } from "./scalar-plan.js";
+import { compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
 import { toValueHandle, tryToValueHandle, unpackValueHandle } from "./value.js";
 
@@ -522,7 +522,9 @@ const bindCallbackOwner = (
         throw new TypeError("A callback owner factory requires a GObject return and input arguments");
     }
     const callbacks = spec.args.flatMap((arg, index) =>
-        arg.type.kind === "callback" ? [{ index, descriptor: arg.type, plan: compileDescriptor(arg.type) }] : [],
+        arg.type.kind === "callback"
+            ? [{ index, descriptor: arg.type, plan: compileCallbackDescriptor(arg.type) }]
+            : [],
     );
     const invoke = bindNativeCallable(
         sharedLibrary,
@@ -542,7 +544,6 @@ const bindCallbackOwner = (
             if (callback == null) {
                 continue;
             }
-            if (plan.abi.kind !== "callback") throw new TypeError("A callback factory requires a callback signature");
             const handle = createFunction(plan.abi.signature, plan.encode(wrapCallbackValue(descriptor, callback)), {
                 kind: "pointer",
             });

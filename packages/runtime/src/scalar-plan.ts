@@ -19,7 +19,7 @@ import { cairoPathConverter } from "./foreign-record.js";
 import { identity, numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
 import { callbackFailure } from "./callback-error.js";
-import { isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
+import { type CallbackDescriptor, isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
 import { toHashTableEntries } from "./collections.js";
 import { LIB } from "./library.js";
 import { decodeText, decodeTextArray, encodeText } from "./text.js";
@@ -40,6 +40,8 @@ type PlanDefinition = {
     referenceStorage?: ReferencePlan;
 };
 type ScalarPlan = PlanDefinition & { readonly compiled: ExternalObject<CompiledDescriptor> };
+type CallbackPlanDefinition = PlanDefinition & { abi: Extract<NativeDescriptor, { kind: "callback" }> };
+type CallbackPlan = CallbackPlanDefinition & Pick<ScalarPlan, "compiled">;
 type DescriptorPlans = { args: ScalarPlan[]; returns: ScalarPlan };
 type Callback = (...args: unknown[]) => unknown;
 type CallbackShape = {
@@ -497,6 +499,43 @@ const callbackScope = (
     return descriptor.hasUserData === true ? "call" : "forever";
 };
 
+const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition => {
+    const plans = compileDescriptors(descriptor.argDescriptors, descriptor.returnDescriptor);
+    return {
+        abi: {
+            kind: "callback",
+            scope: callbackScope(descriptor),
+            hasDestroy: descriptor.hasDestroy ?? false,
+            destroyKind: descriptor.destroyKind ?? "destroyNotify",
+            hasUserData: descriptor.hasUserData ?? false,
+            releaseWithCompletion:
+                descriptor.scope === "notified" && descriptor.hasDestroy !== true && descriptor.hasUserData === true,
+            ...(descriptor.fallbackFnName === undefined
+                ? {}
+                : {
+                      fallbackResolver: functionResolver(
+                          descriptor.sharedLibrary ?? "(no library)",
+                          descriptor.fallbackFnName,
+                      ),
+                  }),
+            signature: bindFunction(
+                plans.args.map((argument) => argument.compiled),
+                plans.returns.compiled,
+                descriptor.name ?? "callback",
+                callLayout(descriptor.argDescriptors),
+                {
+                    canThrow: descriptor.canThrow ?? false,
+                    ...(descriptor.userDataIndex === undefined ? {} : { userDataIndex: descriptor.userDataIndex }),
+                    ...(descriptor.fallbackReturn === undefined ? {} : { fallbackReturn: descriptor.fallbackReturn }),
+                    ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
+                },
+            ),
+        },
+        encode: (value) => encodeCallback(descriptor, plans, value),
+        decode: identity,
+    };
+};
+
 const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
     switch (descriptor.kind) {
         case "array": {
@@ -519,46 +558,7 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
             return referencePlan(descriptor);
         }
         case "callback": {
-            const plans = compileDescriptors(descriptor.argDescriptors, descriptor.returnDescriptor);
-            return {
-                abi: {
-                    kind: "callback",
-                    scope: callbackScope(descriptor),
-                    hasDestroy: descriptor.hasDestroy ?? false,
-                    destroyKind: descriptor.destroyKind ?? "destroyNotify",
-                    hasUserData: descriptor.hasUserData ?? false,
-                    releaseWithCompletion:
-                        descriptor.scope === "notified" &&
-                        descriptor.hasDestroy !== true &&
-                        descriptor.hasUserData === true,
-                    ...(descriptor.fallbackFnName === undefined
-                        ? {}
-                        : {
-                              fallbackResolver: functionResolver(
-                                  descriptor.sharedLibrary ?? "(no library)",
-                                  descriptor.fallbackFnName,
-                              ),
-                          }),
-                    signature: bindFunction(
-                        plans.args.map((argument) => argument.compiled),
-                        plans.returns.compiled,
-                        descriptor.name ?? "callback",
-                        callLayout(descriptor.argDescriptors),
-                        {
-                            canThrow: descriptor.canThrow ?? false,
-                            ...(descriptor.userDataIndex === undefined
-                                ? {}
-                                : { userDataIndex: descriptor.userDataIndex }),
-                            ...(descriptor.fallbackReturn === undefined
-                                ? {}
-                                : { fallbackReturn: descriptor.fallbackReturn }),
-                            ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
-                        },
-                    ),
-                },
-                encode: (value) => encodeCallback(descriptor, plans, value),
-                decode: identity,
-            };
+            return callbackPlan(descriptor);
         }
     }
 };
@@ -768,13 +768,16 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
     }
 };
 
-const compileDescriptor = (descriptor: Descriptor): ScalarPlan => {
+const compilePlan = <D extends Descriptor, P extends PlanDefinition>(
+    descriptor: D,
+    build: (descriptor: D) => P,
+): P & Pick<ScalarPlan, "compiled"> => {
     if (compilingDescriptors.has(descriptor)) {
         throw new TypeError("Descriptor nesting must not contain cycles");
     }
     compilingDescriptors.add(descriptor);
     try {
-        const plan = buildPlan(descriptor);
+        const plan = build(descriptor);
         let compiled: ExternalObject<CompiledDescriptor> | undefined;
         return {
             ...plan,
@@ -787,6 +790,11 @@ const compileDescriptor = (descriptor: Descriptor): ScalarPlan => {
     }
 };
 
+const compileDescriptor = (descriptor: Descriptor): ScalarPlan => compilePlan(descriptor, buildPlan);
+
+const compileCallbackDescriptor = (descriptor: CallbackDescriptor): CallbackPlan =>
+    compilePlan(descriptor, callbackPlan);
+
 const toAbi = (descriptor: Descriptor): NativeDescriptor => compileDescriptor(descriptor).abi;
 
 const compileDescriptors = (args: Descriptor[], returns: Descriptor): DescriptorPlans => ({
@@ -794,5 +802,13 @@ const compileDescriptors = (args: Descriptor[], returns: Descriptor): Descriptor
     returns: compileDescriptor(returns),
 });
 
-export { adaptCallback, compileDescriptor, compileDescriptors, resultRejection, signalDefaultReturn, toAbi };
+export {
+    adaptCallback,
+    compileCallbackDescriptor,
+    compileDescriptor,
+    compileDescriptors,
+    resultRejection,
+    signalDefaultReturn,
+    toAbi,
+};
 export type { DescriptorPlans };
