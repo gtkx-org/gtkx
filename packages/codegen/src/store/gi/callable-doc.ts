@@ -147,7 +147,7 @@ const returnsText = (
     return tupleReturnsText(primary, outs);
 };
 
-const docIdentifiers = (callable: GirFunction, renames: Map<string, string> | undefined): Map<string, string> => {
+const docIdentifiers = (callable: GirFunction, renames?: Map<string, string>): Map<string, string> => {
     const identifiers = renamesWithInstance(callable.parameters, callable.instance);
     const overrides = renames ?? new Map<string, string>();
 
@@ -188,4 +188,4 @@ const callableDoc = (context: ModuleContext, callable: GirFunction, options: Cal
         callableSpec(context, callable, options),
     );
 
-export { callableDoc, callableNote, callableSpec };
+export { callableDoc, callableNote, callableSpec, docIdentifiers };

@@ -37,6 +37,13 @@ export {
 } from "@gtkx/runtime/internal";
 export * from "./gobject.js";
 
+/**
+ * Disconnects the handler connected to `instance` under `handlerId`, such as an id that `GObject.signalConnect` or the
+ * instance's `connect` returned. An id that names no connected handler is ignored.
+ *
+ * @param instance The object the handler was connected to.
+ * @param handlerId The handler's id.
+ */
 export function signalHandlerDisconnect(instance: NativeInstance<GObjectObject>, handlerId: bigint | number): void {
     disconnectSignal(instance, handlerId);
 }

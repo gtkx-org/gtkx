@@ -1896,6 +1896,21 @@ describe("generated bindings", () => {
         expect(reference.lookup("Gio.OutputStream.writev").outcome).toBe("page");
     });
 
+    it("documents a GIR function an override replaces with the override's own documentation", () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const reference = loadApiReference({ libraries: ["GObject-2.0"], girPath, resolveFrom: directory.path });
+        const result = reference.lookup("GObject.signalHandlerDisconnect");
+        const page = result.outcome === "page" ? result.markdown : "";
+        expect(page).toContain("An id that names no connected handler is ignored.");
+        expect(page).not.toContain("becomes invalid and may be reused");
+        const symbols = reference
+            .symbols({ namespace: "GObject" })
+            .filter((symbol) => symbol.name === "signalHandlerDisconnect");
+        expect(symbols.map((symbol) => symbol.kind)).toEqual(["function"]);
+        expect(symbols[0]?.summary).toMatch(/^Disconnects the handler connected to instance under handlerId/);
+    });
+
     it("names parameters in the API reference's prose as its signatures name them", () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
@@ -7522,6 +7537,120 @@ describe("generated bindings", () => {
         expect(page.outcome === "page" ? page.markdown : "").toContain(followed);
         expect(declarations("glib")).toContain("](https://docs.gtk.org/glib/running.html");
         expect(declarations("glib")).not.toMatch(/\]\([\w.-]+\.html/);
+    });
+
+    it("points relative documentation images at the library's manual and keeps the alternative text of the rest", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Pictures-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gio" version="2.0"/>
+               <namespace name="Pictures" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Pictures" c:symbol-prefixes="pictures">
+                 <function name="name" c:identifier="g_get_prgname">
+                   <doc xml:space="preserve">Shows ![a diagram](diagram.png) beside ![a logo](https://example.org/logo.png).
+
+![](blank.png)</doc>
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Pictures-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = (namespace: string) =>
+            readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (name: string) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        const shown = "Shows a diagram beside ![a logo](https://example.org/logo.png).";
+        const relativeImage = /!\[[^\]]*\]\((?![a-z]+:)/;
+        for (const documentation of [declarations("pictures"), page("Pictures.name")]) {
+            expect(documentation).toContain(shown);
+            expect(documentation).not.toContain("blank.png");
+        }
+        for (const documentation of [declarations("gio"), page("Gio.MenuModel")]) {
+            expect(documentation).toContain("![](https://docs.gtk.org/gio/menu-example.png)");
+            expect(documentation).not.toMatch(relativeImage);
+        }
+    });
+
+    it("names parameters in function, callback and virtual method descriptions as the declarations do", async () => {
+        using directory = createProject();
+        const text = `<type name="utf8" c:type="const char*"/>`;
+        const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+        const source = `<type name="Source" c:type="ParamsSource*"/>`;
+        const targetArea = `<parameter name="target_area" transfer-ownership="none">${text}</parameter>`;
+        writeFileSync(
+            join(directory.path, "Params-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Params" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Params" c:symbol-prefixes="params">
+                 <callback name="VisitFunc" c:type="ParamsVisitFunc">
+                   <doc xml:space="preserve">Visits @visited_item.</doc>
+                   ${nothing}
+                   <parameters><parameter name="visited_item" transfer-ownership="none">${text}</parameter></parameters>
+                 </callback>
+                 <function name="guess" c:identifier="g_get_prgname">
+                   <doc xml:space="preserve">Guesses from @file_name and sets @result_uncertain when unsure.</doc>
+                   <return-value transfer-ownership="none">${text}</return-value>
+                   <parameters>
+                     <parameter name="file_name" transfer-ownership="none">${text}</parameter>
+                     <parameter name="result_uncertain" direction="out" caller-allocates="0" transfer-ownership="full">
+                       <type name="gboolean" c:type="gboolean*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <class name="Source" c:type="ParamsSource" parent="GObject.Object" glib:type-name="ParamsSource"
+                   glib:get-type="params_source_get_type" glib:type-struct="SourceClass">
+                   <virtual-method name="fill">
+                     <doc xml:space="preserve">Fills @target_area.</doc>
+                     ${nothing}
+                     <parameters><instance-parameter name="self" transfer-ownership="none">${source}</instance-parameter>${targetArea}</parameters>
+                   </virtual-method>
+                 </class>
+                 <record name="SourceClass" c:type="ParamsSourceClass" glib:is-gtype-struct-for="Source">
+                   <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+                   <field name="fill"><callback name="fill">
+                     ${nothing}
+                     <parameters><parameter name="self" transfer-ownership="none">${source}</parameter>${targetArea}</parameters>
+                   </callback></field>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Params-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = readFileSync(join(realpathSync(gi.storeDir), "params", "params.d.ts"), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const pages = ["Params.guess", "Params.VisitFunc", "Params.Source"].map((name) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        });
+        const named = [
+            "Guesses from `fileName` and sets `resultUncertain` when unsure.",
+            "Visits `visitedItem`.",
+            "Fills `targetArea`.",
+        ];
+        for (const [index, sentence] of named.entries()) {
+            expect(declarations).toContain(sentence);
+            expect(pages[index]).toContain(sentence);
+        }
+        expect(pages.join("\n")).not.toMatch(/file_name|result_uncertain|visited_item|target_area/);
+        expect(reference.symbols({ namespace: "Params" }).map((symbol) => symbol.summary)).toContain(
+            "Guesses from fileName and sets resultUncertain when unsure.",
+        );
     });
 
     it("renders documentation links with the names the bindings generate and C names for the rest", async () => {
