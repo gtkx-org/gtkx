@@ -13,6 +13,11 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      * https://github.com/gtkx-org/gtkx/issues/1569
      */
     ["gtk_search_bar_connect_entry:entry", true],
+    /* TODO: Accept NULL, which a connection that is not a message bus connection needs, until GIO annotates this
+     * parameter as nullable. Remove once every GLib release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2153
+     */
+    ["g_dbus_object_manager_client_new:name", true],
     /* TODO: Accept NULL, which these setters take to clear or reset their property, until their libraries annotate the
      * parameters as nullable. Remove each once every release of its library that GTKX supports carries the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1756
