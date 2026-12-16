@@ -6,7 +6,7 @@ const argumentCount = (descriptor: Descriptor): number =>
         ? 1 + Number(descriptor.hasUserData === true) + Number(descriptor.hasDestroy === true)
         : 1;
 
-const callLayout = (descriptors: Descriptor[], fixedArgCount?: number): CallLayout => {
+const callLayout = (descriptors: Descriptor[], fixedArgCount?: number, canThrow = false): CallLayout => {
     if (
         fixedArgCount !== undefined &&
         (!Number.isInteger(fixedArgCount) || fixedArgCount < 0 || fixedArgCount > descriptors.length)
@@ -55,6 +55,9 @@ const callLayout = (descriptors: Descriptor[], fixedArgCount?: number): CallLayo
     }
 
     const layout: CallLayout = { argOrder };
+    if (canThrow) {
+        layout.errorIndex = descriptors.length - 1;
+    }
     if (fixedArgCount !== undefined) {
         layout.fixedArgCount = descriptors
             .slice(0, fixedArgCount)

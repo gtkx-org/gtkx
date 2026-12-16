@@ -396,6 +396,19 @@ impl Decoder for RefCodec {
 impl PtrWriter for RefCodec {}
 
 impl RefCodec {
+    /// The pointer a call wrote through a reference to a record, such as the `GError` a failing
+    /// call reports, or null when the call wrote none or was passed no reference.
+    pub(crate) fn written_pointer(stash: &ffi::Stash) -> *mut c_void {
+        match stash {
+            ffi::Stash::Storage(storage) if matches!(storage.data(), StashData::PtrSlot(_, _)) => {
+                // SAFETY: a pointer slot's storage is the one pointer its vector owns, which the
+                // call has returned from writing.
+                unsafe { *(storage.ptr() as *const *mut c_void) }
+            }
+            _ => std::ptr::null_mut(),
+        }
+    }
+
     fn null_ptr_stash() -> ffi::Stash {
         Self::slot_stash(std::ptr::null_mut(), None)
     }

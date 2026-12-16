@@ -172,7 +172,7 @@ function decodedCallbackCallable(
                     plans.args.map((argument) => argument.compiled),
                     plans.returns.compiled,
                     "decoded callback",
-                    callLayout(argDescriptors),
+                    callLayout(argDescriptors, undefined, canThrow),
                 ),
                 plans,
             );

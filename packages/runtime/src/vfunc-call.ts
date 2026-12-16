@@ -65,7 +65,7 @@ function bindOptionsFor(
         label,
         argDescriptors: plans.args.map((argument) => argument.compiled),
         returnDescriptor: plans.returns.compiled,
-        layout: callLayout(argDescriptors),
+        layout: callLayout(argDescriptors, undefined, descriptor.canThrow),
     };
 
     if (descriptor.vtableSize !== undefined) {
