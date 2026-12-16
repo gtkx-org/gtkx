@@ -47,7 +47,7 @@
         "oxlint-tsgolint": "7.0.2009",
         "react": "catalog:",
         "semver": "^7.8.6",
-        "tsx": "^4.23.15",
+        "tsx": "^4.23.16",
         "typescript": "catalog:",
         "typescript-eslint": "^8.75.0",
         "vitest": "catalog:",
