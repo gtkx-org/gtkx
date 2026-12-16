@@ -299,6 +299,10 @@ const hasUnsupportedCallbackParam = (
     callable: GirFunction,
     parameter: GirParameter,
 ): boolean => {
+    if (parameter.isForkedChildCallback) {
+        return false;
+    }
+
     const type = underlyingType(context.library, parameter.type);
 
     if (type?.kind !== "callback" || parameter.direction !== "in") {

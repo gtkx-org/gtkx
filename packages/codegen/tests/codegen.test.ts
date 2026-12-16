@@ -1527,6 +1527,32 @@ describe("generated bindings", () => {
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
 
+    it("takes only null for a function GLib would run in the child process it forks", async () => {
+        using directory = createProject();
+        const libraries = ["GLib-2.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            // @ts-expect-error the type of a function run in a forked child is not generated
+            export type ChildSetup = GLib.SpawnChildSetupFunc;
+            const flags = GLib.SpawnFlags.SEARCH_PATH;
+            // @ts-expect-error JavaScript cannot run in a forked child
+            void (() => GLib.spawnAsync(null, ["true"], null, flags, () => {}));
+            const [, output] = GLib.spawnSync(null, ["echo", "ran"], null, flags, null);
+            console.log(JSON.stringify(new TextDecoder().decode(output)));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toBe("ran\n");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.lookup("GLib.SpawnChildSetupFunc").outcome).toBe("notFound");
+    });
+
     it("constructs a zero-filled struct with new when the struct holds no pointer", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

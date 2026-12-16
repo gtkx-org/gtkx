@@ -9,6 +9,7 @@ import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
 import { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
+import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { IGNORED_TRUST_PARAMETERS } from "./ignored-trust-parameters.js";
 import { NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
@@ -77,6 +78,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
         parameter.nullable = NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
         parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
         parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
+        parameter.isForkedChildCallback = FORKED_CHILD_CALLBACKS.has(parameter.cType ?? "");
         parameter.optional ||= parameter.isIgnoredTrust && index === parameters.length - 1;
     }
 };
