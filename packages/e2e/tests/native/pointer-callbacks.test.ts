@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import { collectLogMessages } from "./helpers/log.js";
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-pointer-callbacks-"));
 const library = join(directory, "libgtkx-pointer-callbacks.so");
@@ -201,9 +201,11 @@ test.each(["borrowed", "full"] as const)(
             args: [{ type: t.object() }, { type: t.boolean }],
             returns: t.object(ownership),
         });
-        const references = await (async () => {
+        const ids: number[] = [];
+        await expectReleased(async () => {
             const target = new CallbackObject();
             const id = target.id;
+            ids.push(id);
             const handlerId = connectSignal(source, signal, {
                 callback: t.callback([t.object(), t.void], t.object(ownership), {
                     scope: "notified",
@@ -223,12 +225,10 @@ test.each(["borrowed", "full"] as const)(
                 expect(wasFinalized(id)).toBe(false);
             }
             disconnectSignal(source, handlerId);
-            return { object: new WeakRef(target), id };
-        })();
+            return [target];
+        });
 
-        expect(
-            await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true),
-        ).toBe(true);
+        expect(await didSettle(() => ids.every((id) => wasFinalized(id) === true))).toBe(true);
     },
 );
 
@@ -1256,7 +1256,7 @@ test.each([
     expect(await didSettle(() => sharedBoxesAlive() === 0)).toBe(true);
 });
 
-test("an inout object callback keeps, replaces or removes the object it is handed", async () => {
+test("an inout object callback keeps, replaces or removes the object it is handed, and the object it removes is released", async () => {
     const visitHeld = t.fn(library, "gtkx_callback_object_visit_held", {
         args: [{ type: t.callback([t.ref(t.object("full"), true)], t.void, { scope: "call" }) }],
         returns: t.void,
@@ -1286,11 +1286,16 @@ test("an inout object callback keeps, replaces or removes the object it is hande
         expect(heldId()).toBe(replacement);
         expect(await didSettle(() => wasFinalized(original) === true)).toBe(true);
 
-        visitHeld((object: CallbackObject | null) => {
-            seen.push(object?.id ?? null);
-            return null;
+        await expectReleased(() => {
+            const handed: CallbackObject[] = [];
+            visitHeld((object: CallbackObject | null) => {
+                seen.push(object?.id ?? null);
+                if (object !== null) handed.push(object);
+                return null;
+            });
+            expect(heldId()).toBe(0);
+            return handed;
         });
-        expect(heldId()).toBe(0);
         expect(await didSettle(() => wasFinalized(replacement) === true)).toBe(true);
         expect(seen).toEqual([original, replacement]);
     } finally {

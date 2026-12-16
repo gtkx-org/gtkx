@@ -180,22 +180,27 @@ test("string strv boxed and byte array properties round trip", () => {
     expect(GObject.getProperty(po, "someByteArray")).toEqual(new Uint8Array());
 });
 
-test("variant object gvalue enum and flags properties round trip", () => {
-    const po = new GIMarshallingTests.PropertiesObject({});
-    po.someVariant = GLib.Variant.newInt32(31);
-    expect(po.someVariant.getInt32()).toBe(31);
-    const owned = new GObject.Object({});
-    po.someObject = owned;
-    expect(po.someObject).toBe(owned);
-    const held = new GObject.Value();
-    held.init(GObject.typeFromName("gchararray"));
-    held.setString("held");
-    po.someGvalue = held;
-    expect(po.someGvalue.getString()).toBe("held");
-    po.someEnum = GIMarshallingTests.GEnum.VALUE2;
-    expect(po.someEnum).toBe(GIMarshallingTests.GEnum.VALUE2);
-    po.someFlags = GIMarshallingTests.Flags.VALUE2 | GIMarshallingTests.Flags.VALUE3;
-    expect(po.someFlags).toBe(6);
+test("variant object gvalue enum and flags properties round trip, and the values they held are released", async () => {
+    await expectReleased(() => {
+        const po = new GIMarshallingTests.PropertiesObject({});
+        const variant = GLib.Variant.newInt32(31);
+        po.someVariant = variant;
+        const readVariant = po.someVariant;
+        expect(readVariant.getInt32()).toBe(31);
+        const owned = new GObject.Object({});
+        po.someObject = owned;
+        expect(po.someObject).toBe(owned);
+        const held = new GObject.Value();
+        held.init(GObject.typeFromName("gchararray"));
+        held.setString("held");
+        po.someGvalue = held;
+        expect(po.someGvalue.getString()).toBe("held");
+        po.someEnum = GIMarshallingTests.GEnum.VALUE2;
+        expect(po.someEnum).toBe(GIMarshallingTests.GEnum.VALUE2);
+        po.someFlags = GIMarshallingTests.Flags.VALUE2 | GIMarshallingTests.Flags.VALUE3;
+        expect(po.someFlags).toBe(6);
+        return [po, variant, readVariant, owned, held];
+    });
 });
 
 test("nullable properties accept null and clear their value", () => {
@@ -349,23 +354,28 @@ test("object property writes refuse an instance of another type", () => {
     expect(po.someObject).toBeNull();
 });
 
-test("notify fires for the changed property and disconnect stops it", () => {
-    const po = new GIMarshallingTests.PropertiesObject({});
-    const seen: string[] = [];
-    const id = po.connect("notify::some-int", (pspec) => {
-        seen.push(pspec.getName());
+test("notify fires for the changed property and disconnect stops it, and the param specs it hands over are released", async () => {
+    await expectReleased(() => {
+        const po = new GIMarshallingTests.PropertiesObject({});
+        const seen: string[] = [];
+        const specs: GObject.ParamSpec[] = [];
+        const id = po.connect("notify::some-int", (pspec) => {
+            specs.push(pspec);
+            seen.push(pspec.getName());
+        });
+        expect(typeof id).toBe("bigint");
+        po.someInt = 7;
+        expect(seen).toEqual(["some-int"]);
+        po.someString = "unrelated";
+        expect(seen).toEqual(["some-int"]);
+        po.someInt = 8;
+        expect(seen).toEqual(["some-int", "some-int"]);
+        GObject.signalHandlerDisconnect(po, id);
+        po.someInt = 9;
+        expect(seen).toEqual(["some-int", "some-int"]);
+        expect(po.someInt).toBe(9);
+        return [po, ...specs];
     });
-    expect(typeof id).toBe("bigint");
-    po.someInt = 7;
-    expect(seen).toEqual(["some-int"]);
-    po.someString = "unrelated";
-    expect(seen).toEqual(["some-int"]);
-    po.someInt = 8;
-    expect(seen).toEqual(["some-int", "some-int"]);
-    GObject.signalHandlerDisconnect(po, id);
-    po.someInt = 9;
-    expect(seen).toEqual(["some-int", "some-int"]);
-    expect(po.someInt).toBe(9);
 });
 
 test("readonly property reads its value and writes throw", () => {

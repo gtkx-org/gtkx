@@ -532,6 +532,16 @@ gtkx_shapes_replace_counted (GtkxShapesCounted **counted)
   *counted = next;
 }
 
+void
+gtkx_shapes_swap_items (GtkxShapesItem ***items)
+{
+  static GtkxShapesItem *swapped[2];
+
+  swapped[0] = (*items)[1];
+  swapped[1] = (*items)[0];
+  *items = swapped;
+}
+
 static void
 free_item_list (gpointer list)
 {
@@ -1626,6 +1636,7 @@ typedef struct
   void (*replace_strv) (GtkxShapesReceiver *self, gchar ***strv);
   void (*fill_records) (GtkxShapesReceiver *self, GtkxShapesRecord *records, gsize length);
   void (*fill_plain_full) (GtkxShapesReceiver *self, GtkxShapesPlain *plain);
+  void (*param_none) (GtkxShapesReceiver *self, GParamSpec *param);
   void (*floating_unowned) (GtkxShapesReceiver *self, GtkxShapesUnowned *unowned);
   void (*floating_variant) (GtkxShapesReceiver *self, GVariant *variant);
 } GtkxShapesReceiverInterface;
@@ -2640,6 +2651,31 @@ gtkx_shapes_return_param_list (gboolean floating)
     list = g_list_prepend (list, param_new (value, floating));
 
   return list;
+}
+
+GParamSpec **
+gtkx_shapes_return_params_container (gsize *length)
+{
+  GParamSpec **params = g_new (GParamSpec *, N_VALUES);
+
+  for (guint index = 0; index < N_VALUES; index++)
+    params[index] = keep (param_new (index + 1, FALSE), (GDestroyNotify) g_param_spec_unref);
+  *length = N_VALUES;
+
+  return params;
+}
+
+guint
+gtkx_shapes_hand_param_none (GtkxShapesReceiver *receiver)
+{
+  GParamSpec *param = param_new (74, FALSE);
+  guint value;
+
+  receiver_iface (receiver)->param_none (receiver, param);
+  value = gtkx_shapes_get_param_value (param);
+  g_param_spec_unref (param);
+
+  return value;
 }
 
 GValue *

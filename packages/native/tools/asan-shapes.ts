@@ -36,8 +36,14 @@ type Marshalling = {
         : never;
 }[keyof Binding];
 
+/**
+ * The cells a process marshalled, those marshalled since its running test started, and those marshalled by a test before
+ * a release check passed.
+ */
+type RecordedShapes = { exercised: Set<string>; pending: Set<string>; released: Set<string> };
+
 declare global {
-    var gtkxNativeShapes: Set<string> | undefined;
+    var gtkxNativeShapes: RecordedShapes | undefined;
 }
 
 const containers: Record<ArrayKind, string> = {
@@ -148,11 +154,17 @@ const isCallable = (value: unknown): value is Callable => typeof value === "func
 const isBinding = (value: unknown): value is Binding =>
     typeof value === "object" && value !== null && "compileDescriptor" in value;
 
-/** The shape cells the ASan loader's recorder has seen this process marshal. */
-const getExercisedShapes = (): Set<string> => {
+/** The shape cells the ASan loader's recorder has seen this process marshal, and those a release check covered. */
+const getRecordedShapes = (): RecordedShapes => {
     const shapes = globalThis.gtkxNativeShapes;
     if (shapes === undefined) throw new Error("The native suite records shapes only through the ASan loader");
     return shapes;
+};
+
+/** Credits the cells marshalled since the running test started to the release check that just passed. */
+const creditReleaseCheck = (): void => {
+    const { pending, released } = getRecordedShapes();
+    for (const cell of pending) released.add(cell);
 };
 
 /**
@@ -163,13 +175,16 @@ const getExercisedShapes = (): Set<string> => {
  */
 const recordShapes = (binding: Binding): Binding => {
     const native = { ...binding };
-    const shapes = new Set<string>();
+    const shapes: RecordedShapes = { exercised: new Set(), pending: new Set(), released: new Set() };
     const values = new WeakMap<ExternalObject<CompiledDescriptor>, Value>();
     const signatures = new WeakMap<ExternalObject<FunctionSignature>, Signature>();
     globalThis.gtkxNativeShapes = shapes;
 
     const record = (cells: string[]): void => {
-        for (const cell of cells) shapes.add(cell);
+        for (const cell of cells) {
+            shapes.exercised.add(cell);
+            shapes.pending.add(cell);
+        }
     };
     const valueFor = (descriptor: ExternalObject<CompiledDescriptor>): Value => {
         const value = values.get(descriptor);
@@ -270,4 +285,13 @@ const recordShapes = (binding: Binding): Binding => {
     return { ...native, ...wrappers };
 };
 
-export { boxedKinds, fundamentalKinds, getExercisedShapes, isBinding, kindFor, recordShapes, transferFor };
+export {
+    boxedKinds,
+    creditReleaseCheck,
+    fundamentalKinds,
+    getRecordedShapes,
+    isBinding,
+    kindFor,
+    recordShapes,
+    transferFor,
+};

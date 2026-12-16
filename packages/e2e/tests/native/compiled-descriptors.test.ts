@@ -15,8 +15,8 @@ import {
     writeField,
 } from "@gtkx/native";
 import { getHandle, t } from "@gtkx/runtime/internal";
-import { expect, test } from "vitest";
-import { didSettle } from "./helpers/memory.js";
+import { assert, expect, test } from "vitest";
+import { didSettle, expectReleased } from "./helpers/memory.js";
 
 const glib = "libglib-2.0.so.0";
 const variant = t.fundamental(glib, "g_variant_ref", "g_variant_unref");
@@ -28,7 +28,7 @@ const symbol = (library: string, name: string): ExternalObject<Handle> => {
     return handle;
 };
 
-test("one compiled descriptor serves fields, function signatures, and pointer values", () => {
+test("one compiled descriptor serves fields, function signatures, and pointer values, and the variants it reads are released", async () => {
     const descriptor = compileDescriptor({
         kind: "fundamental",
         ownership: "borrowed",
@@ -51,19 +51,24 @@ test("one compiled descriptor serves fields, function signatures, and pointer va
     );
     const variantTarget = symbol(glib, "g_variant_get_int32");
     const pointerTarget = symbol("libgobject-2.0.so.0", "g_value_get_pointer");
-    const source = newVariant(42);
-    const field = alloc(8);
-    writeField(descriptor, field, 0, source);
-    const value = new GObject.Value();
-    value.init(GObject.typeFromName("gpointer"));
-    setValuePointer(getHandle(value), descriptor, source, false);
+    await expectReleased(() => {
+        const source = newVariant(42);
+        const field = alloc(8);
+        writeField(descriptor, field, 0, source);
+        const value = new GObject.Value();
+        value.init(GObject.typeFromName("gpointer"));
+        setValuePointer(getHandle(value), descriptor, source, false);
 
-    const fromField = readField(descriptor, field, 0);
-    const fromValue = call(readPointer, pointerTarget, [getHandle(value)]);
+        const fromField = readField(descriptor, field, 0);
+        const fromValue = call(readPointer, pointerTarget, [getHandle(value)]);
 
-    expect(call(readVariant, variantTarget, [fromField])).toBe(42);
-    expect(call(readVariant, variantTarget, [fromValue])).toBe(42);
-    expect(call(readVariant, variantTarget, [source])).toBe(42);
+        expect(call(readVariant, variantTarget, [fromField])).toBe(42);
+        expect(call(readVariant, variantTarget, [fromValue])).toBe(42);
+        expect(call(readVariant, variantTarget, [source])).toBe(42);
+        const variants = [source, fromField, fromValue];
+        assert(variants.every((variant) => typeof variant === "object" && variant !== null));
+        return variants;
+    });
 });
 
 test("buffer descriptors pass pointers as opaque handles and refuse addresses", () => {

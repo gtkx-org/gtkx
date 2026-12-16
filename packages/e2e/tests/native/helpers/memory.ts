@@ -1,4 +1,5 @@
 import { expect } from "vitest";
+import { creditReleaseCheck } from "../../../../native/tools/asan-shapes.js";
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -40,6 +41,7 @@ const expectReleased = async (produce: () => Iterable<object> | PromiseLike<Iter
     const references = await track(produce);
 
     expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
+    creditReleaseCheck();
 };
 
 export { didSettle, drainGC, expectReleased };

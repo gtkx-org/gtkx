@@ -171,6 +171,14 @@ const callResults = `
   ${fn("out_item", returns("none", none), [parameter("value", "none", uint), parameter("item", "none", itemSlot, out)])}
   ${fn("double_plain", returns("none", none), [parameter("plain", "none", plain, inout)])}
   ${fn("replace_counted", returns("none", none), [parameter("counted", "full", countedSlot, inout)])}
+  ${fn("swap_items", returns("none", none), [
+      parameter(
+          "items",
+          "none",
+          `<array fixed-size="2" zero-terminated="0" c:type="GtkxShapesItem***">${item}</array>`,
+          inout,
+      ),
+  ])}
   ${asyncPair("item_list", [], returns("full", itemList))}
   ${asyncPair("variant", [parameter("value", "none", uint)], returns("full", variant))}
   ${asyncPair("counted", [parameter("value", "none", uint)], returns("full", counted))}
@@ -588,6 +596,7 @@ const receiverSlots = [
         hand: "handFillPlainFull",
         parameters: [parameter("plain", "full", plain, callerAllocated)],
     },
+    { name: "param_none", hand: "handParamNone", parameters: [parameter("param", "none", paramSpec)] },
 ] as const;
 const floatingReceiverSlots = [
     { name: "floating_unowned", parameters: [parameter("unowned", "none", unowned)] },
@@ -744,6 +753,11 @@ const fullParams = `
       parameter("param", "full", paramSpecSlot, ' direction="inout" caller-allocates="0"'),
   ])}
   ${fn("return_param_list", returns("full", list(paramSpec)), [floatingParameter])}
+  ${fn(
+      "return_params_container",
+      returns("container", `<array length="0" zero-terminated="0" c:type="GParamSpec**">${paramSpec}</array>`),
+      [length],
+  )}
   ${fn("return_param_value", returns("full", '<type name="GObject.Value" c:type="GValue*"/>'), [
       valueParameter,
       floatingParameter,
@@ -828,6 +842,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     outItem: (value: number) => Value;
     doublePlain: (plain: Value) => void;
     replaceCounted: (counted: Value) => Value;
+    swapItems: (items: Value[]) => Value[];
     itemListAsync: () => Promise<Value[]>;
     variantAsync: (value: number) => Promise<Variant>;
     countedAsync: (value: number) => Promise<Value>;
@@ -880,6 +895,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     outParam: (value: number, floating: boolean) => object;
     replaceParam: (value: number, floating: boolean, param: object) => object;
     returnParamList: (floating: boolean) => object[];
+    returnParamsContainer: () => object[];
     returnParamValue: (value: number, floating: boolean) => object;
     paramAsync: (value: number, floating: boolean) => Promise<object>;
     outParamAsync: (value: number, floating: boolean) => Promise<object>;

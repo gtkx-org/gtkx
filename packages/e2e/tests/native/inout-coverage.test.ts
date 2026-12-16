@@ -94,19 +94,22 @@ test("caller-allocated GArray output owns the populated elements and container",
     expect(GIMarshallingTests.garrayUtf8FullOutCallerAllocated()).toEqual(["0", "1", "2"]);
 });
 
-test("handle replacement preserves the caller's objects and owns returned instances", async () => {
+test("handle replacement preserves the caller's objects and owns returned instances, and the objects the caller owns are released", async () => {
     const original = GIMarshallingTests.BoxedStruct.new();
     original.long = 42n;
     const replacement = GIMarshallingTests.BoxedStruct.inout(original);
     expect(replacement.long).toBe(0n);
     expect(original.long).toBe(42n);
-    const object = new GIMarshallingTests.Object({ int: 42 });
-    const borrowed = GIMarshallingTests.Object.noneInout(object);
-    const owned = GIMarshallingTests.Object.fullInout(object);
-    await drainGC();
-    expect(object.int).toBe(42);
-    expect(borrowed.int).toBe(0);
-    expect(owned.int).toBe(0);
+    await expectReleased(async () => {
+        const object = new GIMarshallingTests.Object({ int: 42 });
+        const borrowed = GIMarshallingTests.Object.noneInout(object);
+        const owned = GIMarshallingTests.Object.fullInout(object);
+        await drainGC();
+        expect(object.int).toBe(42);
+        expect(borrowed.int).toBe(0);
+        expect(owned.int).toBe(0);
+        return [object, owned];
+    });
 });
 
 test("call.inout object full: C drops the caller's object and hands back one the caller owns, and both are released", async () => {
