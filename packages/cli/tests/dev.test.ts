@@ -379,6 +379,60 @@ describe("gtkx dev", () => {
         await expectLegendWidths(project.root, readyPath, expected);
     });
 
+    it("ranks the styles of an app inside its library's directory above the library's in development and production", async () => {
+        using library = createProject();
+        const root = join(library.root, "example");
+        const readyPath = join(root, "widths.json");
+        library.write(
+            "package.json",
+            JSON.stringify({
+                name: "nested-legend",
+                version: "1.0.0",
+                type: "module",
+                exports: "./index.js",
+                peerDependencies: { "@gtkx/css": "*", "@gtkx/react": "*" },
+            }),
+        );
+        library.write(
+            "index.js",
+            `import "./legend.css";
+            import { injectGlobal } from "@gtkx/css";
+            injectGlobal\`.legend .called { min-width: 10px; }\`;`,
+        );
+        library.write("legend.css", ".legend .imported { min-width: 10px; }");
+        const app = {
+            ...library,
+            root,
+            write: (path: string, content: string | Buffer) => {
+                library.write(`example/${path}`, content);
+            },
+        };
+        app.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "nested-legend": "file:.." },
+            }),
+        );
+        app.write("gtkx.config.ts", readFileSync(join(library.root, "gtkx.config.ts"), "utf8"));
+        mkdirSync(join(root, "node_modules"));
+        symlinkSync("../../node_modules/@gtkx", join(root, "node_modules/@gtkx"), "dir");
+        symlinkSync("../..", join(root, "node_modules/nested-legend"), "dir");
+        app.write("src/app.css", ".imported { min-width: 30px; }");
+        writeLegendApp(
+            app,
+            readyPath,
+            `import "./app.css";
+            import "nested-legend";
+            import { injectGlobal } from "@gtkx/css";
+            injectGlobal\`.called { min-width: 40px; }\`;`,
+            ['["imported"]', '["called"]'],
+        );
+        await expectLegendWidths(root, readyPath, [30, 40]);
+    });
+
     it("applies imported CSS in a project that does not list @gtkx/css in development, tests and production", async () => {
         using project = createProject();
         const readyPath = join(project.root, "widths.json");
