@@ -69,7 +69,7 @@ const entryParameterType = ({ parameterType }: ActionEntryObj): VariantType | nu
         return new VariantType(parameterType);
     }
 
-    return parameterType instanceof VariantType ? parameterType : null;
+    return parameterType ?? null;
 };
 
 const entryState = ({ state }: ActionEntryObj): Variant | null => {
@@ -81,7 +81,7 @@ const entryState = ({ state }: ActionEntryObj): Variant | null => {
         return Variant.parse(null, state);
     }
 
-    return state instanceof Variant ? state : null;
+    return state ?? null;
 };
 
 function addActionEntries(this: ActionMap, entries: Iterable<ActionEntryObj>): void {
@@ -93,11 +93,11 @@ function addActionEntries(this: ActionMap, entries: Iterable<ActionEntryObj>): v
         });
         const { activate, changeState } = entry;
 
-        if (typeof activate === "function") {
+        if (activate !== undefined) {
             action.connect("activate", (parameter) => activate.call(action, action, parameter));
         }
 
-        if (typeof changeState === "function") {
+        if (changeState !== undefined) {
             action.connect("change-state", (value) => changeState.call(action, action, value));
         }
 

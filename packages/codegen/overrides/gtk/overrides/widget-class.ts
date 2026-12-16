@@ -7,12 +7,8 @@ registerClassOption("cssName", (klass, name) => {
         throw new TypeError("cssName requires a GtkWidget parent");
     }
 
-    if (typeof name !== "string") {
-        throw new TypeError("cssName must be a string");
-    }
-
     return (handle) => {
-        wrapHandle(handle, GeneratedWidgetClass).setCssName(name);
+        wrapHandle(handle, GeneratedWidgetClass).setCssName(name as string);
     };
 });
 

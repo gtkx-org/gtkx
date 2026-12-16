@@ -430,10 +430,6 @@ declare module "../gio.js" {
 }
 
 Application.prototype.runAsync = function (argv: string[] | null): Promise<number> {
-    if (argv !== null && !Array.isArray(argv)) {
-        return Promise.reject(new TypeError("Application.runAsync requires an argument array or null"));
-    }
-
     if (!isDerivedApplication(this)) {
         return Promise.reject(new Error("Application.runAsync requires an application constructed by its namespace"));
     }
