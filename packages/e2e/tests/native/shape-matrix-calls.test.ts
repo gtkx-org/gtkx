@@ -58,6 +58,15 @@ test("call.out boxed-refcounted full: the caller owns the record C hands over, a
     });
 });
 
+test("call.out object none: the object C lends stays readable after C drops it, and is released", async () => {
+    await expectFixtureReleased(() => {
+        const item = Shapes.outItem(5);
+        Shapes.release();
+        expect(item.getValue()).toBe(5);
+        return [item];
+    });
+});
+
 test("call.inout boxed none: C updates the caller's record in place", () => {
     const plain = new Shapes.Plain({ value: 4 });
     Shapes.doublePlain(plain);
@@ -99,4 +108,12 @@ test("async-finish.return boxed-refcounted full: the caller owns the record, and
 
 test("async-finish.out string full: the caller owns the string the finish function hands over", async () => {
     await expect(Shapes.labelAsync(3)).resolves.toBe("label 3");
+});
+
+test("async-finish.out object full: the caller owns the object the finish function hands over, and it is released", async () => {
+    await expectFixtureReleased(async () => {
+        const item = await Shapes.itemAsync(8);
+        expect(item.getValue()).toBe(8);
+        return [item];
+    });
 });
