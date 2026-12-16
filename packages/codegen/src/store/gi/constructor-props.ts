@@ -475,6 +475,7 @@ export {
     constructorPropsRef,
     isAbstractClass,
     isFundamentalClass,
+    isSubclassOnly,
     renderConstructorPropsDoc,
     renderConstructorPropsInterface,
     renderClassConstructor,
