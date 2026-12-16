@@ -164,7 +164,12 @@ const connectionTable: WeakMap<object, SignalConnections> = new WeakMap();
 const signalDispatchTable: Map<number, SignalDispatch> = new Map();
 const pendingSignalDispatches: Map<string, PendingSignalDispatch[]> = new Map();
 const gQuarkFromString = bind(LIB, "g_quark_from_string", [stringT("borrowed")], uint32T);
-const gSignalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), gtypeT], uint32T);
+const gSignalParseName = bind(
+    LIB,
+    "g_signal_parse_name",
+    [stringT("borrowed"), gtypeT, refT(uint32T), refT(uint32T), booleanT],
+    booleanT,
+);
 const gSignalName = bind(LIB, "g_signal_name", [uint32T], stringT("borrowed"));
 const gSignalQuery = bind(LIB, "g_signal_query", [uint32T, bufferT], voidT);
 const SIGNAL_TYPE_STATIC_SCOPE = 1n;
@@ -380,7 +385,16 @@ function hasSignalListener(instance: object, signals?: string[]): boolean {
     });
 }
 
-const signalIdFor = (type: bigint, signal: string): number => gSignalLookup(getSignalBaseName(signal), type) as number;
+/**
+ * The id of the signal that `signal`, with or without a `::detail` suffix, names on `type`, or 0 when GLib's parser
+ * rejects it there, as it does an invalid name, an empty detail, or a detail on a signal that takes none.
+ */
+const signalIdFor = (type: bigint, signal: string): number => {
+    const signalId = { value: 0 };
+    gSignalParseName(signal, type, signalId, { value: 0 }, true);
+
+    return signalId.value;
+};
 
 const ownSignalNames = (type: bigint): string[] => {
     const countRef = { value: 0 };
@@ -809,7 +823,7 @@ const signalDispatchFor = (instance: object, signal: string): SignalDispatch | u
         return undefined;
     }
 
-    const signalId = signalIdFor(instanceType, name);
+    const signalId = signalIdFor(instanceType, signal);
 
     if (signalId === 0) {
         return undefined;

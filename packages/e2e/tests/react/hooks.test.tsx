@@ -12,6 +12,7 @@ import { registerClass, typeName } from "@gtkx/runtime";
 import { act, render, renderHook, waitFor } from "@gtkx/testing";
 import { createRef, forwardRef, memo, useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
 vi.mock("@gtkx/runtime", async (importOriginal) => {
@@ -534,6 +535,19 @@ describe("useSignal (undeclared names)", () => {
         });
 
         expect(seen).toEqual([[]]);
+    });
+
+    it("throws for a marked name GLib does not accept, without a critical", async () => {
+        const button = new Gtk.Button({});
+        const criticals = await collectCriticals(async () => {
+            await expect(
+                renderHook(() => {
+                    useSignal(button, GObject.undeclared("clicked.twice"), () => undefined);
+                }),
+            ).rejects.toThrow(TypeError);
+        });
+
+        expect(criticals).toEqual([]);
     });
 
     it("rejects a misspelt signal name that is not marked", () => {
