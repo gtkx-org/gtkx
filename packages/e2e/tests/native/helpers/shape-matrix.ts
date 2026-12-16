@@ -1,3 +1,4 @@
+import type { Interface } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -31,13 +32,16 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const none = '<type name="none" c:type="void"/>';
 const uint = '<type name="guint" c:type="guint"/>';
+const boolean = '<type name="gboolean" c:type="gboolean"/>';
 const item = '<type name="Item" c:type="GtkxShapesItem*"/>';
+const itemSlot = '<type name="Item" c:type="GtkxShapesItem**"/>';
 const counted = '<type name="Counted" c:type="GtkxShapesCounted*"/>';
 const countedSlot = '<type name="Counted" c:type="GtkxShapesCounted**"/>';
 const plain = '<type name="Plain" c:type="GtkxShapesPlain*"/>';
 const variant = '<type name="GLib.Variant" c:type="GVariant*"/>';
 const variantSlot = '<type name="GLib.Variant" c:type="GVariant**"/>';
 const itemList = `<type name="GLib.List" c:type="GList*">${item}</type>`;
+const out = ' direction="out" caller-allocates="0"';
 const returns = (transfer: string, type: string) =>
     `<return-value transfer-ownership="${transfer}">${type}</return-value>`;
 const parameter = (name: string, transfer: string, type: string, attributes = "") =>
@@ -156,12 +160,13 @@ const callResults = `
   ${containerReturns.map(({ name, returnValue }) => fn(name, returnValue)).join("")}
   ${fn("out_variant", returns("none", none), [
       parameter("value", "none", uint),
-      parameter("variant", "full", variantSlot, ' direction="out" caller-allocates="0"'),
+      parameter("variant", "full", variantSlot, out),
   ])}
   ${fn("out_counted", returns("none", none), [
       parameter("value", "none", uint),
-      parameter("counted", "full", countedSlot, ' direction="out" caller-allocates="0"'),
+      parameter("counted", "full", countedSlot, out),
   ])}
+  ${fn("out_item", returns("none", none), [parameter("value", "none", uint), parameter("item", "none", itemSlot, out)])}
   ${fn("double_plain", returns("none", none), [
       parameter("plain", "none", plain, ' direction="inout" caller-allocates="0"'),
   ])}
@@ -171,19 +176,12 @@ const callResults = `
   ${asyncPair("item_list", [], returns("full", itemList))}
   ${asyncPair("variant", [parameter("value", "none", uint)], returns("full", variant))}
   ${asyncPair("counted", [parameter("value", "none", uint)], returns("full", counted))}
-  ${asyncPair(
-      "label",
-      [parameter("value", "none", uint)],
-      returns("none", '<type name="gboolean" c:type="gboolean"/>'),
-      [
-          parameter(
-              "label",
-              "full",
-              '<type name="utf8" c:type="gchar**"/>',
-              ' direction="out" caller-allocates="0" nullable="1"',
-          ),
-      ],
-  )}`;
+  ${asyncPair("label", [parameter("value", "none", uint)], returns("none", boolean), [
+      parameter("label", "full", '<type name="utf8" c:type="gchar**"/>', `${out} nullable="1"`),
+  ])}
+  ${asyncPair("item", [parameter("value", "none", uint)], returns("none", boolean), [
+      parameter("item", "full", itemSlot, out),
+  ])}`;
 
 const callArguments = `
   ${fn("sum_item_list", returns("none", uint), [parameter("list", "none", itemList)])}
@@ -206,6 +204,183 @@ const callArguments = `
       parameter("length", "none", '<type name="gsize" c:type="gsize"/>'),
   ])}`;
 
+const token = '<type name="Token" c:type="GtkxShapesToken*"/>';
+const provider = '<type name="Provider" c:type="GtkxShapesProvider*"/>';
+const emitter = '<type name="Emitter" c:type="GtkxShapesEmitter*"/>';
+const paramSpec = '<type name="GObject.ParamSpec" c:type="GParamSpec*"/>';
+const length = parameter("length", "full", '<type name="gsize" c:type="gsize*"/>', out);
+const callerAllocated = ' direction="out" caller-allocates="1"';
+const strv = (cType: string) => `<array c:type="${cType}"><type name="utf8"/></array>`;
+const hashTable = (value: string) =>
+    `<type name="GLib.HashTable" c:type="GHashTable**"><type name="utf8"/>${value}</type>`;
+const providerSlots = [
+    { name: "counted_full", use: "useCountedFull", returnValue: returns("full", counted) },
+    { name: "counted_none", use: "useCountedNone", returnValue: returns("none", counted) },
+    { name: "plain_full", use: "usePlainFull", returnValue: returns("full", plain) },
+    { name: "plain_none", use: "usePlainNone", returnValue: returns("none", plain) },
+    { name: "variant_full", use: "useVariantFull", returnValue: returns("full", variant) },
+    { name: "variant_none", use: "useVariantNone", returnValue: returns("none", variant) },
+    { name: "list_item_full", use: "useListItemFull", returnValue: returns("full", itemList) },
+    { name: "list_item_container", use: "useListItemContainer", returnValue: returns("container", itemList) },
+    {
+        name: "ptr_array_item_full",
+        use: "usePtrArrayItemFull",
+        returnValue: returns("full", `<array name="GLib.PtrArray" c:type="GPtrArray*">${item}</array>`),
+    },
+    { name: "strv_full", use: "useStrvFull", returnValue: returns("full", strv("gchar**")) },
+    {
+        name: "values_full",
+        use: "useValuesFull",
+        returnValue: returns("full", `<array length="1" zero-terminated="0" c:type="guint*">${uint}</array>`),
+        parameters: [length],
+    },
+    {
+        name: "closure_full",
+        use: "useClosureFull",
+        returnValue: returns("full", '<type name="GObject.Closure" c:type="GClosure*"/>'),
+    },
+    { name: "param_none", use: "useParamNone", returnValue: returns("none", paramSpec) },
+    {
+        name: "value_full",
+        use: "useValueFull",
+        returnValue: returns("full", '<type name="GObject.Value" c:type="GValue*"/>'),
+    },
+    {
+        name: "out_label_full",
+        use: "useOutLabelFull",
+        parameters: [parameter("label", "full", '<type name="utf8" c:type="gchar**"/>', out)],
+    },
+    {
+        name: "out_label_none",
+        use: "useOutLabelNone",
+        parameters: [parameter("label", "none", '<type name="utf8" c:type="const gchar**"/>', out)],
+    },
+    {
+        name: "out_counted_full",
+        use: "useOutCountedFull",
+        parameters: [parameter("counted", "full", countedSlot, out)],
+    },
+    {
+        name: "out_variant_full",
+        use: "useOutVariantFull",
+        parameters: [parameter("variant", "full", variantSlot, out)],
+    },
+    { name: "out_strv_full", use: "useOutStrvFull", parameters: [parameter("strv", "full", strv("gchar***"), out)] },
+    {
+        name: "out_variant_table_full",
+        use: "useOutVariantTableFull",
+        parameters: [parameter("table", "full", hashTable(variant), out)],
+    },
+    {
+        name: "out_item_table_full",
+        use: "useOutItemTableFull",
+        parameters: [parameter("table", "full", hashTable(item), out)],
+    },
+    {
+        name: "out_items_container",
+        use: "useOutItemsContainer",
+        parameters: [
+            parameter(
+                "items",
+                "container",
+                `<array length="2" zero-terminated="0" c:type="GtkxShapesItem***">${item}</array>`,
+                out,
+            ),
+            length,
+        ],
+    },
+    { name: "fill_plain", use: "useFillPlain", parameters: [parameter("plain", "none", plain, callerAllocated)] },
+    {
+        name: "fill_record",
+        use: "useFillRecord",
+        parameters: [parameter("record", "none", '<type name="Record" c:type="GtkxShapesRecord*"/>', callerAllocated)],
+    },
+] as const;
+const resultFuncs = [
+    { name: "PlainFunc", call: "call_plain_func", returnValue: returns("full", plain) },
+    {
+        name: "LabelFunc",
+        call: "call_label_func",
+        returnValue: returns("none", '<type name="utf8" c:type="const gchar*"/>'),
+    },
+    { name: "TokenFunc", call: "call_token_func", returnValue: returns("full", token) },
+    { name: "VariantFunc", call: "call_variant_func", returnValue: returns("full", variant) },
+];
+const pointer = '<type name="gpointer" c:type="gpointer"/>';
+const signal = (name: string, returnValue: string, parameters: string[]) =>
+    `<glib:signal name="${name}" when="last">
+       ${returnValue}
+       <parameters>${parameters.join("")}</parameters>
+     </glib:signal>`;
+
+const jsResults = `
+  <class name="Token" c:type="GtkxShapesToken" glib:type-name="GtkxShapesToken"
+    glib:get-type="gtkx_shapes_token_get_type" glib:fundamental="1" glib:ref-func="gtkx_shapes_token_ref"
+    glib:unref-func="gtkx_shapes_token_unref">
+    ${constructor("token", token)}
+    ${method("token", "get_value", returns("none", uint), token)}
+  </class>
+  <record name="Record" c:type="GtkxShapesRecord">
+    <field name="value" writable="1">${uint}</field>
+  </record>
+  ${fn("new_variant", returns("full", variant), [parameter("value", "none", uint)])}
+  ${fn("new_param", returns("full", paramSpec), [parameter("value", "none", uint)])}
+  <interface name="Provider" c:type="GtkxShapesProvider" glib:type-name="GtkxShapesProvider"
+    glib:get-type="gtkx_shapes_provider_get_type" glib:type-struct="ProviderInterface">
+    <prerequisite name="GObject.Object"/>
+  </interface>
+  <record name="ProviderInterface" c:type="GtkxShapesProviderInterface" glib:is-gtype-struct-for="Provider">
+    <field name="g_iface"><type name="GObject.TypeInterface" c:type="GTypeInterface"/></field>
+    ${providerSlots
+        .map(
+            (slot) =>
+                `<field name="${slot.name}">
+                   <callback name="${slot.name}">
+                     ${"returnValue" in slot ? slot.returnValue : returns("none", none)}
+                     <parameters>
+                       ${parameter("self", "none", provider)}${"parameters" in slot ? slot.parameters.join("") : ""}
+                     </parameters>
+                   </callback>
+                 </field>`,
+        )
+        .join("")}
+  </record>
+  ${providerSlots.map(({ name }) => fn(`use_${name}`, returns("none", uint), [parameter("provider", "none", provider)])).join("")}
+  ${resultFuncs
+      .map(
+          ({ name, call, returnValue }) =>
+              `<callback name="${name}" c:type="GtkxShapes${name}">
+                 ${returnValue}
+                 <parameters>${parameter("user_data", "none", pointer, ' closure="0"')}</parameters>
+               </callback>
+               ${fn(call, returns("none", uint), [
+                   parameter(
+                       "func",
+                       "none",
+                       `<type name="${name}" c:type="GtkxShapes${name}"/>`,
+                       ' scope="call" closure="1"',
+                   ),
+                   parameter("user_data", "none", pointer, ' nullable="1"'),
+               ])}`,
+      )
+      .join("")}
+  <class name="Emitter" c:type="GtkxShapesEmitter" parent="GObject.Object" glib:type-name="GtkxShapesEmitter"
+    glib:get-type="gtkx_shapes_emitter_get_type" glib:type-struct="EmitterClass">
+    ${callable("constructor", "new", "emitter_new", returns("full", emitter), [])}
+    ${signal("out-value", returns("none", none), [parameter("value", "full", '<type name="guint" c:type="gpointer"/>', out)])}
+    ${signal("fill-plain", returns("none", none), [parameter("plain", "none", plain, callerAllocated)])}
+    ${signal("make-counted", returns("full", counted), [parameter("value", "none", uint)])}
+  </class>
+  <record name="EmitterClass" c:type="GtkxShapesEmitterClass" glib:is-gtype-struct-for="Emitter">
+    <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+  </record>
+  ${fn("emit_out_value", returns("none", uint), [parameter("emitter", "none", emitter)])}
+  ${fn("emit_fill_plain", returns("none", uint), [parameter("emitter", "none", emitter)])}
+  ${fn("emit_make_counted", returns("none", uint), [
+      parameter("emitter", "none", emitter),
+      parameter("value", "none", uint),
+  ])}`;
+
 writeFileSync(
     join(directory, "GtkxShapes-1.0.gir"),
     `<?xml version="1.0"?>
@@ -218,6 +393,7 @@ writeFileSync(
          ${values}
          ${callResults}
          ${callArguments}
+         ${jsResults}
        </namespace>
      </repository>`,
 );
@@ -230,27 +406,50 @@ await runCodegen({
 
 type Value = { getValue: () => number };
 type Variant = { getUint32: () => number };
+type Field = { value: number };
+type Emitter = {
+    connect: ((signal: "out-value", handler: () => number) => number) &
+        ((signal: "fill-plain", handler: (plain: Field) => void) => number) &
+        ((signal: "make-counted", handler: (value: number) => Value) => number);
+};
 const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     Item: { new: (value: number) => Value };
     Counted: { new: (value: number) => Value };
-    Plain: new (fields: { value: number }) => Value & { value: number };
+    Plain: new (fields: Field) => Value & Field;
+    Token: { new: (value: number) => Value };
+    Record: new (fields: Field) => Field;
+    Provider: Interface<never>;
+    Emitter: { new: () => Emitter };
     live: () => number;
     release: () => void;
     outVariant: (value: number) => Variant;
     outCounted: (value: number) => Value;
+    outItem: (value: number) => Value;
     doublePlain: (plain: Value) => void;
     replaceCounted: (counted: Value) => Value;
     itemListAsync: () => Promise<Value[]>;
     variantAsync: (value: number) => Promise<Variant>;
     countedAsync: (value: number) => Promise<Value>;
     labelAsync: (value: number) => Promise<string | null>;
+    itemAsync: (value: number) => Promise<Value>;
     sumItemList: (list: Value[]) => number;
     sumItemArray: (array: Value[]) => number;
     sumItemPtrArray: (array: Value[]) => number;
     takeValue: (value: object) => number;
     takeBytes: (bytes: number[]) => number;
-} & Record<(typeof containerReturns)[number]["jsName"], () => Value[]>;
+    newVariant: (value: number) => Variant;
+    newParam: (value: number) => object;
+    callPlainFunc: (func: () => Field) => number;
+    callLabelFunc: (func: () => string) => number;
+    callTokenFunc: (func: () => Value) => number;
+    callVariantFunc: (func: () => Variant) => number;
+    emitOutValue: (emitter: Emitter) => number;
+    emitFillPlain: (emitter: Emitter) => number;
+    emitMakeCounted: (emitter: Emitter, value: number) => number;
+} & Record<(typeof containerReturns)[number]["jsName"], () => Value[]> &
+    Record<(typeof providerSlots)[number]["use"], (provider: object) => number>;
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
+    Object: new () => object;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
 };
 
