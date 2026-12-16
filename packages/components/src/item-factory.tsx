@@ -70,6 +70,7 @@ type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     closeValues: (() => void) | null;
     serial: number;
     hasCheckedOutlet: boolean;
+    hasOpenedOutlet: boolean;
     isHost: (object: GObject.Object) => object is H;
     subscribe: (listener: () => void) => () => void;
     getSnapshot: () => number;
@@ -145,7 +146,7 @@ function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
 
     store.hasCheckedOutlet = true;
     queueMicrotask(() => {
-        if (store.outlets === 0) {
+        if (!store.hasOpenedOutlet) {
             log.warn(
                 "A factory from useItemFactory or useHeaderFactory set up a list cell, but the element the hook " +
                     "returned with it is not rendered, so the cell stays empty. Return that element from the " +
@@ -332,6 +333,7 @@ function refreshValues<H extends CellHost>(store: CellStore<H>, objects: Readonl
 
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
+    store.hasOpenedOutlet = true;
     store.closeValues ??= subscribeItemValues((objects) => {
         refreshValues(store, objects);
     });
@@ -412,6 +414,7 @@ function createCellStore<H extends CellHost>(
         closeValues: null,
         serial: 0,
         hasCheckedOutlet: false,
+        hasOpenedOutlet: false,
         isHost,
         subscribe: (listener) => {
             store.listeners.add(listener);
