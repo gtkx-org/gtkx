@@ -5,6 +5,7 @@ import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx
 import { GtkSettings } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
+import { createElement } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -23,7 +24,12 @@ const constructedStyleManager = () =>
 describe("elements of objects the display provides", () => {
     it("refuses a GtkSettings element, whose settings object no display reads", async () => {
         await expect(
-            render(createPortal(<GtkSettings gtkInterfaceColorScheme={Gtk.InterfaceColorScheme.DARK} />, rootElement)),
+            render(
+                createPortal(
+                    createElement(GtkSettings, { gtkInterfaceColorScheme: Gtk.InterfaceColorScheme.DARK }),
+                    rootElement,
+                ),
+            ),
         ).rejects.toThrow();
     });
 

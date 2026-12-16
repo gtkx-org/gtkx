@@ -1,3 +1,4 @@
+import { PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import { join } from "node:path";
 import type { GlibNamedClass } from "./intrinsic-elements.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
@@ -15,7 +16,8 @@ type GeneratedElement = {
     glibName: string;
     /**
      * Whether the element can be rendered. An abstract GType is bound for its props and metadata but
-     * exports no component, because `g_object_new` on one is a fatal GObject error.
+     * exports no component, because `g_object_new` on one is a fatal GObject error, and neither does a type whose
+     * working instances only its library creates.
      */
     isMountable: boolean;
 };
@@ -23,7 +25,8 @@ type GeneratedElement = {
 const ELEMENTS_FILENAME = "elements.json";
 
 const isMountableElement = (entry: GlibNamedClass): boolean =>
-    !entry.klass.isAbstract || factoryElementPropTypeFor(entry.glibName) !== undefined;
+    PROVIDED_OBJECTS[entry.glibName] === undefined &&
+    (!entry.klass.isAbstract || factoryElementPropTypeFor(entry.glibName) !== undefined);
 
 const collectGeneratedElements = (intrinsicElements: GlibNamedClass[]): GeneratedElement[] =>
     intrinsicElements

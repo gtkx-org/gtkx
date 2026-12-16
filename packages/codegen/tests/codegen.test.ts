@@ -779,7 +779,7 @@ describe("generated bindings", () => {
                 type Socket,
                 type SocketAddress,
             } from "@gtkx/gi/gio";
-            import { Error as GLibError, Source, sourceRemove, UnicodeScript } from "@gtkx/gi/glib";
+            import { Error as GLibError, Source, sourceRemove, UnicodeScript, Variant } from "@gtkx/gi/glib";
             import {
                 Object as GObject,
                 ParamFlags,
@@ -1042,6 +1042,24 @@ describe("generated bindings", () => {
             const Badge = registerClass(BadgeBase, { typeName: "ConsumerBadge", implements: [Icon] });
             type Badge = InstanceType<typeof Badge>;
             const sameBadge: boolean = new Badge().vfuncEqual(new Badge());
+            class PlainBase {}
+            // @ts-expect-error a registered class extends a GObject class
+            registerClass(PlainBase, { typeName: "ConsumerPlain" });
+            // @ts-expect-error a declared signal name is lower case
+            registerClass(class extends GObject {}, { typeName: "ConsumerCamelSignal", signals: { itemMoved: {} } });
+            // @ts-expect-error a declared signal name is lower case
+            withSignals(GObject, { itemMoved: {} });
+            withSignals(GObject, { "item-moved": {}, item_added: {}, moved2: {} });
+            declare const wideSignals: Record<string, { paramTypes?: bigint[] }>;
+            registerClass(class extends GObject {}, { typeName: "ConsumerWideSignals", signals: wideSignals });
+            const switchLabels = new Variant("a{bs}", { true: "on", false: "off" });
+            // @ts-expect-error a dictionary with boolean keys takes the keys true and false
+            new Variant("a{bs}", { yes: "on" });
+            // @ts-expect-error a dictionary with boolean keys takes the keys true and false
+            new Variant("(ia{bs})", [1, { on: "x" }]);
+            declare const labelRecord: Record<string, string>;
+            new Variant("a{bs}", labelRecord);
+            const switchLabel: string | undefined = switchLabels.deepUnpack()[String(true)];
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);

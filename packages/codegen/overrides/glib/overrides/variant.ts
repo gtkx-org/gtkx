@@ -44,32 +44,38 @@ type ByteArrayInput = string | Uint8Array | number[];
  * Parses the element type of an array, yielding the array type it produces and the rest of the string. An array of
  * bytes yields the byte array type instead of `number[]`.
  */
-type ParseArray<S extends string, Bytes, Nested> = S extends `y${infer Rest}`
+type ParseArray<S extends string, Bytes, Nested, IsInput extends boolean> = S extends `y${infer Rest}`
     ? [Bytes, Rest]
-    : Parse<S, Bytes, Nested> extends [infer V, infer R extends string]
+    : Parse<S, Bytes, Nested, IsInput> extends [infer V, infer R extends string]
       ? [V[], R]
       : never;
 
 /** Parses the element type of a maybe, yielding the nullable type it produces and the rest of the string. */
-type ParseMaybe<S extends string, Bytes, Nested> =
-    Parse<S, Bytes, Nested> extends [infer V, infer R extends string] ? [V | null, R] : never;
+type ParseMaybe<S extends string, Bytes, Nested, IsInput extends boolean> =
+    Parse<S, Bytes, Nested, IsInput> extends [infer V, infer R extends string] ? [V | null, R] : never;
 
 /** Collects tuple member types into `Acc` up to the closing parenthesis, yielding them and the rest of the string. */
-type ParseTuple<S extends string, Bytes, Nested, Acc extends unknown[]> = S extends `)${infer Rest}`
+type ParseTuple<
+    S extends string,
+    Bytes,
+    Nested,
+    IsInput extends boolean,
+    Acc extends unknown[],
+> = S extends `)${infer Rest}`
     ? [Acc, Rest]
-    : [Parse<S, Bytes, Nested>] extends [never]
+    : [Parse<S, Bytes, Nested, IsInput>] extends [never]
       ? never
-      : Parse<S, Bytes, Nested> extends [infer V, infer R extends string]
-        ? ParseTuple<R, Bytes, Nested, [...Acc, V]>
+      : Parse<S, Bytes, Nested, IsInput> extends [infer V, infer R extends string]
+        ? ParseTuple<R, Bytes, Nested, IsInput, [...Acc, V]>
         : never;
 
 /** Types a dictionary entry key can hold. */
 type DictKey = string | number | bigint | boolean;
 
 /** Parses the key and value types of a dictionary entry, yielding them and the rest of the string after its brace. */
-type ParsePair<S extends string, Bytes, Nested> =
-    Parse<S, Bytes, Nested> extends [infer K, infer R1 extends string]
-        ? Parse<R1, Bytes, Nested> extends [infer V, infer R2 extends string]
+type ParsePair<S extends string, Bytes, Nested, IsInput extends boolean> =
+    Parse<S, Bytes, Nested, IsInput> extends [infer K, infer R1 extends string]
+        ? Parse<R1, Bytes, Nested, IsInput> extends [infer V, infer R2 extends string]
             ? R2 extends `}${infer R3}`
                 ? [K] extends [DictKey]
                     ? [K, V, R3]
@@ -78,31 +84,36 @@ type ParsePair<S extends string, Bytes, Nested> =
             : never
         : never;
 
-/** Parses a dictionary entry into a record, plus the rest of the string. */
-type ParseDict<S extends string, Bytes, Nested> =
-    ParsePair<S, Bytes, Nested> extends [unknown, infer V, infer R extends string] ? [Record<string, V>, R] : never;
+/**
+ * Parses a dictionary entry into a record, plus the rest of the string. The record a dictionary with boolean keys packs
+ * from takes only the keys `"true"` and `"false"`.
+ */
+type ParseDict<S extends string, Bytes, Nested, IsInput extends boolean> =
+    ParsePair<S, Bytes, Nested, IsInput> extends [infer K, infer V, infer R extends string]
+        ? [[IsInput, K] extends [true, boolean] ? Partial<Record<"true" | "false", V>> : Record<string, V>, R]
+        : never;
 
 /** Parses a standalone dictionary entry into a key and value pair, yielding it and the rest of the string. */
-type ParseEntry<S extends string, Bytes, Nested> =
-    ParsePair<S, Bytes, Nested> extends [infer K, infer V, infer R extends string] ? [[K, V], R] : never;
+type ParseEntry<S extends string, Bytes, Nested, IsInput extends boolean> =
+    ParsePair<S, Bytes, Nested, IsInput> extends [infer K, infer V, infer R extends string] ? [[K, V], R] : never;
 
 /** Parses what follows an `a` as a dictionary when it opens an entry, and as a plain array otherwise. */
-type ParseArrayOrDict<S extends string, Bytes, Nested> = S extends `{${infer Rest}`
-    ? ParseDict<Rest, Bytes, Nested>
-    : ParseArray<S, Bytes, Nested>;
+type ParseArrayOrDict<S extends string, Bytes, Nested, IsInput extends boolean> = S extends `{${infer Rest}`
+    ? ParseDict<Rest, Bytes, Nested, IsInput>
+    : ParseArray<S, Bytes, Nested, IsInput>;
 
 /**
- * Parses the type at the head of `S`, yielding the JavaScript type it unpacks to and the rest of the string, or
- * `never` when the string is malformed.
+ * Parses the type at the head of `S`, yielding the JavaScript type it unpacks to, or packs from when `IsInput` is
+ * `true`, and the rest of the string, or `never` when the string is malformed.
  */
-type Parse<S extends string, Bytes, Nested> = S extends `a${infer Rest}`
-    ? ParseArrayOrDict<Rest, Bytes, Nested>
+type Parse<S extends string, Bytes, Nested, IsInput extends boolean> = S extends `a${infer Rest}`
+    ? ParseArrayOrDict<Rest, Bytes, Nested, IsInput>
     : S extends `m${infer Rest}`
-      ? ParseMaybe<Rest, Bytes, Nested>
+      ? ParseMaybe<Rest, Bytes, Nested, IsInput>
       : S extends `(${infer Rest}`
-        ? ParseTuple<Rest, Bytes, Nested, []>
+        ? ParseTuple<Rest, Bytes, Nested, IsInput, []>
         : S extends `{${infer Rest}`
-          ? ParseEntry<Rest, Bytes, Nested>
+          ? ParseEntry<Rest, Bytes, Nested, IsInput>
           : S extends `${infer C}${infer Rest}`
             ? C extends BasicCode
                 ? [BasicValueMap<Nested>[C], Rest]
@@ -110,9 +121,11 @@ type Parse<S extends string, Bytes, Nested> = S extends `a${infer Rest}`
             : never;
 
 /** JavaScript type a type string `S` describes, or `unknown` when `S` is not one complete type. */
-type ParsedValue<S extends string, Bytes, Nested> = [Parse<S, Bytes, Nested>] extends [never]
+type ParsedValue<S extends string, Bytes, Nested, IsInput extends boolean> = [
+    Parse<S, Bytes, Nested, IsInput>,
+] extends [never]
     ? unknown
-    : Parse<S, Bytes, Nested> extends [infer V, ""]
+    : Parse<S, Bytes, Nested, IsInput> extends [infer V, ""]
       ? V
       : unknown;
 
@@ -121,7 +134,7 @@ type ParsedValue<S extends string, Bytes, Nested> = [Parse<S, Bytes, Nested>] ex
  * array (`ay`) unpacks to {@link VariantByteArray}, dictionaries to records, and a nested variant (`v`) to the
  * `Variant` itself. Signed and unsigned 64-bit integers unpack as exact `bigint` values.
  */
-type VariantValue<S extends string> = ParsedValue<S, VariantByteArray, Variant>;
+type VariantValue<S extends string> = ParsedValue<S, VariantByteArray, Variant, false>;
 
 type InputValue<Value> = Value extends GeneratedVariant
     ? Value
@@ -135,14 +148,15 @@ type InputValue<Value> = Value extends GeneratedVariant
 
 /**
  * Values accepted by the variant constructor for type string `S`, or `unknown` for a dynamic signature.
- * Byte arrays accept strings, `Uint8Array`, or byte arrays; 64-bit integers accept `bigint` or safe integer numbers.
+ * Byte arrays accept strings, `Uint8Array`, or byte arrays; 64-bit integers accept `bigint` or safe integer numbers;
+ * a dictionary with boolean keys takes only the keys `"true"` and `"false"`.
  */
-type VariantInput<S extends string> = InputValue<VariantValue<S>>;
+type VariantInput<S extends string> = InputValue<ParsedValue<S, VariantByteArray, Variant, true>>;
 /**
  * JavaScript type a variant of type string `S` unpacks to when every nested variant is unwrapped as well, so a `v`
  * reads as `unknown`.
  */
-type RecursiveVariantValue<S extends string> = ParsedValue<S, VariantByteArray, unknown>;
+type RecursiveVariantValue<S extends string> = ParsedValue<S, VariantByteArray, unknown, false>;
 
 /** Shallowly unpacked values, retaining variants for container children. */
 type ShallowVariantValue<S extends string> =

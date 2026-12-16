@@ -234,8 +234,9 @@ const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
 
 /**
  * Types whose working instances only their library creates, keyed by GLib type name, with what to use instead. An
- * instance constructed from props lacks state that no property sets, so its library crashes or ignores it. Elements of
- * these types throw instead of constructing one; an entry does not cover subtypes.
+ * instance constructed from props lacks state that no property sets, so its library crashes or ignores it. The
+ * generated JSX has no element for these types, and rendering one throws instead of constructing it; an entry does not
+ * cover subtypes.
  */
 const PROVIDED_OBJECTS: Record<string, string> = {
     GAppInfoMonitor:
