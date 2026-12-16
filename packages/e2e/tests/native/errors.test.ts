@@ -133,8 +133,21 @@ test("an error built with new GLib.Error reaches the task's callback", async () 
 });
 
 test("a constructor that fails throws instead of returning an instance", () => {
-    expect(() => GIMarshallingTests.Object.newFail(42)).toThrow();
+    expect(() => GIMarshallingTests.Object.newFail(42)).toThrow(GLib.Error);
     expect(GIMarshallingTests.Object.new(42).int).toBe(42);
+});
+
+test("a constructor that returns NULL after a failed precondition throws instead of returning null", () => {
+    collectLogMessages("GLib", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+        expect(() => GLib.Variant.newObjectPath("not a path")).toThrow(Error);
+        expect(() => GLib.Variant.newSignature("not a signature")).toThrow(Error);
+    });
+    expect(GLib.Variant.newObjectPath("/org/gtkx").getString()).toEqual(["/org/gtkx", 9]);
+});
+
+test("a constructor declared nullable returns null when it builds nothing", () => {
+    expect(GLib.DateTime.newUtc(10000, 1, 1, 0, 0, 0)).toBeNull();
+    expect(GLib.DateTime.newUtc(2026, 1, 1, 0, 0, 0)?.getYear()).toBe(2026);
 });
 
 test("a nullable gerror argument accepts null and an owned error", () => {

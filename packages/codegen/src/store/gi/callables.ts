@@ -167,6 +167,7 @@ const getEmittableCIdentifier = (context: ModuleContext, callable: GirFunction):
 const renderBinding = (
     context: ModuleContext,
     callable: GirFunction,
+    isConstructor: boolean,
 ): { text: string; cIdentifier: string } | undefined => {
     const cIdentifier = getEmittableCIdentifier(context, callable);
 
@@ -174,7 +175,7 @@ const renderBinding = (
         return undefined;
     }
 
-    const expression = renderFnExpression(context, callable);
+    const expression = renderFnExpression(context, callable, isConstructor);
 
     if (expression === undefined) {
         return undefined;
@@ -184,10 +185,11 @@ const renderBinding = (
 };
 
 const generateBindings = (context: ModuleContext, callables: Callables): void => {
+    const constructors = new Set(callables.constructors);
     const all = [...callables.constructors, ...callables.functions, ...callables.methods];
 
     for (const callable of all) {
-        const binding = renderBinding(context, callable);
+        const binding = renderBinding(context, callable, constructors.has(callable));
 
         if (binding !== undefined) {
             context.module.appendBinding(binding.text, binding.cIdentifier);

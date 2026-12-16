@@ -47,6 +47,11 @@ type FnSpec = {
     fixedArgCount?: number;
     /** The callee returns a `GValue`, surfaced as what it holds rather than as the value itself. */
     isReturnUnpacked?: boolean;
+    /**
+     * The callee's declaration rules out a NULL return, so a NULL return throws an `Error` naming the symbol instead
+     * of surfacing as `null`, as when a constructor fails a precondition.
+     */
+    isReturnRequired?: boolean;
     /** The returned GObject owns all bare callback arguments until its lifetime ends. */
     returnsCallbackOwner?: boolean;
 };
@@ -309,10 +314,36 @@ const resizeInputs = (inputs: unknown[], argCount: number): unknown[] => {
     return inputs;
 };
 
-const returnReader = (spec: FnSpec): ((nativeResult: unknown) => unknown) =>
-    spec.isReturnUnpacked === true
-        ? (nativeResult) => unpackValueHandle((nativeResult ?? null) as ExternalObject<Handle> | null)
-        : (nativeResult) => fromNative(spec.returns, nativeResult);
+/** Builds the error for a NULL return that `label`'s declaration rules out, its stack starting at the caller of `entry`. */
+const nullReturnRejection =
+    (label: string, entry: (...inputs: never[]) => unknown): (() => Error) =>
+    () => {
+        const rejection = new Error(`${label} returned NULL`);
+        Error.captureStackTrace(rejection, entry);
+
+        return rejection;
+    };
+
+const returnReader = (spec: FnSpec, rejectNullReturn: () => Error): ((nativeResult: unknown) => unknown) => {
+    const read =
+        spec.isReturnUnpacked === true
+            ? (nativeResult: unknown) => unpackValueHandle((nativeResult ?? null) as ExternalObject<Handle> | null)
+            : (nativeResult: unknown) => fromNative(spec.returns, nativeResult);
+
+    if (spec.isReturnRequired !== true) {
+        return read;
+    }
+
+    return (nativeResult) => {
+        const result = read(nativeResult);
+
+        if (result === null) {
+            throw rejectNullReturn();
+        }
+
+        return result;
+    };
+};
 
 /** Converts in place the inputs of a call whose arguments each take the input at their own position. */
 const convertInputs = (converted: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): unknown[] => {
@@ -362,13 +393,14 @@ function fromNativeCallable(
     callPlan: CallPlan,
     getRefSeeds: (() => RefSeeds | undefined) | undefined,
     rejectArgument: ArgumentRejection,
+    rejectNullReturn: () => Error,
 ): (...inputs: unknown[]) => unknown {
     const { args, returns: returnDescriptor, canThrow = false } = spec;
     const hasPrimary = hasSurfacedPrimary(returnDescriptor, spec.isReturnSkipped);
     const plans = buildArgSpecs(args, callPlan.countIndices);
     const outPlans = plans.filter((plan) => plan.isOutParam);
     const arePassThrough = plans.every(isPassThroughPlan);
-    const readReturn = returnReader(spec);
+    const readReturn = returnReader(spec, rejectNullReturn);
     const invoke = createCall(descriptor, callPlan, rejectArgument);
 
     if (!canThrow && arePassThrough) {
@@ -474,7 +506,7 @@ const bindNativeCallable = (
     const rejectArgument = argumentRejection(symbol, spec.args, entry);
 
     return releasingCallable(
-        fromNativeCallable(descriptor, spec, plans, undefined, rejectArgument),
+        fromNativeCallable(descriptor, spec, plans, undefined, rejectArgument, nullReturnRejection(symbol, entry)),
         buildArgSpecs(spec.args, plans.countIndices),
         rejectArgument,
     );
@@ -559,4 +591,4 @@ function fn(sharedLibrary: string, symbol: string, spec: FnSpec | (() => FnSpec)
     return callable;
 }
 
-export { buildNativeArgTypes, fn, fromNativeCallable };
+export { buildNativeArgTypes, fn, fromNativeCallable, nullReturnRejection };

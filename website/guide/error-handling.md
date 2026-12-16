@@ -65,7 +65,9 @@ Two kinds of value are left to the TypeScript types and are not checked at run t
 
 Some native functions report misuse by logging a `CRITICAL` or `WARNING` instead of returning a `GError`. GTKX leaves these messages to GLib, as C and GJS applications do: GLib prints them to standard error, the binding call returns normally, and the application keeps running. To send them somewhere else, such as a log file, set a writer function with `GLib.logSetWriterFunc`, as in GJS.
 
-Property writes are the exception. A value that GObject would refuse for a property with a critical, such as an enum value its type does not declare or a number outside the property's range, throws a `RangeError` instead, and the property keeps its value. An assignment to a property that has a setter method, such as `widget.opacity = 5`, calls that method and gets its behavior: `setOpacity` clamps the value to 1.
+Constructors are one exception. A constructor whose type promises an instance throws an `Error` when its C function logs a critical and returns `NULL`, as `GLib.Variant.newObjectPath` does for a string that is not an object path. A constructor whose type includes `null` returns `null`.
+
+Property writes are the other. A value that GObject would refuse for a property with a critical, such as an enum value its type does not declare or a number outside the property's range, throws a `RangeError` instead, and the property keeps its value. An assignment to a property that has a setter method, such as `widget.opacity = 5`, calls that method and gets its behavior: `setOpacity` clamps the value to 1.
 
 GLib's [`G_DEBUG`](https://docs.gtk.org/glib/running.html) environment variable can make criticals or warnings abort the process while you debug them. GLib `ERROR` messages always abort.
 
