@@ -695,11 +695,21 @@ typedef struct
   GtkxShapesPlain *(*plain_none) (GtkxShapesProvider *self);
   GVariant *(*variant_full) (GtkxShapesProvider *self);
   GVariant *(*variant_none) (GtkxShapesProvider *self);
+  GList *(*list_item_none) (GtkxShapesProvider *self);
   GList *(*list_item_full) (GtkxShapesProvider *self);
   GList *(*list_item_container) (GtkxShapesProvider *self);
+  GList *(*list_plain_full) (GtkxShapesProvider *self);
+  GList *(*list_variant_full) (GtkxShapesProvider *self);
+  GSList *(*slist_plain_full) (GtkxShapesProvider *self);
+  GSList *(*slist_label_full) (GtkxShapesProvider *self);
   GPtrArray *(*ptr_array_item_full) (GtkxShapesProvider *self);
+  GPtrArray *(*ptr_array_plain_full) (GtkxShapesProvider *self);
+  GPtrArray *(*ptr_array_label_full) (GtkxShapesProvider *self);
+  GtkxShapesPlain **(*plains_full) (GtkxShapesProvider *self);
   gchar **(*strv_full) (GtkxShapesProvider *self);
+  const guint *(*values_none) (GtkxShapesProvider *self, gsize *length);
   guint *(*values_full) (GtkxShapesProvider *self, gsize *length);
+  GtkxShapesRecord *(*record_none) (GtkxShapesProvider *self);
   GClosure *(*closure_full) (GtkxShapesProvider *self);
   GParamSpec *(*param_none) (GtkxShapesProvider *self);
   GValue *(*value_full) (GtkxShapesProvider *self);
@@ -707,10 +717,12 @@ typedef struct
   void (*out_label_none) (GtkxShapesProvider *self, const gchar **label);
   void (*out_counted_full) (GtkxShapesProvider *self, GtkxShapesCounted **counted);
   void (*out_variant_full) (GtkxShapesProvider *self, GVariant **variant);
+  void (*out_param_full) (GtkxShapesProvider *self, GParamSpec **param);
   void (*out_strv_full) (GtkxShapesProvider *self, gchar ***strv);
   void (*out_variant_table_full) (GtkxShapesProvider *self, GHashTable **table);
   void (*out_item_table_full) (GtkxShapesProvider *self, GHashTable **table);
   void (*out_items_container) (GtkxShapesProvider *self, GtkxShapesItem ***items, gsize *length);
+  void (*out_records_container) (GtkxShapesProvider *self, GtkxShapesRecord **records, gsize *length);
   void (*fill_plain) (GtkxShapesProvider *self, GtkxShapesPlain *plain);
   void (*fill_record) (GtkxShapesProvider *self, GtkxShapesRecord *record);
 } GtkxShapesProviderInterface;
@@ -719,6 +731,7 @@ typedef GtkxShapesPlain *(*GtkxShapesPlainFunc) (gpointer user_data);
 typedef const gchar *(*GtkxShapesLabelFunc) (gpointer user_data);
 typedef GtkxShapesToken *(*GtkxShapesTokenFunc) (gpointer user_data);
 typedef GVariant *(*GtkxShapesVariantFunc) (gpointer user_data);
+typedef gboolean (*GtkxShapesCheckFunc) (GError **error, gpointer user_data);
 
 typedef struct
 {
@@ -835,6 +848,23 @@ provider_iface (GtkxShapesProvider *provider)
   return G_TYPE_INSTANCE_GET_INTERFACE (provider, gtkx_shapes_provider_get_type (), GtkxShapesProviderInterface);
 }
 
+static void
+free_plain (gpointer plain)
+{
+  g_boxed_free (gtkx_shapes_plain_get_type (), plain);
+}
+
+static guint
+sum_values (const guint *values, gsize length)
+{
+  guint sum = 0;
+
+  for (gsize index = 0; index < length; index++)
+    sum += values[index];
+
+  return sum;
+}
+
 static guint
 sum_strv (gchar **strv)
 {
@@ -869,7 +899,7 @@ gtkx_shapes_use_plain_full (GtkxShapesProvider *provider)
   GtkxShapesPlain *plain = provider_iface (provider)->plain_full (provider);
   guint value = plain->value;
 
-  g_boxed_free (gtkx_shapes_plain_get_type (), plain);
+  free_plain (plain);
 
   return value;
 }
@@ -898,6 +928,12 @@ gtkx_shapes_use_variant_none (GtkxShapesProvider *provider)
 }
 
 guint
+gtkx_shapes_use_list_item_none (GtkxShapesProvider *provider)
+{
+  return gtkx_shapes_sum_item_list (provider_iface (provider)->list_item_none (provider));
+}
+
+guint
 gtkx_shapes_use_list_item_full (GtkxShapesProvider *provider)
 {
   GList *list = provider_iface (provider)->list_item_full (provider);
@@ -920,12 +956,106 @@ gtkx_shapes_use_list_item_container (GtkxShapesProvider *provider)
 }
 
 guint
+gtkx_shapes_use_list_plain_full (GtkxShapesProvider *provider)
+{
+  GList *list = provider_iface (provider)->list_plain_full (provider);
+  guint sum = 0;
+
+  for (GList *link = list; link != NULL; link = link->next)
+    sum += gtkx_shapes_plain_get_value (link->data);
+  g_list_free_full (list, free_plain);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_list_variant_full (GtkxShapesProvider *provider)
+{
+  GList *list = provider_iface (provider)->list_variant_full (provider);
+  guint sum = 0;
+
+  for (GList *link = list; link != NULL; link = link->next)
+    sum += g_variant_get_uint32 (link->data);
+  g_list_free_full (list, (GDestroyNotify) g_variant_unref);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_slist_plain_full (GtkxShapesProvider *provider)
+{
+  GSList *list = provider_iface (provider)->slist_plain_full (provider);
+  guint sum = 0;
+
+  for (GSList *link = list; link != NULL; link = link->next)
+    sum += gtkx_shapes_plain_get_value (link->data);
+  g_slist_free_full (list, free_plain);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_slist_label_full (GtkxShapesProvider *provider)
+{
+  GSList *list = provider_iface (provider)->slist_label_full (provider);
+  guint sum = 0;
+
+  for (GSList *link = list; link != NULL; link = link->next)
+    sum += g_ascii_strtoull (link->data, NULL, 10);
+  g_slist_free_full (list, g_free);
+
+  return sum;
+}
+
+guint
 gtkx_shapes_use_ptr_array_item_full (GtkxShapesProvider *provider)
 {
   GPtrArray *array = provider_iface (provider)->ptr_array_item_full (provider);
   guint sum = gtkx_shapes_sum_item_ptr_array (array);
 
   g_ptr_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_ptr_array_plain_full (GtkxShapesProvider *provider)
+{
+  GPtrArray *array = provider_iface (provider)->ptr_array_plain_full (provider);
+  guint sum = 0;
+
+  for (guint index = 0; index < array->len; index++)
+    sum += gtkx_shapes_plain_get_value (g_ptr_array_index (array, index));
+  g_ptr_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_ptr_array_label_full (GtkxShapesProvider *provider)
+{
+  GPtrArray *array = provider_iface (provider)->ptr_array_label_full (provider);
+  guint sum = 0;
+
+  for (guint index = 0; index < array->len; index++)
+    sum += g_ascii_strtoull (g_ptr_array_index (array, index), NULL, 10);
+  g_ptr_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_plains_full (GtkxShapesProvider *provider)
+{
+  GtkxShapesPlain **plains = provider_iface (provider)->plains_full (provider);
+  guint sum = 0;
+
+  for (GtkxShapesPlain **cursor = plains; *cursor != NULL; cursor++)
+    {
+      sum += (*cursor)->value;
+      free_plain (*cursor);
+    }
+  g_free (plains);
 
   return sum;
 }
@@ -942,17 +1072,30 @@ gtkx_shapes_use_strv_full (GtkxShapesProvider *provider)
 }
 
 guint
+gtkx_shapes_use_values_none (GtkxShapesProvider *provider)
+{
+  gsize length = 0;
+  const guint *values = provider_iface (provider)->values_none (provider, &length);
+
+  return sum_values (values, length);
+}
+
+guint
 gtkx_shapes_use_values_full (GtkxShapesProvider *provider)
 {
   gsize length = 0;
   guint *values = provider_iface (provider)->values_full (provider, &length);
-  guint sum = 0;
+  guint sum = sum_values (values, length);
 
-  for (gsize index = 0; index < length; index++)
-    sum += values[index];
   g_free (values);
 
   return sum;
+}
+
+guint
+gtkx_shapes_use_record_none (GtkxShapesProvider *provider)
+{
+  return provider_iface (provider)->record_none (provider)->value;
 }
 
 static void
@@ -1045,6 +1188,19 @@ gtkx_shapes_use_out_variant_full (GtkxShapesProvider *provider)
 }
 
 guint
+gtkx_shapes_use_out_param_full (GtkxShapesProvider *provider)
+{
+  GParamSpec *param = NULL;
+  guint value;
+
+  provider_iface (provider)->out_param_full (provider, &param);
+  value = G_PARAM_SPEC_UINT (param)->default_value;
+  g_param_spec_unref (param);
+
+  return value;
+}
+
+guint
 gtkx_shapes_use_out_strv_full (GtkxShapesProvider *provider)
 {
   gchar **strv = NULL;
@@ -1108,6 +1264,21 @@ gtkx_shapes_use_out_items_container (GtkxShapesProvider *provider)
 }
 
 guint
+gtkx_shapes_use_out_records_container (GtkxShapesProvider *provider)
+{
+  GtkxShapesRecord *records = NULL;
+  gsize length = 0;
+  guint sum = 0;
+
+  provider_iface (provider)->out_records_container (provider, &records, &length);
+  for (gsize index = 0; index < length; index++)
+    sum += records[index].value;
+  g_free (records);
+
+  return sum;
+}
+
+guint
 gtkx_shapes_use_fill_plain (GtkxShapesProvider *provider)
 {
   GtkxShapesPlain plain = { 0 };
@@ -1133,7 +1304,7 @@ gtkx_shapes_call_plain_func (GtkxShapesPlainFunc func, gpointer user_data)
   GtkxShapesPlain *plain = func (user_data);
   guint value = plain->value;
 
-  g_boxed_free (gtkx_shapes_plain_get_type (), plain);
+  free_plain (plain);
 
   return value;
 }
@@ -1164,6 +1335,27 @@ gtkx_shapes_call_variant_func (GtkxShapesVariantFunc func, gpointer user_data)
   g_variant_unref (variant);
 
   return value;
+}
+
+GError *
+gtkx_shapes_new_error (guint code)
+{
+  return g_error_new_literal (g_quark_from_static_string ("gtkx-shapes"), code, "refused");
+}
+
+guint
+gtkx_shapes_call_check_func (GtkxShapesCheckFunc func, gpointer user_data)
+{
+  GError *error = NULL;
+  guint code;
+
+  if (func (&error, user_data))
+    return 0;
+
+  code = error->code;
+  g_error_free (error);
+
+  return code;
 }
 
 G_DEFINE_TYPE (GtkxShapesEmitter, gtkx_shapes_emitter, G_TYPE_OBJECT)

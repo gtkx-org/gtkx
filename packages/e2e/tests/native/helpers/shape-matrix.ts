@@ -210,7 +210,12 @@ const emitter = '<type name="Emitter" c:type="GtkxShapesEmitter*"/>';
 const paramSpec = '<type name="GObject.ParamSpec" c:type="GParamSpec*"/>';
 const length = parameter("length", "full", '<type name="gsize" c:type="gsize*"/>', out);
 const callerAllocated = ' direction="out" caller-allocates="1"';
-const strv = (cType: string) => `<array c:type="${cType}"><type name="utf8"/></array>`;
+const record = '<type name="Record" c:type="GtkxShapesRecord*"/>';
+const utf8 = '<type name="utf8"/>';
+const list = (element: string) => `<type name="GLib.List" c:type="GList*">${element}</type>`;
+const slist = (element: string) => `<type name="GLib.SList" c:type="GSList*">${element}</type>`;
+const ptrArray = (element: string) => `<array name="GLib.PtrArray" c:type="GPtrArray*">${element}</array>`;
+const strv = (cType: string) => `<array c:type="${cType}">${utf8}</array>`;
 const hashTable = (value: string) =>
     `<type name="GLib.HashTable" c:type="GHashTable**"><type name="utf8"/>${value}</type>`;
 const providerSlots = [
@@ -220,20 +225,35 @@ const providerSlots = [
     { name: "plain_none", use: "usePlainNone", returnValue: returns("none", plain) },
     { name: "variant_full", use: "useVariantFull", returnValue: returns("full", variant) },
     { name: "variant_none", use: "useVariantNone", returnValue: returns("none", variant) },
+    { name: "list_item_none", use: "useListItemNone", returnValue: returns("none", itemList) },
     { name: "list_item_full", use: "useListItemFull", returnValue: returns("full", itemList) },
     { name: "list_item_container", use: "useListItemContainer", returnValue: returns("container", itemList) },
+    { name: "list_plain_full", use: "useListPlainFull", returnValue: returns("full", list(plain)) },
+    { name: "list_variant_full", use: "useListVariantFull", returnValue: returns("full", list(variant)) },
+    { name: "slist_plain_full", use: "useSlistPlainFull", returnValue: returns("full", slist(plain)) },
+    { name: "slist_label_full", use: "useSlistLabelFull", returnValue: returns("full", slist(utf8)) },
+    { name: "ptr_array_item_full", use: "usePtrArrayItemFull", returnValue: returns("full", ptrArray(item)) },
+    { name: "ptr_array_plain_full", use: "usePtrArrayPlainFull", returnValue: returns("full", ptrArray(plain)) },
+    { name: "ptr_array_label_full", use: "usePtrArrayLabelFull", returnValue: returns("full", ptrArray(utf8)) },
     {
-        name: "ptr_array_item_full",
-        use: "usePtrArrayItemFull",
-        returnValue: returns("full", `<array name="GLib.PtrArray" c:type="GPtrArray*">${item}</array>`),
+        name: "plains_full",
+        use: "usePlainsFull",
+        returnValue: returns("full", `<array c:type="GtkxShapesPlain**">${plain}</array>`),
     },
     { name: "strv_full", use: "useStrvFull", returnValue: returns("full", strv("gchar**")) },
+    {
+        name: "values_none",
+        use: "useValuesNone",
+        returnValue: returns("none", `<array length="1" zero-terminated="0" c:type="const guint*">${uint}</array>`),
+        parameters: [length],
+    },
     {
         name: "values_full",
         use: "useValuesFull",
         returnValue: returns("full", `<array length="1" zero-terminated="0" c:type="guint*">${uint}</array>`),
         parameters: [length],
     },
+    { name: "record_none", use: "useRecordNone", returnValue: returns("none", record) },
     {
         name: "closure_full",
         use: "useClosureFull",
@@ -265,6 +285,11 @@ const providerSlots = [
         use: "useOutVariantFull",
         parameters: [parameter("variant", "full", variantSlot, out)],
     },
+    {
+        name: "out_param_full",
+        use: "useOutParamFull",
+        parameters: [parameter("param", "full", '<type name="GObject.ParamSpec" c:type="GParamSpec**"/>', out)],
+    },
     { name: "out_strv_full", use: "useOutStrvFull", parameters: [parameter("strv", "full", strv("gchar***"), out)] },
     {
         name: "out_variant_table_full",
@@ -289,11 +314,24 @@ const providerSlots = [
             length,
         ],
     },
+    {
+        name: "out_records_container",
+        use: "useOutRecordsContainer",
+        parameters: [
+            parameter(
+                "records",
+                "container",
+                '<array length="2" zero-terminated="0" c:type="GtkxShapesRecord**"><type name="Record" c:type="GtkxShapesRecord"/></array>',
+                out,
+            ),
+            length,
+        ],
+    },
     { name: "fill_plain", use: "useFillPlain", parameters: [parameter("plain", "none", plain, callerAllocated)] },
     {
         name: "fill_record",
         use: "useFillRecord",
-        parameters: [parameter("record", "none", '<type name="Record" c:type="GtkxShapesRecord*"/>', callerAllocated)],
+        parameters: [parameter("record", "none", record, callerAllocated)],
     },
 ] as const;
 const resultFuncs = [
@@ -305,6 +343,12 @@ const resultFuncs = [
     },
     { name: "TokenFunc", call: "call_token_func", returnValue: returns("full", token) },
     { name: "VariantFunc", call: "call_variant_func", returnValue: returns("full", variant) },
+    {
+        name: "CheckFunc",
+        call: "call_check_func",
+        returnValue: returns("none", boolean),
+        parameters: [parameter("error", "full", '<type name="GLib.Error" c:type="GError**"/>', out)],
+    },
 ];
 const pointer = '<type name="gpointer" c:type="gpointer"/>';
 const signal = (name: string, returnValue: string, parameters: string[]) =>
@@ -325,6 +369,7 @@ const jsResults = `
   </record>
   ${fn("new_variant", returns("full", variant), [parameter("value", "none", uint)])}
   ${fn("new_param", returns("full", paramSpec), [parameter("value", "none", uint)])}
+  ${fn("new_error", returns("full", '<type name="GLib.Error" c:type="GError*"/>'), [parameter("code", "none", uint)])}
   <interface name="Provider" c:type="GtkxShapesProvider" glib:type-name="GtkxShapesProvider"
     glib:get-type="gtkx_shapes_provider_get_type" glib:type-struct="ProviderInterface">
     <prerequisite name="GObject.Object"/>
@@ -348,10 +393,12 @@ const jsResults = `
   ${providerSlots.map(({ name }) => fn(`use_${name}`, returns("none", uint), [parameter("provider", "none", provider)])).join("")}
   ${resultFuncs
       .map(
-          ({ name, call, returnValue }) =>
+          ({ name, call, returnValue, parameters = [] }) =>
               `<callback name="${name}" c:type="GtkxShapes${name}">
                  ${returnValue}
-                 <parameters>${parameter("user_data", "none", pointer, ' closure="0"')}</parameters>
+                 <parameters>
+                   ${parameters.join("")}${parameter("user_data", "none", pointer, ` closure="${String(parameters.length)}"`)}
+                 </parameters>
                </callback>
                ${fn(call, returns("none", uint), [
                    parameter(
@@ -443,6 +490,8 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     callLabelFunc: (func: () => string) => number;
     callTokenFunc: (func: () => Value) => number;
     callVariantFunc: (func: () => Variant) => number;
+    newError: (code: number) => object;
+    callCheckFunc: (func: () => [boolean, object]) => number;
     emitOutValue: (emitter: Emitter) => number;
     emitFillPlain: (emitter: Emitter) => number;
     emitMakeCounted: (emitter: Emitter, value: number) => number;
