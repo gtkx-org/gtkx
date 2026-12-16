@@ -560,7 +560,8 @@ const bindCallbackOwner = (
 
 /**
  * Binds a native symbol, marshals inputs, and packs output arguments into the result.
- * Throws the reported `GError` when `spec.canThrow` is set. An argument that holds the element
+ * Throws the reported `GError` when `spec.canThrow` is set, and an `Error` naming the symbol for a
+ * NULL return when `spec.isReturnRequired` is set. An argument that holds the element
  * count of a sized input or inout array takes no input: the call passes the number of elements
  * the array was encoded with, and throws a `RangeError` when arrays sharing one count differ in
  * length. An argument whose type is a native instance takes its wrapper, never a handle. A
