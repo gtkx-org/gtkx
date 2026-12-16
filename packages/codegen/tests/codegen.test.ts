@@ -7524,6 +7524,48 @@ describe("generated bindings", () => {
         expect(declarations("glib")).not.toMatch(/\]\([\w.-]+\.html/);
     });
 
+    it("points relative documentation images at the library's manual and keeps the alternative text of the rest", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Pictures-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gio" version="2.0"/>
+               <namespace name="Pictures" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Pictures" c:symbol-prefixes="pictures">
+                 <function name="name" c:identifier="g_get_prgname">
+                   <doc xml:space="preserve">Shows ![a diagram](diagram.png) beside ![a logo](https://example.org/logo.png).
+
+![](blank.png)</doc>
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Pictures-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = (namespace: string) =>
+            readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (name: string) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        const shown = "Shows a diagram beside ![a logo](https://example.org/logo.png).";
+        const relativeImage = /!\[[^\]]*\]\((?![a-z]+:)/;
+        for (const documentation of [declarations("pictures"), page("Pictures.name")]) {
+            expect(documentation).toContain(shown);
+            expect(documentation).not.toContain("blank.png");
+        }
+        for (const documentation of [declarations("gio"), page("Gio.MenuModel")]) {
+            expect(documentation).toContain("![](https://docs.gtk.org/gio/menu-example.png)");
+            expect(documentation).not.toMatch(relativeImage);
+        }
+    });
+
     it("renders documentation links with the names the bindings generate and C names for the rest", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0"];

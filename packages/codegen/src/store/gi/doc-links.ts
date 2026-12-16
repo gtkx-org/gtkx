@@ -243,7 +243,8 @@ const identifierLink = (scope: LinkScope, identifier: string): string => {
 
 /**
  * How the documentation of a namespace renders its links: a callable by the name the bindings give it when they
- * generate it and otherwise by its C name, and a relative link by the page of the library's manual it points to.
+ * generate it and otherwise by its C name, and a relative link or image by the page or image of the library's manual
+ * it points to.
  */
 const docLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     const existing = docLinksByNamespace.get(namespace);

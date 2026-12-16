@@ -2,8 +2,8 @@ import { basename } from "node:path";
 import type { GirNamespace } from "./namespace.js";
 
 /**
- * The manuals GIR libraries publish beside their API documentation, by `Name-Version` identifier. Relative links in
- * a library's documentation point to pages of its manual.
+ * The manuals GIR libraries publish beside their API documentation, by `Name-Version` identifier. Relative links and
+ * images in a library's documentation point to pages and images of its manual.
  */
 const LIBRARY_MANUALS: Map<string, string> = new Map([
     ["Adw-1", "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/"],
