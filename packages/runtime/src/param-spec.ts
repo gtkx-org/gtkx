@@ -99,7 +99,7 @@ const newParamSpecBoolean = bind(
     LIB,
     "g_param_spec_boolean",
     [stringT("borrowed"), stringT("borrowed"), stringT("borrowed"), booleanT, uint32T],
-    fundamentalT(LIB, "g_param_spec_ref_sink", "g_param_spec_unref", { typeName: "GParam" }),
+    fundamentalT(LIB, "g_param_spec_ref_sink", "g_param_spec_unref", { ownership: "full", typeName: "GParam" }),
 );
 
 const getParamFlags = (pspec: ExternalObject<Handle>): number =>

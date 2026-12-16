@@ -81,7 +81,6 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isCallerAllocated?: boolean;
     hasCallerAllocatedElements?: boolean;
     isInline?: boolean;
-    isNewlyCreated?: boolean;
     isConst?: boolean;
     isWritableWhenUnique?: boolean;
 };
@@ -165,8 +164,6 @@ const LIST_HELPERS: Record<Exclude<ListFlavor, "gbytearray">, ListDescriptorName
     gptrarray: "ptrArray",
     garray: "gArray",
 };
-
-const FLOATING_FUNDAMENTALS: Set<string> = new Set(["GParam"]);
 
 const mapArgIndex = (options: ArgIndexOptions, girIndex: number): number =>
     options.argIndexMap?.get(girIndex) ?? girIndex + options.argIndexOffset;
@@ -636,19 +633,11 @@ const fallbackClassThunk = (
 ): string | undefined =>
     isReceived ? `() => ${context.qualify(namespaceName, sanitizeTypeIdentifier(name))}` : undefined;
 
-const sunkOwnership = (ancestor: AncestorFundamental, ownership: Ownership, isNewlyCreated: boolean): Ownership => {
-    if (!isNewlyCreated || ownership !== "full" || ancestor.typeName === undefined) {
-        return ownership;
-    }
-
-    return FLOATING_FUNDAMENTALS.has(ancestor.typeName) ? "borrowed" : ownership;
-};
-
 const classOrInterfaceExpression = (
     context: ModuleContext,
     resolved: Extract<EntityType, { kind: "class" | "interface" }>,
     ownership: Ownership,
-    options: { isNewlyCreated: boolean; isReceived: boolean },
+    options: { isReceived: boolean },
 ): string => {
     const ancestor = fundamentalAncestor(context, resolved);
     const fallbackClass = fallbackClassThunk(context, resolved.namespace.name, resolved.value.name, options.isReceived);
@@ -657,11 +646,7 @@ const classOrInterfaceExpression = (
         return tObject(ownership, fallbackClass, resolved.value.glibTypeName);
     }
 
-    return renderFundamental({
-        ...ancestor,
-        ownership: sunkOwnership(ancestor, ownership, options.isNewlyCreated),
-        fallbackClass,
-    });
+    return renderFundamental({ ...ancestor, ownership, fallbackClass });
 };
 
 const isClassOrInterface = (type: GirType | undefined): type is Extract<EntityType, { kind: "class" | "interface" }> =>
@@ -1148,7 +1133,6 @@ const expressionForResolved = (
         case "class":
         case "interface": {
             return classOrInterfaceExpression(context, resolved, ownership, {
-                isNewlyCreated: options.isNewlyCreated ?? false,
                 isReceived: options.isReceived === true,
             });
         }

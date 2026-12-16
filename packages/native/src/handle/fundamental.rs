@@ -1,6 +1,6 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
-use std::ffi::c_void;
+use std::ffi::{c_uint, c_void};
 use std::rc::{Rc, Weak};
 
 pub type UnrefFn = unsafe extern "C" fn(*mut c_void);
@@ -58,6 +58,36 @@ impl Drop for InstanceKey {
     }
 }
 
+/// Whether a param spec is floating. `GLib` has no accessor for the flag: it keeps it among the
+/// flags packed into the spec's `qdata` datalist, where `g_param_spec_init` sets it with
+/// `g_datalist_set_flags` as `PARAM_FLOATING_FLAG`, which `gparam.c` defines as 2, and where its
+/// sink clears it, so it is read with the public `g_datalist_get_flags`.
+unsafe fn is_floating_param_spec(pspec: *mut glib::gobject_ffi::GParamSpec) -> bool {
+    const PARAM_FLOATING_FLAG: c_uint = 0x2;
+    // SAFETY: the caller passes a live spec. `qdata` is a field of the public `GParamSpec` layout
+    // that every subclass embeds, and `g_datalist_get_flags` reads it atomically, as `GLib`'s own
+    // sink changes it.
+    (unsafe { glib::ffi::g_datalist_get_flags(&raw mut (*pspec).qdata) } & PARAM_FLOATING_FLAG) != 0
+}
+
+/// Takes a floating instance's floating reference as the real one a transfer hands over, as
+/// `acquire_decoded_ref` does for an object. GIR cannot mark a return as floating, so whether a
+/// `GVariant` or `GParamSpec` received in full floats is read from the instance. A non-floating
+/// instance keeps the reference it was handed, and either way the wrapper owns one real reference.
+unsafe fn take_floating_ref(ptr: *mut c_void, unref_fn: UnrefFn) {
+    let variant_unref: unsafe extern "C" fn(*mut glib::ffi::GVariant) = glib::ffi::g_variant_unref;
+    let param_spec_unref: unsafe extern "C" fn(*mut glib::gobject_ffi::GParamSpec) =
+        glib::gobject_ffi::g_param_spec_unref;
+    if std::ptr::fn_addr_eq(unref_fn, variant_unref) {
+        unsafe { glib::ffi::g_variant_take_ref(ptr.cast()) };
+    } else if std::ptr::fn_addr_eq(unref_fn, param_spec_unref)
+        && unsafe { is_floating_param_spec(ptr.cast()) }
+    {
+        // SAFETY: sinking a floating spec clears its flag without taking another reference.
+        unsafe { glib::gobject_ffi::g_param_spec_ref_sink(ptr.cast()) };
+    }
+}
+
 #[derive(Debug)]
 pub struct Fundamental {
     ptr: *mut c_void,
@@ -77,13 +107,11 @@ impl Fundamental {
     /// called once on drop, and the caller must not release the transferred reference itself.
     pub unsafe fn from_glib_full(ptr: *mut c_void, unref_fn: Option<UnrefFn>) -> Self {
         if !ptr.is_null()
-            && unref_fn.is_some_and(|unref_fn| {
-                let variant_unref: unsafe extern "C" fn(*mut glib::ffi::GVariant) =
-                    glib::ffi::g_variant_unref;
-                std::ptr::fn_addr_eq(unref_fn, variant_unref)
-            })
+            && let Some(unref_fn) = unref_fn
         {
-            unsafe { glib::ffi::g_variant_take_ref(ptr.cast()) };
+            // SAFETY: the caller transfers a reference to the live instance `ptr`, which
+            // `unref_fn` releases.
+            unsafe { take_floating_ref(ptr, unref_fn) };
         }
         Self {
             ptr,

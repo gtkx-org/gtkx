@@ -841,7 +841,6 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
         renderDescriptor(context, fn.returnValue.type, fn.returnValue.transferOwnership, {
             argIndexOffset: instanceOffset,
             argIndexMap: emittedArgIndices(fn, instanceOffset),
-            isNewlyCreated: fn.instance === undefined,
             isReceived: true,
             isConst: isConstRecordPosition(context, fn.returnValue),
             isWritableWhenUnique: isLentResult(context, fn),
