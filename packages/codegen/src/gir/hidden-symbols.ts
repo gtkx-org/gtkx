@@ -132,6 +132,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "gst_h265_parser_link_slice_hdr",
     "gst_id_str_set_static_str",
     "gst_id_str_set_static_str_with_len",
+    "gst_mini_object_set_qdata",
     "gst_mpegts_descriptor_parse_audio_preselection_free",
     "gst_mpegts_iso_639_language_descriptor_free",
     "gst_structure_new_static_str_empty",
@@ -205,6 +206,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "wp_spa_json_parser_new_object",
     "wp_spa_json_parser_new_undefined",
     "wp_spa_pod_parser_new_struct",
+    "wp_transition_set_data",
 ]);
 
 const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([

@@ -4020,6 +4020,29 @@ describe("generated bindings", () => {
         expect(reference.lookup("GObject.typeAddInterfaceDynamic").outcome).toBe("notFound");
     });
 
+    it("omits the GStreamer mini object data store, whose value other code reads back", async () => {
+        using directory = createProject();
+        const libraries = ["Gst-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            // @ts-expect-error listed as not generated
+            void Gst.MiniObject.prototype.setQdata;
+            console.log(JSON.stringify({
+                isWritable: "isWritable" in Gst.MiniObject.prototype,
+                setQdata: "setQdata" in Gst.MiniObject.prototype,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ isWritable: true, setQdata: false });
+    });
+
     it("omits members that take, return or hand a callback a native address", async () => {
         using directory = createProject();
         const libraries = ["Adw-1", "JavaScriptCore-6.0", "OSTree-1.0"];
@@ -5954,16 +5977,22 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
-        const consumer = `import * as GLib from "@gtkx/gi/glib";
-            import * as Gst from "@gtkx/gi/gst";
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import { getHandle, t } from "@gtkx/runtime/internal";
             Gst.init([]);
             const collectGarbage = (globalThis as { gc?: () => void }).gc;
-            const quark = GLib.quarkFromString("gtkx-kept-message");
+            const weakRef = t.fn("libgstreamer-1.0.so.0", "gst_mini_object_weak_ref", {
+                args: [
+                    { type: t.buffer },
+                    { type: t.callback([t.buffer, t.buffer], t.void, { scope: "async", hasUserData: true, userDataIndex: 0 }) },
+                ],
+                returns: t.void,
+            });
             const bus = new Gst.Bus();
             let finalized = 0;
             let kept: Gst.Message[] = [];
             bus.setSyncHandler((_bus, message) => {
-                message.miniObject.setQdata(quark, () => {
+                weakRef(getHandle(message), () => {
                     finalized += 1;
                 });
                 kept.push(message);
