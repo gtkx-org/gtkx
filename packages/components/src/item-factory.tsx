@@ -108,6 +108,23 @@ const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => objec
 const hasContent = (host: CellHost): host is ContentHost => !(host instanceof Gtk.ColumnViewRow);
 const unwrap = (object: GObject.Object): unknown => (object instanceof ItemObjectClass ? object.value : object);
 
+/** Returns the item a cell hands to the app, which must be an instance of `itemClass` when one is given. */
+function requireItem<T>(
+    caller: string,
+    item: unknown,
+    itemClass: (abstract new (...args: never[]) => T) | undefined,
+): T {
+    if (itemClass === undefined) {
+        return item as T;
+    }
+
+    if (!(item instanceof itemClass)) {
+        throw new TypeError(`${caller}: the model holds an item that is not an instance of ${itemClass.name}`);
+    }
+
+    return item;
+}
+
 function changed<H extends CellHost>(store: CellStore<H>): void {
     store.version += 1;
 
@@ -469,11 +486,12 @@ function itemArgs<T>(
     store: CellStore<Gtk.ListItem>,
     record: CellRecord<Gtk.ListItem>,
     { object, row }: BoundItem,
+    itemClass: (abstract new (...args: never[]) => T) | undefined,
 ): ItemFactoryRenderArgs<T> {
     const listItem = record.host;
 
     return {
-        item: unwrap(object) as T,
+        item: requireItem("useItemFactory", unwrap(object), itemClass),
         listItem,
         row,
         get position() {
@@ -509,24 +527,26 @@ function itemArgs<T>(
  * above `cells`.
  *
  * @param render Renders the content of one cell.
- * @param options `shouldRecycle` keeps a cell's content and state with its list item.
+ * @param options `itemClass` types and checks the items, and `shouldRecycle` keeps a cell's content and state with its
+ * list item.
  * @returns The factory, and the element that renders its cells.
  */
 function useItemFactory<T>(
     render: (args: ItemFactoryRenderArgs<T>) => ReactNode,
-    options?: ItemFactoryOptions,
+    options?: ItemFactoryOptions<T>,
 ): [factory: Gtk.SignalListItemFactory, cells: ReactNode] {
     const [{ store, factory }] = useState(() => createCellFactory(isListItem));
+    const itemClass = options?.itemClass;
     const shouldRecycle = options?.shouldRecycle ?? false;
     const cells = useMemo(
         () => (
             <ItemCells
                 store={store}
-                render={(record, bound) => render(itemArgs<T>(store, record, bound))}
+                render={(record, bound) => render(itemArgs(store, record, bound, itemClass))}
                 shouldRecycle={shouldRecycle}
             />
         ),
-        [store, render, shouldRecycle],
+        [store, render, itemClass, shouldRecycle],
     );
 
     return [factory, cells];
@@ -576,6 +596,7 @@ export {
     isListItem,
     ItemCells,
     refreshPositions,
+    requireItem,
     trackExpanded,
     trackPosition,
     useCellRecords,

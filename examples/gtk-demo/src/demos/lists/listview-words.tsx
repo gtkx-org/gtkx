@@ -244,7 +244,7 @@ function WordsView(props: WordsViewProps) {
                     vexpand
                     hexpand
                     model={<WordsModel {...model} />}
-                    factory={<ListItemFactory<Gtk.StringObject> renderItem={renderWord} />}
+                    factory={<ListItemFactory itemClass={Gtk.StringObject} renderItem={renderWord} />}
                 />
             </GtkScrolledWindow>
         </GtkOverlay>

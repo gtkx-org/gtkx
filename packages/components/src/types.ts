@@ -146,6 +146,13 @@ type ItemSizeProps = {
 };
 
 type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
+    /**
+     * The class every item of the model is an instance of, which types `item` in `renderItem` and `rowProps`; over a
+     * `Gtk.TreeListModel` the item is the `Gtk.TreeListRow`. Naming the class as a value also keeps it in a production
+     * build, which drops a class that only a type names. A cell whose item is not an instance of the class throws a
+     * `TypeError`.
+     */
+    itemClass?: (abstract new (...args: never[]) => T) | undefined;
     renderItem: ListItemRenderer<T>;
     /**
      * Resolves the props of the row carrying one model object, such as its screen-reader label. In a list view, a
@@ -190,7 +197,14 @@ type ItemFactoryRenderArgs<T> = {
 };
 
 /** Options of {@link useItemFactory}. */
-type ItemFactoryOptions = {
+type ItemFactoryOptions<T = unknown> = {
+    /**
+     * The class every item is an instance of, which types `item` in the render function. Naming the class as a value
+     * also keeps it in a production build, which drops a class that only a type names. Leave it out for a model from
+     * {@link useListModel}, whose items are JavaScript values. A cell whose item is not an instance of the class throws
+     * a `TypeError`.
+     */
+    itemClass?: (abstract new (...args: never[]) => T) | undefined;
     /**
      * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another item renders
      * its content again in place. By default the content is keyed by its item, and a list item bound to another item

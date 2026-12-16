@@ -980,7 +980,8 @@ const ColorsGridOverlay = () => {
                     cssClasses={computed.gridCssClasses}
                     model={models.selection}
                     factory={
-                        <ListItemFactory<ColorObject>
+                        <ListItemFactory
+                            itemClass={ColorObject}
                             renderItem={computed.showDetails ? renderDetailedColor : renderSimpleColor}
                         />
                     }

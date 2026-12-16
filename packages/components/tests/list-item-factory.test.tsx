@@ -17,8 +17,8 @@ import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
 import { rootElement } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
-import { type ReactNode, Suspense, use, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { type ReactElement, type ReactNode, Suspense, use, useState } from "react";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 type NativeStringListProps = {
     strings: string[];
@@ -340,6 +340,58 @@ describe("ListItemFactory native models", () => {
             "Position 0",
         );
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Word alpha" })).toBeNull();
+    });
+
+    it("types each item with its item class", async () => {
+        await render(
+            <GtkListView
+                model={<GtkNoSelection model={<GtkStringList strings={MUTABLE_STRINGS} />} />}
+                factory={
+                    <ListItemFactory
+                        itemClass={Gtk.StringObject}
+                        renderItem={({ item }) => {
+                            expectTypeOf(item).toEqualTypeOf<Gtk.StringObject>();
+
+                            return <GtkLabel label={item.getString()} />;
+                        }}
+                        rowProps={({ item }) => {
+                            expectTypeOf(item).toEqualTypeOf<Gtk.StringObject>();
+
+                            return { accessibleLabel: `Word ${item.getString()}` };
+                        }}
+                    />
+                }
+            />,
+        );
+
+        expect(await screen.findByText("beta")).toBeVisible();
+        expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Word alpha" })).toBeVisible();
+    });
+
+    it("checks the tree row it hands out over a tree model against the item class", async () => {
+        const drawTree = (factory: ReactElement): ReactNode => (
+            <GtkListView
+                model={
+                    <GtkNoSelection
+                        model={Gtk.TreeListModel.new(Gtk.StringList.new(SINGLE_STRING), false, false, () => null)}
+                    />
+                }
+                factory={factory}
+            />
+        );
+        const { rerender } = await render(
+            drawTree(
+                <ListItemFactory
+                    itemClass={Gtk.TreeListRow}
+                    renderItem={({ item }) => <GtkLabel label={`Depth ${String(item.getDepth())}`} />}
+                />,
+            ),
+        );
+        expect(await screen.findByText("Depth 0")).toBeVisible();
+
+        await expect(
+            rerender(drawTree(<ListItemFactory itemClass={Gtk.StringObject} renderItem={() => null} />)),
+        ).rejects.toThrow(TypeError);
     });
 
     it("propagates renderer errors", async () => {

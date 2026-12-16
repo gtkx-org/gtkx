@@ -20,7 +20,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { MountedText } from "./helpers/mounted-text.js";
 import { labelTexts } from "./helpers/row-texts.js";
 
@@ -325,6 +325,50 @@ describe("useItemFactory", () => {
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["0:alpha", "0:beta"]);
         });
+    });
+
+    it("types each item with its item class and checks the item of a tree row against it", async () => {
+        const drawTree = ([factory, cells]: [Gtk.SignalListItemFactory, ReactNode]): ReactNode => (
+            <>
+                <GtkListView
+                    model={
+                        <GtkNoSelection
+                            model={Gtk.TreeListModel.new(
+                                Gtk.StringList.new(["alpha", "beta"]),
+                                false,
+                                false,
+                                () => null,
+                            )}
+                        />
+                    }
+                    factory={factory}
+                />
+                {cells}
+            </>
+        );
+        function Strings(): ReactNode {
+            return drawTree(
+                useItemFactory(
+                    ({ item }) => {
+                        expectTypeOf(item).toEqualTypeOf<Gtk.StringObject>();
+
+                        return <GtkLabel label={item.getString()} />;
+                    },
+                    { itemClass: Gtk.StringObject },
+                ),
+            );
+        }
+
+        function Rows(): ReactNode {
+            return drawTree(useItemFactory(() => null, { itemClass: Gtk.TreeListRow }));
+        }
+
+        const { container, rerender } = await render(<Strings />);
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["alpha", "beta"]);
+        });
+
+        await expect(rerender(<Rows />)).rejects.toThrow(TypeError);
     });
 
     it("renders the cells of a column view column", async () => {
