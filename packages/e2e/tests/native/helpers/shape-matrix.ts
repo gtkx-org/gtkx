@@ -428,6 +428,258 @@ const jsResults = `
       parameter("value", "none", uint),
   ])}`;
 
+const unowned = '<type name="Unowned" c:type="GtkxShapesUnowned*"/>';
+const receiver = '<type name="Receiver" c:type="GtkxShapesReceiver*"/>';
+const sender = '<type name="Sender" c:type="GtkxShapesSender*"/>';
+const gvalue = '<type name="GObject.Value" c:type="GValue*"/>';
+const gsize = '<type name="gsize" c:type="gsize"/>';
+const inout = ' direction="inout" caller-allocates="0"';
+const floating = parameter("floating", "full", '<type name="gboolean" c:type="gboolean*"/>', out);
+const labelTable = '<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>';
+const gvalueTable = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/>${gvalue}</type>`;
+const sizedPlains = (lengthIndex: number) =>
+    `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="const GtkxShapesPlain*"><type name="Plain" c:type="GtkxShapesPlain"/></array>`;
+const receiverSlots = [
+    { name: "counted_none", hand: "handCountedNone", parameters: [parameter("counted", "none", counted)] },
+    { name: "counted_full", hand: "handCountedFull", parameters: [parameter("counted", "full", counted)] },
+    { name: "plain_none", hand: "handPlainNone", parameters: [parameter("plain", "none", plain)] },
+    { name: "plain_full", hand: "handPlainFull", parameters: [parameter("plain", "full", plain)] },
+    { name: "variant_none", hand: "handVariantNone", parameters: [parameter("variant", "none", variant)] },
+    { name: "record_none", hand: "handRecordNone", parameters: [parameter("record", "none", record)] },
+    {
+        name: "error_none",
+        hand: "handErrorNone",
+        parameters: [parameter("error", "none", '<type name="GLib.Error" c:type="const GError*"/>')],
+    },
+    { name: "token_none", hand: "handTokenNone", parameters: [parameter("token", "none", token)] },
+    { name: "list_item_none", hand: "handListItemNone", parameters: [parameter("items", "none", itemList)] },
+    { name: "list_label_none", hand: "handListLabelNone", parameters: [parameter("labels", "none", list(utf8))] },
+    {
+        name: "list_counted_none",
+        hand: "handListCountedNone",
+        parameters: [parameter("counteds", "none", list(counted))],
+    },
+    { name: "strv_none", hand: "handStrvNone", parameters: [parameter("strv", "none", strv("gchar**"))] },
+    {
+        name: "byte_array_none",
+        hand: "handByteArrayNone",
+        parameters: [
+            parameter(
+                "bytes",
+                "none",
+                '<array name="GLib.ByteArray" c:type="GByteArray*"><type name="guint8" c:type="guint8"/></array>',
+            ),
+        ],
+    },
+    {
+        name: "array_plain_none",
+        hand: "handArrayPlainNone",
+        parameters: [parameter("plains", "none", `<array name="GLib.Array" c:type="GArray*">${plain}</array>`)],
+    },
+    {
+        name: "array_record_none",
+        hand: "handArrayRecordNone",
+        parameters: [
+            parameter(
+                "records",
+                "none",
+                '<array name="GLib.Array" c:type="GArray*"><type name="Record" c:type="GtkxShapesRecord"/></array>',
+            ),
+        ],
+    },
+    {
+        name: "array_value_none",
+        hand: "handArrayValueNone",
+        parameters: [parameter("values", "none", `<array name="GLib.Array" c:type="GArray*">${uint}</array>`)],
+    },
+    {
+        name: "plains_none",
+        hand: "handPlainsNone",
+        parameters: [parameter("plains", "none", `<array c:type="GtkxShapesPlain**">${plain}</array>`)],
+    },
+    {
+        name: "sized_plains_none",
+        hand: "handSizedPlainsNone",
+        parameters: [parameter("plains", "none", sizedPlains(2)), parameter("length", "none", gsize)],
+    },
+    {
+        name: "sized_items_none",
+        hand: "handSizedItemsNone",
+        parameters: [
+            parameter(
+                "items",
+                "none",
+                `<array length="2" zero-terminated="0" c:type="GtkxShapesItem**">${item}</array>`,
+            ),
+            parameter("length", "none", gsize),
+        ],
+    },
+    {
+        name: "sized_gvalues_none",
+        hand: "handSizedGvaluesNone",
+        parameters: [
+            parameter(
+                "values",
+                "none",
+                '<array length="2" zero-terminated="0" c:type="const GValue*"><type name="GObject.Value" c:type="GValue"/></array>',
+            ),
+            parameter("length", "none", gsize),
+        ],
+    },
+    { name: "gvalue_table_none", hand: "handGvalueTableNone", parameters: [parameter("table", "none", gvalueTable)] },
+    {
+        name: "replace_counted",
+        hand: "handReplaceCounted",
+        parameters: [parameter("counted", "full", countedSlot, inout)],
+    },
+    { name: "replace_strv", hand: "handReplaceStrv", parameters: [parameter("strv", "full", strv("gchar***"), inout)] },
+    {
+        name: "fill_records",
+        hand: "handFillRecords",
+        parameters: [
+            parameter(
+                "records",
+                "none",
+                '<array length="2" zero-terminated="0" c:type="GtkxShapesRecord*"><type name="Record" c:type="GtkxShapesRecord"/></array>',
+                ' caller-allocates="1"',
+            ),
+            parameter("length", "none", gsize),
+        ],
+    },
+    {
+        name: "fill_plain_full",
+        hand: "handFillPlainFull",
+        parameters: [parameter("plain", "full", plain, callerAllocated)],
+    },
+] as const;
+const floatingReceiverSlots = [
+    { name: "floating_unowned", parameters: [parameter("unowned", "none", unowned)] },
+    { name: "floating_variant", parameters: [parameter("variant", "none", variant)] },
+];
+const readFuncs = [
+    { name: "ReadGValueFunc", parameters: [parameter("value", "none", gvalue)] },
+    { name: "TakePlainFunc", parameters: [parameter("plain", "full", plain)] },
+    { name: "TakeCountedFunc", parameters: [parameter("counted", "full", counted)] },
+    { name: "TakeItemFunc", parameters: [parameter("item", "full", item)] },
+    { name: "ReadVariantFunc", parameters: [parameter("variant", "none", variant)] },
+    { name: "ReadLabelTableFunc", parameters: [parameter("table", "none", labelTable)] },
+    { name: "ReadGValueTableFunc", parameters: [parameter("table", "none", gvalueTable)] },
+    {
+        name: "ReadPlainsFunc",
+        parameters: [parameter("plains", "none", sizedPlains(1)), parameter("length", "none", gsize)],
+    },
+    { name: "ReadTokenFunc", parameters: [parameter("token", "none", token)] },
+    { name: "ReadUnownedFunc", parameters: [parameter("unowned", "none", unowned)] },
+];
+const funcHands = [
+    { name: "hand_gvalue_to_func", func: "ReadGValueFunc" },
+    { name: "hand_plain_to_func", func: "TakePlainFunc" },
+    { name: "hand_counted_to_func", func: "TakeCountedFunc" },
+    { name: "hand_item_to_func", func: "TakeItemFunc" },
+    { name: "hand_variant_to_func", func: "ReadVariantFunc" },
+    { name: "hand_label_table_to_func", func: "ReadLabelTableFunc" },
+    { name: "hand_gvalue_table_to_func", func: "ReadGValueTableFunc" },
+    { name: "hand_plains_to_func", func: "ReadPlainsFunc" },
+    { name: "hand_token_to_func", func: "ReadTokenFunc" },
+    { name: "hand_floating_unowned_to_func", func: "ReadUnownedFunc", parameters: [floating] },
+    { name: "hand_floating_variant_to_func", func: "ReadVariantFunc", parameters: [floating] },
+];
+const senderSignals = [
+    { name: "gvalue", parameters: [parameter("value", "none", gvalue)] },
+    {
+        name: "ptr-array-item",
+        parameters: [parameter("items", "none", `<array name="GLib.PtrArray" c:type="GPtrArray*">${item}</array>`)],
+    },
+    {
+        name: "sized-items",
+        parameters: [
+            parameter("items", "none", `<array length="1" zero-terminated="0" c:type="gpointer">${item}</array>`),
+            parameter("length", "none", uint),
+        ],
+    },
+    {
+        name: "list-counted",
+        parameters: [parameter("counteds", "none", `<type name="GLib.List" c:type="gpointer">${counted}</type>`)],
+    },
+    { name: "values", parameters: [parameter("values", "none", `<array c:type="gpointer">${uint}</array>`)] },
+    { name: "label-table", parameters: [parameter("table", "none", labelTable)] },
+    { name: "floating-unowned", parameters: [parameter("unowned", "none", unowned)] },
+    { name: "floating-variant", parameters: [parameter("variant", "none", variant)] },
+    { name: "fill-gvalue", parameters: [parameter("value", "none", gvalue, callerAllocated)] },
+];
+
+const lentValues = `
+  <class name="Unowned" c:type="GtkxShapesUnowned" parent="GObject.InitiallyUnowned"
+    glib:type-name="GtkxShapesUnowned" glib:get-type="gtkx_shapes_unowned_get_type" glib:type-struct="UnownedClass">
+    ${method("unowned", "get_value", returns("none", uint), unowned)}
+  </class>
+  <record name="UnownedClass" c:type="GtkxShapesUnownedClass" glib:is-gtype-struct-for="Unowned">
+    <field name="parent_class"><type name="GObject.InitiallyUnownedClass" c:type="GInitiallyUnownedClass"/></field>
+  </record>
+  <interface name="Receiver" c:type="GtkxShapesReceiver" glib:type-name="GtkxShapesReceiver"
+    glib:get-type="gtkx_shapes_receiver_get_type" glib:type-struct="ReceiverInterface">
+    <prerequisite name="GObject.Object"/>
+  </interface>
+  <record name="ReceiverInterface" c:type="GtkxShapesReceiverInterface" glib:is-gtype-struct-for="Receiver">
+    <field name="g_iface"><type name="GObject.TypeInterface" c:type="GTypeInterface"/></field>
+    ${[...receiverSlots, ...floatingReceiverSlots]
+        .map(
+            (slot) =>
+                `<field name="${slot.name}">
+                   <callback name="${slot.name}">
+                     ${returns("none", none)}
+                     <parameters>${parameter("self", "none", receiver)}${slot.parameters.join("")}</parameters>
+                   </callback>
+                 </field>`,
+        )
+        .join("")}
+  </record>
+  ${receiverSlots.map(({ name }) => fn(`hand_${name}`, returns("none", uint), [parameter("receiver", "none", receiver)])).join("")}
+  ${floatingReceiverSlots
+      .map(({ name }) => fn(`hand_${name}`, returns("none", uint), [parameter("receiver", "none", receiver), floating]))
+      .join("")}
+  ${readFuncs
+      .map(
+          ({ name, parameters }) =>
+              `<callback name="${name}" c:type="GtkxShapes${name}">
+                 ${returns("none", none)}
+                 <parameters>
+                   ${parameters.join("")}${parameter("user_data", "none", pointer, ` closure="${String(parameters.length)}"`)}
+                 </parameters>
+               </callback>`,
+      )
+      .join("")}
+  ${funcHands
+      .map(({ name, func, parameters = [] }) =>
+          fn(name, returns("none", uint), [
+              parameter(
+                  "func",
+                  "none",
+                  `<type name="${func}" c:type="GtkxShapes${func}"/>`,
+                  ' scope="call" closure="1"',
+              ),
+              parameter("user_data", "none", pointer, ' nullable="1"'),
+              ...parameters,
+          ]),
+      )
+      .join("")}
+  <class name="Sender" c:type="GtkxShapesSender" parent="GObject.Object" glib:type-name="GtkxShapesSender"
+    glib:get-type="gtkx_shapes_sender_get_type" glib:type-struct="SenderClass">
+    ${callable("constructor", "new", "sender_new", returns("full", sender), [])}
+    ${senderSignals.map(({ name, parameters }) => signal(name, returns("none", none), parameters)).join("")}
+  </class>
+  <record name="SenderClass" c:type="GtkxShapesSenderClass" glib:is-gtype-struct-for="Sender">
+    <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+  </record>
+  ${senderSignals
+      .map(({ name }) =>
+          fn(`hand_${name.replaceAll("-", "_")}_to_handlers`, returns("none", uint), [
+              parameter("sender", "none", sender),
+              ...(name.startsWith("floating-") ? [floating] : []),
+          ]),
+      )
+      .join("")}`;
+
 writeFileSync(
     join(directory, "GtkxShapes-1.0.gir"),
     `<?xml version="1.0"?>
@@ -441,6 +693,7 @@ writeFileSync(
          ${callResults}
          ${callArguments}
          ${jsResults}
+         ${lentValues}
        </namespace>
      </repository>`,
 );
@@ -454,11 +707,37 @@ await runCodegen({
 type Value = { getValue: () => number };
 type Variant = { getUint32: () => number };
 type Field = { value: number };
+type GValue = {
+    getObject: () => Value;
+    getString: () => string;
+    init: (type: unknown) => void;
+    setObject: (object: Value) => void;
+};
 type Emitter = {
     connect: ((signal: "out-value", handler: () => number) => number) &
         ((signal: "fill-plain", handler: (plain: Field) => void) => number) &
         ((signal: "make-counted", handler: (value: number) => Value) => number);
 };
+type SenderSignals = {
+    gvalue: (value: GValue) => void;
+    "ptr-array-item": (items: Value[]) => void;
+    "sized-items": (items: Value[]) => void;
+    "list-counted": (counteds: Value[]) => void;
+    values: (values: number[]) => void;
+    "label-table": (table: Map<string, string>) => void;
+    "floating-unowned": (unowned: Value) => void;
+    "floating-variant": (variant: Variant) => void;
+    "fill-gvalue": (value: GValue) => void;
+};
+type Sender = { connect: <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => number };
+type HandedToHandlers =
+    | "handGvalueToHandlers"
+    | "handPtrArrayItemToHandlers"
+    | "handSizedItemsToHandlers"
+    | "handListCountedToHandlers"
+    | "handValuesToHandlers"
+    | "handLabelTableToHandlers"
+    | "handFillGvalueToHandlers";
 const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     Item: { new: (value: number) => Value };
     Counted: { new: (value: number) => Value };
@@ -495,8 +774,27 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     emitOutValue: (emitter: Emitter) => number;
     emitFillPlain: (emitter: Emitter) => number;
     emitMakeCounted: (emitter: Emitter, value: number) => number;
+    Receiver: Interface<never>;
+    Sender: { new: () => Sender };
+    handFloatingUnowned: (receiver: object) => [number, boolean];
+    handFloatingVariant: (receiver: object) => [number, boolean];
+    handGvalueToFunc: (func: (value: GValue) => void) => number;
+    handPlainToFunc: (func: (plain: Value & Field) => void) => number;
+    handCountedToFunc: (func: (counted: Value) => void) => number;
+    handItemToFunc: (func: (item: Value) => void) => number;
+    handVariantToFunc: (func: (variant: Variant) => void) => number;
+    handLabelTableToFunc: (func: (table: Map<string, string>) => void) => number;
+    handGvalueTableToFunc: (func: (table: Map<string, GValue>) => void) => number;
+    handPlainsToFunc: (func: (plains: Field[]) => void) => number;
+    handTokenToFunc: (func: (token: Value) => void) => number;
+    handFloatingUnownedToFunc: (func: (unowned: Value) => void) => [number, boolean];
+    handFloatingVariantToFunc: (func: (variant: Variant) => void) => [number, boolean];
+    handFloatingUnownedToHandlers: (sender: Sender) => [number, boolean];
+    handFloatingVariantToHandlers: (sender: Sender) => [number, boolean];
 } & Record<(typeof containerReturns)[number]["jsName"], () => Value[]> &
-    Record<(typeof providerSlots)[number]["use"], (provider: object) => number>;
+    Record<(typeof providerSlots)[number]["use"], (provider: object) => number> &
+    Record<(typeof receiverSlots)[number]["hand"], (receiver: object) => number> &
+    Record<HandedToHandlers, (sender: Sender) => number>;
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
     Object: new () => TypedClass;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
@@ -516,4 +814,5 @@ const expectFixtureReleased = async (
     expect(await didSettle(() => Shapes.live() === 0)).toBe(true);
 };
 
+export type { Field, GValue, SenderSignals, Value, Variant };
 export { expectFixtureReleased, GObject, returnedContainers, Shapes };

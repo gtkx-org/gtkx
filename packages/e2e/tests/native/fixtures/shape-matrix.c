@@ -155,7 +155,7 @@ release_variant_data (gpointer data)
 }
 
 static GVariant *
-variant_new (guint value)
+floating_variant_new (guint value)
 {
   guint32 *data = g_new (guint32, 1);
   GBytes *bytes;
@@ -164,10 +164,16 @@ variant_new (guint value)
   *data = value;
   live++;
   bytes = g_bytes_new_with_free_func (data, sizeof (guint32), release_variant_data, data);
-  variant = g_variant_ref_sink (g_variant_new_from_bytes (G_VARIANT_TYPE_UINT32, bytes, TRUE));
+  variant = g_variant_new_from_bytes (G_VARIANT_TYPE_UINT32, bytes, TRUE);
   g_bytes_unref (bytes);
 
   return variant;
+}
+
+static GVariant *
+variant_new (guint value)
+{
+  return g_variant_ref_sink (floating_variant_new (value));
 }
 
 static const Family items = { (gpointer (*) (guint)) gtkx_shapes_item_new, g_object_unref, 0 };
@@ -1415,6 +1421,969 @@ gtkx_shapes_emit_make_counted (GtkxShapesEmitter *emitter, guint value)
   g_signal_emit (emitter, emitter_signals[SIGNAL_MAKE_COUNTED], 0, value, &counted);
   result = counted->value;
   gtkx_shapes_counted_unref (counted);
+
+  return result;
+}
+
+typedef struct
+{
+  GInitiallyUnowned parent_instance;
+  guint value;
+} GtkxShapesUnowned;
+
+typedef struct
+{
+  GInitiallyUnownedClass parent_class;
+} GtkxShapesUnownedClass;
+
+typedef struct _GtkxShapesReceiver GtkxShapesReceiver;
+
+typedef struct
+{
+  GTypeInterface g_iface;
+
+  void (*counted_none) (GtkxShapesReceiver *self, GtkxShapesCounted *counted);
+  void (*counted_full) (GtkxShapesReceiver *self, GtkxShapesCounted *counted);
+  void (*plain_none) (GtkxShapesReceiver *self, GtkxShapesPlain *plain);
+  void (*plain_full) (GtkxShapesReceiver *self, GtkxShapesPlain *plain);
+  void (*variant_none) (GtkxShapesReceiver *self, GVariant *variant);
+  void (*record_none) (GtkxShapesReceiver *self, GtkxShapesRecord *record);
+  void (*error_none) (GtkxShapesReceiver *self, const GError *error);
+  void (*token_none) (GtkxShapesReceiver *self, GtkxShapesToken *token);
+  void (*list_item_none) (GtkxShapesReceiver *self, GList *items);
+  void (*list_label_none) (GtkxShapesReceiver *self, GList *labels);
+  void (*list_counted_none) (GtkxShapesReceiver *self, GList *counteds);
+  void (*strv_none) (GtkxShapesReceiver *self, gchar **strv);
+  void (*byte_array_none) (GtkxShapesReceiver *self, GByteArray *bytes);
+  void (*array_plain_none) (GtkxShapesReceiver *self, GArray *plains);
+  void (*array_record_none) (GtkxShapesReceiver *self, GArray *records);
+  void (*array_value_none) (GtkxShapesReceiver *self, GArray *values);
+  void (*plains_none) (GtkxShapesReceiver *self, GtkxShapesPlain **plains);
+  void (*sized_plains_none) (GtkxShapesReceiver *self, const GtkxShapesPlain *plains, gsize length);
+  void (*sized_items_none) (GtkxShapesReceiver *self, GtkxShapesItem **items, gsize length);
+  void (*sized_gvalues_none) (GtkxShapesReceiver *self, const GValue *values, gsize length);
+  void (*gvalue_table_none) (GtkxShapesReceiver *self, GHashTable *table);
+  void (*replace_counted) (GtkxShapesReceiver *self, GtkxShapesCounted **counted);
+  void (*replace_strv) (GtkxShapesReceiver *self, gchar ***strv);
+  void (*fill_records) (GtkxShapesReceiver *self, GtkxShapesRecord *records, gsize length);
+  void (*fill_plain_full) (GtkxShapesReceiver *self, GtkxShapesPlain *plain);
+  void (*floating_unowned) (GtkxShapesReceiver *self, GtkxShapesUnowned *unowned);
+  void (*floating_variant) (GtkxShapesReceiver *self, GVariant *variant);
+} GtkxShapesReceiverInterface;
+
+typedef void (*GtkxShapesReadGValueFunc) (const GValue *value, gpointer user_data);
+typedef void (*GtkxShapesTakePlainFunc) (GtkxShapesPlain *plain, gpointer user_data);
+typedef void (*GtkxShapesTakeCountedFunc) (GtkxShapesCounted *counted, gpointer user_data);
+typedef void (*GtkxShapesTakeItemFunc) (GtkxShapesItem *item, gpointer user_data);
+typedef void (*GtkxShapesReadVariantFunc) (GVariant *variant, gpointer user_data);
+typedef void (*GtkxShapesReadLabelTableFunc) (GHashTable *table, gpointer user_data);
+typedef void (*GtkxShapesReadGValueTableFunc) (GHashTable *table, gpointer user_data);
+typedef void (*GtkxShapesReadPlainsFunc) (const GtkxShapesPlain *plains, gsize length, gpointer user_data);
+typedef void (*GtkxShapesReadTokenFunc) (GtkxShapesToken *token, gpointer user_data);
+typedef void (*GtkxShapesReadUnownedFunc) (GtkxShapesUnowned *unowned, gpointer user_data);
+
+typedef struct
+{
+  GObject parent_instance;
+} GtkxShapesSender;
+
+typedef struct
+{
+  GObjectClass parent_class;
+} GtkxShapesSenderClass;
+
+enum
+{
+  SIGNAL_GVALUE,
+  SIGNAL_PTR_ARRAY_ITEM,
+  SIGNAL_SIZED_ITEMS,
+  SIGNAL_LIST_COUNTED,
+  SIGNAL_VALUES,
+  SIGNAL_LABEL_TABLE,
+  SIGNAL_FLOATING_UNOWNED,
+  SIGNAL_FLOATING_VARIANT,
+  SIGNAL_FILL_GVALUE,
+  N_SENDER_SIGNALS,
+};
+
+static guint sender_signals[N_SENDER_SIGNALS];
+
+G_DEFINE_TYPE (GtkxShapesUnowned, gtkx_shapes_unowned, G_TYPE_INITIALLY_UNOWNED)
+
+static void
+gtkx_shapes_unowned_finalize (GObject *object)
+{
+  live--;
+  G_OBJECT_CLASS (gtkx_shapes_unowned_parent_class)->finalize (object);
+}
+
+static void
+gtkx_shapes_unowned_class_init (GtkxShapesUnownedClass *klass)
+{
+  G_OBJECT_CLASS (klass)->finalize = gtkx_shapes_unowned_finalize;
+}
+
+static void
+gtkx_shapes_unowned_init (GtkxShapesUnowned *self)
+{
+  (void) self;
+  live++;
+}
+
+static GtkxShapesUnowned *
+floating_unowned_new (guint value)
+{
+  GtkxShapesUnowned *unowned = g_object_new (gtkx_shapes_unowned_get_type (), NULL);
+
+  unowned->value = value;
+
+  return unowned;
+}
+
+guint
+gtkx_shapes_unowned_get_value (GtkxShapesUnowned *self)
+{
+  return self->value;
+}
+
+static guint
+release_lent_unowned (GtkxShapesUnowned *unowned, gboolean *floating)
+{
+  guint value = unowned->value;
+
+  *floating = g_object_is_floating (unowned);
+  g_object_ref_sink (unowned);
+  g_object_unref (unowned);
+
+  return value;
+}
+
+static guint
+release_lent_variant (GVariant *variant, gboolean *floating)
+{
+  guint value = g_variant_get_uint32 (variant);
+
+  *floating = g_variant_is_floating (variant);
+  g_variant_unref (variant);
+
+  return value;
+}
+
+static GList *
+new_label_list (void)
+{
+  GList *list = NULL;
+
+  for (guint value = N_VALUES; value > 0; value--)
+    list = g_list_prepend (list, g_strdup_printf ("%u", value));
+
+  return list;
+}
+
+static guint
+sum_counted_list (GList *list)
+{
+  guint sum = 0;
+
+  for (GList *link = list; link != NULL; link = link->next)
+    sum += gtkx_shapes_counted_get_value (link->data);
+
+  return sum;
+}
+
+static GtkxShapesPlain *
+new_sized_plains (void)
+{
+  GtkxShapesPlain *plains = g_new (GtkxShapesPlain, N_VALUES);
+
+  for (guint index = 0; index < N_VALUES; index++)
+    plains[index].value = index + 1;
+
+  return plains;
+}
+
+static guint
+sum_sized_plains (const GtkxShapesPlain *plains)
+{
+  guint sum = 0;
+
+  for (guint index = 0; index < N_VALUES; index++)
+    sum += plains[index].value;
+
+  return sum;
+}
+
+static GtkxShapesItem **
+new_item_array (void)
+{
+  GtkxShapesItem **array = g_new (GtkxShapesItem *, N_VALUES);
+
+  for (guint index = 0; index < N_VALUES; index++)
+    array[index] = gtkx_shapes_item_new (index + 1);
+
+  return array;
+}
+
+static void
+free_item_array (GtkxShapesItem **array)
+{
+  for (guint index = 0; index < N_VALUES; index++)
+    g_object_unref (array[index]);
+  g_free (array);
+}
+
+static void
+free_gvalue (gpointer value)
+{
+  g_boxed_free (G_TYPE_VALUE, value);
+}
+
+static GValue *
+new_item_value (guint value)
+{
+  GValue *gvalue = g_new0 (GValue, 1);
+
+  g_value_take_object (g_value_init (gvalue, gtkx_shapes_item_get_type ()), gtkx_shapes_item_new (value));
+
+  return gvalue;
+}
+
+static guint
+release_item_value (GValue *gvalue)
+{
+  guint value = gtkx_shapes_item_get_value (g_value_get_object (gvalue));
+
+  free_gvalue (gvalue);
+
+  return value;
+}
+
+static GValue *
+new_label_value (guint value)
+{
+  GValue *gvalue = g_new0 (GValue, 1);
+
+  g_value_take_string (g_value_init (gvalue, G_TYPE_STRING), g_strdup_printf ("%u", value));
+
+  return gvalue;
+}
+
+static GHashTable *
+new_label_table (void)
+{
+  GHashTable *table = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+
+  for (guint value = 1; value <= N_VALUES; value++)
+    g_hash_table_insert (table, g_strdup_printf ("%u", value), g_strdup_printf ("%u", value));
+
+  return table;
+}
+
+static guint
+sum_label_table (GHashTable *table)
+{
+  GHashTableIter iter;
+  gpointer key;
+  gpointer value;
+  guint sum = 0;
+
+  g_hash_table_iter_init (&iter, table);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    sum += g_ascii_strtoull (key, NULL, 10) + g_ascii_strtoull (value, NULL, 10);
+
+  return sum;
+}
+
+static GHashTable *
+new_gvalue_table (void)
+{
+  GHashTable *table = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, free_gvalue);
+
+  for (guint value = 1; value <= N_VALUES; value++)
+    g_hash_table_insert (table, g_strdup_printf ("%u", value), new_label_value (value));
+
+  return table;
+}
+
+static guint
+sum_gvalue_table (GHashTable *table)
+{
+  GHashTableIter iter;
+  gpointer key;
+  gpointer value;
+  guint sum = 0;
+
+  g_hash_table_iter_init (&iter, table);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    sum += g_ascii_strtoull (key, NULL, 10) + g_ascii_strtoull (g_value_get_string (value), NULL, 10);
+
+  return sum;
+}
+
+G_DEFINE_INTERFACE (GtkxShapesReceiver, gtkx_shapes_receiver, G_TYPE_OBJECT)
+
+static void
+gtkx_shapes_receiver_default_init (GtkxShapesReceiverInterface *iface)
+{
+  (void) iface;
+}
+
+static GtkxShapesReceiverInterface *
+receiver_iface (GtkxShapesReceiver *receiver)
+{
+  return G_TYPE_INSTANCE_GET_INTERFACE (receiver, gtkx_shapes_receiver_get_type (), GtkxShapesReceiverInterface);
+}
+
+guint
+gtkx_shapes_hand_counted_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesCounted *counted = gtkx_shapes_counted_new (51);
+  guint value;
+
+  receiver_iface (receiver)->counted_none (receiver, counted);
+  value = counted->value;
+  gtkx_shapes_counted_unref (counted);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_counted_full (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesCounted *counted = gtkx_shapes_counted_new (52);
+  guint value;
+
+  receiver_iface (receiver)->counted_full (receiver, gtkx_shapes_counted_ref (counted));
+  value = counted->value;
+  gtkx_shapes_counted_unref (counted);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_plain_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesPlain *plain = plain_new (53);
+  guint value;
+
+  receiver_iface (receiver)->plain_none (receiver, plain);
+  value = plain->value;
+  free_plain (plain);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_plain_full (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesPlain *plain = plain_new (54);
+  guint value;
+
+  receiver_iface (receiver)->plain_full (receiver, plain_copy (plain));
+  value = plain->value;
+  free_plain (plain);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_variant_none (GtkxShapesReceiver *receiver)
+{
+  GVariant *variant = variant_new (55);
+  guint value;
+
+  receiver_iface (receiver)->variant_none (receiver, variant);
+  value = g_variant_get_uint32 (variant);
+  g_variant_unref (variant);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_record_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesRecord *record = g_new (GtkxShapesRecord, 1);
+  guint value;
+
+  record->value = 56;
+  receiver_iface (receiver)->record_none (receiver, record);
+  value = record->value;
+  g_free (record);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_error_none (GtkxShapesReceiver *receiver)
+{
+  GError *error = gtkx_shapes_new_error (57);
+  guint code;
+
+  receiver_iface (receiver)->error_none (receiver, error);
+  code = error->code;
+  g_error_free (error);
+
+  return code;
+}
+
+guint
+gtkx_shapes_hand_token_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesToken *token = gtkx_shapes_token_new (58);
+  guint value;
+
+  receiver_iface (receiver)->token_none (receiver, token);
+  value = token->value;
+  gtkx_shapes_token_unref (token);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_list_item_none (GtkxShapesReceiver *receiver)
+{
+  GList *list = new_list (&items, TRANSFER_FULL);
+  guint sum;
+
+  receiver_iface (receiver)->list_item_none (receiver, list);
+  sum = gtkx_shapes_sum_item_list (list);
+  free_item_list (list);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_list_label_none (GtkxShapesReceiver *receiver)
+{
+  GList *list = new_label_list ();
+  guint sum = 0;
+
+  receiver_iface (receiver)->list_label_none (receiver, list);
+  for (GList *link = list; link != NULL; link = link->next)
+    sum += g_ascii_strtoull (link->data, NULL, 10);
+  g_list_free_full (list, g_free);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_list_counted_none (GtkxShapesReceiver *receiver)
+{
+  GList *list = new_list (&counted, TRANSFER_FULL);
+  guint sum;
+
+  receiver_iface (receiver)->list_counted_none (receiver, list);
+  sum = sum_counted_list (list);
+  g_list_free_full (list, (GDestroyNotify) gtkx_shapes_counted_unref);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_strv_none (GtkxShapesReceiver *receiver)
+{
+  gchar **strv = g_strsplit ("1 2 3", " ", -1);
+  guint sum;
+
+  receiver_iface (receiver)->strv_none (receiver, strv);
+  sum = sum_strv (strv);
+  g_strfreev (strv);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_byte_array_none (GtkxShapesReceiver *receiver)
+{
+  static const guint8 data[] = { 1, 2, 3 };
+  GByteArray *bytes = g_byte_array_append (g_byte_array_new (), data, G_N_ELEMENTS (data));
+  guint sum = 0;
+
+  receiver_iface (receiver)->byte_array_none (receiver, bytes);
+  for (guint index = 0; index < bytes->len; index++)
+    sum += bytes->data[index];
+  g_byte_array_unref (bytes);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_array_plain_none (GtkxShapesReceiver *receiver)
+{
+  GArray *array = new_array (&plains, TRANSFER_FULL);
+  guint sum = 0;
+
+  receiver_iface (receiver)->array_plain_none (receiver, array);
+  for (guint index = 0; index < array->len; index++)
+    sum += g_array_index (array, GtkxShapesPlain, index).value;
+  g_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_array_record_none (GtkxShapesReceiver *receiver)
+{
+  GArray *array = g_array_new (FALSE, FALSE, sizeof (GtkxShapesRecord));
+  guint sum = 0;
+
+  for (guint value = 1; value <= N_VALUES; value++)
+    {
+      GtkxShapesRecord record = { value };
+
+      g_array_append_val (array, record);
+    }
+  receiver_iface (receiver)->array_record_none (receiver, array);
+  for (guint index = 0; index < array->len; index++)
+    sum += g_array_index (array, GtkxShapesRecord, index).value;
+  g_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_array_value_none (GtkxShapesReceiver *receiver)
+{
+  GArray *array = g_array_new (FALSE, FALSE, sizeof (guint));
+  guint sum;
+
+  for (guint value = 1; value <= N_VALUES; value++)
+    g_array_append_val (array, value);
+  receiver_iface (receiver)->array_value_none (receiver, array);
+  sum = sum_values ((const guint *) array->data, array->len);
+  g_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_plains_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesPlain **plains = g_new0 (GtkxShapesPlain *, N_VALUES + 1);
+  guint sum = 0;
+
+  for (guint index = 0; index < N_VALUES; index++)
+    plains[index] = plain_new (index + 1);
+  receiver_iface (receiver)->plains_none (receiver, plains);
+  for (GtkxShapesPlain **cursor = plains; *cursor != NULL; cursor++)
+    {
+      sum += (*cursor)->value;
+      free_plain (*cursor);
+    }
+  g_free (plains);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_sized_plains_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesPlain *plains = new_sized_plains ();
+  guint sum;
+
+  receiver_iface (receiver)->sized_plains_none (receiver, plains, N_VALUES);
+  sum = sum_sized_plains (plains);
+  g_free (plains);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_sized_items_none (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesItem **array = new_item_array ();
+  guint sum;
+
+  receiver_iface (receiver)->sized_items_none (receiver, array, N_VALUES);
+  sum = gtkx_shapes_sum_item_array (array, N_VALUES);
+  free_item_array (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_sized_gvalues_none (GtkxShapesReceiver *receiver)
+{
+  GValue *values = g_new0 (GValue, N_VALUES);
+  guint sum = 0;
+
+  for (guint index = 0; index < N_VALUES; index++)
+    g_value_take_string (g_value_init (&values[index], G_TYPE_STRING), g_strdup_printf ("%u", index + 1));
+  receiver_iface (receiver)->sized_gvalues_none (receiver, values, N_VALUES);
+  for (guint index = 0; index < N_VALUES; index++)
+    {
+      sum += g_ascii_strtoull (g_value_get_string (&values[index]), NULL, 10);
+      g_value_unset (&values[index]);
+    }
+  g_free (values);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_gvalue_table_none (GtkxShapesReceiver *receiver)
+{
+  GHashTable *table = new_gvalue_table ();
+  guint sum;
+
+  receiver_iface (receiver)->gvalue_table_none (receiver, table);
+  sum = sum_gvalue_table (table);
+  g_hash_table_unref (table);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_floating_unowned (GtkxShapesReceiver *receiver, gboolean *floating)
+{
+  GtkxShapesUnowned *unowned = floating_unowned_new (59);
+
+  receiver_iface (receiver)->floating_unowned (receiver, unowned);
+
+  return release_lent_unowned (unowned, floating);
+}
+
+guint
+gtkx_shapes_hand_floating_variant (GtkxShapesReceiver *receiver, gboolean *floating)
+{
+  GVariant *variant = g_variant_ref (floating_variant_new (60));
+
+  receiver_iface (receiver)->floating_variant (receiver, variant);
+
+  return release_lent_variant (variant, floating);
+}
+
+guint
+gtkx_shapes_hand_replace_counted (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesCounted *counted = gtkx_shapes_counted_new (81);
+  guint value;
+
+  receiver_iface (receiver)->replace_counted (receiver, &counted);
+  value = counted->value;
+  gtkx_shapes_counted_unref (counted);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_replace_strv (GtkxShapesReceiver *receiver)
+{
+  gchar **strv = g_strsplit ("1 2 3", " ", -1);
+  guint sum;
+
+  receiver_iface (receiver)->replace_strv (receiver, &strv);
+  sum = sum_strv (strv);
+  g_strfreev (strv);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_fill_records (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesRecord *records = g_new0 (GtkxShapesRecord, N_VALUES);
+  guint sum = 0;
+
+  receiver_iface (receiver)->fill_records (receiver, records, N_VALUES);
+  for (guint index = 0; index < N_VALUES; index++)
+    sum += records[index].value;
+  g_free (records);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_fill_plain_full (GtkxShapesReceiver *receiver)
+{
+  GtkxShapesPlain plain = { 0 };
+
+  receiver_iface (receiver)->fill_plain_full (receiver, &plain);
+
+  return plain.value;
+}
+
+guint
+gtkx_shapes_hand_gvalue_to_func (GtkxShapesReadGValueFunc func, gpointer user_data)
+{
+  GValue *value = new_item_value (61);
+
+  func (value, user_data);
+
+  return release_item_value (value);
+}
+
+guint
+gtkx_shapes_hand_plain_to_func (GtkxShapesTakePlainFunc func, gpointer user_data)
+{
+  GtkxShapesPlain *plain = plain_new (62);
+  guint value;
+
+  func (plain_copy (plain), user_data);
+  value = plain->value;
+  free_plain (plain);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_counted_to_func (GtkxShapesTakeCountedFunc func, gpointer user_data)
+{
+  GtkxShapesCounted *counted = gtkx_shapes_counted_new (63);
+  guint value;
+
+  func (gtkx_shapes_counted_ref (counted), user_data);
+  value = counted->value;
+  gtkx_shapes_counted_unref (counted);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_item_to_func (GtkxShapesTakeItemFunc func, gpointer user_data)
+{
+  GtkxShapesItem *item = gtkx_shapes_item_new (64);
+  guint value;
+
+  func (g_object_ref (item), user_data);
+  value = item->value;
+  g_object_unref (item);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_variant_to_func (GtkxShapesReadVariantFunc func, gpointer user_data)
+{
+  GVariant *variant = variant_new (65);
+  guint value;
+
+  func (variant, user_data);
+  value = g_variant_get_uint32 (variant);
+  g_variant_unref (variant);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_label_table_to_func (GtkxShapesReadLabelTableFunc func, gpointer user_data)
+{
+  GHashTable *table = new_label_table ();
+  guint sum;
+
+  func (table, user_data);
+  sum = sum_label_table (table);
+  g_hash_table_unref (table);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_gvalue_table_to_func (GtkxShapesReadGValueTableFunc func, gpointer user_data)
+{
+  GHashTable *table = new_gvalue_table ();
+  guint sum;
+
+  func (table, user_data);
+  sum = sum_gvalue_table (table);
+  g_hash_table_unref (table);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_plains_to_func (GtkxShapesReadPlainsFunc func, gpointer user_data)
+{
+  GtkxShapesPlain *plains = new_sized_plains ();
+  guint sum;
+
+  func (plains, N_VALUES, user_data);
+  sum = sum_sized_plains (plains);
+  g_free (plains);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_token_to_func (GtkxShapesReadTokenFunc func, gpointer user_data)
+{
+  GtkxShapesToken *token = gtkx_shapes_token_new (66);
+  guint value;
+
+  func (token, user_data);
+  value = token->value;
+  gtkx_shapes_token_unref (token);
+
+  return value;
+}
+
+guint
+gtkx_shapes_hand_floating_unowned_to_func (GtkxShapesReadUnownedFunc func, gpointer user_data, gboolean *floating)
+{
+  GtkxShapesUnowned *unowned = floating_unowned_new (67);
+
+  func (unowned, user_data);
+
+  return release_lent_unowned (unowned, floating);
+}
+
+guint
+gtkx_shapes_hand_floating_variant_to_func (GtkxShapesReadVariantFunc func, gpointer user_data, gboolean *floating)
+{
+  GVariant *variant = g_variant_ref (floating_variant_new (68));
+
+  func (variant, user_data);
+
+  return release_lent_variant (variant, floating);
+}
+
+G_DEFINE_TYPE (GtkxShapesSender, gtkx_shapes_sender, G_TYPE_OBJECT)
+
+static void
+gtkx_shapes_sender_class_init (GtkxShapesSenderClass *klass)
+{
+  GType type = G_TYPE_FROM_CLASS (klass);
+
+  sender_signals[SIGNAL_GVALUE] = g_signal_new ("gvalue", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE,
+                                                1, G_TYPE_VALUE | G_SIGNAL_TYPE_STATIC_SCOPE);
+  sender_signals[SIGNAL_PTR_ARRAY_ITEM] = g_signal_new ("ptr-array-item", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                        G_TYPE_NONE, 1, G_TYPE_PTR_ARRAY | G_SIGNAL_TYPE_STATIC_SCOPE);
+  sender_signals[SIGNAL_SIZED_ITEMS] = g_signal_new ("sized-items", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                     G_TYPE_NONE, 2, G_TYPE_POINTER, G_TYPE_UINT);
+  sender_signals[SIGNAL_LIST_COUNTED] = g_signal_new ("list-counted", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                      G_TYPE_NONE, 1, G_TYPE_POINTER);
+  sender_signals[SIGNAL_VALUES] = g_signal_new ("values", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE,
+                                                1, G_TYPE_POINTER);
+  sender_signals[SIGNAL_LABEL_TABLE] = g_signal_new ("label-table", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                     G_TYPE_NONE, 1, G_TYPE_HASH_TABLE | G_SIGNAL_TYPE_STATIC_SCOPE);
+  sender_signals[SIGNAL_FLOATING_UNOWNED] = g_signal_new ("floating-unowned", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL,
+                                                          NULL, G_TYPE_NONE, 1, gtkx_shapes_unowned_get_type ());
+  sender_signals[SIGNAL_FLOATING_VARIANT] = g_signal_new ("floating-variant", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL,
+                                                          NULL, G_TYPE_NONE, 1, G_TYPE_VARIANT);
+  sender_signals[SIGNAL_FILL_GVALUE] = g_signal_new ("fill-gvalue", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                     G_TYPE_NONE, 1, G_TYPE_POINTER);
+}
+
+static void
+gtkx_shapes_sender_init (GtkxShapesSender *self)
+{
+  (void) self;
+}
+
+GtkxShapesSender *
+gtkx_shapes_sender_new (void)
+{
+  return g_object_new (gtkx_shapes_sender_get_type (), NULL);
+}
+
+guint
+gtkx_shapes_hand_gvalue_to_handlers (GtkxShapesSender *sender)
+{
+  GValue *value = new_item_value (71);
+
+  g_signal_emit (sender, sender_signals[SIGNAL_GVALUE], 0, value);
+
+  return release_item_value (value);
+}
+
+guint
+gtkx_shapes_hand_ptr_array_item_to_handlers (GtkxShapesSender *sender)
+{
+  GPtrArray *array = new_ptr_array (&items, TRANSFER_FULL);
+  guint sum;
+
+  g_ptr_array_set_free_func (array, g_object_unref);
+  g_signal_emit (sender, sender_signals[SIGNAL_PTR_ARRAY_ITEM], 0, array);
+  sum = gtkx_shapes_sum_item_ptr_array (array);
+  g_ptr_array_unref (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_sized_items_to_handlers (GtkxShapesSender *sender)
+{
+  GtkxShapesItem **array = new_item_array ();
+  guint sum;
+
+  g_signal_emit (sender, sender_signals[SIGNAL_SIZED_ITEMS], 0, array, N_VALUES);
+  sum = gtkx_shapes_sum_item_array (array, N_VALUES);
+  free_item_array (array);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_list_counted_to_handlers (GtkxShapesSender *sender)
+{
+  GList *list = new_list (&counted, TRANSFER_FULL);
+  guint sum;
+
+  g_signal_emit (sender, sender_signals[SIGNAL_LIST_COUNTED], 0, list);
+  sum = sum_counted_list (list);
+  g_list_free_full (list, (GDestroyNotify) gtkx_shapes_counted_unref);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_values_to_handlers (GtkxShapesSender *sender)
+{
+  guint *values = g_new0 (guint, N_VALUES + 1);
+  guint sum = 0;
+
+  for (guint index = 0; index < N_VALUES; index++)
+    values[index] = index + 1;
+  g_signal_emit (sender, sender_signals[SIGNAL_VALUES], 0, values);
+  for (guint *cursor = values; *cursor != 0; cursor++)
+    sum += *cursor;
+  g_free (values);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_label_table_to_handlers (GtkxShapesSender *sender)
+{
+  GHashTable *table = new_label_table ();
+  guint sum;
+
+  g_signal_emit (sender, sender_signals[SIGNAL_LABEL_TABLE], 0, table);
+  sum = sum_label_table (table);
+  g_hash_table_unref (table);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_hand_floating_unowned_to_handlers (GtkxShapesSender *sender, gboolean *floating)
+{
+  GtkxShapesUnowned *unowned = floating_unowned_new (72);
+
+  g_signal_emit (sender, sender_signals[SIGNAL_FLOATING_UNOWNED], 0, unowned);
+
+  return release_lent_unowned (unowned, floating);
+}
+
+guint
+gtkx_shapes_hand_floating_variant_to_handlers (GtkxShapesSender *sender, gboolean *floating)
+{
+  GVariant *variant = g_variant_ref (floating_variant_new (73));
+
+  g_signal_emit (sender, sender_signals[SIGNAL_FLOATING_VARIANT], 0, variant);
+
+  return release_lent_variant (variant, floating);
+}
+
+guint
+gtkx_shapes_hand_fill_gvalue_to_handlers (GtkxShapesSender *sender)
+{
+  GValue value = G_VALUE_INIT;
+  guint result;
+
+  g_signal_emit (sender, sender_signals[SIGNAL_FILL_GVALUE], 0, &value);
+  result = gtkx_shapes_item_get_value (g_value_get_object (&value));
+  g_value_unset (&value);
 
   return result;
 }
