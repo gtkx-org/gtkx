@@ -25,6 +25,16 @@ type CallableDocOptions = {
 
 const WHITESPACE_RUN_PATTERN = /\s+/g;
 
+const FUNCTION_NOTES: Map<string, string> = new Map([
+    [
+        "gst_pad_probe_info_get_buffer",
+        [
+            "The probe cannot write to this buffer, because GStreamer lets only the sole holder of a buffer write to",
+            "it. To change the data, write to a copy from `buffer.copyDeep()` and pass the copy to `info.setBuffer`.",
+        ].join("\n"),
+    ],
+]);
+
 const callbackFinishNote = (
     context: ModuleContext,
     callable: GirFunction,
@@ -75,6 +85,7 @@ const callableNote = (
     finishFn: GirFunction | undefined,
 ): string | undefined => {
     const notes = [
+        FUNCTION_NOTES.get(callable.cIdentifier ?? ""),
         nulTerminatedNote(context, callable),
         callbackFinishNote(context, callable, finishFn),
         readyCallbackNote(context, callable, finishFn),
