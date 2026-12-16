@@ -4417,6 +4417,31 @@ describe("generated bindings", () => {
         expect(["tags_get_language", "tags_get_extents"].map(callerAllocated)).toEqual([false, true]);
     });
 
+    it("returns a caller-allocated scalar output, such as the length of a TLS password, as an ordinary output", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import { registerClass } from "@gtkx/runtime";
+            class FixedPasswordBase extends Gio.TlsPassword {
+                protected override vfuncGetValue(): Uint8Array {
+                    return new Uint8Array([9, 8, 7]);
+                }
+            }
+            const FixedPassword = registerClass(FixedPasswordBase, { typeName: "ConsumerFixedPassword" });
+            const password = Gio.TlsPassword.new(Gio.TlsPasswordFlags.NONE, "consumer");
+            password.setValue([0x73, 0x00, 0x63]);
+            console.log(JSON.stringify({ value: [...password.getValue()], overridden: [...new FixedPassword().getValue()] }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ value: [0x73, 0x00, 0x63], overridden: [9, 8, 7] });
+    });
+
     it("omits the free functions of values their wrapper frees", async () => {
         using directory = createProject();
         const repository = (namespace: string, attributes: string, body: string) =>
