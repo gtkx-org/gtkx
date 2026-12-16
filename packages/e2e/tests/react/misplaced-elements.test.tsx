@@ -49,6 +49,7 @@ import {
     GtkFixedLayoutChild,
     GtkFlowBox,
     GtkFlowBoxChild,
+    GtkFrame,
     GtkGrid,
     GtkGridLayout,
     GtkGridLayoutChild,
@@ -64,11 +65,15 @@ import {
     GtkShortcutsWindow,
     GtkStack,
     GtkStackPage,
+    GtkTextBuffer,
+    GtkTextChildAnchor,
+    GtkTextView,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
+import { GPropertyAction } from "@gtkx/jsx/gio";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { Component, createRef } from "react";
+import { Component, createElement, createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
@@ -131,6 +136,98 @@ describe("a widget its library supports only in certain parents", () => {
     });
 });
 
+const PRESENTED_TYPES: { type: string; props: Record<string, unknown> }[] = [
+    { type: "AdwDialog", props: {} },
+    { type: "AdwAboutDialog", props: { applicationName: "Notes" } },
+    { type: "AdwAlertDialog", props: { heading: "Saved" } },
+    { type: "AdwPreferencesDialog", props: {} },
+    { type: "AdwShortcutsDialog", props: {} },
+    { type: "GtkWindow", props: {} },
+    { type: "GtkDialog", props: {} },
+    { type: "GtkAboutDialog", props: {} },
+    { type: "GtkAppChooserDialog", props: { contentType: "text/plain" } },
+    { type: "GtkColorChooserDialog", props: {} },
+    { type: "GtkFileChooserDialog", props: {} },
+    { type: "GtkFontChooserDialog", props: {} },
+    { type: "GtkMessageDialog", props: {} },
+    { type: "GtkPageSetupUnixDialog", props: {} },
+    { type: "GtkPrintUnixDialog", props: {} },
+    { type: "GtkAssistant", props: {} },
+    { type: "GtkShortcutsWindow", props: {} },
+    { type: "GtkApplicationWindow", props: {} },
+    { type: "AdwWindow", props: {} },
+    { type: "AdwAboutWindow", props: {} },
+    { type: "AdwPreferencesWindow", props: {} },
+    { type: "AdwMessageDialog", props: {} },
+    { type: "AdwApplicationWindow", props: {} },
+];
+
+const NESTED_PLACES = [
+    { place: "a child of a box", tree: (element: ReactNode) => <GtkBox>{element}</GtkBox> },
+    { place: "the child prop of a frame", tree: (element: ReactNode) => <GtkFrame {...untyped({ child: element })} /> },
+    {
+        place: "the widget of a text anchor",
+        tree: (element: ReactNode) => (
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer>
+                        Before
+                        <GtkTextChildAnchor>{element}</GtkTextChildAnchor>
+                        After
+                    </GtkTextBuffer>
+                }
+            />
+        ),
+    },
+];
+
+describe("a widget its library shows only when it presents it, rendered by its type name", () => {
+    it.each(
+        PRESENTED_TYPES.flatMap(({ type, props }) =>
+            NESTED_PLACES.map(({ place, tree }) => ({
+                name: `${type} as ${place}`,
+                tree: () => tree(createElement(type, props)),
+            })),
+        ),
+    )("refuses $name without a critical", async ({ tree }) => {
+        const criticals = await collectCriticals(async () => {
+            await expect(render(tree())).rejects.toThrow();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("sets a window type name given to a prop that takes a window", async () => {
+        const ref = createRef<Gtk.Window>();
+
+        await render(
+            <GtkWindow ref={ref} {...untyped({ transientFor: createElement("GtkWindow", { title: "Parent" }) })} />,
+        );
+
+        expect(ref.current?.getTransientFor()?.getTitle()).toBe("Parent");
+    });
+
+    it("sets a window type name given to a prop that takes any object", async () => {
+        const ref = createRef<Gio.PropertyAction>();
+
+        await render(
+            <GtkBox>
+                {createPortal(
+                    <GPropertyAction
+                        ref={ref}
+                        name="title"
+                        propertyName="title"
+                        object={createElement("GtkWindow", { title: "Held" })}
+                    />,
+                    rootElement,
+                )}
+            </GtkBox>,
+        );
+
+        expect(ref.current?.getState()?.getString()[0]).toBe("Held");
+    });
+});
+
 describe("a widget that builds its own content", () => {
     it.each([
         {
@@ -186,6 +283,11 @@ describe("a widget that builds its own content", () => {
 describe("a refused element added to a mounted tree", () => {
     it.each([
         { name: "a flow box child outside a flow box", element: () => <GtkFlowBoxChild /> },
+        {
+            name: "a dialog by its type name",
+            element: () => createElement("AdwAboutDialog", { applicationName: "Notes" }),
+        },
+        { name: "a window by its type name", element: () => createElement("GtkWindow") },
         {
             name: "a child of an emoji chooser",
             element: () => <GtkEmojiChooser {...untyped({ children: <GtkLabel /> })} />,
