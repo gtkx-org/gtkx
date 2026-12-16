@@ -54,9 +54,16 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["gst_jpeg_bit_writer_restart_interval:data", "none"],
     ["gst_jpeg_bit_writer_scan_header:data", "none"],
     ["gst_jpeg_bit_writer_segment_with_data:data", "none"],
+    ["hb_buffer_serialize:buf", "none"],
+    ["hb_buffer_serialize_glyphs:buf", "none"],
+    ["hb_buffer_serialize_unicode:buf", "none"],
+    ["hb_feature_to_string:buf", "none"],
+    ["hb_font_get_glyph_name:name", "none"],
+    ["hb_font_glyph_to_string:s", "none"],
     ["hb_ot_tags_from_script_and_language:language_tags", "none"],
     ["hb_ot_tags_from_script_and_language:script_tags", "none"],
     ["hb_ot_var_normalize_coords:normalized_coords", "none"],
+    ["hb_ot_var_normalize_variations:coords", "none"],
     ["nm_utils_base64secret_decode:out_key", "none"],
     /* The callee initializes each value in these arrays, which the caller must unset, but their metadata only lends
      * them.

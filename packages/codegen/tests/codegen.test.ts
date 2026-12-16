@@ -3264,16 +3264,38 @@ describe("generated bindings", () => {
         const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             export const script = (face: HarfBuzz.face_t): [HarfBuzz.bool_t, number | null, HarfBuzz.tag_t | null] =>
                 HarfBuzz.otLayoutTableSelectScript(face, 0x47535542, [0x6c61746e]);
-            export const normalized = (face: HarfBuzz.face_t): number[] => HarfBuzz.otVarNormalizeCoords(face, [400]);`;
+            export const normalized = (face: HarfBuzz.face_t): number[] => HarfBuzz.otVarNormalizeCoords(face, [400]);
+            export const glyphName = (font: HarfBuzz.font_t, glyph: number): [HarfBuzz.bool_t, Uint8Array] =>
+                HarfBuzz.fontGetGlyphName(font, glyph, 64);`;
         expect(diagnostics(directory.path, declarations)).toEqual([]);
         const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             const first = (seed: number[]) => GLib.Rand.newWithSeedArray(seed).int();
             const reseeded = GLib.Rand.newWithSeed(7);
             reseeded.setSeedArray([4, 5, 6]);
+            const bytes = (text: string): number[] => [...new TextEncoder().encode(text)];
+            const text = (buffer: Uint8Array, length = buffer.indexOf(0)): string =>
+                new TextDecoder().decode(buffer.subarray(0, length));
+            const [length, characters] = GLib.unicharFullyDecompose("\u01d6", false, 18);
+            const [, feature] = HarfBuzz.featureFromString(bytes("kern=0"));
+            const buffer = HarfBuzz.bufferCreate();
+            HarfBuzz.bufferAddUtf8(buffer, bytes("ab"), 0, -1);
+            const [count, serialized, written] = HarfBuzz.bufferSerializeUnicode(
+                buffer,
+                0,
+                2,
+                64,
+                HarfBuzz.buffer_serialize_format_t.TEXT,
+                HarfBuzz.buffer_serialize_flags_t.DEFAULT,
+            );
             console.log(JSON.stringify({
                 repeats: first([1, 2, 3]) === first([1, 2, 3]),
                 differs: first([1, 2, 3]) !== first([4, 5, 6]),
                 reseeds: reseeded.int() === first([4, 5, 6]),
+                decomposed: [length, characters.slice(0, length).map((character) => character.codePointAt(0))],
+                truncated: GLib.unicharFullyDecompose("\u01d6", false, 1),
+                feature: [text(HarfBuzz.featureToString(feature, 32)), text(HarfBuzz.featureToString(feature, 3))],
+                serialized: [count, text(serialized, written)],
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -3282,7 +3304,15 @@ describe("generated bindings", () => {
             stdio: "pipe",
             timeout: 20_000,
         });
-        expect(JSON.parse(output)).toEqual({ repeats: true, differs: true, reseeds: true });
+        expect(JSON.parse(output)).toEqual({
+            repeats: true,
+            differs: true,
+            reseeds: true,
+            decomposed: [3, [0x75, 0x308, 0x304]],
+            truncated: [3, ["u"]],
+            feature: ["-kern", "-k"],
+            serialized: [2, "<U+0061=0|U+0062=1>"],
+        });
     });
 
     it("binds the arrays the override tables give a fixed size, or return with their length", async () => {
