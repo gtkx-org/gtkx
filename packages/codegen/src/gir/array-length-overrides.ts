@@ -1,8 +1,11 @@
+/** The parameter that holds the length of an array, or the number of elements of an array whose size is fixed. */
+type ArrayLength = string | number;
+
 /**
- * The parameter that holds the length of an array parameter, where GIR names another or none, keyed by
- * `<C identifier>:<array parameter>` or, for a virtual method, `<class struct C type>.<virtual method>:<array parameter>`.
+ * The length of an array parameter, where GIR gives another or none, keyed by `<C identifier>:<array parameter>` or,
+ * for a virtual method, `<class struct C type>.<virtual method>:<array parameter>`.
  */
-const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, string> = new Map([
+const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<string, ArrayLength>([
     /* TODO: Size the old PIN by its own length, as the synchronous gck_session_set_pin does, until Gck stops
      * annotating it with the new PIN's length. Remove once every Gck release GTKX supports carries the fix.
      * https://github.com/gtkx-org/gtkx/issues/1596
@@ -81,6 +84,47 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, string> = new Map([
     ["poppler_path_new_from_array:points", "n_points"],
     ["soup_message_headers_set_ranges:ranges", "length"],
     ["VteTerminalClass.termprops_changed:props", "n_props"],
+    /* GIR types these arrays as a pointer to one element. Their C declarations give their size, such as
+     * `guint8 out_quant[64]` in gsth264parser.h.
+     */
+    ["gst_h264_quant_matrix_4x4_get_raster_from_zigzag:out_quant", 16],
+    ["gst_h264_quant_matrix_4x4_get_raster_from_zigzag:quant", 16],
+    ["gst_h264_quant_matrix_4x4_get_zigzag_from_raster:out_quant", 16],
+    ["gst_h264_quant_matrix_4x4_get_zigzag_from_raster:quant", 16],
+    ["gst_h264_quant_matrix_8x8_get_raster_from_zigzag:out_quant", 64],
+    ["gst_h264_quant_matrix_8x8_get_raster_from_zigzag:quant", 64],
+    ["gst_h264_quant_matrix_8x8_get_zigzag_from_raster:out_quant", 64],
+    ["gst_h264_quant_matrix_8x8_get_zigzag_from_raster:quant", 64],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_uprightdiagonal:out_quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_uprightdiagonal:quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_zigzag:out_quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_zigzag:quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_uprightdiagonal_from_raster:out_quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_uprightdiagonal_from_raster:quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_zigzag_from_raster:out_quant", 16],
+    ["gst_h265_quant_matrix_4x4_get_zigzag_from_raster:quant", 16],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_uprightdiagonal:out_quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_uprightdiagonal:quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_zigzag:out_quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_zigzag:quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_uprightdiagonal_from_raster:out_quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_uprightdiagonal_from_raster:quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_zigzag_from_raster:out_quant", 64],
+    ["gst_h265_quant_matrix_8x8_get_zigzag_from_raster:quant", 64],
+    ["gst_mpeg_video_quant_matrix_get_raster_from_zigzag:out_quant", 64],
+    ["gst_mpeg_video_quant_matrix_get_raster_from_zigzag:quant", 64],
+    ["gst_mpeg_video_quant_matrix_get_zigzag_from_raster:out_quant", 64],
+    ["gst_mpeg_video_quant_matrix_get_zigzag_from_raster:quant", 64],
+    /* GIR types this IPv6 address as a pointer to one byte. libnice's address.c copies 16 bytes from it. */
+    ["nice_address_set_ipv6:addr_ipv6", 16],
+    /* GIR types these binary SHA-256 checksums as a pointer to one byte. ostree-core.c reads or writes
+     * OSTREE_SHA256_DIGEST_LEN (32) bytes through them, and ostree_repo_write_content_finish hands over the checksum
+     * that ostree_repo_write_content annotates as `(array fixed-size=32)`.
+     */
+    ["ostree_checksum_inplace_to_bytes:buf", 32],
+    ["ostree_cmp_checksum_bytes:a", 32],
+    ["ostree_cmp_checksum_bytes:b", 32],
+    ["ostree_repo_write_content_finish:out_csum", 32],
     /* GIR declares this array without its length. */
     ["g_io_channel_write_chars:buf", "count"],
     /* GIR types these arrays of strings as one string and leaves their length untied to them. */
@@ -88,4 +132,25 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, string> = new Map([
     ["tracker_sparql_connection_update_array_async:sparql", "sparql_length"],
 ]);
 
-export { PARAMETER_ARRAY_LENGTH_OVERRIDES };
+/**
+ * The length of the array a function returns, where GIR types it as a pointer to one element, keyed by C identifier.
+ */
+const RETURN_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<string, ArrayLength>([
+    /* The C documentation of these functions says that they store the length of the array they return in this
+     * output parameter.
+     */
+    ["g_ucs4_to_utf16", "items_written"],
+    ["g_unicode_canonical_decomposition", "result_len"],
+    ["g_utf16_to_ucs4", "items_written"],
+    ["g_utf8_to_ucs4", "items_written"],
+    ["g_utf8_to_ucs4_fast", "items_written"],
+    ["g_utf8_to_utf16", "items_written"],
+    ["gst_mpegts_section_packetize", "output_size"],
+    ["hb_font_get_var_coords_design", "length"],
+    ["hb_font_get_var_coords_normalized", "length"],
+    /* colord's cd-math.c returns the matrix or vector itself, whose C declaration holds this many doubles. */
+    ["cd_mat33_get_data", 9],
+    ["cd_vec3_get_data", 3],
+]);
+
+export { type ArrayLength, PARAMETER_ARRAY_LENGTH_OVERRIDES, RETURN_ARRAY_LENGTH_OVERRIDES };

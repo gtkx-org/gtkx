@@ -26,7 +26,7 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["gst_rtcp_buffer_get_first_packet:packet", "out caller-allocates"],
     ["gst_rtcp_buffer_map:rtcp", "out caller-allocates"],
     /* GIR leaves these arrays without a direction, or as a value the callee returns. The callee fills the array the
-     * caller provides, as many elements as its length parameter says.
+     * caller provides, as many elements as its length says.
      */
     ["ch_device_write_command:buffer_out", "out caller-allocates"],
     ["g_object_getv:values", "out caller-allocates"],
@@ -42,6 +42,20 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["gst_h264_bit_writer_sei:data", "out caller-allocates"],
     ["gst_h264_bit_writer_slice_hdr:data", "out caller-allocates"],
     ["gst_h264_bit_writer_sps:data", "out caller-allocates"],
+    ["gst_h264_quant_matrix_4x4_get_raster_from_zigzag:out_quant", "out caller-allocates"],
+    ["gst_h264_quant_matrix_4x4_get_zigzag_from_raster:out_quant", "out caller-allocates"],
+    ["gst_h264_quant_matrix_8x8_get_raster_from_zigzag:out_quant", "out caller-allocates"],
+    ["gst_h264_quant_matrix_8x8_get_zigzag_from_raster:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_uprightdiagonal:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_4x4_get_raster_from_zigzag:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_4x4_get_uprightdiagonal_from_raster:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_4x4_get_zigzag_from_raster:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_uprightdiagonal:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_8x8_get_raster_from_zigzag:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_8x8_get_uprightdiagonal_from_raster:out_quant", "out caller-allocates"],
+    ["gst_h265_quant_matrix_8x8_get_zigzag_from_raster:out_quant", "out caller-allocates"],
+    ["gst_mpeg_video_quant_matrix_get_raster_from_zigzag:out_quant", "out caller-allocates"],
+    ["gst_mpeg_video_quant_matrix_get_zigzag_from_raster:out_quant", "out caller-allocates"],
     ["gst_jpeg_bit_writer_frame_header:data", "out caller-allocates"],
     ["gst_jpeg_bit_writer_huffman_table:data", "out caller-allocates"],
     ["gst_jpeg_bit_writer_quantization_table:data", "out caller-allocates"],
@@ -53,6 +67,7 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["hb_ot_tags_from_script_and_language:script_tags", "out caller-allocates"],
     ["hb_ot_var_normalize_coords:normalized_coords", "out caller-allocates"],
     ["nm_utils_base64secret_decode:out_key", "out caller-allocates"],
+    ["ostree_checksum_inplace_to_bytes:buf", "out caller-allocates"],
     /* GIR leaves these pointers to one value without a direction. The callee only writes through them. */
     ["cd_spectrum_get_wavelength_cal:c1", "out"],
     ["cd_spectrum_get_wavelength_cal:c2", "out"],
@@ -64,6 +79,7 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["flatpak_installation_update_appstream_full_sync:out_changed", "out"],
     ["flatpak_installation_update_appstream_sync:out_changed", "out"],
     ["g_io_channel_read_line_string:terminator_pos", "out"],
+    ["g_unicode_canonical_decomposition:result_len", "out"],
     ["gnome_bg_get_image_size:height", "out"],
     ["gnome_bg_get_image_size:width", "out"],
     ["gnome_bg_get_rgba:type", "out"],

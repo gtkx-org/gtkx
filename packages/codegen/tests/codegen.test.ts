@@ -3285,6 +3285,55 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ repeats: true, differs: true, reseeds: true });
     });
 
+    it("binds the arrays the override tables give a fixed size, or return with their length", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GLib-2.0", "HarfBuzz-0.0", "OSTree-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            export const design = (font: HarfBuzz.font_t): number[] => HarfBuzz.fontGetVarCoordsDesign(font);
+            export const normalized = (font: HarfBuzz.font_t): number[] => HarfBuzz.fontGetVarCoordsNormalized(font);`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as OSTree from "@gtkx/gi/ostree";
+            const refusal = (call: () => unknown): string | undefined => {
+                try {
+                    call();
+                } catch (error) {
+                    return error instanceof Error ? error.constructor.name : typeof error;
+                }
+            };
+            const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+            const digest = OSTree.checksumInplaceToBytes(empty);
+            const zero = OSTree.checksumToBytes("00".repeat(32));
+            console.log(JSON.stringify({
+                decomposed: GLib.unicodeCanonicalDecomposition("é").map((character) => character.codePointAt(0)),
+                ucs4: GLib.utf8ToUcs4("h\\u00e9\\u{1f600}", -1)[0],
+                utf16: GLib.utf8ToUtf16("h\\u{1f600}", -1)[0],
+                digest: [digest.length, OSTree.checksumFromBytes(digest) === empty],
+                compared: [OSTree.cmpChecksumBytes(digest, digest), Math.sign(OSTree.cmpChecksumBytes(zero, digest))],
+                short: refusal(() => OSTree.cmpChecksumBytes(digest, [0xe3, 0xb0])),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            decomposed: [0x65, 0x301],
+            ucs4: ["h", "é", "\u{1f600}"],
+            utf16: [0x68, 0xd83d, 0xde00],
+            digest: [32, true],
+            compared: [0, -1],
+            short: "RangeError",
+        });
+    });
+
     it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
