@@ -270,3 +270,30 @@ it("releases a collected object while an idle callback at default priority stays
         GLib.sourceRemove(busy);
     }
 });
+
+it("gives an idle callback turns while it releases a large batch of collected objects", async () => {
+    const labels = Array.from({ length: 10_000 }, () => new Gtk.Label());
+    const handles = labels.map(getHandle);
+    const countAlive = (): number => handles.filter(isNativeHandleAlive).length;
+    let isIdleHeld = true;
+    GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 0, () => isIdleHeld);
+    labels.length = 0;
+    await collect(3);
+    expect(countAlive()).toBe(handles.length);
+
+    const aliveWhileReleasing = new Set<number>();
+    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        const alive = countAlive();
+        if (alive > 0 && alive < handles.length) {
+            aliveWhileReleasing.add(alive);
+        }
+
+        return alive > 0;
+    });
+    isIdleHeld = false;
+    await waitFor(() => {
+        expect(countAlive()).toBe(0);
+    });
+
+    expect(aliveWhileReleasing.size).toBeGreaterThan(1);
+});
