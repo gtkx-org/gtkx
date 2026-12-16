@@ -437,35 +437,28 @@ const unpackNode = (node: VariantTypeNode, variant: Variant, depth: UnpackDepth)
     }
 };
 
-const packValidatedString = (
-    value: unknown,
-    isValid: (value: string) => boolean,
-    description: string,
-    construct: (value: string) => Variant,
-): Variant => {
+const validatedString = (value: unknown, isValid: (value: string) => boolean, description: string): string => {
     if (typeof value !== "string" || !isValid(value)) {
         throw new Error(`"${String(value)}" is not a valid GVariant ${description}`);
     }
 
-    return construct(value);
+    return value;
 };
 
-function packObjectPath(value: unknown): Variant {
-    return packValidatedString(
-        value,
-        (path) => Variant.isObjectPath(path),
-        "object path",
-        (path) => Variant.newObjectPath(path),
+const newObjectPath = (value: unknown): Variant =>
+    GeneratedVariant.newObjectPath(validatedString(value, (path) => Variant.isObjectPath(path), "object path"));
+
+const newSignature = (value: unknown): Variant =>
+    GeneratedVariant.newSignature(
+        validatedString(value, (signature) => Variant.isSignature(signature), "type signature"),
     );
+
+function packObjectPath(value: unknown): Variant {
+    return newObjectPath(value);
 }
 
 function packSignature(value: unknown): Variant {
-    return packValidatedString(
-        value,
-        (signature) => Variant.isSignature(signature),
-        "type signature",
-        (signature) => Variant.newSignature(signature),
-    );
+    return newSignature(value);
 }
 
 const packEntry = (key: VariantTypeNode, value: VariantTypeNode, pair: [unknown, unknown]): Variant =>
@@ -624,6 +617,14 @@ const Variant: VariantConstructor = /* @__PURE__ */ (() =>
 
             if (property === "parse") {
                 return parse;
+            }
+
+            if (property === "newObjectPath") {
+                return newObjectPath;
+            }
+
+            if (property === "newSignature") {
+                return newSignature;
             }
 
             const value: unknown = Reflect.get(target, property, receiver);
