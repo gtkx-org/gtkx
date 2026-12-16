@@ -62,6 +62,7 @@
         "runloop.test.ts",
         "scalar-abi.test.ts",
         "shape-matrix-calls.test.ts",
+        "shape-matrix-js-results.test.ts",
         "shared-buffers.test.ts",
         "signals.test.ts",
         "string-lengths.test.ts",
