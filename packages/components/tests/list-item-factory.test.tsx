@@ -18,7 +18,7 @@ import { rootElement } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { type ReactElement, type ReactNode, Suspense, use, useState } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 
 type NativeStringListProps = {
     strings: string[];
@@ -394,7 +394,12 @@ describe("ListItemFactory native models", () => {
         ).rejects.toThrow(TypeError);
     });
 
-    it("propagates renderer errors", async () => {
+    it("propagates renderer errors without reporting its rendered cells as missing", async () => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+
         await expect(
             render(
                 <NativeStringList
@@ -405,6 +410,7 @@ describe("ListItemFactory native models", () => {
                 />,
             ),
         ).rejects.toThrow();
+        expect(stderr.mock.calls.filter(([line]) => String(line).includes("useItemFactory"))).toHaveLength(0);
     });
 });
 
