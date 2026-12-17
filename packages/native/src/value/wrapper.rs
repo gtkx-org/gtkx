@@ -128,7 +128,9 @@ fn register_toggle_owner() -> usize {
 }
 
 fn quark() -> glib::Quark {
-    glib::Quark::from_static_str(glib::gstr!("gtkx-wrapper-ref"))
+    static QUARK: LazyLock<glib::Quark> =
+        LazyLock::new(|| glib::Quark::from_static_str(glib::gstr!("gtkx-wrapper-ref")));
+    *QUARK
 }
 
 unsafe fn borrow_object(gobject: *mut glib::gobject_ffi::GObject) -> Borrowed<glib::Object> {
