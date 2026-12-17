@@ -353,6 +353,9 @@ jobs:
 
       - name: Measure elapsed time
         uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        env:
+          # CodSpeed pins benchmarks to CPU cores through systemd, which the container does not run.
+          CODSPEED_ISOLATION: "false"
         with:
           mode: walltime
           working-directory: packages/e2e
