@@ -133,6 +133,15 @@ pnpm exec nx run hello-world:smoke-bun-deno
 
 The `tutorial/` application consumes registry packages outside the workspace. Run its typecheck and application tests from that directory when validating a published release. For package-resolution or publication changes, also verify an ordinary project using the packaged artifacts; a workspace build alone cannot establish that those artifacts install and run correctly.
 
+## Benchmarks
+
+[CodSpeed](https://codspeed.io/gtkx-org/gtkx) compares the benchmarks in `packages/e2e/bench` with `main` and reports changes on the pull request.
+
+- `bench/simulation` runs on every pull request that affects it, on a simulated CPU. Put a benchmark here when the work is synchronous JavaScript and native calls.
+- `bench/walltime` needs real frames, and runs on a paid runner after a merge to `main`. Add the `benchmark` label before you push to run it on a pull request.
+
+Each benchmark answers one question. Build its inputs outside the measured function, undo its effects in `beforeEach` or `afterEach`, and keep its name, because CodSpeed's history follows the file path and the name. Run them all with `pnpm exec nx run @gtkx/e2e:bench`; results from a shared machine show only large differences.
+
 ## Other checks
 
 Lint includes formatting, unused-code checks, workflow checks, rustfmt and Clippy, and checks that `npm ci` accepts the tutorial's lockfile. The root Vitest suite covers release tooling, native artifact restoration and the CI environment hash.

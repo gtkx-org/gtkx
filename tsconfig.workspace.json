@@ -5,6 +5,7 @@
         "**/vitest.config.ts",
         "**/vitest.*.config.ts",
         "**/vite.config.ts",
+        "packages/e2e/vite.bench.config.ts",
         "**/gtkx.config.ts",
         "packages/e2e/gtkx.collect-wrappers.config.ts",
         "packages/e2e/gtkx.controlled-restore.config.ts",

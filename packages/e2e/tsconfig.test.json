@@ -35,5 +35,12 @@
         "rootDir": "../..",
         "allowArbitraryExtensions": true
     },
-    "include": ["tests/**/*.ts", "tests/**/*.tsx", "tests/**/*.mts", "../native/tools/asan-shapes.ts"]
+    "include": [
+        "bench/**/*.ts",
+        "bench/**/*.tsx",
+        "tests/**/*.ts",
+        "tests/**/*.tsx",
+        "tests/**/*.mts",
+        "../native/tools/asan-shapes.ts"
+    ]
 }
