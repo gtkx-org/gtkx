@@ -1,3 +1,20 @@
+## 2.5.1 (2026-12-17)
+
+### 🩹 Fixes
+
+- Records, boxed values and render nodes cost less to create: a record constructor writes its fields in the call that allocates the record, and a wrapper keeps its native handle in a private field. ([#2210](https://github.com/gtkx-org/gtkx/pull/2210))
+- Resolve `?resource` and `?icon` files without an internal query on their path, which Vite 8.4.2 no longer needs. ([#2213](https://github.com/gtkx-org/gtkx/pull/2213))
+- `show` from `useToast` no longer warns, or throws under `future.v3ToastShowErrors`, when its `ToastProvider` has unmounted, such as when a save fails after its window closes. ([#2200](https://github.com/gtkx-org/gtkx/pull/2200))
+- `Pango.LayoutLine.getXRanges` now returns the start and the end of every range, instead of only the first half of them. ([#2203](https://github.com/gtkx-org/gtkx/pull/2203))
+- Calling a native method costs less CPU: simple getters and setters run up to 45% fewer instructions per call. ([#2212](https://github.com/gtkx-org/gtkx/pull/2212))
+- On GTK 4.25 and later, views with `shouldStickToEnd` or `useStickToEnd` stay at their end as items arrive, and a view keeps its scroll position when its `selectionMode` changes. ([#2209](https://github.com/gtkx-org/gtkx/pull/2209))
+- Start sectioned lists and drop-downs at their first section header on GTK 4.24 and later. ([#2206](https://github.com/gtkx-org/gtkx/pull/2206))
+- Native methods that return several values cost less CPU, as do calls on objects that only their wrapper holds. ([#2214](https://github.com/gtkx-org/gtkx/pull/2214))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.5.0 (2026-12-17)
 
 ### 🚀 Features
