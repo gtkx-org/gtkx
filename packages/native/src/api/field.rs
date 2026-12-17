@@ -9,6 +9,7 @@ use crate::api::read::read_field_at;
 use crate::api::write::write_field_at;
 use crate::api::{byte_count_from_f64, handle_memory_range, native_result};
 use crate::handle::{Handle, LeaseScope};
+use crate::value;
 
 /// Reads and decodes the field described by `descriptor`, sitting `offset` bytes
 /// into the handle's memory, and rejects a handle that points at nothing rather than reading at
@@ -17,13 +18,18 @@ use crate::handle::{Handle, LeaseScope};
 #[napi(catch_unwind)]
 pub fn read_field<'env>(
     env: &'env Env,
-    descriptor: &External<CompiledDescriptor>,
-    handle: &External<Handle>,
+    #[napi(ts_arg_type = "ExternalObject<CompiledDescriptor>")] descriptor: Unknown<'_>,
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
     offset: f64,
 ) -> Result<Unknown<'env>> {
     let offset = byte_count_from_f64(offset, "field read: offset")?;
 
-    read_field_at(env, handle, descriptor, offset)
+    read_field_at(
+        env,
+        value::read_handle(handle)?,
+        read_descriptor(descriptor)?,
+        offset,
+    )
 }
 
 /// Encodes `value` with `descriptor` and writes it `offset` bytes into the
@@ -32,14 +38,20 @@ pub fn read_field<'env>(
 #[napi(catch_unwind)]
 pub fn write_field<'env>(
     env: &'env Env,
-    descriptor: &External<CompiledDescriptor>,
-    handle: &External<Handle>,
+    #[napi(ts_arg_type = "ExternalObject<CompiledDescriptor>")] descriptor: Unknown<'_>,
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
     offset: f64,
     value: Unknown<'_>,
 ) -> Result<Unknown<'env>> {
     let offset = byte_count_from_f64(offset, "field write: offset")?;
 
-    write_field_at(env, handle, descriptor, offset, value)
+    write_field_at(
+        env,
+        value::read_handle(handle)?,
+        read_descriptor(descriptor)?,
+        offset,
+        value,
+    )
 }
 
 /// Reads a field like [`read_field`], from memory that holds plain values only: a block `alloc`
@@ -48,13 +60,15 @@ pub fn write_field<'env>(
 #[napi(catch_unwind)]
 pub fn read_value_field<'env>(
     env: &'env Env,
-    descriptor: &External<CompiledDescriptor>,
-    handle: &External<Handle>,
+    #[napi(ts_arg_type = "ExternalObject<CompiledDescriptor>")] descriptor: Unknown<'_>,
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
     offset: f64,
 ) -> Result<Unknown<'env>> {
+    let offset = byte_count_from_f64(offset, "field read: offset")?;
+    let handle = value::read_handle(handle)?;
     native_result("field read", handle.check_value_safe())?;
 
-    read_field(env, descriptor, handle, offset)
+    read_field_at(env, handle, read_descriptor(descriptor)?, offset)
 }
 
 /// Writes a field like [`write_field`], into memory that holds plain values only, as
@@ -62,14 +76,20 @@ pub fn read_value_field<'env>(
 #[napi(catch_unwind)]
 pub fn write_value_field<'env>(
     env: &'env Env,
-    descriptor: &External<CompiledDescriptor>,
-    handle: &External<Handle>,
+    #[napi(ts_arg_type = "ExternalObject<CompiledDescriptor>")] descriptor: Unknown<'_>,
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
     offset: f64,
     value: Unknown<'_>,
 ) -> Result<Unknown<'env>> {
+    let offset = byte_count_from_f64(offset, "field write: offset")?;
+    let handle = value::read_handle(handle)?;
     native_result("field write", handle.check_value_safe())?;
 
-    write_field(env, descriptor, handle, offset, value)
+    write_field_at(env, handle, read_descriptor(descriptor)?, offset, value)
+}
+
+fn read_descriptor(descriptor: Unknown<'_>) -> Result<&CompiledDescriptor> {
+    value::read_external(descriptor)
 }
 
 /// An array a record points to, with the element count the record stores beside the pointer.

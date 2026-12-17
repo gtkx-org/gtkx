@@ -6,6 +6,7 @@ use napi_derive::napi;
 
 use crate::api::{native_result, type_from_bigint};
 use crate::handle::Handle;
+use crate::value;
 
 fn read_type_tag(ptr: *mut c_void) -> glib::ffi::GType {
     let instance = ptr.cast::<gobject_ffi::GTypeInstance>();
@@ -61,8 +62,13 @@ fn fundamental_type(handle: &Handle, declared: glib::ffi::GType) -> glib::ffi::G
 /// A `GObject` always carries one. A fundamental instance carries one only when the type the
 /// binding declares, passed as `declaredType`, is instantiatable. Throws when the handle has ended.
 #[napi(catch_unwind)]
-pub fn get_type(handle: &External<Handle>, declared_type: Option<BigInt>) -> Result<BigInt> {
+pub fn get_type(
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
+    declared_type: Option<BigInt>,
+) -> Result<BigInt> {
     use glib::translate::IntoGlib as _;
+
+    let handle = value::read_handle(handle)?;
 
     let declared = declared_type
         .map(|value| type_from_bigint(&value, "get_type: declared"))
