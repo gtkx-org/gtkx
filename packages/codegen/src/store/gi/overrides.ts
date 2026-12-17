@@ -92,6 +92,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "text-view", exports: "*", needsBootstrap: true },
         { module: "window", exports: [], needsBootstrap: true },
     ],
+    pango: [{ module: "layout-line", exports: [], needsBootstrap: true }],
 };
 
 /**
