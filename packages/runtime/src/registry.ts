@@ -153,7 +153,6 @@ const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
 const interfaceMemberRegistry: Map<bigint, object> = new Map();
 const composedClassRegistry: Map<bigint, AnyClass> = new Map();
-const handleMap: WeakMap<object, ExternalObject<Handle>> = new WeakMap();
 const boundWrappers: WeakMap<ExternalObject<Handle>, WeakRef<object>> = new WeakMap();
 const ownedFundamentalKeys: WeakMap<ExternalObject<Handle>, number> = new WeakMap();
 const vfuncRegistry: WeakMap<object, VfuncRegistry> = new WeakMap();
@@ -165,6 +164,44 @@ const typeClassHandles: Map<bigint, ExternalObject<Handle>> = new Map();
 const wrapperClassResolvers: WeakMap<AnyClass, WrapperClassResolver> = new WeakMap();
 const recordDescriptors: Map<bigint, RecordDescriptor> = new Map();
 const wrapperCollection = { isEnabled: false };
+
+/** Returns the object it is given, so a subclass can add its private fields to an object it did not create. */
+class ExistingObject {
+    constructor(instance: object) {
+        return instance;
+    }
+}
+
+/**
+ * The native handle a wrapper holds, kept in a private field added to the wrapper, which only this module reads and
+ * which the wrapper keeps alive for as long as it lives.
+ */
+class WrapperHandle extends ExistingObject {
+    #handle: ExternalObject<Handle>;
+
+    private constructor(instance: object, handle: ExternalObject<Handle>) {
+        super(instance);
+        this.#handle = handle;
+    }
+
+    static find(value: unknown): ExternalObject<Handle> | undefined {
+        return isObject(value) && #handle in value ? value.#handle : undefined;
+    }
+
+    static set(instance: object, handle: ExternalObject<Handle>): void {
+        if (#handle in instance) {
+            instance.#handle = handle;
+            return;
+        }
+
+        markAsUncloneable(instance);
+        new WrapperHandle(instance, handle);
+    }
+}
+
+function isObject(value: unknown): value is object {
+    return (typeof value === "object" && value !== null) || typeof value === "function";
+}
 
 function setClassType(cls: AnyClass, type: bigint): void {
     (cls.prototype as { [K in keyof TypedClass]: TypedClass[K] }).__type__ = type;
@@ -194,7 +231,7 @@ function getClassType(cls: AnyClass | undefined): bigint {
  * @throws {Error} When the instance can no longer be used, such as an object GTKX released as the application quit.
  */
 function getInstanceType(instance: object): bigint {
-    const handle = handleMap.get(instance);
+    const handle = WrapperHandle.find(instance);
 
     return handle === undefined ? TYPE_INVALID : getType(handle);
 }
@@ -566,7 +603,7 @@ function wrapFundamentalHandle(
         const existing = getFundamentalWrapper(identity.key);
 
         if (existing !== undefined) {
-            const existingHandle = handleMap.get(existing);
+            const existingHandle = WrapperHandle.find(existing);
 
             if (existingHandle !== undefined && ownedFundamentalKey(existingHandle) === identity.key) {
                 return existing;
@@ -761,7 +798,7 @@ function wrapCallScopedObject(value: unknown, fallbackClass?: () => AnyClass): o
 }
 
 function existingWrapperFor(handle: ExternalObject<Handle>): object | null {
-    if (handleMap.has(handle)) {
+    if (WrapperHandle.find(handle) !== undefined) {
         return handle;
     }
 
@@ -773,7 +810,7 @@ function existingWrapperFor(handle: ExternalObject<Handle>): object | null {
 
     const wrapper = getWrapper(handle);
 
-    if (wrapper !== null && handleMap.get(wrapper) === handle) {
+    if (wrapper !== null && WrapperHandle.find(wrapper) === handle) {
         boundWrappers.set(handle, new WeakRef(wrapper));
     }
 
@@ -849,7 +886,7 @@ function describeValueKind(value: unknown): string {
  * @throws {TypeError} When no handle is bound to the value, such as a function passed where a widget is expected.
  */
 function getHandle(instance: object): ExternalObject<Handle> {
-    const handle = handleMap.get(instance);
+    const handle = WrapperHandle.find(instance);
 
     if (handle === undefined) {
         throw new TypeError(
@@ -868,10 +905,7 @@ function getHandle(instance: object): ExternalObject<Handle> {
  * resources.
  */
 function setHandle(instance: object, handle: ExternalObject<Handle>): void {
-    if (handleMap.get(instance) !== handle) {
-        markAsUncloneable(instance);
-    }
-    handleMap.set(instance, handle);
+    WrapperHandle.set(instance, handle);
 }
 
 function bindCallScopedWrapper(handle: ExternalObject<Handle>, instance: object): void {
@@ -910,7 +944,7 @@ function keepWrapper(instance: object): void {
 
 const retainOnAssignment: ProxyHandler<object> = {
     set(target, key, value, receiver: object): boolean {
-        const handle = handleMap.get(receiver);
+        const handle = WrapperHandle.find(receiver);
 
         if (wrapperCollection.isEnabled && handle !== undefined && !callScopedWrappers.has(receiver)) {
             retainWrapper(handle);
