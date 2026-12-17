@@ -312,6 +312,37 @@ describe("shouldStickToEnd", () => {
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(22 * 40);
     });
 
+    it("stays at its end when its viewport narrows and widens, and its rows wrap to other heights", async () => {
+        const scrolled = createRef<Gtk.ScrolledWindow>();
+        const viewRef = createRef<Gtk.ListView>();
+        const draw = (width: number): ReactNode => (
+            <GtkScrolledWindow
+                ref={scrolled}
+                minContentHeight={200}
+                maxContentHeight={200}
+                widthRequest={width}
+                halign={Gtk.Align.START}
+                hscrollbarPolicy={Gtk.PolicyType.NEVER}
+            >
+                <NoteList messages={notesUpTo(60)} viewRef={viewRef} />
+            </GtkScrolledWindow>
+        );
+        const { rerender } = await render(draw(200));
+        const window = mounted(scrolled);
+        await frames(window, 3);
+        const adjustment = window.getVadjustment();
+        const offsets: number[] = [];
+
+        for (const width of [120, 300]) {
+            await rerender(draw(width));
+            await frames(window, 3);
+            const { value, end } = getPosition(adjustment);
+            offsets.push(end - value);
+        }
+
+        expect(offsets).toEqual([0, 0]);
+    });
+
     it.each(views)("follows a %s to its end when End is pressed as an item arrives", async (_name, View) => {
         const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(2000));
         await focusRow(window, view, 0);

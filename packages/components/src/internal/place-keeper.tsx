@@ -30,7 +30,11 @@ function getPlace(view: PlacedView): Place {
     };
 }
 
-/** Moves the focus to the row at the position, and GTK's own record of the focused row with it, without scrolling. */
+/**
+ * Moves the focus to the row at the position, and GTK's own record of the focused row with it, without scrolling.
+ * `scrollTo` moves the record, but from GTK 4.25 on moves the focus only while the window's focus is inside the view,
+ * and the row the new model took away still holds it; focusing the view then focuses the recorded row.
+ */
 function focusRow(view: PlacedView, position: number): void {
     const scroll = new Gtk.ScrollInfo();
     scroll.setEnableHorizontal(false);
@@ -41,6 +45,8 @@ function focusRow(view: PlacedView, position: number): void {
     } else {
         view.scrollTo(position, Gtk.ListScrollFlags.FOCUS, scroll);
     }
+
+    view.grabFocus();
 }
 
 /**

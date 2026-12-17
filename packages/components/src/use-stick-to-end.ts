@@ -2,6 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
+import { findList } from "./internal/first-header.js";
 import { findFocusedRow } from "./internal/list-focus.js";
 
 type StickyView = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
@@ -18,6 +19,13 @@ type Follower = {
      * end or the focus moved to its last row since the last frame ended, so that GTK measures rows and moves the view.
      */
     isMoving: boolean;
+    /** Whether GTK changed the bounds of the view's vertical adjustment in this frame, as it does when it measures rows. */
+    isMeasuring: boolean;
+    /**
+     * Whether GTK left the view short of its end in this frame as it measured rows, so that the view follows on only if
+     * it still shows its last row once GTK has laid the rows out.
+     */
+    isCheckingEnd: boolean;
     /**
      * Whether GTK scrolls to a row other than the last in this frame, because the user moved the focus to it since the
      * last frame ended, so that the frame's scrolls show where the user went.
@@ -37,15 +45,29 @@ const isAtEnd = (adjustment: Gtk.Adjustment): boolean =>
     adjustment.getValue() >= adjustment.getUpper() - adjustment.getPageSize() - END_TOLERANCE;
 
 /**
- * Scrolls the view so that its last item ends at the end of the viewport. GTK anchors an item that lies past the
- * viewport by its end when the scroll info moves neither way, and keeps that end in place through later layouts, such
- * as rows that change height once their content renders. A `setValue` on the adjustment anchors the item by its start.
+ * Whether the view shows the start of its last row. GTK keeps the item a view scrolled to in place as it measures rows,
+ * such as rows that change height once their content renders, so only the user or the app scrolls that row away. GTK
+ * keeps a view's rows in the order of their items.
  */
+function isLastRowShown(view: StickyView, adjustment: Gtk.Adjustment): boolean {
+    const list = view instanceof Gtk.ColumnView ? findList(view) : view;
+    const row = list?.getLastChild() ?? null;
+
+    if (list === null || row === null) {
+        return false;
+    }
+
+    const [, bounds] = row.computeBounds(list);
+    const end = adjustment.getValue() + bounds.getY() + bounds.getHeight();
+
+    return bounds.getY() < adjustment.getPageSize() && end >= adjustment.getUpper() - END_TOLERANCE;
+}
+
+/** Scrolls the view, and only vertically, so that its last item ends at the end of the viewport. */
 function scrollToEnd(view: StickyView): void {
     const last = (view.getModel()?.getNItems() ?? 0) - 1;
     const scroll = new Gtk.ScrollInfo();
     scroll.setEnableHorizontal(false);
-    scroll.setEnableVertical(false);
 
     if (view instanceof Gtk.ColumnView) {
         view.scrollTo(last, null, Gtk.ListScrollFlags.NONE, scroll);
@@ -61,22 +83,35 @@ function createFollower(): Follower {
         isFollowing: true,
         isInFrame: false,
         isMoving: false,
+        isMeasuring: false,
+        isCheckingEnd: false,
         isGoingToFocus: false,
         focusedRow: null,
         onBeforePaint: () => {
             follower.isInFrame = true;
         },
         onLayout: () => {
-            const { view, isFollowing } = follower;
+            const { view } = follower;
             const adjustment = view?.getVadjustment() ?? null;
 
-            if (view !== null && adjustment !== null && isFollowing && !isAtEnd(adjustment)) {
+            if (view === null || adjustment === null) {
+                return;
+            }
+
+            if (follower.isCheckingEnd) {
+                follower.isCheckingEnd = false;
+                follower.isFollowing = isLastRowShown(view, adjustment);
+            }
+
+            if (follower.isFollowing && !isAtEnd(adjustment)) {
                 scrollToEnd(view);
             }
         },
         onAfterPaint: () => {
             follower.isInFrame = false;
             follower.isMoving = false;
+            follower.isMeasuring = false;
+            follower.isCheckingEnd = false;
             follower.isGoingToFocus = false;
         },
     };
@@ -121,10 +156,20 @@ function observeFocus(follower: Follower, view: StickyView): void {
 }
 
 function observeScroll(follower: Follower, adjustment: Gtk.Adjustment): void {
-    if (!(follower.isInFrame && follower.isMoving)) {
+    if (follower.isInFrame && follower.isMoving) {
+        return;
+    }
+
+    if (follower.isInFrame && follower.isMeasuring && follower.isFollowing && !isAtEnd(adjustment)) {
+        follower.isCheckingEnd = true;
+    } else {
         follower.isFollowing = isAtEnd(adjustment);
         expectMove(follower);
     }
+}
+
+function observeBounds(follower: Follower): void {
+    follower.isMeasuring ||= follower.isInFrame;
 }
 
 function follow(follower: Follower, view: StickyView | null): void {
@@ -168,6 +213,7 @@ function useStickToEnd(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView | null
     useLayoutEffect(() => () => follow(follower, null), [follower, view]);
     useSignal(model, "items-changed", () => expectMove(follower));
     useSignal(adjustment, "notify::page-size", () => expectMove(follower));
+    useSignal(adjustment, "changed", () => observeBounds(follower));
     useSignal(root instanceof Gtk.Window ? root : null, "notify::focus-widget", () => {
         if (view !== null) {
             observeFocus(follower, view);

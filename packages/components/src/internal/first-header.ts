@@ -66,4 +66,4 @@ function showFirstHeader(widget: SectionedWidget | null): void {
     });
 }
 
-export { showFirstHeader };
+export { findList, showFirstHeader };
