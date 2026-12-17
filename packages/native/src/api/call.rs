@@ -91,53 +91,56 @@ fn rejected_argument<'e>(
     )
 }
 
+/// The arguments of a call, encoded in order.
+type Stashes = SmallVec<[ffi::Stash; 4]>;
+
 fn encode_arguments(
     env: Env,
     signature: &FunctionSignature,
     values: &[Unknown<'_>],
     references: &[Option<ReferenceRequest<'_, '_>>],
     retained: bool,
-) -> anyhow::Result<Vec<ffi::Stash>> {
+    stashes: &mut Stashes,
+) -> anyhow::Result<()> {
     let mut extents: SmallVec<[Option<usize>; 8]> = smallvec::smallvec![None; values.len()];
-    let mut stashes = signature
+    for (i, ((codec, &value), reference)) in signature
         .arg_codecs
         .iter()
         .zip(values)
         .zip(references)
         .enumerate()
-        .map(|(i, ((codec, &value), reference))| {
-            let encoded = if signature
-                .call_counts
-                .iter()
-                .any(|count| count.replaces_input() && count.length_index == i)
-            {
-                Ok(ffi::Stash::Void)
-            } else if let Some(reference) = reference {
-                reference.prepare(&env, retained).map(|(stash, extent)| {
-                    extents[i] = extent;
-                    stash
-                })
-            } else if let Codec::Array(array) = codec {
-                let counted = if retained {
-                    array.encode_owned_counted(env, value)
-                } else {
-                    array.encode_counted(env, value)
-                };
-                counted.map(|(stash, extent)| {
-                    extents[i] = Some(extent);
-                    stash
-                })
-            } else if retained {
-                codec.encode_owned(&env, value)
-            } else {
-                codec.encode(&env, value)
-            };
-            encoded.with_context(|| EncodedArgument {
-                index: i,
-                label: signature.label.clone(),
+    {
+        let encoded = if signature
+            .call_counts
+            .iter()
+            .any(|count| count.replaces_input() && count.length_index == i)
+        {
+            Ok(ffi::Stash::Void)
+        } else if let Some(reference) = reference {
+            reference.prepare(&env, retained).map(|(stash, extent)| {
+                extents[i] = extent;
+                stash
             })
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
+        } else if let Codec::Array(array) = codec {
+            let counted = if retained {
+                array.encode_owned_counted(env, value)
+            } else {
+                array.encode_counted(env, value)
+            };
+            counted.map(|(stash, extent)| {
+                extents[i] = Some(extent);
+                stash
+            })
+        } else if retained {
+            codec.encode_owned(&env, value)
+        } else {
+            codec.encode(&env, value)
+        };
+        stashes.push(encoded.with_context(|| EncodedArgument {
+            index: i,
+            label: signature.label.clone(),
+        })?);
+    }
     for count in &signature.call_counts {
         let extent = count.call_extent(&extents, &signature.label)?;
         let codec = &signature.arg_codecs[count.length_index];
@@ -148,11 +151,11 @@ fn encode_arguments(
     for (index, length) in &signature.string_lengths {
         length.check(
             BytesCodec::encoded_text(&stashes[*index])?,
-            &stashes,
+            stashes,
             &signature.label,
         )?;
     }
-    Ok(stashes)
+    Ok(())
 }
 
 fn execute_call_inner<'e>(
@@ -208,12 +211,14 @@ fn execute_call_inner<'e>(
         references.push(reference);
     }
     let views = signature.view_access.map(ViewScope::open);
-    let stashes = encode_arguments(
+    let mut stashes = Stashes::new();
+    encode_arguments(
         *env,
         signature,
         &parsed_values,
         &references,
         signature.completion_index.is_some(),
+        &mut stashes,
     )?;
     if let Some(subjects) = &subjects {
         subjects.validate()?;
@@ -262,7 +267,7 @@ fn execute_call_inner<'e>(
     release_sized_array_return(return_codec, &result);
 
     if let Some(completion) = completion {
-        completion.retain(stashes);
+        completion.retain(stashes.into_vec());
     }
 
     restored.with_context(|| format!("restoring the views lent to {label}"))?;
@@ -542,7 +547,10 @@ fn decode_outputs<'env>(
 }
 
 /// The property `name` of the options of a call, when they and it are given.
-fn option<T: FromNapiValue + ValidateNapiValue>(options: Unknown<'_>, name: &str) -> Result<Option<T>> {
+fn option<T: FromNapiValue + ValidateNapiValue>(
+    options: Unknown<'_>,
+    name: &str,
+) -> Result<Option<T>> {
     Option::<Object<'_>>::from_unknown(options)?.map_or(Ok(None), |options| {
         options.get_named_property::<Option<T>>(name)
     })
