@@ -333,6 +333,9 @@ jobs:
     container:
       image: ${{ needs.image.outputs.image }}
       options: --user root --privileged --shm-size=2g
+      volumes:
+        # CodSpeed recognizes its own machines by the configuration they keep here.
+        - /etc/codspeed:/etc/codspeed:ro
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
