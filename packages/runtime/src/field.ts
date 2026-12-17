@@ -1,5 +1,17 @@
-import { type ExternalObject, type Handle, readField, readValueField, writeField, writeValueField } from "./native.js";
+import {
+    alloc,
+    allocWithFields,
+    type CompiledFields,
+    compileFields,
+    type ExternalObject,
+    type Handle,
+    readField,
+    readValueField,
+    writeField,
+    writeValueField,
+} from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
+import { toNative } from "./native-value.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { withTextScope } from "./text.js";
 
@@ -22,6 +34,14 @@ type StridedField = {
     read: (handle: ExternalObject<Handle>, offset: number) => unknown;
     /** Encodes `value` and writes it `offset` bytes into `handle`'s memory. */
     write: (handle: ExternalObject<Handle>, offset: number, value: unknown) => void;
+};
+
+/** A field a record's constructor writes: how its bytes are marshalled, and its byte offset in the record. */
+type RecordField = { readonly descriptor: Descriptor; readonly offset: number };
+
+type CompiledRecordFields = {
+    encoders: ((value: unknown) => unknown)[];
+    compiled: ExternalObject<CompiledFields>;
 };
 
 type FieldAccess = {
@@ -198,7 +218,61 @@ const writePointerField = (
     pointerFieldAt(descriptor).write(handle, offset, value);
 };
 
+const recordFields = new WeakMap<readonly RecordField[], CompiledRecordFields>();
+
+const compileRecordFields = (fields: readonly RecordField[]): CompiledRecordFields => {
+    const compiledFields = fields.map(({ descriptor, offset }) => ({
+        descriptor,
+        offset,
+        plan: compileDescriptor(descriptor),
+    }));
+
+    return {
+        encoders: compiledFields.map(
+            ({ descriptor, plan }) =>
+                (value: unknown) =>
+                    plan.encode(toNative(descriptor, value)),
+        ),
+        compiled: compileFields(compiledFields.map(({ offset, plan }) => ({ descriptor: plan.compiled, offset }))),
+    };
+};
+
+/**
+ * Allocates a record as `alloc` does and writes each of `values` that is not undefined into the field at the same index
+ * of `fields`, in the same native call.
+ */
+const allocRecord = (
+    fields: readonly RecordField[],
+    values: readonly unknown[],
+    size: number,
+    gtype?: bigint,
+    holdsPointers?: boolean,
+    recordType?: bigint | string,
+): ExternalObject<Handle> => {
+    if (values.every((value) => value === undefined)) {
+        return alloc(size, gtype, holdsPointers, recordType);
+    }
+
+    const { encoders, compiled } = recordFields.getOrInsertComputed(fields, compileRecordFields);
+
+    return withTextScope(() =>
+        allocWithFields(
+            compiled,
+            encoders.map((encode, index) => {
+                const value = values[index];
+
+                return value === undefined ? undefined : encode(value);
+            }),
+            size,
+            gtype,
+            holdsPointers,
+            recordType,
+        ),
+    );
+};
+
 export {
+    allocRecord,
     read,
     write,
     field,

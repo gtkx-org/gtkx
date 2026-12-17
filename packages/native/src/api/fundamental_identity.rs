@@ -1,27 +1,33 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::handle::Handle;
+use crate::handle::Fundamental;
+use crate::value;
 
-/// The identity of a live fundamental instance and whether this handle owns a reference to it.
-/// The key is a number native assigns in sequence to each instance an owned handle names, and it
-/// is never reused, so it names the instance only while that instance remains alive.
-#[napi(object)]
-pub struct FundamentalIdentity {
-    pub key: i64,
-    pub owned: bool,
+fn find_key(handle: Unknown<'_>, owned: bool) -> Result<Option<i64>> {
+    Ok(value::read_handle(handle)?
+        .as_fundamental()
+        .filter(|fundamental| fundamental.is_owned() == owned)
+        .and_then(Fundamental::key))
 }
 
-/// Returns a fundamental instance's identity, or null for another handle kind, an ended borrow,
-/// or a borrowed handle of an instance no owned handle names. Only an owned handle can keep the
-/// identity valid for a cached JavaScript wrapper's lifetime.
+/// Returns the key of the fundamental instance the handle owns a reference to, or null for a
+/// borrowed handle, an ended borrow or another handle kind. Native assigns the key in sequence to
+/// each instance an owned handle names and never reuses it, so it names the instance only while
+/// that instance remains alive, which the owned handle ensures for a cached wrapper's lifetime.
 #[napi(catch_unwind)]
-#[must_use]
-pub fn get_fundamental_identity(handle: &External<Handle>) -> Option<FundamentalIdentity> {
-    let fundamental = handle.as_fundamental()?;
+pub fn find_owned_fundamental_key(
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
+) -> Result<Option<i64>> {
+    find_key(handle, true)
+}
 
-    Some(FundamentalIdentity {
-        key: fundamental.key()?,
-        owned: fundamental.is_owned(),
-    })
+/// Returns the key of the fundamental instance a borrowed handle names, as
+/// [`find_owned_fundamental_key`] gives it, or null for an owned handle, an ended borrow, another
+/// handle kind, or an instance no owned handle names.
+#[napi(catch_unwind)]
+pub fn find_borrowed_fundamental_key(
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
+) -> Result<Option<i64>> {
+    find_key(handle, false)
 }

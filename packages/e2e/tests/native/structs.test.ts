@@ -113,6 +113,11 @@ test("a pointer registered struct rejects field writes it cannot hold", () => {
     }).toThrow();
 });
 
+test("a struct constructor throws when it refuses one field value after accepting another", () => {
+    expect(() => new GIMarshallingTests.SimpleStruct({ long: 1n, int8: 300 })).toThrow();
+    expect(() => new GIMarshallingTests.SimpleStruct({ long: 1n, int8: 1.5 })).toThrow();
+});
+
 test("Union round trips through returnv, construction, and field writes", () => {
     const returned = GIMarshallingTests.Union.returnv();
     expect(returned.long).toBe(42n);

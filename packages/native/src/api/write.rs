@@ -3,6 +3,7 @@ use std::ffi::c_void;
 use napi::Env;
 use napi::bindgen_prelude::*;
 
+use crate::api::field::CompiledFields;
 use crate::api::{argument_native_result, field_size, handle_memory_range, native_result};
 use crate::ffi::codec::{Codec, PtrWriter as _, SlotInit};
 use crate::handle::Handle;
@@ -52,6 +53,38 @@ pub(crate) fn write_field_at<'e>(
 ) -> Result<Unknown<'e>> {
     let _errors = CallbackErrorScope::open(*env);
     let _leases = crate::handle::LeaseScope::open();
+    store_field(env, handle, field_codec, offset, value)?;
+
+    ().into_unknown(env)
+}
+
+/// Writes each of `values` that is not undefined into the field at the same index of `fields`.
+pub(crate) fn write_fields(
+    env: Env,
+    handle: &Handle,
+    fields: &CompiledFields,
+    values: &Array<'_>,
+) -> Result<()> {
+    let _errors = CallbackErrorScope::open(env);
+    let _leases = crate::handle::LeaseScope::open();
+    for (index, (codec, offset)) in (0..).zip(fields.iter()) {
+        if let Some(value) = values.get::<Unknown<'_>>(index)?
+            && value.get_type()? != ValueType::Undefined
+        {
+            store_field(&env, handle, codec, offset, value)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn store_field(
+    env: &Env,
+    handle: &Handle,
+    field_codec: &Codec,
+    offset: usize,
+    value: Unknown<'_>,
+) -> Result<()> {
     let field_ptr = handle_memory_range(
         handle,
         offset,
@@ -90,5 +123,5 @@ pub(crate) fn write_field_at<'e>(
         }
     }
 
-    ().into_unknown(env)
+    Ok(())
 }

@@ -170,9 +170,48 @@ pub(crate) fn type_from_bigint(
     value: &napi::bindgen_prelude::BigInt,
     label: &str,
 ) -> napi::Result<glib::Type> {
+    let (_, type_value, lossless) = value.get_u64();
+
+    type_from_u64(type_value, lossless, label)
+}
+
+/// Reads a `GType` JavaScript passes as a bigint.
+pub(crate) fn type_from_js(
+    value: napi::bindgen_prelude::Unknown<'_>,
+    label: &str,
+) -> napi::Result<glib::Type> {
+    let (type_value, lossless) = bigint_u64(value)?;
+
+    type_from_u64(type_value, lossless, label)
+}
+
+/// The low 64 bits of a bigint and whether they hold all of it, read without the word buffer
+/// napi's `BigInt` allocates.
+pub(crate) fn bigint_u64(value: napi::bindgen_prelude::Unknown<'_>) -> napi::Result<(u64, bool)> {
+    use napi::bindgen_prelude::JsValue as _;
+
+    let mut word = 0;
+    let mut lossless = false;
+    // SAFETY: the env and value come from a live `Unknown`, and both out-pointers are locals.
+    napi::check_status!(unsafe {
+        napi::sys::napi_get_value_bigint_uint64(
+            value.value().env,
+            value.raw(),
+            &raw mut word,
+            &raw mut lossless,
+        )
+    })?;
+
+    Ok((word, lossless))
+}
+
+pub(crate) fn type_from_u64(
+    type_value: u64,
+    lossless: bool,
+    label: &str,
+) -> napi::Result<glib::Type> {
     use glib::translate::FromGlib as _;
 
-    let (_, type_value, lossless) = value.get_u64();
     if !lossless {
         return Err(napi::Error::new(
             napi::Status::InvalidArg,

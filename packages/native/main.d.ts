@@ -1,14 +1,17 @@
 export {
     addWrapperHandler,
     alloc,
+    allocWithFields,
     bindFunction,
     call,
     checkReleasable,
     compileDescriptor,
+    compileFields,
     createFunction,
     deferFinalization,
     emitSignal,
-    getFundamentalIdentity,
+    findBorrowedFundamentalKey,
+    findOwnedFundamentalKey,
     getObjectProperty,
     getType,
     getTypeClass,
@@ -41,13 +44,13 @@ export type {
     CallbackScope,
     CallLayout,
     CompiledDescriptor,
+    CompiledFields,
     CountedArray,
     DecodedCallback,
     Descriptor,
     DestroyNotifyKind,
     ElementOwnership,
     ExternalObject,
-    FundamentalIdentity,
     FunctionOptions,
     FunctionSignature,
     Handle,
@@ -70,6 +73,8 @@ declare module "./index.js" {
     export type Handle = { _opaque: "Handle" };
     /** A validated native value codec reusable across fields, pointer values, and function signatures. */
     export type CompiledDescriptor = { _opaque: "CompiledDescriptor" };
+    /** The fields a record constructor writes, compiled for `alloc` to write as it allocates the record. */
+    export type CompiledFields = { _opaque: "CompiledFields" };
     /** A compiled ABI signature and marshalling plan shared by calls and callback trampolines. */
     export type FunctionSignature = { _opaque: "FunctionSignature" };
     /** A reference to a shared library that remains loaded for the life of the process. */
