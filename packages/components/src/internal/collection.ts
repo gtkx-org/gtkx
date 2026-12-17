@@ -232,7 +232,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 /**
  * Gives the collection new data, splicing each group by key, and calls `onSectionsFilled` when sections fill a
  * collection that had no rows. A change between items and sections, or between a flat list and a tree, replaces every
- * group. Selection and expansion changes GTK makes meanwhile, `onSectionsFilled` included, are not reported.
+ * group. Selection and expansion changes GTK makes meanwhile are not reported.
  */
 function syncCollection(state: CollectionState, source: CollectionSource, onSectionsFilled: () => void): void {
     const previous = state.source;
