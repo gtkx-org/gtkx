@@ -2,4 +2,4 @@
 __default__: minor
 ---
 
-Functions that fill a struct holding pointers in memory the caller provides, such as `GObject.signalQuery` and `GtkSource.Region.getStartRegionIter`, are now bound and return the struct with their other results.
+Many functions that the bindings left out are now bound and return what they store, such as `GObject.signalQuery`, `Gio.TlsPassword.getValue`, `GLib.unicharFullyDecompose`, `NM.Setting.getSecretFlags`, `Poppler.dateParse`, `HarfBuzz.faceCollectUnicodes` and `HarfBuzz.fontGetHExtents`, and `new` creates a zero-filled struct for a record such as `HarfBuzz.font_extents_t`.

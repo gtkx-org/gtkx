@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-Editors now show the documentation of a class or record's constructor in signature help, as for `new Gtk.Button(`, where they showed none.
+The API reference and editors document more: constructors in signature help, `GObject.signalConnect` and its siblings, the members GTKX adds to generated classes, and the types beside each class. Descriptions name parameters as the declarations do, and images load from the library's manual.

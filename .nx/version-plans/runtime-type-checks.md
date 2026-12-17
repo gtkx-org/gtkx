@@ -1,5 +1,5 @@
 ---
-__default__: minor
+__default__: patch
 ---
 
-Arguments and signal emissions no longer check at run time for a value the TypeScript types exclude, such as a number for an array or a callback, so `CallbackMarshalError` and `ClosureMarshalError` are deprecated and will be removed in 3.0.
+GTKX no longer checks at run time for values that the TypeScript types exclude, such as a number given for an array or a callback, and the types of `registerClass` and `withSignals` now reject a class that does not extend a GObject class and a signal name with an upper-case letter.

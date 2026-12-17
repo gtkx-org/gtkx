@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-`toHaveAccessibleDescription` now reads the description screen readers convey: the one GTK computes, so a spin row's field takes the row's tooltip and a switch or combo row's tooltip is not reported, or else the names of the `accessibleDescribedBy` targets.
+Accessible names and descriptions in `@gtkx/testing` now follow relations to other windows and match what screen readers convey, text queries read only a widget's text properties, and queries by name take time linear in the size of the window.

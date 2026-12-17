@@ -2,4 +2,4 @@
 __default__: minor
 ---
 
-Every `GObject.Closure` parameter and property now takes a function, so `Wp.SimpleEventHook.new` and `new Wp.SimpleEventHook({ closure })` work: the function receives the values the closure is invoked with and returns its result.
+Every `GObject.Closure` parameter and property now takes a function, so `new Wp.SimpleEventHook({ closure })` works, and a callback, vfunc or signal handler can return one, so a `Gtk.BuilderScope` written in JavaScript can resolve the `<signal>` handlers of a `.ui` file.

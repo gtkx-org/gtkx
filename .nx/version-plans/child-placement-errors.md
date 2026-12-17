@@ -2,4 +2,4 @@
 __default__: minor
 ---
 
-A list box row outside a `GtkListBox`, and other elements placed where their library does not support them, now log a warning in development, and the new `future.v3ChildPlacementErrors` flag makes them throw, as they will in GTKX 3.
+A child or prop that places a widget where its library does not support it, such as a list box row outside a `GtkListBox` or a child that would replace the content of an `AdwPreferencesDialog`, now logs a warning in development, and the new `future.v3ChildPlacementErrors` flag makes it throw, as it will in GTKX 3.
