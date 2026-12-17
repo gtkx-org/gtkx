@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-Vitest's `test.env` now sets GTK and GStreamer variables such as `GSK_RENDERER` and `GDK_DEBUG` in GTKX tests, and no longer points a worker away from its private display through variables such as `WAYLAND_DISPLAY`.
+GTKX tests now take GTK and GStreamer variables from Vitest's `test.env`, test files in inline Vitest projects get GTKX's settings, a child process that a test forks runs on the test's display and session bus, and worker threads start faster.

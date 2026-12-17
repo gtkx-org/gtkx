@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-A GStreamer pad event, query or internal links function that GTKX skips while the main thread stays inside a native call now runs the default GStreamer gives every pad, so the stream carries on instead of failing with "Internal data stream error".
+While the main thread stays inside a native call, a GStreamer pad function that GTKX skips now runs GStreamer's default, so the stream carries on instead of failing, a skipped log handler no longer aborts the process, and skipped callbacks release their arguments.

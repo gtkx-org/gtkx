@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-A re-render that leaves an element's props unchanged no longer writes its accessibility props or checks its `cssClasses`, and a declared class that GTK or app code removes comes back as soon as the widget reports the change.
+Renders write less: springs that hold still, accessibility props and `cssClasses` that did not change are no longer written again, and changing a widget's `style` no longer makes GTK parse the rules of every styled widget.
