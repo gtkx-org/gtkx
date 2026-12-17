@@ -4,7 +4,7 @@ use glib::gobject_ffi;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::api::{native_result, type_from_bigint};
+use crate::api::{native_result, type_from_js};
 use crate::handle::Handle;
 use crate::value;
 
@@ -64,14 +64,14 @@ fn fundamental_type(handle: &Handle, declared: glib::ffi::GType) -> glib::ffi::G
 #[napi(catch_unwind)]
 pub fn get_type(
     #[napi(ts_arg_type = "ExternalObject<Handle>")] handle: Unknown<'_>,
-    declared_type: Option<BigInt>,
+    #[napi(ts_arg_type = "bigint | undefined | null")] declared_type: Option<Unknown<'_>>,
 ) -> Result<BigInt> {
     use glib::translate::IntoGlib as _;
 
     let handle = value::read_handle(handle)?;
 
     let declared = declared_type
-        .map(|value| type_from_bigint(&value, "get_type: declared"))
+        .map(|value| type_from_js(value, "get_type: declared"))
         .transpose()?;
 
     let type_ = declared.map_or(0, |declared| fundamental_type(handle, declared.into_glib()));
