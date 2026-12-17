@@ -41,23 +41,22 @@ type InstanceKind = "object" | "struct" | "boxed" | "matchInfo" | "fundamental";
 type MarshalledKind = InstanceKind | "array" | "hashtable";
 type MarshalledDescriptor = Extract<Descriptor, { kind: MarshalledKind }>;
 
-const INSTANCE_KINDS: Set<Descriptor["kind"]> = new Set<InstanceKind>([
-    "object",
-    "struct",
-    "boxed",
-    "matchInfo",
-    "fundamental",
-]);
-
-const MARSHALLED_KINDS: Set<Descriptor["kind"]> = new Set([...INSTANCE_KINDS, "array", "hashtable"]);
-
 /** Whether a value of this type is a native instance, which native code takes as its handle. */
 function isInstanceDescriptor(descriptor: Descriptor): boolean {
-    return INSTANCE_KINDS.has(descriptor.kind);
+    switch (descriptor.kind) {
+        case "object":
+        case "struct":
+        case "boxed":
+        case "matchInfo":
+        case "fundamental":
+            return true;
+        default:
+            return false;
+    }
 }
 
 function isMarshalledDescriptor(descriptor: Descriptor): descriptor is MarshalledDescriptor {
-    return MARSHALLED_KINDS.has(descriptor.kind);
+    return isInstanceDescriptor(descriptor) || descriptor.kind === "array" || descriptor.kind === "hashtable";
 }
 
 function mapCollection(

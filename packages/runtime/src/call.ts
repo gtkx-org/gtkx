@@ -26,21 +26,25 @@ const createCall = (
     const hasReferences = args.some((plan) => plan.referenceStorage !== undefined);
     const outputs = args.flatMap(({ inner }, index) => (inner === undefined ? [] : [{ index, inner }]));
     const options: CallOptions = { rejectArgument };
+    const encoders = args.map((plan, index) => (countIndices.has(index) ? () => undefined : plan.encode));
     const encode = (values: unknown[], index: number): unknown => {
-        const plan = args[index];
-        if (plan === undefined) {
+        const encoder = encoders[index];
+        if (encoder === undefined) {
             throw new RangeError("Argument index exceeds the bound signature");
         }
-        if (countIndices.has(index)) {
-            return undefined;
-        }
         try {
-            return plan.encode(values[index]);
+            return encoder(values[index]);
         } catch (error) {
             throw rejectArgument === undefined ? error : rejectArgument(index, error);
         }
     };
-    const encodeAll = (values: unknown[]): unknown[] => values.map((_, index) => encode(values, index));
+    const encodeAll = (values: unknown[]): unknown[] => {
+        const encoded = values.slice();
+        for (let index = 0; index < values.length; index++) {
+            encoded[index] = encode(values, index);
+        }
+        return encoded;
+    };
 
     const invoke = (values: unknown[]): unknown => {
         const nativeCall = descriptor.function();
