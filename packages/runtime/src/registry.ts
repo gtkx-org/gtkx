@@ -1,6 +1,7 @@
 import {
     type ExternalObject,
-    getFundamentalIdentity,
+    findBorrowedFundamentalKey,
+    findOwnedFundamentalKey,
     getType,
     getTypeClass,
     getWrapper,
@@ -580,13 +581,13 @@ function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined
         return known;
     }
 
-    const identity = getFundamentalIdentity(handle);
+    const key = findOwnedFundamentalKey(handle) ?? undefined;
 
-    if (identity?.owned === true) {
-        ownedFundamentalKeys.set(handle, identity.key);
+    if (key !== undefined) {
+        ownedFundamentalKeys.set(handle, key);
     }
 
-    return identity?.owned === true ? identity.key : undefined;
+    return key;
 }
 
 function wrapFundamentalHandle(
@@ -597,26 +598,27 @@ function wrapFundamentalHandle(
         return null;
     }
 
-    const identity = getFundamentalIdentity(handle);
+    const ownedKey = findOwnedFundamentalKey(handle);
+    const key = ownedKey ?? findBorrowedFundamentalKey(handle);
 
-    if (identity !== null) {
-        const existing = getFundamentalWrapper(identity.key);
+    if (key !== null) {
+        const existing = getFundamentalWrapper(key);
 
         if (existing !== undefined) {
             const existingHandle = WrapperHandle.find(existing);
 
-            if (existingHandle !== undefined && ownedFundamentalKey(existingHandle) === identity.key) {
+            if (existingHandle !== undefined && ownedFundamentalKey(existingHandle) === key) {
                 return existing;
             }
 
-            forgetFundamentalWrapper(identity.key);
+            forgetFundamentalWrapper(key);
         }
     }
 
     const instance: object = Object.create(resolveClass().prototype) as object;
     setHandle(instance, handle);
-    if (identity?.owned === true) {
-        setFundamentalWrapper(identity.key, instance);
+    if (ownedKey !== null) {
+        setFundamentalWrapper(ownedKey, instance);
     }
 
     return instance;

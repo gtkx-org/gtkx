@@ -4,7 +4,7 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { getFundamentalIdentity } from "@gtkx/native";
+import { findOwnedFundamentalKey } from "@gtkx/native";
 
 import { getClassType, typeFromName, typeIsA, typeName, typeParent } from "@gtkx/runtime";
 import { fromValue, getHandle } from "@gtkx/runtime/internal";
@@ -84,12 +84,11 @@ test("the same fundamental instance reaches JS as one wrapper", () => {
 
 test("a fundamental instance's identity is a sequence number rather than its address", () => {
     const [first, second] = ["first", "second"].map((name) =>
-        getFundamentalIdentity(getHandle(Regress.TestFundamentalSubObject.new(name))),
+        findOwnedFundamentalKey(getHandle(Regress.TestFundamentalSubObject.new(name))),
     );
 
-    assert(first && second);
-    expect(typeof first.key).toBe("number");
-    expect(second.key - first.key).toBe(1);
+    assert(typeof first === "number" && typeof second === "number");
+    expect(second - first).toBe(1);
 });
 
 test("a transfer full fundamental argument leaves the wrapper usable, and it is released", async () => {
