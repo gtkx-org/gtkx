@@ -60,11 +60,11 @@ test("one compiled descriptor serves fields, function signatures, and pointer va
         setValuePointer(getHandle(value), descriptor, source, false);
 
         const fromField = readField(descriptor, field, 0);
-        const fromValue = bindCall(readPointer, pointerTarget)(undefined, getHandle(value));
+        const fromValue = bindCall(readPointer, pointerTarget)(undefined, undefined, getHandle(value));
 
-        expect(bindCall(readVariant, variantTarget)(undefined, fromField)).toBe(42);
-        expect(bindCall(readVariant, variantTarget)(undefined, fromValue)).toBe(42);
-        expect(bindCall(readVariant, variantTarget)(undefined, source)).toBe(42);
+        expect(bindCall(readVariant, variantTarget)(undefined, undefined, fromField)).toBe(42);
+        expect(bindCall(readVariant, variantTarget)(undefined, undefined, fromValue)).toBe(42);
+        expect(bindCall(readVariant, variantTarget)(undefined, undefined, source)).toBe(42);
         const variants = [source, fromField, fromValue];
         assert(variants.every((variant) => typeof variant === "object" && variant !== null));
         return variants;
@@ -125,8 +125,8 @@ test("calls and callbacks retain compiled metadata after their original handles 
     })();
 
     expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
-    expect(bindCall(signature, callback)(undefined, 14)).toBe(42);
-    expect(bindCall(signature, symbol("libc.so.6", "abs"))(undefined, -17)).toBe(17);
+    expect(bindCall(signature, callback)(undefined, undefined, 14)).toBe(42);
+    expect(bindCall(signature, symbol("libc.so.6", "abs"))(undefined, undefined, -17)).toBe(17);
 });
 
 test("descriptor compilation rejects invalid nested storage before native use", () => {

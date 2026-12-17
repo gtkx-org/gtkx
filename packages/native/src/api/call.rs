@@ -10,7 +10,7 @@ use smallvec::SmallVec;
 use super::argument_native_result;
 use super::bind::FunctionSignature;
 use super::reference::ReferenceRequest;
-use crate::ffi::closure::ClosureData;
+use crate::ffi::closure::{CallbackArgs, ClosureData};
 use crate::ffi::codec::{
     ArgumentRangeError, ArgumentTypeError, BytesCodec, Codec, Decoder as _, Encoder as _,
     Ownership, RefCodec, ViewScope,
@@ -19,7 +19,11 @@ use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
 
-/// The values of a call's arguments: given in order after its options, or produced one at a time
+/// What each reference argument of a call received, in argument order: the decoded value, or what
+/// was given in place of a cell.
+type Outputs<'e> = SmallVec<[Unknown<'e>; 4]>;
+
+/// The values of a call's arguments: given in order after its options and collector, or produced one at a time
 /// by a function that takes an argument's index.
 #[derive(Clone, Copy)]
 enum Values<'v, 'e> {
@@ -32,7 +36,7 @@ fn execute_call<'e>(
     signature: &FunctionSignature,
     target: &Handle,
     values: Values<'_, 'e>,
-    outputs: Option<&mut Array<'e>>,
+    outputs: &mut Outputs<'e>,
 ) -> anyhow::Result<Unknown<'e>> {
     let _errors = CallbackErrorScope::open(*env);
     let result = execute_call_inner(env, signature, target, values, outputs);
@@ -163,7 +167,7 @@ fn execute_call_inner<'e>(
     signature: &FunctionSignature,
     target: &Handle,
     values: Values<'_, 'e>,
-    outputs: Option<&mut Array<'e>>,
+    outputs: &mut Outputs<'e>,
 ) -> anyhow::Result<Unknown<'e>> {
     let _leases = crate::handle::LeaseScope::open();
     let label = &signature.label;
@@ -176,17 +180,17 @@ fn execute_call_inner<'e>(
 
     if let Values::Given(context) = values {
         anyhow::ensure!(
-            context.length() - 1 == arg_codecs.len(),
+            context.length() - 2 == arg_codecs.len(),
             "{label}: expected {} arguments, received {}",
             arg_codecs.len(),
-            context.length() - 1
+            context.length() - 2
         );
     }
     let mut parsed_values: SmallVec<[Unknown<'e>; 8]> = SmallVec::new();
     let mut references: SmallVec<[Option<ReferenceRequest<'_, '_>>; 8]> = SmallVec::new();
     for (index, codec) in arg_codecs.iter().enumerate() {
         let value = match &values {
-            Values::Given(context) => context.get(index + 1)?,
+            Values::Given(context) => context.get(index + 2)?,
             Values::Produced(produce) => produce.call(u32::try_from(index)?).map_err(|error| {
                 CallbackErrorScope::deliver(*env, error);
                 anyhow::anyhow!("Argument production failed")
@@ -259,7 +263,7 @@ fn execute_call_inner<'e>(
 
     commit_pending_transfers(completion.as_ref(), signature, &stashes);
 
-    let decoded = decode_outputs(*env, signature, &parsed_values, &stashes, outputs);
+    let decoded = decode_outputs(env, signature, &parsed_values, &stashes, outputs);
 
     let return_value = decode_return(env, signature, &parsed_values, &result, &stashes)
         .with_context(|| format!("decoding return value of {label}"));
@@ -501,14 +505,14 @@ fn release_filled_storage(codec: &Codec, value: Unknown<'_>) -> anyhow::Result<(
     Ok(())
 }
 
-/// Stores the value each non-null reference cell received in `outputs`, and returns the instances
-/// the call received once every record it filled or wrote out keeps them alive.
+/// Adds what each reference argument received to `outputs`, and returns the instances the call
+/// received once every record it filled or wrote out keeps them alive.
 fn decode_outputs<'env>(
-    env: Env,
+    env: &'env Env,
     signature: &FunctionSignature,
     values: &[Unknown<'env>],
     stashes: &[ffi::Stash],
-    mut outputs: Option<&mut Array<'env>>,
+    outputs: &mut Outputs<'env>,
 ) -> anyhow::Result<SmallVec<[&'env Handle; 4]>> {
     let arg_codecs = &signature.arg_codecs;
     let (received, mut first_error) = match received_handles(signature, values) {
@@ -522,15 +526,16 @@ fn decode_outputs<'env>(
                 if !matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) =>
             {
                 codec
-                    .decode_with_context(&env, &stashes[i], stashes, arg_codecs)
+                    .decode_with_context(env, &stashes[i], stashes, arg_codecs)
                     .and_then(|output| {
                         keep_received_alive(reference.inner_codec(), output, &received)?;
-                        Ok(output)
+                        outputs.push(output);
+                        Ok(())
                     })
-                    .and_then(|output| match outputs.as_deref_mut() {
-                        Some(outputs) => Ok(outputs.set(u32::try_from(i)?, output)?),
-                        None => Ok(()),
-                    })
+            }
+            Codec::Ref(_) => {
+                outputs.push(value);
+                Ok(())
             }
             _ if codec.is_caller_allocated() => release_filled_storage(codec, value)
                 .and_then(|()| keep_received_alive(codec, value, &received)),
@@ -563,22 +568,23 @@ fn call_bound<'e>(
     context: &FunctionCallContext<'_>,
 ) -> Result<Unknown<'e>> {
     let options: Unknown<'e> = context.get(0)?;
-    let produce = if context.length() - 1 == signature.arg_codecs.len() {
-        None
-    } else {
-        option::<Function<'e, u32, Unknown<'e>>>(options, "produce")?
-    };
-    let mut outputs = if signature
+    let collect = if signature
         .arg_codecs
         .iter()
         .any(|codec| matches!(codec, Codec::Ref(_)))
     {
-        option::<Array<'e>>(options, "outputs")?
+        Option::<Function<'e, CallbackArgs, Unknown<'e>>>::from_unknown(context.get(1)?)?
     } else {
         None
     };
+    let produce = if context.length() - 2 == signature.arg_codecs.len() {
+        None
+    } else {
+        option::<Function<'e, u32, Unknown<'e>>>(options, "produce")?
+    };
     let values = produce.map_or(Values::Given(context), Values::Produced);
-    let result = execute_call(env, signature, target, values, outputs.as_mut());
+    let mut outputs = Outputs::new();
+    let result = execute_call(env, signature, target, values, &mut outputs);
     if let Err(error) = &result
         && let Some(reject) = option::<ArgumentRejection<'e>>(options, "rejectArgument")?
         && let Some(rejection) = rejected_argument(env, error, &reject)
@@ -586,18 +592,28 @@ fn call_bound<'e>(
         env.throw(rejection?)?;
         return Err(Error::new(Status::PendingException, format!("{error:#}")));
     }
-    argument_native_result(*env, "FFI call", result)
+    let result = argument_native_result(*env, "FFI call", result)?;
+    match collect {
+        Some(collect) => collect.call(CallbackArgs(
+            std::iter::once(result)
+                .chain(outputs)
+                .map(|value| value.raw())
+                .collect(),
+        )),
+        _ => Ok(result),
+    }
 }
 
 /// Binds a compiled signature to the executable handle `target` and returns the function that
-/// calls it, `(options, ...values)`, which checks the handle's lifetime on every call and returns
-/// the callee's result. `values` are the arguments in order. `options.produce`, given in place of
-/// them, normalizes the arguments in order, and each reference seed is retained before it is asked
-/// for the next one; native buffers are prepared after all arguments are normalized. The value
-/// each non-null reference cell receives is stored in `options.outputs` at the reference's
-/// argument index. A value refused as of the wrong type or length throws what
-/// `options.rejectArgument` returns for the argument's index and the `TypeError` or `RangeError`
-/// that refuses it. A signature that cannot be called throws here.
+/// calls it, `(options, collect, ...values)`, which checks the handle's lifetime on every call and
+/// returns the callee's result. `values` are the arguments in order. `options.produce`, given in
+/// place of them, normalizes the arguments in order, and each reference seed is retained before it
+/// is asked for the next one; native buffers are prepared after all arguments are normalized. When
+/// the signature has reference arguments and `collect` is given, the call returns what `collect`
+/// returns given the callee's result and then, for each reference argument in order, the value its
+/// cell received, or what was given in place of a cell. A value refused as of the wrong type or
+/// length throws what `options.rejectArgument` returns for the argument's index and the
+/// `TypeError` or `RangeError` that refuses it. A signature that cannot be called throws here.
 #[napi(catch_unwind, ts_return_type = "BoundFunction")]
 pub fn bind_call<'env>(
     env: &'env Env,

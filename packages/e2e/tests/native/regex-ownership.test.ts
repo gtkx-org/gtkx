@@ -275,24 +275,24 @@ test("subject mutations during argument production are rejected before native ma
     const values = [getHandle(compile("a")), subject, 1n, 0, 0, { value: null }, null];
 
     expect(() =>
-        bindCall(
-            signature,
-            target,
-        )({
-            produce: (index) => {
-                if (index === 2) {
-                    compile("b").match("b", 0);
-                    write(subject, t.uint8, 1, 1);
-                }
-                return values[index];
+        bindCall(signature, target)(
+            {
+                produce: (index) => {
+                    if (index === 2) {
+                        compile("b").match("b", 0);
+                        write(subject, t.uint8, 1, 1);
+                    }
+                    return values[index];
+                },
             },
-        }),
+            undefined,
+        ),
     ).toThrow();
 
     write(subject, t.uint8, 1, 0);
-    const outputs: unknown[] = [];
-    expect(bindCall(signature, target)({ outputs }, ...values)).toBe(1);
-    const info = fromNative(t.matchInfo(), outputs[5]);
+    const [matched, output] = bindCall(signature, target)(undefined, (...received) => received, ...values) as unknown[];
+    expect(matched).toBe(1);
+    const info = fromNative(t.matchInfo(), output);
     assert(info instanceof GLib.MatchInfo);
     expect(info.fetch(0)).toBe("a");
 });

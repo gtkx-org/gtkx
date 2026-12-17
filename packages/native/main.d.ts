@@ -45,6 +45,7 @@ export type {
     CallbackScope,
     CallLayout,
     CallOptions,
+    Collector,
     CompiledDescriptor,
     CompiledFields,
     CountedArray,
@@ -84,14 +85,24 @@ declare module "./index.js" {
     export type Ref = { value: unknown };
     /** How a function `bindCall` returns runs one call, each part used only when given. */
     export type CallOptions = {
-        /** Receives the value each non-null reference cell receives, at the reference's argument index. */
-        outputs?: unknown[] | undefined;
         /** Produces the value of the argument at an index, given in place of the values. */
         produce?: ((index: number) => unknown) | undefined;
         /** Turns the `TypeError` or `RangeError` refusing the argument at an index into the error the call throws. */
         rejectArgument?: ((index: number, error: Error) => unknown) | undefined;
     };
-    /** Calls the native function a signature is bound to with `values`, the arguments in order. */
-    export type BoundFunction = (options: CallOptions | undefined, ...values: unknown[]) => unknown;
+    /**
+     * Receives the callee's result and then, for each reference argument in order, the value its cell received or what
+     * was given in place of a cell. What it returns is what the call returns.
+     */
+    export type Collector = (result: unknown, ...outputs: unknown[]) => unknown;
+    /**
+     * Calls the native function a signature is bound to with `values`, the arguments in order. A signature with
+     * reference arguments hands its result and outputs to `collect` when it is given.
+     */
+    export type BoundFunction = (
+        options: CallOptions | undefined,
+        collect: Collector | undefined,
+        ...values: unknown[]
+    ) => unknown;
     export type CallbackFailure = { nativeError: ExternalObject<Handle>; thrown: unknown };
 }

@@ -73,10 +73,10 @@ test("a compiled signature can call independent executable targets", () => {
     const absolute = symbol("abs");
     const upper = symbol("toupper");
 
-    expect(bindCall(signature, absolute)(undefined, -97)).toBe(97);
-    expect(bindCall(signature, upper)(undefined, 97)).toBe(65);
-    expect(bindCall(signature, absolute)(undefined, -5)).toBe(5);
-    expect(() => bindCall(signature, upper)(undefined)).toThrow();
+    expect(bindCall(signature, absolute)(undefined, undefined, -97)).toBe(97);
+    expect(bindCall(signature, upper)(undefined, undefined, 97)).toBe(65);
+    expect(bindCall(signature, absolute)(undefined, undefined, -5)).toBe(5);
+    expect(() => bindCall(signature, upper)(undefined, undefined)).toThrow();
 });
 
 test("an executable target retains its library after the library handle is collected", async () => {
@@ -97,7 +97,7 @@ test("an executable target retains its library after the library handle is colle
     })();
 
     await collect(references);
-    expect(bindCall(signature, target)(undefined, -42)).toBe(42);
+    expect(bindCall(signature, target)(undefined, undefined, -42)).toBe(42);
 });
 
 const callbackField = (signature: ExternalObject<FunctionSignature>): Descriptor => ({
@@ -245,9 +245,9 @@ test("an interface target retains its owning class across handle collection", as
     const item = newStore(objectType);
 
     await collect(references);
-    expect(bindCall(signature, target)(undefined, store)).toBe(0);
+    expect(bindCall(signature, target)(undefined, undefined, store)).toBe(0);
     append(store, item);
-    expect(bindCall(signature, target)(undefined, store)).toBe(1);
+    expect(bindCall(signature, target)(undefined, undefined, store)).toBe(1);
 });
 
 test("a class target retains its owning class across handle collection", async () => {
@@ -272,6 +272,6 @@ test("a class target retains its owning class across handle collection", async (
     })();
 
     await collect(references);
-    const instance = bindCall(signature, target)(undefined, objectType, 0, null) as ExternalObject<Handle>;
+    const instance = bindCall(signature, target)(undefined, undefined, objectType, 0, null) as ExternalObject<Handle>;
     expect(getType(instance)).toBe(objectType);
 });
