@@ -19,11 +19,11 @@ use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
 
-/// The values of a call's arguments: given in order, or produced one at a time by a function that
-/// takes an argument's index.
+/// The values of a call's arguments: given in order after its options, or produced one at a time
+/// by a function that takes an argument's index.
 #[derive(Clone, Copy)]
 enum Values<'v, 'e> {
-    Given(&'v [Unknown<'e>]),
+    Given(&'v FunctionCallContext<'v>),
     Produced(Function<'e, u32, Unknown<'e>>),
 }
 
@@ -171,20 +171,19 @@ fn execute_call_inner<'e>(
         .as_ref()
         .map(ffi::match_info::SubjectScope::open);
 
-    if let Values::Given(given) = values {
+    if let Values::Given(context) = values {
         anyhow::ensure!(
-            given.len() == arg_codecs.len(),
+            context.length() - 1 == arg_codecs.len(),
             "{label}: expected {} arguments, received {}",
             arg_codecs.len(),
-            given.len()
+            context.length() - 1
         );
     }
-    let mut parsed_values: SmallVec<[Unknown<'e>; 8]> = SmallVec::with_capacity(arg_codecs.len());
-    let mut references: SmallVec<[Option<ReferenceRequest<'_, '_>>; 8]> =
-        SmallVec::with_capacity(arg_codecs.len());
+    let mut parsed_values: SmallVec<[Unknown<'e>; 8]> = SmallVec::new();
+    let mut references: SmallVec<[Option<ReferenceRequest<'_, '_>>; 8]> = SmallVec::new();
     for (index, codec) in arg_codecs.iter().enumerate() {
         let value = match &values {
-            Values::Given(given) => given[index],
+            Values::Given(context) => context.get(index + 1)?,
             Values::Produced(produce) => produce.call(u32::try_from(index)?).map_err(|error| {
                 CallbackErrorScope::deliver(*env, error);
                 anyhow::anyhow!("Argument production failed")
@@ -556,10 +555,7 @@ fn call_bound<'e>(
     context: &FunctionCallContext<'_>,
 ) -> Result<Unknown<'e>> {
     let options: Unknown<'e> = context.get(0)?;
-    let given = (1..context.length())
-        .map(|index| context.get::<Unknown<'e>>(index))
-        .collect::<Result<SmallVec<[_; 8]>>>()?;
-    let produce = if given.len() == signature.arg_codecs.len() {
+    let produce = if context.length() - 1 == signature.arg_codecs.len() {
         None
     } else {
         option::<Function<'e, u32, Unknown<'e>>>(options, "produce")?
@@ -573,7 +569,7 @@ fn call_bound<'e>(
     } else {
         None
     };
-    let values = produce.map_or(Values::Given(&given), Values::Produced);
+    let values = produce.map_or(Values::Given(context), Values::Produced);
     let result = execute_call(env, signature, target, values, outputs.as_mut());
     if let Err(error) = &result
         && let Some(reject) = option::<ArgumentRejection<'e>>(options, "rejectArgument")?
