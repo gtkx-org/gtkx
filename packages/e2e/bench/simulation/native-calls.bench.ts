@@ -62,6 +62,10 @@ test("native objects", async ({ bench }) => {
         repeat(() => void new Graphene.Point()),
     ).run();
     await bench(
+        "create a boxed value with fields",
+        repeat(() => void new Gdk.RGBA({ red: 1, green: 0.5, blue: 0, alpha: 1 })),
+    ).run();
+    await bench(
         "create a render node",
         repeat(() => void Gsk.ColorNode.new(color, bounds)),
     ).run();
