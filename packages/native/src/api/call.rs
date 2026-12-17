@@ -12,23 +12,30 @@ use super::bind::FunctionSignature;
 use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
 use crate::ffi::codec::{
-    ArgumentRangeError, ArgumentTypeError, BytesCodec, CallbackScope, Codec, Decoder as _,
-    Encoder as _, Ownership, RefCodec, ViewScope,
+    ArgumentRangeError, ArgumentTypeError, BytesCodec, Codec, Decoder as _, Encoder as _,
+    Ownership, RefCodec, ViewScope,
 };
 use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
 
+/// The values of a call's arguments: given in order, or produced one at a time by a function that
+/// takes an argument's index.
+#[derive(Clone, Copy)]
+enum Values<'v, 'e> {
+    Given(&'v [Unknown<'e>]),
+    Produced(Function<'e, u32, Unknown<'e>>),
+}
+
 fn execute_call<'e>(
     env: &'e Env,
     signature: &FunctionSignature,
     target: &Handle,
-    values: Either<Array<'e>, Function<'e, u32, Unknown<'e>>>,
-    completion_index: Option<usize>,
+    values: Values<'_, 'e>,
     outputs: Option<&mut Array<'e>>,
 ) -> anyhow::Result<Unknown<'e>> {
     let _errors = CallbackErrorScope::open(*env);
-    let result = execute_call_inner(env, signature, target, values, completion_index, outputs);
+    let result = execute_call_inner(env, signature, target, values, outputs);
     anyhow::ensure!(
         !CallbackErrorScope::has_error(),
         "A native callback threw an exception"
@@ -152,8 +159,7 @@ fn execute_call_inner<'e>(
     env: &'e Env,
     signature: &FunctionSignature,
     target: &Handle,
-    values: Either<Array<'e>, Function<'e, u32, Unknown<'e>>>,
-    completion_index: Option<usize>,
+    values: Values<'_, 'e>,
     outputs: Option<&mut Array<'e>>,
 ) -> anyhow::Result<Unknown<'e>> {
     let _leases = crate::handle::LeaseScope::open();
@@ -165,30 +171,27 @@ fn execute_call_inner<'e>(
         .as_ref()
         .map(ffi::match_info::SubjectScope::open);
 
-    if let Either::A(array) = &values {
+    if let Values::Given(given) = values {
         anyhow::ensure!(
-            array.len() as usize == arg_codecs.len(),
+            given.len() == arg_codecs.len(),
             "{label}: expected {} arguments, received {}",
             arg_codecs.len(),
-            array.len()
+            given.len()
         );
     }
     let mut parsed_values: SmallVec<[Unknown<'e>; 8]> = SmallVec::with_capacity(arg_codecs.len());
     let mut references: SmallVec<[Option<ReferenceRequest<'_, '_>>; 8]> =
         SmallVec::with_capacity(arg_codecs.len());
     for (index, codec) in arg_codecs.iter().enumerate() {
-        let index = u32::try_from(index)?;
         let value = match &values {
-            Either::A(array) => array
-                .get(index)?
-                .ok_or_else(|| anyhow::anyhow!("missing argument"))?,
-            Either::B(produce) => produce.call(index).map_err(|error| {
+            Values::Given(given) => given[index],
+            Values::Produced(produce) => produce.call(u32::try_from(index)?).map_err(|error| {
                 CallbackErrorScope::deliver(*env, error);
                 anyhow::anyhow!("Argument production failed")
             })?,
         };
         if let Some(subjects) = &subjects {
-            subjects.capture(index as usize, value)?;
+            subjects.capture(index, value)?;
         }
         let reference = match codec {
             Codec::Ref(reference)
@@ -211,7 +214,7 @@ fn execute_call_inner<'e>(
         signature,
         &parsed_values,
         &references,
-        completion_index.is_some(),
+        signature.completion_index.is_some(),
     )?;
     if let Some(subjects) = &subjects {
         subjects.validate()?;
@@ -220,7 +223,7 @@ fn execute_call_inner<'e>(
         views.seal(*env)?;
     }
 
-    let completion = AsyncCompletion::resolve(completion_index, arg_codecs, &stashes)
+    let completion = AsyncCompletion::resolve(signature.completion_index, arg_codecs, &stashes)
         .with_context(|| format!("calling {label}"))?;
 
     let mut ffi_args: SmallVec<[libffi::Arg<'_>; 8]> =
@@ -336,10 +339,6 @@ impl AsyncCompletion {
         let Some(index) = completion_index else {
             return Ok(None);
         };
-        anyhow::ensure!(
-            matches!(arg_codecs.get(index), Some(Codec::Callback(callback)) if callback.scope == CallbackScope::Async),
-            "arg {index} must hold a one-shot callback to retain the call's memory"
-        );
         let stash = stashes
             .get(index)
             .with_context(|| format!("arg {index} takes the completion callback of the call"))?;
@@ -543,42 +542,70 @@ fn decode_outputs<'env>(
     first_error.map_or(Ok(received), Err)
 }
 
-/// Calls a compiled signature through an executable handle, checking its lifetime on every call,
-/// and returns the callee's result. The value each non-null reference cell receives is stored in
-/// `outputs` at the reference's argument index when `outputs` is given.
-/// An argument producer normalizes arguments in order; each reference seed is retained before
-/// requesting the next argument. Native buffers are prepared after all arguments are normalized.
-/// A value refused as of the wrong type or length throws what `rejectArgument` returns for the
-/// argument's index and the `TypeError` or `RangeError` that refuses it, when it is given.
-#[napi(catch_unwind)]
-pub fn call<'env>(
-    env: &'env Env,
-    #[napi(ts_arg_type = "ExternalObject<FunctionSignature>")] signature: Unknown<'env>,
-    #[napi(ts_arg_type = "ExternalObject<Handle>")] target: Unknown<'env>,
-    values: Either<Array<'env>, Function<'env, u32, Unknown<'env>>>,
-    completion_index: Option<u32>,
-    mut outputs: Option<Array<'env>>,
-    #[napi(ts_arg_type = "(index: number, error: Error) => unknown")] reject_argument: Option<
-        ArgumentRejection<'env>,
-    >,
-) -> Result<Unknown<'env>> {
-    let signature: &FunctionSignature = crate::value::read_external(signature)?;
-    let target = crate::value::read_handle(target)?;
-    signature.ensure_callable()?;
-    let result = execute_call(
-        env,
-        signature,
-        target,
-        values,
-        completion_index.map(|index| index as usize),
-        outputs.as_mut(),
-    );
+/// The property `name` of the options of a call, when they and it are given.
+fn option<T: FromNapiValue + ValidateNapiValue>(options: Unknown<'_>, name: &str) -> Result<Option<T>> {
+    Option::<Object<'_>>::from_unknown(options)?.map_or(Ok(None), |options| {
+        options.get_named_property::<Option<T>>(name)
+    })
+}
+
+fn call_bound<'e>(
+    env: &'e Env,
+    signature: &FunctionSignature,
+    target: &Handle,
+    context: &FunctionCallContext<'_>,
+) -> Result<Unknown<'e>> {
+    let options: Unknown<'e> = context.get(0)?;
+    let given = (1..context.length())
+        .map(|index| context.get::<Unknown<'e>>(index))
+        .collect::<Result<SmallVec<[_; 8]>>>()?;
+    let produce = if given.len() == signature.arg_codecs.len() {
+        None
+    } else {
+        option::<Function<'e, u32, Unknown<'e>>>(options, "produce")?
+    };
+    let mut outputs = if signature
+        .arg_codecs
+        .iter()
+        .any(|codec| matches!(codec, Codec::Ref(_)))
+    {
+        option::<Array<'e>>(options, "outputs")?
+    } else {
+        None
+    };
+    let values = produce.map_or(Values::Given(&given), Values::Produced);
+    let result = execute_call(env, signature, target, values, outputs.as_mut());
     if let Err(error) = &result
-        && let Some(rejection) = reject_argument
-            .and_then(|reject_argument| rejected_argument(env, error, &reject_argument))
+        && let Some(reject) = option::<ArgumentRejection<'e>>(options, "rejectArgument")?
+        && let Some(rejection) = rejected_argument(env, error, &reject)
     {
         env.throw(rejection?)?;
         return Err(Error::new(Status::PendingException, format!("{error:#}")));
     }
     argument_native_result(*env, "FFI call", result)
+}
+
+/// Binds a compiled signature to the executable handle `target` and returns the function that
+/// calls it, `(options, ...values)`, which checks the handle's lifetime on every call and returns
+/// the callee's result. `values` are the arguments in order. `options.produce`, given in place of
+/// them, normalizes the arguments in order, and each reference seed is retained before it is asked
+/// for the next one; native buffers are prepared after all arguments are normalized. The value
+/// each non-null reference cell receives is stored in `options.outputs` at the reference's
+/// argument index. A value refused as of the wrong type or length throws what
+/// `options.rejectArgument` returns for the argument's index and the `TypeError` or `RangeError`
+/// that refuses it. A signature that cannot be called throws here.
+#[napi(catch_unwind, ts_return_type = "BoundFunction")]
+pub fn bind_call<'env>(
+    env: &'env Env,
+    #[napi(ts_arg_type = "ExternalObject<FunctionSignature>")] signature: Unknown<'env>,
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] target: Unknown<'env>,
+) -> Result<Function<'env, Unknown<'env>, sys::napi_value>> {
+    let signature = crate::value::read_external::<FunctionSignature>(signature)?.clone();
+    let target = crate::value::read_handle(target)?.clone();
+    signature.ensure_callable()?;
+    let name = signature.label.clone();
+    env.create_function_from_closure(&name, move |context| {
+        let env = *context.env;
+        call_bound(&env, &signature, &target, &context).map(|value| value.raw())
+    })
 }

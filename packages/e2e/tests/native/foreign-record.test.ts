@@ -1,7 +1,7 @@
 import * as Regress from "@gtkx/gi/regress";
 import {
     compileDescriptor,
-    call,
+    bindCall,
     bindFunction,
     type Descriptor,
     type ExternalObject,
@@ -60,7 +60,7 @@ const borrowedCopy = (
         { argOrder: [0, 1, 2] },
     );
     const target = symbol("libc.so.6", "memmove");
-    return (source) => call(signature, target, [source, source, 0n]) as ExternalObject<Handle>;
+    return (source) => bindCall(signature, target)(undefined, source, source, 0n) as ExternalObject<Handle>;
 };
 
 test("compiled record copy operations retain their snapshot and resolve lazily for subsequent conversions", () => {

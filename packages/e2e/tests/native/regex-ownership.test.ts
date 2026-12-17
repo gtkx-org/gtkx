@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import {
     alloc,
     bindFunction,
-    call,
+    bindCall,
     compileDescriptor,
     type Descriptor,
     openLibrary,
@@ -275,18 +275,23 @@ test("subject mutations during argument production are rejected before native ma
     const values = [getHandle(compile("a")), subject, 1n, 0, 0, { value: null }, null];
 
     expect(() =>
-        call(signature, target, (index) => {
-            if (index === 2) {
-                compile("b").match("b", 0);
-                write(subject, t.uint8, 1, 1);
-            }
-            return values[index];
+        bindCall(
+            signature,
+            target,
+        )({
+            produce: (index) => {
+                if (index === 2) {
+                    compile("b").match("b", 0);
+                    write(subject, t.uint8, 1, 1);
+                }
+                return values[index];
+            },
         }),
     ).toThrow();
 
     write(subject, t.uint8, 1, 0);
     const outputs: unknown[] = [];
-    expect(call(signature, target, values, undefined, outputs)).toBe(1);
+    expect(bindCall(signature, target)({ outputs }, ...values)).toBe(1);
     const info = fromNative(t.matchInfo(), outputs[5]);
     assert(info instanceof GLib.MatchInfo);
     expect(info.fetch(0)).toBe("a");

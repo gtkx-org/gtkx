@@ -4,7 +4,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import {
     bindFunction,
-    call,
+    bindCall,
     compileDescriptor,
     createFunction,
     type DecodedCallback,
@@ -208,7 +208,7 @@ test("the user data of a callback a C caller passes refuses field access", () =>
         { kind: "pointer" },
     );
 
-    call(signature, receiver, [() => 0]);
+    bindCall(signature, receiver)(undefined, () => 0);
 
     expect(outcomes).toEqual([true, true]);
 });
