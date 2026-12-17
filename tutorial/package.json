@@ -50,10 +50,10 @@
         "@gtkx/testing": "^2.5.1",
         "@types/mdast": "^4.0.4",
         "@types/node": "^26.6.12",
-        "@types/react": "^19.3.3",
+        "@types/react": "^19.3.4",
         "@types/write-file-atomic": "^4.0.3",
         "typescript": "^6.0.3",
-        "vite": "^8.4.2",
+        "vite": "^8.4.3",
         "vitest": "^5.1.2"
     },
     "allowScripts": {
