@@ -34,6 +34,36 @@
                 }
             ]
         },
+        "build-bench": {
+            "command": "vite build --config vite.bench.config.ts",
+            "options": {
+                "cwd": "{projectRoot}"
+            },
+            "cache": true,
+            "dependsOn": ["^build", "gtkx:bindings", "codegen"],
+            "inputs": [
+                "{projectRoot}/bench/**/*",
+                "{projectRoot}/vite.bench.config.ts",
+                "{projectRoot}/gtkx.config.ts",
+                "{projectRoot}/elements.ts",
+                "{workspaceRoot}/gtkx.config.base.ts",
+                "^production",
+                {
+                    "dependentTasksOutputFiles": "**/*.js",
+                    "transitive": true
+                }
+            ],
+            "outputs": ["{projectRoot}/dist/bench"]
+        },
+        "bench": {
+            "command": "vitest bench --run --config vitest.bench.config.ts",
+            "options": {
+                "cwd": "{projectRoot}"
+            },
+            "cache": false,
+            "parallelism": false,
+            "dependsOn": ["build-bench"]
+        },
         "_test:fixtures": {
             "cache": true,
             "dependsOn": ["@gtkx/utils:build", "_test:fixtures:compile"],

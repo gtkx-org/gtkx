@@ -1,21 +1,26 @@
 {
     "name": "@gtkx/e2e",
     "version": "0.0.0",
-    "description": "React and sanitized native integration tests for GTKX",
+    "description": "React and sanitized native integration tests and benchmarks for GTKX",
     "private": true,
     "type": "module",
     "devDependencies": {
+        "@codspeed/vitest-plugin": "^6.1.1",
         "@gtkx/cairo": "workspace:*",
         "@gtkx/cli": "workspace:*",
         "@gtkx/codegen": "workspace:*",
+        "@gtkx/components": "workspace:*",
         "@gtkx/config": "workspace:*",
         "@gtkx/css": "workspace:*",
+        "@gtkx/native": "workspace:*",
         "@gtkx/react": "workspace:*",
         "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/utils": "workspace:*",
+        "@gtkx/vitest": "workspace:*",
         "react": "catalog:",
         "typescript": "catalog:",
+        "vite": "catalog:",
         "vitest": "catalog:"
     },
     "scripts": {

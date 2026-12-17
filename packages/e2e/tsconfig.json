@@ -3,7 +3,7 @@
     "files": [],
     "references": [
         {
-            "path": "../native"
+            "path": "../vitest"
         },
         {
             "path": "../utils"
@@ -13,6 +13,9 @@
         },
         {
             "path": "../runtime"
+        },
+        {
+            "path": "../native"
         },
         {
             "path": "../css"
@@ -28,6 +31,9 @@
         },
         {
             "path": "../config"
+        },
+        {
+            "path": "../components"
         },
         {
             "path": "../react"

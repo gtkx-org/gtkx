@@ -2,6 +2,7 @@ self-hosted-runner:
   labels:
     - ubuntu-26.04
     - ubuntu-26.04-arm
+    - codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
 
 paths:
   .github/workflows/ci.yml:
