@@ -12,8 +12,9 @@ import {
     resolveSymbol,
 } from "@gtkx/native";
 import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import { getHandle, read, readPointerField, t } from "@gtkx/runtime/internal";
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
 const bytes: Descriptor = { kind: "bytes", ownership: "borrowed" };
@@ -31,15 +32,11 @@ const nativeBind = (name: string, args: Descriptor[], completionIndex?: number):
         }),
         symbol("libc.so.6", name),
     );
-const call = (bound: BoundFunction, values: unknown[] | ((index: number) => unknown)): unknown[] => {
-    const outputs: unknown[] = [];
-    if (typeof values === "function") {
-        bound({ outputs, produce: values });
-    } else {
-        bound({ outputs }, ...values);
-    }
-    return outputs;
-};
+const outputsOf = (_result: unknown, ...outputs: unknown[]): unknown[] => outputs;
+const call = (bound: BoundFunction, values: unknown[] | ((index: number) => unknown)): unknown[] =>
+    (typeof values === "function"
+        ? bound({ produce: values }, outputsOf)
+        : bound(undefined, outputsOf, ...values)) as unknown[];
 const ref = (innerDescriptor: Descriptor, inout: boolean): Descriptor => ({ kind: "ref", innerDescriptor, inout });
 
 test("owned reference transactions preserve unchanged, replaced, and null string slots", () => {
@@ -58,15 +55,34 @@ test("owned reference transactions preserve unchanged, replaced, and null string
     expect(input.value).toBeNull();
 });
 
+test("a reference given no cell receives nothing while the others receive their values", () => {
+    const getYmd = t.bind(
+        "libglib-2.0.so.0",
+        "g_date_time_get_ymd",
+        [t.boxed("GDateTime"), t.ref(t.int32), t.ref(t.int32), t.ref(t.int32)],
+        t.void,
+    );
+    const year: { value: unknown } = { value: null };
+    const day: { value: unknown } = { value: null };
+
+    const dateTime = GLib.DateTime.newUtc(2024, 5, 17, 0, 0, 0);
+    assert(dateTime !== null);
+
+    getYmd(getHandle(dateTime), year, null, day);
+
+    expect(year.value).toBe(2024);
+    expect(day.value).toBe(17);
+});
+
 test("plain reference cells can be reused across calls and independently bound signatures", () => {
     const arguments_ = [bytes, ref(bytes, false), { kind: "int32" } satisfies Descriptor];
     const first = nativeBind("strtol", arguments_);
     const second = nativeBind("strtol", arguments_);
     const cell = { value: null };
 
-    expect(call(first, [encoder.encode("1tail"), cell, 10])[1]).toEqual(encoder.encode("tail"));
-    expect(call(second, [encoder.encode("2next"), cell, 10])[1]).toEqual(encoder.encode("next"));
-    expect(call(first, [encoder.encode("3"), cell, 10])[1]).toEqual(encoder.encode(""));
+    expect(call(first, [encoder.encode("1tail"), cell, 10])[0]).toEqual(encoder.encode("tail"));
+    expect(call(second, [encoder.encode("2next"), cell, 10])[0]).toEqual(encoder.encode("next"));
+    expect(call(first, [encoder.encode("3"), cell, 10])[0]).toEqual(encoder.encode(""));
 });
 
 test("reference storage uses logical argument positions before ABI reordering", () => {
@@ -78,12 +94,17 @@ test("reference storage uses logical argument positions before ABI reordering", 
             argOrder: [1, 0, 2],
         },
     );
-    const outputs: unknown[] = [];
-    bindCall(signature, symbol("libc.so.6", "strtol"))({ outputs }, { value: null }, encoder.encode("123tail"), 10);
+    const outputs = bindCall(signature, symbol("libc.so.6", "strtol"))(
+        undefined,
+        outputsOf,
+        { value: null },
+        encoder.encode("123tail"),
+        10,
+    ) as unknown[];
     expect(outputs[0]).toEqual(encoder.encode("tail"));
 });
 
-test("scalar reference cells seed storage the call owns and leave the cell unchanged", () => {
+test("scalar references seed storage the call owns from the value given in place of a cell", () => {
     const signature = bindFunction(
         [compileDescriptor(ref({ kind: "int32" }, true)), compileDescriptor({ kind: "int32" })],
         compileDescriptor({ kind: "int32" }),
@@ -91,14 +112,10 @@ test("scalar reference cells seed storage the call owns and leave the cell uncha
         { argOrder: [0, 1] },
     );
     const add = bindCall(signature, symbol("libglib-2.0.so.0", "g_atomic_int_add"));
-    const cell = { value: 40 };
-    const outputs: unknown[] = [];
+    const received = (...values: unknown[]): unknown[] => values;
 
-    expect(add({ outputs }, cell, 2)).toBe(40);
-    expect(outputs[0]).toBe(42);
-    expect(cell.value).toBe(40);
-    expect(add({ outputs }, { value: null }, 5)).toBe(0);
-    expect(outputs[0]).toBe(5);
+    expect(add(undefined, received, 40, 2)).toEqual([40, 42]);
+    expect(add(undefined, received, null, 5)).toEqual([0, 5]);
 });
 
 test("caller-allocated reference outputs pass and decode the capacity of their supplied allocation", () => {

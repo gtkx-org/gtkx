@@ -131,7 +131,8 @@ const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: Bin
     });
 };
 
-const call = (descriptor: BoundCall, values: unknown[]): unknown => descriptor.function()(undefined, ...values);
+const call = (descriptor: BoundCall, values: unknown[]): unknown =>
+    descriptor.function()(undefined, undefined, ...values);
 
 export { bind, bindFunctionPointer, bindVfunc, call, openLibraries, resolveFunction, resolveFunctionOptional };
 export type { BoundCall, BindVfuncOptions };

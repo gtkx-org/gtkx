@@ -247,13 +247,16 @@ const recordShapes = (binding: Binding): Binding => {
         bindCall: (signature, target) => {
             const recorded = signatureFor(signature);
             const bound = native.bindCall(signature, target);
-            return (options, ...inputs) => {
+            return (options, collect, ...inputs) => {
                 const produce = options?.produce;
                 const result = !recorded.hasCallbacks
-                    ? bound(options, ...inputs)
+                    ? bound(options, collect, ...inputs)
                     : produce === undefined
-                      ? bound(options, ...inputs.map((input, index) => callbackInput(recorded, index, input)))
-                      : bound({ ...options, produce: (index) => callbackInput(recorded, index, produce(index)) });
+                      ? bound(options, collect, ...inputs.map((input, index) => callbackInput(recorded, index, input)))
+                      : bound(
+                            { ...options, produce: (index) => callbackInput(recorded, index, produce(index)) },
+                            collect,
+                        );
                 record(cellsFor(recorded, "call").exit);
                 return result;
             };

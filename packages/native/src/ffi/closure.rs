@@ -40,7 +40,8 @@ pub struct DecodedCallback {
     pub user_data: Either<External<Handle>, Null>,
 }
 
-struct CallbackArgs(Vec<napi::sys::napi_value>);
+/// The arguments of a call into a JavaScript function, as many as it is given.
+pub(crate) struct CallbackArgs(pub(crate) Vec<napi::sys::napi_value>);
 
 impl JsValuesTupleIntoVec for CallbackArgs {
     fn into_vec(self, _env: napi::sys::napi_env) -> napi::Result<Vec<napi::sys::napi_value>> {

@@ -35,10 +35,10 @@ test("one function signature calls both a library symbol and an owned JavaScript
     if (absolute == null) throw new Error("Missing libc abs");
     const triple = createFunction(signature, (value: number) => value * 3, { kind: "pointer" });
 
-    expect(bindCall(signature, absolute)(undefined, -7)).toBe(7);
-    expect(bindCall(signature, triple)(undefined, 7)).toBe(21);
-    expect(bindCall(signature, absolute)(undefined, -9)).toBe(9);
-    expect(bindCall(signature, triple)(undefined, -9)).toBe(-27);
+    expect(bindCall(signature, absolute)(undefined, undefined, -7)).toBe(7);
+    expect(bindCall(signature, triple)(undefined, undefined, 7)).toBe(21);
+    expect(bindCall(signature, absolute)(undefined, undefined, -9)).toBe(9);
+    expect(bindCall(signature, triple)(undefined, undefined, -9)).toBe(-27);
 });
 
 test("a shared callback signature preserves reordered integer and floating arguments", () => {
@@ -52,7 +52,7 @@ test("a shared callback signature preserves reordered integer and floating argum
         kind: "pointer",
     });
 
-    expect(bindCall(signature, subtract)(undefined, 5, 0.75)).toBe(4.25);
+    expect(bindCall(signature, subtract)(undefined, undefined, 5, 0.75)).toBe(4.25);
 });
 
 test("calling a callback signature with an implicit error argument is rejected", () => {
@@ -65,7 +65,7 @@ test("calling a callback signature with an implicit error argument is rejected",
     );
     const callback = createFunction(signature, (value: number) => value, { kind: "pointer" });
 
-    expect(() => bindCall(signature, callback)(undefined, 17)).toThrow();
+    expect(() => bindCall(signature, callback)(undefined, undefined, 17)).toThrow();
 });
 
 test("a completion index must name a one-shot callback argument", () => {
@@ -128,7 +128,12 @@ test("a string array argument is one buffer that holds each string followed by a
     );
     const join = (packed: Uint8Array) =>
         decoder.decode(
-            bindCall(strjoinv, glibSymbol("g_strjoinv"))(undefined, encoder.encode(","), packed) as Uint8Array,
+            bindCall(strjoinv, glibSymbol("g_strjoinv"))(
+                undefined,
+                undefined,
+                encoder.encode(","),
+                packed,
+            ) as Uint8Array,
         );
 
     expect(join(encoder.encode("a\0\0b ♥\0"))).toBe("a,,b ♥");
@@ -154,7 +159,13 @@ test("a text array result of eight or more strings reaches JavaScript as one tex
         { argOrder: [0, 1, 2] },
     );
     const split = (text: string) =>
-        bindCall(strsplit, glibSymbol("g_strsplit"))(undefined, encoder.encode(text), encoder.encode(","), -1);
+        bindCall(strsplit, glibSymbol("g_strsplit"))(
+            undefined,
+            undefined,
+            encoder.encode(text),
+            encoder.encode(","),
+            -1,
+        );
     const offset = split("a,,b ♥,c,d,e,f,g") as number;
     const length = new DataView(buffer.buffer).getUint32(offset, true);
     const large = Array.from({ length: 8 }, () => "x".repeat(10_000)).join(",");
@@ -188,7 +199,7 @@ test("a number array result of eight or more numbers reaches JavaScript as a typ
         { argOrder: [0, 1, 2] },
     );
     const decode = (text: string) =>
-        bindCall(toUcs4, glibSymbol("g_utf8_to_ucs4_fast"))(undefined, encoder.encode(text), -1n, 0n);
+        bindCall(toUcs4, glibSymbol("g_utf8_to_ucs4_fast"))(undefined, undefined, encoder.encode(text), -1n, 0n);
     const text = "héllo ♥ wörld";
     const codepoints = decode(text);
 
@@ -200,7 +211,7 @@ test("a number array result of eight or more numbers reaches JavaScript as a typ
 test("a text result reaches JavaScript as the offset of a terminated copy in the buffer init returns", () => {
     const buffer = init(4);
     const strdup = bindFunction([bytes("borrowed")], bytes("full", true), "g_strdup", { argOrder: [0] });
-    const offset = bindCall(strdup, glibSymbol("g_strdup"))(undefined, encoder.encode("héllo ♥")) as number;
+    const offset = bindCall(strdup, glibSymbol("g_strdup"))(undefined, undefined, encoder.encode("héllo ♥")) as number;
 
     expect(buffer.buffer).toBeInstanceOf(SharedArrayBuffer);
     expect(decoder.decode(buffer.subarray(offset, buffer.indexOf(0, offset)))).toBe("héllo ♥");

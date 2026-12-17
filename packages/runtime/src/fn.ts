@@ -225,8 +225,18 @@ const getCapacity = (plans: ArgSpec[], values: unknown[], length: number): unkno
     return plans[length]?.isRef === true ? ((values[length] as Ref).value ?? 0) : values[length];
 };
 
+/** A reference to an array its caller allocates, with a capacity another argument gives. */
+type SizedArrayPlan = ArgSpec & { arg: { type: Extract<Descriptor, { kind: "array" }> } };
+
+const isSizedArrayReference = (plan: ArgSpec): plan is SizedArrayPlan => {
+    const { type } = plan.arg;
+
+    return plan.isRef && type.kind === "array" && type.isCallerAllocated === true && type.arrayKind === "sized";
+};
+
 const buildNativeValues = (
     plans: ArgSpec[],
+    sizedArrays: SizedArrayPlan[],
     inputs: unknown[],
     seeds: RefSeeds | undefined,
     rejectArgument: ArgumentRejection,
@@ -238,16 +248,13 @@ const buildNativeValues = (
             throw rejectArgument(plan.index, error);
         }
     });
-    for (const plan of plans) {
-        const type = plan.arg.type;
-        if (plan.isRef && type.kind === "array" && type.isCallerAllocated === true && type.arrayKind === "sized") {
-            const length = type.sizeParamIndex;
-            if (length === undefined) throw new TypeError("A caller-allocated array requires a capacity argument");
-            const capacity = getCapacity(plans, values, length);
-            if (typeof capacity !== "number" && typeof capacity !== "bigint")
-                throw new TypeError("Array capacity must be an integer input");
-            (values[plan.index] as Ref).value = capacity;
-        }
+    for (const { arg, index } of sizedArrays) {
+        const length = arg.type.sizeParamIndex;
+        if (length === undefined) throw new TypeError("A caller-allocated array requires a capacity argument");
+        const capacity = getCapacity(plans, values, length);
+        if (typeof capacity !== "number" && typeof capacity !== "bigint")
+            throw new TypeError("Array capacity must be an integer input");
+        (values[index] as Ref).value = capacity;
     }
     return values;
 };
@@ -410,6 +417,7 @@ function fromNativeCallable(
     const wrapped = wrappedInputs(plans);
     const required = requiredInputs(plans);
     const releasedOnFailure = plans.filter((plan) => plan.arg.isReleasedOnFailure === true);
+    const sizedArrays = plans.filter(isSizedArrayReference);
 
     const shape = (inputs: unknown[], nativeValues: unknown[], nativeResult: unknown): unknown => {
         if (nativeResult === false) {
@@ -425,7 +433,7 @@ function fromNativeCallable(
         return (...inputs) => {
             wrapInputs(wrapped, inputs, rejectArgument);
             assertRequiredInputs(required, inputs, rejectArgument);
-            const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
+            const nativeValues = buildNativeValues(plans, sizedArrays, inputs, getRefSeeds?.(), rejectArgument);
             const errorRef: Ref = { value: null };
             nativeValues.push(errorRef);
             const nativeResult = invoke(nativeValues);
@@ -438,7 +446,7 @@ function fromNativeCallable(
     return (...inputs) => {
         wrapInputs(wrapped, inputs, rejectArgument);
         assertRequiredInputs(required, inputs, rejectArgument);
-        const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
+        const nativeValues = buildNativeValues(plans, sizedArrays, inputs, getRefSeeds?.(), rejectArgument);
 
         return shape(inputs, nativeValues, invoke(nativeValues));
     };

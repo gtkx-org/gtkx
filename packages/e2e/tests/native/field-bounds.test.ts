@@ -208,7 +208,7 @@ test("the user data of a callback a C caller passes refuses field access", () =>
         { kind: "pointer" },
     );
 
-    bindCall(signature, receiver)(undefined, () => 0);
+    bindCall(signature, receiver)(undefined, undefined, () => 0);
 
     expect(outcomes).toEqual([true, true]);
 });

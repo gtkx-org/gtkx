@@ -18,13 +18,15 @@ const compileCallPlan = (argDescriptors: Descriptor[], returnDescriptor: Descrip
 /** Turns the error thrown for the argument at `index` into the one the call throws. */
 type ArgumentRejection = (index: number, error: unknown) => unknown;
 
+const collect = (...received: unknown[]): unknown[] => received;
+
 const createCall = (
     descriptor: BoundCall,
     { args, returns, countIndices }: CallPlan,
     rejectArgument?: ArgumentRejection,
 ): ((values: unknown[]) => unknown) => {
     const hasReferences = args.some((plan) => plan.referenceStorage !== undefined);
-    const outputs = args.flatMap(({ inner }, index) => (inner === undefined ? [] : [{ index, inner }]));
+    const references = args.flatMap(({ inner }, index) => (inner === undefined ? [] : [{ index, inner }]));
     const options: CallOptions = { rejectArgument };
     const encoders = args.map((plan, index) => (countIndices.has(index) ? () => undefined : plan.encode));
     const encode = (values: unknown[], index: number): unknown => {
@@ -48,22 +50,25 @@ const createCall = (
 
     const invoke = (values: unknown[]): unknown => {
         const nativeCall = descriptor.function();
-        if (outputs.length === 0) {
-            return returns.decode(nativeCall(options, ...encodeAll(values)));
+        if (references.length === 0) {
+            return returns.decode(nativeCall(options, undefined, ...encodeAll(values)));
         }
 
-        const written: unknown[] = [];
-        const returned = returns.decode(
+        const received = (
             hasReferences
-                ? nativeCall({ rejectArgument, outputs: written, produce: (index) => encode(values, index) })
-                : nativeCall({ rejectArgument, outputs: written }, ...encodeAll(values)),
+                ? nativeCall({ rejectArgument, produce: (index) => encode(values, index) }, collect)
+                : nativeCall(options, collect, ...encodeAll(values))
+        ) as unknown[];
+        const returned = returns.decode(received[0]);
+        const decoded = references.map(({ index, inner }, position) =>
+            values[index] == null ? undefined : inner.decode(received[position + 1]),
         );
-        const decoded = outputs.flatMap(({ index, inner }) =>
-            Object.hasOwn(written, index) ? [{ index, value: inner.decode(written[index]) }] : [],
-        );
-        for (const { index, value } of decoded) {
-            (values[index] as Ref).value = value;
-        }
+        references.forEach(({ index }, position) => {
+            const cell = values[index] as Ref | null | undefined;
+            if (cell != null) {
+                cell.value = decoded[position];
+            }
+        });
 
         return returned;
     };

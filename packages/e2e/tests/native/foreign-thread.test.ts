@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { runFixture } from "./helpers/fixture-process.js";
+import { didSettle, drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-foreign-thread-"));
 const library = join(directory, "libgtkx-foreign-thread.so");
@@ -80,6 +81,8 @@ const startFallible = t.fn(library, "gtkx_foreign_job_try", {
 }) as (value: number, handler: () => boolean) => Job;
 const startEmission = t.bind(library, "gtkx_foreign_job_emit", [t.object(), t.int32], t.buffer);
 const isDone = t.bind(library, "gtkx_foreign_job_is_done", [t.buffer], t.boolean);
+const hold = t.bind(library, "gtkx_foreign_hold", [t.object()], t.void);
+const releaseHeld = t.bind(library, "gtkx_foreign_release_held", [], t.void);
 const jobResult = t.bind(library, "gtkx_foreign_job_result", [t.buffer], t.int32);
 const jobDoubled = t.bind(library, "gtkx_foreign_job_doubled", [t.buffer], t.int32);
 const jobFailed = t.bind(library, "gtkx_foreign_job_failed", [t.buffer], t.boolean);
@@ -415,4 +418,19 @@ test("a fallback return that the callback's return type cannot hold is rejected"
 
     expect(() => bindWith(t.callback([], t.float64, { scope: "call", fallbackReturn: 1 }))).toThrow();
     expect(() => bindWith(t.callback([], t.uint8, { scope: "call", fallbackReturn: 256 }))).toThrow();
+});
+
+test("a retained wrapper is released once another thread lets go of its object", async () => {
+    const wrapper = (() => {
+        const object = new GObject.Object();
+        object.connect("notify", () => undefined);
+        hold(getHandle(object));
+        return new WeakRef(object);
+    })();
+
+    await drainGC();
+    expect(wrapper.deref()).toBeDefined();
+
+    releaseHeld();
+    expect(await didSettle(() => wrapper.deref() === undefined)).toBe(true);
 });

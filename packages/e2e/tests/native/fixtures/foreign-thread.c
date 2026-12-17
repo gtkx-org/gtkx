@@ -505,3 +505,29 @@ gint gtkx_foreign_caught_warnings(void)
     g_log_remove_handler("Gtkx", warning_handler);
     return g_atomic_int_get(&caught_warnings);
 }
+
+static GObject *held_object;
+
+static gpointer hold_object(gpointer object)
+{
+    held_object = g_object_ref(object);
+    return NULL;
+}
+
+static gpointer release_object(gpointer object)
+{
+    g_object_unref(object);
+    return NULL;
+}
+
+/* Takes a reference to `object` on another thread, which gtkx_foreign_release_held gives up on
+ * another thread. */
+void gtkx_foreign_hold(GObject *object)
+{
+    g_thread_join(g_thread_new("gtkx-foreign-hold", hold_object, object));
+}
+
+void gtkx_foreign_release_held(void)
+{
+    g_thread_join(g_thread_new("gtkx-foreign-release", release_object, g_steal_pointer(&held_object)));
+}

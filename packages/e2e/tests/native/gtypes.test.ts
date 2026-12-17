@@ -67,7 +67,7 @@ test("native type entry points throw for a GType that names no registered type",
             interfaces: [{ type: unregisteredType, vfuncs: [] }],
         }),
     ).toThrow();
-    expect(() => bindCall(isFloating, isFloatingSymbol)(undefined, getHandle(obj))).toThrow();
+    expect(() => bindCall(isFloating, isFloatingSymbol)(undefined, undefined, getHandle(obj))).toThrow();
 });
 
 test("registered classes throw for a parent, an interface or a signal type that names no registered type", () => {

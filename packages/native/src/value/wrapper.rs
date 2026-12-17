@@ -128,7 +128,9 @@ fn register_toggle_owner() -> usize {
 }
 
 fn quark() -> glib::Quark {
-    glib::Quark::from_static_str(glib::gstr!("gtkx-wrapper-ref"))
+    static QUARK: LazyLock<glib::Quark> =
+        LazyLock::new(|| glib::Quark::from_static_str(glib::gstr!("gtkx-wrapper-ref")));
+    *QUARK
 }
 
 unsafe fn borrow_object(gobject: *mut glib::gobject_ffi::GObject) -> Borrowed<glib::Object> {
@@ -725,27 +727,23 @@ unsafe extern "C" fn on_toggle_notify(
 ) {
     guard_ffi_boundary("toggle-reference notify", || {
         let notification_id = data as usize;
+        let is_live_here = LIVE_TOGGLE_REFS
+            .try_with(|live| live.borrow().get(&(gobject as usize)) == Some(&notification_id))
+            .unwrap_or(false);
+        if is_live_here {
+            if !release_queue::is_retiring() {
+                unsafe { apply_toggle(gobject, is_last_ref == 0) };
+            }
+            return;
+        }
         let owner = TOGGLE_OWNERS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&notification_id)
             .cloned();
-        let Some(owner) = owner else {
+        let Some(owner) = owner.filter(|owner| !owner.is_current_thread()) else {
             return;
         };
-        if owner.is_current_thread() {
-            if release_queue::is_retiring()
-                || !LIVE_TOGGLE_REFS
-                    .try_with(|live| {
-                        live.borrow().get(&(gobject as usize)) == Some(&notification_id)
-                    })
-                    .unwrap_or(false)
-            {
-                return;
-            }
-            unsafe { apply_toggle(gobject, is_last_ref == 0) };
-            return;
-        }
 
         let gobject_ptr = gobject as usize;
         owner.invoke("toggle-reference resync", move || {
