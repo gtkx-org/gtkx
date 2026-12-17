@@ -99,17 +99,10 @@ const easingName = Gtk.ClosureExpression.new(
 );
 ```
 
-The items of a native model that `ListItemFactory`, `useItemFactory` or `useHeaderFactory` renders, or that `useListModelItems` returns without `itemClass`, follow the same rule when only a type argument names their class. Each reads the items as `GObject.Object`, so `ListItemFactory<Gtk.StringObject>` over a `GtkStringList` receives plain objects, and `item.getString()` throws when the first row renders. Pass the class to `useListModelItems` as `itemClass`, and check it in `renderItem`:
+The items of a native model that `ListItemFactory`, `useItemFactory`, `useHeaderFactory` or `useListModelItems` hands out follow the same rule when only a type argument names their class. Each reads the items as `GObject.Object`, so `ListItemFactory<Gtk.StringObject>` over a `GtkStringList` receives plain objects, and `item.getString()` throws when the first row renders. Pass the class as `itemClass` instead of the type argument, and check the item of `useHeaderFactory` with `instanceof`:
 
 ```tsx
-<ListItemFactory<Gtk.StringObject>
-    renderItem={({ item }) => {
-        if (!(item instanceof Gtk.StringObject)) {
-            throw new TypeError("Expected a string object");
-        }
-        return <GtkLabel label={item.getString()} />;
-    }}
-/>
+<ListItemFactory itemClass={Gtk.StringObject} renderItem={({ item }) => <GtkLabel label={item.getString()} />} />
 ```
 
 When a production build receives such an object through a closure, a list item factory or `useListModelItems` and has dropped its class, it prints a warning once for that class, naming the class to reference and the module to import it from:

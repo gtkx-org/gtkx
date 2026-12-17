@@ -982,7 +982,7 @@ describe("gtkx build", () => {
     });
 
     it("warns once about the item classes a production bundle dropped from a list item factory and useListModelItems", async () => {
-        const buildList = async (itemLabel: string, easingItems: string) => {
+        const buildList = async (factory: string, itemLabel: string, easingItems: string) => {
             const project = createProject();
             linkWorkspaceBindings(project.root);
             project.write(
@@ -1006,7 +1006,7 @@ describe("gtkx build", () => {
                                 <GtkListView
                                     model={<GtkNoSelection model={<GtkStringList strings={["One"]} />} />}
                                     factory={
-                                        <ListItemFactory<Gtk.StringObject>
+                                        <${factory}
                                             renderItem={({ item }) => (
                                                 <GtkLabel
                                                     label={${itemLabel}}
@@ -1028,11 +1028,13 @@ describe("gtkx build", () => {
             return project;
         };
         using dropped = await buildList(
+            "ListItemFactory<Gtk.StringObject>",
             `"getString" in item ? item.getString() : "dropped"`,
             "useListModelItems<Adw.EnumListItem>(easings)",
         );
         using referenced = await buildList(
-            `item instanceof Gtk.StringObject ? item.getString() : "dropped"`,
+            "ListItemFactory itemClass={Gtk.StringObject}",
+            "item.getString()",
             "useListModelItems(easings, Adw.EnumListItem)",
         );
         const render = async (root: string) => {

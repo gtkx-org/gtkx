@@ -13,6 +13,7 @@ import {
     createCellStore,
     isListItem,
     ItemCells,
+    requireItem,
     trackPosition,
 } from "./item-factory.js";
 
@@ -20,11 +21,12 @@ function listItemArgs<T extends GObject.Object>(
     store: CellStore<Gtk.ListItem>,
     record: CellRecord<Gtk.ListItem>,
     { object, row }: BoundItem,
+    itemClass: (abstract new (...args: never[]) => T) | undefined,
 ): ListItemRenderArgs<T> {
     const listItem = record.host;
 
     return {
-        item: (row ?? object) as T,
+        item: requireItem("ListItemFactory", row ?? object, itemClass),
         get index() {
             trackPosition(store, record);
 
@@ -37,6 +39,7 @@ function listItemArgs<T extends GObject.Object>(
  * Creates a Gtk.SignalListItemFactory that renders objects from an existing native model with React.
  */
 function ListItemFactory<T extends GObject.Object>({
+    itemClass,
     renderItem,
     rowProps,
     shouldRecycle = false,
@@ -50,7 +53,7 @@ function ListItemFactory<T extends GObject.Object>({
     );
     const render = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
-            const content = renderItem(listItemArgs<T>(store, record, bound));
+            const content = renderItem(listItemArgs(store, record, bound, itemClass));
 
             return content == null || typeof content === "boolean" ? (
                 <GtkBox widthRequest={estimatedItemWidth} heightRequest={estimatedItemHeight} />
@@ -58,12 +61,12 @@ function ListItemFactory<T extends GObject.Object>({
                 content
             );
         },
-        [store, renderItem, estimatedItemWidth, estimatedItemHeight],
+        [store, itemClass, renderItem, estimatedItemWidth, estimatedItemHeight],
     );
     const resolveRow = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem) =>
-            resolveRowProps(rowProps?.(listItemArgs<T>(store, record, bound)) ?? {}, false),
-        [store, rowProps],
+            resolveRowProps(rowProps?.(listItemArgs(store, record, bound, itemClass)) ?? {}, false),
+        [store, itemClass, rowProps],
     );
 
     return (
