@@ -8,6 +8,7 @@ use crate::api::descriptor::CompiledDescriptor;
 use crate::api::read::read_field_at;
 use crate::api::write::write_field_at;
 use crate::api::{byte_count_from_f64, handle_memory_range, native_result};
+use crate::ffi::codec::Codec;
 use crate::handle::{Handle, LeaseScope};
 use crate::value;
 
@@ -90,6 +91,40 @@ pub fn write_value_field<'env>(
 
 fn read_descriptor(descriptor: Unknown<'_>) -> Result<&CompiledDescriptor> {
     value::read_external(descriptor)
+}
+
+/// One field a record constructor writes.
+#[napi(object, object_to_js = false)]
+pub struct FieldSpec {
+    /// How the field's bytes are marshalled.
+    #[napi(ts_type = "ExternalObject<CompiledDescriptor>")]
+    pub descriptor: CompiledDescriptor,
+    /// The field's byte offset in the record.
+    pub offset: f64,
+}
+
+/// The fields a record constructor writes, each with its codec and byte offset.
+pub struct CompiledFields(Vec<(Codec, usize)>);
+
+impl CompiledFields {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&Codec, usize)> {
+        self.0.iter().map(|(codec, offset)| (codec, *offset))
+    }
+}
+
+/// Compiles the fields a record constructor writes, for
+/// [`alloc_with_fields`](crate::api::alloc::alloc_with_fields) to write as it allocates the record.
+#[napi(catch_unwind)]
+pub fn compile_fields(fields: Vec<FieldSpec>) -> Result<External<CompiledFields>> {
+    let fields = fields
+        .into_iter()
+        .map(|field| {
+            let offset = byte_count_from_f64(field.offset, "compile fields: offset")?;
+            Ok((field.descriptor.into_codec(), offset))
+        })
+        .collect::<Result<_>>()?;
+
+    Ok(External::new(CompiledFields(fields)))
 }
 
 /// An array a record points to, with the element count the record stores beside the pointer.

@@ -67,6 +67,7 @@ export {
     registeredElementSignals,
 } from "./element-metadata.js";
 export {
+    allocRecord,
     type Field,
     fixedArrayEntries,
     pointerFieldAt,

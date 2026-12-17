@@ -2,8 +2,10 @@ use glib::ffi::g_try_malloc0;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
+use crate::api::write::write_fields;
 use crate::api::{bigint_u64, byte_count_from_f64, type_from_js, type_from_u64};
 use crate::handle::{Boxed, DeclaredType, Handle, TypeName};
+use crate::value;
 
 fn boxed_type_from_js(gtype: Option<Unknown<'_>>) -> Result<Option<glib::Type>> {
     let Some(gtype) = gtype else {
@@ -62,6 +64,28 @@ pub(crate) fn alloc_handle(
         .with_value_safety(type_.is_none() && !holds_pointers))
 }
 
+fn alloc_declared(
+    size: f64,
+    gtype: Option<Unknown<'_>>,
+    holds_pointers: Option<bool>,
+    record_type: Option<Unknown<'_>>,
+) -> Result<Handle> {
+    let type_ = boxed_type_from_js(gtype)?;
+    let declared_type = record_type_from(record_type)?;
+
+    Ok(alloc_handle(
+        byte_count_from_f64(size, "alloc: size")?,
+        type_,
+        holds_pointers.unwrap_or(false),
+    )?
+    .with_declared_type(declared_type))
+}
+
+fn into_external(handle: Handle) -> External<Handle> {
+    let size_hint = handle.size_hint();
+    External::new_with_size_hint(handle, size_hint)
+}
+
 /// Allocates a zero-filled native memory block of `size` bytes and returns an opaque handle to it,
 /// or throws when the memory cannot be allocated. A block allocated as a boxed `gtype` has that
 /// type's layout, which may hold pointers, and so has a block `holdsPointers` marks, such as the
@@ -75,14 +99,28 @@ pub fn alloc(
     holds_pointers: Option<bool>,
     #[napi(ts_arg_type = "bigint | string | undefined | null")] record_type: Option<Unknown<'_>>,
 ) -> Result<External<Handle>> {
-    let type_ = boxed_type_from_js(gtype)?;
-    let declared_type = record_type_from(record_type)?;
-    let handle = alloc_handle(
-        byte_count_from_f64(size, "alloc: size")?,
-        type_,
-        holds_pointers.unwrap_or(false),
-    )?
-    .with_declared_type(declared_type);
-    let size_hint = handle.size_hint();
-    Ok(External::new_with_size_hint(handle, size_hint))
+    Ok(into_external(alloc_declared(
+        size,
+        gtype,
+        holds_pointers,
+        record_type,
+    )?))
+}
+
+/// Allocates a block as [`alloc`] does and writes each of `values` that is not undefined into the
+/// field at the same index of `fields`, throwing when a field refuses its value.
+#[napi(catch_unwind)]
+pub fn alloc_with_fields(
+    env: &Env,
+    #[napi(ts_arg_type = "ExternalObject<CompiledFields>")] fields: Unknown<'_>,
+    values: Array<'_>,
+    size: f64,
+    #[napi(ts_arg_type = "bigint | undefined | null")] gtype: Option<Unknown<'_>>,
+    holds_pointers: Option<bool>,
+    #[napi(ts_arg_type = "bigint | string | undefined | null")] record_type: Option<Unknown<'_>>,
+) -> Result<External<Handle>> {
+    let handle = alloc_declared(size, gtype, holds_pointers, record_type)?;
+    write_fields(*env, &handle, value::read_external(fields)?, &values)?;
+
+    Ok(into_external(handle))
 }

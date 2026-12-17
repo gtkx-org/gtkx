@@ -1,10 +1,12 @@
 export {
     addWrapperHandler,
     alloc,
+    allocWithFields,
     bindFunction,
     call,
     checkReleasable,
     compileDescriptor,
+    compileFields,
     createFunction,
     deferFinalization,
     emitSignal,

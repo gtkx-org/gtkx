@@ -227,12 +227,12 @@ const renderFieldsConstructor = (
     spec: RecordConstructorSpec,
     handle: string,
     writes: string[],
+    hasFields = writes.length > 0,
 ): RecordConstructor => {
     const header = `constructor(props: ${constructorPropsRef(context, spec.className)} = {})`;
-    const doc =
-        writes.length === 0
-            ? renderCreatingConstructorDoc(context, spec.className)
-            : renderPropsConstructorDoc(context, spec.className, "fields");
+    const doc = hasFields
+        ? renderPropsConstructorDoc(context, spec.className, "fields")
+        : renderCreatingConstructorDoc(context, spec.className);
     const statements = [
         ...(spec.isErrorSubclass ? ["super();"] : []),
         `const __handle = ${handle};`,
@@ -295,15 +295,48 @@ const renderRecordConstructor = (
         return renderEmptyConstructor(context, className, isErrorSubclass);
     }
 
-    context.addRuntimeInternalImport("alloc");
     context.addRuntimeInternalImport("setHandle");
+
+    const owner = recordFieldOwner(context, record);
+    const writable = slots.filter((entry) => isWritableFieldSlot(context, owner, entry));
+    const allocated = writable.filter((entry) => entry.slot.bitWidth === undefined);
+    const bitfields = writable.filter((entry) => entry.slot.bitWidth !== undefined);
 
     return renderFieldsConstructor(
         context,
         spec,
-        `alloc(${allocArgs(context, record, size).join(", ")})`,
-        renderFieldWrites(context, recordFieldOwner(context, record), slots),
+        renderAllocation(context, record, size, allocated),
+        bitfields.map((entry) => renderFieldWrite(context, entry)),
+        writable.length > 0,
     );
+};
+
+/**
+ * Allocates the record and writes the fields `entries` lists from the constructor's props in the same native call, or
+ * allocates it alone when there are none.
+ */
+const renderAllocation = (
+    context: ModuleContext,
+    record: GirRecord,
+    size: number,
+    entries: WritableFieldSlot[],
+): string => {
+    const args = allocArgs(context, record, size).join(", ");
+
+    if (entries.length === 0) {
+        context.addRuntimeInternalImport("alloc");
+
+        return `alloc(${args})`;
+    }
+
+    context.addRuntimeInternalImport("allocRecord");
+
+    const fields = entries.map(
+        (entry) => `{ descriptor: ${renderFieldDescriptor(context, entry)}, offset: ${String(entry.slot.byteOffset)} }`,
+    );
+    const values = entries.map((entry) => `props.${toCamelIdentifier(entry.field.name)}`);
+
+    return `allocRecord(${context.hoistDescriptor(`[${fields.join(", ")}]`)}, [${values.join(", ")}], ${args})`;
 };
 
 const allocArgs = (context: ModuleContext, record: GirRecord, size: number): string[] => {
@@ -318,15 +351,15 @@ const allocArgs = (context: ModuleContext, record: GirRecord, size: number): str
     return [String(size), "undefined", "undefined", recordType];
 };
 
-const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): string => {
-    context.addRuntimeInternalImport("t");
-
-    const descriptor = context.hoistDescriptor(
+const renderFieldDescriptor = (context: ModuleContext, entry: WritableFieldSlot): string =>
+    context.hoistDescriptor(
         renderDescriptor(context, entry.field.type, "none", {
             isInline: isInlineField(context, entry.field),
         }),
     );
 
+const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): string => {
+    const descriptor = renderFieldDescriptor(context, entry);
     const name = toCamelIdentifier(entry.field.name);
 
     const write = emitFieldWrite(context, {
