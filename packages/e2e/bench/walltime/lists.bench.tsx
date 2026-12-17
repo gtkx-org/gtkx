@@ -76,12 +76,12 @@ test("lists", async ({ bench }) => {
         await draw(REVERSED_ROWS);
     }).run();
 
-    let page = 0;
+    let isFar = false;
 
-    await bench("scroll by a page", { beforeAll: () => draw(ROWS), afterAll: clear }, async () => {
+    await bench("jump to distant rows", { beforeAll: () => draw(ROWS), afterAll: clear }, async () => {
         const adjustment = getAdjustment();
-        page = (page + 1) % 100;
-        adjustment.setValue(page * adjustment.getPageSize());
+        isFar = !isFar;
+        adjustment.setValue(isFar ? adjustment.getUpper() / 2 : 0);
         await nextPaint();
     }).run();
 });
