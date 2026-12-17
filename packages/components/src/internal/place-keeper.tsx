@@ -1,7 +1,7 @@
-import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { Component, type ReactElement, type ReactNode } from "react";
 import { findRowPosition } from "../item-factory.js";
+import { afterLayout, whenMapped } from "./layout.js";
 import { findFocusedRow } from "./list-focus.js";
 
 /** A view whose place a {@link PlaceKeeper} keeps. */
@@ -49,24 +49,16 @@ function focusRow(view: PlacedView, position: number): void {
  * gets its place back when it is shown again.
  */
 function restorePlace(view: PlacedView, place: Place): void {
-    if (!view.getMapped()) {
-        view.once("map", () => {
-            restorePlace(view, place);
-        });
+    whenMapped(view, () => {
+        if (place.focus !== null) {
+            focusRow(view, place.focus);
+        }
 
-        return;
-    }
-
-    if (place.focus !== null) {
-        focusRow(view, place.focus);
-    }
-
-    view.getFrameClock()
-        ?.once("layout", () => {
+        afterLayout(view, () => {
             view.getHadjustment()?.setValue(place.horizontal);
             view.getVadjustment()?.setValue(place.vertical);
-        })
-        .requestPhase(Gdk.FrameClockPhase.LAYOUT);
+        });
+    });
 }
 
 /**
