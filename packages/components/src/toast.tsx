@@ -13,6 +13,7 @@ type OverlayRef = RefObject<Adw.ToastOverlay | null>;
 type ToastTarget = {
     mount: (overlayRef: OverlayRef) => () => void;
     overlay: () => Adw.ToastOverlay | null;
+    hasUnmounted: () => boolean;
 };
 
 const log: Logger = createLogger("components");
@@ -69,6 +70,7 @@ const reportMissingOverlay = (): void => {
 function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode {
     const [mounted] = useState<OverlayRef[]>(() => []);
     const fallback = useLatestRef(overlayRef);
+    const hasUnmounted = useRef(false);
     const target = useMemo<ToastTarget>(
         () => ({
             mount: (mountedRef) => {
@@ -82,9 +84,18 @@ function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode 
                 mounted.findLast((mountedRef) => mountedRef.current !== null)?.current ??
                 fallback.current?.current ??
                 null,
+            hasUnmounted: () => hasUnmounted.current,
         }),
         [mounted, fallback],
     );
+
+    useLayoutEffect(() => {
+        hasUnmounted.current = false;
+
+        return () => {
+            hasUnmounted.current = true;
+        };
+    }, []);
 
     return <ToastContext.Provider value={target}>{children}</ToastContext.Provider>;
 }
@@ -111,7 +122,7 @@ function useToast(): ToastController {
             show: (options?: ToastOptions) => {
                 const overlay = target.overlay();
 
-                if (overlay === null) {
+                if (overlay === null && !target.hasUnmounted()) {
                     reportMissingOverlay();
                 }
 

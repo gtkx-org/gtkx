@@ -363,7 +363,7 @@ type FutureOptions = {
     v3SettingWriteErrors?: boolean | undefined;
     /**
      * Whether `show` on the controller `useToast` returns throws while no `ToastOverlay` is mounted under its
-     * `ToastProvider`, before the overlay mounts or after it unmounts.
+     * `ToastProvider`, before the overlay mounts or after it unmounts. It never throws once the provider has unmounted.
      *
      * @defaultValue `false`: `show` returns a toast that is never shown and whose `onButtonClicked` and
      * `onDismissed` never run, and GTKX logs a warning in development

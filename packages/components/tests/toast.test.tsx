@@ -284,6 +284,29 @@ const renderAfterOverlayUnmounts = async (): Promise<ToastController> => {
     return captured.controller;
 };
 
+describe("render - toast after the provider unmounts", () => {
+    it("returns an unattached toast without a warning", async () => {
+        const captured: { controller: ToastController | null } = { controller: null };
+        const { unmount } = await render(
+            <ToastProvider>
+                <Probe
+                    onController={(controller) => {
+                        captured.controller = controller;
+                    }}
+                />
+                <ToastOverlay>
+                    <GtkLabel>content</GtkLabel>
+                </ToastOverlay>
+            </ToastProvider>,
+        );
+        await unmount();
+        const stderr = observeStderr();
+
+        expect(captured.controller?.show({ title: "Too late" })).toHaveObjectProperty("title", "Too late");
+        expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
 describe.skipIf(future.v3ToastShowErrors)("render - toast without a mounted overlay", () => {
     it("returns an unattached toast, warns, and permits dismissal", async () => {
         const stderr = observeStderr();

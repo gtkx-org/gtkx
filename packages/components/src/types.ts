@@ -529,9 +529,12 @@ type ToastController = {
      *
      * While no {@link ToastOverlay} is mounted under the provider, before it mounts or after it unmounts, it returns
      * the toast without showing it, the toast's `onButtonClicked` and `onDismissed` never run, and GTKX logs a
-     * warning in development; under `future.v3ToastShowErrors` it throws instead, as it will in GTKX 3.
+     * warning in development; under `future.v3ToastShowErrors` it throws instead, as it will in GTKX 3. Once the
+     * provider itself has unmounted, such as after its window closes, it returns the toast without showing it and
+     * neither warns nor throws.
      *
-     * @throws Under `future.v3ToastShowErrors`, when no {@link ToastOverlay} is mounted under the provider.
+     * @throws Under `future.v3ToastShowErrors`, when the provider is mounted and no {@link ToastOverlay} is mounted
+     * under it.
      */
     show: (options?: ToastOptions) => Adw.Toast;
     /** Dismisses the shown toast and every queued one. */
