@@ -138,7 +138,7 @@ The `tutorial/` application consumes registry packages outside the workspace. Ru
 [CodSpeed](https://codspeed.io/gtkx-org/gtkx) compares the benchmarks in `packages/e2e/bench` with `main` and reports changes on the pull request.
 
 - `bench/simulation` runs on every pull request that affects it, on a simulated CPU. Put a benchmark here when the work is synchronous JavaScript and native calls.
-- `bench/walltime` needs real frames, and runs on a paid runner after a merge to `main`. Add the `benchmark` label before you push to run it on a pull request.
+- `bench/walltime` measures elapsed time, and runs on a paid runner after a merge to `main`. Put a benchmark here when it needs real frames, or V8's optimizing compiler, which the simulated CPU runs without. Add the `benchmark` label before you push to run it on a pull request.
 
 Each benchmark answers one question. Build its inputs outside the measured function, undo its effects in `beforeEach` or `afterEach`, and keep its name, because CodSpeed's history follows the file path and the name. Run them all with `pnpm exec nx run @gtkx/e2e:bench`; results from a shared machine show only large differences.
 
