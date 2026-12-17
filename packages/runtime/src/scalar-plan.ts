@@ -353,7 +353,7 @@ const referencePlan = (descriptor: Extract<Descriptor, { kind: "ref" }>): PlanDe
             if (value == null) {
                 return undefined;
             }
-            const seed: unknown = Reflect.get(value, "value");
+            const seed = (value as Ref).value;
 
             return seed == null ? null : inner.encode(seed);
         },
