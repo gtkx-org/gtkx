@@ -2,8 +2,8 @@ export {
     addWrapperHandler,
     alloc,
     allocWithFields,
+    bindCall,
     bindFunction,
-    call,
     checkReleasable,
     compileDescriptor,
     compileFields,
@@ -39,10 +39,12 @@ export {
 } from "./index.js";
 export type {
     ArrayKind,
+    BoundFunction,
     CallbackFailure,
     CallbackOptions,
     CallbackScope,
     CallLayout,
+    CallOptions,
     CompiledDescriptor,
     CompiledFields,
     CountedArray,
@@ -80,5 +82,16 @@ declare module "./index.js" {
     /** A reference to a shared library that remains loaded for the life of the process. */
     export type LibraryHandle = { _opaque: "LibraryHandle" };
     export type Ref = { value: unknown };
+    /** How a function `bindCall` returns runs one call, each part used only when given. */
+    export type CallOptions = {
+        /** Receives the value each non-null reference cell receives, at the reference's argument index. */
+        outputs?: unknown[] | undefined;
+        /** Produces the value of the argument at an index, given in place of the values. */
+        produce?: ((index: number) => unknown) | undefined;
+        /** Turns the `TypeError` or `RangeError` refusing the argument at an index into the error the call throws. */
+        rejectArgument?: ((index: number, error: Error) => unknown) | undefined;
+    };
+    /** Calls the native function a signature is bound to with `values`, the arguments in order. */
+    export type BoundFunction = (options: CallOptions | undefined, ...values: unknown[]) => unknown;
     export type CallbackFailure = { nativeError: ExternalObject<Handle>; thrown: unknown };
 }

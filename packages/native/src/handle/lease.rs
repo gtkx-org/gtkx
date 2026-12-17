@@ -27,43 +27,62 @@ impl Drop for RecordLease {
     }
 }
 
-thread_local! {
-    static LEASES: RefCell<Vec<Vec<Lease>>> = const { RefCell::new(Vec::new()) };
+#[derive(Default)]
+struct Leases {
+    held: Vec<Lease>,
+    scopes: usize,
 }
 
-pub(crate) struct LeaseScope;
+thread_local! {
+    static LEASES: RefCell<Leases> = RefCell::default();
+}
+
+/// Holds the leases taken while it is open, and releases them when it closes. Scopes nest: one
+/// opened while another is open closes first.
+pub(crate) struct LeaseScope {
+    start: usize,
+}
 
 impl LeaseScope {
     pub(crate) fn open() -> Self {
-        LEASES.with_borrow_mut(|scopes| scopes.push(Vec::new()));
-        Self
+        LEASES.with_borrow_mut(|leases| {
+            leases.scopes += 1;
+            Self {
+                start: leases.held.len(),
+            }
+        })
+    }
+
+    fn retain_lease(lease: Lease, access: &str) -> anyhow::Result<()> {
+        LEASES.with_borrow_mut(|leases| {
+            anyhow::ensure!(
+                leases.scopes > 0,
+                "{access} access requires an operation scope"
+            );
+            leases.held.push(lease);
+            Ok(())
+        })
     }
 
     pub(crate) fn retain(object: glib::Object) -> anyhow::Result<()> {
-        LEASES.with_borrow_mut(|scopes| {
-            let scope = scopes
-                .last_mut()
-                .ok_or_else(|| anyhow::anyhow!("Object access requires an operation scope"))?;
-            scope.push(Lease::Object(object));
-            Ok(())
-        })
+        Self::retain_lease(Lease::Object(object), "Object")
     }
 
     pub(crate) fn retain_record(record: RecordLease) -> anyhow::Result<()> {
-        LEASES.with_borrow_mut(|scopes| {
-            let scope = scopes
-                .last_mut()
-                .ok_or_else(|| anyhow::anyhow!("Record access requires an operation scope"))?;
-            scope.push(Lease::Record(record));
-            Ok(())
-        })
+        Self::retain_lease(Lease::Record(record), "Record")
     }
 }
 
 impl Drop for LeaseScope {
     fn drop(&mut self) {
-        let leases = LEASES.with_borrow_mut(Vec::pop);
-        for lease in leases.into_iter().flatten() {
+        LEASES.with_borrow_mut(|leases| leases.scopes -= 1);
+        while let Some(lease) = LEASES.with_borrow_mut(|leases| {
+            if leases.held.len() > self.start {
+                leases.held.pop()
+            } else {
+                None
+            }
+        }) {
             match lease {
                 Lease::Object(object) => super::surface::release(object),
                 Lease::Record(record) => drop(record),

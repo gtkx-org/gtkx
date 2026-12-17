@@ -1,7 +1,8 @@
 import {
+    type BoundFunction,
     type CallLayout,
     type FunctionSignature,
-    call as nativeCall,
+    bindCall,
     bindFunction,
     type CompiledDescriptor,
     compileDescriptor,
@@ -16,8 +17,8 @@ import {
 } from "@gtkx/native";
 
 type BoundCall = {
-    signature: ExternalObject<FunctionSignature>;
-    resolve: () => ExternalObject<Handle>;
+    /** The native function bound to the signature and its target, which the first use resolves. */
+    function: () => BoundFunction;
 };
 type BindVfuncOptions = {
     /** The type whose class holds the vtable: an instance's class, or an interface's default vtable. */
@@ -82,8 +83,8 @@ const resolveFunction = (sharedLibrary: string, symbol: string): ExternalObject<
 };
 
 const lazyCall = (signature: ExternalObject<FunctionSignature>, target: () => ExternalObject<Handle>): BoundCall => {
-    let resolved: ExternalObject<Handle> | undefined;
-    return { signature, resolve: () => (resolved ??= target()) };
+    let bound: BoundFunction | undefined;
+    return { function: () => (bound ??= bindCall(signature, target())) };
 };
 
 const bind = (
@@ -103,10 +104,7 @@ const bindFunctionPointer = (
     returnDescriptor: ExternalObject<CompiledDescriptor>,
     label: string,
     layout: CallLayout,
-): BoundCall => {
-    const signature = bindFunction(argDescriptors, returnDescriptor, label, layout);
-    return { signature, resolve: () => handle };
-};
+): BoundCall => lazyCall(bindFunction(argDescriptors, returnDescriptor, label, layout), () => handle);
 
 const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: BindVfuncOptions): BoundCall => {
     if (!Number.isSafeInteger(options.byteOffset) || options.byteOffset < 0 || options.byteOffset % 8 !== 0) {
@@ -133,13 +131,7 @@ const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: Bin
     });
 };
 
-const call = (
-    descriptor: BoundCall,
-    values: unknown[] | ((index: number) => unknown),
-    completionIndex?: number,
-    outputs?: unknown[],
-    rejectArgument?: (index: number, error: Error) => unknown,
-): unknown => nativeCall(descriptor.signature, descriptor.resolve(), values, completionIndex, outputs, rejectArgument);
+const call = (descriptor: BoundCall, values: unknown[]): unknown => descriptor.function()(undefined, ...values);
 
 export { bind, bindFunctionPointer, bindVfunc, call, openLibraries, resolveFunction, resolveFunctionOptional };
 export type { BoundCall, BindVfuncOptions };

@@ -9,8 +9,8 @@ use napi_derive::napi;
 use crate::api::descriptor::CompiledDescriptor;
 use crate::ffi::closure::HandedArg;
 use crate::ffi::codec::{
-    ArrayCount, Codec, Encoder as _, StringLength, ViewAccess, validate_call_signature,
-    validate_callback_signature,
+    ArrayCount, CallbackScope, Codec, Encoder as _, StringLength, ViewAccess,
+    validate_call_signature, validate_callback_signature,
 };
 use crate::ffi::match_info::MatchInfoPlan;
 
@@ -35,6 +35,9 @@ pub struct FunctionPlan {
     pub(crate) can_throw: bool,
     /// The argument a call that can fail writes its `GError` to.
     pub(crate) error_index: Option<usize>,
+    /// The argument holding the one-shot callback that reports a call's completion, which keeps
+    /// the memory the call was given until it runs.
+    pub(crate) completion_index: Option<usize>,
     /// The return word of a callback call that cannot run JavaScript.
     pub(crate) fallback_return: u64,
     /// The return word a callback that can throw reports failure with, when not zero.
@@ -123,6 +126,9 @@ pub struct CallLayout {
     pub fixed_arg_count: Option<u32>,
     /// The descriptor of the output reference a call that can fail writes its `GError` to.
     pub error_index: Option<u32>,
+    /// The descriptor of the one-shot callback that reports a call's completion, which keeps the
+    /// memory the call was given until it runs.
+    pub completion_index: Option<u32>,
 }
 
 fn build_arg_types(arg_codecs: &[Codec]) -> Vec<Type> {
@@ -189,6 +195,20 @@ fn validate_layout(
     Ok(error_index)
 }
 
+/// Refuses a completion index that names no one-shot callback argument.
+fn completion_index(layout: &CallLayout, arg_codecs: &[Codec]) -> Result<Option<usize>> {
+    let Some(index) = layout.completion_index.map(|index| index as usize) else {
+        return Ok(None);
+    };
+    if !matches!(arg_codecs.get(index), Some(Codec::Callback(callback)) if callback.scope == CallbackScope::Async)
+    {
+        return Err(Error::from_reason(format!(
+            "arg {index} must hold a one-shot callback to retain the call's memory"
+        )));
+    }
+    Ok(Some(index))
+}
+
 /// The return word a callback reports a thrown error with, when its options give one.
 fn error_return_word(
     callback: Option<&CallbackOptions>,
@@ -246,6 +266,7 @@ pub(crate) fn prepare(
         ));
     }
     let error_index = validate_layout(&layout, &arg_codecs, callback.is_some())?;
+    let completion_index = completion_index(&layout, &arg_codecs)?;
     let call_error = validate_call_signature(&arg_codecs, &return_codec)
         .err()
         .map(|error| error.to_string());
@@ -300,6 +321,7 @@ pub(crate) fn prepare(
         user_data_index,
         can_throw,
         error_index,
+        completion_index,
         fallback_return,
         error_return,
         match_info,

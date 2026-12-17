@@ -244,16 +244,19 @@ const recordShapes = (binding: Binding): Binding => {
             });
             return signature;
         },
-        call: (signature, target, inputs, completionIndex, outputs, rejectArgument) => {
+        bindCall: (signature, target) => {
             const recorded = signatureFor(signature);
-            const wrapped = !recorded.hasCallbacks
-                ? inputs
-                : Array.isArray(inputs)
-                  ? inputs.map((input, index) => callbackInput(recorded, index, input))
-                  : (index: number) => callbackInput(recorded, index, inputs(index));
-            const result = native.call(signature, target, wrapped, completionIndex, outputs, rejectArgument);
-            record(cellsFor(recorded, "call").exit);
-            return result;
+            const bound = native.bindCall(signature, target);
+            return (options, ...inputs) => {
+                const produce = options?.produce;
+                const result = !recorded.hasCallbacks
+                    ? bound(options, ...inputs)
+                    : produce === undefined
+                      ? bound(options, ...inputs.map((input, index) => callbackInput(recorded, index, input)))
+                      : bound({ ...options, produce: (index) => callbackInput(recorded, index, produce(index)) });
+                record(cellsFor(recorded, "call").exit);
+                return result;
+            };
         },
         createFunction: (signature, callback, options) => {
             const recorded = signatureFor(signature);

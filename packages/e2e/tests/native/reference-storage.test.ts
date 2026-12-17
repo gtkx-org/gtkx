@@ -1,9 +1,9 @@
 import {
     compileDescriptor,
     alloc,
-    call as nativeCall,
-    type FunctionSignature,
+    bindCall,
     bindFunction,
+    type BoundFunction,
     type Descriptor,
     type ExternalObject,
     type Handle,
@@ -23,19 +23,21 @@ const symbol = (library: string, name: string): ExternalObject<Handle> => {
     if (handle == null) throw new Error(`Missing symbol ${name}`);
     return handle;
 };
-const nativeBind = (name: string, args: Descriptor[]) => ({
-    signature: bindFunction(args.map(compileDescriptor), compileDescriptor({ kind: "void" }), name, {
-        argOrder: args.map((_, index) => index),
-    }),
-    target: symbol("libc.so.6", name),
-});
-const call = (
-    bound: { signature: ExternalObject<FunctionSignature>; target: ExternalObject<Handle> },
-    values: unknown[] | ((index: number) => unknown),
-    completionIndex?: number,
-): unknown[] => {
+const nativeBind = (name: string, args: Descriptor[], completionIndex?: number): BoundFunction =>
+    bindCall(
+        bindFunction(args.map(compileDescriptor), compileDescriptor({ kind: "void" }), name, {
+            argOrder: args.map((_, index) => index),
+            ...(completionIndex === undefined ? {} : { completionIndex }),
+        }),
+        symbol("libc.so.6", name),
+    );
+const call = (bound: BoundFunction, values: unknown[] | ((index: number) => unknown)): unknown[] => {
     const outputs: unknown[] = [];
-    nativeCall(bound.signature, bound.target, values, completionIndex, outputs);
+    if (typeof values === "function") {
+        bound({ outputs, produce: values });
+    } else {
+        bound({ outputs }, ...values);
+    }
     return outputs;
 };
 const ref = (innerDescriptor: Descriptor, inout: boolean): Descriptor => ({ kind: "ref", innerDescriptor, inout });
@@ -77,13 +79,7 @@ test("reference storage uses logical argument positions before ABI reordering", 
         },
     );
     const outputs: unknown[] = [];
-    nativeCall(
-        signature,
-        symbol("libc.so.6", "strtol"),
-        [{ value: null }, encoder.encode("123tail"), 10],
-        undefined,
-        outputs,
-    );
+    bindCall(signature, symbol("libc.so.6", "strtol"))({ outputs }, { value: null }, encoder.encode("123tail"), 10);
     expect(outputs[0]).toEqual(encoder.encode("tail"));
 });
 
@@ -94,14 +90,14 @@ test("scalar reference cells seed storage the call owns and leave the cell uncha
         "g_atomic_int_add",
         { argOrder: [0, 1] },
     );
-    const add = symbol("libglib-2.0.so.0", "g_atomic_int_add");
+    const add = bindCall(signature, symbol("libglib-2.0.so.0", "g_atomic_int_add"));
     const cell = { value: 40 };
     const outputs: unknown[] = [];
 
-    expect(nativeCall(signature, add, [cell, 2], undefined, outputs)).toBe(40);
+    expect(add({ outputs }, cell, 2)).toBe(40);
     expect(outputs[0]).toBe(42);
     expect(cell.value).toBe(40);
-    expect(nativeCall(signature, add, [{ value: null }, 5], undefined, outputs)).toBe(0);
+    expect(add({ outputs }, { value: null }, 5)).toBe(0);
     expect(outputs[0]).toBe(5);
 });
 
@@ -393,26 +389,22 @@ test("asynchronous reference storage owns typed seeds until completion", async (
         ],
         compileDescriptor({ kind: "uint32" }),
         "g_timeout_add_full",
-        { argOrder: [0, 1, 2, 3, 4] },
+        { argOrder: [0, 1, 2, 3, 4], completionIndex: 2 },
     );
-    const target = { signature, target: symbol("libglib-2.0.so.0", "g_timeout_add_full") };
+    const target = bindCall(signature, symbol("libglib-2.0.so.0", "g_timeout_add_full"));
     const { promise, resolve } = Promise.withResolvers<number[]>();
     const seed = Uint8Array.of(7, 8, 9);
-    call(
-        target,
-        [
-            0,
-            100,
-            (slot: ExternalObject<Handle>) => {
-                const data = readPointerField(slot, t.struct("borrowed", { size: 3 }), 0) as ExternalObject<Handle>;
-                resolve([0, 1, 2].map((index) => readPointerField(data, t.uint8, index)) as number[]);
-                return 0;
-            },
-            { value: seed },
-            null,
-        ],
-        2,
-    );
+    call(target, [
+        0,
+        100,
+        (slot: ExternalObject<Handle>) => {
+            const data = readPointerField(slot, t.struct("borrowed", { size: 3 }), 0) as ExternalObject<Handle>;
+            resolve([0, 1, 2].map((index) => readPointerField(data, t.uint8, index)) as number[]);
+            return 0;
+        },
+        { value: seed },
+        null,
+    ]);
     seed.fill(99);
     await drainGC();
     expect(await promise).toEqual([7, 8, 9]);
@@ -429,8 +421,8 @@ test("asynchronous reference outputs reject ownership transfers before native in
         scope: "async",
         releaseWithCompletion: false,
     };
-    const target = nativeBind("getpid", [reference, callback]);
-    expect(() => call(target, [{ value: encoder.encode("still owned") }, () => undefined], 1)).toThrow();
+    const target = nativeBind("getpid", [reference, callback], 1);
+    expect(() => call(target, [{ value: encoder.encode("still owned") }, () => undefined])).toThrow();
 });
 
 test("reference array replacements inside a typed seed retain its remaining bound", () => {

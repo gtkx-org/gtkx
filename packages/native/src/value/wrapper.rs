@@ -72,6 +72,12 @@ impl WrapperBorrow {
 }
 
 impl WrapperHandle {
+    /// Whether the wrapper's toggle reference holds the object, which then lives until this
+    /// thread gives that reference up.
+    pub(crate) fn holds_toggle(&self) -> bool {
+        self.holds_toggle.get()
+    }
+
     pub(crate) fn is_reachable(&self) -> bool {
         reference_value(node_env::env().raw(), self.napi_ref.get()).is_some()
     }

@@ -6,6 +6,16 @@ const argumentCount = (descriptor: Descriptor): number =>
         ? 1 + Number(descriptor.hasUserData === true) + Number(descriptor.hasDestroy === true)
         : 1;
 
+const isCompletionCallback = (descriptor: Descriptor): boolean =>
+    descriptor.kind === "callback" &&
+    descriptor.scope === "async" &&
+    descriptor.hasUserData === true &&
+    descriptor.userDataIndex === 2 &&
+    descriptor.returnDescriptor.kind === "void" &&
+    descriptor.argDescriptors.length === 3 &&
+    descriptor.argDescriptors[0]?.kind === "object" &&
+    descriptor.argDescriptors[1]?.kind === "object";
+
 const callLayout = (descriptors: Descriptor[], fixedArgCount?: number, canThrow = false): CallLayout => {
     if (
         fixedArgCount !== undefined &&
@@ -57,6 +67,10 @@ const callLayout = (descriptors: Descriptor[], fixedArgCount?: number, canThrow 
     const layout: CallLayout = { argOrder };
     if (canThrow) {
         layout.errorIndex = descriptors.length - 1;
+    }
+    const completionIndex = descriptors.findIndex(isCompletionCallback);
+    if (completionIndex !== -1) {
+        layout.completionIndex = completionIndex;
     }
     if (fixedArgCount !== undefined) {
         layout.fixedArgCount = descriptors

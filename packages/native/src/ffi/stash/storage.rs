@@ -9,9 +9,16 @@ pub struct StashStorage {
     ptr: *mut c_void,
     data: StashData,
     pending_transfer: Cell<Vec<PendingTransfer>>,
-    reference_owners: Vec<Handle>,
-    reference_leases: Vec<RecordLease>,
-    reference_extent: Option<usize>,
+    reference: Option<Box<ReferenceHold>>,
+}
+
+/// What the storage a reference cell seeds keeps alive, and how many bytes of it a callee may
+/// read.
+#[derive(Default)]
+struct ReferenceHold {
+    owners: Vec<Handle>,
+    leases: Vec<RecordLease>,
+    extent: Option<usize>,
 }
 
 impl std::fmt::Debug for StashStorage {
@@ -268,9 +275,7 @@ impl StashStorage {
             ptr,
             data,
             pending_transfer: Cell::new(Vec::new()),
-            reference_owners: Vec::new(),
-            reference_leases: Vec::new(),
-            reference_extent: None,
+            reference: None,
         }
     }
 
@@ -279,20 +284,20 @@ impl StashStorage {
         owner: &Handle,
         independent: bool,
     ) -> anyhow::Result<Self> {
+        let reference = self.reference.get_or_insert_default();
         if let Some(lease) = owner.acquire_record_lease()? {
-            self.reference_leases.push(lease);
+            reference.leases.push(lease);
         }
-        let retained = if independent {
+        reference.owners.push(if independent {
             owner.retain_owned()?
         } else {
             owner.clone()
-        };
-        self.reference_owners.push(retained);
+        });
         Ok(self)
     }
 
     pub(crate) fn with_reference_extent(mut self, byte_len: usize) -> Self {
-        self.reference_extent = Some(byte_len);
+        self.reference.get_or_insert_default().extent = Some(byte_len);
         self
     }
 
@@ -409,7 +414,10 @@ impl StashStorage {
             | StashData::GPtrArray(_)
             | StashData::GByteArray(_)
             | StashData::PtrSlot(_, _)
-            | StashData::HashTable(_) => self.reference_extent,
+            | StashData::HashTable(_) => self
+                .reference
+                .as_ref()
+                .and_then(|reference| reference.extent),
         }
     }
 }
