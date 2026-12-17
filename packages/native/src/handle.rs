@@ -1215,22 +1215,28 @@ impl Handle {
                 let held = owned.take();
                 let acquired = held.clone();
                 owned.set(held);
-                if let Some(object) = acquired.or_else(|| weak.upgrade()) {
+                if let Some(object) = acquired {
                     return Ok(Some(object));
                 }
-                if wrapper
-                    .borrow()
-                    .upgrade()
-                    .is_some_and(|wrapper| wrapper.is_reachable())
-                {
-                    use glib::translate::FromGlibPtrFull as _;
-                    return Ok(Some(unsafe {
-                        glib::Object::from_glib_full(glib::gobject_ffi::g_object_ref(
-                            ptr.get().cast::<glib::gobject_ffi::GObject>(),
-                        ))
-                    }));
+                let wrapper = wrapper.borrow().upgrade();
+                let holds_toggle = wrapper
+                    .as_ref()
+                    .is_some_and(|wrapper| wrapper.holds_toggle());
+                if !holds_toggle && let Some(object) = weak.upgrade() {
+                    return Ok(Some(object));
                 }
-                anyhow::bail!("{}", self.ended_reason())
+                anyhow::ensure!(
+                    holds_toggle || wrapper.is_some_and(|wrapper| wrapper.is_reachable()),
+                    "{}",
+                    self.ended_reason()
+                );
+                // SAFETY: the wrapper's toggle reference, which only this thread gives up, or its
+                // reachable wrapper keeps the object alive.
+                Ok(Some(unsafe {
+                    glib::translate::from_glib_full(glib::gobject_ffi::g_object_ref(
+                        ptr.get().cast::<glib::gobject_ffi::GObject>(),
+                    ))
+                }))
             }
             HandleKind::Field { owner, .. }
             | HandleKind::Pointer { owner, .. }
