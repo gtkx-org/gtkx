@@ -351,11 +351,11 @@ const referencePlan = (descriptor: Extract<Descriptor, { kind: "ref" }>): PlanDe
         storage,
         encode(value) {
             if (value == null) {
-                return value;
+                return undefined;
             }
             const seed: unknown = Reflect.get(value, "value");
 
-            return { value: seed == null ? seed : inner.encode(seed) };
+            return seed == null ? null : inner.encode(seed);
         },
         decode: (value) => ({
             value:

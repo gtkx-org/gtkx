@@ -61,6 +61,16 @@ impl RefCodec {
         )
     }
 
+    /// Whether `value` gives the reference a cell. A scalar reference is given its seed, which is
+    /// null for zeroed storage, so only undefined gives it none.
+    pub(crate) fn has_cell(&self, value: Unknown<'_>) -> anyhow::Result<bool> {
+        Ok(match value.get_type()? {
+            ValueType::Undefined => false,
+            ValueType::Null => self.inner_codec.is_scalar(),
+            _ => true,
+        })
+    }
+
     pub(crate) fn is_caller_allocated_buffer(&self) -> bool {
         matches!(&*self.inner_codec, Codec::Array(array) if array.caller_allocated && !array.is_growable_container())
     }
@@ -218,20 +228,19 @@ impl RefCodec {
         }
     }
 
-    /// Stores a scalar reference in the call's own memory, seeded from the cell's value.
-    fn encode_scalar_cell(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
-        if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
+    /// Stores a scalar reference in the call's own memory, seeded from `seed` unless it is null.
+    fn encode_scalar_cell(&self, env: &Env, seed: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        let seed_type = seed.get_type()?;
+        if seed_type == ValueType::Undefined {
             return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
         }
-        let cell: Object<'_> = value::read_napi(value)?;
-        let seed: Unknown<'_> = cell.get_c_named_property(c"value")?;
         let size = self
             .inner_codec
             .field_size()
             .ok_or_else(|| anyhow::anyhow!("The reference has no declared storage size"))?;
         let mut buffer = vec![0u8; size];
         let ptr = buffer.as_mut_ptr().cast::<c_void>();
-        if !matches!(seed.get_type()?, ValueType::Null | ValueType::Undefined) {
+        if seed_type != ValueType::Null {
             // SAFETY: `buffer` holds `size` writable bytes, the width of the scalar's type.
             let slot = unsafe { ffi::Slot::new(ptr) };
             self.inner_codec

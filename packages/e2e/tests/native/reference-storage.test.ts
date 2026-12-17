@@ -104,7 +104,7 @@ test("reference storage uses logical argument positions before ABI reordering", 
     expect(outputs[0]).toEqual(encoder.encode("tail"));
 });
 
-test("scalar reference cells seed storage the call owns and leave the cell unchanged", () => {
+test("scalar references seed storage the call owns from the value given in place of a cell", () => {
     const signature = bindFunction(
         [compileDescriptor(ref({ kind: "int32" }, true)), compileDescriptor({ kind: "int32" })],
         compileDescriptor({ kind: "int32" }),
@@ -112,12 +112,10 @@ test("scalar reference cells seed storage the call owns and leave the cell uncha
         { argOrder: [0, 1] },
     );
     const add = bindCall(signature, symbol("libglib-2.0.so.0", "g_atomic_int_add"));
-    const cell = { value: 40 };
     const received = (...values: unknown[]): unknown[] => values;
 
-    expect(add(undefined, received, cell, 2)).toEqual([40, 42]);
-    expect(cell.value).toBe(40);
-    expect(add(undefined, received, { value: null }, 5)).toEqual([0, 5]);
+    expect(add(undefined, received, 40, 2)).toEqual([40, 42]);
+    expect(add(undefined, received, null, 5)).toEqual([0, 5]);
 });
 
 test("caller-allocated reference outputs pass and decode the capacity of their supplied allocation", () => {

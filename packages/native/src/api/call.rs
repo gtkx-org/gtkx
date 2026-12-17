@@ -522,17 +522,13 @@ fn decode_outputs<'env>(
 
     for (i, (codec, &value)) in arg_codecs.iter().zip(values).enumerate() {
         let decoded = match codec {
-            Codec::Ref(reference)
-                if !matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) =>
-            {
-                codec
-                    .decode_with_context(env, &stashes[i], stashes, arg_codecs)
-                    .and_then(|output| {
-                        keep_received_alive(reference.inner_codec(), output, &received)?;
-                        outputs.push(output);
-                        Ok(())
-                    })
-            }
+            Codec::Ref(reference) if reference.has_cell(value)? => codec
+                .decode_with_context(env, &stashes[i], stashes, arg_codecs)
+                .and_then(|output| {
+                    keep_received_alive(reference.inner_codec(), output, &received)?;
+                    outputs.push(output);
+                    Ok(())
+                }),
             Codec::Ref(_) => {
                 outputs.push(value);
                 Ok(())
@@ -604,16 +600,18 @@ fn call_bound<'e>(
     }
 }
 
-/// Binds a compiled signature to the executable handle `target` and returns the function that
-/// calls it, `(options, collect, ...values)`, which checks the handle's lifetime on every call and
-/// returns the callee's result. `values` are the arguments in order. `options.produce`, given in
-/// place of them, normalizes the arguments in order, and each reference seed is retained before it
-/// is asked for the next one; native buffers are prepared after all arguments are normalized. When
-/// the signature has reference arguments and `collect` is given, the call returns what `collect`
-/// returns given the callee's result and then, for each reference argument in order, the value its
-/// cell received, or what was given in place of a cell. A value refused as of the wrong type or
-/// length throws what `options.rejectArgument` returns for the argument's index and the
-/// `TypeError` or `RangeError` that refuses it. A signature that cannot be called throws here.
+/// Binds a compiled signature to the executable handle `target` and returns the function that calls
+/// it, `(options, collect, ...values)`, which checks the handle's lifetime on every call and
+/// returns the callee's result. `values` are the arguments in order; a reference to an integer,
+/// bigint or float is given its seed in place of a cell, null for zeroed storage, and is given no
+/// cell when the value is undefined. `options.produce`, given in place of them, normalizes the
+/// arguments in order, and each reference seed is retained before it is asked for the next one;
+/// native buffers are prepared after all arguments are normalized. When the signature has reference
+/// arguments and `collect` is given, the call returns what `collect` returns given the callee's
+/// result and then, for each reference argument in order, the value its cell received, or what was
+/// given in place of a cell. A value refused as of the wrong type or length throws what
+/// `options.rejectArgument` returns for the argument's index and the `TypeError` or `RangeError`
+/// that refuses it. A signature that cannot be called throws here.
 #[napi(catch_unwind, ts_return_type = "BoundFunction")]
 pub fn bind_call<'env>(
     env: &'env Env,
