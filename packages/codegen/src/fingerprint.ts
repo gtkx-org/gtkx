@@ -358,7 +358,7 @@ const serializeElementConfig = (input: ElementConfigInput): unknown[] => [
     input.lazyElements.toSorted(),
     serializeElementProps(input.props),
     serializeStringLists(input.omittedProps),
-    serializeControlledProps(input.controlledProps),
+    ...(Object.keys(input.controlledProps).length === 0 ? [] : [serializeControlledProps(input.controlledProps)]),
 ];
 
 const hashJsx = (input: JsxFingerprintInput): string =>

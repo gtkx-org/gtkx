@@ -1149,6 +1149,31 @@ describe("generated bindings", () => {
         expect(await runCodegen({ ...options, jsx })).toMatchObject({ isRegenerated: false });
     });
 
+    it("shares the store with a project recorded before controlled props existed", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null || gi.owner === undefined) throw new Error("JSX store was not resolved");
+        const options = {
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            userLazyElements: ["GtkLabel"],
+        };
+        await runCodegen(options);
+        const records = join(dirname(gi.storeDir), `.${basename(gi.storeDir)}-store`, "projects.json");
+        const recorded = JSON.parse(readFileSync(records, "utf8")) as { projects: Record<string, object> };
+        const recordedBeforeControlledProps = "9756b255d8b50a62e106fe6beec679b1d0126b624e48328ea910c1421753d929";
+        recorded.projects[gi.owner] = { ...recorded.projects[gi.owner], jsx: recordedBeforeControlledProps };
+        writeFileSync(records, JSON.stringify(recorded));
+        const consumer = join(directory.path, "consumer");
+        mkdirSync(consumer);
+        const shared = resolveStore(consumer);
+        if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
+        await runCodegen({ ...options, libraries: ["GLib-2.0"], gi: shared.gi, jsx: shared.jsx });
+        expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["Gio-2.0", "GLib-2.0"]);
+    });
+
     it("shares bindings for the union of projects' libraries and rejects incompatible projects", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
