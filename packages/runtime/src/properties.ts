@@ -664,7 +664,7 @@ function coercePropertyValue(gtype: bigint, propertyName: string, value: unknown
  * @param value Value to coerce.
  * @returns The coerced value, or the original value when coercion does not apply.
  */
-function coerceObjectProperty(obj: object, propertyName: string, value: unknown): unknown {
+function coerceProperty(obj: object, propertyName: string, value: unknown): unknown {
     if (typeof value !== "number") {
         return value;
     }
@@ -1225,7 +1225,7 @@ function installInterfaceProperties(klass: ExternalObject<Handle>, type: bigint,
 export {
     assertReadableWithoutDescriptor,
     buildPropertyDispatch,
-    coerceObjectProperty,
+    coerceProperty,
     getDeclaredPropertyName,
     getObjectPropertyDefault,
     isReadableProperty,

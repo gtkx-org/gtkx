@@ -13,7 +13,7 @@ type AccessibleMapTarget = {
 
 const pendingMap: Set<AccessibleMapTarget> = new Set();
 
-const settleAccessible = (): void => {
+const applyMappedAccessible = (): void => {
     drain(pendingMap, ({ object, props }) => {
         if (object.getMapped()) {
             applyAccessibleProps(object, null, props.current);
@@ -33,7 +33,7 @@ const useAccessibleMap = (props: Props): Ref<GObject.Object> | undefined => {
             const target: AccessibleMapTarget = { object, props: latestProps };
             const onMapped = (): undefined => {
                 pendingMap.add(target);
-                setTimeout(settleAccessible, 0);
+                setTimeout(applyMappedAccessible, 0);
             };
 
             object.on("map", onMapped);
@@ -49,4 +49,4 @@ const useAccessibleMap = (props: Props): Ref<GObject.Object> | undefined => {
     return isActive ? attach : undefined;
 };
 
-export { settleAccessible, useAccessibleMap };
+export { applyMappedAccessible, useAccessibleMap };

@@ -7,6 +7,12 @@ import { BUILTIN_ELEMENTS as BUILTIN_ELEMENT_METADATA } from "@gtkx/config/eleme
 import { createLogger, type Logger } from "@gtkx/utils";
 import { type ElementConfig, ELEMENTS as REGISTERED_ELEMENTS } from "./reconciler/registry.js";
 
+/**
+ * The element configs GTKX ships for GTK and libadwaita types, keyed by GLib type name.
+ *
+ * @deprecated Since 2.6. The renderer registers these configs itself, and it has no replacement. It will be removed
+ * in 3.0.
+ */
 const BUILTIN_ELEMENTS: Record<string, ElementConfig> = BUILTIN_ELEMENT_METADATA;
 
 const log: Logger = createLogger("react");

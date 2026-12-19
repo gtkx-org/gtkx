@@ -2,7 +2,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { useLatestRef } from "@gtkx/react/internal";
 import { registerClass } from "@gtkx/runtime";
-import { sharedClass } from "@gtkx/runtime/internal";
+import { getSharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
 import { boundedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
@@ -77,10 +77,10 @@ class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     }
 }
 
-const ItemObjectClass: typeof ItemObject = sharedClass(Symbol.for("gtkx.components.item-object"), ItemObject, () =>
+const ItemObjectClass: typeof ItemObject = getSharedClass(Symbol.for("gtkx.components.item-object"), ItemObject, () =>
     registerClass(ItemObject, { typeName: "GtkxItemObject" }),
 );
-const KeyedListModelClass = sharedClass(Symbol.for("gtkx.components.keyed-list-model"), KeyedListModel, () =>
+const KeyedListModelClass = getSharedClass(Symbol.for("gtkx.components.keyed-list-model"), KeyedListModel, () =>
     registerClass(KeyedListModel, { typeName: "GtkxKeyedListModel", implements: [Gio.ListModel] }),
 );
 const valuesListeners: Set<ValuesListener> = new Set();

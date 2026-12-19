@@ -246,7 +246,7 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
 
 /**
  * Constructs `cls` from `props` as the renderer constructs a JSX element: a finite number given to a property is
- * fitted to it as `coerceObjectProperty` fits it, truncated toward zero for an integer, enum or flags property and
+ * fitted to it as `coerceProperty` fits it, truncated toward zero for an integer, enum or flags property and
  * clamped to the range its ParamSpec allows, instead of refused. Each number is fitted in the one value the object is
  * constructed with, and other values are converted and validated as `newObjectWithProperties` does.
  *

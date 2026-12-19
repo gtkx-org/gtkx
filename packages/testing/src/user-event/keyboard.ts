@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, registerClass, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { hasSignalListener, keepWrapper, sharedClass } from "@gtkx/runtime/internal";
+import { hasSignalListener, keepWrapper, getSharedClass } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
@@ -694,7 +694,7 @@ class KeyEventSource extends Gtk.IMContext {
     }
 }
 
-const KeyEventSourceClass = sharedClass(Symbol.for("gtkx.testing.key-event-source"), KeyEventSource, () =>
+const KeyEventSourceClass = getSharedClass(Symbol.for("gtkx.testing.key-event-source"), KeyEventSource, () =>
     registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" }),
 );
 

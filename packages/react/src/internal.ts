@@ -28,7 +28,7 @@ export { createCallbackActionComponent, createShortcutTriggerComponent } from ".
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
 /** @internal */
 export { createWindowComponent } from "./components/window.js";
-export { settleAccessible } from "./hooks/use-accessible-map.js";
+export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
 /** @internal */
 export { ParentWindowContext } from "./hooks/use-parent-window.js";
 export { useLatestRef } from "./hooks/use-latest-ref.js";

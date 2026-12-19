@@ -136,4 +136,4 @@ const promisify = <R extends object, T>(
         }
     });
 
-export { promisify, trimFinish };
+export { type FinishResult, promisify, type TrimmedFinish, trimFinish };

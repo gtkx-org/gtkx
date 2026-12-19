@@ -346,11 +346,7 @@ const appendMixinRegistration = (options: MixinRegistrationOptions): void => {
         return;
     }
 
-    if (runtimeName === "installInterfaces") {
-        context.addRuntimeInternalImport(runtimeName);
-    } else {
-        context.addRuntimeImport(runtimeName);
-    }
+    context.addRuntimeInternalImport(runtimeName);
 
     const overrideArg = overrides.length === 0 ? "" : `, [${overrides.map((name) => JSON.stringify(name)).join(", ")}]`;
     context.collectRegistration(`${runtimeName}(${targetName}, [${refs.join(", ")}]${overrideArg});`);

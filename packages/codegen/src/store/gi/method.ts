@@ -496,7 +496,7 @@ const promisifiedFinishExpression = (
         return finishExpression;
     }
 
-    context.addRuntimeImport("trimFinish");
+    context.addRuntimeInternalImport("trimFinish");
 
     return `trimFinish(${finishExpression})`;
 };

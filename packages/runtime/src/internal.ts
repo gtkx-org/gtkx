@@ -79,6 +79,7 @@ export {
 } from "./field.js";
 export { markSyntheticSignalMembers };
 export { fromNative, toNative } from "./native-value.js";
+export { installMixins } from "./mixin.js";
 export {
     type ConstructBinding,
     type ConstructBindings,
@@ -101,6 +102,7 @@ export {
     propertyValueType,
     registerInterfacePropertyTarget,
 } from "./properties.js";
+export { trimFinish } from "./promisify.js";
 export { propertyWriteComplete } from "./property-brand.js";
 export type { DescriptorFreePropertySpec } from "./property-brand.js";
 export type {
@@ -162,7 +164,7 @@ export { undeclared, type UndeclaredName } from "./undeclared.js";
 export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue, toValueHandle } from "./value.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
-export { sharedClass } from "./register-class.js";
+export { getSharedClass } from "./register-class.js";
 export {
     connectNativeSignal,
     disconnectNativeSignalHandlers,
