@@ -19,6 +19,7 @@ export {
     type ReactCompilerOptions,
     type ResolvedConfig,
 } from "./config.ts";
+export type { ControlledProp } from "./controlled-props.ts";
 export {
     type DeployAppImageOptions,
     type DeployAppImageSigningOptions,

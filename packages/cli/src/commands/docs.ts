@@ -1,9 +1,11 @@
 import { mergeOmittedProps, resolveGirPath, resolveLibraries } from "@gtkx/codegen";
 import { readBuiltinElementsForDocs, writeDocs } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
+import { mergeControlledProps } from "@gtkx/config/elements";
 import {
     LIBRARY_APPLICATION_ID,
     resolveAcceptedChildTypes,
+    resolveControlledProps,
     resolveElementProps,
     resolveLazyElements,
     resolveOmittedProps,
@@ -77,6 +79,7 @@ const docs = defineCommand({
             acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
             omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
             lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
+            controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
             future: config.future,
             isForced: args.force,
         });

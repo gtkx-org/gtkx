@@ -1,5 +1,6 @@
 import type { Config } from "@gtkx/config";
 import {
+    resolveControlledProps,
     resolveElementComponents,
     resolveElementProps,
     resolveLazyElements,
@@ -58,6 +59,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
         userProps: resolveElementProps(config.elements, options.cwd),
         userLazyElements: resolveLazyElements(config.elements),
         userOmittedProps: resolveOmittedProps(config.elements),
+        userControlledProps: resolveControlledProps(config.elements),
         future: config.future,
         isForced,
         isSharingForced: options.isForced === true,

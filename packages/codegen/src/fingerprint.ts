@@ -1,5 +1,5 @@
 import {
-    CONTROLLED_PROPS,
+    type ControlledProp,
     type ElementPropsExport,
     type ModuleExport,
     PROVIDED_OBJECTS,
@@ -50,6 +50,7 @@ type DocsFingerprintInput = {
     omittedProps: Record<string, string[]>;
     acceptedChildTypes: Record<string, string[]>;
     lazyElements: string[];
+    controlledProps: Record<string, Record<string, ControlledProp>>;
 };
 
 const docsFingerprintSchema = z.object({
@@ -66,6 +67,7 @@ type JsxFingerprintInput = {
     lazyElements: string[];
     props: Record<string, ElementPropsExport>;
     omittedProps: Record<string, string[]>;
+    controlledProps: Record<string, Record<string, ControlledProp>>;
 };
 
 const jsxFingerprintSchema = z.object({
@@ -172,7 +174,6 @@ const hashPackageCode = (hash: Hash, label: string, root: string): void => {
 const computeCodegenHash = (): string => {
     const hash = createHash("sha256");
     hash.update(dependencyVersions().join(","));
-    hash.update(JSON.stringify(CONTROLLED_PROPS));
     hash.update(JSON.stringify(REQUIRED_CONSTRUCT_PROPS));
     hash.update(JSON.stringify(PROVIDED_OBJECTS));
     hashPackageCode(hash, "codegen", PACKAGE_ROOT);
@@ -283,6 +284,7 @@ const hashDocs = (giValue: string, input: DocsFingerprintInput, propsValue: stri
                 serializeStringLists(input.omittedProps),
                 serializeStringLists(input.acceptedChildTypes),
                 sortAlpha(input.lazyElements),
+                serializeControlledProps(input.controlledProps),
             ]),
         )
         .digest("hex");
@@ -335,6 +337,20 @@ const serializeStringLists = (map: Record<string, string[]>): [string, string][]
         .toSorted()
         .map((type) => [type, sortAlpha(map[type] ?? [])]);
 
+const serializeControlledProps = (map: Record<string, Record<string, ControlledProp>>): [string, unknown[]][] =>
+    Object.keys(map)
+        .toSorted()
+        .map((type) => {
+            const props = map[type] ?? {};
+
+            return [
+                type,
+                Object.keys(props)
+                    .toSorted()
+                    .map((prop) => [prop, props[prop]]),
+            ];
+        });
+
 type ElementConfigInput = Omit<JsxFingerprintInput, "reactVersion">;
 
 const serializeElementConfig = (input: ElementConfigInput): unknown[] => [
@@ -342,6 +358,7 @@ const serializeElementConfig = (input: ElementConfigInput): unknown[] => [
     input.lazyElements.toSorted(),
     serializeElementProps(input.props),
     serializeStringLists(input.omittedProps),
+    serializeControlledProps(input.controlledProps),
 ];
 
 const hashJsx = (input: JsxFingerprintInput): string =>

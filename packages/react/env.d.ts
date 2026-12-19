@@ -23,4 +23,9 @@ declare module "virtual:gtkx-config" {
             props?: import("@gtkx/react/config").ElementPropsExport | { constructOnly: string[] };
         }
     >;
+    /**
+     * The controlled props that `elements.config` in `gtkx.config.ts` declares, keyed by GLib type name. The renderer
+     * adds them to the built-in ones.
+     */
+    export const controlledProps: import("@gtkx/config").ResolvedConfig["controlledProps"];
 }

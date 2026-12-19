@@ -1,4 +1,4 @@
-import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
+import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import { toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { Library } from "../../gir/library.js";
@@ -24,6 +24,7 @@ import { annotationSpec, notifySpec, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isLazyElement } from "./element-prop-types.js";
+import { buildGirIndex, getChain } from "./gir-index.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
 import { isOmittedProp } from "./omitted-props.js";
 
@@ -98,9 +99,44 @@ const notifyDoc = (property: GirProperty, jsName: string, links: DocLinks): stri
     return renderJsDoc(text, undefined, notifySpec(links, property));
 };
 
+const controlledPropNames: Map<string, Set<string>> = new Map();
+
+/** Records the controlled props, keyed by GLib type name, that {@link isControlledProp} reads. */
+const setControlledProps = (table: Record<string, Record<string, ControlledProp>>): void => {
+    controlledPropNames.clear();
+
+    for (const [glibName, props] of Object.entries(table)) {
+        controlledPropNames.set(glibName, new Set(Object.keys(props)));
+    }
+};
+
+/**
+ * Throws unless every entry of `table` names a property that its type declares or inherits and that can be written
+ * after construction.
+ */
+const validateControlledProps = (library: Library, table: Record<string, Record<string, ControlledProp>>): void => {
+    const context = buildGirIndex(library);
+
+    for (const [glibName, props] of Object.entries(table)) {
+        const entry = context.index.get(glibName);
+        const properties = entry === undefined ? [] : getChain(context, entry).flatMap((klass) => klass.properties);
+
+        for (const jsName of Object.keys(props)) {
+            const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
+
+            if (property === undefined || !property.writable || property.constructOnly) {
+                throw new Error(
+                    `elements.config.${glibName}.controlledProps.${jsName} must name a property of ${glibName} ` +
+                        "that can be written after construction",
+                );
+            }
+        }
+    }
+};
+
 /** Whether `jsName` is a controlled prop of the type named `glibName`, which gives it a `default*` prop. */
 const isControlledProp = (glibName: string | undefined, jsName: string): boolean =>
-    glibName !== undefined && CONTROLLED_PROPS[glibName]?.[jsName] !== undefined;
+    glibName !== undefined && controlledPropNames.get(glibName)?.has(jsName) === true;
 
 /**
  * The properties the controlled-prop table names for `klass` that `klass` inherits instead of declaring, such as a
@@ -111,7 +147,7 @@ const inheritedControlledProperties = (
     klass: GirClass,
     namespace: GirNamespace,
 ): [GirProperty, string][] => {
-    const names = new Set(Object.keys(CONTROLLED_PROPS[getGlibName(klass) ?? ""] ?? {}));
+    const names = new Set(controlledPropNames.get(getGlibName(klass) ?? ""));
     const inherited: [GirProperty, string][] = [];
 
     for (const property of klass.properties) {
@@ -511,5 +547,7 @@ export {
     isControlledProp,
     isParentOwnedProp,
     isReactElementProp,
+    setControlledProps,
     shadowedParentOwnedProps,
+    validateControlledProps,
 };

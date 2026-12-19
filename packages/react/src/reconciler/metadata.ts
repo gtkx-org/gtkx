@@ -20,12 +20,13 @@ import {
     defaultPropName,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
+    mergeControlledProps,
     REQUIRED_PARENTS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 } from "@gtkx/config/elements";
-import { future, userEventSignals } from "virtual:gtkx-config";
+import { controlledProps, future, userEventSignals } from "virtual:gtkx-config";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
 
 type TypeInfo = {
@@ -66,8 +67,9 @@ const NAME = 0;
 const FLAGS = 1;
 const NEVER_NULL = 2;
 const ACCESSIBLE_TYPE = "GtkAccessible";
+const declaredControlledProps = mergeControlledProps(CONTROLLED_PROPS, controlledProps);
 const controlledPropTable: Record<string, Record<string, ControlledProp>> = future.v3ControlledRestore
-    ? CONTROLLED_PROPS
+    ? declaredControlledProps
     : {};
 const ancestryCache: Map<string, string[]> = new Map();
 const typeInfoCache: Map<string, TypeInfo> = new Map();
@@ -138,7 +140,9 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
         info.controlledProps[prop] ??= controlled;
     }
 
-    for (const [prop, { namesChild, positionIn, isAnchored }] of Object.entries(CONTROLLED_PROPS[ancestor] ?? {})) {
+    for (const [prop, { namesChild, positionIn, isAnchored }] of Object.entries(
+        declaredControlledProps[ancestor] ?? {},
+    )) {
         info.defaultProps[defaultPropName(prop)] ??= prop;
 
         if (namesChild === true) {

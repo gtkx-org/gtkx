@@ -638,6 +638,6 @@ export {
     WIDGET_SHOWING_PROPS,
 };
 
-export { CONTROLLED_PROPS, defaultPropName, type ControlledProp } from "./controlled-props.ts";
+export { CONTROLLED_PROPS, defaultPropName, mergeControlledProps, type ControlledProp } from "./controlled-props.ts";
 
 export type { ElementConfigOptions, ElementPropsExport, ModuleExport } from "./config.ts";

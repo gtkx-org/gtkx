@@ -16,6 +16,8 @@ const COLLECT_WRAPPERS_TESTS = ["tests/react/tab-lifecycle.test.tsx", "tests/rea
 
 const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
 
+const CONFIGURED_CONTROLLED_PROPS_TEST = "tests/react/configured-controlled-props.test.tsx";
+
 const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
 
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
@@ -38,8 +40,16 @@ const project = (name: string, include: string[], configFile?: string, exclude: 
 export default defineConfig({
     test: {
         projects: [
-            project("react-e2e", ["tests/react/**/*.test.tsx"], undefined, [BEHAVIORS_MODULE_TEST]),
+            project("react-e2e", ["tests/react/**/*.test.tsx"], undefined, [
+                BEHAVIORS_MODULE_TEST,
+                CONFIGURED_CONTROLLED_PROPS_TEST,
+            ]),
             project("react-e2e-controlled-restore", CONTROLLED_RESTORE_TESTS, "gtkx.controlled-restore.config.ts"),
+            project(
+                "react-e2e-controlled-props",
+                [CONFIGURED_CONTROLLED_PROPS_TEST],
+                "gtkx.controlled-props.config.ts",
+            ),
             project(
                 "react-e2e-setting-write-errors",
                 ["tests/react/settings.test.tsx"],

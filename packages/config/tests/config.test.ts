@@ -9,6 +9,7 @@ import type { configSchema } from "../src/config.js";
 import {
     type AgentsOptions,
     type Config,
+    type ControlledProp,
     type DeployAppImageOptions,
     type DeployAppImageSigningOptions,
     type DeployBrandingOptions,
@@ -380,6 +381,40 @@ describe("project configuration", () => {
         }
     });
 
+    it("validates the controlled props an element config declares and serves them through Vite", async () => {
+        using missingSignal = project();
+        using shortRange = project();
+        using accepted = project();
+        const write = (root: string, controlledProps: unknown) =>
+            writeFileSync(
+                join(root, "gtkx.config.json"),
+                JSON.stringify({
+                    applicationId: "org.gtkx.test",
+                    codegen: false,
+                    elements: { config: { GtkScaleButton: { controlledProps } } },
+                }),
+            );
+        const value = { signal: "value-changed", reportedBy: ["notify::value"], range: ["lower", "upper"] };
+        write(missingSignal.path, { value: { reportedBy: ["value-changed"] } });
+        write(shortRange.path, { value: { signal: "value-changed", range: ["lower"] } });
+        write(accepted.path, { value });
+        await expect(loadConfig(missingSignal.path)).rejects.toThrow();
+        await expect(loadConfig(shortRange.path)).rejects.toThrow();
+        const server = await createServer({
+            configFile: false,
+            root: accepted.path,
+            plugins: [createConfigPlugin({ name: "config-integration" })],
+            server: { middlewareMode: true },
+            appType: "custom",
+        });
+        try {
+            const result = await server.ssrLoadModule("virtual:gtkx-config");
+            expect(result["controlledProps"]).toEqual({ GtkScaleButton: { value } });
+        } finally {
+            await server.close();
+        }
+    });
+
     it("declares every documented configuration type exactly as its schema validates it", () => {
         type Validated = z.infer<typeof configSchema>;
         type Elements = NonNullable<Validated["elements"]>;
@@ -395,6 +430,7 @@ describe("project configuration", () => {
         expectTypeOf<ElementConfigOptions>().toEqualTypeOf<ElementEntry>();
         expectTypeOf<ModuleExport>().toEqualTypeOf<NonNullable<ElementEntry["component"]>>();
         expectTypeOf<ElementPropsExport>().toEqualTypeOf<NonNullable<ElementEntry["props"]>>();
+        expectTypeOf<ControlledProp>().toEqualTypeOf<NonNullable<ElementEntry["controlledProps"]>[string]>();
         expectTypeOf<AgentsOptions>().toEqualTypeOf<NonNullable<Validated["agents"]>>();
         expectTypeOf<McpOptions>().toEqualTypeOf<NonNullable<Validated["mcp"]>>();
         expectTypeOf<DeprecationsOptions>().toEqualTypeOf<NonNullable<Validated["deprecations"]>>();

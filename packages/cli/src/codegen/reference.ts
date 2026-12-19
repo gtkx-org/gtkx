@@ -1,8 +1,10 @@
 import type { Config } from "@gtkx/config";
 import { mergeOmittedProps } from "@gtkx/codegen";
 import { readBuiltinElementsForDocs, removeDocs, writeDocs } from "@gtkx/codegen/internal";
+import { mergeControlledProps } from "@gtkx/config/elements";
 import {
     resolveAcceptedChildTypes,
+    resolveControlledProps,
     resolveElementProps,
     resolveLazyElements,
     resolveOmittedProps,
@@ -55,6 +57,7 @@ const writeReference = async (options: WriteReferenceOptions): Promise<Reference
         acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
         omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
         lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
+        controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
         future: config.future,
         isForced: options.isForced === true,
     });

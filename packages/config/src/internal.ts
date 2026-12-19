@@ -9,6 +9,7 @@ export {
     isValidApplicationId,
     LIBRARY_APPLICATION_ID,
     resolveAcceptedChildTypes,
+    resolveControlledProps,
     resolveElementComponents,
     resolveElementProps,
     resolveLazyElements,
