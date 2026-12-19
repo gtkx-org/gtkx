@@ -1,5 +1,12 @@
 import type { ElementConfigOptions } from "@gtkx/config";
-import { BUILTIN_ELEMENTS, type ElementPropsExport, type ModuleExport, UNSUPPORTED_PROPS } from "@gtkx/config/elements";
+import {
+    BUILTIN_ELEMENTS,
+    CONTROLLED_PROPS,
+    type ControlledProp,
+    type ElementPropsExport,
+    type ModuleExport,
+    UNSUPPORTED_PROPS,
+} from "@gtkx/config/elements";
 import type { OmittedProps } from "../store/jsx/omitted-props.js";
 import { PROPS_ORIGIN, resolvePropsModule } from "../docs/props-modules.js";
 
@@ -13,6 +20,8 @@ type BuiltinElements = {
     props: Record<string, ElementPropsExport>;
     /** Props left out of the generated element props, keyed by GLib type name, unsupported properties included. */
     omittedProps: OmittedProps;
+    /** Props that hold state the user edits, keyed by GLib type name, each of which also takes its `default*` prop. */
+    controlledProps: Record<string, Record<string, ControlledProp>>;
 };
 
 type DocsBuiltinElements = BuiltinElements & { acceptedChildTypes: Record<string, string[]> };
@@ -54,6 +63,7 @@ const readBuiltinElements = (): Promise<BuiltinElements> => {
         lazyElements: [],
         props: {},
         omittedProps: {},
+        controlledProps: CONTROLLED_PROPS,
     };
     collectBuiltinElements(result, BUILTIN_ELEMENTS);
 
@@ -67,6 +77,7 @@ const readBuiltinElementsForDocs = (): Promise<DocsBuiltinElements> => {
         lazyElements: [],
         props: {},
         omittedProps: {},
+        controlledProps: CONTROLLED_PROPS,
         acceptedChildTypes: {},
     };
 

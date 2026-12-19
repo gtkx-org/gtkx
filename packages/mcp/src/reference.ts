@@ -10,12 +10,14 @@ import {
 } from "@gtkx/codegen";
 import { readBuiltinElementsForDocs } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
+import { mergeControlledProps } from "@gtkx/config/elements";
 import { errorMessage } from "@gtkx/utils";
 import {
     configCandidatePaths,
     configDependenciesFor,
     LIBRARY_APPLICATION_ID,
     resolveAcceptedChildTypes,
+    resolveControlledProps,
     resolveElementProps,
     resolveLazyElements,
     resolveOmittedProps,
@@ -224,6 +226,7 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
         props: { ...builtin.props, ...resolveElementProps(config.elements, root) },
         omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
         lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
+        controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
         acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
         future: config.future,
     });

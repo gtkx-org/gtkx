@@ -1,4 +1,4 @@
-import type { ElementPropsExport } from "@gtkx/config/elements";
+import { type ControlledProp, type ElementPropsExport, mergeControlledProps } from "@gtkx/config/elements";
 import type { Library } from "./gir/library.js";
 import type { PreparedStore, StoreOptions } from "./store/store-fs.js";
 import {
@@ -13,6 +13,7 @@ import { writeJsxStore } from "./store/jsx-store.js";
 import { ELEMENTS_FILENAME, renderGeneratedElements } from "./store/jsx/generated-elements.js";
 import { mergeOmittedProps, type OmittedProps } from "./store/jsx/omitted-props.js";
 import { generateJsxFiles } from "./store/jsx/pipeline.js";
+import { validateControlledProps } from "./store/jsx/props.js";
 
 type RunJsxCodegenOptions = {
     getLibrary: () => Library;
@@ -21,6 +22,7 @@ type RunJsxCodegenOptions = {
     userLazyElements: string[];
     userProps: Record<string, ElementPropsExport>;
     userOmittedProps: OmittedProps;
+    userControlledProps: Record<string, Record<string, ControlledProp>>;
     isGiRegenerated: boolean;
     isForced: boolean;
 };
@@ -43,6 +45,7 @@ const runJsxCodegen = async (options: RunJsxCodegenOptions): Promise<RunJsxCodeg
     );
     const props = { ...builtin.props, ...userProps };
     const omittedProps = mergeOmittedProps(builtin.omittedProps, options.userOmittedProps);
+    const controlledProps = mergeControlledProps(builtin.controlledProps, options.userControlledProps);
 
     const fingerprintInput: JsxFingerprintInput = {
         reactVersion: options.jsx.version,
@@ -50,6 +53,7 @@ const runJsxCodegen = async (options: RunJsxCodegenOptions): Promise<RunJsxCodeg
         lazyElements,
         props,
         omittedProps,
+        controlledProps,
     };
 
     if (!options.isForced && !options.isGiRegenerated) {
@@ -61,12 +65,14 @@ const runJsxCodegen = async (options: RunJsxCodegenOptions): Promise<RunJsxCodeg
     }
 
     const library = options.getLibrary();
+    validateControlledProps(library, options.userControlledProps);
 
     const { namespaces, intrinsicElementCount, elements } = generateJsxFiles(library, {
         components,
         lazyElements,
         props,
         omittedProps,
+        controlledProps,
     });
 
     const store = writeJsxStore({

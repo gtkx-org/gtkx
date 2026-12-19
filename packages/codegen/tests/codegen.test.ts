@@ -20,7 +20,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
+import type { ControlledProp } from "@gtkx/config";
+import { CONTROLLED_PROPS, defaultPropName, mergeControlledProps } from "@gtkx/config/elements";
 import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import ts from "typescript";
 import { aroundAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1148,6 +1149,31 @@ describe("generated bindings", () => {
         expect(await runCodegen({ ...options, jsx })).toMatchObject({ isRegenerated: false });
     });
 
+    it("shares the store with a project recorded before controlled props existed", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null || gi.owner === undefined) throw new Error("JSX store was not resolved");
+        const options = {
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            userLazyElements: ["GtkLabel"],
+        };
+        await runCodegen(options);
+        const records = join(dirname(gi.storeDir), `.${basename(gi.storeDir)}-store`, "projects.json");
+        const recorded = JSON.parse(readFileSync(records, "utf8")) as { projects: Record<string, object> };
+        const recordedBeforeControlledProps = "9756b255d8b50a62e106fe6beec679b1d0126b624e48328ea910c1421753d929";
+        recorded.projects[gi.owner] = { ...recorded.projects[gi.owner], jsx: recordedBeforeControlledProps };
+        writeFileSync(records, JSON.stringify(recorded));
+        const consumer = join(directory.path, "consumer");
+        mkdirSync(consumer);
+        const shared = resolveStore(consumer);
+        if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
+        await runCodegen({ ...options, libraries: ["GLib-2.0"], gi: shared.gi, jsx: shared.jsx });
+        expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["Gio-2.0", "GLib-2.0"]);
+    });
+
     it("shares bindings for the union of projects' libraries and rejects incompatible projects", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
@@ -1424,6 +1450,23 @@ describe("generated bindings", () => {
         writeFileSync(join(options.outDir, ".codegen-fingerprint.json"), "{}");
         expect(writeDocs(options).isRegenerated).toBe(true);
         expect(writeDocs(options).isRegenerated).toBe(false);
+    });
+
+    it("documents the default prop of a configured controlled prop", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+        const builtin = await readBuiltinElementsForDocs();
+        writeDocs({
+            ...builtin,
+            controlledProps: mergeControlledProps(builtin.controlledProps, {
+                GtkScaleButton: { value: { signal: "value-changed" } },
+            }),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+        expect(readFileSync(join(outDir, "gtk", "scale-button.md"), "utf8")).toContain("### `defaultValue`");
     });
 
     it("documents configured accepted child types on elements that inherit their children slot", async () => {
@@ -7618,7 +7661,13 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
         if (jsx === null) throw new Error("JSX store was not resolved");
-        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        await runCodegen({
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            userControlledProps: CONTROLLED_PROPS,
+        });
         const declared = Object.entries(CONTROLLED_PROPS).flatMap(([type, props]) =>
             Object.keys(props).map(
                 (prop) =>
@@ -7662,6 +7711,38 @@ describe("generated bindings", () => {
             diagnostics(
                 directory.path,
                 `${imports} export const button = createElement(GtkButton, { defaultLabel: "Hello" });`,
+            ),
+        ).not.toEqual([]);
+    });
+
+    it("types the default prop of a configured controlled prop and refuses an unwritable one", async () => {
+        using directory = createProject();
+        const generate = (controlledProps: Record<string, ControlledProp>) =>
+            generateBindings({
+                cwd: directory.path,
+                config: {
+                    applicationId: "org.gtkx.Controlled",
+                    elements: { config: { GtkScaleButton: { controlledProps } } },
+                },
+            });
+        await expect(generate({ level: { signal: "value-changed" } })).rejects.toThrow();
+        await expect(generate({ active: { signal: "notify::active" } })).rejects.toThrow();
+        await expect(generate({ cssName: { signal: "notify::css-name" } })).rejects.toThrow();
+        await generate({ value: { signal: "value-changed" } });
+        const imports =
+            'import { createElement } from "react"; import { GtkScaleButton, GtkVolumeButton } from "@gtkx/jsx/gtk";';
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports}
+                export const button = createElement(GtkScaleButton, { defaultValue: 0.5 });
+                export const volume = createElement(GtkVolumeButton, { defaultValue: 0.5 });`,
+            ),
+        ).toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const button = createElement(GtkScaleButton, { defaultValue: "loud" });`,
             ),
         ).not.toEqual([]);
     });

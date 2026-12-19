@@ -1,5 +1,5 @@
 import type { FutureOptions } from "@gtkx/config";
-import type { ElementPropsExport } from "@gtkx/config/elements";
+import type { ControlledProp, ElementPropsExport } from "@gtkx/config/elements";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
@@ -57,6 +57,11 @@ type CodegenRunnerOptions = {
     /** Props the project drops from the generated element props, keyed by GLib type name. */
     userOmittedProps?: OmittedProps;
     /**
+     * Props that hold state the user edits, keyed by GLib type name, added to the framework's own and replacing those
+     * it has for the same type and prop.
+     */
+    userControlledProps?: Record<string, Record<string, ControlledProp>>;
+    /**
      * The project's `future` flags. Those that change the generated bindings apply: `v3SignalHandlerArguments`,
      * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns` and `v3NullableGetters`.
      */
@@ -105,9 +110,9 @@ type GiStoreResult = { isRegenerated: boolean; namespaces: number; store: Prepar
  *
  * @param options Libraries, GIR paths, store locations, and generation settings.
  * @returns Regenerated outputs and elapsed time.
- * @throws If `girPath` is empty, or a package of the store's owner that imports the bindings cannot
- * import the store from its real path, as when it is installed above the store or linked from
- * another directory.
+ * @throws If `girPath` is empty, a `userControlledProps` entry names no property of its type that can be written
+ * after construction, or a package of the store's owner that imports the bindings cannot import the store from its
+ * real path, as when it is installed above the store or linked from another directory.
  */
 const runCodegen = async (options: CodegenRunnerOptions): Promise<CodegenRunnerResult> => {
     const start = Date.now();
@@ -192,6 +197,7 @@ const jsxUserOptions = (options: CodegenRunnerOptions) => ({
     userLazyElements: options.userLazyElements ?? [],
     userProps: options.userProps ?? {},
     userOmittedProps: options.userOmittedProps ?? {},
+    userControlledProps: options.userControlledProps ?? {},
 });
 
 const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library): GiStoreResult => {
@@ -228,6 +234,7 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
                   lazyElements: options.userLazyElements ?? [],
                   props: options.userProps ?? {},
                   omittedProps: options.userOmittedProps ?? {},
+                  controlledProps: options.userControlledProps ?? {},
               }),
 });
 

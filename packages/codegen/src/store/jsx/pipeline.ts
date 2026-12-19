@@ -1,3 +1,4 @@
+import type { ControlledProp } from "@gtkx/config/elements";
 import { sortStringsBy } from "@gtkx/utils";
 import type { Library } from "../../gir/library.js";
 import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
@@ -10,6 +11,7 @@ import { buildGirIndex } from "./gir-index.js";
 import { collectIntrinsicElementClasses, type GlibNamedClass } from "./intrinsic-elements.js";
 import { generateJsxSection } from "./jsx.js";
 import { type OmittedProps, setOmittedProps } from "./omitted-props.js";
+import { setControlledProps } from "./props.js";
 
 type JsxNamespaceFile = {
     directory: string;
@@ -27,6 +29,7 @@ type JsxGenerationOptions = {
     props?: ElementProps;
     omittedProps?: OmittedProps;
     lazyElements?: string[];
+    controlledProps?: Record<string, Record<string, ControlledProp>>;
 };
 
 type NamespaceFilesOptions = {
@@ -50,6 +53,7 @@ const generateJsxFiles = (library: Library, options: JsxGenerationOptions = {}):
     setElementProps(options.props ?? {});
     setOmittedProps(options.omittedProps ?? {});
     setLazyElements(options.lazyElements ?? []);
+    setControlledProps(options.controlledProps ?? {});
     const intrinsicElements = collectIntrinsicElementClasses(library);
     const intrinsicElementByGlibName = new Map(intrinsicElements.map((entry) => [entry.glibName, entry]));
     const girIndex = buildGirIndex(library);

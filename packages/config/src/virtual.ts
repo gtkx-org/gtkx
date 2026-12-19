@@ -42,6 +42,7 @@ const renderConfigModule = (
         `export const userEventSignals = ${JSON.stringify(config.userEventSignals)};`,
         `export const future = ${JSON.stringify(config.future)};`,
         `export const elements = ${JSON.stringify(appElements(config))};`,
+        `export const controlledProps = ${JSON.stringify(config.controlledProps)};`,
     ].join("\n");
 };
 

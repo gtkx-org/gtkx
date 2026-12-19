@@ -1,4 +1,5 @@
 import type { FutureOptions } from "@gtkx/config";
+import type { ControlledProp } from "@gtkx/config/elements";
 import { sortStringsBy } from "@gtkx/utils";
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -21,6 +22,7 @@ import { isMountableElement } from "../store/jsx/generated-elements.js";
 import { buildGirIndex } from "../store/jsx/gir-index.js";
 import { collectIntrinsicElementClasses, type GlibNamedClass } from "../store/jsx/intrinsic-elements.js";
 import { type OmittedProps, setOmittedProps } from "../store/jsx/omitted-props.js";
+import { setControlledProps } from "../store/jsx/props.js";
 import { type ElementPageContext, renderElementPage } from "./element-page.js";
 import { createPropsCatalog, type PropsCatalog } from "./handwritten-props.js";
 import { overrideMembers } from "./override-members.js";
@@ -53,6 +55,7 @@ type DocsOptions = {
     omittedProps?: OmittedProps;
     acceptedChildTypes?: Record<string, string[]>;
     lazyElements?: string[];
+    controlledProps?: Record<string, Record<string, ControlledProp>>;
     future?: FutureOptions | undefined;
     isForced?: boolean;
 };
@@ -436,6 +439,7 @@ const docsFingerprintInput = (options: DocsOptions): DocsFingerprintInput => ({
     omittedProps: options.omittedProps ?? {},
     acceptedChildTypes: options.acceptedChildTypes ?? {},
     lazyElements: options.lazyElements ?? [],
+    controlledProps: options.controlledProps ?? {},
 });
 
 const writeDocs = (options: DocsOptions): DocsResult => {
@@ -445,6 +449,7 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     setOmittedProps(input.omittedProps);
     setAcceptedChildTypes(input.acceptedChildTypes);
     setLazyElements(input.lazyElements);
+    setControlledProps(input.controlledProps);
     const manifestPath = join(options.outDir, MANIFEST_FILENAME);
     const previous = readDocsManifest(manifestPath);
     const cached = cachedDocsResult(options, previous, input);

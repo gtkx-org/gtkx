@@ -3,6 +3,7 @@ import { defu } from "defu";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { configError, isRecord } from "./config-error.ts";
+import type { ControlledProp } from "./controlled-props.ts";
 import { type DeployOptions, deploySchema } from "./deploy.ts";
 import { girLibrary, text, textList } from "./schema-text.ts";
 import { resolveUserEventSignals } from "./user-event-signals.ts";
@@ -247,6 +248,20 @@ type ElementConfigOptions = {
      * @defaultValue `[]`: every GObject property becomes a prop
      */
     omittedProps?: string[] | undefined;
+    /**
+     * Props that hold state the user edits, keyed by prop name as JSX spells it, each with the signal that reports a
+     * change. They work as the built-in controlled props of GTK and Adwaita widgets do: each gets its `default*` prop,
+     * and under `future.v3ControlledRestore` returns to its rendered value after a change the user makes. Subtypes and
+     * implementers inherit them, and an entry replaces the built-in one for the same prop. Codegen fails when the type
+     * has no property by that name that can be written after construction.
+     *
+     * @defaultValue `{}`: only the built-in controlled props
+     * @example
+     * ```ts
+     * GtkScaleButton: { controlledProps: { value: { signal: "value-changed" } } },
+     * ```
+     */
+    controlledProps?: Record<string, ControlledProp> | undefined;
 };
 
 /** The `elements` options: custom element behaviors and per-type overrides for generated elements. */
@@ -581,6 +596,11 @@ type ResolvedConfig = {
      * lists them. The renderer treats them as construct-only, together with a built-in type's own.
      */
     constructOnlyProps: Record<string, string[]>;
+    /**
+     * The controlled props that `controlledProps` in `elements.config` declares, keyed by GLib type name, for each type
+     * that declares them. The renderer adds them to the built-in ones.
+     */
+    controlledProps: Record<string, Record<string, ControlledProp>>;
 };
 
 const APPLICATION_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)+$/;
@@ -647,6 +667,25 @@ const elementPropsSchema = moduleExportSchema.extend({
     constructOnly: z.array(z.string()).optional(),
 }) satisfies z.ZodType<ElementPropsExport>;
 
+const controlledPropSchema = z.strictObject(
+    {
+        signal: text("must be a non-empty signal name"),
+        reportedBy: textList("signal name", "must be an array of signal names").optional(),
+        enabledBy: text("must be a non-empty prop name").optional(),
+        range: z
+            .tuple([text("must be a non-empty prop name"), text("must be a non-empty prop name")], {
+                error: "must be a [min, max] pair of prop names",
+            })
+            .optional(),
+        namesChild: z.boolean({ error: "must be a boolean" }).optional(),
+        positionIn: text("must be a non-empty property name").optional(),
+        refusedSignal: text("must be a non-empty signal name").optional(),
+        refusedUnless: text("must be a non-empty prop name").optional(),
+        isAnchored: z.boolean({ error: "must be a boolean" }).optional(),
+    },
+    { error: "must be a { signal } object" },
+) satisfies z.ZodType<ControlledProp>;
+
 const elementConfigSchema = z.strictObject({
     component: moduleExportSchema.optional(),
     props: elementPropsSchema.optional(),
@@ -660,6 +699,7 @@ const elementConfigSchema = z.strictObject({
             { error: "must be an array of property names" },
         )
         .optional(),
+    controlledProps: z.record(z.string(), controlledPropSchema, { error: "must be a record of prop names" }).optional(),
 }) satisfies z.ZodType<ElementConfigOptions>;
 
 const elementsSchema = z.strictObject({
@@ -835,6 +875,9 @@ const resolveOmittedProps = (elements: Config["elements"]): Record<string, strin
 const resolveConstructOnlyProps = (elements: Config["elements"]): Record<string, string[]> =>
     elementEntryValues(elements, ({ props }) => props?.constructOnly);
 
+const resolveControlledProps = (elements: Config["elements"]): Record<string, Record<string, ControlledProp>> =>
+    elementEntryValues(elements, (entry) => entry.controlledProps);
+
 const isAgentRulesEnabled = (config: Config, isApplication: boolean): boolean => config.agents?.rules ?? isApplication;
 const isAgentReferenceEnabled = (config: Config, isApplication: boolean): boolean =>
     config.agents?.reference ?? isApplication;
@@ -868,6 +911,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
     constructOnlyProps: resolveConstructOnlyProps(config.elements),
+    controlledProps: resolveControlledProps(config.elements),
 });
 
 export {
@@ -885,6 +929,7 @@ export {
     resolveElementComponents,
     resolveElementProps,
     resolveAcceptedChildTypes,
+    resolveControlledProps,
     resolveMcpSettings,
     resolveOmittedProps,
     resolveConfig,

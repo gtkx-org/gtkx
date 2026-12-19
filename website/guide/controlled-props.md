@@ -20,3 +20,22 @@ Render the new value while the handler runs. An update made later, after an `awa
 The flag also covers `visible` on windows and popovers and `active` on `GtkMenuButton`. GTKX refuses every close request of a window given `visible`, including one from `close()`, once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`. That hides it without destroying it: it stays one of the application's windows and keeps the app running, and `visible={true}` shows it again. GTKX refuses after GTK's default handler, so a handler connected to run after it, as `useSignal` does with `isAfter: true`, never sees the close; handle it in `onCloseRequest` or a handler connected without `isAfter`.
 
 A window that passes `visible` without setting it to `false` from `onCloseRequest` can no longer be closed by the user. [Closing](/guide/modals-and-portals#closing) lists the handler that answers each close.
+
+## Declaring controlled props
+
+GTKX knows the controlled props of GTK and Adwaita widgets. For a prop it does not cover, such as one on a widget from another library, declare it under the widget's GLib type name in `gtkx.config.ts`, with the signal the widget emits when the user changes it:
+
+```ts
+import { defineConfig } from "@gtkx/config";
+
+export default defineConfig({
+    applicationId: "com.example.App",
+    elements: {
+        config: {
+            GtkScaleButton: { controlledProps: { value: { signal: "value-changed" } } },
+        },
+    },
+});
+```
+
+The prop then works as a built-in one: subtypes inherit it, codegen gives the element its `default*` prop, here `defaultValue`, and the flag restores its rendered value. An entry for a prop that GTKX already covers replaces the built-in one. Codegen fails when the type has no property by that name that can be written after construction. [`ControlledProp`](/reference/@gtkx/config/index/type-aliases/ControlledProp) describes the other fields, such as `reportedBy` for further signals that report the same change.

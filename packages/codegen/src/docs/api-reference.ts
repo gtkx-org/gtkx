@@ -1,4 +1,5 @@
 import type { FutureOptions } from "@gtkx/config";
+import type { ControlledProp } from "@gtkx/config/elements";
 import { sanitizeIdentifier, sanitizeTypeIdentifier, sortStrings, sortStringsBy } from "@gtkx/utils";
 import { resolve } from "node:path";
 import type { GirClass } from "../gir/class.js";
@@ -28,6 +29,7 @@ import {
     implementedInterfaces,
 } from "../store/jsx/intrinsic-elements.js";
 import { type OmittedProps, setOmittedProps } from "../store/jsx/omitted-props.js";
+import { setControlledProps } from "../store/jsx/props.js";
 import { bindingTypesFor } from "./binding-types.js";
 import { type ElementPageContext, renderElementPage } from "./element-page.js";
 import { createPropsCatalog, type PropsCatalog } from "./handwritten-props.js";
@@ -62,6 +64,8 @@ type ApiReferenceOptions = {
     acceptedChildTypes?: Record<string, string[]>;
     /** Elements their parent container creates; without it their pages show construct-only props they reject. */
     lazyElements?: string[];
+    /** Props that hold state the user edits, keyed by GLib type name; without it pages miss their `default*` props. */
+    controlledProps?: Record<string, Record<string, ControlledProp>>;
     /**
      * The project's `future` flags. Those that change the generated bindings apply to the pages:
      * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence`, `v3NullArrayReturns` and `v3NullableGetters`.
@@ -538,6 +542,7 @@ class ApiReference {
     private omittedProps: OmittedProps;
     private acceptedChildTypes: Record<string, string[]>;
     private lazyElements: string[];
+    private controlledProps: Record<string, Record<string, ControlledProp>>;
 
     /** Indexes every symbol and JSX element in the GIR data the options point at, and the names the overrides add. */
     constructor(options: ApiReferenceOptions) {
@@ -546,6 +551,7 @@ class ApiReference {
         this.omittedProps = options.omittedProps ?? {};
         this.acceptedChildTypes = options.acceptedChildTypes ?? {};
         this.lazyElements = options.lazyElements ?? [];
+        this.controlledProps = options.controlledProps ?? {};
         this.library = Library.load(options.libraries, options.girPath, options.future);
         this.giInputs = {
             libraries: options.libraries,
@@ -578,6 +584,7 @@ class ApiReference {
         setOmittedProps(this.omittedProps);
         setAcceptedChildTypes(this.acceptedChildTypes);
         setLazyElements(this.lazyElements);
+        setControlledProps(this.controlledProps);
     }
 
     private add(entry: SymbolEntry): void {
