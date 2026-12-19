@@ -24,7 +24,7 @@ type PluginState = {
 const ICONS_DIR = "icons";
 const APP_ICONS_ID = "\0gtkx-app-icons";
 const APP_ICONS_ID_RE = new RegExp(`^${APP_ICONS_ID}$`);
-const REGISTER_ICONS_SPECIFIER = "@gtkx/react/register-icons";
+const REGISTER_ICONS_SPECIFIER = "@gtkx/react/internal";
 
 const findIconFiles = (state: PluginState): ListedFile[] => {
     if (state.source.kind === "theme") {

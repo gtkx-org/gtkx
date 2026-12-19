@@ -29,6 +29,8 @@ export { createCustomLayoutComponent } from "./components/custom-layout.js";
 /** @internal */
 export { createWindowComponent } from "./components/window.js";
 export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
+export { registerAppElements } from "./reconciler/registry.js";
+export { registerAppIcons } from "./utils/app-icons.js";
 /** @internal */
 export { ParentWindowContext } from "./hooks/use-parent-window.js";
 export { useLatestRef } from "./hooks/use-latest-ref.js";

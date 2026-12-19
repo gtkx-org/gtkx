@@ -165,6 +165,14 @@ const registerElements = (map: Record<string, ElementConfig<never>>, options: { 
 };
 
 /**
+ * Registers the element behavior map of the module that `elements.behaviors` names, ahead of the built-in
+ * behaviors. `virtual:gtkx-elements` calls it before any of the app's own modules run.
+ */
+const registerAppElements = (elements: Record<string, ElementConfig<never>>): void => {
+    registerElements(elements, { isPrepended: true });
+};
+
+/**
  * Identity helper that types the module named by `elements.behaviors` in `gtkx.config.ts`, or the map a
  * component library exports for apps to include there, enabling editor autocompletion and type checking. Key
  * each entry by GLib type name and write each behavior with {@link defineBehavior} so its hooks receive the
@@ -194,6 +202,7 @@ const forTypes = (types: string[], config: ElementConfig<never>): Record<string,
 export {
     ELEMENTS,
     mergeElementConfigs,
+    registerAppElements,
     registerElements,
     defineElements,
     defineBehavior,

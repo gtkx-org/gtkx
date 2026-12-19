@@ -49,7 +49,7 @@ const renderElementsModule = (config: ResolvedConfig): string =>
     config.elements === null
         ? ""
         : [
-              'import { registerAppElements } from "@gtkx/react/register-elements";',
+              'import { registerAppElements } from "@gtkx/react/internal";',
               `import elements from ${JSON.stringify(config.elements)};`,
               "registerAppElements(elements);",
           ].join("\n");
