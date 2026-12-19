@@ -4,7 +4,7 @@ import type * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
-    coerceObjectProperty,
+    coerceProperty,
     getInstanceType,
     isReadableProperty as isReadableObjectProperty,
     signalForHandlerName,
@@ -280,7 +280,7 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
         if (name === TEXT_PROP && object instanceof Gtk.Editable && typeof value === "string") {
             writeEditableText(object, value);
         } else {
-            Reflect.set(object, name, coerceObjectProperty(object, name, value));
+            Reflect.set(object, name, coerceProperty(object, name, value));
         }
     });
 };

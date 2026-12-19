@@ -1,5 +1,5 @@
-import { createErrorDomain, promisify, trimFinish } from "@gtkx/runtime";
-import { getHandle, readPointerField, registerWrapperClass, resolveType, t } from "@gtkx/runtime/internal";
+import { createErrorDomain, promisify } from "@gtkx/runtime";
+import { getHandle, readPointerField, registerWrapperClass, resolveType, t, trimFinish } from "@gtkx/runtime/internal";
 import { runInNewContext } from "node:vm";
 import { expect, test } from "vitest";
 

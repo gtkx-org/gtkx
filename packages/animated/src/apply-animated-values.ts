@@ -2,7 +2,7 @@ import type { Lookup } from "@react-spring/types";
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { applyStyle, applyWrite } from "@gtkx/react/internal";
-import { coerceObjectProperty } from "@gtkx/runtime";
+import { coerceProperty } from "@gtkx/runtime";
 import { Children } from "react";
 
 const LABEL_PROP = "label";
@@ -86,7 +86,7 @@ const didApplyValue = (instance: object, name: string, value: unknown): boolean 
     }
 
     applyWrite(name, () => {
-        Reflect.set(instance, name, coerceObjectProperty(instance, name, value));
+        Reflect.set(instance, name, coerceProperty(instance, name, value));
     });
 
     return true;

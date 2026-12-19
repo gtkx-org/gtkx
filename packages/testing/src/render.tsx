@@ -2,7 +2,7 @@ import type { Root, RootElement } from "@gtkx/react";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createRoot } from "@gtkx/react";
-import { isRootElement, ParentWindowContext, settleAccessible } from "@gtkx/react/internal";
+import { isRootElement, ParentWindowContext, applyMappedAccessible } from "@gtkx/react/internal";
 import { type ErrorInfo, type ReactNode, StrictMode } from "react";
 import type { RenderResult } from "./bound-queries.js";
 import type { QueryMap, RenderOptions } from "./types.js";
@@ -64,7 +64,7 @@ const settleWindow = async (
             }),
     );
 
-    settleAccessible();
+    applyMappedAccessible();
     const failure = window === null ? null : findFailure(window);
 
     if (failure !== null) {

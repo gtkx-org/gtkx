@@ -35,6 +35,7 @@ const PUBLIC_VALUES = [
     "ValueMarshalError",
     "callParent",
     "coerceObjectProperty",
+    "coerceProperty",
     "createErrorDomain",
     "disconnectSignal",
     "getClassType",
