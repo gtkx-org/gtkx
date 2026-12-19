@@ -721,16 +721,11 @@ impl Handle {
         Ok(())
     }
 
-    /// Rejects releasing the record behind a view of memory a library keeps, which would free
-    /// what the library still uses.
-    pub(crate) fn check_releasable(&self) -> anyhow::Result<()> {
-        anyhow::ensure!(
-            self.access() == Access::Writable,
-            "{} is memory a library owns, so no call can release it",
-            self.description()
-        );
-
-        Ok(())
+    /// Whether a call may release the record behind the handle. A view of memory a library keeps
+    /// is not releasable, since releasing it would free what the library still uses.
+    #[must_use]
+    pub(crate) fn is_releasable(&self) -> bool {
+        self.access() == Access::Writable
     }
 
     /// Records the type the handle's memory was allocated for or a codec decoded it as, such as
