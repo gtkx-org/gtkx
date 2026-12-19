@@ -248,13 +248,6 @@ const settledScreen = async (): Promise<void> => {
         .filter((window) => window.getMapped());
     const isActive = (): boolean => windows.some((window) => window.isActive());
     await Promise.all(windows.map((window) => settled(window, isActive)));
-    /* TODO: Redraw the focus until GTK redraws GtkText's caret when it gains focus with cursor blink off.
-     * https://github.com/gtkx-org/gtkx/issues/1177
-     */
-    for (const window of windows) {
-        window.getFocus()?.queueDraw();
-    }
-    await Promise.all(windows.map((window) => settled(window, isActive)));
 };
 
 const round = (value: number): number => Math.round(value * 2) / 2;
