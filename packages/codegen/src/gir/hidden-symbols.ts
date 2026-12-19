@@ -125,7 +125,6 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "gst_check_abi_list",
     "gst_device_provider_class_add_static_metadata",
     "gst_device_provider_class_set_static_metadata",
-    "gst_dsd_convert",
     "gst_element_class_add_static_metadata",
     "gst_element_class_set_static_metadata",
     "gst_event_new_sink_message",
