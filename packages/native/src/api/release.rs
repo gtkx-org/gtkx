@@ -14,12 +14,13 @@ pub fn release_handle(handle: &External<Handle>) -> Result<()> {
     native_result("releaseHandle", handle.release(Release::Early))
 }
 
-/// Throws unless a call may release the record behind a handle: memory GTKX owns, or storage a
-/// caller lends a callback to fill. A view of memory a library keeps is refused before the call,
-/// since releasing it would free what the library still uses.
+/// Whether a call may release the record behind a handle: memory GTKX owns, or storage a caller
+/// lends a callback to fill. A view of memory a library keeps is not releasable, since releasing
+/// it would free what the library still uses.
 #[napi(catch_unwind)]
-pub fn check_releasable(handle: &External<Handle>) -> Result<()> {
-    native_result("release", handle.check_releasable())
+#[must_use]
+pub fn is_handle_releasable(handle: &External<Handle>) -> bool {
+    handle.is_releasable()
 }
 
 /// Whether the instance a handle references can still be used: false once the handle has been

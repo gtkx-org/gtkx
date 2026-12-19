@@ -196,7 +196,7 @@ test("a call that takes a record without const changes a view its library lends 
 test("a call that releases a record refuses a view of memory its library keeps", () => {
     expect(() => {
         release(getTable().link);
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(released()).toBe(0);
     expect(linkedValue()).toBe(4);
 });

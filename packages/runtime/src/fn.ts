@@ -1,5 +1,5 @@
 import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
-import { bind as nativeBind, checkReleasable, createFunction, releaseHandle } from "./native.js";
+import { bind as nativeBind, createFunction, isHandleReleasable, releaseHandle } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
 import {
@@ -452,6 +452,19 @@ function fromNativeCallable(
     };
 }
 
+const releasedHandle = (
+    arg: Arg,
+    input: unknown,
+    index: number,
+    rejectArgument: ArgumentRejection,
+): ExternalObject<Handle> | null => {
+    try {
+        return toNative(arg.type, input) as ExternalObject<Handle> | null;
+    } catch (error) {
+        throw rejectArgument(index, error);
+    }
+};
+
 /** Ends the records a call releases once it returns, so nothing reaches what they held. */
 const releasingCallable = (
     callable: (...inputs: unknown[]) => unknown,
@@ -466,18 +479,17 @@ const releasingCallable = (
 
     return (...inputs) => {
         const handles = released.map(({ arg, index, inputIndex }) => {
-            try {
-                return toNative(arg.type, inputs[inputIndex]) as ExternalObject<Handle> | null;
-            } catch (error) {
-                throw rejectArgument(index, error);
-            }
-        });
+            const handle = releasedHandle(arg, inputs[inputIndex], index, rejectArgument);
 
-        for (const handle of handles) {
-            if (handle !== null) {
-                checkReleasable(handle);
+            if (handle !== null && !isHandleReleasable(handle)) {
+                throw rejectArgument(
+                    index,
+                    new TypeError("the record is memory a library owns, so no call can release it"),
+                );
             }
-        }
+
+            return handle;
+        });
 
         const result = callable(...inputs);
 
