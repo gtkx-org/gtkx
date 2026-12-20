@@ -1,3 +1,20 @@
+## 2.6.0 (2026-12-20)
+
+### 🚀 Features
+
+- `controlledProps` in `elements.config` declares controlled props for widgets that GTKX does not cover, which then get their `default*` prop and are restored under `future.v3ControlledRestore` as built-in ones are. ([#2230](https://github.com/gtkx-org/gtkx/pull/2230))
+- `BUILTIN_ELEMENTS` from `@gtkx/react/config` and `getWrapperClass`, `installMixins`, `trimFinish` and `valueIsA` from `@gtkx/runtime` are deprecated and will be removed in 3.0, and `coerceObjectProperty` is renamed to `coerceProperty`, with the old name deprecated. ([#2226](https://github.com/gtkx-org/gtkx/pull/2226))
+
+### 🩹 Fixes
+
+- A call that would release a record its library owns throws a `TypeError` that names the function and the argument. ([#2227](https://github.com/gtkx-org/gtkx/pull/2227))
+- Reading `webView` on a `WebKit.PrintOperation` now keeps the view's reference count balanced. ([#2402](https://github.com/gtkx-org/gtkx/pull/2402))
+- The generator no longer lists `gst_dsd_convert` as hidden, because it already leaves out every function that takes an array of unknown length. ([#2231](https://github.com/gtkx-org/gtkx/pull/2231))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.5.1 (2026-12-17)
 
 ### 🩹 Fixes
