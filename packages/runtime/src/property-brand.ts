@@ -1,5 +1,6 @@
 const propertyMapOverride: unique symbol = Symbol("gtkx.propertyMapOverride");
 const writablePropertyMapOverride: unique symbol = Symbol("gtkx.writablePropertyMapOverride");
+const propertyReadComplete: unique symbol = Symbol("gtkx.propertyReadComplete");
 const propertyWriteComplete: unique symbol = Symbol("gtkx.propertyWriteComplete");
 const descriptorFreePropertySpec: unique symbol = Symbol("gtkx.descriptorFreePropertySpec");
 const declaredPropertyMember: unique symbol = Symbol("gtkx.declaredPropertyMember");
@@ -11,6 +12,7 @@ export {
     declaredPropertyMember,
     descriptorFreePropertySpec,
     propertyMapOverride,
+    propertyReadComplete,
     propertyWriteComplete,
     writablePropertyMapOverride,
 };

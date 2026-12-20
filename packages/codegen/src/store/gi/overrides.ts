@@ -93,6 +93,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "window", exports: [], needsBootstrap: true },
     ],
     pango: [{ module: "layout-line", exports: [], needsBootstrap: true }],
+    webkit: [{ module: "print-operation", exports: [], needsBootstrap: true }],
 };
 
 /**

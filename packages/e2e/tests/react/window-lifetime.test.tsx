@@ -2,6 +2,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import * as WebKit from "@gtkx/gi/webkit";
 import { getHandle, isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { waitFor } from "@gtkx/testing";
 import { expect, it } from "vitest";
@@ -132,6 +133,21 @@ function readPagesOfReleasedNotebook(read: (notebook: Gtk.Notebook) => GObject.O
     };
 }
 
+const webViewReads: { name: string; read: (operation: WebKit.PrintOperation) => GObject.Object | null }[] = [
+    { name: "the webView property", read: (operation) => operation.webView },
+    { name: "GObject.getProperty", read: (operation) => GObject.getProperty(operation, "webView") },
+    ...["web-view", "web_view"].map((propertyName) => ({
+        name: `a GValue property read of ${propertyName}`,
+        read: (operation: WebKit.PrintOperation) => {
+            const value = new GObject.Value();
+            operation.getProperty(propertyName, value);
+
+            return value.getObject();
+        },
+    })),
+    { name: "getv", read: (operation) => operation.getv(["web-view"])[0]?.getObject() ?? null },
+];
+
 function setDefault(window: Gtk.Window, write: DefaultWrite, label: string): WeakRef<Gtk.Button> {
     const widget = new Gtk.Button({ label });
     write(window, widget);
@@ -215,6 +231,25 @@ it.each(pageReads)(
 
         expect(isNativeHandleAlive(pagesWitness)).toBe(false);
         expect(isNativeHandleAlive(notebookWitness)).toBe(false);
+    },
+);
+
+it.each(webViewReads)(
+    "keeps a web view in its window and usable after reading it from its print operation through $name",
+    async ({ read }) => {
+        const webView = new WebKit.WebView();
+        const window = new Gtk.Window({ child: webView });
+        const operation = new WebKit.PrintOperation({ webView });
+
+        for (let reads = 0; reads < 5; reads++) {
+            expect(read(operation)).toBe(webView);
+        }
+        await collect(5);
+
+        expect(window.getChild()).toBe(webView);
+        webView.setZoomLevel(2);
+        expect(webView.getZoomLevel()).toBe(2);
+        window.destroy();
     },
 );
 
