@@ -189,6 +189,35 @@ gtkx build && vitest run --config vitest.i18n.config.ts
 
 The locale must be installed: `locale -a` lists it, and on Fedora 44 French comes with `glibc-langpack-fr`.
 
+### Test several locales
+
+To cover more than one locale in a single run, make each locale a Vitest project. Every project runs the same `*.i18n.tsx` files in its own workers, so gettext reads the locale for that project at startup:
+
+```ts [vitest.i18n.config.ts]
+import gtkx from "@gtkx/cli/vitest-plugin";
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+const localeDir = resolve(import.meta.dirname, "dist/locale");
+
+const locale = (name: string, lang: string) => ({
+    plugins: [gtkx({ localeDir })],
+    test: {
+        name,
+        include: ["tests/**/*.i18n.tsx"],
+        env: { LANG: lang, LANGUAGE: name, LC_ALL: lang },
+    },
+});
+
+export default defineConfig({
+    test: {
+        projects: [locale("fr", "fr_FR.UTF-8"), locale("de", "de_DE.UTF-8")],
+    },
+});
+```
+
+`gtkx build && vitest run --config vitest.i18n.config.ts` then runs the suite once per locale, and `--project de` runs just one. Each locale must be installed, as above.
+
 ## Translate a component library
 
 A [component library](/guide/workspaces#component-libraries) translates its own text with its own catalogs. Declare its gettext domain in `package.json`, publish its `po` directory, and list `@gtkx/i18n` as a peer dependency:
