@@ -103,7 +103,7 @@ export {
     registerInterfacePropertyTarget,
 } from "./properties.js";
 export { trimFinish } from "./promisify.js";
-export { propertyWriteComplete } from "./property-brand.js";
+export { propertyReadComplete, propertyWriteComplete } from "./property-brand.js";
 export type { DescriptorFreePropertySpec } from "./property-brand.js";
 export type {
     BindingTransform,

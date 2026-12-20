@@ -17,7 +17,7 @@ import {
     writableObjectPropertyFor,
     writePropertyValue,
 } from "./properties.js";
-import { propertyWriteComplete } from "./property-brand.js";
+import { propertyReadComplete, propertyWriteComplete } from "./property-brand.js";
 import { getHandle, getInstanceType, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT, typeIsA } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
@@ -314,6 +314,10 @@ function getProperty(obj: object, propertyName: string, descriptor: Descriptor):
         retained !== undefined && descriptor.kind === "callback"
             ? fromNative(descriptor, retained)
             : fromPropertyValueForDescriptor(descriptor, value);
+    (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
+        propertyName,
+        result,
+    );
     return typeof result === "function" ? result.bind(obj) : result;
 }
 
@@ -343,6 +347,10 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
                     descriptor.kind === "array" ? preserveArrayNull(descriptor) : descriptor,
                     property.value,
                 );
+    (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
+        property.name,
+        result,
+    );
     return typeof result === "function" ? result.bind(obj) : result;
 }
 
