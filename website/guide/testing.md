@@ -185,6 +185,8 @@ Pointer helpers other than `drop` and `dragAndDrop` give legacy controllers no e
 
 `keyboard` finds the key controllers, shortcuts and input methods a key would reach and calls them, then does what GTK would do with the key afterwards, such as moving the focus on `{Tab}`. GTK's own handlers that read the event it is delivering do not run, such as a search entry's key capture and GtkSourceView's auto-indent; the [`keyboard` reference](/reference/@gtkx/testing/variables/userEvent) lists them.
 
+`type` presses no keys for the characters it types: it commits each character directly to the editable widget's input method, so key controllers and shortcuts do not see it. Keys named in braces, such as `{Enter}`, `{Backspace}` or `{Tab}`, are pressed as `keyboard` presses them, and with a shortcut modifier held the characters are pressed too.
+
 Turn on the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3realkeyevents) future flag to hand each key to GTK as the compositor does, so GTK runs all of its own key handling. `{Shift>}a` then types `A`, as on a real keyboard, and `A` gets a Shift press and release around it. A character that the keyboard layout lacks is committed to the input method, so key controllers receive no key for it. Keys on the AltGr levels cannot be pressed: a character there is committed, and any other key that the layout lacks, such as `{F13}` on a US layout, throws.
 
 ### Hover and the pointer
