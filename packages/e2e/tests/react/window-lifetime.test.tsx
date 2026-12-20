@@ -136,15 +136,16 @@ function readPagesOfReleasedNotebook(read: (notebook: Gtk.Notebook) => GObject.O
 const webViewReads: { name: string; read: (operation: WebKit.PrintOperation) => GObject.Object | null }[] = [
     { name: "the webView property", read: (operation) => operation.webView },
     { name: "GObject.getProperty", read: (operation) => GObject.getProperty(operation, "webView") },
-    {
-        name: "a GValue property read",
-        read: (operation) => {
+    ...["web-view", "web_view"].map((propertyName) => ({
+        name: `a GValue property read of ${propertyName}`,
+        read: (operation: WebKit.PrintOperation) => {
             const value = new GObject.Value();
-            operation.getProperty("web-view", value);
+            operation.getProperty(propertyName, value);
 
             return value.getObject();
         },
-    },
+    })),
+    { name: "getv", read: (operation) => operation.getv(["web-view"])[0]?.getObject() ?? null },
 ];
 
 function setDefault(window: Gtk.Window, write: DefaultWrite, label: string): WeakRef<Gtk.Button> {
