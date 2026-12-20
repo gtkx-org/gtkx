@@ -23,8 +23,8 @@ import { TYPE_OBJECT, typeIsA } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
 import {
     fromObjectPropertyValue,
-    fromPropertyValueForDescriptor,
     fromValue,
+    fromValueForDescriptor,
     isValueInstance,
     newValueForType,
     toValueForType,
@@ -313,7 +313,7 @@ function getProperty(obj: object, propertyName: string, descriptor: Descriptor):
     const result =
         retained !== undefined && descriptor.kind === "callback"
             ? fromNative(descriptor, retained)
-            : fromPropertyValueForDescriptor(descriptor, value);
+            : fromValueForDescriptor(descriptor, value);
     (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
         propertyName,
         result,
@@ -343,7 +343,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
             ? fromNative(descriptor, retained)
             : descriptor === undefined
               ? fromObjectPropertyValue(property.value)
-              : fromPropertyValueForDescriptor(
+              : fromValueForDescriptor(
                     descriptor.kind === "array" ? preserveArrayNull(descriptor) : descriptor,
                     property.value,
                 );

@@ -489,7 +489,6 @@ const scalarGArrayValueType = (descriptor: ArrayDescriptor): ValueType =>
     });
 
 const containerValueTypes: WeakMap<Descriptor, ValueType> = new WeakMap();
-const transferredPropertyGetters: WeakMap<Descriptor, ValueGetter> = new WeakMap();
 const pointerNumberValueType = bindValueType("pointer", biguint64T);
 
 const borrowDescriptor = (descriptor: Descriptor): Descriptor => {
@@ -1088,29 +1087,6 @@ const fromValueForDescriptor = (descriptor: Descriptor, value: ExternalObject<Ha
     return fromValue(value);
 };
 
-/**
- * GI property transfer annotations can provide a container reference in addition to the GValue's
- * own boxed reference. Consume it only for property reads; generic GValues retain borrowed semantics.
- * See https://github.com/GNOME/pygobject/blob/main/gi/pygi-property.c and gi/pygi-cache-hashtable.c.
- */
-const fromPropertyValueForDescriptor = (descriptor: Descriptor, value: ExternalObject<Handle>): unknown => {
-    if (
-        descriptor.kind === "hashtable" &&
-        descriptor.ownership === "full" &&
-        typeFundamental(getValueType(value)) === TYPE_BOXED
-    ) {
-        const get = transferredPropertyGetters.getOrInsertComputed(descriptor, () =>
-            bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], {
-                ...descriptor,
-                keyDescriptor: borrowDescriptor(descriptor.keyDescriptor),
-                valueDescriptor: borrowDescriptor(descriptor.valueDescriptor),
-            }),
-        );
-        return fromNative(descriptor, get(value));
-    }
-    return fromValueForDescriptor(descriptor, value);
-};
-
 const inferredValueGuard: ValueGuard = (jsValue) => inferValueGType(jsValue, wrapperGType(jsValue)) !== TYPE_INVALID;
 
 const byteArrayValueGuard: ValueGuard = (jsValue) =>
@@ -1184,7 +1160,6 @@ export {
     unpackValueHandle,
     fromObjectPropertyValue,
     fromValueForDescriptor,
-    fromPropertyValueForDescriptor,
     valueGuardOverrideFor,
     newValueForType,
     outValueForDescriptor,

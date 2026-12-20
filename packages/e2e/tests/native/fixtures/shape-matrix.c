@@ -2558,6 +2558,111 @@ gtkx_shapes_hand_fill_gvalue_to_handlers (GtkxShapesSender *sender)
   return result;
 }
 
+/* An object constructed through GInitable whose hash table property, annotated transfer full, hands each read a new
+ * table that only the GValue owns, as g_value_take_boxed does. */
+
+typedef struct
+{
+  GObject parent_instance;
+  GHashTable *labels;
+} GtkxShapesHolder;
+
+typedef struct
+{
+  GObjectClass parent_class;
+} GtkxShapesHolderClass;
+
+enum
+{
+  HOLDER_PROP_LABELS = 1,
+};
+
+static gboolean
+gtkx_shapes_holder_initable_init (GInitable *initable, GCancellable *cancellable, GError **error)
+{
+  (void) initable;
+  (void) cancellable;
+  (void) error;
+
+  return TRUE;
+}
+
+static void
+gtkx_shapes_holder_initable_iface_init (GInitableIface *iface)
+{
+  iface->init = gtkx_shapes_holder_initable_init;
+}
+
+G_DEFINE_TYPE_WITH_CODE (GtkxShapesHolder, gtkx_shapes_holder, G_TYPE_OBJECT,
+                         G_IMPLEMENT_INTERFACE (G_TYPE_INITABLE, gtkx_shapes_holder_initable_iface_init))
+
+static GHashTable *
+copy_label_table (GHashTable *source)
+{
+  GHashTable *table = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+  GHashTableIter iter;
+  gpointer key;
+  gpointer value;
+
+  g_hash_table_iter_init (&iter, source);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    g_hash_table_insert (table, g_strdup (key), g_strdup (value));
+
+  return table;
+}
+
+static void
+gtkx_shapes_holder_get_property (GObject *object, guint id, GValue *value, GParamSpec *pspec)
+{
+  GtkxShapesHolder *self = (GtkxShapesHolder *) object;
+
+  (void) id;
+  (void) pspec;
+  g_value_take_boxed (value, self->labels == NULL ? NULL : copy_label_table (self->labels));
+}
+
+static void
+gtkx_shapes_holder_set_property (GObject *object, guint id, const GValue *value, GParamSpec *pspec)
+{
+  GtkxShapesHolder *self = (GtkxShapesHolder *) object;
+
+  (void) id;
+  (void) pspec;
+  g_clear_pointer (&self->labels, g_hash_table_unref);
+  self->labels = g_value_dup_boxed (value);
+}
+
+static void
+gtkx_shapes_holder_finalize (GObject *object)
+{
+  g_clear_pointer (&((GtkxShapesHolder *) object)->labels, g_hash_table_unref);
+  G_OBJECT_CLASS (gtkx_shapes_holder_parent_class)->finalize (object);
+}
+
+static void
+gtkx_shapes_holder_class_init (GtkxShapesHolderClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->get_property = gtkx_shapes_holder_get_property;
+  object_class->set_property = gtkx_shapes_holder_set_property;
+  object_class->finalize = gtkx_shapes_holder_finalize;
+  g_object_class_install_property (object_class, HOLDER_PROP_LABELS,
+                                   g_param_spec_boxed ("labels", NULL, NULL, G_TYPE_HASH_TABLE, G_PARAM_READWRITE));
+}
+
+static void
+gtkx_shapes_holder_init (GtkxShapesHolder *self)
+{
+  self->labels = new_label_table ();
+}
+
+GtkxShapesHolder *
+gtkx_shapes_holder_new (void)
+{
+  return g_initable_new (gtkx_shapes_holder_get_type (), NULL, NULL, NULL);
+}
+
 /* Param specs a call hands over in full, floating or sunk as `floating` says, and a function that
  * sinks and keeps a spec as g_object_class_install_property does. */
 

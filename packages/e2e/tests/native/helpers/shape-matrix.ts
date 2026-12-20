@@ -477,6 +477,7 @@ const jsResults = `
 const unowned = '<type name="Unowned" c:type="GtkxShapesUnowned*"/>';
 const receiver = '<type name="Receiver" c:type="GtkxShapesReceiver*"/>';
 const sender = '<type name="Sender" c:type="GtkxShapesSender*"/>';
+const holder = '<type name="Holder" c:type="GtkxShapesHolder*"/>';
 const gvalue = '<type name="GObject.Value" c:type="GValue*"/>';
 const gsize = '<type name="gsize" c:type="gsize"/>';
 const floating = parameter("floating", "full", '<type name="gboolean" c:type="gboolean*"/>', out);
@@ -724,7 +725,16 @@ const lentValues = `
               ...(name.startsWith("floating-") ? [floating] : []),
           ]),
       )
-      .join("")}`;
+      .join("")}
+  <class name="Holder" c:type="GtkxShapesHolder" parent="GObject.Object" glib:type-name="GtkxShapesHolder"
+    glib:get-type="gtkx_shapes_holder_get_type" glib:type-struct="HolderClass">
+    <implements name="Gio.Initable"/>
+    ${callable("constructor", "new", "holder_new", returns("full", holder), [])}
+    <property name="labels" writable="1" transfer-ownership="full">${labelTable}</property>
+  </class>
+  <record name="HolderClass" c:type="GtkxShapesHolderClass" glib:is-gtype-struct-for="Holder">
+    <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+  </record>`;
 
 const shapesParam = '<type name="Param" c:type="GtkxShapesParam*"/>';
 const paramSpecSlot = '<type name="GObject.ParamSpec" c:type="GParamSpec**"/>';
@@ -819,6 +829,7 @@ type SenderSignals = {
     "fill-gvalue": (value: GValue) => void;
 };
 type Sender = { connect: <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => number };
+type Holder = { labels: Map<string, string> | null };
 type HandedToHandlers =
     | "handGvalueToHandlers"
     | "handPtrArrayItemToHandlers"
@@ -873,6 +884,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     doubleCounts: (table: Map<string, number>) => [number, Map<string, number>];
     Receiver: Interface<never>;
     Sender: { new: () => Sender };
+    Holder: { new: () => Holder };
     handFloatingUnowned: (receiver: object) => [number, boolean];
     handFloatingVariant: (receiver: object) => [number, boolean];
     handGvalueToFunc: (func: (value: GValue) => void) => number;
@@ -907,6 +919,15 @@ const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
     Object: new () => TypedClass;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
 };
+const GLib = (await import(join(linkDir, "glib", "index.js"))) as {
+    LogLevelFlags: { LEVEL_CRITICAL: number };
+    logSetHandler: (
+        domain: string,
+        level: number,
+        handler: (domain: string, level: number, message: string) => void,
+    ) => number;
+    logRemoveHandler: (domain: string, handler: number) => void;
+};
 
 /** Each container a fixture function returns, named by its cell in the leak coverage matrix. */
 const returnedContainers = containerReturns.map(({ cell, jsName }) => ({ cell, call: Shapes[jsName] }));
@@ -923,4 +944,4 @@ const expectFixtureReleased = async (
 };
 
 export type { Field, GValue, SenderSignals, Value, Variant };
-export { expectFixtureReleased, GObject, returnedContainers, Shapes };
+export { expectFixtureReleased, GLib, GObject, returnedContainers, Shapes };

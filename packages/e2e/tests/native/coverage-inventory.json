@@ -588,7 +588,7 @@
         "call.return ghashtable<string,ghashtable<string,string>> full",
         "call.return ghashtable<string,gvalue> none",
         "call.return ghashtable<string,object> full",
-        "call.return ghashtable<string,scalar> container",
+        "call.return ghashtable<string,scalar> none",
         "call.return ghashtable<string,string> container",
         "call.return ghashtable<string,string> full",
         "call.return ghashtable<string,string> none",
