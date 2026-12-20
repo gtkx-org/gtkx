@@ -927,6 +927,14 @@ const HIDDEN_REASONS = {
 
 function toBeVisible(received: unknown): MatcherResult {
     const widget = asWidget(received, "toBeVisible");
+
+    if (!isWidgetRooted(widget)) {
+        return {
+            pass: false,
+            message: () => `expected widget to be visible, but it is not rooted in a window\n${describeWidget(widget)}`,
+        };
+    }
+
     const hidden = findHiddenCause(widget);
 
     if (!hidden) {

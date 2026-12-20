@@ -248,6 +248,20 @@ describe("state matchers", () => {
         expect(details).not.toBeVisible();
     });
 
+    it("treats a widget removed from its window as not visible", async () => {
+        const Warning = ({ shown }: { shown: boolean }) => (
+            <GtkBox>{shown && <GtkLabel>Connection Not Secure</GtkLabel>}</GtkBox>
+        );
+        const { rerender } = await render(<Warning shown />);
+        const warning = await screen.findByText("Connection Not Secure");
+        expect(warning).toBeVisible();
+
+        await rerender(<Warning shown={false} />);
+
+        expect(warning).not.toBeRooted();
+        expect(warning).not.toBeVisible();
+    });
+
     it("read emptiness, validity and containment", async () => {
         const box = await renderNamedBox("empty-box");
         expect(box).toBeEmptyWidget();
