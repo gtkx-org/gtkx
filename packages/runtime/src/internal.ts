@@ -91,7 +91,7 @@ export {
     refusesNullWrite,
     registerConstructFactory,
     registerConstructProperties,
-    registerReadOnlyProperties,
+    registerReadableProperties,
     setObjectProperty,
     setProperty,
     setPropertyByName,

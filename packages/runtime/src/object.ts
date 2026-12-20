@@ -49,7 +49,7 @@ type ResolvedBindings = { bindings: ConstructBindings; required: string[][] };
 const constructFactories: WeakMap<object, () => object> = new WeakMap();
 const fittedProps: WeakSet<object> = new WeakSet();
 const declaredBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
-const readOnlyBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
+const readableBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
 const resolvedBindings: WeakMap<AnyClass, ResolvedBindings & { generation: number }> = new WeakMap();
 const declarations = { generation: 0 };
 const NO_BINDINGS: ResolvedBindings = { bindings: Object.create(null) as ConstructBindings, required: [] };
@@ -124,19 +124,19 @@ function registerConstructProperties(cls: AnyClass, bindings: ConstructBindings)
 }
 
 /**
- * Declares the read-only properties of a wrapper class whose values only a descriptor can read, such as a `GPtrArray`
+ * Declares the readable properties of a wrapper class whose values only a descriptor can read, such as a `GPtrArray`
  * of objects, so `GObject.getProperty` reads them without one. A class inherits the declarations of its ancestors.
  *
  * @param cls The wrapper class the properties are declared on.
  * @param bindings CamelCased property names mapped to their canonical name and descriptor.
  */
-function registerReadOnlyProperties(cls: AnyClass, bindings: ConstructBindings): void {
-    readOnlyBindings.set(cls, bindings);
+function registerReadableProperties(cls: AnyClass, bindings: ConstructBindings): void {
+    readableBindings.set(cls, bindings);
 }
 
-function readOnlyBindingFor(cls: AnyClass, name: string): ConstructBinding | undefined {
+function readableBindingFor(cls: AnyClass, name: string): ConstructBinding | undefined {
     for (let current: AnyClass | null = cls; current !== null; current = getParentClass(current)) {
-        const binding = readOnlyBindings.get(current)?.[name];
+        const binding = readableBindings.get(current)?.[name];
 
         if (binding !== undefined) {
             return binding;
@@ -331,7 +331,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
     const property = readableObjectPropertyFor(obj, propertyName);
     const cls = obj.constructor as AnyClass;
     const name = toCamelIdentifier(property.name);
-    const descriptor = (constructBindingsFor(cls)[name] ?? readOnlyBindingFor(cls, name))?.[1];
+    const descriptor = (constructBindingsFor(cls)[name] ?? readableBindingFor(cls, name))?.[1];
 
     if (descriptor === undefined) {
         assertReadableWithoutDescriptor(obj, propertyName);
@@ -455,7 +455,7 @@ export {
     refusesNullWrite,
     registerConstructProperties,
     registerConstructFactory,
-    registerReadOnlyProperties,
+    registerReadableProperties,
     setObjectProperty,
     setProperty,
     setPropertyByName,

@@ -445,3 +445,15 @@ test("property.get ghashtable<string,string> full: every read returns the table 
 
     expect(criticals).toEqual([]);
 });
+
+test("property.get ghashtable<string,string> full by name: GObject.getProperty returns the table and logs no critical", async () => {
+    const holder = Shapes.Holder.new();
+    const criticals = await collectCriticals(async () => {
+        for (let read = 0; read < 5; read++) {
+            expect(GObject.getProperty(holder, "labels")).toEqual(labels);
+        }
+        await drainGC();
+    });
+
+    expect(criticals).toEqual([]);
+});

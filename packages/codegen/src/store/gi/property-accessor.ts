@@ -31,7 +31,7 @@ type ResolvedAccessor = {
     isWritable: boolean;
     hasInheritedTypes: boolean;
     supportsDescriptorFreeAccess: boolean;
-    /** Whether its class registers the descriptor that reads it, a read-only container property. */
+    /** Whether its class registers the descriptor that reads it by name, a readable container property. */
     registersReadDescriptor: boolean;
 };
 
@@ -200,8 +200,8 @@ const resolvePropertyMetadata = (
     }
 
     const hasGetter = property.readable;
-    const supportsDescriptorFreeAccess =
-        isConstructableProperty(property) || canAccessPropertyWithoutDescriptor(context, property.type);
+    const isDescriptorFreeType = canAccessPropertyWithoutDescriptor(context, property.type);
+    const supportsDescriptorFreeAccess = isConstructableProperty(property) || isDescriptorFreeType;
 
     return {
         property,
@@ -212,7 +212,7 @@ const resolvePropertyMetadata = (
         isWritable,
         hasInheritedTypes: inheritedTypes !== undefined,
         supportsDescriptorFreeAccess,
-        registersReadDescriptor: hasGetter && !supportsDescriptorFreeAccess && isContainerType(context, property.type),
+        registersReadDescriptor: hasGetter && !isDescriptorFreeType && isContainerType(context, property.type),
     };
 };
 

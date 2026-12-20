@@ -216,7 +216,7 @@ const renderInterfacePropertyDeclarations = (
     return declarations;
 };
 
-const appendReadOnlyPropertyRegistration = (context: ModuleContext, klass: GirClass, targetName: string): void => {
+const appendReadablePropertyRegistration = (context: ModuleContext, klass: GirClass, targetName: string): void => {
     const properties = uniqBy(
         [...klass.properties, ...collectInterfaceProperties(context, klass).map((entry) => entry.property)],
         (property) => toCamelIdentifier(property.name),
@@ -226,7 +226,7 @@ const appendReadOnlyPropertyRegistration = (context: ModuleContext, klass: GirCl
         return;
     }
 
-    context.addRuntimeInternalImport("registerReadOnlyProperties");
+    context.addRuntimeInternalImport("registerReadableProperties");
     context.addRuntimeInternalImport("t");
     const entries = properties.map((property) => {
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
@@ -234,7 +234,7 @@ const appendReadOnlyPropertyRegistration = (context: ModuleContext, klass: GirCl
         return `${key}: [${sourceStringLiteral(property.name)}, ${renderPropertyDescriptor(context, property)}],`;
     });
 
-    context.collectRegistration(`registerReadOnlyProperties(${targetName}, ${renderBraced(entries.join("\n"))});`);
+    context.collectRegistration(`registerReadableProperties(${targetName}, ${renderBraced(entries.join("\n"))});`);
 };
 
-export { appendReadOnlyPropertyRegistration, renderInterfacePropertyDeclarations, renderPropertyDeclarations };
+export { appendReadablePropertyRegistration, renderInterfacePropertyDeclarations, renderPropertyDeclarations };

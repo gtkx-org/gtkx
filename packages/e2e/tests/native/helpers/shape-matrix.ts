@@ -918,6 +918,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
     Object: new () => TypedClass;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
+    getProperty: (object: object, name: string) => unknown;
 };
 const GLib = (await import(join(linkDir, "glib", "index.js"))) as {
     LogLevelFlags: { LEVEL_CRITICAL: number };
