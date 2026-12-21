@@ -6,7 +6,7 @@ import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import type * as GtkSource from "@gtkx/gi/gtksource";
 import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
-import { GtkBox, GtkLabel, GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkDropDown, GtkLabel, GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
@@ -58,6 +58,28 @@ const ToolbarHolderElement = createElementComponent<{
     ref?: Ref<ToolbarHolder | null>;
     toolbar?: ReactElement;
 }>("GtkxToolbarHolder", ToolbarHolder);
+
+class ChoiceHolderBase extends Gtk.Widget {
+    readonly #choice = Gtk.DropDown.newFromStrings(["One", "Two"]);
+
+    get choice(): Gtk.DropDown {
+        return this.#choice;
+    }
+}
+
+const ChoiceHolder = registerClass(ChoiceHolderBase, {
+    typeName: "GtkxChoiceHolder",
+    properties: {
+        choice: paramSpecObject("choice", null, null, Gtk.DropDown, ParamFlags.READABLE),
+    },
+});
+
+type ChoiceHolder = InstanceType<typeof ChoiceHolder>;
+
+const ChoiceHolderElement = createElementComponent<{
+    ref?: Ref<ChoiceHolder | null>;
+    choice?: ReactElement;
+}>("GtkxChoiceHolder", ChoiceHolder);
 
 const AbandonedRender = (): ReactElement => {
     throw new Error("The render was abandoned");
@@ -181,6 +203,15 @@ describe("parent-owned objects", () => {
         expect(holder.current?.selection).toBe(owned);
         expect(owned?.getModel()).toBeNull();
         expect(owned?.getAutoselect()).toBe(false);
+    });
+
+    it("keeps the model of a list widget whose parent stays when the element is removed", async () => {
+        const holder = createRef<ChoiceHolder>();
+        const { rerender } = await render(<ChoiceHolderElement ref={holder} choice={<GtkDropDown enableSearch />} />);
+        const model = holder.current?.choice.getModel();
+        expect(model?.getNItems()).toBe(2);
+        await rerender(<ChoiceHolderElement ref={holder} />);
+        expect(holder.current?.choice.getModel()).toBe(model);
     });
 
     it("places the children of the element in the object and removes them with the element", async () => {
