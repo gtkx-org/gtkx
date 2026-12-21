@@ -1,10 +1,12 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as WebKit from "@gtkx/gi/webkit";
+import { useProperty } from "@gtkx/react";
 import { getHandle, isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
-import { waitFor } from "@gtkx/testing";
+import { cleanup, renderHook, waitFor } from "@gtkx/testing";
 import { expect, it } from "vitest";
 import { finalizationWitness } from "../helpers/native-utils.js";
 
@@ -96,7 +98,9 @@ async function closeAfterFocusedBreakpoint(): Promise<{
     };
 }
 
-const pageReads: { name: string; read: (notebook: Gtk.Notebook) => GObject.Object | null }[] = [
+type PagesRead = (notebook: Gtk.Notebook) => GObject.Object | null | Promise<GObject.Object | null>;
+
+const pageReads: { name: string; read: PagesRead }[] = [
     { name: "getPages()", read: (notebook) => notebook.getPages() },
     { name: "the pages property", read: (notebook) => notebook.pages },
     {
@@ -108,19 +112,30 @@ const pageReads: { name: string; read: (notebook: Gtk.Notebook) => GObject.Objec
             return value.getObject();
         },
     },
+    { name: "GObject.getProperty", read: (notebook) => GObject.getProperty(notebook, "pages") },
+    { name: "getv", read: (notebook) => notebook.getv(["pages"])[0]?.getObject() ?? null },
+    {
+        name: "useProperty",
+        read: async (notebook) => {
+            const { result } = await renderHook(() => useProperty(notebook, "pages"));
+            await cleanup();
+
+            return result.current;
+        },
+    },
 ];
 
-function readPagesOfReleasedNotebook(read: (notebook: Gtk.Notebook) => GObject.Object | null): {
+async function readPagesOfReleasedNotebook(read: PagesRead): Promise<{
     notebookWitness: NativeHandle;
     pagesWitness: NativeHandle;
     notebook: WeakRef<Gtk.Notebook>;
-    pages: WeakRef<GObject.Object>;
-    retained: Set<GObject.Object>;
-} {
+    pages: WeakRef<Gio.ListModel>;
+    retained: Set<Gio.ListModel>;
+}> {
     const notebook = new Gtk.Notebook();
     notebook.appendPage(new Gtk.Label({ label: "Page" }), null);
-    const pages = read(notebook);
-    if (pages === null) {
+    const pages = await read(notebook);
+    if (!(pages instanceof Gio.ListModel)) {
         throw new Error("The notebook handed out no pages model");
     }
 
@@ -218,12 +233,13 @@ it("keeps a breakpoint bin allocated until the widget focused across its breakpo
 it.each(pageReads)(
     "keeps a notebook allocated until the pages model read through $name is finalized",
     async ({ read }) => {
-        const { notebookWitness, pagesWitness, notebook, pages, retained } = readPagesOfReleasedNotebook(read);
+        const { notebookWitness, pagesWitness, notebook, pages, retained } = await readPagesOfReleasedNotebook(read);
         await collectUntilReleased(notebook);
         await collect(5);
 
         expect(notebook.deref()).toBeUndefined();
         expect(isNativeHandleAlive(notebookWitness)).toBe(true);
+        expect(pages.deref()?.getNItems()).toBe(0);
 
         retained.clear();
         await collectUntilReleased(pages);
