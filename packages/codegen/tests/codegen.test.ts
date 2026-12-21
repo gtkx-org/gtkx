@@ -4748,6 +4748,88 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("omits the free functions of lists, tables and entries their wrapper frees", async () => {
+        using directory = createProject();
+        const parameter = (type: string, name = "value") =>
+            `<parameter name="${name}" transfer-ownership="none">${type}</parameter>`;
+        const entry = '<type name="Entry" c:type="HeldEntry"/>';
+        const pointer = '<type name="Entry" c:type="HeldEntry*"/>';
+        const list = `<type name="GLib.List" c:type="GList*">${pointer}</type>`;
+        const table = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>`;
+        const callable = (name: string, identifier: string, ...parameters: string[]) =>
+            `<function name="${name}" c:identifier="${identifier}">
+               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+               <parameters>${parameters.join("")}</parameters>
+             </function>`;
+        writeFileSync(
+            join(directory.path, "Held-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Held" version="1.0" shared-library="libglib-2.0.so.0" c:identifier-prefixes="Held"
+                 c:symbol-prefixes="held">
+                 <record name="Entry" c:type="HeldEntry">
+                   <field name="size" writable="1"><type name="guint" c:type="guint"/></field>
+                 </record>
+                 ${callable("read_entry", "held_read_entry", parameter(pointer))}
+                 ${callable("read_list", "held_read_list", parameter(list))}
+                 ${callable("read_table", "held_read_table", parameter(table))}
+                 ${callable("mount_free", "g_unix_mount_free", parameter(pointer))}
+                 ${callable("info_clear", "gi_base_info_clear", parameter(pointer))}
+                 ${callable("component_free", "gst_mpegts_dvb_component_descriptor_free", parameter(pointer))}
+                 ${callable("range_free", "gst_rtsp_range_free", parameter(pointer))}
+                 ${callable(
+                     "target_table_free",
+                     "gtk_target_table_free",
+                     parameter(`<array length="1" zero-terminated="0" c:type="HeldEntry*">${entry}</array>`),
+                     parameter('<type name="gint" c:type="gint"/>', "n_values"),
+                 )}
+                 ${callable("free_annot_mapping", "poppler_page_free_annot_mapping", parameter(list))}
+                 ${callable("free_form_field_mapping", "poppler_page_free_form_field_mapping", parameter(list))}
+                 ${callable("free_image_mapping", "poppler_page_free_image_mapping", parameter(list))}
+                 ${callable("free_link_mapping", "poppler_page_free_link_mapping", parameter(list))}
+                 ${callable("free_text_attributes", "poppler_page_free_text_attributes", parameter(list))}
+                 ${callable("selection_region_free", "poppler_page_selection_region_free", parameter(list))}
+                 ${callable("free_param_list", "soup_header_free_param_list", parameter(table))}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Held-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Held from "@gtkx/gi/held";
+            // @ts-expect-error the wrapper frees the mount entry
+            void Held.mountFree;
+            // @ts-expect-error the wrapper releases the info
+            void Held.infoClear;
+            // @ts-expect-error the wrapper frees the descriptor
+            void Held.componentFree;
+            // @ts-expect-error the wrapper frees the range
+            void Held.rangeFree;
+            // @ts-expect-error GTKX frees the array it passes
+            void Held.targetTableFree;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeAnnotMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeFormFieldMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeImageMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeLinkMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeTextAttributes;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.selectionRegionFree;
+            // @ts-expect-error GTKX releases the table it passes
+            void Held.freeParamList;
+            export const read = (entry: Held.Entry): void => {
+                Held.readEntry(entry);
+                Held.readList([entry]);
+                Held.readTable(new Map([["name", "value"]]));
+            };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {
         using directory = createProject();
         const record = (name: string, members = "") =>

@@ -21,6 +21,16 @@ Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you updat
 
 GTKX 2.7 no longer generates `GstMpegts.Descriptor.parseAudioPreselectionList` and `parseAudioPreselectionDump`, because it cannot copy the records they list. Nothing replaces them.
 
+It no longer generates these functions either, because the wrapper releases the value it holds. Delete the calls; nothing replaces them:
+
+- `GioUnix.mountFree`
+- `GIRepository.BaseInfo.clear`
+- `GstMpegts.dvbComponentDescriptorFree`
+- `GstRtsp.rtspRangeFree`
+- `Gtk.targetTableFree` of GTK 3
+- `Poppler.Page.freeAnnotMapping`, `freeFormFieldMapping`, `freeImageMapping`, `freeLinkMapping`, `freeTextAttributes` and `selectionRegionFree`
+- `Soup.headerFreeParamList`
+
 ## What the command changes
 
 The command rewrites every GTKX package version in the project, or in each package of its workspace, including pnpm catalog entries, and keeps their range operators. A `peerDependencies` range, such as a shared package's `@gtkx/react`, moves only when it does not accept the new version, so a range like `^1.6.0 || ^2.0.0` stays as written. It then installs and deduplicates with the project's package manager.
