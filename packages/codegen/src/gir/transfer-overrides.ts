@@ -27,6 +27,11 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
 ]);
 
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
+    /* These functions take the caller's reference along with the surface, as their documentation says, but their
+     * metadata only lends it to them.
+     */
+    ["gdk_surface_destroy:surface", "full"],
+    ["gdk_window_destroy:window", "full"],
     /* These functions hand over a GPtrArray without a free function, so its elements are the caller's to release.
      */
     ["gi_marshalling_tests_gptrarray_utf8_full_inout:parray_", "full"],
