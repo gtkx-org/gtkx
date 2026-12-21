@@ -15,7 +15,7 @@ npx gtkx upgrade
 
 To move a 1.x project to 2.0, follow [Upgrading to 2.0](/guide/upgrading-to-2) instead.
 
-Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. A prerelease can remove an API that an earlier prerelease added, as [Releases](/releases#prereleases) explains, along with how to pin an exact release.
+Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. A prerelease can remove an API that an earlier prerelease added, as [Releases](/releases#prereleases) explains, along with how to pin an exact release. A security fix can change or remove an API in a [minor release](/releases#deprecations); the sections below list what to change.
 
 ## Removed in 2.7
 
@@ -30,6 +30,21 @@ It no longer generates these functions either, because the wrapper releases the 
 - `Gtk.targetTableFree` of GTK 3
 - `Poppler.Page.freeAnnotMapping`, `freeFormFieldMapping`, `freeImageMapping`, `freeLinkMapping`, `freeTextAttributes` and `selectionRegionFree`
 - `Soup.headerFreeParamList`
+
+## Removed in 2.2
+
+GTKX 2.2 changed and removed these APIs to fix [GHSA-cwg3-qj6g-x67g](https://github.com/gtkx-org/gtkx/security/advisories/GHSA-cwg3-qj6g-x67g) in the generated bindings and [GHSA-v3f3-r3mw-6gp4](https://github.com/gtkx-org/gtkx/security/advisories/GHSA-v3f3-r3mw-6gp4) in `@gtkx/gl`:
+
+| API                                                                                                                                 | What to change                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GLib.Variant.parse`                                                                                                                | Pass only the type and the text. It parses the whole text.                                                                                                          |
+| Functions that keep a string without copying it, such as `setStaticMetadata` of `Gst.ElementClass`                                  | Call the function that copies it, such as `setMetadata`.                                                                                                            |
+| `getTexImage`                                                                                                                       | Call `getnTexImage` or `getTextureImage`, which take the destination's size.                                                                                        |
+| `getCompressedTexImage`                                                                                                             | Call `getnCompressedTexImage` or `getCompressedTextureImage`, which take the destination's size.                                                                    |
+| `mapBuffer`, `mapBufferRange`, `mapNamedBuffer`, `mapNamedBufferRange`, and the types `GLpointer` and `MapBufferAccessMask`         | Write and read the buffer with `bufferSubData` and `getBufferSubData`.                                                                                              |
+| `drawTransformFeedback`, `drawTransformFeedbackInstanced`, `drawTransformFeedbackStream` and `drawTransformFeedbackStreamInstanced` | Call `drawArrays` or `drawArraysInstanced`. The vertex count is the result of a `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` query times the vertices of each primitive. |
+
+The [GHSA-cwg3-qj6g-x67g](https://github.com/gtkx-org/gtkx/security/advisories/GHSA-cwg3-qj6g-x67g) advisory covers the other generated functions that 2.2 changed or removed, and what to use instead.
 
 ## What the command changes
 

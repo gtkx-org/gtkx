@@ -34,6 +34,8 @@ A new project depends on `^` ranges of the release that created it, which also a
 
 A stable API is removed only in a major release, after an earlier minor release has warned about it. A renamed API keeps working under its old name, marked `@deprecated` with the release that deprecated it, so editors flag it. A behavior change prints a warning from the CLI and offers an opt-in to the new behavior. GTKX 1.6 was that minor release for 2.0; [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6) lists its warnings.
 
+A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. [Updating GTKX](/guide/updating) then lists what to change in a section for that release, such as [Removed in 2.2](/guide/updating#removed-in-2-2), and the security advisory names the change too.
+
 A major release never deprecates an API. GTKX 2.0 predates the release schedule, so it also renames and removes some APIs that 1.6 did not warn about; [Upgrading to 2.0](/guide/upgrading-to-2) lists them.
 
 ## Release notes and upgrade guides
