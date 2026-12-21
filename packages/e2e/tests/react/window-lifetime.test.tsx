@@ -7,8 +7,9 @@ import * as WebKit from "@gtkx/gi/webkit";
 import { useProperty } from "@gtkx/react";
 import { getHandle, isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { cleanup, renderHook, waitFor } from "@gtkx/testing";
-import { expect, it } from "vitest";
-import { finalizationWitness } from "../helpers/native-utils.js";
+import { describe, expect, it } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
+import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type DefaultWrite = (window: Gtk.Window, widget: Gtk.Widget | null) => void;
 
@@ -98,26 +99,39 @@ async function closeAfterFocusedBreakpoint(): Promise<{
     };
 }
 
-type PagesRead = (notebook: Gtk.Notebook) => GObject.Object | null | Promise<GObject.Object | null>;
+type PagesOwner = Adw.Leaflet | Adw.Squeezer | Adw.ViewStack | Gtk.Assistant | Gtk.Notebook | Gtk.Stack;
+type PagesRead = (owner: PagesOwner) => GObject.Object | null | Promise<GObject.Object | null>;
+type PagesReadCase = { name: string; read: PagesRead };
+type PagesOwnerCase = {
+    owner: string;
+    create: (page: Gtk.Widget) => PagesOwner;
+    /**
+     * The reads whose model is finalized once JavaScript drops it, by default all: GtkAssistant's `pages` property
+     * adds a reference that it never releases.
+     */
+    finalizedReads?: PagesReadCase[];
+};
 
-const pageReads: { name: string; read: PagesRead }[] = [
-    { name: "getPages()", read: (notebook) => notebook.getPages() },
-    { name: "the pages property", read: (notebook) => notebook.pages },
+const getterRead: PagesReadCase = { name: "getPages()", read: (owner) => owner.getPages() };
+
+const pageReads: PagesReadCase[] = [
+    getterRead,
+    { name: "the pages property", read: (owner) => owner.pages },
     {
         name: "a GValue property read",
-        read: (notebook) => {
+        read: (owner) => {
             const value = new GObject.Value();
-            notebook.getProperty("pages", value);
+            owner.getProperty("pages", value);
 
             return value.getObject();
         },
     },
-    { name: "GObject.getProperty", read: (notebook) => GObject.getProperty(notebook, "pages") },
-    { name: "getv", read: (notebook) => notebook.getv(["pages"])[0]?.getObject() ?? null },
+    { name: "GObject.getProperty", read: (owner) => GObject.getProperty(owner, "pages") },
+    { name: "getv", read: (owner) => owner.getv(["pages"])[0]?.getObject() ?? null },
     {
         name: "useProperty",
-        read: async (notebook) => {
-            const { result } = await renderHook(() => useProperty(notebook, "pages"));
+        read: async (owner) => {
+            const { result } = await renderHook(() => useProperty(owner, "pages"));
             await cleanup();
 
             return result.current;
@@ -125,26 +139,89 @@ const pageReads: { name: string; read: PagesRead }[] = [
     },
 ];
 
-async function readPagesOfReleasedNotebook(read: PagesRead): Promise<{
-    notebookWitness: NativeHandle;
+const pagesOwners: PagesOwnerCase[] = [
+    {
+        owner: "GtkAssistant",
+        create: (page) => {
+            const assistant = new Gtk.Assistant();
+            assistant.appendPage(page);
+
+            return assistant;
+        },
+        finalizedReads: [getterRead],
+    },
+    {
+        owner: "GtkNotebook",
+        create: (page) => {
+            const notebook = new Gtk.Notebook();
+            notebook.appendPage(page, null);
+
+            return notebook;
+        },
+    },
+    {
+        owner: "GtkStack",
+        create: (page) => {
+            const stack = new Gtk.Stack();
+            stack.addChild(page);
+
+            return stack;
+        },
+    },
+    {
+        owner: "AdwLeaflet",
+        create: (page) => {
+            const leaflet = new Adw.Leaflet();
+            leaflet.append(page);
+
+            return leaflet;
+        },
+    },
+    {
+        owner: "AdwSqueezer",
+        create: (page) => {
+            const squeezer = new Adw.Squeezer();
+            squeezer.add(page);
+
+            return squeezer;
+        },
+    },
+    {
+        owner: "AdwViewStack",
+        create: (page) => {
+            const stack = new Adw.ViewStack();
+            stack.add(page);
+
+            return stack;
+        },
+    },
+];
+
+async function readPagesOfReleasedOwner(
+    create: (page: Gtk.Widget) => PagesOwner,
+    read: PagesRead,
+): Promise<{
+    ownerWitness: NativeHandle;
     pagesWitness: NativeHandle;
-    notebook: WeakRef<Gtk.Notebook>;
-    pages: WeakRef<Gio.ListModel>;
-    retained: Set<Gio.ListModel>;
+    owner: WeakRef<PagesOwner>;
+    pages: Gio.ListModel;
 }> {
-    const notebook = new Gtk.Notebook();
-    notebook.appendPage(new Gtk.Label({ label: "Page" }), null);
-    const pages = await read(notebook);
+    const owner = create(new Gtk.Label({ label: "Page" }));
+    const pages = await read(owner);
     if (!(pages instanceof Gio.ListModel)) {
-        throw new Error("The notebook handed out no pages model");
+        throw new Error("The widget handed out no pages model");
+    }
+    expect(pages.getNItems()).toBe(1);
+
+    if (owner instanceof Gtk.Window) {
+        owner.destroy();
     }
 
     return {
-        notebookWitness: finalizationWitness(notebook),
+        ownerWitness: finalizationWitness(owner),
         pagesWitness: finalizationWitness(pages),
-        notebook: new WeakRef(notebook),
-        pages: new WeakRef(pages),
-        retained: new Set([pages]),
+        owner: new WeakRef(owner),
+        pages,
     };
 }
 
@@ -230,25 +307,29 @@ it("keeps a breakpoint bin allocated until the widget focused across its breakpo
     expect(isNativeHandleAlive(binWitness)).toBe(false);
 });
 
-it.each(pageReads)(
-    "keeps a notebook allocated until the pages model read through $name is finalized",
-    async ({ read }) => {
-        const { notebookWitness, pagesWitness, notebook, pages, retained } = await readPagesOfReleasedNotebook(read);
-        await collectUntilReleased(notebook);
-        await collect(5);
+describe.each(pagesOwners)("the pages model of $owner", ({ create, finalizedReads = pageReads }) => {
+    it.each(pageReads)("keeps its owner allocated when read through $name", async ({ read }) => {
+        const criticals = await collectCriticals(async () => {
+            const { ownerWitness, owner, pages } = await readPagesOfReleasedOwner(create, read);
+            await collectUntilReleased(owner);
+            await collect(5);
 
-        expect(notebook.deref()).toBeUndefined();
-        expect(isNativeHandleAlive(notebookWitness)).toBe(true);
-        expect(pages.deref()?.getNItems()).toBe(0);
+            expect(owner.deref()).toBeUndefined();
+            expect(isNativeHandleAlive(ownerWitness)).toBe(true);
+            expect(pages.getNItems()).toBe(0);
+        });
 
-        retained.clear();
-        await collectUntilReleased(pages);
-        await collect(5);
+        expect(criticals).toEqual([]);
+    });
+
+    it.each(finalizedReads)("releases its owner with it when read through $name", async ({ read }) => {
+        const { ownerWitness, pagesWitness } = await readPagesOfReleasedOwner(create, read);
+        await gcUntil(() => !isNativeHandleAlive(ownerWitness));
 
         expect(isNativeHandleAlive(pagesWitness)).toBe(false);
-        expect(isNativeHandleAlive(notebookWitness)).toBe(false);
-    },
-);
+        expect(isNativeHandleAlive(ownerWitness)).toBe(false);
+    });
+});
 
 it.each(webViewReads)(
     "keeps a web view in its window and usable after reading it from its print operation through $name",
