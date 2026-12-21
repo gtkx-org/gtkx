@@ -22,6 +22,8 @@ Follow the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) and add `Cl
 
 Breaking removals require a warning in an earlier minor release. Renamed symbols must use `@deprecated` with their introduction version; behavior changes need a CLI warning and an opt-in migration path. We add no unrelated features to a removal-only major and never introduce a deprecation in one, and every deprecation must update the next major's migration guide. Majors follow the schedule on [Releases](https://gtkx.dev/releases).
 
+A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. Give it a `minor` version plan and list what to change under "Removed in 2.N" in `website/guide/updating.md`. The advisory names the change too.
+
 ## Add a version plan
 
 Changes to public APIs, application behavior, or developer workflows need an Nx version plan:

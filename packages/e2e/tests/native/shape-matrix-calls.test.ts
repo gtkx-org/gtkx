@@ -3,7 +3,7 @@ import { expectFixtureReleased, GObject, returnedContainers, Shapes } from "./he
 
 const getValues = (values: { getValue: () => number }[]): number[] => values.map((value) => value.getValue());
 
-test.each(returnedContainers)(
+test.each([...returnedContainers, { cell: "gptrarray<object> full, shared with C", call: Shapes.shareItems }])(
     "call.return $cell: the values stay readable after C drops what it keeps, and are released",
     async ({ call }) => {
         await expectFixtureReleased(() => {
@@ -47,6 +47,16 @@ test("call.in gvalue full: C frees the value it takes, and the object the value 
     });
 });
 
+test.each([
+    { element: "guint16", sum: Shapes.sumCodesToZero, values: new Uint16Array([1, 2, 3, 4, 100, 0]) },
+    { element: "guint", sum: Shapes.sumValuesToZero, values: new Uint32Array([1, 2, 3, 4, 100, 0]) },
+])("call.in carray-zt<scalar> none: C reads a typed array of $element up to its end", ({ sum, values }) => {
+    expect(sum(values.subarray(0, 3))).toBe(6);
+    expect(sum(values.subarray(0, 4))).toBe(10);
+    expect(sum(values)).toBe(110);
+    expect(sum([1, 2, 3])).toBe(6);
+});
+
 test("call.in carray-sized<scalar> full: C frees the array it takes", () => {
     expect(Shapes.takeBytes([1, 2, 3, 250])).toBe(256);
 });
@@ -73,6 +83,23 @@ test("call.out object none: the object C lends stays readable after C drops it, 
         Shapes.release();
         expect(item.getValue()).toBe(5);
         return [item];
+    });
+});
+
+test("call.out gptrarray<object> full: the caller owns the array C hands over, and its objects are released", async () => {
+    await expectFixtureReleased(() => {
+        const items = Shapes.outItems();
+        expect(getValues(items)).toEqual([1, 2, 3]);
+        return items;
+    });
+});
+
+test("call.inout gptrarray<object> full: C takes the caller's array, hands back another, and the objects of both are released", async () => {
+    await expectFixtureReleased(() => {
+        const items = [4, 5].map((value) => Shapes.Item.new(value));
+        const replacements = Shapes.replaceItems(items);
+        expect(getValues([...items, ...replacements])).toEqual([4, 5, 1, 2, 3]);
+        return [...items, ...replacements];
     });
 });
 
@@ -129,6 +156,14 @@ test("call.inout boxed-refcounted full: C takes the caller's record, hands back 
 test("async-finish.return glist<object> full: the caller owns the list and its objects, and they are released", async () => {
     await expectFixtureReleased(async () => {
         const items = await Shapes.itemListAsync();
+        expect(getValues(items)).toEqual([1, 2, 3]);
+        return items;
+    });
+});
+
+test("async-finish.return gptrarray<object> full: the caller owns the array, and its objects are released", async () => {
+    await expectFixtureReleased(async () => {
+        const items = await Shapes.itemsAsync();
         expect(getValues(items)).toEqual([1, 2, 3]);
         return items;
     });

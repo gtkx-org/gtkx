@@ -3636,6 +3636,52 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual([false, true, false, true]);
     });
 
+    it("omits functions that hand over a pointer array of records GTKX cannot copy", async () => {
+        using directory = createProject();
+        const notes = (cType: string, element = "Note") =>
+            `<array name="GLib.PtrArray" c:type="${cType}"><type name="${element}" c:type="Notes${element}*"/></array>`;
+        writeFileSync(
+            join(directory.path, "Notes-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Notes" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Notes" c:symbol-prefixes="notes">
+                 <record name="Note" c:type="NotesNote">
+                   <field name="text" writable="1"><type name="utf8" c:type="char*"/></field>
+                 </record>
+                 <record name="Point" c:type="NotesPoint">
+                   <field name="x" writable="1"><type name="gint" c:type="int"/></field>
+                 </record>
+                 <function name="list_notes" c:identifier="notes_list_notes">
+                   <return-value transfer-ownership="full">${notes("GPtrArray*")}</return-value>
+                 </function>
+                 <function name="parse_notes" c:identifier="notes_parse_notes">
+                   <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                   <parameters>
+                     <parameter name="notes" direction="out" caller-allocates="0" transfer-ownership="full">
+                       ${notes("GPtrArray**")}
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="list_points" c:identifier="notes_list_points">
+                   <return-value transfer-ownership="full">${notes("GPtrArray*", "Point")}</return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Notes-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Notes from "@gtkx/gi/notes";
+            // @ts-expect-error records that hold a string, which GTKX cannot copy
+            void Notes.listNotes;
+            // @ts-expect-error records that hold a string, which GTKX cannot copy
+            void Notes.parseNotes;
+            export const list = (): Notes.Point[] => Notes.listPoints();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("omits functions that take an array of undeclared extent or one value behind two pointers", async () => {
         using directory = createProject();
         const parameter = (name: string, type: string) =>
@@ -4699,6 +4745,88 @@ describe("generated bindings", () => {
             void PangoOT.Buffer.prototype.destroy;
             // @ts-expect-error the wrapper releases the value
             void Secret.Value.prototype.unrefToPassword;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("omits the free functions of lists, tables and entries their wrapper frees", async () => {
+        using directory = createProject();
+        const parameter = (type: string, name = "value") =>
+            `<parameter name="${name}" transfer-ownership="none">${type}</parameter>`;
+        const entry = '<type name="Entry" c:type="HeldEntry"/>';
+        const pointer = '<type name="Entry" c:type="HeldEntry*"/>';
+        const list = `<type name="GLib.List" c:type="GList*">${pointer}</type>`;
+        const table = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>`;
+        const callable = (name: string, identifier: string, ...parameters: string[]) =>
+            `<function name="${name}" c:identifier="${identifier}">
+               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+               <parameters>${parameters.join("")}</parameters>
+             </function>`;
+        writeFileSync(
+            join(directory.path, "Held-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Held" version="1.0" shared-library="libglib-2.0.so.0" c:identifier-prefixes="Held"
+                 c:symbol-prefixes="held">
+                 <record name="Entry" c:type="HeldEntry">
+                   <field name="size" writable="1"><type name="guint" c:type="guint"/></field>
+                 </record>
+                 ${callable("read_entry", "held_read_entry", parameter(pointer))}
+                 ${callable("read_list", "held_read_list", parameter(list))}
+                 ${callable("read_table", "held_read_table", parameter(table))}
+                 ${callable("mount_free", "g_unix_mount_free", parameter(pointer))}
+                 ${callable("info_clear", "gi_base_info_clear", parameter(pointer))}
+                 ${callable("component_free", "gst_mpegts_dvb_component_descriptor_free", parameter(pointer))}
+                 ${callable("range_free", "gst_rtsp_range_free", parameter(pointer))}
+                 ${callable(
+                     "target_table_free",
+                     "gtk_target_table_free",
+                     parameter(`<array length="1" zero-terminated="0" c:type="HeldEntry*">${entry}</array>`),
+                     parameter('<type name="gint" c:type="gint"/>', "n_values"),
+                 )}
+                 ${callable("free_annot_mapping", "poppler_page_free_annot_mapping", parameter(list))}
+                 ${callable("free_form_field_mapping", "poppler_page_free_form_field_mapping", parameter(list))}
+                 ${callable("free_image_mapping", "poppler_page_free_image_mapping", parameter(list))}
+                 ${callable("free_link_mapping", "poppler_page_free_link_mapping", parameter(list))}
+                 ${callable("free_text_attributes", "poppler_page_free_text_attributes", parameter(list))}
+                 ${callable("selection_region_free", "poppler_page_selection_region_free", parameter(list))}
+                 ${callable("free_param_list", "soup_header_free_param_list", parameter(table))}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Held-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Held from "@gtkx/gi/held";
+            // @ts-expect-error the wrapper frees the mount entry
+            void Held.mountFree;
+            // @ts-expect-error the wrapper releases the info
+            void Held.infoClear;
+            // @ts-expect-error the wrapper frees the descriptor
+            void Held.componentFree;
+            // @ts-expect-error the wrapper frees the range
+            void Held.rangeFree;
+            // @ts-expect-error GTKX frees the array it passes
+            void Held.targetTableFree;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeAnnotMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeFormFieldMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeImageMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeLinkMapping;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.freeTextAttributes;
+            // @ts-expect-error GTKX frees the list it passes
+            void Held.selectionRegionFree;
+            // @ts-expect-error GTKX releases the table it passes
+            void Held.freeParamList;
+            export const read = (entry: Held.Entry): void => {
+                Held.readEntry(entry);
+                Held.readList([entry]);
+                Held.readTable(new Map([["name", "value"]]));
+            };`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 

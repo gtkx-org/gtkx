@@ -42,6 +42,8 @@ const plainSlot = '<type name="Plain" c:type="GtkxShapesPlain**"/>';
 const variant = '<type name="GLib.Variant" c:type="GVariant*"/>';
 const variantSlot = '<type name="GLib.Variant" c:type="GVariant**"/>';
 const itemList = `<type name="GLib.List" c:type="GList*">${item}</type>`;
+const ptrArray = (element: string, cType = "GPtrArray*") =>
+    `<array name="GLib.PtrArray" c:type="${cType}">${element}</array>`;
 const out = ' direction="out" caller-allocates="0"';
 const inout = ' direction="inout" caller-allocates="0"';
 const returns = (transfer: string, type: string) =>
@@ -160,6 +162,7 @@ const containerReturns = containers.flatMap((container) =>
 
 const callResults = `
   ${containerReturns.map(({ name, returnValue }) => fn(name, returnValue)).join("")}
+  ${fn("share_items", returns("full", ptrArray(item)))}
   ${fn("out_variant", returns("none", none), [
       parameter("value", "none", uint),
       parameter("variant", "full", variantSlot, out),
@@ -169,8 +172,10 @@ const callResults = `
       parameter("counted", "full", countedSlot, out),
   ])}
   ${fn("out_item", returns("none", none), [parameter("value", "none", uint), parameter("item", "none", itemSlot, out)])}
+  ${fn("out_items", returns("none", none), [parameter("array", "full", ptrArray(item, "GPtrArray**"), out)])}
   ${fn("double_plain", returns("none", none), [parameter("plain", "none", plain, inout)])}
   ${fn("replace_counted", returns("none", none), [parameter("counted", "full", countedSlot, inout)])}
+  ${fn("replace_items", returns("none", none), [parameter("array", "full", ptrArray(item, "GPtrArray**"), inout)])}
   ${fn("swap_items", returns("none", none), [
       parameter(
           "items",
@@ -180,6 +185,7 @@ const callResults = `
       ),
   ])}
   ${asyncPair("item_list", [], returns("full", itemList))}
+  ${asyncPair("items", [], returns("full", ptrArray(item)))}
   ${asyncPair("variant", [parameter("value", "none", uint)], returns("full", variant))}
   ${asyncPair("counted", [parameter("value", "none", uint)], returns("full", counted))}
   ${asyncPair("label", [parameter("value", "none", uint)], returns("none", boolean), [
@@ -197,6 +203,12 @@ const callArguments = `
   ])}
   ${fn("sum_item_ptr_array", returns("none", uint), [
       parameter("array", "none", `<array name="GLib.PtrArray" c:type="GPtrArray*">${item}</array>`),
+  ])}
+  ${fn("sum_codes_to_zero", returns("none", uint), [
+      parameter("codes", "none", '<array c:type="const guint16*"><type name="guint16" c:type="guint16"/></array>'),
+  ])}
+  ${fn("sum_values_to_zero", returns("none", uint), [
+      parameter("values", "none", `<array c:type="const guint*">${uint}</array>`),
   ])}
   ${fn("take_value", returns("none", uint), [
       parameter("value", "full", '<type name="GObject.Value" c:type="GValue*"/>'),
@@ -220,7 +232,6 @@ const record = '<type name="Record" c:type="GtkxShapesRecord*"/>';
 const utf8 = '<type name="utf8"/>';
 const list = (element: string) => `<type name="GLib.List" c:type="GList*">${element}</type>`;
 const slist = (element: string) => `<type name="GLib.SList" c:type="GSList*">${element}</type>`;
-const ptrArray = (element: string) => `<array name="GLib.PtrArray" c:type="GPtrArray*">${element}</array>`;
 const sizedValues = (lengthIndex: number) =>
     `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="guint**">${uint}</array>`;
 const strv = (cType: string) => `<array c:type="${cType}">${utf8}</array>`;
@@ -608,6 +619,7 @@ const readFuncs = [
     { name: "TakePlainFunc", parameters: [parameter("plain", "full", plain)] },
     { name: "TakeCountedFunc", parameters: [parameter("counted", "full", counted)] },
     { name: "TakeItemFunc", parameters: [parameter("item", "full", item)] },
+    { name: "TakeItemsFunc", parameters: [parameter("array", "full", ptrArray(item))] },
     { name: "ReadVariantFunc", parameters: [parameter("variant", "none", variant)] },
     { name: "ReadLabelTableFunc", parameters: [parameter("table", "none", labelTable)] },
     { name: "ReadGValueTableFunc", parameters: [parameter("table", "none", gvalueTable)] },
@@ -623,6 +635,7 @@ const funcHands = [
     { name: "hand_plain_to_func", func: "TakePlainFunc" },
     { name: "hand_counted_to_func", func: "TakeCountedFunc" },
     { name: "hand_item_to_func", func: "TakeItemFunc" },
+    { name: "hand_items_to_func", func: "TakeItemsFunc" },
     { name: "hand_variant_to_func", func: "ReadVariantFunc" },
     { name: "hand_label_table_to_func", func: "ReadLabelTableFunc" },
     { name: "hand_gvalue_table_to_func", func: "ReadGValueTableFunc" },
@@ -851,10 +864,14 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     outVariant: (value: number) => Variant;
     outCounted: (value: number) => Value;
     outItem: (value: number) => Value;
+    shareItems: () => Value[];
+    outItems: () => Value[];
     doublePlain: (plain: Value) => void;
     replaceCounted: (counted: Value) => Value;
+    replaceItems: (items: Value[]) => Value[];
     swapItems: (items: Value[]) => Value[];
     itemListAsync: () => Promise<Value[]>;
+    itemsAsync: () => Promise<Value[]>;
     variantAsync: (value: number) => Promise<Variant>;
     countedAsync: (value: number) => Promise<Value>;
     labelAsync: (value: number) => Promise<string | null>;
@@ -862,6 +879,8 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     sumItemList: (list: Value[]) => number;
     sumItemArray: (array: Value[]) => number;
     sumItemPtrArray: (array: Value[]) => number;
+    sumCodesToZero: (codes: Uint16Array | Uint32Array | number[]) => number;
+    sumValuesToZero: (values: Uint16Array | Uint32Array | number[]) => number;
     takeValue: (value: object) => number;
     takeBytes: (bytes: number[]) => number;
     newVariant: (value: number) => Variant;
@@ -891,6 +910,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     handPlainToFunc: (func: (plain: Value & Field) => void) => number;
     handCountedToFunc: (func: (counted: Value) => void) => number;
     handItemToFunc: (func: (item: Value) => void) => number;
+    handItemsToFunc: (func: (items: Value[]) => void) => number;
     handVariantToFunc: (func: (variant: Variant) => void) => number;
     handLabelTableToFunc: (func: (table: Map<string, string>) => void) => number;
     handGvalueTableToFunc: (func: (table: Map<string, GValue>) => void) => number;

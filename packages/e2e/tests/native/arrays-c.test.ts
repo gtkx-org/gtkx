@@ -1,5 +1,7 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
+import * as GLib from "@gtkx/gi/glib";
+
 import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
@@ -37,6 +39,15 @@ test("a zero-terminated length-bounded array terminates a typed-array argument t
     }
 
     expect([...view]).toEqual([-1, 0, 1, 2]);
+});
+
+test("a byte string ends where the typed array does", () => {
+    const text = new TextEncoder().encode("/home/ana/notes.txt\0");
+    const read = (bytes: Uint8Array) =>
+        new TextDecoder().decode(Uint8Array.from(GLib.Variant.newBytestring(bytes).getBytestring()));
+
+    expect(read(text.subarray(0, 9))).toBe("/home/ana");
+    expect(read(text)).toBe("/home/ana/notes.txt");
 });
 
 test("zero-terminated length-bounded arrays still validate their elements", () => {

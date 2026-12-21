@@ -234,6 +234,12 @@ test.each([
         result: 64,
     },
     {
+        cell: "gptrarray<object> full",
+        hand: () => Shapes.handItemsToFunc((items) => see(...readValues(items))),
+        read: [1, 2, 3],
+        result: 6,
+    },
+    {
         cell: "variant none",
         hand: () => Shapes.handVariantToFunc((variant) => see(receive(variant).getUint32())),
         read: [65],

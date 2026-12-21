@@ -5,9 +5,15 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      * https://github.com/gtkx-org/gtkx/issues/757
      */
     ["g_value_reset", "none"],
-    ["ostree_repo_finder_resolve_finish", "container"],
-    ["ostree_repo_finder_resolve_all_finish", "container"],
-    ["ostree_sign_get_all", "container"],
+    /* These functions return a GPtrArray without a free function, so its elements are the caller's to release.
+     */
+    ["as_get_default_categories_gi", "full"],
+    ["atspi_table_cell_get_column_header_cells", "full"],
+    ["atspi_table_cell_get_row_header_cells", "full"],
+    ["gi_marshalling_tests_gptrarray_boxed_struct_full_return", "full"],
+    ["gi_marshalling_tests_gptrarray_utf8_full_return", "full"],
+    ["regress_test_garray_full_return", "full"],
+    ["up_client_get_devices", "full"],
     /* This deprecated function returns an array it allocates with g_malloc, as gunidecomp.c shows, but its metadata
      * only lends it.
      */
@@ -21,6 +27,15 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
 ]);
 
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
+    /* These functions take the caller's reference along with the surface, as their documentation says, but their
+     * metadata only lends it to them.
+     */
+    ["gdk_surface_destroy:surface", "full"],
+    ["gdk_window_destroy:window", "full"],
+    /* These functions hand over a GPtrArray without a free function, so its elements are the caller's to release.
+     */
+    ["gi_marshalling_tests_gptrarray_utf8_full_inout:parray_", "full"],
+    ["gi_marshalling_tests_gptrarray_utf8_full_out:parray_", "full"],
     /* The caller provides these arrays and the callee only fills them, but their metadata transfers them.
      */
     ["gst_av1_bit_writer_frame_header_obu:data", "none"],
