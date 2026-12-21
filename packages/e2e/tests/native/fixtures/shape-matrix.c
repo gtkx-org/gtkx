@@ -250,7 +250,7 @@ new_slist (const Family *family, Transfer transfer)
 static GPtrArray *
 new_ptr_array (const Family *family, Transfer transfer)
 {
-  GPtrArray *array = g_ptr_array_new ();
+  GPtrArray *array = g_ptr_array_new_with_free_func (transfer == TRANSFER_FULL ? family->destroy : NULL);
 
   for (guint value = 1; value <= N_VALUES; value++)
     g_ptr_array_add (array, new_element (family, value, transfer));
@@ -445,6 +445,12 @@ gtkx_shapes_return_ptr_array_plain_full (void)
   return new_ptr_array (&plains, TRANSFER_FULL);
 }
 
+GPtrArray *
+gtkx_shapes_share_items (void)
+{
+  return g_ptr_array_ref (keep (new_ptr_array (&items, TRANSFER_FULL), (GDestroyNotify) g_ptr_array_unref));
+}
+
 GArray *
 gtkx_shapes_return_array_item_none (void)
 {
@@ -524,6 +530,19 @@ gtkx_shapes_double_plain (GtkxShapesPlain *plain)
 }
 
 void
+gtkx_shapes_out_items (GPtrArray **array)
+{
+  *array = new_ptr_array (&items, TRANSFER_FULL);
+}
+
+void
+gtkx_shapes_replace_items (GPtrArray **array)
+{
+  g_ptr_array_unref (*array);
+  *array = new_ptr_array (&items, TRANSFER_FULL);
+}
+
+void
 gtkx_shapes_replace_counted (GtkxShapesCounted **counted)
 {
   GtkxShapesCounted *next = gtkx_shapes_counted_new ((*counted)->value + 1);
@@ -559,6 +578,21 @@ gtkx_shapes_item_list_async (GCancellable *cancellable, GAsyncReadyCallback call
 
 GList *
 gtkx_shapes_item_list_finish (GAsyncResult *result, GError **error)
+{
+  return g_task_propagate_pointer (G_TASK (result), error);
+}
+
+void
+gtkx_shapes_items_async (GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+{
+  GTask *task = g_task_new (NULL, cancellable, callback, user_data);
+
+  g_task_return_pointer (task, new_ptr_array (&items, TRANSFER_FULL), (GDestroyNotify) g_ptr_array_unref);
+  g_object_unref (task);
+}
+
+GPtrArray *
+gtkx_shapes_items_finish (GAsyncResult *result, GError **error)
 {
   return g_task_propagate_pointer (G_TASK (result), error);
 }
@@ -1645,6 +1679,7 @@ typedef void (*GtkxShapesReadGValueFunc) (const GValue *value, gpointer user_dat
 typedef void (*GtkxShapesTakePlainFunc) (GtkxShapesPlain *plain, gpointer user_data);
 typedef void (*GtkxShapesTakeCountedFunc) (GtkxShapesCounted *counted, gpointer user_data);
 typedef void (*GtkxShapesTakeItemFunc) (GtkxShapesItem *item, gpointer user_data);
+typedef void (*GtkxShapesTakeItemsFunc) (GPtrArray *array, gpointer user_data);
 typedef void (*GtkxShapesReadVariantFunc) (GVariant *variant, gpointer user_data);
 typedef void (*GtkxShapesReadLabelTableFunc) (GHashTable *table, gpointer user_data);
 typedef void (*GtkxShapesReadGValueTableFunc) (GHashTable *table, gpointer user_data);
@@ -2320,6 +2355,19 @@ gtkx_shapes_hand_item_to_func (GtkxShapesTakeItemFunc func, gpointer user_data)
   g_object_unref (item);
 
   return value;
+}
+
+guint
+gtkx_shapes_hand_items_to_func (GtkxShapesTakeItemsFunc func, gpointer user_data)
+{
+  GPtrArray *array = new_ptr_array (&items, TRANSFER_FULL);
+  guint sum;
+
+  func (g_ptr_array_ref (array), user_data);
+  sum = gtkx_shapes_sum_item_ptr_array (array);
+  g_ptr_array_unref (array);
+
+  return sum;
 }
 
 guint

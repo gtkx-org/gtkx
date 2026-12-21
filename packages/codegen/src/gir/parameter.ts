@@ -82,8 +82,16 @@ const DIRECTIONS: Set<ParameterDirection> = new Set(["in", "out", "inout"]);
 const TRANSFERS: Set<ParameterTransfer> = new Set(["none", "full", "container"]);
 const SCOPES: Set<CallbackScope> = new Set(["call", "notified", "async", "forever"]);
 
-const transferOwnership = (node: RawNode): ParameterTransfer =>
-    parseEnumAttr(attr(node, "transfer-ownership"), TRANSFERS, "none", "transfer-ownership");
+/**
+ * GIR marks a `GPtrArray` handed over in full the same way whether or not its free function releases its elements. Most
+ * libraries set one, and may keep the array too, so it reads as a container: its elements are the array's, and go with
+ * it. The transfer overrides list the functions whose array leaves its elements to the caller.
+ */
+const transferOwnership = (node: RawNode): ParameterTransfer => {
+    const transfer = parseEnumAttr(attr(node, "transfer-ownership"), TRANSFERS, "none", "transfer-ownership");
+
+    return transfer === "full" && attr(getChild(node, "array"), "name") === "GLib.PtrArray" ? "container" : transfer;
+};
 
 const deriveElementTransfer = (transfer: ParameterTransfer): ParameterTransfer => {
     if (transfer === "container") {

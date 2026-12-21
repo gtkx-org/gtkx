@@ -3636,6 +3636,52 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual([false, true, false, true]);
     });
 
+    it("omits functions that hand over a pointer array of records GTKX cannot copy", async () => {
+        using directory = createProject();
+        const notes = (cType: string, element = "Note") =>
+            `<array name="GLib.PtrArray" c:type="${cType}"><type name="${element}" c:type="Notes${element}*"/></array>`;
+        writeFileSync(
+            join(directory.path, "Notes-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Notes" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Notes" c:symbol-prefixes="notes">
+                 <record name="Note" c:type="NotesNote">
+                   <field name="text" writable="1"><type name="utf8" c:type="char*"/></field>
+                 </record>
+                 <record name="Point" c:type="NotesPoint">
+                   <field name="x" writable="1"><type name="gint" c:type="int"/></field>
+                 </record>
+                 <function name="list_notes" c:identifier="notes_list_notes">
+                   <return-value transfer-ownership="full">${notes("GPtrArray*")}</return-value>
+                 </function>
+                 <function name="parse_notes" c:identifier="notes_parse_notes">
+                   <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                   <parameters>
+                     <parameter name="notes" direction="out" caller-allocates="0" transfer-ownership="full">
+                       ${notes("GPtrArray**")}
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="list_points" c:identifier="notes_list_points">
+                   <return-value transfer-ownership="full">${notes("GPtrArray*", "Point")}</return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Notes-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Notes from "@gtkx/gi/notes";
+            // @ts-expect-error records that hold a string, which GTKX cannot copy
+            void Notes.listNotes;
+            // @ts-expect-error records that hold a string, which GTKX cannot copy
+            void Notes.parseNotes;
+            export const list = (): Notes.Point[] => Notes.listPoints();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("omits functions that take an array of undeclared extent or one value behind two pointers", async () => {
         using directory = createProject();
         const parameter = (name: string, type: string) =>

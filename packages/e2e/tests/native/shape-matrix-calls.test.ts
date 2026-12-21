@@ -3,7 +3,7 @@ import { expectFixtureReleased, GObject, returnedContainers, Shapes } from "./he
 
 const getValues = (values: { getValue: () => number }[]): number[] => values.map((value) => value.getValue());
 
-test.each(returnedContainers)(
+test.each([...returnedContainers, { cell: "gptrarray<object> full, shared with C", call: Shapes.shareItems }])(
     "call.return $cell: the values stay readable after C drops what it keeps, and are released",
     async ({ call }) => {
         await expectFixtureReleased(() => {
@@ -76,6 +76,23 @@ test("call.out object none: the object C lends stays readable after C drops it, 
     });
 });
 
+test("call.out gptrarray<object> full: the caller owns the array C hands over, and its objects are released", async () => {
+    await expectFixtureReleased(() => {
+        const items = Shapes.outItems();
+        expect(getValues(items)).toEqual([1, 2, 3]);
+        return items;
+    });
+});
+
+test("call.inout gptrarray<object> full: C takes the caller's array, hands back another, and the objects of both are released", async () => {
+    await expectFixtureReleased(() => {
+        const items = [4, 5].map((value) => Shapes.Item.new(value));
+        const replacements = Shapes.replaceItems(items);
+        expect(getValues([...items, ...replacements])).toEqual([4, 5, 1, 2, 3]);
+        return [...items, ...replacements];
+    });
+});
+
 test("call.inout boxed none: C updates the caller's record in place", () => {
     const plain = new Shapes.Plain({ value: 4 });
     Shapes.doublePlain(plain);
@@ -129,6 +146,14 @@ test("call.inout boxed-refcounted full: C takes the caller's record, hands back 
 test("async-finish.return glist<object> full: the caller owns the list and its objects, and they are released", async () => {
     await expectFixtureReleased(async () => {
         const items = await Shapes.itemListAsync();
+        expect(getValues(items)).toEqual([1, 2, 3]);
+        return items;
+    });
+});
+
+test("async-finish.return gptrarray<object> full: the caller owns the array, and its objects are released", async () => {
+    await expectFixtureReleased(async () => {
+        const items = await Shapes.itemsAsync();
         expect(getValues(items)).toEqual([1, 2, 3]);
         return items;
     });

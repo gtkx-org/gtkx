@@ -19,7 +19,7 @@ import {
 import { recordInlineSize } from "../store/gi/record-layout.js";
 import { runtimeOverrideFor } from "../store/gi/runtime-override.js";
 import { hasCallbackType, isSupportedCallback } from "./callback-shape.js";
-import { isUnownableStruct, transferOwnership } from "./descriptor-render.js";
+import { isReadInPlaceRecord, isUnownableStruct, transferOwnership } from "./descriptor-render.js";
 import { hasTransferredNumericHashTableInput, hasUnsupportedHashTableSlot } from "./hash-table-admission.js";
 import { hasUnsupportedInlineRecordArray } from "./inline-record-array-admission.js";
 import { inoutHandleIndirection } from "./inout-handle.js";
@@ -211,12 +211,17 @@ const hasDetachedClosure = (parameter: GirParameter, index: number): boolean => 
     return notifyIndex !== undefined && notifyIndex !== index + (userDataIndex === undefined ? 1 : 2);
 };
 
+/** Whether a transfer hands over a record nothing can release, or a `GPtrArray` of records nothing can copy out of it. */
 const isRefusedTransfer = (context: ModuleContext, ref: TypeId | undefined, transfer: ParameterTransfer): boolean => {
     if (ref === undefined || transferOwnership(transfer) !== "full") {
         return false;
     }
 
     const type = underlyingType(context.library, ref);
+
+    if (type?.kind === "list" && type.flavor === "gptrarray") {
+        return isReadInPlaceRecord(context, underlyingType(context.library, type.element));
+    }
 
     return type?.kind === "record" && isUnownableStruct(context, type);
 };

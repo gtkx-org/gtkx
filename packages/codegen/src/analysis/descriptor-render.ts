@@ -1251,6 +1251,7 @@ export {
     isBorrowedMiniObject,
     isConstRecordPosition,
     isLentResult,
+    isReadInPlaceRecord,
     isReadonlyArgument,
     isReadonlyResult,
     isUnownableStruct,
