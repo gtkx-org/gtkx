@@ -1,3 +1,4 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -390,17 +391,52 @@ const removedTargets = (node: AnyNode): SignalTarget[] => {
 };
 
 /**
+ * Takes the model from `object` if it is a widget that shows a list model. Such a widget follows its model until it is
+ * finalized, and garbage collection can end the widget the model belongs to, such as the stack whose pages it lists,
+ * first.
+ */
+const releaseListModel = (object: GObject.Object): void => {
+    if (
+        object instanceof Gtk.ListView ||
+        object instanceof Gtk.GridView ||
+        object instanceof Gtk.ColumnView ||
+        object instanceof Gtk.DropDown ||
+        object instanceof Adw.ComboRow
+    ) {
+        object.setModel(null);
+    }
+};
+
+/**
+ * The signal targets that go away with `node`: those of the elements React removes and of the objects these own. An
+ * object that belongs to an element which stays is left out, as it stays too.
+ */
+const discardedTargets = (node: AnyNode): SignalTarget[] =>
+    node.kind === ELEMENT_KIND ? removedTargets(node) : childNodes(node).flatMap(discardedTargets);
+
+/**
  * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
- * hear GTKX move the focus out of them, stay connected while GTK unparents their widgets, so `onUnmap` and
- * `onUnrealize` run, and are disconnected afterwards, or for a window once it is destroyed.
+ * hear GTKX move the focus out of them, and stay connected while GTK unparents their widgets, so `onUnmap` and
+ * `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists among them then lose
+ * their models, which only the item factories of rows that are still there hear, and the handlers are disconnected, or
+ * for a window once it is destroyed.
  */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const removed = removedTargets(child);
+    const discarded = discardedTargets(child);
     whileSilenced(removed, () => {
         releaseFocus(child);
     });
     detachSubtree(child);
     detach();
+    whileSilenced(
+        removed.filter(({ object }) => !(object instanceof Gtk.ListItemFactory)),
+        () => {
+            for (const { object } of discarded) {
+                releaseListModel(object);
+            }
+        },
+    );
 
     for (const target of removed) {
         if (target.object instanceof Gtk.Window) {

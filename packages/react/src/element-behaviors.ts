@@ -1442,8 +1442,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 reorder: (notebook, child, info) => {
                     notebook.reorderChild(child, info.index);
                 },
-                detach: (notebook, child) => {
-                    notebook.detachTab(child);
+                detach: (notebook, child, info) => {
+                    if (!info.isParentRemoved) {
+                        notebook.detachTab(child);
+                    }
                 },
                 resolve: (notebook, child) => notebook.getPage(child),
             }),

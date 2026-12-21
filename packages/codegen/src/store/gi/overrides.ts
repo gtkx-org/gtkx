@@ -21,6 +21,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "combo-row", exports: "*", needsBootstrap: true },
         { module: "tab-bar", exports: "*", needsBootstrap: true },
         { module: "breakpoint-bin", exports: [], needsBootstrap: true },
+        { module: "pages", exports: [], needsBootstrap: true },
     ],
     gdk: [
         { module: "content-deserializer", exports: [], needsBootstrap: true },
@@ -86,7 +87,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "dialog-error", exports: ["DialogError"] },
         { module: "editable", exports: [], needsBootstrap: true },
         { module: "list-anchor", exports: [], needsBootstrap: true },
-        { module: "notebook", exports: [], needsBootstrap: true },
+        { module: "pages", exports: [], needsBootstrap: true },
         { module: "recent-manager", exports: ["type RecentDataObj"], needsBootstrap: true },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
         { module: "text-view", exports: "*", needsBootstrap: true },
