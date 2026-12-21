@@ -1,8 +1,10 @@
 import { registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
+import { drainGC } from "./helpers/memory.js";
 import {
     expectFixtureReleased,
     type Field,
+    GLib,
     GObject,
     type GValue,
     type SenderSignals,
@@ -25,6 +27,25 @@ const readValues = (values: Value[]) => values.map((value) => receive(value).get
 const readFields = (fields: Field[]) => fields.map((field) => receive(field).value);
 const sumEntries = (entries: Iterable<[string, string]>) =>
     [...entries].reduce((sum, [key, value]) => sum + Number(key) + Number(value), 0);
+const labels = new Map([
+    ["1", "1"],
+    ["2", "2"],
+    ["3", "3"],
+]);
+const collectCriticals = async (run: () => Promise<void>): Promise<string[]> => {
+    const criticals: string[] = [];
+    const handler = GLib.logSetHandler("GLib", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
+        criticals.push(message);
+    });
+
+    try {
+        await run();
+    } finally {
+        GLib.logRemoveHandler("GLib", handler);
+    }
+
+    return criticals;
+};
 const sendTo = <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => {
     const sender = receive(Shapes.Sender.new());
     sender.connect(signal, handler);
@@ -412,3 +433,27 @@ test.each([
         });
     },
 );
+
+test("property.get ghashtable<string,string> full: every read returns the table and no read logs a critical", async () => {
+    const holder = Shapes.Holder.new();
+    const criticals = await collectCriticals(async () => {
+        for (let read = 0; read < 5; read++) {
+            expect(holder.labels).toEqual(labels);
+        }
+        await drainGC();
+    });
+
+    expect(criticals).toEqual([]);
+});
+
+test("property.get ghashtable<string,string> full by name: GObject.getProperty returns the table and logs no critical", async () => {
+    const holder = Shapes.Holder.new();
+    const criticals = await collectCriticals(async () => {
+        for (let read = 0; read < 5; read++) {
+            expect(GObject.getProperty(holder, "labels")).toEqual(labels);
+        }
+        await drainGC();
+    });
+
+    expect(criticals).toEqual([]);
+});

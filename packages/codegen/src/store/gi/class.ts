@@ -54,7 +54,7 @@ import { declareFoldedClass } from "./folded.js";
 import { gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype } from "./gtype-binding.js";
 import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
-import { appendReadOnlyPropertyRegistration, renderPropertyDeclarations } from "./properties.js";
+import { appendReadablePropertyRegistration, renderPropertyDeclarations } from "./properties.js";
 import { renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
 import { type FieldOwner, renderRecordFieldAccessor } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
@@ -385,7 +385,7 @@ const appendClassRegistrations = (context: ModuleContext, klass: GirClass, targe
         appendElementMetadata(context, klass);
     }
 
-    appendReadOnlyPropertyRegistration(context, klass, targetName);
+    appendReadablePropertyRegistration(context, klass, targetName);
     appendClassStructRegistration(context, klass, targetName);
 };
 
