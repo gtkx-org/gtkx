@@ -705,6 +705,28 @@ gtkx_shapes_take_value (GValue *value)
 }
 
 guint
+gtkx_shapes_sum_codes_to_zero (const guint16 *codes)
+{
+  guint sum = 0;
+
+  for (const guint16 *cursor = codes; *cursor != 0; cursor++)
+    sum += *cursor;
+
+  return sum;
+}
+
+guint
+gtkx_shapes_sum_values_to_zero (const guint *values)
+{
+  guint sum = 0;
+
+  for (const guint *cursor = values; *cursor != 0; cursor++)
+    sum += *cursor;
+
+  return sum;
+}
+
+guint
 gtkx_shapes_take_bytes (guint8 *bytes, gsize length)
 {
   guint sum = 0;

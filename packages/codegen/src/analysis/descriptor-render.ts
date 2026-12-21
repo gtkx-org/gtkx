@@ -64,7 +64,7 @@ import {
     tStruct,
     tVoid,
 } from "./descriptor.js";
-import { isByteSequence, primitiveCategoryFor, underlyingType } from "./type-shape.js";
+import { isByteSequence, isScalarRef, primitiveCategoryFor, underlyingType } from "./type-shape.js";
 
 type PrimaryReturnKind = "surfaced" | "void" | "skipped";
 
@@ -1173,13 +1173,20 @@ const elementExpression = (
         hasCallerAllocatedElements: false,
     });
 
-const isZeroTerminatedBeyondLength = (ref: CArrayType): boolean =>
-    ref.isZeroTerminated && (ref.lengthParameterIndex !== undefined || ref.fixedSize !== undefined);
+/**
+ * Whether the descriptor must state that an array ends at a zero element, because what is passed may not hold one: a
+ * counted array, or an array of numbers, which a typed array can supply.
+ */
+const statesTerminator = (context: ModuleContext, ref: CArrayType): boolean =>
+    ref.isZeroTerminated &&
+    (ref.lengthParameterIndex !== undefined ||
+        ref.fixedSize !== undefined ||
+        isScalarRef(context.library, ref.element));
 
 const arrayLayout = (context: ModuleContext, ref: CArrayType, options: ArgIndexOptions): ArrayLayout => ({
     elementSize: inlineElementSize(context, ref, options.hasOutIndirection),
     isBytes: isByteSequence(context.library, ref),
-    isZeroTerminated: isZeroTerminatedBeyondLength(ref),
+    isZeroTerminated: statesTerminator(context, ref),
 });
 
 const fixedArrayLayout = (layout: ArrayLayout, isCallerAllocated: boolean): ArrayLayout =>

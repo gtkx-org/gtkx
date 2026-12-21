@@ -204,6 +204,12 @@ const callArguments = `
   ${fn("sum_item_ptr_array", returns("none", uint), [
       parameter("array", "none", `<array name="GLib.PtrArray" c:type="GPtrArray*">${item}</array>`),
   ])}
+  ${fn("sum_codes_to_zero", returns("none", uint), [
+      parameter("codes", "none", '<array c:type="const guint16*"><type name="guint16" c:type="guint16"/></array>'),
+  ])}
+  ${fn("sum_values_to_zero", returns("none", uint), [
+      parameter("values", "none", `<array c:type="const guint*">${uint}</array>`),
+  ])}
   ${fn("take_value", returns("none", uint), [
       parameter("value", "full", '<type name="GObject.Value" c:type="GValue*"/>'),
   ])}
@@ -873,6 +879,8 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     sumItemList: (list: Value[]) => number;
     sumItemArray: (array: Value[]) => number;
     sumItemPtrArray: (array: Value[]) => number;
+    sumCodesToZero: (codes: Uint16Array | Uint32Array | number[]) => number;
+    sumValuesToZero: (values: Uint16Array | Uint32Array | number[]) => number;
     takeValue: (value: object) => number;
     takeBytes: (bytes: number[]) => number;
     newVariant: (value: number) => Variant;

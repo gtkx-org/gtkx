@@ -47,6 +47,16 @@ test("call.in gvalue full: C frees the value it takes, and the object the value 
     });
 });
 
+test.each([
+    { element: "guint16", sum: Shapes.sumCodesToZero, values: new Uint16Array([1, 2, 3, 4, 100, 0]) },
+    { element: "guint", sum: Shapes.sumValuesToZero, values: new Uint32Array([1, 2, 3, 4, 100, 0]) },
+])("call.in carray-zt<scalar> none: C reads a typed array of $element up to its end", ({ sum, values }) => {
+    expect(sum(values.subarray(0, 3))).toBe(6);
+    expect(sum(values.subarray(0, 4))).toBe(10);
+    expect(sum(values)).toBe(110);
+    expect(sum([1, 2, 3])).toBe(6);
+});
+
 test("call.in carray-sized<scalar> full: C frees the array it takes", () => {
     expect(Shapes.takeBytes([1, 2, 3, 250])).toBe(256);
 });
