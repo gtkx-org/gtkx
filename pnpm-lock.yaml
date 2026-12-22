@@ -1170,6 +1170,13 @@ importers:
       '@gtkx/utils':
         specifier: workspace:*
         version: link:../utils
+    devDependencies:
+      signal-exit:
+        specifier: ^4.1.0
+        version: 4.1.0
+      signal-exit-3:
+        specifier: npm:signal-exit@^3.0.7
+        version: signal-exit@3.0.7
 
   packages/storybook:
     dependencies:

@@ -81,11 +81,25 @@ describe("onExit for a process stopped by a signal", () => {
         expect(run.signal).toBe("SIGTERM");
     });
 
-    it("leaves the exit to a handler the process installed itself", async () => {
-        const run = await runUntilSignalled("SIGTERM", "handled");
-        expect(run.code).toBe(HANDLED_EXIT_CODE);
-        expect(run.output).toContain(EXIT_MARKER);
-    });
+    it.each<NodeJS.Signals>(["SIGHUP", "SIGINT", "SIGTERM"])(
+        "runs the registered callbacks before those of signal-exit on %s, then dies of the signal",
+        async (signal) => {
+            const run = await runUntilSignalled(signal, "signal-exit");
+            const [first, ...others] = run.output.split("\n").filter((line) => line.endsWith(" RAN"));
+            expect(first).toBe(EXIT_MARKER);
+            expect(others.toSorted()).toEqual(["SIGNAL-EXIT 3 RAN", "SIGNAL-EXIT 4 RAN"]);
+            expect(run.signal).toBe(signal);
+        },
+    );
+
+    it.each(["handled", "handled signal-exit"])(
+        "leaves the exit to a handler the process installed itself: %s",
+        async (mode) => {
+            const run = await runUntilSignalled("SIGTERM", mode);
+            expect(run.code).toBe(HANDLED_EXIT_CODE);
+            expect(run.output).toContain(EXIT_MARKER);
+        },
+    );
 });
 
 describe("a process ended by native code", () => {

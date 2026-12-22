@@ -64,5 +64,9 @@
     "dependencies": {
         "@gtkx/native": "workspace:*",
         "@gtkx/utils": "workspace:*"
+    },
+    "devDependencies": {
+        "signal-exit": "^4.1.0",
+        "signal-exit-3": "npm:signal-exit@^3.0.7"
     }
 }

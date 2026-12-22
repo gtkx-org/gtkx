@@ -11,6 +11,7 @@ import { matchAsyncFinish } from "./async.js";
 import { callableDoc } from "./callable-doc.js";
 import {
     planCallArgs,
+    promiseBindingName,
     renderMethodBody,
     renderMethodReturnType,
     renderMethodSignature,
@@ -22,6 +23,12 @@ import {
 type NamespaceFinish = {
     fn: GirFunction;
     exportName: string;
+};
+
+type BindingOptions = {
+    isConstructor?: boolean;
+    /** Whether the binding's caller is a promise, to which the binding lends the ready callback's arguments. */
+    isForPromise?: boolean;
 };
 
 type NamespaceFunctionOptions = {
@@ -57,7 +64,11 @@ const DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES: Set<string> = new Set([
 const CALLBACK_OWNER_FACTORIES: Set<string> = new Set(["gtk_custom_layout_new"]);
 
 /** The binding of `fn`, which throws for a NULL return when `fn` is a constructor that GIR declares never returns one. */
-const renderFnExpression = (context: ModuleContext, fn: GirFunction, isConstructor = false): string | undefined => {
+const renderFnExpression = (
+    context: ModuleContext,
+    fn: GirFunction,
+    { isConstructor = false, isForPromise = false }: BindingOptions,
+): string | undefined => {
     if (fn.cIdentifier === undefined) {
         return undefined;
     }
@@ -69,7 +80,7 @@ const renderFnExpression = (context: ModuleContext, fn: GirFunction, isConstruct
     }
 
     context.addRuntimeInternalImport("t");
-    const params = planCallArgs(context, fn).map((arg) => arg.paramLiteral);
+    const params = planCallArgs(context, fn, isForPromise).map((arg) => arg.paramLiteral);
     const returnPlan = renderReturnDescriptor(context, fn);
 
     return tFn(library, fn.cIdentifier, {
@@ -81,6 +92,36 @@ const renderFnExpression = (context: ModuleContext, fn: GirFunction, isConstruct
         canThrow: fn.throws,
         returnsCallbackOwner: CALLBACK_OWNER_FACTORIES.has(fn.cIdentifier),
     });
+};
+
+/**
+ * Appends the binding of `fn` to the module, and the one its promise calls when it is promisified, and returns the name
+ * of the former. Nothing is appended when `fn` cannot be bound.
+ */
+const appendNativeBindings = (
+    context: ModuleContext,
+    fn: GirFunction,
+    options: { isConstructor?: boolean; isPromisified: boolean },
+): string | undefined => {
+    if (fn.cIdentifier === undefined) {
+        return undefined;
+    }
+
+    const { isConstructor = false, isPromisified } = options;
+    const bindingName = nativeBindingName(fn.cIdentifier);
+    const promiseBinding = isPromisified ? promiseBindingName(context, fn, bindingName) : undefined;
+
+    for (const name of new Set([bindingName, promiseBinding ?? bindingName])) {
+        const expression = renderFnExpression(context, fn, { isConstructor, isForPromise: name === promiseBinding });
+
+        if (expression === undefined) {
+            return undefined;
+        }
+
+        context.module.appendBinding(`const ${name} = ${expression};`, name);
+    }
+
+    return bindingName;
 };
 
 /** Whether GTKX can call a namespace function, whatever the records and handles it takes. */
@@ -135,12 +176,6 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
         return;
     }
 
-    const expression = renderFnExpression(context, fn);
-
-    if (expression === undefined) {
-        return;
-    }
-
     const cIdentifier = fn.cIdentifier;
 
     if (cIdentifier === undefined) {
@@ -153,9 +188,13 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
         return;
     }
 
-    const bindingName = nativeBindingName(cIdentifier);
-    context.module.appendBinding(`const ${bindingName} = ${expression};`, cIdentifier);
     const finish = matchNamespaceFinish(context, fn);
+    const bindingName = appendNativeBindings(context, fn, { isPromisified: finish !== undefined });
+
+    if (bindingName === undefined) {
+        return;
+    }
+
     const declaration = renderNamespaceFunctionDeclaration({ context, fn, finish, exportName, bindingName });
     const doc = callableDoc(context, fn, { finishFn: finish?.fn });
     context.declare({ name: exportName, code: `${doc}${declaration}` });
@@ -252,9 +291,9 @@ const appendBootstrapRegistration = (context: ModuleContext, fn: GirFunction, ex
 };
 
 export {
+    appendNativeBindings,
     enumStaticFunctions,
     type EnumStaticFunction,
-    renderFnExpression,
     generateNamespaceFunction,
     isBindableNamespaceFunction,
     isEmittableNamespaceFunction,

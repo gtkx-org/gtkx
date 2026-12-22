@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use glib::prelude::ObjectExt as _;
+use glib::prelude::{ObjectExt as _, ObjectType as _};
 use glib::translate::{Borrowed, from_glib_borrow};
 use napi::bindgen_prelude::*;
 use napi::{Env, sys};
@@ -551,17 +551,72 @@ unsafe fn is_unowned(gobject: usize, notification_id: usize) -> bool {
         && !surface::awaits_destroy(&borrowed)
 }
 
+fn is_registered_instance(object: &glib::Object) -> bool {
+    crate::api::register_class::is_registered_type(object.type_())
+}
+
+fn field_objects_key() -> glib::Quark {
+    glib::Quark::from_static_str(glib::gstr!("gtkx-field-objects"))
+}
+
+/// The instances of registered classes that native code references as the application quits. Each
+/// keeps the objects its JavaScript fields hold until it is finalized, as the fields of a C
+/// instance do, so its overrides can still use them while its native owners dispose it.
+struct FieldOwners<'a> {
+    find_field_objects: &'a dyn Fn(Object<'_>) -> Result<Vec<glib::Object>>,
+    owners: Vec<glib::WeakRef<glib::Object>>,
+}
+
+impl FieldOwners<'_> {
+    /// Makes `owner` keep the objects its fields hold, and returns them.
+    fn add(&mut self, owner: &glib::Object) -> Result<Vec<glib::Object>> {
+        let env = node_env::env();
+        let Some(wrapper) = (unsafe { wrapper_value(&env, owner.as_ptr()) }) else {
+            return Ok(Vec::new());
+        };
+        let objects = (self.find_field_objects)(wrapper)?;
+        unsafe { owner.set_qdata(field_objects_key(), objects.clone()) };
+        self.owners.push(owner.downgrade());
+
+        Ok(objects)
+    }
+
+    /// Takes the field objects from the owners that are still alive, oldest first. One of them can
+    /// be what keeps its owner alive, in a reference cycle, and it tends to be older than the
+    /// objects the owner's overrides use, which then outlive the owner.
+    fn take_objects(&mut self) -> Vec<glib::Object> {
+        let mut objects: Vec<_> = std::mem::take(&mut self.owners)
+            .iter()
+            .filter_map(glib::WeakRef::upgrade)
+            .filter_map(|owner| unsafe {
+                owner.steal_qdata::<Vec<glib::Object>>(field_objects_key())
+            })
+            .flatten()
+            .collect();
+        objects.sort_by_cached_key(|object| {
+            unsafe { handle_qdata(object.as_ptr()) }
+                .map(|handle| unsafe { handle.as_ref() }.notification_id)
+        });
+
+        objects
+    }
+}
+
 /// Drops the toggle reference of an object that native code still references, so it is disposed
 /// when its native owners let it go, as in C, instead of when its wrapper is collected. The wrapper
 /// stays installed and strongly held, so the object's JavaScript state outlives its disposal; a
-/// later wrapper for an object that survives starts afresh.
+/// later wrapper for an object that survives starts afresh. Returns the objects its fields hold,
+/// which an instance of a registered class then references.
 ///
 /// # Safety
 ///
 /// `gobject` must be live and listed in `LIVE_TOGGLE_REFS`, on the thread `install` ran on.
-unsafe fn detach_owned(gobject: *mut glib::gobject_ffi::GObject) {
+unsafe fn detach_owned(
+    gobject: *mut glib::gobject_ffi::GObject,
+    field_owners: &mut FieldOwners<'_>,
+) -> Result<Vec<glib::Object>> {
     let Some(handle) = (unsafe { handle_qdata(gobject) }) else {
-        return;
+        return Ok(Vec::new());
     };
     let handle = Rc::clone(unsafe { handle.as_ref() });
     let object = unsafe { borrow_object(gobject) };
@@ -569,8 +624,13 @@ unsafe fn detach_owned(gobject: *mut glib::gobject_ffi::GObject) {
         || surface::is_surface(&object)
         || !borrow_ids(handle.notification_id).is_empty()
     {
-        return;
+        return Ok(Vec::new());
     }
+    let field_objects = if is_registered_instance(&object) {
+        field_owners.add(&object)?
+    } else {
+        Vec::new()
+    };
     TOGGLE_OWNERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -587,10 +647,12 @@ unsafe fn detach_owned(gobject: *mut glib::gobject_ffi::GObject) {
             toggle_data(&handle),
         );
     }
+
+    Ok(field_objects)
 }
 
-fn detach_owned_objects() {
-    let owned: Vec<_> = LIVE_TOGGLE_REFS.with_borrow(|live| {
+fn detach_owned_objects(field_owners: &mut FieldOwners<'_>) -> Result<()> {
+    let mut owned: Vec<_> = LIVE_TOGGLE_REFS.with_borrow(|live| {
         live.iter()
             .filter(|&(&gobject, _)| {
                 unsafe { borrow_object(gobject as *mut glib::gobject_ffi::GObject) }.ref_count() > 1
@@ -598,11 +660,21 @@ fn detach_owned_objects() {
             .map(|(&gobject, &id)| (gobject, id))
             .collect()
     });
-    for (gobject, id) in owned {
-        if is_live_toggle(gobject, id) {
-            unsafe { detach_owned(gobject as *mut glib::gobject_ffi::GObject) };
+    while let Some((gobject, id)) = owned.pop() {
+        if !is_live_toggle(gobject, id) {
+            continue;
         }
+        let field_objects =
+            unsafe { detach_owned(gobject as *mut glib::gobject_ffi::GObject, field_owners) }?;
+        LIVE_TOGGLE_REFS.with_borrow(|live| {
+            owned.extend(field_objects.iter().filter_map(|object| {
+                let gobject = object.as_ptr() as usize;
+                live.get(&gobject).map(|&id| (gobject, id))
+            }));
+        });
     }
+
+    Ok(())
 }
 
 /// The objects only their wrappers reference that come first in the release order, as
@@ -613,13 +685,8 @@ fn next_unowned_objects(visited: &HashSet<usize>) -> Vec<(usize, usize)> {
         live.iter()
             .filter(|&(&gobject, &id)| !visited.contains(&id) && unsafe { is_unowned(gobject, id) })
             .map(|(&gobject, &id)| {
-                let type_ =
-                    unsafe { borrow_object(gobject as *mut glib::gobject_ffi::GObject) }.type_();
-                (
-                    crate::api::register_class::is_registered_type(type_),
-                    id,
-                    gobject,
-                )
+                let object = unsafe { borrow_object(gobject as *mut glib::gobject_ffi::GObject) };
+                (is_registered_instance(&object), id, gobject)
             })
             .collect()
     });
@@ -695,17 +762,31 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
 /// created. The others go newest first, so each goes before the objects that existed when
 /// JavaScript got it, which it may depend on, as an object a view hands to JavaScript can depend on
 /// state the view owns.
+/// An instance of a registered class that native code references keeps the objects its fields hold,
+/// which `find_field_objects` returns for its wrapper, until it is finalized. Those of instances
+/// that outlive all of this are released last.
 /// Surfaces and objects in a wrapper borrow keep their toggle references for the environment's own
 /// teardown.
-pub(crate) fn release_unowned() {
+pub(crate) fn release_unowned(
+    find_field_objects: &dyn Fn(Object<'_>) -> Result<Vec<glib::Object>>,
+) -> Result<()> {
     let mut visited = HashSet::new();
+    let mut field_owners = FieldOwners {
+        find_field_objects,
+        owners: Vec::new(),
+    };
     loop {
         release_queue::flush();
         crate::handle::release_unshared_reference_holders();
-        detach_owned_objects();
+        detach_owned_objects(&mut field_owners)?;
         let round = next_unowned_objects(&visited);
         if round.is_empty() {
-            break;
+            let field_objects = field_owners.take_objects();
+            if field_objects.is_empty() {
+                return Ok(());
+            }
+            drop(field_objects);
+            continue;
         }
         for (gobject, id) in round {
             visited.insert(id);

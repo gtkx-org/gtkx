@@ -50,4 +50,4 @@ const stopKeepingAlive = (): void => {
     update();
 };
 
-export { holdEventLoop, keepAlive, stopKeepingAlive };
+export { holdEventLoop, keepAlive, MAX_TIMER_DELAY, stopKeepingAlive };

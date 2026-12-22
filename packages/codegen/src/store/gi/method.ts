@@ -16,6 +16,7 @@ import {
     preserveNullableArray,
     renderCallbackType,
     renderDescriptor,
+    renderParamDescriptor,
     renderSelfDescriptor,
     shouldOmitPrimaryReturn,
     withRecordPassing,
@@ -152,6 +153,7 @@ type PlanArgsContext = {
     lengthSources: Map<number, number[]>;
     closureIndices: Set<number>;
     folded: Set<number>;
+    lendsReadyArguments: boolean;
 };
 
 const memberName = (girName: string): string => escapeIdentifierStart(camelCase(girName));
@@ -694,6 +696,13 @@ const READY_CALLBACK_DEPRECATION =
     "This overload will be removed in 3.0.\n */\n";
 
 /**
+ * Name of the binding that a promisified function's promise calls: `bindingName`, unless the function keeps its ready
+ * callback, whose arguments that binding does not lend.
+ */
+const promiseBindingName = (context: ModuleContext, asyncFn: GirFunction, bindingName: string): string =>
+    keptReadyCallback(context.library, asyncFn) === undefined ? bindingName : `${bindingName}ForPromise`;
+
+/**
  * Renders a promisified function that `header` declares from a signature and a return type, with a deprecated
  * overload that takes the ready callback when the function keeps it.
  */
@@ -701,11 +710,12 @@ const renderPromisifiedDefinition = (
     context: ModuleContext,
     asyncFn: GirFunction,
     finishTarget: { fn: GirFunction; expression: string },
-    bindingExpression: string,
+    bindingName: string,
     header: (signature: string, returnType: string) => string,
 ): string => {
     const { signature, returnType } = renderPromisifiedSignature(context, asyncFn, finishTarget.fn);
-    const body = renderPromisifiedBody(context, asyncFn, finishTarget, bindingExpression, returnType);
+    const promiseBinding = promiseBindingName(context, asyncFn, bindingName);
+    const body = renderPromisifiedBody(context, asyncFn, finishTarget, promiseBinding, returnType);
     const ready = keptReadyCallback(context.library, asyncFn);
 
     if (ready === undefined) {
@@ -715,7 +725,7 @@ const renderPromisifiedDefinition = (
     const name = parameterIdentifier(ready.parameter, ready.index);
     const readyParameter = `${name}?: ${parameterAnnotation(context, asyncFn, ready.parameter)}`;
     const implementation = signature === "" ? readyParameter : `${signature}, ${readyParameter}`;
-    const callbackCall = renderMethodBody(context, asyncFn, { bindingExpression });
+    const callbackCall = renderMethodBody(context, asyncFn, { bindingExpression: bindingName });
 
     return [
         `${header(signature, returnType)};`,
@@ -858,7 +868,30 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
     };
 };
 
-const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] => {
+/**
+ * The descriptors that lend a ready callback its source object and result, which a promise needs only until its finish
+ * function returns. The operation can then end as soon as it has reported back, instead of when JavaScript collects the
+ * result.
+ */
+const lentReadyArgDescriptors = (context: ModuleContext, parameter: GirParameter): Map<number, string> | undefined => {
+    const callback = underlyingType(context.library, getCallbackType(parameter));
+
+    if (callback?.kind !== "callback" || !isAsyncReadyCallback(context, parameter)) {
+        return undefined;
+    }
+
+    return new Map(
+        callback.value.parameters.flatMap((argument, index): [number, string][] => {
+            const kind = underlyingType(context.library, argument.type)?.kind;
+
+            return kind === "class" || kind === "interface"
+                ? [[index, `{ ...${renderParamDescriptor(context, argument, argument.type)}, isCallScoped: true }`]]
+                : [];
+        }),
+    );
+};
+
+const planCallArgs = (context: ModuleContext, fn: GirFunction, lendsReadyArguments = false): CallArgPlan[] => {
     const plan: CallArgPlan[] = [];
 
     if (fn.instance !== undefined) {
@@ -880,6 +913,7 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] =>
         lengthSources: arrayLengthSources(context.library, fn),
         closureIndices: closureAndDestroyIndices(fn),
         folded: foldedLengthIndices(context.library, fn),
+        lendsReadyArguments,
     };
 
     for (const [index, parameter] of fn.parameters.entries()) {
@@ -1077,13 +1111,14 @@ const planInParam = (
     index: number,
     planContext: PlanArgsContext,
 ): CallArgPlan => {
-    const { fn } = planContext;
+    const { fn, lendsReadyArguments } = planContext;
+    const lentArgDescriptors = lendsReadyArguments ? lentReadyArgDescriptors(context, parameter) : undefined;
 
     const callback = renderCallbackType(
         context,
         parameter.type,
         parameter,
-        itemComparatorArgDescriptors(context, fn, parameter),
+        lentArgDescriptors ?? itemComparatorArgDescriptors(context, fn, parameter),
         planContext.argIndex.argIndexOffset,
     );
 
@@ -1105,7 +1140,7 @@ const planInParam = (
         paramLiteral: paramDescriptorLiteral(descriptor, {
             isRequired: isRequiredParameter(context, parameter),
             isReleased: parameter.isReleased,
-            ...inputConversionOptions(context, parameter),
+            ...inputConversionOptions(context, parameter, lentArgDescriptors),
             name: parameterIdentifier(parameter, index),
         }),
         inputExpr: parameterCallExpression(context, parameter, index),
@@ -1131,6 +1166,7 @@ const isConvertedByCall = (context: ModuleContext, parameter: GirParameter): boo
 const inputConversionOptions = (
     context: ModuleContext,
     parameter: GirParameter,
+    argOverrides?: Map<number, string>,
 ): Pick<ParamDescriptorOptions, "isValueRead" | "isClosureInvoked" | "closureSignature"> => {
     const ref = parameter.type;
 
@@ -1141,7 +1177,9 @@ const inputConversionOptions = (
             ? { isClosureInvoked: true }
             : {
                   isClosureInvoked: true,
-                  closureSignature: context.hoistDescriptor(renderDescriptor(context, signature)),
+                  closureSignature: context.hoistDescriptor(
+                      renderDescriptor(context, signature, "none", { argOverrides }),
+                  ),
               };
     }
 
@@ -1179,6 +1217,7 @@ export {
     renderMethodReturnType,
     returnedOutParameters,
     finishCallExpression,
+    promiseBindingName,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
     resultClassTypeParameters,

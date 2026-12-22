@@ -8,7 +8,7 @@ import { getSharedLibrary } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc, callableNote, callableSpec } from "./callable-doc.js";
-import { nativeBindingName, renderFnExpression } from "./function.js";
+import { appendNativeBindings, nativeBindingName } from "./function.js";
 import { gtypeMemberDeclaration } from "./gtype-binding.js";
 import {
     finishCallExpression,
@@ -164,36 +164,26 @@ const getEmittableCIdentifier = (context: ModuleContext, callable: GirFunction):
         ? callable.cIdentifier
         : undefined;
 
-const renderBinding = (
-    context: ModuleContext,
-    callable: GirFunction,
-    isConstructor: boolean,
-): { text: string; cIdentifier: string } | undefined => {
-    const cIdentifier = getEmittableCIdentifier(context, callable);
-
-    if (cIdentifier === undefined || runtimeOverrideFor(callable) !== undefined) {
-        return undefined;
-    }
-
-    const expression = renderFnExpression(context, callable, isConstructor);
-
-    if (expression === undefined) {
-        return undefined;
-    }
-
-    return { text: `const ${nativeBindingName(cIdentifier)} = ${expression};`, cIdentifier };
-};
-
-const generateBindings = (context: ModuleContext, callables: Callables): void => {
+/** Appends the bindings of the callables, whose methods become promises when `scope` pairs them with their finish. */
+const generateBindings = (context: ModuleContext, callables: Callables, scope?: InstanceScope): void => {
     const constructors = new Set(callables.constructors);
-    const all = [...callables.constructors, ...callables.functions, ...callables.methods];
+    const statics = [...callables.constructors, ...callables.functions];
 
-    for (const callable of all) {
-        const binding = renderBinding(context, callable, constructors.has(callable));
-
-        if (binding !== undefined) {
-            context.module.appendBinding(binding.text, binding.cIdentifier);
+    const append = (callable: GirFunction, finishFn: GirFunction | undefined): void => {
+        if (getEmittableCIdentifier(context, callable) !== undefined && runtimeOverrideFor(callable) === undefined) {
+            appendNativeBindings(context, callable, {
+                isConstructor: constructors.has(callable),
+                isPromisified: finishFn !== undefined,
+            });
         }
+    };
+
+    for (const callable of statics) {
+        append(callable, matchStaticFinishFunction(context, callable, statics));
+    }
+
+    for (const callable of callables.methods) {
+        append(callable, scope === undefined ? undefined : matchFinishFunction(context, callable, scope));
     }
 };
 

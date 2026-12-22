@@ -90,7 +90,7 @@ const generateInterface = (context: ModuleContext, iface: GirClass): void => {
         methods: dedupeCallables(iface.methods),
     };
 
-    generateBindings(context, callables);
+    generateBindings(context, callables, instanceScope(className, callables));
     const gtypeExpr = renderSourceGtype(context, iface);
     const implRef = appendInterfaceTypes(context, iface, className, callables) ?? "unknown";
 
