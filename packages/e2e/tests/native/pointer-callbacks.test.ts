@@ -10,7 +10,6 @@ import {
     emitSignal,
     fromNative,
     getHandle,
-    getProperty,
     getVfuncRegistry,
     installSignalDispatch,
     registerConstructProperties,
@@ -19,84 +18,33 @@ import {
     t,
     toValue,
 } from "@gtkx/runtime/internal";
-import { resolveExecutable } from "@gtkx/utils";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import {
+    CALLBACK_WRITES,
+    callbackDescriptor,
+    CallbackObject,
+    expectCallbackKept,
+    hold,
+    invokeHeld,
+    library,
+    release,
+    type StoredCallback,
+    wasFinalized,
+} from "./helpers/callback-object.js";
 import { collectLogMessages } from "./helpers/log.js";
 import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
-const directory = mkdtempSync(join(tmpdir(), "gtkx-pointer-callbacks-"));
-const library = join(directory, "libgtkx-pointer-callbacks.so");
-const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
-    encoding: "utf8",
-})
-    .trim()
-    .split(/\s+/);
-execFileSync(resolveExecutable("gcc"), [
-    "-shared",
-    "-fPIC",
-    "-fsanitize=address",
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    join(import.meta.dirname, "fixtures/pointer-callbacks.c"),
-    "-o",
-    library,
-    ...compileFlags,
-]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
-type StoredCallback = (value: number) => number;
-const callbackDescriptor = t.callback([t.int32], t.int32, { scope: "call" });
-const callbackObjectType = t.bind(library, "gtkx_callback_object_get_type", [], t.biguint64)() as bigint;
-const getId = t.bind(library, "gtkx_callback_object_id", [t.object()], t.uint32);
-const wasFinalized = t.bind(library, "gtkx_callback_object_was_finalized", [t.uint32], t.boolean);
-const invoke = t.bind(library, "gtkx_callback_object_invoke", [t.object(), t.int32], t.int32);
 const invokeWriteOnly = t.bind(library, "gtkx_callback_object_invoke_write_only", [t.object(), t.int32], t.int32);
 const invokeDuringNextGet = t.bind(library, "gtkx_callback_object_invoke_during_next_get", [t.object()], t.void);
 const invokeOnEveryGet = t.bind(library, "gtkx_callback_object_invoke_on_every_get", [t.object()], t.void);
 const invokeBeforeNextSet = t.bind(library, "gtkx_callback_object_invoke_before_next_set", [t.object()], t.void);
 const failNextSet = t.bind(library, "gtkx_callback_object_fail_next_set", [t.object(), t.boolean], t.void);
-const hold = t.bind(library, "gtkx_callback_object_hold", [t.object()], t.void);
-const release = t.bind(library, "gtkx_callback_object_release", [], t.void);
-const invokeHeld = t.bind(library, "gtkx_callback_object_invoke_held", [t.int32], t.int32);
 const createCallbackObject = t.fn(library, "gtkx_callback_object_new", {
     args: [{ type: callbackDescriptor }],
     returns: t.object("full"),
     returnsCallbackOwner: true,
 });
 
-class CallbackObject extends GObject.Object {
-    constructor(props: { callback?: StoredCallback | null } = {}) {
-        super(props);
-    }
-
-    get id(): number {
-        return getId(getHandle(this)) as number;
-    }
-
-    get callback(): StoredCallback | null {
-        return getProperty(this, "callback", callbackDescriptor) as StoredCallback | null;
-    }
-
-    set callback(callback: StoredCallback | null) {
-        setProperty(this, "callback", callbackDescriptor, callback);
-    }
-
-    set writeOnlyCallback(callback: StoredCallback | null) {
-        setProperty(this, "write-only-callback", callbackDescriptor, callback);
-    }
-
-    invoke(value: number): number {
-        return invoke(getHandle(this), value) as number;
-    }
-}
-
-registerWrapperClass(CallbackObject, callbackObjectType, getVfuncRegistry(GObject.Object));
-registerConstructProperties(CallbackObject, { callback: ["callback", callbackDescriptor] });
 for (const ownership of ["borrowed", "full"] as const) {
     const signal = `return-object-${ownership}`;
     installSignalDispatch(CallbackObject, [signal], {
@@ -683,6 +631,13 @@ test("constructed callback properties remain callable through native storage aft
     expect(object.callback?.(25)).toBe(42);
     expect(reference.deref()).toBeDefined();
 });
+
+test.each(CALLBACK_WRITES)(
+    "a function written to a callback property %s runs until its object ends",
+    async (_name, write) => {
+        await expectCallbackKept(write);
+    },
+);
 
 test("replacing and clearing callback properties releases their previous JavaScript callbacks", async () => {
     const object = new CallbackObject();

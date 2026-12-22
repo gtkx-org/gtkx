@@ -366,6 +366,7 @@ fn store_property_callbacks<'e>(
                 retained.set(index, *root)?;
             }
             roots::set(*env, wrapper, &slot, retained.into_unknown(env)?)?;
+            unsafe { wrapper::retain(object) };
         }
     }
     let data = Box::into_raw(Box::new(PropertyPointer {

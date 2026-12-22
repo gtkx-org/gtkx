@@ -1,8 +1,18 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { onSignal } from "@gtkx/runtime";
-import { collectWrappers } from "@gtkx/runtime/internal";
+import { collectWrappers, getHandle } from "@gtkx/runtime/internal";
 import { afterEach, expect, test } from "vitest";
+import {
+    CALLBACK_WRITES,
+    CallbackObject,
+    expectCallbackKept,
+    hold,
+    invokeHeld,
+    release as releaseCallbackObject,
+    type StoredCallback,
+    wasFinalized,
+} from "./helpers/callback-object.js";
 import {
     bump,
     callProbe,
@@ -93,6 +103,45 @@ test("a notify handler keeps running while native code holds its object", async 
     await drainGC(6);
     bump(heldAt(0));
     expect(counts).toEqual([1]);
+});
+
+test.each(CALLBACK_WRITES)(
+    "a function written to a callback property %s runs until its object ends",
+    async (_name, write) => {
+        await expectCallbackKept(write);
+    },
+);
+
+test("replacing and clearing a callback property releases its functions while native code holds the object", async () => {
+    const { wrapper, replaced, current, id } = (() => {
+        const first: StoredCallback = (value) => value + 1;
+        const second: StoredCallback = (value) => value + 2;
+        const object = new CallbackObject({ callback: first });
+        object.callback = second;
+        hold(getHandle(object));
+        return {
+            wrapper: new WeakRef(object),
+            replaced: new WeakRef(first),
+            current: new WeakRef(second),
+            id: object.id,
+        };
+    })();
+
+    try {
+        expect(await didSettle(() => replaced.deref() === undefined)).toBe(true);
+        expect(invokeHeld(40)).toBe(42);
+        (() => {
+            const object = wrapper.deref();
+            if (object === undefined) throw new Error("The held object lost its wrapper");
+            object.callback = null;
+        })();
+        expect(await didSettle(() => current.deref() === undefined)).toBe(true);
+        expect(invokeHeld(40)).toBe(-1);
+    } finally {
+        releaseCallbackObject();
+    }
+
+    expect(await didSettle(() => wrapper.deref() === undefined && wasFinalized(id) === true)).toBe(true);
 });
 
 test("a property binding keeps its transform once the wrappers of both ends are collected", async () => {

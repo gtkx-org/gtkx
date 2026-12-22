@@ -416,8 +416,9 @@ type FutureOptions = {
      * JavaScript no longer references it and no JavaScript state is stored on it, as GJS does. The GObject gets a new
      * JavaScript object when it reaches JavaScript again, so a `WeakMap`, `WeakSet`, `WeakRef` or
      * `FinalizationRegistry` that held the old one no longer finds it. A JavaScript object stays while native code
-     * holds its GObject once it carries state: a property assigned to it, a signal handler connected through it, or
-     * the instance of a class passed to `registerClass`. A property added with `Object.defineProperty` does not count.
+     * holds its GObject once it carries state: a property assigned to it, a function written to one of its callback
+     * properties, a signal handler connected through it, or the instance of a class passed to `registerClass`. A
+     * property added with `Object.defineProperty` does not count.
      *
      * @defaultValue `false`: every JavaScript object stays while native code holds its GObject
      */
