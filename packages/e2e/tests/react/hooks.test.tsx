@@ -6,10 +6,10 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { ParamFlags, paramSpecBoxed, paramSpecInt, paramSpecString } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkEntry, GtkEventControllerKey, GtkLabel } from "@gtkx/jsx/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { registerClass, typeName } from "@gtkx/runtime";
-import { act, render, renderHook, waitFor } from "@gtkx/testing";
+import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, forwardRef, memo, useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
@@ -640,6 +640,54 @@ describe("useSignal (emission)", () => {
         await rerender(<SignalLabel value="second" />);
 
         expect(seen).toEqual(["second"]);
+    });
+
+    it("runs each key press on the state the previous press set", async () => {
+        const Counter = (): ReactNode => {
+            const [count, setCount] = useState(0);
+            const [controller, setController] = useState<Gtk.EventControllerKey | null>(null);
+            useSignal(controller, "key-pressed", () => {
+                setCount(count + 1);
+
+                return true;
+            });
+
+            return (
+                <GtkEntry
+                    accessibleLabel={`Count ${count}`}
+                    controllers={<GtkEventControllerKey ref={setController} />}
+                />
+            );
+        };
+
+        await render(<Counter />);
+        await userEvent.keyboard(screen.getByLabelText("Count 0"), "{ArrowUp}{ArrowUp}");
+
+        expect(screen.queryByLabelText("Count 2")).not.toBeNull();
+    });
+
+    it("runs the committed handler for a signal that constructing another element emits", async () => {
+        const buffer = new Gtk.EntryBuffer();
+        const Length = ({ unit }: { unit: string }): ReactNode => {
+            const [length, setLength] = useState("empty");
+            useSignal(buffer, "notify::length", () => {
+                setLength(`${buffer.getLength()} ${unit}`);
+            });
+
+            return <GtkLabel label={length} />;
+        };
+        const Page = ({ unit, isEntryShown }: { unit: string; isEntryShown: boolean }): ReactNode => (
+            <GtkBox>
+                <Length unit={unit} />
+                {isEntryShown && <GtkEntry buffer={buffer} text="abc" />}
+            </GtkBox>
+        );
+
+        const { rerender } = await render(<Page unit="letters" isEntryShown={false} />);
+        await rerender(<Page unit="characters" isEntryShown={false} />);
+        await rerender(<Page unit="characters" isEntryShown />);
+
+        expect(await screen.findByText("3 characters")).toBeInstanceOf(Gtk.Label);
     });
 });
 
