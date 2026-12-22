@@ -2,20 +2,22 @@ import {
     ColumnView,
     GridView,
     type ListItem,
+    type ListSection,
     ListView,
     useItemFactory,
     useListModel,
     useStickToEnd,
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
+import { useAfterLayout } from "@gtkx/react";
 import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
-import { act, render, userEvent, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { frames } from "./helpers/frames.js";
 
 type Message = ListItem<string>;
-type ViewProps = { messages: Message[]; viewRef: RefObject<Gtk.ListView | null> };
+type ViewProps = { messages: Message[]; viewRef: RefObject<Gtk.ListView | null>; follows?: boolean };
 type View = (props: ViewProps) => ReactNode;
 type Position = { value: number; end: number };
 type Grow = (messages: Message[]) => void;
@@ -44,15 +46,18 @@ const rowsOfVaryingHeights = (count: number): Message[] =>
         value: String(20 + ((index * 37) % 90)),
     }));
 
+const rowsOfHeights = (heights: number[]): Message[] =>
+    heights.map((height, index) => ({ id: `row ${String(index)}`, value: String(height) }));
+
 const renderSizedRow = ({ item }: { item: string }): ReactNode => (
     <GtkLabel label={item} heightRequest={Number(item)} />
 );
 
-const NativeList: View = ({ messages }) => {
+const NativeList: View = ({ messages, follows = true }) => {
     const [view, setView] = useState<Gtk.ListView | null>(null);
     const model = useListModel(messages, { key: (message) => message.id });
     const [factory, cells] = useItemFactory<Message>(({ item }) => renderMessage({ item: item.value }));
-    useStickToEnd(view);
+    useStickToEnd(follows ? view : null);
 
     return (
         <>
@@ -62,48 +67,84 @@ const NativeList: View = ({ messages }) => {
     );
 };
 
-const ChatList: View = ({ messages, viewRef }) => (
-    <ListView ref={viewRef} items={messages} renderItem={renderMessage} shouldStickToEnd />
-);
+const viewsWith = (renderItem: (props: { item: string }) => ReactNode): Record<"list" | "grid" | "column", View> => ({
+    list: ({ messages, viewRef, follows = true }) => (
+        <ListView ref={viewRef} items={messages} renderItem={renderItem} shouldStickToEnd={follows} />
+    ),
+    grid: ({ messages, follows = true }) => (
+        <GridView items={messages} renderItem={renderItem} maxColumns={1} shouldStickToEnd={follows} />
+    ),
+    column: ({ messages, follows = true }) => (
+        <ColumnView
+            items={messages}
+            columns={[{ id: "text", title: "Text", renderCell: renderItem }]}
+            shouldStickToEnd={follows}
+        />
+    ),
+});
 
-const NoteList: View = ({ messages, viewRef }) => (
-    <ListView ref={viewRef} items={messages} renderItem={renderNote} shouldStickToEnd />
-);
-
-const SizedList: View = ({ messages, viewRef }) => (
-    <ListView ref={viewRef} items={messages} renderItem={renderSizedRow} shouldStickToEnd />
-);
+const { list: ChatList, grid: ChatGrid, column: ChatColumns } = viewsWith(renderMessage);
+const { list: NoteList } = viewsWith(renderNote);
+const { list: SizedList, grid: SizedGrid, column: SizedColumns } = viewsWith(renderSizedRow);
 
 const views: [string, View][] = [
     ["ListView", ChatList],
+    ["GridView", ChatGrid],
+    ["ColumnView", ChatColumns],
+    ["GtkListView through useStickToEnd", NativeList],
+];
+
+const sizedViews: [string, View][] = [
+    ["ListView", SizedList],
+    ["GridView", SizedGrid],
+    ["ColumnView", SizedColumns],
+];
+
+const Chat = ({
+    View,
+    scrolled,
+    height,
+    ...props
+}: ViewProps & { View: View; scrolled: RefObject<Gtk.ScrolledWindow | null>; height: number }): ReactNode => (
+    <GtkScrolledWindow ref={scrolled} minContentHeight={height} maxContentHeight={height} minContentWidth={200}>
+        <View {...props} />
+    </GtkScrolledWindow>
+);
+
+const ChatOpenedAtRow = ({ View, position }: { View: View; position: number }): ReactNode => {
+    const [scrolled, setScrolled] = useState<Gtk.ScrolledWindow | null>(null);
+    useAfterLayout(scrolled, (window) => {
+        scrollTo(window.getChild(), position, Gtk.ListScrollFlags.NONE);
+    });
+
+    return (
+        <GtkScrolledWindow ref={setScrolled} name="chat" minContentHeight={200} maxContentHeight={200}>
+            <View messages={messagesUpTo(40)} viewRef={createRef()} />
+        </GtkScrolledWindow>
+    );
+};
+
+const renderSection = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} heightRequest={40} />;
+
+const sectionedViews: [string, (props: { sections: ListSection<string, string>[] }) => ReactNode][] = [
     [
-        "GridView",
-        ({ messages }) => <GridView items={messages} renderItem={renderMessage} maxColumns={1} shouldStickToEnd />,
+        "ListView",
+        ({ sections }) => (
+            <ListView sections={sections} renderHeader={renderSection} renderItem={renderMessage} shouldStickToEnd />
+        ),
     ],
     [
         "ColumnView",
-        ({ messages }) => (
+        ({ sections }) => (
             <ColumnView
-                items={messages}
+                sections={sections}
+                renderHeader={renderSection}
                 columns={[{ id: "text", title: "Text", renderCell: renderMessage }]}
                 shouldStickToEnd
             />
         ),
     ],
-    ["GtkListView through useStickToEnd", NativeList],
 ];
-
-const Chat = ({
-    View,
-    messages,
-    viewRef,
-    scrolled,
-    height,
-}: ViewProps & { View: View; scrolled: RefObject<Gtk.ScrolledWindow | null>; height: number }): ReactNode => (
-    <GtkScrolledWindow ref={scrolled} minContentHeight={height} maxContentHeight={height} minContentWidth={200}>
-        <View messages={messages} viewRef={viewRef} />
-    </GtkScrolledWindow>
-);
 
 const GrowingChat = ({
     messages: initial,
@@ -149,13 +190,27 @@ const recordPaints = (window: Gtk.ScrolledWindow, adjustment: Gtk.Adjustment): P
     return paints;
 };
 
-const renderChat = async (View: View, messages: Message[], initialHeight = 200) => {
+const countLayouts = async (window: Gtk.ScrolledWindow): Promise<number> => {
+    const surface = window.getNative()?.getSurface();
+    let layouts = 0;
+    const onLayout = (): void => {
+        layouts++;
+    };
+
+    surface?.on("layout", onLayout);
+    await frames(window, 10);
+    surface?.off("layout", onLayout);
+
+    return layouts;
+};
+
+const renderChat = async (View: View, messages: Message[], initialHeight = 200, initiallyFollows = true) => {
     const scrolled = createRef<Gtk.ScrolledWindow>();
     const viewRef = createRef<Gtk.ListView>();
-    const draw = (next: Message[], height: number): ReactNode => (
-        <Chat View={View} messages={next} viewRef={viewRef} scrolled={scrolled} height={height} />
+    const draw = (next: Message[], height: number, follows: boolean): ReactNode => (
+        <Chat View={View} messages={next} viewRef={viewRef} scrolled={scrolled} height={height} follows={follows} />
     );
-    const { rerender } = await render(draw(messages, initialHeight));
+    const { rerender } = await render(draw(messages, initialHeight, initiallyFollows));
     const window = mounted(scrolled);
     await frames(window, 3);
 
@@ -163,8 +218,8 @@ const renderChat = async (View: View, messages: Message[], initialHeight = 200) 
         window,
         viewRef,
         adjustment: window.getVadjustment(),
-        rerender: async (next: Message[], height = initialHeight) => {
-            await rerender(draw(next, height));
+        rerender: async (next: Message[], height = initialHeight, follows = true) => {
+            await rerender(draw(next, height, follows));
             await frames(window, 3);
         },
     };
@@ -188,13 +243,17 @@ const renderGrowingChat = async (View: View, messages: Message[]) => {
     return { window, view, adjustment: window.getVadjustment(), grow: mounted(grow) };
 };
 
+const scrollTo = (view: Gtk.Widget | null, position: number, flags: Gtk.ListScrollFlags): void => {
+    if (view instanceof Gtk.ColumnView) {
+        view.scrollTo(position, null, flags, null);
+    } else if (view instanceof Gtk.ListView || view instanceof Gtk.GridView) {
+        view.scrollTo(position, flags, null);
+    }
+};
+
 /** Scrolls the view to the row at the position with `scrollTo`, moving the focus to it. */
 const moveFocus = (view: Gtk.Widget, position: number): void => {
-    if (view instanceof Gtk.ColumnView) {
-        view.scrollTo(position, null, Gtk.ListScrollFlags.FOCUS, null);
-    } else if (view instanceof Gtk.ListView || view instanceof Gtk.GridView) {
-        view.scrollTo(position, Gtk.ListScrollFlags.FOCUS, null);
-    }
+    scrollTo(view, position, Gtk.ListScrollFlags.FOCUS);
 };
 
 /** Moves the focus to the row at the position and waits for the view to scroll to it. */
@@ -361,6 +420,25 @@ describe("shouldStickToEnd", () => {
         expect(paints.filter(({ value, end }) => value !== end)).toEqual([]);
     });
 
+    it.each(views)("follows a %s to its end when the focus moves to an item that just arrived", async (_name, View) => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(100));
+        await focusRow(window, view, 0);
+        const offsets: number[] = [];
+
+        for (const first of [1, 2]) {
+            await act(() => {
+                grow(messagesUpTo(first + 100).slice(first));
+            });
+            moveFocus(view, 99);
+            await frames(window, 3);
+            const { value, end } = getPosition(adjustment);
+            offsets.push(end - value);
+        }
+
+        expect(getPosition(adjustment).end).toBeGreaterThan(1000);
+        expect(offsets).toEqual([0, 0]);
+    });
+
     it("follows a list to its end when End is pressed and GTK underestimates its last row's height", async () => {
         const { window, view, adjustment, grow } = await renderGrowingChat(SizedList, rowsOfVaryingHeights(2000));
         await focusRow(window, view, 0);
@@ -438,4 +516,155 @@ describe("shouldStickToEnd", () => {
             expect(adjustment.getValue()).toBe(0);
         },
     );
+
+    it.each(sizedViews)("settles at the end of a %s whose last row outgrows its viewport", async (_name, View) => {
+        const { window, adjustment, rerender } = await renderChat(View, rowsOfHeights([150, 150, 100]));
+
+        for (const heights of [
+            [150, 150, 500],
+            [150, 150, 500, 600],
+        ]) {
+            await rerender(rowsOfHeights(heights));
+            expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+            expect(await countLayouts(window)).toBe(0);
+        }
+
+        expect(adjustment.getUpper()).toBeGreaterThanOrEqual(1400);
+    });
+
+    it.each(sizedViews)("keeps a %s at its end when its last row grows as another shrinks", async (_name, View) => {
+        const heightsWithTall = (tall: number, count: number): number[] =>
+            Array.from({ length: count }, (_, index) => (index === tall ? 90 : 40));
+        const { adjustment, rerender } = await renderChat(View, rowsOfHeights(heightsWithTall(57, 60)));
+        const { end } = getPosition(adjustment);
+
+        await rerender(rowsOfHeights(heightsWithTall(59, 60)));
+        expect(getPosition(adjustment)).toEqual({ value: end, end });
+
+        await rerender(rowsOfHeights(heightsWithTall(59, 70)));
+        expect(getPosition(adjustment).end).toBeGreaterThan(end);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+    });
+
+    it.each(sectionedViews)("opens a %s with sections at its end and lets the user go", async (_name, View) => {
+        const edges: Gtk.PositionType[] = [];
+        const draw = (count: number): ReactNode => (
+            <GtkScrolledWindow
+                name="chat"
+                minContentHeight={200}
+                maxContentHeight={200}
+                onEdgeReached={(edge) => edges.push(edge)}
+            >
+                <View
+                    sections={[
+                        { id: "old", value: "Yesterday", data: messagesUpTo(30, "old") },
+                        { id: "new", value: "Today", data: messagesUpTo(count) },
+                    ]}
+                />
+            </GtkScrolledWindow>
+        );
+        const { rerender } = await render(draw(5));
+        const window = screen.getByName("chat", { as: Gtk.ScrolledWindow });
+        const adjustment = window.getVadjustment();
+        await frames(window, 3);
+        expect(getPosition(adjustment).end).toBeGreaterThan(30 * 40);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+        expect(edges).not.toContain(Gtk.PositionType.TOP);
+
+        await act(() => {
+            adjustment.setValue(0);
+        });
+        await rerender(draw(8));
+        await frames(window, 3);
+        expect(adjustment.getValue()).toBe(0);
+    });
+
+    it.each(views)("shows the row that the app scrolls a %s to as it opens", async (_name, View) => {
+        await render(<ChatOpenedAtRow View={View} position={10} />);
+        const window = screen.getByName("chat", { as: Gtk.ScrolledWindow });
+        await frames(window, 5);
+
+        const { value, end } = getPosition(window.getVadjustment());
+        const rowHeight = window.getVadjustment().getUpper() / 40;
+        expect(value).toBeGreaterThan(0);
+        expect(value).toBeLessThanOrEqual(10 * rowHeight);
+        expect(end - value).toBeGreaterThan(20 * rowHeight);
+    });
+
+    it.each(views)("follows a %s once turned on, only when it is at its end", async (_name, View) => {
+        const { adjustment, rerender } = await renderChat(View, messagesUpTo(100), 200, false);
+        await act(() => {
+            adjustment.setValue(1000);
+        });
+        await rerender(messagesUpTo(100), 200, true);
+        await rerender(messagesUpTo(101), 200, true);
+        expect(adjustment.getValue()).toBe(1000);
+
+        await rerender(messagesUpTo(101), 200, false);
+        await act(() => {
+            adjustment.setValue(adjustment.getUpper());
+        });
+        await rerender(messagesUpTo(101), 200, true);
+        await rerender(messagesUpTo(110), 200, true);
+        expect(getPosition(adjustment).end).toBeGreaterThan(1000);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+    });
+
+    it.each(views)("keeps a %s at its end as its focused row leaves with the oldest ones", async (_name, View) => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(100));
+        await focusRow(window, view, 97);
+        await act(() => {
+            adjustment.setValue(adjustment.getUpper());
+        });
+        const offsets: number[] = [];
+
+        for (const first of [40, 98, 110, 300]) {
+            await act(() => {
+                grow(messagesUpTo(first + 100).slice(first));
+            });
+            await frames(window, 3);
+            const { value, end } = getPosition(adjustment);
+            offsets.push(end - value);
+        }
+
+        expect(getPosition(adjustment).end).toBeGreaterThan(1000);
+        expect(offsets).toEqual([0, 0, 0, 0]);
+    });
+
+    it.each(views)("keeps a reader of a %s where they are when its focused last row leaves", async (_name, View) => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(100));
+        await focusRow(window, view, 99);
+        await act(() => {
+            adjustment.setValue(1000);
+        });
+        await frames(window, 3);
+
+        for (const last of ["sent", "read"]) {
+            await act(() => {
+                grow([...messagesUpTo(99), ...messagesUpTo(1, last)]);
+            });
+            await frames(window, 3);
+        }
+
+        expect(adjustment.getValue()).toBe(1000);
+    });
+
+    it.each(views)("follows a %s again after it is emptied at its top", async (_name, View) => {
+        const { window, adjustment, rerender } = await renderChat(View, messagesUpTo(100));
+        const offsets: number[] = [];
+
+        for (const left of [0, 2]) {
+            await act(() => {
+                adjustment.setValue(0);
+            });
+            await frames(window, 3);
+            await rerender(messagesUpTo(left));
+            await rerender(messagesUpTo(100));
+            const { value, end } = getPosition(adjustment);
+            offsets.push(end - value);
+        }
+
+        expect(getPosition(adjustment).end).toBeGreaterThan(1000);
+        expect(offsets).toEqual([0, 0]);
+    });
 });

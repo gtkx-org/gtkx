@@ -6,6 +6,11 @@ type ListFocus = {
     lists: Gtk.ListBase[];
 };
 
+let isKeepingFocus = false;
+
+/** Whether the focus is moving off a removed row in {@link keepingListFocus}, rather than by the user or the app. */
+const isKeepingListFocus = (): boolean => isKeepingFocus;
+
 function findListFocus(toplevel: Gtk.Widget): ListFocus | null {
     const focus = toplevel.getRoot()?.getFocus() ?? null;
     const lists: Gtk.ListBase[] = [];
@@ -52,11 +57,17 @@ function keepingListFocus(change: () => void): void {
         .filter((entry) => entry !== null);
     change();
 
-    for (const { focus, lists } of focused) {
-        if (focus.getRoot() === null) {
-            lists.find((list) => list.getRoot() !== null)?.grabFocus();
+    isKeepingFocus = true;
+
+    try {
+        for (const { focus, lists } of focused) {
+            if (focus.getRoot() === null) {
+                lists.find((list) => list.getRoot() !== null)?.grabFocus();
+            }
         }
+    } finally {
+        isKeepingFocus = false;
     }
 }
 
-export { findFocusedRow, keepingListFocus };
+export { findFocusedRow, isKeepingListFocus, keepingListFocus };
