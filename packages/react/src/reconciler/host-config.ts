@@ -394,6 +394,10 @@ const removedTargets = (node: AnyNode): SignalTarget[] => {
  * Takes the model from `object` if it is a widget that shows a list model. Such a widget follows its model until it is
  * finalized, and garbage collection can end the widget the model belongs to, such as the stack whose pages it lists,
  * first.
+ *
+ * TODO: libadwaita 1.9 crashes when an `AdwTabView` is disposed while a list still shows its pages. Remove once a
+ * libadwaita release lets the list outlive the tab view, GTKX requires it and no other widget needs this.
+ * https://github.com/gtkx-org/gtkx/issues/2658
  */
 const releaseListModel = (object: GObject.Object): void => {
     if (
