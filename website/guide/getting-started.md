@@ -135,7 +135,7 @@ my-app/
    └─ app.test.tsx
 ```
 
-`gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. `data/icons/` holds the app icon. The component lives in `src/app.tsx`; `src/index.tsx` renders it. Without TypeScript, the source files end in `.jsx` and `.js` and there is no `tsconfig.json` or `src/gtkx-env.d.ts`; without Vitest, there is no `vitest.config.ts` or `tests/`.
+`gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. It also turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so a new project already behaves as GTKX 3.0 will. `data/icons/` holds the app icon. The component lives in `src/app.tsx`; `src/index.tsx` renders it. Without TypeScript, the source files end in `.jsx` and `.js` and there is no `tsconfig.json` or `src/gtkx-env.d.ts`; without Vitest, there is no `vitest.config.ts` or `tests/`.
 
 The scaffold also writes `.gitignore`, the package manager's settings in `.npmrc`, `pnpm-workspace.yaml` or `.yarnrc.yml` (see [Release-age gates](/guide/cli#release-age-gates)), and `.mcp.json` and `.claude/settings.json`, which give Claude Code the [MCP server](/guide/mcp) and permission to run the project's commands. The first `npm run dev` generates the bindings and adds `AGENTS.md` and `CLAUDE.md`, the instructions for coding agents, with their element reference in the ignored `.gtkx/` directory; see [What agents are given](/guide/mcp#what-agents-are-given).
 

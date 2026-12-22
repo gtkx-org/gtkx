@@ -11,4 +11,9 @@ export default defineConfig({
         ],
         categories: ["Utility"],
     },
+    future: {
+<% for (const flag of futureFlags) { -%>
+        <%= flag %>: true,
+<% } -%>
+    },
 });

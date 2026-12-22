@@ -1,3 +1,4 @@
+import { FUTURE_FLAGS } from "@gtkx/config/internal";
 import { sortStrings, sourceStringLiteral } from "@gtkx/utils";
 import type { PackageManager } from "./package-managers.js";
 import ejs from "ejs";
@@ -35,6 +36,10 @@ const listTemplates = (): string[] =>
     sortStrings(listFiles(TEMPLATES_DIR, "").map((relative) => relative.replace(/\.ejs$/, "")));
 
 const renderFile = async (templateName: string, context: TemplateContext): Promise<string> =>
-    ejs.renderFile(join(TEMPLATES_DIR, `${templateName}.ejs`), { ...context, sourceStringLiteral });
+    ejs.renderFile(join(TEMPLATES_DIR, `${templateName}.ejs`), {
+        ...context,
+        futureFlags: FUTURE_FLAGS,
+        sourceStringLiteral,
+    });
 
 export { listTemplates, renderFile, type TemplateContext };

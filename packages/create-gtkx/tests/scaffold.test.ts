@@ -1,3 +1,4 @@
+import { FUTURE_FLAGS } from "@gtkx/config/internal";
 import { runCommand } from "citty";
 import {
     existsSync,
@@ -61,6 +62,19 @@ const packageManifest = (name: string) =>
     };
 
 describe("scaffold command", () => {
+    it("turns on every future flag in the scaffolded config", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-test-"));
+        const target = join(directory.path, "example");
+        expect((await create(target, ["--typescript"])).status).toBe(0);
+        const config = read(target, "gtkx.config.ts");
+
+        expect(config).toContain("v3ControlledRestore: true");
+
+        for (const flag of FUTURE_FLAGS) {
+            expect(config).toContain(`${flag}: true`);
+        }
+    });
+
     it.each([
         { args: ["--typescript", "--vitest"], source: "src/app.tsx", hasTypes: true, hasTests: true },
         { args: ["--no-typescript", "--no-vitest"], source: "src/app.jsx", hasTypes: false, hasTests: false },
