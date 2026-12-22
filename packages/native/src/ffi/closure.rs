@@ -100,6 +100,23 @@ pub(crate) enum CallbackRole {
     Vfunc,
 }
 
+thread_local! {
+    /// Where the signal override about to be called on this thread records that it refused its
+    /// emitter.
+    static REFUSED_EMITTER: Cell<*const Cell<bool>> = const { Cell::new(std::ptr::null()) };
+}
+
+/// Calls a signal override through `marshal`, and returns whether it accepted its emitter. It
+/// refuses one whose JavaScript wrapper was collected, for which the handler it overrides runs.
+pub(crate) fn call_signal_override(marshal: impl FnOnce()) -> bool {
+    let is_refused = Cell::new(false);
+    REFUSED_EMITTER.set(&raw const is_refused);
+    marshal();
+    REFUSED_EMITTER.set(std::ptr::null());
+
+    !is_refused.get()
+}
+
 /// Positions of the `GClosureMarshal` arguments that name the emission a skipped call belonged to.
 const MARSHAL_N_PARAM_VALUES: usize = 2;
 const MARSHAL_PARAM_VALUES: usize = 3;
@@ -1426,6 +1443,19 @@ impl ClosureData {
         !instance.is_null() && unsafe { value::wrapper::is_collected(instance) }
     }
 
+    /// Whether the JavaScript wrapper of the instance that emitted the signal this closure is called
+    /// for was collected.
+    unsafe fn is_emitter_collected(&self, args: &[*const c_void]) -> bool {
+        let emitter = if matches!(self.role.get(), CallbackRole::ClosureMarshal) {
+            let params = unsafe { read_pointer_arg(args, MARSHAL_PARAM_VALUES) };
+            unsafe { gobject_ffi::g_value_peek_pointer(params.cast()) }
+        } else {
+            unsafe { read_pointer_arg(args, 0) }
+        };
+
+        unsafe { value::wrapper::is_collected(emitter.cast()) }
+    }
+
     /// Reports, once per callback, a call from a thread other than the one that owns the JavaScript
     /// environment that was skipped because the owning thread could not run it. A log handler, which
     /// `GLib`'s default handler stands in for, reports nothing: `GLib` calls it from inside its
@@ -1559,6 +1589,7 @@ struct ForeignCall {
     args: *const *const c_void,
     logical_args: *const *const c_void,
     data: *const ClosureData,
+    refused_emitter: *const Cell<bool>,
 }
 
 // SAFETY: only the owning thread dereferences the pointers, and only while the calling thread waits
@@ -1594,13 +1625,22 @@ impl Handoff {
             args,
             logical_args,
             data,
+            refused_emitter,
         } = self.call;
         // SAFETY: the stage is `Running`, so the calling thread is waiting with its frame, and the
         // callback data it was invoked with, alive until `_finished` moves the stage on.
         unsafe {
             let data = &*data;
             let logical_args = std::slice::from_raw_parts(logical_args, data.native_arg_count);
-            call_on_owner(&*cif, &mut *result, args, logical_args, data);
+            let refused_emitter = refused_emitter.as_ref();
+            call_on_owner(
+                &*cif,
+                &mut *result,
+                args,
+                logical_args,
+                data,
+                refused_emitter,
+            );
         }
     }
 
@@ -1649,12 +1689,19 @@ unsafe fn call_on_owner(
     args: *const *const c_void,
     logical_args: &[*const c_void],
     data: &ClosureData,
+    refused_emitter: Option<&Cell<bool>>,
 ) {
     if release_queue::is_retiring()
         || data.js_fn.borrow().is_none()
         || unsafe { data.overrides_collected_instance(logical_args) }
     {
         unsafe { skip_call(cif, result, args, logical_args, data) };
+        return;
+    }
+    if let Some(is_refused) = refused_emitter
+        && unsafe { data.is_emitter_collected(logical_args) }
+    {
+        is_refused.set(true);
         return;
     }
     if lends_javascript_memory() {
@@ -1698,6 +1745,7 @@ unsafe fn call_from_other_thread(
     args: *const *const c_void,
     logical_args: &[*const c_void],
     data: &ClosureData,
+    refused_emitter: *const Cell<bool>,
 ) -> bool {
     let handoff = Arc::new(Handoff {
         call: ForeignCall {
@@ -1706,6 +1754,7 @@ unsafe fn call_from_other_thread(
             args,
             logical_args: logical_args.as_ptr(),
             data,
+            refused_emitter,
         },
         stage: Mutex::new(HandoffStage::Waiting),
         changed: Condvar::new(),
@@ -1722,6 +1771,7 @@ unsafe extern "C" fn closure_entry(
     data: &ClosureData,
 ) {
     *result = data.fallback_return;
+    let refused_emitter = REFUSED_EMITTER.replace(std::ptr::null());
     guard_ffi_boundary("callback entry", || {
         let mut logical_args: SmallVec<[*const c_void; 8]> =
             SmallVec::from_elem(std::ptr::null(), data.native_arg_count);
@@ -1729,8 +1779,12 @@ unsafe extern "C" fn closure_entry(
             logical_args[logical_index] = unsafe { *args.add(native_index) };
         }
         if data.owner.is_current_thread() {
-            unsafe { call_on_owner(cif, result, args, &logical_args, data) };
-        } else if !unsafe { call_from_other_thread(cif, result, args, &logical_args, data) } {
+            // SAFETY: `call_signal_override` keeps the cell in its frame until this call returns.
+            let refused_emitter = unsafe { refused_emitter.as_ref() };
+            unsafe { call_on_owner(cif, result, args, &logical_args, data, refused_emitter) };
+        } else if !unsafe {
+            call_from_other_thread(cif, result, args, &logical_args, data, refused_emitter)
+        } {
             unsafe { data.warn_foreign_thread(&logical_args) };
             unsafe { skip_call(cif, result, args, &logical_args, data) };
             data.release_skipped_oneshot();

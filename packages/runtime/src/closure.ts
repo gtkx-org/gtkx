@@ -122,12 +122,14 @@ function createClosure(
     owner: string | undefined,
     release?: ClosureRelease,
     isFloating = false,
+    isSignalOverride = false,
 ): ExternalObject<Handle> {
     const marshal = marshalFor(callback, kind, staticScopes, owner);
     const handle = createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
         genericMarshal: false,
         isFloating,
+        isSignalOverride,
     });
 
     if (release !== undefined) {
@@ -156,8 +158,9 @@ function newSignalClosure(
     owner: string,
     staticScopes: readonly boolean[],
     release?: ClosureRelease,
+    isSignalOverride = false,
 ): ExternalObject<Handle> {
-    return createClosure(callback, "signal", staticScopes, owner, release);
+    return createClosure(callback, "signal", staticScopes, owner, release, false, isSignalOverride);
 }
 
 function newCCallbackClosure(
@@ -165,12 +168,14 @@ function newCCallbackClosure(
     callback: CallbackDescriptor,
     fn: unknown,
     release?: ClosureRelease,
+    isSignalOverride = false,
 ): ExternalObject<Handle> {
     const plan = callbackPlans.getOrInsertComputed(key, () => compileCallbackDescriptor(callback));
     const handle = createFunction(plan.abi.signature, plan.encode(fn), {
         kind: "closure",
         genericMarshal: true,
         isFloating: false,
+        isSignalOverride,
     });
 
     if (release !== undefined && typeof fn === "function") {

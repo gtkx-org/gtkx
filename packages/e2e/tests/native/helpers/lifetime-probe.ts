@@ -75,9 +75,13 @@ const newProbe = t.fn(library, "gtkx_lifetime_probe_new", {
 const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
 const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
 const probeEmit = t.bind(library, "gtkx_lifetime_probe_emit", [t.object()], t.void);
+const probeSetEmitsOnThread = t.bind(library, "gtkx_lifetime_probe_set_emits_on_thread", [t.object()], t.void);
+const probeMeasure = t.bind(library, "gtkx_lifetime_probe_measure", [t.object()], t.int32);
 const probeBump = t.bind(library, "gtkx_lifetime_probe_bump", [t.object()], t.void);
 const probeCount = t.bind(library, "gtkx_lifetime_probe_count", [t.object()], t.int32);
 const probeDisposals = t.bind(library, "gtkx_lifetime_probe_disposals", [t.uint32], t.uint32);
+const probeDefaults = t.bind(library, "gtkx_lifetime_probe_defaults", [t.uint32], t.uint32);
+const probeDisposedMeasure = t.bind(library, "gtkx_lifetime_probe_disposed_measure", [t.uint32], t.int32);
 const probeDisposedProbe = t.bind(library, "gtkx_lifetime_probe_disposed_probe", [t.uint32], t.int32);
 const probeWasFinalized = t.bind(library, "gtkx_lifetime_probe_was_finalized", [t.uint32], t.boolean);
 const hold = t.bind(library, "gtkx_lifetime_hold", [t.object()], t.void);
@@ -91,11 +95,17 @@ const callProbe = (object: GObject.Object): number => probeCall(getHandle(object
 const emitDisposing = (object: GObject.Object): void => {
     probeEmit(getHandle(object));
 };
+const setEmitsOnThread = (object: GObject.Object): void => {
+    probeSetEmitsOnThread(getHandle(object));
+};
+const measure = (object: GObject.Object): number => probeMeasure(getHandle(object)) as number;
 const bump = (object: GObject.Object): void => {
     probeBump(getHandle(object));
 };
 const getCount = (object: GObject.Object): number => probeCount(getHandle(object)) as number;
 const disposals = (id: number): number => probeDisposals(id) as number;
+const defaults = (id: number): number => probeDefaults(id) as number;
+const disposedMeasure = (id: number): number => probeDisposedMeasure(id) as number;
 const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
 const holdNatively = (object: GObject.Object): void => {
@@ -106,7 +116,9 @@ export {
     bump,
     callProbe,
     getCount,
+    defaults,
     disposals,
+    disposedMeasure,
     disposedProbe,
     emitDisposing,
     getId,
@@ -114,7 +126,9 @@ export {
     holdNatively,
     isFinalized,
     LifetimeProbe,
+    measure,
     newProbe,
     ProbeImpl,
     release,
+    setEmitsOnThread,
 };

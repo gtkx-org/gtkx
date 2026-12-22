@@ -1,17 +1,52 @@
-import { onSignal } from "@gtkx/runtime";
+import { onSignal, registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
 import {
     callProbe,
+    defaults,
     disposals,
+    disposedMeasure,
     disposedProbe,
     emitDisposing,
     getId,
     isFinalized,
+    LifetimeProbe,
+    measure,
     newProbe,
     ProbeImpl,
+    setEmitsOnThread,
 } from "./helpers/lifetime-probe.js";
 
 const PARENT_PROBE = -1;
+const PARENT_MEASURE = -1;
+
+const overrideRuns: number[] = [];
+
+class HandlingProbe extends LifetimeProbe {
+    value = 7;
+
+    onDisposing(): void {
+        overrideRuns.push(getId(this));
+    }
+
+    onMeasuring(): number {
+        return this.value;
+    }
+}
+
+class InheritingProbe extends HandlingProbe {
+    override onDisposing(): void {
+        super.onDisposing();
+    }
+
+    override onMeasuring(): number {
+        return super.onMeasuring();
+    }
+}
+
+registerClass(HandlingProbe, { typeName: `GtkxHandlingProbe${String(process.pid)}` });
+registerClass(InheritingProbe, { typeName: `GtkxInheritingProbe${String(process.pid)}` });
+
+const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
 
 test("a handler connected through a wrapper is disconnected once the wrapper is collected", async () => {
     let calls = 0;
@@ -40,4 +75,47 @@ test("an override does not run for an instance whose wrapper was collected", asy
     expect(await isFinalized(id)).toBe(true);
     expect(disposedProbe(id)).toBe(PARENT_PROBE);
     expect(disposals(id)).toBe(1);
+});
+
+test.each([
+    ["a registered class", HandlingProbe],
+    ["a subclass of a registered class", InheritingProbe],
+])("the handlers that the signal overrides of %s override run once the wrapper is collected", async (_name, Probe) => {
+    const id = (() => {
+        const probe = new Probe();
+        emitDisposing(probe);
+        expect(measure(probe)).toBe(7);
+        return getId(probe);
+    })();
+
+    expect(countOverrideRuns(id)).toBe(1);
+    expect(defaults(id)).toBe(0);
+    expect(await isFinalized(id)).toBe(true);
+    expect(countOverrideRuns(id)).toBe(1);
+    expect(defaults(id)).toBe(1);
+    expect(disposedMeasure(id)).toBe(PARENT_MEASURE);
+    expect(disposals(id)).toBe(1);
+});
+
+test("the handler that a signal override overrides runs for a thread's emission once the wrapper is collected", async () => {
+    const id = (() => {
+        const probe = new HandlingProbe();
+        setEmitsOnThread(probe);
+        return getId(probe);
+    })();
+
+    expect(await isFinalized(id)).toBe(true);
+    expect(countOverrideRuns(id)).toBe(0);
+    expect(defaults(id)).toBe(1);
+    expect(disposals(id)).toBe(1);
+});
+
+test("a signal override runs for an instance disposed while JavaScript references it", () => {
+    const probe = new HandlingProbe();
+    const id = getId(probe);
+    probe.runDispose();
+
+    expect(countOverrideRuns(id)).toBe(1);
+    expect(defaults(id)).toBe(0);
+    expect(disposedMeasure(id)).toBe(7);
 });
