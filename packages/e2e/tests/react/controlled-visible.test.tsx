@@ -1086,7 +1086,13 @@ describe("a popover GTK has no room for", () => {
     it("closes once when a menu button opens it", async () => {
         const onNotifyActive = vi.fn();
         await render(
-            <GtkMenuButton label="Menu" active onNotifyActive={(active) => onNotifyActive(active)}>
+            <GtkMenuButton
+                label="Menu"
+                active
+                onNotifyActive={(active) => {
+                    onNotifyActive(active);
+                }}
+            >
                 <GtkPopover>
                     <GtkLabel heightRequest={LARGER_THAN_ANY_DISPLAY}>Menu content</GtkLabel>
                 </GtkPopover>
@@ -1104,18 +1110,40 @@ describe("a popover GTK has no room for", () => {
         const popoverRef = createRef<Gtk.Popover>();
         const onClosed = vi.fn();
         const { rerender } = await render(
-            <Hint size={LARGER_THAN_ANY_DISPLAY} onClosed={() => onClosed()} popoverRef={popoverRef} />,
+            <Hint
+                size={LARGER_THAN_ANY_DISPLAY}
+                onClosed={() => {
+                    onClosed();
+                }}
+                popoverRef={popoverRef}
+            />,
         );
         await waitFor(() => {
             expect(onClosed).toHaveBeenCalledTimes(1);
         });
-        await rerender(<Hint size={LARGER_THAN_ANY_DISPLAY} onClosed={() => onClosed()} popoverRef={popoverRef} />);
+        await rerender(
+            <Hint
+                size={LARGER_THAN_ANY_DISPLAY}
+                onClosed={() => {
+                    onClosed();
+                }}
+                popoverRef={popoverRef}
+            />,
+        );
         await waitFor(() => {
             expect(onClosed).toHaveBeenCalledTimes(2);
         });
         await settle();
         expect(onClosed).toHaveBeenCalledTimes(2);
-        await rerender(<Hint size={20} onClosed={() => onClosed()} popoverRef={popoverRef} />);
+        await rerender(
+            <Hint
+                size={20}
+                onClosed={() => {
+                    onClosed();
+                }}
+                popoverRef={popoverRef}
+            />,
+        );
 
         await waitFor(() => {
             expect(mounted(popoverRef).getMapped()).toBe(true);
