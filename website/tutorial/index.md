@@ -35,7 +35,7 @@ pnpm create gtkx@latest
 
 :::
 
-Enter `notes` as the project directory, **Notes** as the display name and `dev.gtkx.Notes` as the application ID. Choose your package manager, and enable TypeScript and the testing setup. The scaffolder installs the dependencies and makes a first Git commit.
+Enter `notes` as the project directory, **Notes** as the display name and `dev.gtkx.Notes` as the application ID. Choose your package manager, and enable TypeScript and the testing setup. The scaffolder installs the dependencies and makes a first Git commit. The project turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so it already behaves as GTKX 3.0 will.
 
 The commands below use npm; use the equivalent commands for your package manager. If you choose another application ID, substitute it consistently throughout the tutorial.
 

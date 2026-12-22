@@ -125,7 +125,7 @@ export const NotesScreen = ({ navigation }: SplitViewScreenProps<RootParamList, 
                     accessibleLabel={t("Search Notes")}
                     placeholderText={t("Search notes")}
                     text={query}
-                    onSearchChanged={(entry) => setQuery(entry.getText())}
+                    onChanged={(entry) => setQuery(entry.getText())}
                     onStopSearch={() => setQuery("")}
                 />
                 {tags.length > 0 && <TagFilter tags={tags} tag={tag} onChange={setSelectedTag} />}
