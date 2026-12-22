@@ -1,6 +1,6 @@
 import type { ElementType, ReactNode } from "react";
-import type { Container } from "../reconciler/host-config.js";
 import type { Props } from "../reconciler/registry.js";
+import type { Container } from "../reconciler/render-root.js";
 import { rootElement } from "../reconciler/root-element.js";
 import { createPortal } from "../reconciler/root.js";
 

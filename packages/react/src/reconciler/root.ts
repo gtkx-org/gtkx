@@ -4,8 +4,9 @@ import { createLogger, type Logger } from "@gtkx/utils";
 import { ConcurrentRoot } from "react-reconciler/constants.js";
 import { injectIntoDevTools } from "./devtools.js";
 import { rethrowUncaughtError, setUncaughtErrorHandler } from "./commit-errors.js";
-import { type Container, reconciler } from "./host-config.js";
-import { isRootElement, rootElement } from "./root-element.js";
+import { reconciler } from "./host-config.js";
+import { type Container, destroyDiscardedWindows, RenderRoot } from "./render-root.js";
+import { rootElement } from "./root-element.js";
 import { flushQueuedNotifies } from "./signals.js";
 
 type OpaqueRoot = { [opaqueRoot]: true };
@@ -58,19 +59,23 @@ const logRecoverableRenderError = (error: unknown): void => {
 
 const openContainer = (container: Container, options: RootOptions): OpaqueRoot => {
     injectIntoDevTools(reconciler);
-    const containerInfo = isRootElement(container) ? { ...container } : container;
+    const root = new RenderRoot(container);
     const onUncaughtError = options.onUncaughtError ?? rethrowUncaughtError;
-    setUncaughtErrorHandler(containerInfo, onUncaughtError);
+    const onCaughtError = options.onCaughtError ?? logCaughtRenderError;
+    setUncaughtErrorHandler(root, onUncaughtError);
 
     return reconciler.createContainer(
-        containerInfo,
+        root,
         ConcurrentRoot,
         null,
         false,
         null,
         options.identifierPrefix ?? "",
         onUncaughtError,
-        options.onCaughtError ?? logCaughtRenderError,
+        (error: unknown, errorInfo: CaughtErrorInfo): void => {
+            destroyDiscardedWindows(root);
+            onCaughtError(error, errorInfo);
+        },
         options.onRecoverableError ?? logRecoverableRenderError,
         (): void => undefined,
         null,

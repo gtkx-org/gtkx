@@ -55,13 +55,17 @@ const contentKindFor = (type: bigint): ContentKind | null => contentKinds.getOrI
 
 const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "visible"]);
 
-/** Whether GTK lets only one widget hold `value`: a widget has one parent, and a layout manager lays out one widget. */
-const belongsToOneWidget = (value: unknown): boolean =>
-    value instanceof Gtk.Widget || value instanceof Gtk.LayoutManager;
+/**
+ * Whether a widget given `value` claims it: a widget has one parent, a layout manager lays out one widget, and an
+ * application runs for as long as it has a window.
+ */
+const isClaimedByWidget = (value: unknown): boolean =>
+    value instanceof Gtk.Widget || value instanceof Gtk.LayoutManager || value instanceof Gtk.Application;
 
 /**
- * The props an object of `info`'s type is constructed with. A widget or layout manager waits for the element's commit
- * unless only construction takes it, so a render React abandons leaves it free for the render React tries next.
+ * The props an object of `info`'s type is constructed with. A widget, layout manager or application waits for the
+ * element's commit unless only construction takes it, so a render React abandons leaves it free for the render React
+ * tries next.
  */
 const constructInput = (info: TypeInfo, props: Props): Props =>
     pickBy(
@@ -73,7 +77,7 @@ const constructInput = (info: TypeInfo, props: Props): Props =>
             !info.anchoredProps.has(name) &&
             (info.createProps.has(name) ||
                 info.constructOnly.has(name) ||
-                (info.construct.has(name) && !belongsToOneWidget(value))),
+                (info.construct.has(name) && !isClaimedByWidget(value))),
     );
 
 const instantiate = (typeName: string, type: bigint, input: Props): GObject.Object => {

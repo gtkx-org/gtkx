@@ -1150,6 +1150,7 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
                 retained.push(entry);
             } else {
                 detachEntry(parent, entry, 0, () => [...retained, ...entries.slice(index + 1)], isParentRemoved);
+                placedEntries.delete(entry.node);
             }
         }
         if (retained.length === 0) {
