@@ -12,7 +12,7 @@ type HandlerRecord = {
     object: GObject.Object;
     owner: SignalTarget;
 };
-type Dispatch = (fn: () => unknown) => unknown;
+type Dispatch = <T>(fn: () => T) => T;
 
 type SignalTarget = {
     object: GObject.Object;

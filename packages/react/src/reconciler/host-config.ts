@@ -125,6 +125,7 @@ const containerNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
+const treeMutation = { isRunning: false };
 
 const inspectionConfig: InspectionConfig = {
     getWidgetsForInstance: (instance) => {
@@ -187,8 +188,13 @@ const hostConfig = {
     getChildHostContext: (_parent: HostContext, type: string): HostContext =>
         type === ParentOwnedProp ? PARENT_OWNED_CONTEXT : HOST_CONTEXT,
     getPublicInstance,
-    prepareForCommit: (): null => null,
+    prepareForCommit: (): null => {
+        treeMutation.isRunning = true;
+
+        return null;
+    },
     resetAfterCommit: (containerInfo: HostContainer): void => {
+        treeMutation.isRunning = false;
         settleCommit(containerInfo, () => {
             for (const node of flushObjectProps()) {
                 runCommitWork(node, readoptLayoutChildren);
@@ -333,6 +339,16 @@ const restoreAfterEvent = (): void => {
     restoreControlledProps();
 };
 
+/**
+ * Whether React is mutating the tree for a commit. A ref that an insertion effect writes, such as one from
+ * `useLatestRef`, can still hold the previous render's value then, while an effect event already runs the new one.
+ */
+const isMutatingTree = (): boolean => treeMutation.isRunning;
+
+/**
+ * Runs `fn`, which calls an application's handler, as an event: React commits the updates it schedules in a microtask
+ * rather than in a later scheduler task.
+ */
 const dispatchEvent: Dispatch = (fn) => {
     const result = priority.withDiscrete(fn);
 
@@ -639,4 +655,4 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     return node;
 };
 
-export { reconciler, type InspectionConfig };
+export { dispatchEvent, isMutatingTree, reconciler, type InspectionConfig };

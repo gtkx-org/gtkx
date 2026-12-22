@@ -2,6 +2,8 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalName, TypedSignalHandler } from "@gtkx/runtime/internal";
 import { offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { useEffectEvent, useLayoutEffect } from "react";
+import { dispatchEvent, isMutatingTree } from "../reconciler/host-config.js";
+import { useLatestRef } from "./use-latest-ref.js";
 
 /** Options for {@link useSignal}. */
 type UseSignalOptions = {
@@ -56,6 +58,7 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
     handler: TypedSignalHandler<T, S> | ImmediateHandler<TypedSignalHandler<T, S>>,
     { isAfter = false, isImmediate = false }: UseSignalOptions = {},
 ): void {
+    const handlerRef = useLatestRef(handler as SignalHandler);
     const emit = useEffectEvent(handler as SignalHandler);
 
     useLayoutEffect(() => {
@@ -63,21 +66,24 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
             return;
         }
 
-        onSignal(object, signal, emit, isAfter);
+        const listener: SignalHandler = (...args) =>
+            dispatchEvent(() => (isMutatingTree() ? emit(...args) : handlerRef.current(...args)));
+
+        onSignal(object, signal, listener, isAfter);
 
         try {
             if (isImmediate) {
-                emit();
+                listener();
             }
         } catch (error) {
-            offSignal(object, signal, emit);
+            offSignal(object, signal, listener);
             throw error;
         }
 
         return () => {
-            offSignal(object, signal, emit);
+            offSignal(object, signal, listener);
         };
-    }, [object, signal, isAfter, isImmediate]);
+    }, [object, signal, isAfter, isImmediate, handlerRef]);
 }
 
 export { useSignal };

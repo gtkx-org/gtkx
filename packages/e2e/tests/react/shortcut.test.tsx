@@ -16,7 +16,7 @@ import {
     GtkShortcutTrigger,
 } from "@gtkx/jsx/gtk";
 import { render, userEvent, within } from "@gtkx/testing";
-import { createRef } from "react";
+import { createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type ShortcutTreeProps = {
@@ -213,6 +213,39 @@ describe("declarative shortcuts", () => {
         expect(controllerRef.current?.nItems).toBe(0);
         await userEvent.keyboard(field, "{F6}");
         expect(calls).toEqual(["first", "second", "third"]);
+    });
+
+    it("runs each press on the state the previous press set", async () => {
+        const Counter = () => {
+            const [count, setCount] = useState(0);
+            const increment = () => {
+                setCount(count + 1);
+
+                return true;
+            };
+
+            return (
+                <GtkButton
+                    label={`Count ${count}`}
+                    controllers={
+                        <GtkShortcutController
+                            shortcuts={
+                                <GtkShortcut
+                                    trigger={<GtkShortcutTrigger accelerator="Up" />}
+                                    action={<GtkCallbackAction callback={increment} />}
+                                />
+                            }
+                        />
+                    }
+                />
+            );
+        };
+
+        const { container } = await render(<Counter />);
+        const button = within(container).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Count 0" });
+        await userEvent.keyboard(button, "{ArrowUp}{ArrowUp}");
+
+        expect(within(container).queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Count 2" })).toBe(button);
     });
 
     it("propagates a false result and stops a true result", async () => {
