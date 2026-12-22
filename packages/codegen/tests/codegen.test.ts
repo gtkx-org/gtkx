@@ -2896,6 +2896,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             import * as Pango from "@gtkx/gi/pango";
             import * as PangoCairo from "@gtkx/gi/pangocairo";
             // @ts-expect-error C writes one attribute per character whatever the count says
@@ -2938,6 +2939,10 @@ describe("generated bindings", () => {
             void GLib.VariantType.stringScan;
             // @ts-expect-error C hands back a pointer into the copy of the string
             void GLib.variantTypeStringScan;
+            // @ts-expect-error C hands back a pointer into the copy of the string
+            void HarfBuzz.bufferDeserializeGlyphs;
+            // @ts-expect-error C hands back a pointer into the copy of the string
+            void HarfBuzz.bufferDeserializeUnicode;
             // @ts-expect-error C writes a pointer into the copy of a string
             void GLib.variantParse;
             // @ts-expect-error C writes a pointer into the copy of a string
@@ -2976,6 +2981,8 @@ describe("generated bindings", () => {
                     "uriUnescapeSegment" in GLib,
                     "stringScan" in GLib.VariantType,
                     "variantTypeStringScan" in GLib,
+                    "bufferDeserializeGlyphs" in HarfBuzz,
+                    "bufferDeserializeUnicode" in HarfBuzz,
                     "variantParse" in GLib,
                     "completeUtf8" in GLib.Completion.prototype,
                 ].filter(Boolean).length,

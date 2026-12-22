@@ -173,6 +173,8 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "gtk_target_table_free",
     "gtk_widget_add_mnemonic_label",
     "hb_blob_get_data_writable",
+    "hb_buffer_deserialize_glyphs",
+    "hb_buffer_deserialize_unicode",
     "hb_unicode_decompose_compatibility",
     "icalarray_free",
     "icaltimezone_array_free",
