@@ -2,6 +2,7 @@ import { uniqBy } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
+import { isHiddenByInheritedProperty } from "../../analysis/hidden-methods.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
 import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
 import { getSharedLibrary } from "../../gir/namespace.js";
@@ -468,7 +469,9 @@ const isBindableCallable = (context: ModuleContext, callable: GirFunction): bool
     !hasUnmarshalableParam(context, callable);
 
 const isEmittableCallable = (context: ModuleContext, callable: GirFunction): boolean =>
-    isBindableCallable(context, callable) && !takesUnobtainableArgument(context.library, callable);
+    isBindableCallable(context, callable) &&
+    !takesUnobtainableArgument(context.library, callable) &&
+    !isHiddenByInheritedProperty(context.library, callable);
 
 const constructorMemberName = (girName: string): string | undefined => {
     const camel = memberName(girName);
