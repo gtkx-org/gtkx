@@ -31,6 +31,8 @@ import { GtkCustomLayout, GtkLabel } from "@gtkx/jsx/gtk";
 </AdwBin>;
 ```
 
+`GtkGrid` and `GtkFixed` keep their own layout manager, so do not give them another.
+
 ## Register a class
 
 Extend a generated GI class and pass the class declaration to `registerClass`. Choose an application-specific `typeName`; native type names share a process-wide namespace.
