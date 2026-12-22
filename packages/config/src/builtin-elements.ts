@@ -264,6 +264,20 @@ const PROVIDED_OBJECTS: Record<string, string> = {
     GtkSettings:
         "GTK reads only the settings object it creates for the display. Set the properties of " +
         "Gtk.Settings.getDefault() in an effect instead.",
+    GtkSourceAnnotations:
+        "a source view uses only the annotations object its getAnnotations() returns. Add providers to that one in an " +
+        "effect instead.",
+    GtkSourceCompletionContext:
+        "a source view creates one for each completion and passes it to the methods of its completion providers.",
+    GtkSourceGutter:
+        "a source view shows only the gutters its getGutter() returns. Insert renderers into those in an effect instead.",
+    GtkSourceGutterLines: "a source view creates one for each frame and passes it to the renderers of its gutters.",
+    GtkSourceHover:
+        "a source view uses only the hover its getHover() returns. Set the properties of that one and add providers to " +
+        "it in an effect instead.",
+    GtkSourceHoverContext:
+        "a source view creates one for each hover and passes it to the methods of its hover providers.",
+    GtkSourceHoverDisplay: "a source view creates its own and passes it to the methods of its hover providers.",
     GtkStyleContext:
         "GTK creates the style context of each widget itself. Style a widget with its cssClasses or style prop instead.",
 };
