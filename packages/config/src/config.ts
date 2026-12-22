@@ -364,6 +364,9 @@ type FutureOptions = {
      * still keeps the window as it is, and once `visible` is removed, the window closes. With `hideOnClose`, GTK hides
      * the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`.
      *
+     * GTK closes a popover it has no room for. GTKX opens such a popover once each time the app renders it, then leaves
+     * it closed.
+     *
      * @defaultValue `false`: these props are written only when their rendered value changes, so a change the handler
      * ignores stays, and removing one the app rendered resets it to its default where GTKX knows one, and closes a
      * popover. The collection views keep an omitted `selectedIds` or `expandedIds` empty.

@@ -51,8 +51,9 @@ type ControlledProp = {
     /**
      * Whether writing the prop shows something anchored to the widget, such as a menu button's popover, which the
      * compositor only places once the widget is mapped in a window that has painted a frame. With or without
-     * `future.v3ControlledRestore`, GTKX leaves the prop out of construction and writes `true` only then, and an
-     * `Activity` boundary that hides the widget closes it and opens it again on reveal.
+     * `future.v3ControlledRestore`, GTKX leaves the prop out of construction and writes `true` only then, after the
+     * commit that renders it, and an `Activity` boundary around the widget closes it while hidden and opens it again
+     * on reveal.
      */
     isAnchored?: boolean | undefined;
 };

@@ -16,7 +16,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { quit, rootElement } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { Activity, createRef, useState } from "react";
+import { Activity, createRef, Suspense, use, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
@@ -984,6 +984,176 @@ describe("a popover rendered with visible inside an Activity", () => {
     });
 });
 
+describe("an open popover below an element a boundary hides", () => {
+    it("opens again once its own content has loaded", async () => {
+        const popoverRef = createRef<Gtk.Popover>();
+        const onClosed = vi.fn();
+        const { promise, resolve } = Promise.withResolvers<string>();
+        const Content = ({ isLoading }: { isLoading: boolean }) => (
+            <GtkLabel>{isLoading ? use(promise) : "Popover"}</GtkLabel>
+        );
+        const tree = (isLoading: boolean) => (
+            <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
+                <GtkEntry text="Anchor">
+                    <GtkPopover ref={popoverRef} visible onClosed={onClosed}>
+                        <Content isLoading={isLoading} />
+                    </GtkPopover>
+                </GtkEntry>
+            </Suspense>
+        );
+        const { rerender } = await render(tree(false));
+        const popover = mounted(popoverRef);
+        await waitFor(() => {
+            expect(popover.getMapped()).toBe(true);
+        });
+        await rerender(tree(true));
+        await settle();
+        expect(popover.getVisible()).toBe(false);
+        await act(() => {
+            resolve("Loaded");
+        });
+
+        await waitFor(() => {
+            expect(popover.getMapped()).toBe(true);
+        });
+        expect(onClosed).not.toHaveBeenCalled();
+    });
+
+    it("stays closed until both boundaries around it are revealed", async () => {
+        const held: { current: Gtk.Popover | null } = { current: null };
+        const onClosed = vi.fn();
+        const tree = (outer: "visible" | "hidden", inner: "visible" | "hidden") => (
+            <GtkBox>
+                <Activity mode={outer}>
+                    <GtkBox>
+                        <Activity mode={inner}>
+                            <GtkBox>
+                                <GtkEntry text="Anchor">
+                                    <GtkPopover ref={holding(held)} visible onClosed={onClosed}>
+                                        <GtkLabel>Popover</GtkLabel>
+                                    </GtkPopover>
+                                </GtkEntry>
+                            </GtkBox>
+                        </Activity>
+                    </GtkBox>
+                </Activity>
+            </GtkBox>
+        );
+        const { rerender } = await render(tree("visible", "visible"));
+        const popover = mounted(held);
+        await waitFor(() => {
+            expect(popover.getMapped()).toBe(true);
+        });
+        await rerender(tree("hidden", "visible"));
+        await rerender(tree("hidden", "hidden"));
+        await rerender(tree("visible", "hidden"));
+        await settle();
+        expect(popover.getVisible()).toBe(false);
+        await rerender(tree("visible", "visible"));
+
+        await waitFor(() => {
+            expect(popover.getMapped()).toBe(true);
+        });
+        expect(onClosed).not.toHaveBeenCalled();
+    });
+});
+
+describe("a popover GTK has no room for", () => {
+    const LARGER_THAN_ANY_DISPLAY = 20_000;
+    type HintProps = { size: number; onClosed: () => void; popoverRef?: RefObject<Gtk.Popover | null> };
+
+    const Hint = ({ size, onClosed, popoverRef }: HintProps) => (
+        <GtkEntry text="Anchor">
+            <GtkPopover ref={popoverRef} visible autohide={false} onClosed={onClosed}>
+                <GtkLabel heightRequest={size}>Hint</GtkLabel>
+            </GtkPopover>
+        </GtkEntry>
+    );
+
+    it("closes once", async () => {
+        const popoverRef = createRef<Gtk.Popover>();
+        const onClosed = vi.fn();
+        await render(<Hint size={LARGER_THAN_ANY_DISPLAY} onClosed={onClosed} popoverRef={popoverRef} />);
+        await waitFor(() => {
+            expect(onClosed).toHaveBeenCalled();
+        });
+        await settle();
+
+        expect(onClosed).toHaveBeenCalledTimes(1);
+        expect(mounted(popoverRef).getVisible()).toBe(false);
+    });
+
+    it("closes once when a menu button opens it", async () => {
+        const onNotifyActive = vi.fn();
+        await render(
+            <GtkMenuButton
+                label="Menu"
+                active
+                onNotifyActive={(active) => {
+                    onNotifyActive(active);
+                }}
+            >
+                <GtkPopover>
+                    <GtkLabel heightRequest={LARGER_THAN_ANY_DISPLAY}>Menu content</GtkLabel>
+                </GtkPopover>
+            </GtkMenuButton>,
+        );
+        await waitFor(() => {
+            expect(onNotifyActive).toHaveBeenCalled();
+        });
+        await settle();
+
+        expect(onNotifyActive.mock.calls).toEqual([[false]]);
+    });
+
+    it.runIf(future.v3ControlledRestore)("is tried again once for each render", async () => {
+        const popoverRef = createRef<Gtk.Popover>();
+        const onClosed = vi.fn();
+        const { rerender } = await render(
+            <Hint
+                size={LARGER_THAN_ANY_DISPLAY}
+                onClosed={() => {
+                    onClosed();
+                }}
+                popoverRef={popoverRef}
+            />,
+        );
+        await waitFor(() => {
+            expect(onClosed).toHaveBeenCalledTimes(1);
+        });
+        await rerender(
+            <Hint
+                size={LARGER_THAN_ANY_DISPLAY}
+                onClosed={() => {
+                    onClosed();
+                }}
+                popoverRef={popoverRef}
+            />,
+        );
+        await waitFor(() => {
+            expect(onClosed).toHaveBeenCalledTimes(2);
+        });
+        await settle();
+        expect(onClosed).toHaveBeenCalledTimes(2);
+        await rerender(
+            <Hint
+                size={20}
+                onClosed={() => {
+                    onClosed();
+                }}
+                popoverRef={popoverRef}
+            />,
+        );
+
+        await waitFor(() => {
+            expect(mounted(popoverRef).getMapped()).toBe(true);
+        });
+        await settle();
+        expect(mounted(popoverRef).getVisible()).toBe(true);
+        expect(onClosed).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("default visibility", () => {
     it("mounts a window with defaultVisible={false} hidden and leaves it to the user", async () => {
         const windowRef = createRef<Gtk.Window>();
@@ -1090,6 +1260,33 @@ describe("default visibility", () => {
 });
 
 describe("a menu button rendered with active", () => {
+    it.each([
+        { from: "Sort", to: "Filter" },
+        { from: "Filter", to: "Sort" },
+    ])("opens $to in the render that closes $from", async ({ from, to }) => {
+        const tree = (open: string) => (
+            <GtkBox>
+                {["Sort", "Filter"].map((label) => (
+                    <GtkMenuButton key={label} label={label} active={open === label} onNotifyActive={() => undefined}>
+                        <GtkPopover>
+                            <GtkLabel>{`${label} options`}</GtkLabel>
+                        </GtkPopover>
+                    </GtkMenuButton>
+                ))}
+            </GtkBox>
+        );
+        const { rerender } = await render(tree(from));
+        await waitFor(() => {
+            expect(screen.getByText(`${from} options`)).toBeVisible();
+        });
+        await rerender(tree(to));
+
+        await waitFor(() => {
+            expect(screen.getByText(`${to} options`)).toBeVisible();
+        });
+        expect(screen.queryByText(`${from} options`)).toBeNull();
+    });
+
     it("opens a menu rendered with active at mount once its window is on screen", async () => {
         const buttonRef = createRef<Gtk.MenuButton>();
         await render(<Menu buttonRef={buttonRef} isActive />);
@@ -1539,6 +1736,66 @@ const ACTIVITY_ROWS: ActivityRow[] = [
                             </GtkPopover>
                         </GtkMenuButton>
                     )}
+                </Activity>
+            </GtkBox>
+        ),
+        shown: (widget) => widget instanceof Gtk.MenuButton && menuPopover(widget).getVisible(),
+    },
+    {
+        name: "a popover below the hidden element",
+        columns: ["omitted", "true", "false", "default true", "default false"],
+        isInRoot: false,
+        isControlled: true,
+        shownAtMount: shownWhenGiven(false),
+        shownWhenRemoved: false,
+        tree: (cell, held) => (
+            <GtkBox>
+                <Activity mode={cell.mode}>
+                    <GtkBox>
+                        <GtkEntry text="Anchor">
+                            {cell.isPresent && (
+                                <GtkPopover
+                                    ref={holding(held)}
+                                    tooltipText={cell.tag}
+                                    onClosed={cell.onUser}
+                                    onNotifyVisible={cell.onUser}
+                                    {...columnProps("visible", cell.column)}
+                                >
+                                    <GtkLabel>Popover</GtkLabel>
+                                </GtkPopover>
+                            )}
+                        </GtkEntry>
+                    </GtkBox>
+                </Activity>
+            </GtkBox>
+        ),
+        shown: (widget) => widget.getVisible(),
+    },
+    {
+        name: "a menu button's menu below the hidden element",
+        columns: ["omitted", "true", "false", "default true", "default false"],
+        isInRoot: false,
+        isControlled: true,
+        shownAtMount: shownWhenGiven(false),
+        shownWhenRemoved: false,
+        tree: (cell, held) => (
+            <GtkBox>
+                <Activity mode={cell.mode}>
+                    <GtkBox>
+                        {cell.isPresent && (
+                            <GtkMenuButton
+                                ref={holding(held)}
+                                label="Menu"
+                                tooltipText={cell.tag}
+                                onNotifyActive={cell.onUser}
+                                {...columnProps("active", cell.column)}
+                            >
+                                <GtkPopover onClosed={cell.onUser} onNotifyVisible={cell.onUser}>
+                                    <GtkLabel>Menu content</GtkLabel>
+                                </GtkPopover>
+                            </GtkMenuButton>
+                        )}
+                    </GtkBox>
                 </Activity>
             </GtkBox>
         ),

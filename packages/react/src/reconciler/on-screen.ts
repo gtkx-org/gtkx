@@ -4,8 +4,9 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal, onSignal } from "@gtkx/runtime";
 
 /**
- * What the renderer shows for an object an `Activity` boundary hides: its visibility and its anchored props, as they
- * were when the boundary hid it and as the renderer has written them since.
+ * What the renderer shows for an object an `Activity` boundary hides: its visibility and its anchored props, or for an
+ * object below the hidden element only the props that open its popover, as they were when the boundary hid it and as the
+ * renderer has written them since.
  */
 type ActivityRecord = Map<string, unknown>;
 
