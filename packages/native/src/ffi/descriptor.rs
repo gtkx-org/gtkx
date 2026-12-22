@@ -7,8 +7,9 @@ use crate::api::bind::FunctionSignature;
 use crate::ffi::codec::{
     ArrayBounds, ArrayCodec, ArrayKind, BigIntCodec, BoxedCodec, BoxedTypeSource, BufferCodec,
     BytesCodec, CallbackCodec, CallbackReleasePolicy, CallbackScope, Codec, DestroyNotifyKind,
-    ElementOwnership, Encoder, FloatCodec, FundamentalCodec, HashTableCodec, IntegerCodec, Lending,
-    MatchInfoCodec, ObjectCodec, Ownership, RefCodec, StringLength, StructCodec, VoidCodec,
+    ElementOwnership, Encoder, FloatCodec, FundamentalCodec, Giving, HashTableCodec, IntegerCodec,
+    Lending, MatchInfoCodec, ObjectCodec, Ownership, RefCodec, StringLength, StructCodec,
+    VoidCodec,
 };
 use crate::ffi::lifecycle::{
     FunctionResolver, RecordConverter, RecordConverterOptions, TypeResolver,
@@ -90,6 +91,15 @@ fn view_access(is_const: Option<bool>) -> Access {
         Access::Const
     } else {
         Access::Readonly
+    }
+}
+
+/// What a call receives when it takes a boxed value over.
+fn boxed_giving(is_handed_over: Option<bool>) -> Giving {
+    if is_handed_over == Some(true) {
+        Giving::Instance
+    } else {
+        Giving::Copy
     }
 }
 
@@ -205,6 +215,9 @@ pub enum Descriptor {
     Object {
         ownership: Ownership,
         is_call_scoped: bool,
+        /// A callback returns the object with a floating reference, which its C caller sinks. A
+        /// received object needs no mark, since a floating reference it carries is always sunk.
+        is_floating: Option<bool>,
         #[napi(ts_type = "() => bigint")]
         type_resolver: Option<TypeResolver>,
     },
@@ -254,6 +267,10 @@ pub enum Descriptor {
         /// The library declares the record `const` where the descriptor is used: a view of it is
         /// read-only, and a parameter that takes the record without `const` refuses such a view.
         is_const: Option<bool>,
+        /// A call given the record with full ownership takes over the reference the handle owns
+        /// instead of one of its own, because it needs the only reference there is. The handle
+        /// ends, so every later use of it throws.
+        is_handed_over: Option<bool>,
         /// Native field layout for a record passed by value as a function input.
         #[napi(ts_type = "Array<Descriptor>")]
         abi_fields: Option<Descriptors>,
@@ -442,8 +459,14 @@ impl Descriptor {
             Self::Object {
                 ownership,
                 is_call_scoped,
+                is_floating,
                 type_resolver,
-            } => Codec::Object(ObjectCodec::new(ownership, is_call_scoped, type_resolver)),
+            } => Codec::Object(ObjectCodec::new(
+                ownership,
+                is_call_scoped,
+                is_floating.unwrap_or(false),
+                type_resolver,
+            )),
             other => other.into_instance_codec()?,
         })
     }
@@ -465,6 +488,7 @@ impl Descriptor {
                 is_ref_counted,
                 is_writable_when_unique,
                 is_const,
+                is_handed_over,
                 abi_fields,
             } => {
                 let lending = boxed_lending(
@@ -477,6 +501,7 @@ impl Descriptor {
                 Codec::Boxed(BoxedCodec {
                     ownership,
                     lending,
+                    giving: boxed_giving(is_handed_over),
                     view_access: if lending == Lending::Borrow {
                         view_access(is_const)
                     } else {

@@ -16,7 +16,7 @@ import {
     populateNamespaceBody,
 } from "./namespace.js";
 import { parseGirFile, type RawNode } from "./parse.js";
-import { checkFallbackFunctions } from "./return-overrides.js";
+import { checkFallbackArguments, checkFallbackFunctions } from "./return-overrides.js";
 import { splitOptionalNamespace } from "./type-ref.js";
 import { resolveNamespaceLibrary } from "./typelib.js";
 
@@ -89,6 +89,7 @@ class Library {
             normalizeCallerAllocations(library, shell);
             markInstancelessFundamentals(library, shell);
             checkFallbackFunctions(shell);
+            checkFallbackArguments(shell);
         }
 
         library.girFilesValue = girFiles;

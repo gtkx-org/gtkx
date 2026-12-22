@@ -22,7 +22,7 @@ import {
     parseCallable,
 } from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
-import { RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAMETERS } from "./released-parameters.js";
+import { HANDED_OVER_PARAMETERS, RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAMETERS } from "./released-parameters.js";
 import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
 import { VARIANT_TYPE_PARAMETERS } from "./variant-type-parameters.js";
@@ -47,16 +47,9 @@ type GirFunction = {
 
 const DECLARED_FUNCTION_NAMES: WeakMap<GirFunction, string> = new WeakMap();
 
-const applyReturnOverrides = (fn: GirFunction): GirFunction => {
-    const transfer = fn.cIdentifier === undefined ? undefined : RETURN_TRANSFER_OVERRIDES.get(fn.cIdentifier);
-
-    if (transfer !== undefined) {
-        fn.returnValue.transferOwnership = transfer;
-    }
-
-    fn.returnValue.nullable = NULLABILITY_OVERRIDES.get(`${fn.cIdentifier ?? ""}:return`) ?? fn.returnValue.nullable;
-
-    return fn;
+const applyReturnOverrides = (owner: string, returnValue: GirReturnValue): void => {
+    returnValue.transferOwnership = RETURN_TRANSFER_OVERRIDES.get(owner) ?? returnValue.transferOwnership;
+    returnValue.nullable = NULLABILITY_OVERRIDES.get(`${owner}:return`) ?? returnValue.nullable;
 };
 
 const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]> = {
@@ -78,6 +71,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
         parameter.nullable = NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
         parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
         parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
+        parameter.isHandedOver = HANDED_OVER_PARAMETERS.has(key);
         parameter.isForkedChildCallback = FORKED_CHILD_CALLBACKS.has(parameter.cType ?? "");
         parameter.optional ||= parameter.isIgnoredTrust && index === parameters.length - 1;
     }
@@ -156,13 +150,14 @@ const applyStringLengthOverrides = (owner: string, parameters: GirParameter[]): 
 };
 
 /**
- * Applies the override tables to the parameters of a callable that the tables name `<owner>:<parameter>`, such as a
- * virtual method under `<class struct C type>.<virtual method>`.
+ * Applies the override tables to the return value of a callable that the tables name `<owner>`, such as a virtual method
+ * under `<class struct C type>.<virtual method>`, and to its parameters, which they name `<owner>:<parameter>`.
  */
 const applyCallableOverrides = (owner: string, callable: GirCallable, node: RawNode, context: ParseContext): void => {
     applyArrayLengthOverrides(owner, callable.parameters, node, context);
     applyStringLengthOverrides(owner, callable.parameters);
     applyParameterOverrides(owner, callable.parameters);
+    applyReturnOverrides(owner, callable.returnValue);
 };
 
 const applyOpaqueHandleOverrides = (fn: GirFunction, context: ParseContext): void => {
@@ -251,7 +246,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     applyReturnArrayLengthOverride(fn, node, context);
     applyParameterOverrides(cIdentifier ?? "", fn.instance === undefined ? [] : [fn.instance]);
 
-    return applyReturnOverrides(fn);
+    return fn;
 };
 
 /** GIR regenerated from a typelib by `g-ir-generate` omits `<instance-parameter>`, but every method takes its owner as receiver. */

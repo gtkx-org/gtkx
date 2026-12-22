@@ -795,6 +795,30 @@ describe("exportDBusObject and createDBusProxy", () => {
     });
 });
 
+describe("DBusConnection.addFilter", () => {
+    it("lets messages through while a synchronous call keeps the filter from running", async () => {
+        const connection = await connect();
+        const filter = connection.addFilter(() => null);
+        onTestFinished(() => {
+            connection.removeFilter(filter);
+        });
+
+        const reply = connection.callSync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetId",
+            null,
+            null,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            null,
+        );
+
+        expect(reply.deepUnpack()).toHaveLength(1);
+    });
+});
+
 describe("D-Bus proxy and object manager constructors", () => {
     it("throw for a bus name GIO refuses instead of returning null", async () => {
         const connection = await connect();

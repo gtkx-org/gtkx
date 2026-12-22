@@ -399,15 +399,16 @@ pub(crate) struct HandedArg {
 
 impl HandedArg {
     /// Resolves what the C caller of a callback with this plan's signature hands over with its
-    /// arguments. It runs on the thread that owns the callback, so that the thread that skips a
-    /// call can release what the call was handed without resolving anything itself.
+    /// arguments, other than the argument a skipped call returns, whose ownership goes with the
+    /// result. It runs on the thread that owns the callback, so that the thread that skips a call
+    /// can release what the call was handed without resolving anything itself.
     pub(crate) fn resolve(plan: &crate::api::bind::FunctionPlan) -> Vec<Self> {
         let mut handed = Vec::new();
         let mut slot = 0usize;
         for (index, codec) in plan.arg_codecs.iter().enumerate() {
             let arg_slot = slot;
             slot += ffi_slot_count(codec);
-            if plan.user_data_index == Some(index) {
+            if [plan.user_data_index, plan.fallback_arg_index].contains(&Some(index)) {
                 continue;
             }
             let handover = match codec {
@@ -1500,8 +1501,9 @@ impl ClosureData {
 
 /// Stands in for a call that does not reach JavaScript. A virtual function implementation runs
 /// the one it overrides, and a callback with a fallback function runs that function; either takes
-/// over the arguments and returns the result. Any other callback returns its fallback and releases
-/// what the C caller handed over with the arguments, as reading them would have.
+/// over the arguments and returns the result. Any other callback returns its fallback, a constant
+/// or one of the arguments, and releases what the C caller handed over with the other arguments, as
+/// reading them would have.
 unsafe fn skip_call(
     cif: &libffi_low::ffi_cif,
     result: &mut u64,
@@ -1513,6 +1515,13 @@ unsafe fn skip_call(
     if stand_in.is_null() {
         // SAFETY: `logical_args` are the arguments of the call being skipped, in logical order.
         unsafe { data.release_handed_args(logical_args) };
+        if let Some(index) = data.fallback_arg_index {
+            let slot: usize = data.arg_codecs[..index].iter().map(ffi_slot_count).sum();
+            // SAFETY: `prepare` accepts only an argument that holds an instance, whose slot holds
+            // one pointer word.
+            let value = unsafe { logical_args[slot].cast::<*mut c_void>().read_unaligned() };
+            *result = value as u64;
+        }
         return;
     }
     unsafe {

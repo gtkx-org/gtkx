@@ -574,15 +574,27 @@ impl Handle {
         HandleKind::OwnedOpaque(ptr).into()
     }
 
-    /// Ends an owned opaque handle as a call takes its instance over, so every later use throws
-    /// instead of handing C an instance it no longer has. Any other handle is refused: an
-    /// instance C only lent is not JavaScript's to give away.
+    /// Ends an owned opaque or boxed handle as a call takes its instance over, so every later use
+    /// throws instead of handing C an instance it no longer has. The caller holds the only lease
+    /// on the handle, so nothing else in progress uses the instance. Any other handle is refused:
+    /// an instance C only lent is not JavaScript's to give away.
     pub fn hand_over(&self) -> anyhow::Result<()> {
-        anyhow::ensure!(
-            matches!(self.inner.kind, HandleKind::OwnedOpaque(_)),
-            "Only a handle a call handed over in full can be passed on in full, not one it lent"
-        );
+        match &self.inner.kind {
+            HandleKind::OwnedOpaque(_) => {}
+            HandleKind::Boxed(boxed) => {
+                anyhow::ensure!(
+                    self.inner.record_leases.get() == 1,
+                    "A value that a native operation still in progress is using cannot be handed over"
+                );
+                boxed.forget();
+            }
+            _ => anyhow::bail!(
+                "Only a handle that owns its instance can be passed on in full, not one a call lent"
+            ),
+        }
         self.inner.released.set(Some(Release::Early));
+        self.release_dependents(Release::Early);
+        self.inner.external_memory.release();
         Ok(())
     }
 

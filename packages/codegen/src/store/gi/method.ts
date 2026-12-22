@@ -15,10 +15,10 @@ import {
     isSkippedPrimaryReturn,
     preserveNullableArray,
     renderCallbackType,
-    renderByValueRecordDescriptor,
     renderDescriptor,
     renderSelfDescriptor,
     shouldOmitPrimaryReturn,
+    withRecordPassing,
     withStringLengths,
 } from "../../analysis/descriptor-render.js";
 import {
@@ -1089,7 +1089,7 @@ const planInParam = (
 
     const base =
         callback ??
-        renderByValueRecordDescriptor(
+        withRecordPassing(
             context,
             parameter,
             renderDescriptor(context, parameter.type, parameter.transferOwnership, {

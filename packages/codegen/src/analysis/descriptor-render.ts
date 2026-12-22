@@ -6,7 +6,12 @@ import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
-import { errorReturnValue, fallbackFunctionFor, fallbackReturnValue } from "../gir/return-overrides.js";
+import {
+    errorReturnValue,
+    fallbackArgumentFor,
+    fallbackFunctionFor,
+    fallbackReturnValue,
+} from "../gir/return-overrides.js";
 import { declaredRefPair } from "../gir/fundamental-instances.js";
 import {
     deriveElementTransfer,
@@ -240,7 +245,7 @@ const renderDescriptor = (
 
             return callbackDescriptor(context, type.value, [
                 ...callbackNameOption(context, ref),
-                ...fallbackFunctionOptions(context, ref),
+                ...skippedCallOptions(context, ref),
                 'scope: "call"',
                 ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
             ]);
@@ -319,7 +324,15 @@ const resolveCallbackType = (context: ModuleContext, ref: TypeId | undefined): G
 const isCellInout = (library: Library, parameter: GirParameter): boolean =>
     isInoutParameter(parameter) && inoutHandleIndirection(library, parameter) !== 1;
 
-const renderByValueRecordDescriptor = (context: ModuleContext, parameter: GirParameter, descriptor: string): string => {
+/**
+ * Adds to a record parameter's descriptor how a call takes the record: by taking over the reference its wrapper holds, or
+ * by value, with the layout of its fields.
+ */
+const withRecordPassing = (context: ModuleContext, parameter: GirParameter, descriptor: string): string => {
+    if (parameter.isHandedOver) {
+        return `{ ...${descriptor}, isHandedOver: true }`;
+    }
+
     if (parameter.direction !== "in") {
         return descriptor;
     }
@@ -439,7 +452,7 @@ const renderParamDescriptor = (
 
     return withStringLengths(
         parameter,
-        renderByValueRecordDescriptor(
+        withRecordPassing(
             context,
             parameter,
             renderDescriptor(context, ref, parameter.transferOwnership, {
@@ -497,16 +510,25 @@ const callbackNameOption = (context: ModuleContext, ref: TypeId | undefined): st
     return name === undefined ? [] : [`name: ${sourceStringLiteral(`${name.namespaceName}.${name.typeName}`)}`];
 };
 
-/** The `sharedLibrary` and `fallbackFnName` options of a callback of type `ref` whose skipped calls run a C function. */
-const fallbackFunctionOptions = (context: ModuleContext, ref: TypeId | undefined): string[] => {
+/**
+ * The `sharedLibrary` and `fallbackFnName` options of a callback of type `ref` whose skipped calls run a C function, or
+ * the `fallbackArgIndex` option of one whose skipped calls return an argument.
+ */
+const skippedCallOptions = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const type = underlyingType(context.library, ref);
 
-    if (type?.kind !== "callback" || type.namespace.sharedLibrary === undefined) {
+    if (type?.kind !== "callback") {
         return [];
     }
-    const fallbackFnName = fallbackFunctionFor(`${type.namespace.name}.${type.value.name}`);
+    const callbackName = `${type.namespace.name}.${type.value.name}`;
+    const argument = fallbackArgumentFor(callbackName);
 
-    return fallbackFnName === undefined
+    if (argument !== undefined) {
+        return [`fallbackArgIndex: ${String(type.value.parameters.findIndex(({ name }) => name === argument))}`];
+    }
+    const fallbackFnName = fallbackFunctionFor(callbackName);
+
+    return fallbackFnName === undefined || type.namespace.sharedLibrary === undefined
         ? []
         : [
               `sharedLibrary: ${sourceStringLiteral(type.namespace.sharedLibrary)}`,
@@ -579,7 +601,7 @@ const renderCallbackType = (
         callback,
         [
             ...callbackNameOption(context, ref),
-            ...fallbackFunctionOptions(context, ref),
+            ...skippedCallOptions(context, ref),
             ...callbackOptionsArg(
                 owningParameter,
                 callbackUserDataIndex(context.library, callback.parameters),
@@ -1132,9 +1154,11 @@ const expressionForResolved = (
     switch (resolved.kind) {
         case "class":
         case "interface": {
-            return classOrInterfaceExpression(context, resolved, ownership, {
+            const expression = classOrInterfaceExpression(context, resolved, ownership, {
                 isReceived: options.isReceived === true,
             });
+
+            return transfer === "floating" ? `{ ...${expression}, isFloating: true }` : expression;
         }
         case "record": {
             return recordExpression(context, resolved, ownership, {
@@ -1273,10 +1297,10 @@ export {
     shouldOmitPrimaryReturn,
     renderDescriptor,
     isCellInout,
-    renderByValueRecordDescriptor,
     renderParamDescriptor,
     renderCallbackType,
     recordExpression,
     renderSelfDescriptor,
+    withRecordPassing,
     withStringLengths,
 };

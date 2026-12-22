@@ -91,16 +91,31 @@ const callJoined = t.fn(library, "gtkx_foreign_call_joined", {
     args: [{ type: t.int32 }, { type: callCallback }, { type: t.int32, direction: "out" }],
     returns: t.int32,
 }) as (value: number, handler: Handler) => [number, number];
+const handedToken = t.boxed("GtkxForeignToken", {
+    ownership: "full",
+    sharedLibrary: library,
+    getTypeFnName: "gtkx_foreign_token_get_type",
+});
+const filterJoined = t.fn(library, "gtkx_foreign_filter_joined", {
+    args: [
+        {
+            type: t.callback([handedToken, handedToken, t.buffer], handedToken, {
+                scope: "call",
+                hasUserData: true,
+                userDataArgIndex: 1,
+                userDataIndex: 2,
+                fallbackArgIndex: 1,
+            }),
+        },
+    ],
+    returns: t.int32,
+}) as (filter: () => null) => number;
 const owningCallback = t.callback(
     [
         t.object("full"),
         t.string("full"),
         t.boxed("GError", { ownership: "full", sharedLibrary: glib, getTypeFnName: "g_error_get_type" }),
-        t.boxed("GtkxForeignToken", {
-            ownership: "full",
-            sharedLibrary: library,
-            getTypeFnName: "gtkx_foreign_token_get_type",
-        }),
+        handedToken,
         t.array(t.object("full"), "gptrarray", "full"),
         t.sizedArray(t.string("full"), 6, "full"),
         t.int32,
@@ -344,6 +359,17 @@ test("a call skipped on another thread releases what it was handed and leaves wh
     expect(lentReferences).toBe(1);
 });
 
+test("a skipped filter returns the argument that is its fallback and releases the other it was handed", () => {
+    catchWarnings();
+    let calls = 0;
+    const passed = filterJoined(() => (calls++, null));
+
+    expect(caughtWarnings()).toBe(1);
+    expect(calls).toBe(0);
+    expect(passed).toBe(7);
+    expect(released()).toBe(2);
+});
+
 test("pad functions skipped on a streaming thread run the pad's defaults, so the stream and its queries carry on", async () => {
     catchWarnings();
     let calls = 0;
@@ -412,12 +438,15 @@ test("a log handler skipped on another thread leaves its message to GLib's defau
     expect(run.stderr).toContain("logged on another thread while the main thread waits for it");
 });
 
-test("a fallback return that the callback's return type cannot hold is rejected", () => {
+test("a fallback that the callback cannot return is rejected", () => {
     const bindWith = (callback: ReturnType<typeof t.callback>) =>
         t.bind(library, "gtkx_foreign_job_call", [t.int32, callback], t.buffer);
 
     expect(() => bindWith(t.callback([], t.float64, { scope: "call", fallbackReturn: 1 }))).toThrow();
     expect(() => bindWith(t.callback([], t.uint8, { scope: "call", fallbackReturn: 256 }))).toThrow();
+    expect(() => bindWith(t.callback([handedToken], t.int32, { scope: "call", fallbackArgIndex: 0 }))).toThrow();
+    expect(() => bindWith(t.callback([t.int32], handedToken, { scope: "call", fallbackArgIndex: 0 }))).toThrow();
+    expect(() => bindWith(t.callback([handedToken], handedToken, { scope: "call", fallbackArgIndex: 1 }))).toThrow();
 });
 
 test("a retained wrapper is released once another thread lets go of its object", async () => {

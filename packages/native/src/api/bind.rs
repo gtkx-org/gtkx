@@ -40,6 +40,9 @@ pub struct FunctionPlan {
     pub(crate) completion_index: Option<usize>,
     /// The return word of a callback call that cannot run JavaScript.
     pub(crate) fallback_return: u64,
+    /// The argument a callback call that cannot run JavaScript returns, with the ownership its C
+    /// caller passed it with, instead of `fallback_return`.
+    pub(crate) fallback_arg_index: Option<usize>,
     /// The return word a callback that can throw reports failure with, when not zero.
     pub(crate) error_return: Option<u64>,
     pub(crate) match_info: Option<MatchInfoPlan>,
@@ -114,6 +117,10 @@ pub struct CallbackOptions {
     /// The integer a call returns when it is skipped instead of running JavaScript, zero when
     /// absent.
     pub fallback_return: Option<f64>,
+    /// The argument a call returns when it is skipped instead of running JavaScript, as a filter
+    /// that lets its item through does. The argument and the return value must hold an instance
+    /// of the same type with the same ownership.
+    pub fallback_arg_index: Option<u32>,
     /// The integer a call that can throw returns when its JavaScript throws, zero when absent.
     pub error_return: Option<i32>,
 }
@@ -228,6 +235,28 @@ fn error_return_word(
     .map_err(|error| Error::from_reason(error.to_string()))
 }
 
+/// Refuses a fallback argument index of a callback whose argument or return value holds no
+/// instance.
+fn fallback_arg_index(
+    callback: Option<&CallbackOptions>,
+    arg_codecs: &[Codec],
+    return_codec: &Codec,
+) -> Result<Option<usize>> {
+    let index = callback
+        .and_then(|options| options.fallback_arg_index)
+        .map(|index| index as usize);
+    if index.is_some_and(|index| {
+        !return_codec.is_handle_backed()
+            || !arg_codecs.get(index).is_some_and(Codec::is_handle_backed)
+    }) {
+        return Err(Error::from_reason(
+            "A callback fallback argument requires an argument and a return value that hold an \
+             instance",
+        ));
+    }
+    Ok(index)
+}
+
 pub(crate) fn prepare(
     label: String,
     arg_codecs: Vec<Codec>,
@@ -259,6 +288,7 @@ pub(crate) fn prepare(
             ));
         }
     };
+    let fallback_arg_index = fallback_arg_index(callback.as_ref(), &arg_codecs, &return_codec)?;
     let error_return = error_return_word(callback.as_ref(), &return_codec)?;
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
@@ -323,6 +353,7 @@ pub(crate) fn prepare(
         error_index,
         completion_index,
         fallback_return,
+        fallback_arg_index,
         error_return,
         match_info,
         view_access,

@@ -1,5 +1,6 @@
 import type { ParameterTransfer } from "./parameter.js";
 
+/* The transfer of a return value, keyed by `<C identifier>` or `<class struct C type>.<virtual method>`. */
 const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     /* TODO: Keep borrowed ownership until GObject GIR acknowledges reset returns its input storage.
      * https://github.com/gtkx-org/gtkx/issues/757
@@ -24,6 +25,10 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      */
     ["adw_spring_animation_new", "full"],
     ["adw_timed_animation_new", "full"],
+    /* gst_device_create_element expects the floating reference its documentation asks implementations for, which GIR
+     * writes as transfer none.
+     */
+    ["GstDeviceClass.create_element", "floating"],
 ]);
 
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([

@@ -122,6 +122,11 @@ type Descriptor =
               canThrow?: boolean;
               /** Integer a call returns when GTKX skips it instead of running JavaScript; zero by default. */
               fallbackReturn?: number;
+              /**
+               * Position of the argument a call returns when GTKX skips it instead of running JavaScript. The return
+               * value has the argument's type and ownership, so `fallbackReturn` does not apply.
+               */
+              fallbackArgIndex?: number;
               /** Library `fallbackFnName` is resolved in. */
               sharedLibrary?: string;
               /**
