@@ -77,7 +77,7 @@ const writtenTagRanges: WeakMap<Gtk.TextTag, CharRange> = new WeakMap();
  * reports every change to a buffer's text with `changed`.
  */
 const heldTexts: WeakMap<Gtk.TextBuffer, string | null> = new WeakMap();
-const TEXT_CONTENT_KINDS: Set<string> = new Set(["label", "buffer", "tag"]);
+const TEXT_CONTENT_KINDS: Set<ContentKind> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
 const EDITABLE_CURSOR_PROPS = ["cursor-position", "selection-bound"];
@@ -273,8 +273,9 @@ const textRestrictionError = (text: string): Error =>
             `received ${JSON.stringify(text)}`,
     );
 
-const canAcceptText = (host: ElementNode): boolean =>
-    host.contentKind !== null && TEXT_CONTENT_KINDS.has(host.contentKind);
+/** Whether an element whose content is of kind `contentKind`, or that holds no content, takes text children. */
+const canAcceptText = (contentKind: ContentKind | null): boolean =>
+    contentKind !== null && TEXT_CONTENT_KINDS.has(contentKind);
 
 const isBufferContent = (child: ElementNode): boolean =>
     child.contentKind === "tag" || child.contentKind === "anchor" || child.object instanceof Gtk.TextMark;
