@@ -26,7 +26,7 @@
         "@gtkx/navigation": "^2.7.0",
         "@gtkx/react": "^2.7.0",
         "@gtkx/runtime": "^2.7.0",
-        "@react-navigation/core": "^7.25.1",
+        "@react-navigation/core": "^7.25.2",
         "birpc": "^4.2.0",
         "chokidar": "^6.0.0",
         "es-toolkit": "^1.54.0",
