@@ -40,6 +40,7 @@ const classElement = (name: string, parent: string, members: string) => `
     </class>`;
 
 const IMPLEMENTS_LABELLED = '<implements name="Labelled"/>';
+const IMPLEMENTS_LOCATED = '<implements name="Located"/>';
 
 const generateRedeclared = async (root: string, elements: string) => {
     writeFileSync(
@@ -63,7 +64,8 @@ const diagnostics = (root: string, source: string) => {
     const program = ts.createProgram([file], {
         strict: true,
         noEmit: true,
-        skipLibCheck: true,
+        skipLibCheck: false,
+        types: ["node"],
         target: ts.ScriptTarget.ESNext,
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
@@ -121,5 +123,48 @@ it("generates the subclasses of a class that narrows a property it redeclares", 
             // @ts-expect-error the setter it inherits refuses null
             grandChild.label = null;
         };`;
+    expect(diagnostics(directory.path, consumer)).toEqual([]);
+});
+
+it("keeps the property a class inherits over the class's own method of the same name", async () => {
+    using directory = createProject();
+    const located = `<interface name="Located" glib:type-name="RedeclaredLocated"
+        glib:get-type="redeclared_located_get_type">
+        <prerequisite name="GObject.Object"/>
+        <property name="signals-location" writable="1" transfer-ownership="none"><type name="gboolean"/></property>
+      </interface>`;
+    const signalsLocation = `<method name="signals_location" c:identifier="redeclared_signals_location">
+        <return-value transfer-ownership="none"><type name="gboolean"/></return-value>
+      </method>`;
+    await generateRedeclared(
+        directory.path,
+        `${located}${classElement("Proxy", "GObject.Object", IMPLEMENTS_LOCATED)}` +
+            classElement("Location", "Proxy", signalsLocation) +
+            classElement("NamedLocation", "Location", signalsLocation) +
+            classElement("Implementer", "GObject.Object", `${IMPLEMENTS_LOCATED}${signalsLocation}`),
+    );
+    const consumer = `import type { Implementer, Located, Location, NamedLocation, Proxy } from "@gtkx/gi/redeclared";
+        export const asProxies = (location: Location, named: NamedLocation): Proxy[] => [location, named];
+        export const asLocated = (implementer: Implementer): Located => implementer;
+        export const read = (location: Location, named: NamedLocation, implementer: Implementer): boolean[] => [
+            location.signalsLocation,
+            named.signalsLocation,
+            implementer.signalsLocation,
+        ];`;
+    expect(diagnostics(directory.path, consumer)).toEqual([]);
+});
+
+it("keeps a class's method over an inherited property whose name an ancestor's method has", async () => {
+    using directory = createProject();
+    const visible = `<method name="visible" c:identifier="redeclared_visible">
+        <return-value transfer-ownership="none"><type name="gboolean"/></return-value>
+      </method>`;
+    const visibleProperty = `<property name="visible" transfer-ownership="none"><type name="gboolean"/></property>`;
+    await generateRedeclared(
+        directory.path,
+        classElement("Base", "GObject.Object", `${visible}${visibleProperty}`) + classElement("Child", "Base", visible),
+    );
+    const consumer = `import type { Child } from "@gtkx/gi/redeclared";
+        export const read = (child: Child): boolean => child.visible();`;
     expect(diagnostics(directory.path, consumer)).toEqual([]);
 });

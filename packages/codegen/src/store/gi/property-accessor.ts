@@ -3,7 +3,7 @@ import type { GirFunction } from "../../gir/function.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
-import { isEmittableProperty } from "../../analysis/property-admission.js";
+import { hasPropertyAccessor, isWritableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { typeKey } from "../../analysis/type-key.js";
 import {
@@ -193,12 +193,12 @@ const resolvePropertyMetadata = (
     inheritedTypes?: InheritedAccessorTypes,
 ): ResolvedAccessor | undefined => {
     const jsName = toCamelIdentifier(property.name);
-    const isWritable = isConstructableProperty(property) && !property.constructOnly;
 
-    if (!isEmittableProperty(context.library, property) || (!isWritable && !property.readable)) {
+    if (!hasPropertyAccessor(context.library, property)) {
         return undefined;
     }
 
+    const isWritable = isWritableProperty(property);
     const hasGetter = property.readable;
     const isDescriptorFreeType = canAccessPropertyWithoutDescriptor(context, property.type);
     const supportsDescriptorFreeAccess = isConstructableProperty(property) || isDescriptorFreeType;
