@@ -66,4 +66,4 @@ Examples you apply are titled with their file. Most show the whole file: create 
 
 Commit your project with its lockfile after each chapter's **Run it** checks pass, so `git diff` shows the next chapter's changes.
 
-The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.7.0/tutorial) is a reference for the complete app. It includes later features, so copy only what each chapter describes.
+The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.7.1/tutorial) is a reference for the complete app. It includes later features, so copy only what each chapter describes.
