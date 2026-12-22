@@ -11,7 +11,7 @@ GTKX 3.0 will make the behavior behind each `future` flag the default and remove
 
 ### Turn on the future flags
 
-Set one flag in `gtkx.config.ts`, run `tsc --noEmit` and your tests, and fix what changes before you enable the next.
+A project that `npm create gtkx` scaffolds has every flag on. In an older project, set one flag in `gtkx.config.ts`, run `tsc --noEmit` and your tests, and fix what changes before you enable the next.
 
 ```ts
 export default defineConfig({

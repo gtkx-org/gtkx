@@ -742,6 +742,9 @@ const futureSchema = z.strictObject({
     v3NullableGetters: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
+/** The names of the flags `future` takes, in the order they were added. */
+const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
+
 const graduatedFutureSchema = futureSchema.extend({
     v2ByteArrays: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
     v2ValueReturns: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
@@ -918,6 +921,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
 export {
     configSchema,
     APPLICATION_ID_MAX_LENGTH,
+    FUTURE_FLAGS,
     LIBRARY_APPLICATION_ID,
     defineConfig,
     isAgentReferenceEnabled,
