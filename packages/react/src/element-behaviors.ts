@@ -1443,6 +1443,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     notebook.reorderChild(child, info.index);
                 },
                 detach: (notebook, child, info) => {
+                    /* TODO: GTK 4.22 reports a removed page at the wrong position to a list of the notebook's pages,
+                     * so a notebook that goes away keeps its pages. Remove this check once a GTK release reports the
+                     * index the page had and GTKX requires it.
+                     * https://github.com/gtkx-org/gtkx/issues/2615
+                     */
                     if (!info.isParentRemoved) {
                         notebook.detachTab(child);
                     }
