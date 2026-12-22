@@ -21,11 +21,11 @@
         "deploy": "gtkx deploy"
     },
     "dependencies": {
-        "@gtkx/components": "^2.6.0",
-        "@gtkx/i18n": "^2.6.0",
-        "@gtkx/navigation": "^2.6.0",
-        "@gtkx/react": "^2.6.0",
-        "@gtkx/runtime": "^2.6.0",
+        "@gtkx/components": "^2.7.0",
+        "@gtkx/i18n": "^2.7.0",
+        "@gtkx/navigation": "^2.7.0",
+        "@gtkx/react": "^2.7.0",
+        "@gtkx/runtime": "^2.7.0",
         "@react-navigation/core": "^7.25.1",
         "birpc": "^4.2.0",
         "chokidar": "^6.0.0",
@@ -44,11 +44,11 @@
         "zustand": "^5.1.0"
     },
     "devDependencies": {
-        "@gtkx/cli": "^2.6.0",
-        "@gtkx/config": "^2.6.0",
-        "@gtkx/mcp": "^2.6.0",
-        "@gtkx/storybook": "^2.6.0",
-        "@gtkx/testing": "^2.6.0",
+        "@gtkx/cli": "^2.7.0",
+        "@gtkx/config": "^2.7.0",
+        "@gtkx/mcp": "^2.7.0",
+        "@gtkx/storybook": "^2.7.0",
+        "@gtkx/testing": "^2.7.0",
         "@types/mdast": "^4.0.4",
         "@types/node": "^26.6.12",
         "@types/react": "^19.3.4",
