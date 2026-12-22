@@ -199,13 +199,14 @@ function boundedSplices(
 
 function blocks({ start, previousStart, removed, added }: KeyedSplice, size: number): KeyedSplice[] {
     return Array.from({ length: Math.ceil(Math.max(removed, added) / size) }, (_, block) => {
-        const offset = block * size;
+        const addedBefore = Math.min(block * size, added);
+        const removedBefore = Math.min(block * size, removed);
 
         return {
-            start: start + offset,
-            previousStart: previousStart + offset,
-            removed: Math.min(Math.max(removed - offset, 0), size),
-            added: Math.min(Math.max(added - offset, 0), size),
+            start: start + addedBefore,
+            previousStart: previousStart + removedBefore,
+            removed: Math.min(removed - removedBefore, size),
+            added: Math.min(added - addedBefore, size),
         };
     });
 }

@@ -6,6 +6,7 @@ import { GtkBox, GtkButton, GtkLabel, GtkPaned, GtkScrolledWindow, GtkWindow } f
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { Activity, createRef, type RefObject, Suspense, use, useEffect, useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { collectCriticals } from "../../testing/tests/criticals.js";
 import {
     asCollectionView,
     expectFiltering,
@@ -24,7 +25,7 @@ import {
 } from "./helpers/list-fixtures.js";
 import { MountedText } from "./helpers/mounted-text.js";
 import { labelTexts } from "./helpers/row-texts.js";
-import { getSelectionModel } from "./helpers/selection-model.js";
+import { getItemKeys, getSelectionModel } from "./helpers/selection-model.js";
 
 type NamedItem = ListItem<{ name: string }>;
 type Message = { id: string; text: string };
@@ -35,6 +36,9 @@ const hundredItems: ListItem<{ name: string }>[] = Array.from({ length: 100 }, (
     id: `item-${String(index)}`,
     value: { name: `Item ${String(index)}` },
 }));
+
+const numberedIds = (name: string, count: number): string[] =>
+    Array.from({ length: count }, (_, index) => `${name} ${String(index)}`);
 
 const listViewView = async (items: string[]) => asCollectionView(await renderListView(items), labelTexts);
 const gridViewView = async (items: string[]) => asCollectionView(await renderGridView(items), labelTexts);
@@ -235,6 +239,27 @@ describe("ListView rendering", () => {
         await waitFor(() => {
             expect(screen.getByText("Appended")).toBeVisible();
         });
+    });
+});
+
+describe("ListView rows kept after a replaced stretch", () => {
+    it("keeps the rows at its end when 5,000 rows replace the 4,000 before them", async () => {
+        const kept = numberedIds("kept", 2000);
+        const next = [...numberedIds("new", 5000), ...kept];
+        const { ref, rerender } = await renderListView([...numberedIds("old", 4000), ...kept], {
+            maxContentHeight: 200,
+        });
+        await act(() => {
+            ref.current.scrollTo(5999, Gtk.ListScrollFlags.NONE, null);
+        });
+        await waitFor(() => {
+            expect(screen.getByText("kept 1999")).toBeVisible();
+        });
+
+        await rerender(next);
+
+        expect(getItemKeys(getSelectionModel(ref))).toEqual(next);
+        expect(await collectCriticals(() => rerender(["last"]))).toEqual([]);
     });
 });
 

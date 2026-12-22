@@ -15,10 +15,12 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { collectCriticals } from "../../testing/tests/criticals.js";
 import { expanderCount, expanderNamed } from "./helpers/expanders.js";
 import { MountedText } from "./helpers/mounted-text.js";
 import { expectRowTexts } from "./helpers/row-texts.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
+import { getItemKeys, getSelectionModel } from "./helpers/selection-model.js";
 
 type Named = { name: string };
 
@@ -85,6 +87,18 @@ function leaf(id: string, name: string): ListItem<Named> {
 
 function branch(id: string, name: string, children: ListItem<Named>[]): ListItem<Named> {
     return { id, value: { name }, children };
+}
+
+function numberedSections(name: string, count: number): ListSection<string, Named>[] {
+    return Array.from({ length: count }, (_, section) => {
+        const id = `${name} ${String(section)}`;
+
+        return {
+            id,
+            value: id,
+            data: Array.from({ length: 1000 }, (_, row) => leaf(`${id} ${String(row)}`, `${id} ${String(row)}`)),
+        };
+    });
 }
 
 function renderItem({ item }: ListItemRenderArgs<Named>): ReactNode {
@@ -322,6 +336,15 @@ describe("ListView sections", () => {
 
         await expectRowTexts(ref, collapsedRows.with(0, "H:Uno"));
         expect(headers).toEqual(["Uno"]);
+    });
+
+    it("holds the rows of five sections that replace nine sections of 1,000 rows", async () => {
+        const next = numberedSections("new", 5);
+        const { ref, to } = await renderFixture({ groups: numberedSections("old", 9), expandedIds: [] });
+        const criticals = await collectCriticals(() => to({ groups: next, expandedIds: [] }));
+
+        expect(getItemKeys(getSelectionModel(ref))).toEqual(next.flatMap(({ data }) => data.map(({ id }) => id)));
+        expect(criticals).toEqual([]);
     });
 
     it("selects the row named by selectedIds once a section arrives", async () => {
