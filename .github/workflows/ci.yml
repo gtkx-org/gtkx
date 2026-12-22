@@ -298,7 +298,7 @@ jobs:
 
       - name: Measure simulated CPU time
         if: steps.build.outputs.affected == 'true'
-        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           mode: simulation
           working-directory: packages/e2e
@@ -355,7 +355,7 @@ jobs:
           path: packages
 
       - name: Measure elapsed time
-        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         env:
           # CodSpeed pins benchmarks to CPU cores through systemd, which the container does not run.
           CODSPEED_ISOLATION: "false"
