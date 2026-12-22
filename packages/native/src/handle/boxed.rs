@@ -107,6 +107,11 @@ impl Boxed {
         self.ptr.get()
     }
 
+    /// Gives the value up to a call that takes it over, leaving nothing for the drop to free.
+    pub(super) fn forget(&self) {
+        self.ptr.set(std::ptr::null_mut());
+    }
+
     /// Frees the value now rather than on drop, leaving nothing for the drop to free again.
     pub(super) fn free(&self) {
         let ptr = self.ptr.replace(std::ptr::null_mut());

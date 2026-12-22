@@ -14,7 +14,7 @@ import {
 import { typeCTypeFromNode, typeRefFromNode } from "./type-ref.js";
 
 type ParameterDirection = "in" | "out" | "inout";
-type ParameterTransfer = "none" | "full" | "container" | "elements";
+type ParameterTransfer = "none" | "full" | "container" | "elements" | "floating";
 type CallbackScope = "call" | "notified" | "async" | "forever";
 
 /** An integer parameter that holds the length of a string parameter, which a call checks the string against. */
@@ -55,6 +55,8 @@ type GirParameter = {
     isReleased: boolean;
     /** For a caller-allocated record, whether the call fills it only when it returns true, so it ends otherwise. */
     isReleasedOnFailure: boolean;
+    /** For a mini object the call takes over, whether it needs the only reference, so the wrapper gives up its own. */
+    isHandedOver: boolean;
     /** For a callback's mini object, whether it is borrowed as a virtual method's is, so its caller can write to it. */
     isBorrowed: boolean;
 };
@@ -134,6 +136,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     isForkedChildCallback: false,
     isReleased: false,
     isReleasedOnFailure: false,
+    isHandedOver: false,
     isBorrowed: false,
 });
 

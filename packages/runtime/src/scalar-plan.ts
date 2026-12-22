@@ -527,6 +527,9 @@ const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition =>
                     canThrow: descriptor.canThrow ?? false,
                     ...(descriptor.userDataIndex === undefined ? {} : { userDataIndex: descriptor.userDataIndex }),
                     ...(descriptor.fallbackReturn === undefined ? {} : { fallbackReturn: descriptor.fallbackReturn }),
+                    ...(descriptor.fallbackArgIndex === undefined
+                        ? {}
+                        : { fallbackArgIndex: descriptor.fallbackArgIndex }),
                     ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
                 },
             ),

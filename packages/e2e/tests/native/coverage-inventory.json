@@ -28,6 +28,7 @@
         "foreign-thread.test.ts",
         "function-signatures.test.ts",
         "fundamentals.test.ts",
+        "gstreamer-ownership.test.ts",
         "gtypes.test.ts",
         "gvalues.test.ts",
         "hashtables.test.ts",

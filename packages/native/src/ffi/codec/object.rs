@@ -106,6 +106,8 @@ unsafe fn object_ref_full(ptr: *mut c_void) -> *mut c_void {
 pub struct ObjectCodec {
     pub ownership: Ownership,
     pub is_call_scoped: bool,
+    /// Whether a callback returns the object with a floating reference, which its C caller sinks.
+    pub is_floating: bool,
     pub type_resolver: Option<TypeResolver>,
 }
 
@@ -114,11 +116,13 @@ impl ObjectCodec {
     pub fn new(
         ownership: Ownership,
         is_call_scoped: bool,
+        is_floating: bool,
         type_resolver: Option<TypeResolver>,
     ) -> Self {
         Self {
             ownership,
             is_call_scoped,
+            is_floating,
             type_resolver,
         }
     }
@@ -198,6 +202,15 @@ impl Encoder for ObjectCodec {
     }
 
     unsafe fn ref_for_transfer(&self, ptr: *mut c_void) -> anyhow::Result<*mut c_void> {
+        if self.is_floating && !ptr.is_null() {
+            // SAFETY: the caller passes a live object, whose new reference becomes the floating
+            // one.
+            unsafe {
+                let object = object_ref_full(ptr);
+                glib::gobject_ffi::g_object_force_floating(object.cast());
+                return Ok(object);
+            }
+        }
         ref_for_full_transfer(self.ownership, ptr, |ptr| {
             Ok(unsafe { object_ref_full(ptr) })
         })

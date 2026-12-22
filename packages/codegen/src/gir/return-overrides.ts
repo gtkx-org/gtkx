@@ -33,6 +33,14 @@ const FALLBACK_FUNCTIONS: Map<string, string> = new Map([
     ["GLib.LogFunc", "g_log_default_handler"],
 ]);
 
+/* GIR records no parameter that a callback returns to mean "carry on". A callback of these types that GTKX cannot run
+ * returns the listed parameter, with the ownership it was passed with, instead of null.
+ */
+const FALLBACK_ARGUMENTS: Map<string, string> = new Map([
+    /* GDBus drops a message whose filter returns null, and carries on with the message a filter returns. */
+    ["Gio.DBusMessageFilterFunction", "message"],
+]);
+
 /* Fallback functions that never read their user data argument, so the state GTKX passes in place of a callback's
  * user data cannot reach them. g_log_default_handler names it unused_data.
  */
@@ -68,6 +76,9 @@ const errorReturnValue = (enumeration: GirEnum): string | undefined =>
 
 /** The C function a call of the callback type `name`, such as `Gst.PadEventFunction`, runs when GTKX cannot run it. */
 const fallbackFunctionFor = (name: string): string | undefined => FALLBACK_FUNCTIONS.get(name);
+
+/** The parameter a call of the callback type `name` returns when GTKX cannot run it, if any. */
+const fallbackArgumentFor = (name: string): string | undefined => FALLBACK_ARGUMENTS.get(name);
 
 type PassedValue = Pick<GirParameter, "type" | "transferOwnership">;
 
@@ -126,4 +137,34 @@ const checkFallbackFunctions = (namespace: GirNamespace): void => {
     }
 };
 
-export { checkFallbackFunctions, errorReturnValue, fallbackFunctionFor, fallbackReturnValue };
+/**
+ * Throws unless the fallback argument of each callback type in `namespace` is a parameter of the callback with the type
+ * and the ownership of its return value.
+ */
+const checkFallbackArguments = (namespace: GirNamespace): void => {
+    for (const [name, argument] of FALLBACK_ARGUMENTS) {
+        if (!name.startsWith(`${namespace.name}.`)) {
+            continue;
+        }
+        const callback = namespace.callbacks.find((candidate) => `${namespace.name}.${candidate.name}` === name);
+        const parameter = callback?.parameters.find((candidate) => candidate.name === argument);
+
+        if (
+            callback === undefined ||
+            parameter === undefined ||
+            parameter.direction !== "in" ||
+            !passesSameValue(parameter, callback.returnValue)
+        ) {
+            throw new Error(`${name} has no parameter ${argument} that it can return as its result`);
+        }
+    }
+};
+
+export {
+    checkFallbackArguments,
+    checkFallbackFunctions,
+    errorReturnValue,
+    fallbackArgumentFor,
+    fallbackFunctionFor,
+    fallbackReturnValue,
+};

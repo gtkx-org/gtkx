@@ -65,6 +65,17 @@ pub enum Lending {
     Copy,
 }
 
+/// What a call receives when it takes a record over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Giving {
+    /// A copy, or for a reference-counted record a reference, of its own, so the handle stays
+    /// usable.
+    Copy,
+    /// The instance with the reference the handle owns, which ends the handle, because the callee
+    /// needs the only reference to it.
+    Instance,
+}
+
 #[derive(Debug, Clone)]
 pub struct BoxedCodec {
     pub ownership: Ownership,
@@ -79,6 +90,7 @@ pub struct BoxedCodec {
     pub inline: bool,
     pub value_safe: bool,
     pub lending: Lending,
+    pub giving: Giving,
     /// The access a view of the record gets, which is also the access the parameter accepts.
     pub view_access: Access,
     pub abi_fields: Option<Vec<Codec>>,
@@ -364,6 +376,19 @@ impl Encoder for BoxedCodec {
             ),
             None => Ok(Some(ffi::ReleaseKind::GFree)),
         }
+    }
+
+    unsafe fn transfer_argument(
+        &self,
+        value: Unknown<'_>,
+        ptr: *mut c_void,
+    ) -> anyhow::Result<*mut c_void> {
+        if self.giving == Giving::Instance {
+            value::read_handle(value)?.hand_over()?;
+            return Ok(ptr);
+        }
+        // SAFETY: as for this function.
+        unsafe { self.ref_for_transfer(ptr) }
     }
 
     unsafe fn ref_for_transfer(&self, ptr: *mut c_void) -> anyhow::Result<*mut c_void> {

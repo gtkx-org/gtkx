@@ -33,7 +33,7 @@ pub(crate) use admission::{validate_call_signature, validate_callback_signature}
 pub use array::{ArrayBounds, ArrayCodec, ArrayKind, ElementOwnership};
 pub(crate) use array::{ArrayCount, ArrayRelease, CountedArray};
 pub use bigint::BigIntCodec;
-pub use boxed::{BoxedCodec, BoxedTypeSource, Lending};
+pub use boxed::{BoxedCodec, BoxedTypeSource, Giving, Lending};
 pub use buffer::BufferCodec;
 pub use bytes::{
     BytesCodec, StringLength, StringLengthUnit, WholeString, bytes_to_glib_full, read_bytes,
@@ -202,7 +202,7 @@ pub trait Encoder {
             return Ok(ffi::Stash::Ptr(ptr));
         }
         let release = self.transfer_release()?;
-        let transferred = unsafe { self.ref_for_transfer(ptr)? };
+        let transferred = unsafe { self.transfer_argument(value, ptr)? };
         match release {
             Some(release) if !transferred.is_null() => {
                 Ok(prelude::full_transfer_stash(transferred, release))
@@ -278,6 +278,22 @@ pub trait Encoder {
         Ok(ffi::Stash::Ptr(unsafe {
             cif.call::<*mut c_void>(ptr, args)
         }))
+    }
+
+    /// The instance a call takes over for the argument `value`: a reference or copy of the callee's
+    /// own, unless the codec hands over the one the argument's handle owns.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` must be the pointer `value` holds, which carries the requirements
+    /// [`Encoder::ref_for_transfer`] states.
+    unsafe fn transfer_argument(
+        &self,
+        _value: Unknown<'_>,
+        ptr: *mut c_void,
+    ) -> anyhow::Result<*mut c_void> {
+        // SAFETY: as for this function.
+        unsafe { self.ref_for_transfer(ptr) }
     }
 
     /// # Safety

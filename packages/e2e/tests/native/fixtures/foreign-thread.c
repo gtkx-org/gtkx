@@ -174,6 +174,40 @@ static void gtkx_foreign_token_free(GtkxForeignToken *token)
 
 G_DEFINE_BOXED_TYPE(GtkxForeignToken, gtkx_foreign_token, gtkx_foreign_token_copy, gtkx_foreign_token_free)
 
+typedef GtkxForeignToken *(*GtkxForeignFilter)(GtkxForeignToken *consumed, GtkxForeignToken *filtered,
+                                               gpointer user_data);
+
+typedef struct {
+    GtkxForeignFilter filter;
+    gpointer user_data;
+    gint passed;
+} GtkxForeignFilterJob;
+
+static gpointer run_filter_job(gpointer data)
+{
+    GtkxForeignFilterJob *job = data;
+    GtkxForeignToken token = { .value = 7 };
+    GtkxForeignToken *filtered = gtkx_foreign_token_copy(&token);
+    GtkxForeignToken *result = job->filter(gtkx_foreign_token_copy(&token), filtered, job->user_data);
+
+    job->passed = result == filtered ? filtered->value : -1;
+    if (result != NULL) {
+        gtkx_foreign_token_free(result);
+    }
+    return NULL;
+}
+
+/* Calls the filter on a new thread, which hands it two tokens, and joins the thread. Returns the value of the filtered
+ * token if the filter returns that token, and -1 otherwise. */
+gint gtkx_foreign_filter_joined(GtkxForeignFilter filter, gpointer user_data)
+{
+    GtkxForeignFilterJob job = { .filter = filter, .user_data = user_data };
+
+    g_atomic_int_set(&released, 0);
+    g_thread_join(g_thread_new("gtkx-foreign-filter-job", run_filter_job, &job));
+    return job.passed;
+}
+
 typedef struct {
     gint unused;
 } GtkxForeignErrorPrivate;
