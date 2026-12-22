@@ -1,3 +1,19 @@
+## 2.7.2 (2026-12-22)
+
+### 🩹 Fixes
+
+- An out parameter that points at `const` data is no longer treated as owned by the caller. ([#2849](https://github.com/gtkx-org/gtkx/pull/2849))
+- A function written to a callback property now stays alive while its object does. ([#2848](https://github.com/gtkx-org/gtkx/pull/2848))
+- A list with `shouldStickToEnd` now stays at its end as rows grow, shrink, leave or are cleared, opens there when it has sections, and no longer freezes on a row taller than itself or overrides the scroll of a reader or the app. ([#2841](https://github.com/gtkx-org/gtkx/pull/2841))
+- Removing a `GtkSourceView` no longer ends the app while its Vim command bar is open. ([#2840](https://github.com/gtkx-org/gtkx/pull/2840))
+- A `useSignal` handler and a shortcut callback now see the state that the previous event set, even when key presses come close together. A signal emitted while React renders no longer makes `useSignal` throw. ([#2846](https://github.com/gtkx-org/gtkx/pull/2846))
+- `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode` are no longer generated, because they return an address inside the text they are given. ([#2849](https://github.com/gtkx-org/gtkx/pull/2849))
+- The windows of a render that React discards are now destroyed and no longer keep the application running, and its widgets are freed. The rows that `GtkFlowBox` and `GtkListBox` create around plain children are freed too. ([#2838](https://github.com/gtkx-org/gtkx/pull/2838))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.7.1 (2026-12-22)
 
 ### 🩹 Fixes
