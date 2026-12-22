@@ -421,8 +421,8 @@ const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
 const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
 
 /**
- * Takes `im` off the controller, which resets it, before it takes the client widget: a `GtkSource.VimIMContext` crashes
- * when it loses the widget while its command bar is open, and logs a critical when it is reset without one.
+ * Takes `im` off the controller, which resets it, before it takes the client widget: a `GtkSource.VimIMContext` must
+ * keep the widget while its command bar is open, and logs a critical when it is reset without one.
  */
 const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
     controller.setImContext(null);

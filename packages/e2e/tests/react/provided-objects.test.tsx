@@ -10,15 +10,6 @@ import {
     GInetAddress,
 } from "@gtkx/jsx/gio";
 import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
-import {
-    GtkSourceAnnotations,
-    GtkSourceCompletionContext,
-    GtkSourceGutter,
-    GtkSourceGutterLines,
-    GtkSourceHover,
-    GtkSourceHoverContext,
-    GtkSourceHoverDisplay,
-} from "@gtkx/jsx/gtksource";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
 import { createElement, type JSX, type ReactNode } from "react";
@@ -37,13 +28,6 @@ const LIBRARY_CREATED = [
     GdkMemoryTexture,
     GdkPixbufSimpleAnimIter,
     GtkStyleContext,
-    GtkSourceAnnotations,
-    GtkSourceCompletionContext,
-    GtkSourceGutter,
-    GtkSourceGutterLines,
-    GtkSourceHover,
-    GtkSourceHoverContext,
-    GtkSourceHoverDisplay,
 ];
 
 const icons: { name: string; icon: ReactNode }[] = [
@@ -84,13 +68,6 @@ describe("elements of objects only their library creates", () => {
             | "GdkPixbufSimpleAnimIter"
             | "GtkDragIcon"
             | "GtkSettings"
-            | "GtkSourceAnnotations"
-            | "GtkSourceCompletionContext"
-            | "GtkSourceGutter"
-            | "GtkSourceGutterLines"
-            | "GtkSourceHover"
-            | "GtkSourceHoverContext"
-            | "GtkSourceHoverDisplay"
             | "GtkStyleContext";
 
         expectTypeOf<Extract<keyof JSX.IntrinsicElements, Provided>>().toBeNever();
