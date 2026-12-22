@@ -22,6 +22,8 @@ const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
 
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
 
+const VIM_INPUT_METHOD_TEST = "tests/react/vim-input-method.test.tsx";
+
 const project = (name: string, include: string[], configFile?: string, exclude: string[] = []) =>
     mergeConfig(
         sourceResolveConfig,
@@ -43,6 +45,7 @@ export default defineConfig({
             project("react-e2e", ["tests/react/**/*.test.tsx"], undefined, [
                 BEHAVIORS_MODULE_TEST,
                 CONFIGURED_CONTROLLED_PROPS_TEST,
+                VIM_INPUT_METHOD_TEST,
             ]),
             project("react-e2e-controlled-restore", CONTROLLED_RESTORE_TESTS, "gtkx.controlled-restore.config.ts"),
             project(
@@ -66,6 +69,7 @@ export default defineConfig({
                 [MISPLACED_ELEMENTS_TEST],
                 "gtkx.child-placement-errors.config.ts",
             ),
+            project("react-e2e-real-key-events", [VIM_INPUT_METHOD_TEST], "gtkx.real-key-events.config.ts"),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],
     },

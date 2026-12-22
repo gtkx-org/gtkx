@@ -1,7 +1,9 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
+import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
+import * as GtkSource from "@gtkx/gi/gtksource";
 import { AdwComboRow, AdwPreferencesGroup, AdwSpinRow } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
@@ -21,7 +23,8 @@ import {
     GtkStackPage,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
-import { createElementComponent } from "@gtkx/react";
+import { GtkSourceFileSaver } from "@gtkx/jsx/gtksource";
+import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render } from "@gtkx/testing";
 import { createRef, Suspense, use } from "react";
@@ -192,6 +195,27 @@ describe("dependent native properties", () => {
         expect(row.current?.getAdjustment()).not.toBe(original);
         expect(row.current?.getValue()).toBe(750);
         expect(notifications).toEqual([]);
+    });
+});
+
+describe("props that construction overwrites", () => {
+    it("restores the encoding and the newline type of a file saver", async () => {
+        const saver = createRef<GtkSource.FileSaver>();
+        await render(
+            createPortal(
+                <GtkSourceFileSaver
+                    ref={saver}
+                    buffer={new GtkSource.Buffer()}
+                    file={new GtkSource.File()}
+                    location={Gio.File.newForPath("/nonexistent/note.txt")}
+                    encoding={GtkSource.Encoding.getFromCharset("ISO-8859-1") ?? undefined}
+                    newlineType={GtkSource.NewlineType.CR_LF}
+                />,
+                rootElement,
+            ),
+        );
+        expect(saver.current?.getEncoding().getCharset()).toBe("ISO-8859-1");
+        expect(saver.current?.getNewlineType()).toBe(GtkSource.NewlineType.CR_LF);
     });
 });
 

@@ -82,7 +82,8 @@ import {
     GtkWindow,
     GtkWindowHandle,
 } from "@gtkx/jsx/gtk";
-import { typeFromName } from "@gtkx/runtime";
+import { createElementComponent, rootElement } from "@gtkx/react";
+import { registerClass, typeFromName } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -741,6 +742,38 @@ describe("relations GTK sets through a method", () => {
         expect(preeditChanges).toHaveBeenCalled();
         await rerender(field("keys"));
         expect(controller.current?.getImContext()).toBeNull();
+    });
+
+    it("gives an input method its client widget before a new window maps the widget", async () => {
+        const events: string[] = [];
+
+        class RecordedInputMethodBase extends Gtk.IMContext {
+            override vfuncSetClientWidget(widget: Gtk.Widget | null): void {
+                events.push(widget === null ? "no client widget" : "client widget");
+            }
+        }
+
+        const RecordedInputMethod = createElementComponent(
+            "GtkxRecordedInputMethod",
+            registerClass(RecordedInputMethodBase, { typeName: "GtkxRecordedInputMethod" }),
+        );
+        const { unmount } = await render(
+            <GtkWindow>
+                <GtkDrawingArea
+                    focusable
+                    onMap={() => events.push("map")}
+                    controllers={
+                        <GtkEventControllerKey>
+                            <RecordedInputMethod />
+                        </GtkEventControllerKey>
+                    }
+                />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(events).toEqual(["client widget", "map"]);
+        await unmount();
+        expect(events.at(-1)).toBe("no client widget");
     });
 
     it("drives the entry a search bar names, and stops once the prop is removed", async () => {

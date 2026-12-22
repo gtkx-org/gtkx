@@ -998,7 +998,7 @@ const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value
     isReadableProperty(info, name) &&
     info.construct.has(name) &&
     !isSkippedValueName(name, info, node.behaviorProps) &&
-    (value === null || typeof value !== "object" || value instanceof GObject.Object);
+    !Array.isArray(value);
 
 const restorableProps = (node: ElementNode): [string, unknown][] => {
     const info = typeInfoFor(node.typeName);
@@ -1032,7 +1032,7 @@ const placeDependingProps = (node: ElementNode, write: () => void): void => {
 };
 
 const isChangedByPlacement = (before: Props, name: string, current: unknown): boolean =>
-    !Object.hasOwn(before, name) || !Object.is(before[name], current);
+    !Object.hasOwn(before, name) || !isSameNativeValue(before[name], current);
 
 const restoreDependentProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
@@ -1043,7 +1043,7 @@ const restoreDependentProps = (node: ElementNode): void => {
         for (const [name, value] of restorableProps(node)) {
             const current: unknown = Reflect.get(node.object, name);
 
-            if (Object.is(current, value)) {
+            if (isSameNativeValue(current, value)) {
                 settleQueuedNotifies(node.object, name);
             } else if (isChangedByPlacement(before, name, current)) {
                 writeRendered(node, info, name, value);

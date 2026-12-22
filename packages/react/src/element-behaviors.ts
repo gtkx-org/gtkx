@@ -418,21 +418,38 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
 );
 
 const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
+const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
 
-const followClientWidget = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
+/**
+ * Takes `im` off the controller, which resets it, before it takes the client widget: a `GtkSource.VimIMContext` must
+ * keep the widget while its command bar is open, and logs a critical when it is reset without one.
+ */
+const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
+    controller.setImContext(null);
+    im.setClientWidget(null);
+};
+
+const followClientWidget = (controller: Gtk.EventControllerKey): void => {
+    const im = placedInputMethods.get(controller);
     const widget = controller.getWidget();
 
-    if (widget === null || controller.getImContext() !== im || inputMethodClients.has(im)) {
+    if (im === undefined || widget === null || inputMethodClients.has(im)) {
         return;
     }
 
+    const setInputMethod = (): void => {
+        im.setClientWidget(widget);
+        controller.setImContext(im);
+    };
     const handlers = [
-        widget.connect("realize", () => im.setClientWidget(widget)),
-        widget.connect("unrealize", () => im.setClientWidget(null)),
+        widget.connect("realize", setInputMethod),
+        widget.connect("unrealize", () => {
+            unsetInputMethod(controller, im);
+        }),
     ];
 
     if (widget.getRealized()) {
-        im.setClientWidget(widget);
+        setInputMethod();
     }
 
     inputMethodClients.set(im, () => {
@@ -440,7 +457,7 @@ const followClientWidget = (controller: Gtk.EventControllerKey, im: Gtk.IMContex
             widget.disconnect(handler);
         }
 
-        im.setClientWidget(null);
+        unsetInputMethod(controller, im);
     });
 };
 
@@ -452,13 +469,12 @@ const keyControllerInputMethod = holdingOneChild(
     slot<Gtk.EventControllerKey, Gtk.IMContext>("children", Gtk.IMContext, {
         attach: (controller, im) => {
             controller.setImContext(im);
-            queueMicrotask(() => {
-                followClientWidget(controller, im);
-            });
+            placedInputMethods.set(controller, im);
         },
         detach: (controller, im, info) => {
             inputMethodClients.get(im)?.();
             inputMethodClients.delete(im);
+            placedInputMethods.delete(controller);
             controller.setImContext(info.remaining.at(-1) ?? null);
         },
     }),
@@ -1227,7 +1243,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     GtkEventControllerKey: {
-        behaviors: [keyControllerInputMethod],
+        behaviors: [keyControllerInputMethod, { committed: followClientWidget }],
     },
     GtkShortcutController: {
         behaviors: [
