@@ -82,13 +82,28 @@ const DIRECTIONS: Set<ParameterDirection> = new Set(["in", "out", "inout"]);
 const TRANSFERS: Set<ParameterTransfer> = new Set(["none", "full", "container"]);
 const SCOPES: Set<CallbackScope> = new Set(["call", "notified", "async", "forever"]);
 
+const parameterCType = (node: RawNode): string | undefined =>
+    typeCTypeFromNode(node) ?? attr(getChild(node, "array"), "c:type");
+
+/** Whether the value an output parameter holds points at `const` data, spelled with `const` or as `gconstpointer`. */
+const isConstOutput = (node: RawNode): boolean =>
+    attr(node, "direction") === "out" &&
+    /(?:\bconst\b[^*]*\*|^gconstpointer)[^*]*\*$/u.test(parameterCType(node) ?? "");
+
 /**
+ * GIR marks an output as handed over in full unless its author says otherwise. One that points at `const` data stays the
+ * library's, so it reads as lent.
+ *
  * GIR marks a `GPtrArray` handed over in full the same way whether or not its free function releases its elements. Most
  * libraries set one, and may keep the array too, so it reads as a container: its elements are the array's, and go with
  * it. The transfer overrides list the functions whose array leaves its elements to the caller.
  */
 const transferOwnership = (node: RawNode): ParameterTransfer => {
     const transfer = parseEnumAttr(attr(node, "transfer-ownership"), TRANSFERS, "none", "transfer-ownership");
+
+    if (transfer === "full" && isConstOutput(node)) {
+        return "none";
+    }
 
     return transfer === "full" && attr(getChild(node, "array"), "name") === "GLib.PtrArray" ? "container" : transfer;
 };
@@ -109,9 +124,6 @@ const hasNullableAttr = (node: RawNode): boolean =>
 
 const hasOptionalAttr = (node: RawNode): boolean =>
     isAttrTrue(node, "optional") || (!isInDirection(node) && isAttrTrue(node, "allow-none"));
-
-const parameterCType = (node: RawNode): string | undefined =>
-    typeCTypeFromNode(node) ?? attr(getChild(node, "array"), "c:type");
 
 const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter => ({
     name: nameAttr(node),

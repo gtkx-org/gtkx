@@ -105,11 +105,6 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     /* Unregistering frees the registration handle, but its metadata only lends it.
      */
     ["polkit_agent_listener_unregister:registration_handle", "full"],
-    /* TODO: Borrow the type name, which the metadata still owns, until WirePlumber annotates it as transfer none.
-     * Remove once every WirePlumber release GTKX supports carries the annotation.
-     * https://github.com/gtkx-org/gtkx/issues/1486
-     */
-    ["wp_metadata_find:type", "none"],
     /* WirePlumber keeps the factory name for the life of the process without copying it. A transferred copy,
      * which neither side frees, is a string that lives that long.
      */

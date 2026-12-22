@@ -4380,6 +4380,69 @@ describe("generated bindings", () => {
         expect(ownedCall.slice(0, ownedCall.indexOf("returns:"))).toContain('ownership: "borrowed"');
     });
 
+    it("reads a transfer-full output as not owned when its C type points at const", async () => {
+        using directory = createProject();
+        const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+        const array = (cType: string, element: string) =>
+            `<array length="1" zero-terminated="0" c:type="${cType}">${element}</array>`;
+        const integer = type("gint", "gint");
+        const byte = type("guint8", "guint8");
+        const string = type("utf8", "gchar*");
+        const outputs = [
+            { name: "const_array", type: array("const gint**", integer), ownership: ["borrowed"] },
+            { name: "const_bytes", type: array("gconstpointer*", byte), ownership: ["borrowed"] },
+            { name: "const_string", type: type("utf8", "const gchar**"), ownership: ["borrowed"] },
+            { name: "const_record", type: type("GLib.Date", "const GDate**"), ownership: ["borrowed"] },
+            { name: "array", type: array("gint**", integer), ownership: ["full"] },
+            { name: "bytes", type: array("gpointer*", byte), ownership: ["full"] },
+            { name: "string", type: type("utf8", "gchar**"), ownership: ["full"] },
+            { name: "record", type: type("GLib.Date", "GDate**"), ownership: ["full"] },
+            { name: "strings", type: array("const gchar***", string), ownership: ["full", "full"] },
+            {
+                name: "container",
+                type: array("const gchar***", string),
+                ownership: ["borrowed", "full"],
+                transfer: "container",
+            },
+        ];
+        writeFileSync(
+            join(directory.path, "Outputs-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Outputs" version="1.0" shared-library="liboutputs.so.0" c:identifier-prefixes="Outputs"
+                 c:symbol-prefixes="outputs">
+                 ${outputs
+                     .map(
+                         ({ name, type: output, transfer = "full" }) => `
+                 <function name="get_${name}" c:identifier="outputs_get_${name}">
+                   <return-value transfer-ownership="none">${type("none", "void")}</return-value>
+                   <parameters>
+                     <parameter name="value" direction="out" caller-allocates="0"
+                       transfer-ownership="${transfer}">${output}</parameter>
+                     <parameter name="count" direction="out" caller-allocates="0"
+                       transfer-ownership="full">${type("guint", "guint*")}</parameter>
+                   </parameters>
+                 </function>`,
+                     )
+                     .join("")}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Outputs-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const module = readFileSync(join(gi.storeDir, "outputs", "outputs.js"), "utf8");
+        const ownershipFor = (name: string): string[] => {
+            const [, call = ""] = module.split(`"outputs_get_${name}"`);
+
+            return call.slice(0, call.indexOf("direction:")).match(/(?<=")(?:borrowed|full)(?=")/gu) ?? [];
+        };
+        expect(outputs.map(({ name }) => [name, ownershipFor(name)])).toEqual(
+            outputs.map(({ name, ownership }) => [name, ownership]),
+        );
+    });
+
     it("returns the bytes a callee adds to a caller-allocated GByteArray, such as TLS channel binding data", async () => {
         using directory = createProject();
         writeFileSync(

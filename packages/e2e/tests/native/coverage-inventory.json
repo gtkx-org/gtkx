@@ -17,6 +17,7 @@
         "channel-binding.test.ts",
         "checked-types.test.ts",
         "compiled-descriptors.test.ts",
+        "const-outputs.test.ts",
         "diagnostics.test.ts",
         "enums-flags.test.ts",
         "errors.test.ts",
