@@ -959,9 +959,9 @@ const retainOnAssignment: ProxyHandler<object> = {
 /**
  * Lets the garbage collector free the JavaScript object of a GObject that native code still holds, once JavaScript no
  * longer references it and no JavaScript state is stored on it, as GJS does and as `future.v3CollectWrappers` asks.
- * Assigning a property the object's class does not define, connecting a signal handler through it, and `keepWrapper`
- * store state; the instance of a JavaScript class always carries some. The GObject gets a new JavaScript object when
- * it reaches JavaScript again.
+ * Assigning a property the object's class does not define, writing a function to a callback property, connecting a
+ * signal handler through it, and `keepWrapper` store state; the instance of a JavaScript class always carries some.
+ * The GObject gets a new JavaScript object when it reaches JavaScript again.
  */
 function collectWrappers(): void {
     wrapperCollection.isEnabled = true;
