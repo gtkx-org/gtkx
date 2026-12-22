@@ -1,12 +1,13 @@
 import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwViewStack, AdwViewStackPage } from "@gtkx/jsx/adw";
+import { AdwInlineViewSwitcher, AdwStatusPage, AdwViewStack, AdwViewStackPage } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { render } from "@gtkx/testing";
+import { act, render, screen, waitFor } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { createRef, useState } from "react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type StackRef = RefObject<Adw.ViewStack | null>;
 type RootSpec = { key: string; isBoxed: boolean };
@@ -93,6 +94,123 @@ function NotifiedRoot({ stackRef, isBoxed, onNotifyFirstTitle, onNotifySecondTit
         </AdwViewStack>
     );
 }
+
+const collectCriticals = (domain: string): string[] => {
+    const messages: string[] = [];
+    const handler = GLib.logSetHandler(domain, GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
+        messages.push(message);
+    });
+    onTestFinished(() => {
+        GLib.logRemoveHandler(domain, handler);
+    });
+
+    return messages;
+};
+
+function SwitchedStack({ pages }: { pages: RootSpec[] }) {
+    const [stack, setStack] = useState<Adw.ViewStack | null>(null);
+
+    return (
+        <GtkBox>
+            <AdwInlineViewSwitcher stack={stack} displayMode={Adw.InlineViewSwitcherDisplayMode.ICONS} />
+            <AdwViewStack ref={setStack}>
+                {pages.map((page) => (
+                    <AdwViewStackPage key={page.key} name={page.key} title={page.key}>
+                        {pageRoot(page.key, page.isBoxed)}
+                    </AdwViewStackPage>
+                ))}
+            </AdwViewStack>
+        </GtkBox>
+    );
+}
+
+describe("render - ViewStack page title", () => {
+    it.each([
+        { change: "added at the end", pages: plain(["a", "b", "c"]) },
+        { change: "added before the others", pages: plain(["c", "a", "b"]) },
+        { change: "moved", pages: plain(["b", "a"]) },
+        { change: "given another root widget", pages: boxed(["a", "b"], ["a"]) },
+    ])("gives an icon-only switcher the title of a page that is $change", async ({ pages }) => {
+        const { rerender } = await render(<SwitchedStack pages={plain(["a", "b"])} />);
+        const criticals = collectCriticals("GLib");
+        await rerender(<SwitchedStack pages={pages} />);
+        expect(criticals).toEqual([]);
+    });
+
+    it("leaves a page without a title untitled", async () => {
+        const stackRef = createRef<Adw.ViewStack>();
+        await render(
+            <AdwViewStack ref={stackRef}>
+                <AdwViewStackPage name="untitled">
+                    <GtkLabel>Untitled</GtkLabel>
+                </AdwViewStackPage>
+                <AdwStatusPage title="No results" />
+            </AdwViewStack>,
+        );
+        const pages = stackRef.current?.getPages();
+        const titles = [pages?.getItem(0), pages?.getItem(1)].map((page) =>
+            page instanceof Adw.ViewStackPage ? page.getTitle() : undefined,
+        );
+        expect(titles).toEqual([null, null]);
+    });
+});
+
+const buildFadingPages = (ref: StackRef) => (names: string[]) => (
+    <AdwViewStack ref={ref} enableTransitions>
+        {names.map((name) => (
+            <AdwViewStackPage key={name} name={name} title={name}>
+                <GtkLabel label={name} />
+            </AdwViewStackPage>
+        ))}
+    </AdwViewStack>
+);
+
+describe("render - ViewStack transition", () => {
+    it.each([
+        { change: "leaves", to: ["b", "c"] },
+        { change: "moves", to: ["b", "c", "a"] },
+        { change: "gets a page before it", to: ["x", "a", "b", "c"] },
+    ])("goes on when the page it fades out $change", async ({ to }) => {
+        const stackRef = createRef<Adw.ViewStack>();
+        const { rerender } = await renderChildren(["a", "b", "c"], buildFadingPages(stackRef), {
+            areAnimationsEnabled: true,
+        });
+        const stack = stackRef.current;
+
+        if (stack === null) {
+            throw new Error("The stack was not mounted");
+        }
+
+        await act(() => {
+            stack.setVisibleChildName("b");
+        });
+        expect(stack.getTransitionRunning()).toBe(true);
+
+        await rerender(to);
+
+        await waitFor(() => {
+            expect(stack.getTransitionRunning()).toBe(false);
+        });
+        expect(stack.getVisibleChildName()).toBe("b");
+        expect(screen.getByText("b")).toBeVisible();
+    });
+
+    it("does not report a page that leaves as hidden", async () => {
+        const onNotifyVisible = vi.fn();
+        const build = (names: string[]) => (
+            <AdwViewStack>
+                {names.map((name) => (
+                    <AdwViewStackPage key={name} name={name} onNotifyVisible={onNotifyVisible}>
+                        <GtkLabel label={name} />
+                    </AdwViewStackPage>
+                ))}
+            </AdwViewStack>
+        );
+        const { rerender } = await renderChildren(["a", "b", "c"], build);
+        await rerender(["a", "c"]);
+        expect(onNotifyVisible).not.toHaveBeenCalled();
+    });
+});
 
 describe("render - ViewStack page order", () => {
     it("keeps the declared order when a middle page's root widget is replaced", async () => {

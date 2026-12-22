@@ -1,4 +1,5 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
@@ -28,6 +29,7 @@ import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import {
+    appending,
     applicationCreator,
     attachingOnCommit,
     boxSlot,
@@ -43,6 +45,7 @@ import {
     rowHooks,
     rowSlot,
     setterSlot,
+    type SlotPlaceInfo,
     slot,
     value,
 } from "./reconciler/behaviors.js";
@@ -60,6 +63,7 @@ import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
+import { afterLayout } from "./utils/after-layout.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 
 type AdwChildSetter =
@@ -343,6 +347,17 @@ const contentReplacingChild = <P extends Gtk.Widget>(prop: string, show: ShowCon
     ...contentReplacingProp(prop, show),
 ];
 
+/**
+ * TODO: GTK 4.22 names a notebook's tab for assistive technologies only when it inserts the page, before GTKX sets the
+ * page's `tabLabel` or `tab`, and keeps that name when the label changes. Remove this and the relations that
+ * `setPageTab` updates once a GTK release names the tab after its current label and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2649
+ */
+const setPageTabLabel = (page: Gtk.NotebookPage, text: string | null): void => {
+    page.tabLabel = text;
+    page.tab?.getParent()?.updateProperty([Gtk.AccessibleProperty.LABEL], [text ?? ""]);
+};
+
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const child = page.getChild();
     const notebook = child?.getParent()?.getAncestor(Gtk.Notebook);
@@ -351,7 +366,9 @@ const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
         return;
     }
 
+    page.tab?.getParent()?.resetRelation(Gtk.AccessibleRelation.LABELLED_BY);
     notebook.setTabLabel(child, tab);
+    tab?.getParent()?.updateRelation([Gtk.AccessibleRelation.LABELLED_BY], [[tab]]);
     const text = page.tabLabel;
 
     if (tab === null && text !== null) {
@@ -632,6 +649,89 @@ const orderColumns = (view: Gtk.ColumnView, children: readonly GObject.Object[])
             view.insertColumn(index, child);
         }
     }
+};
+
+/**
+ * Adds `child` with the title its `<AdwViewStackPage>` gives it, if any, because an `AdwInlineViewSwitcher` reads the
+ * title as soon as the page is added.
+ */
+const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPlaceInfo): Adw.ViewStackPage => {
+    const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
+
+    return typeof title === "string" ? stack.addTitled(child, null, title) : stack.add(child);
+};
+
+/**
+ * libadwaita goes on using a page removed while it fades out, which crashes the app, but not a page that is hidden
+ * first. Hiding the visible page would report that the stack shows no page, so that one is only removed.
+ * https://gitlab.gnome.org/GNOME/libadwaita/-/issues/1163
+ */
+const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
+    if (stack.getVisibleChild() !== child) {
+        stack.getPage(child).setVisible(false);
+    }
+
+    stack.remove(child);
+};
+
+const settlingCarousels: WeakSet<Adw.Carousel> = new WeakSet();
+
+const distanceFromCenter = (carousel: Adw.Carousel, page: Gtk.Widget): number => {
+    const [, bounds] = page.computeBounds(carousel);
+    const center = bounds.getCenter();
+
+    return Math.hypot(center.x - carousel.getWidth() / 2, center.y - carousel.getHeight() / 2);
+};
+
+/** The page `carousel` showed when it was last laid out, which its position does not name once its pages change. */
+const findShownPage = (carousel: Adw.Carousel): Gtk.Widget | undefined =>
+    Array.from({ length: carousel.getNPages() }, (_, index) => carousel.getNthPage(index))
+        .toSorted((page, other) => distanceFromCenter(carousel, page) - distanceFromCenter(carousel, other))
+        .at(0);
+
+/**
+ * Calls `onScroll` if `carousel` scrolls before its next layout. A running scroll moves the carousel in the update phase
+ * of each frame, while a change of its pages moves it in the layout phase that follows.
+ */
+const watchScroll = (carousel: Adw.Carousel, clock: Gdk.FrameClock, onScroll: () => void): void => {
+    carousel.on("notify::position", onScroll);
+    clock.once(
+        "update",
+        () => {
+            carousel.off("notify::position", onScroll);
+        },
+        true,
+    );
+    clock.requestPhase(Gdk.FrameClockPhase.UPDATE);
+};
+
+/**
+ * TODO: libadwaita 1.9 does not follow the page a carousel shows when several of its pages are reordered, and may show
+ * another page. Remove this once a libadwaita release keeps the shown page and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2642
+ */
+const keepShownPage = (carousel: Adw.Carousel): void => {
+    const clock = carousel.getFrameClock();
+
+    if (settlingCarousels.has(carousel) || clock === null || carousel.getWidth() === 0) {
+        return;
+    }
+
+    const shown = findShownPage(carousel);
+    let isScrolling = !Number.isInteger(carousel.getPosition());
+    settlingCarousels.add(carousel);
+    watchScroll(carousel, clock, () => {
+        isScrolling = true;
+    });
+    afterLayout(carousel, () => {
+        settlingCarousels.delete(carousel);
+
+        if (shown?.getParent() === carousel && !isScrolling) {
+            applyWrite("page", () => {
+                carousel.scrollTo(shown, false);
+            });
+        }
+    });
 };
 
 const textViewAnchorChildren: ElementBehavior<Gtk.TextView> = {
@@ -1459,6 +1559,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     notebook.reorderChild(child, info.index);
                 },
                 detach: (notebook, child, info) => {
+                    // TODO: GTK 4.22 reports a removed page at the wrong position, which crashes a list view that
+                    // shows the notebook's pages. Remove this check once a GTK release reports the position the page
+                    // had and GTKX requires it. https://github.com/gtkx-org/gtkx/issues/2615
                     if (!info.isParentRemoved) {
                         notebook.detachTab(child);
                     }
@@ -1471,6 +1574,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkNotebookPage: {
         behaviors: [
+            value<Gtk.NotebookPage, string | null>("tabLabel", setPageTabLabel, null),
             holdingOneChild(
                 slot<Gtk.NotebookPage, Gtk.Widget>("tab", Gtk.Widget, {
                     attach: (page, tab) => {
@@ -1784,6 +1888,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     carousel.remove(child);
                 },
                 reorder: (carousel, child, info) => {
+                    keepShownPage(carousel);
                     carousel.reorder(child, info.index);
                 },
             }),
@@ -1836,7 +1941,14 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwViewStack: {
-        behaviors: [methodSlot<Adw.ViewStack, Gtk.Widget>("children", Gtk.Widget, "add", "remove")],
+        behaviors: [
+            appending(
+                slot<Adw.ViewStack, Gtk.Widget>("children", Gtk.Widget, {
+                    attach: addViewStackPage,
+                    detach: removeViewStackPage,
+                }),
+            ),
+        ],
     },
     AdwToolbarView: {
         behaviors: [
