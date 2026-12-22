@@ -305,6 +305,49 @@ describe("render - NotebookPage", () => {
     });
 });
 
+describe("render - NotebookPage tab name", () => {
+    const getTab = (name: string): Gtk.Accessible => screen.getByRole(Gtk.AccessibleRole.TAB, { name });
+
+    it("names each tab by its tabLabel, also after the text changes", async () => {
+        const { rerender } = await render(notebookElement(createRef(), vi.fn()));
+
+        for (const label of TAB_LABELS) {
+            expect(getTab(label)).toBeVisible();
+        }
+
+        const App = ({ label }: { label: string }) => (
+            <GtkNotebook>
+                <GtkNotebookPage tabLabel={label}>
+                    <GtkLabel>Content</GtkLabel>
+                </GtkNotebookPage>
+            </GtkNotebook>
+        );
+        await rerender(<App label="Draft" />);
+        expect(getTab("Draft")).toBeVisible();
+        await rerender(<App label="Report" />);
+        expect(getTab("Report")).toBeVisible();
+    });
+
+    it("names a tab by its tab widget, and by its tabLabel once the widget is removed", async () => {
+        const App = ({ tab }: { tab: string | null }) => (
+            <GtkNotebook>
+                <GtkNotebookPage tabLabel="Notes" tab={tab === null ? null : <GtkLabel key={tab}>{tab}</GtkLabel>}>
+                    <GtkLabel>Content</GtkLabel>
+                </GtkNotebookPage>
+                <GtkNotebookPage tabLabel="Last">
+                    <GtkLabel>Last content</GtkLabel>
+                </GtkNotebookPage>
+            </GtkNotebook>
+        );
+        const { rerender } = await render(<App tab="Notes (1)" />);
+        expect(getTab("Notes (1)")).toBeVisible();
+        await rerender(<App tab="Notes (2)" />);
+        expect(getTab("Notes (2)")).toBeVisible();
+        await rerender(<App tab={null} />);
+        expect(getTab("Notes")).toBeVisible();
+    });
+});
+
 describe("render - NotebookPage tab", () => {
     it("shows a tab widget in place of the tab label text", async () => {
         const notebookRef = createRef<Gtk.Notebook>();

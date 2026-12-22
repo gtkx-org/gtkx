@@ -10,11 +10,16 @@ import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.j
 import { applyWrite } from "./signals.js";
 import { hasSameText, TEXT_PROP, writeEditableText } from "./text.js";
 
+type SlotPlaceInfo = PlaceInfo & {
+    /** GLib type name of the child element, the page's own when a page element such as `<AdwViewStackPage>` holds it. */
+    typeName: string;
+};
+
 type SlotDetachInfo<C extends GObject.Object> = Omit<DetachInfo, "remaining"> & { remaining: readonly C[] };
 
 type SlotHooks<P extends GObject.Object, C extends GObject.Object> = {
     accepts?: ((parent: P) => boolean) | undefined;
-    attach: (parent: P, child: C, info: PlaceInfo) => unknown;
+    attach: (parent: P, child: C, info: SlotPlaceInfo) => unknown;
     detach?: (parent: P, child: C, info: SlotDetachInfo<C>) => void;
     reorder?: (parent: P, child: C, info: PlaceInfo) => unknown;
     resolve?: (parent: P, child: C) => GObject.Object | null;
@@ -180,6 +185,21 @@ const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
 
 const attachesOnCommit = (behavior: ElementBehavior): boolean => commitAttachingBehaviors.has(behavior);
 
+const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+
+/**
+ * Marks `behavior` as adding every child at the same end of the parent, whatever its position. Its children are put in
+ * order by removing and adding them one at a time, so a parent that shows one of them, and shows the next one it is
+ * given once it has lost that one, goes on showing it.
+ */
+const appending = (behavior: ElementBehavior): ElementBehavior => {
+    appendingBehaviors.add(behavior);
+
+    return behavior;
+};
+
+const appendsChildren = (behavior: ElementBehavior): boolean => appendingBehaviors.has(behavior);
+
 const slotNameFor = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
 
 const childMatcher =
@@ -198,7 +218,7 @@ const slotAttach =
             return;
         }
 
-        return attach(object as P, child, info) ?? true;
+        return attach(object as P, child, info as SlotPlaceInfo) ?? true;
     };
 
 const slot = <P extends GObject.Object, C extends GObject.Object>(
@@ -387,7 +407,7 @@ const methodSlot = <P extends GObject.Object, C extends GObject.Object>(
         };
     }
 
-    return slot<P, C>(slotName, childClass, hooks);
+    return appending(slot<P, C>(slotName, childClass, hooks));
 };
 
 const setterSlot = <P extends GObject.Object, C extends GObject.Object>(
@@ -460,6 +480,8 @@ const applicationCreator = <P extends Application, C extends Props>(base: new (p
 });
 
 export {
+    appending,
+    appendsChildren,
     applicationCreator,
     childMatcher,
     claimingSlot,
@@ -485,4 +507,5 @@ export {
     holdsOneChild,
     attachingOnCommit,
     attachesOnCommit,
+    type SlotPlaceInfo,
 };

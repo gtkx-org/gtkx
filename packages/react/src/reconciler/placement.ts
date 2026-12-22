@@ -4,7 +4,7 @@ import { getClassType, getInstanceType, typeFromName, typeIsA, typeName } from "
 import { getObjectProperty, peekTypeClass, propertyValueType, refusesNullWrite } from "@gtkx/runtime/internal";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
-import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
+import type { DetachInfo, ElementBehavior, Props } from "./registry.js";
 import { getTypeName } from "../utils/dismissal.js";
 import {
     applyAdoptedProps,
@@ -16,9 +16,11 @@ import {
     writeNamedChild,
 } from "./apply-props.js";
 import {
+    appendsChildren,
     attachesOnCommit,
     claimingSlot,
     holdsOneChild,
+    type SlotPlaceInfo,
     slotAccepting,
     slotAcceptsType,
     slotChildTypeNames,
@@ -119,7 +121,12 @@ const findPrecedingHeld = (
  * the children it holds there, because a slot such as a box's `children` also holds children another behavior places,
  * such as popovers.
  */
-const placeInfo = (parent: ElementNode, entry: PlacedChild, index: number, behavior: ElementBehavior): PlaceInfo => {
+const placeInfo = (
+    parent: ElementNode,
+    entry: PlacedChild,
+    index: number,
+    behavior: ElementBehavior,
+): SlotPlaceInfo => {
     const entries = parent.placements.get(entry.slot) ?? [];
 
     return {
@@ -130,6 +137,7 @@ const placeInfo = (parent: ElementNode, entry: PlacedChild, index: number, behav
         sibling: findPrecedingHeld(entries, index, behavior),
         adopted: entry.adopted,
         props: entry.node.props,
+        typeName: entry.node.typeName,
         get children() {
             return entries
                 .filter((child) => child === entry || child.behavior === behavior)
@@ -887,32 +895,57 @@ const detachEntry = (
 const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
     [entry.adopted, entry.object].filter((object) => object instanceof Gtk.Widget);
 
+type HeldChild = [index: number, entry: PlacedChild];
+
 /**
- * Detaches and re-attaches in order the children of `entries` that `first`'s behavior holds, from `first` on. The
- * children other behaviors hold in the slot stay where they are. An error detaching or attaching one of them is an
- * error placing `cause`, the child whose placement needs the re-attach.
+ * Detaches the children of `held` from position `start` up to `end`, then attaches them again in order, while the
+ * others stay attached. An error detaching or attaching one of them is an error placing `cause`.
+ */
+const reattach = (
+    parent: ElementNode,
+    held: readonly HeldChild[],
+    [start, end]: [start: number, end: number],
+    cause: PlaceableNode,
+): void => {
+    const range = held.slice(start, end);
+
+    for (const [offset, [, entry]] of range.entries()) {
+        const remaining = (): PlacedChild[] =>
+            [...held.slice(0, start), ...held.slice(start + offset + 1)].map(([, other]) => other);
+
+        runCommitWork(cause, () => {
+            detachEntry(parent, entry, start, remaining, false);
+        });
+    }
+
+    for (const [index, entry] of range) {
+        runCommitWork(cause, () => {
+            entry.behavior = null;
+            attachEntry(parent, entry, index);
+        });
+    }
+};
+
+/**
+ * Detaches and re-attaches in order the children of `entries` that `first`'s behavior holds, from `first` on: one at a
+ * time when the behavior appends its children, so the parent is never without the others, and otherwise all at once.
+ * The children other behaviors hold in the slot stay where they are. `cause` is the child whose placement needs the
+ * re-attach.
  */
 const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], first: PlacedChild, cause: PlaceableNode): void => {
-    const positions = [...entries.entries()].filter(([, entry]) => entry.behavior === first.behavior);
-    const held = positions.map(([, entry]) => entry);
-    const start = held.indexOf(first);
-    const kept = held.slice(0, start);
+    const held = [...entries.entries()].filter(([, entry]) => entry.behavior === first.behavior);
+    const start = held.findIndex(([, entry]) => entry === first);
     const rebuilt = held.slice(start);
+    const count = first.behavior !== null && appendsChildren(first.behavior) ? 1 : rebuilt.length;
 
-    keepingFocus(rebuilt.flatMap(placedWidgets), () => {
-        for (const [offset, entry] of rebuilt.entries()) {
-            runCommitWork(cause, () => {
-                detachEntry(parent, entry, start, () => [...kept, ...rebuilt.slice(offset + 1)], false);
-            });
-        }
-
-        for (const [index, entry] of positions.slice(start)) {
-            runCommitWork(cause, () => {
-                entry.behavior = null;
-                attachEntry(parent, entry, index);
-            });
-        }
-    });
+    keepingFocus(
+        rebuilt.flatMap(([, entry]) => placedWidgets(entry)),
+        () => {
+            for (let position = start; position < held.length; position += count) {
+                reattach(parent, held, [position, position + count], cause);
+            }
+        },
+    );
 };
 
 const isAttachedBeforePrevious = (entry: PlacedChild, index: number, entries: readonly PlacedChild[]): boolean =>

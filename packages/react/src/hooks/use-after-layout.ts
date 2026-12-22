@@ -1,6 +1,6 @@
-import type * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { useEffectEvent, useLayoutEffect } from "react";
+import { afterLayout } from "../utils/after-layout.js";
 
 /**
  * Runs an action once GTK has laid out a widget, such as scrolling a newly mounted row into view or focusing it.
@@ -23,25 +23,9 @@ function useAfterLayout<W extends Gtk.Widget>(widget: W | null | undefined, acti
             return;
         }
 
-        let surface: Gdk.Surface | null = null;
-        const onLayout = (): void => {
+        return afterLayout(widget, () => {
             run(widget);
-        };
-        const onMap = (): void => {
-            surface = widget.getNative()?.getSurface() ?? null;
-            surface?.once("layout", onLayout).requestLayout();
-        };
-
-        if (widget.getMapped()) {
-            onMap();
-        } else {
-            widget.once("map", onMap);
-        }
-
-        return () => {
-            widget.off("map", onMap);
-            surface?.off("layout", onLayout);
-        };
+        });
     }, [widget]);
 }
 
