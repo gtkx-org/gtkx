@@ -1,3 +1,14 @@
+## 2.7.1 (2026-12-22)
+
+### 🩹 Fixes
+
+- A menu now shows the right entries when it changes after JavaScript has walked its widgets. ([#2778](https://github.com/gtkx-org/gtkx/pull/2778))
+- A list now announces the right rows when a change replaces a long stretch of them. ([#2777](https://github.com/gtkx-org/gtkx/pull/2777))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.7.0 (2026-12-21)
 
 ### 🚀 Features
