@@ -1,3 +1,25 @@
+## 2.7.0 (2026-12-21)
+
+### 🚀 Features
+
+- `GstMpegts.Descriptor.parseAudioPreselectionList` and `parseAudioPreselectionDump`, with its function form `descriptorParseAudioPreselectionDump`, are no longer generated, because GTKX cannot copy the records they list. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+- `GioUnix.mountFree`, `GstRtsp.rtspRangeFree`, `Soup.headerFreeParamList`, the free functions of `Poppler.Page` and [a few others](https://gtkx.dev/guide/updating#removed-in-2-7) are no longer generated, because the wrapper releases the value it holds. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+
+### 🩹 Fixes
+
+- `GObject.getProperty` and `useProperty` now read the list, array and hash table properties of classes that have no props constructor, such as `attributes` on a `Secret.Item`. ([#2567](https://github.com/gtkx-org/gtkx/pull/2567))
+- A typed array passed where C reads up to a zero element, such as to `GLib.Variant.newBytestring`, now ends where the typed array does. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+- The pages model of a `GtkStack`, `GtkAssistant`, `AdwViewStack`, `AdwLeaflet` or `AdwSqueezer` now keeps its widget alive, as a notebook's does. ([#2647](https://github.com/gtkx-org/gtkx/pull/2647))
+- Pointer arrays that a library hands over with `transfer full`, such as the devices from `GUsb.Context.getDevices`, now keep the reference counts of their elements balanced. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+- A notebook's pages model read by name, as in `GObject.getProperty(notebook, "pages")`, now keeps its notebook alive, as the `pages` accessor does. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+- A list view, grid view, column view, drop-down or combo row now gives up its `model` when its element unmounts. ([#2647](https://github.com/gtkx-org/gtkx/pull/2647))
+- Reading a hash table property annotated `transfer full` now keeps the table's reference count balanced. ([#2567](https://github.com/gtkx-org/gtkx/pull/2567))
+- `Gdk.Surface.destroy` now keeps the surface's reference count balanced. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.6.0 (2026-12-20)
 
 ### 🚀 Features
