@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { type ItemKey, ItemObject } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 
 type SelectionOwner = { getModel: () => Gtk.SelectionModel | null };
@@ -23,4 +24,11 @@ const getTreeRow = (model: Gtk.SelectionModel, position: number): Gtk.TreeListRo
     return row;
 };
 
-export { getSelectionModel, getTreeRow };
+const getItemKeys = (model: Gtk.SelectionModel | null): (ItemKey | null)[] =>
+    Array.from({ length: model?.getNItems() ?? 0 }, (_, position) => {
+        const item = model?.getItem(position);
+
+        return item instanceof ItemObject ? item.key : null;
+    });
+
+export { getItemKeys, getSelectionModel, getTreeRow };

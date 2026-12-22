@@ -21,9 +21,11 @@ import { useProperty } from "@gtkx/react";
 import { act, render, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { collectCriticals } from "../../testing/tests/criticals.js";
 import { listRowByName } from "./helpers/expanders.js";
 import { unfinalized, watch } from "./helpers/model-release.js";
 import { labelTexts } from "./helpers/row-texts.js";
+import { getItemKeys } from "./helpers/selection-model.js";
 
 type Row = { id: string; text: string };
 type Group = { id: string; title: string; rows: Row[] };
@@ -53,6 +55,14 @@ const renderFolder = ({ item, row }: ItemFactoryRenderArgs<Folder>): ReactNode =
 
 const group = (id: string, title: string, rows: Row[]): Group => ({ id, title, rows });
 const rows = (...ids: string[]): Row[] => ids.map((id) => ({ id, text: id }));
+const numberedRows = (name: string, count: number): Row[] =>
+    rows(...Array.from({ length: count }, (_, index) => `${name} ${String(index)}`));
+const numberedGroups = (name: string, count: number): Group[] =>
+    Array.from({ length: count }, (_, index) => {
+        const id = `${name} ${String(index)}`;
+
+        return group(id, id, numberedRows(id, 1000));
+    });
 const folder = (name: string, children: readonly Folder[] | null = null): Folder => ({ name, children });
 
 function ExtensionHeader({ item, listHeader }: HeaderFactoryRenderArgs<GObject.Object, undefined>): ReactNode {
@@ -462,5 +472,28 @@ describe("released models", () => {
 
         expect(names).not.toHaveLength(0);
         expect(await unfinalized(names)).toEqual([]);
+    });
+});
+
+describe("useFlattenListModel with many rows", () => {
+    it.each<[string, Group[], Group[]]>([
+        [
+            "100 rows of a section by 9,000",
+            [group("all", "All", numberedRows("old", 100))],
+            [group("all", "All", numberedRows("new", 9000))],
+        ],
+        [
+            "9,000 rows of a section by 5,000",
+            [group("all", "All", numberedRows("old", 9000))],
+            [group("all", "All", numberedRows("new", 5000))],
+        ],
+        ["nine sections of 1,000 rows by five", numberedGroups("old", 9), numberedGroups("new", 5)],
+    ])("holds the new rows after replacing %s", async (_name, previous, next) => {
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const list = await renderGroups(previous, selectionRef);
+        const criticals = await collectCriticals(() => list.to(next));
+
+        expect(getItemKeys(selectionRef.current)).toEqual(next.flatMap(groupRows).map(rowKey));
+        expect(criticals).toEqual([]);
     });
 });
