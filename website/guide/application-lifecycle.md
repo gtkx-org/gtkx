@@ -115,7 +115,7 @@ Save state synchronously in a cleanup. Asynchronous work that a cleanup starts f
 
 ## Handling termination signals
 
-Listen for `SIGINT` and `SIGTERM` with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events), not `GLibUnix.signalAdd`. GTKX quits the application on `SIGINT`, `SIGTERM` and `SIGHUP` while no other listener handles the signal, unmounts the tree, then ends the process with that signal. A listener you add takes over, so finish your cleanup and call `quit()`:
+Listen for `SIGINT` and `SIGTERM` with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events), not `GLibUnix.signalAdd`. GTKX quits the application on `SIGINT`, `SIGTERM` and `SIGHUP` while no other listener handles the signal, unmounts the tree, then ends the process with that signal. Listeners that the `signal-exit` package adds, as `execa` does through it, do not count: their callbacks run once the tree is unmounted. A listener you add takes over, so finish your cleanup and call `quit()`:
 
 ```tsx
 import { quit } from "@gtkx/react";

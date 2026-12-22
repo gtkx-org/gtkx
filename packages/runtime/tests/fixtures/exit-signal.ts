@@ -1,4 +1,5 @@
-import { onExit } from "@gtkx/runtime";
+import { keepAlive, onExit } from "@gtkx/runtime";
+import { createRequire } from "node:module";
 import {
     type ExternalObject,
     getHandle,
@@ -8,11 +9,16 @@ import {
     t,
     wrapHandle,
 } from "@gtkx/runtime/internal";
+import { onExit as onSignalExit } from "signal-exit";
 
+type OnSignalExit = (callback: () => void) => void;
+
+const onSignalExit3 = createRequire(import.meta.url)("signal-exit-3") as OnSignalExit;
 const HOLD_TIMEOUT_MS = 60_000;
 const HANDLED_MODE = "handled";
 const HANDLED_EXIT_CODE = 7;
 const NATIVE_EXIT_MODE = "native-exit";
+const SIGNAL_EXIT_MODE = "signal-exit";
 
 class Application {}
 
@@ -25,6 +31,15 @@ const holdProcess = (): void => {
 const takeOverSignal = (): void => {
     process.on("SIGTERM", () => {
         process.exit(HANDLED_EXIT_CODE);
+    });
+};
+
+const listenWithSignalExit = (): void => {
+    onSignalExit(() => {
+        process.stdout.write("SIGNAL-EXIT 4 RAN\n");
+    });
+    onSignalExit3(() => {
+        process.stdout.write("SIGNAL-EXIT 3 RAN\n");
     });
 };
 
@@ -54,12 +69,18 @@ const start = (mode: string): void => {
 
     onExit(announceExit);
 
-    if (mode === HANDLED_MODE) {
+    if (mode.includes(SIGNAL_EXIT_MODE)) {
+        listenWithSignalExit();
+        keepAlive(true);
+    } else {
+        holdProcess();
+    }
+
+    if (mode.includes(HANDLED_MODE)) {
         takeOverSignal();
     }
 
     process.stdout.write("READY\n");
-    holdProcess();
 };
 
 start(process.argv[2] ?? "");
