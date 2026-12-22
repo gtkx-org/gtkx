@@ -17,9 +17,9 @@ To move a 1.x project to 2.0, follow [Upgrading to 2.0](/guide/upgrading-to-2) i
 
 Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. A prerelease can remove an API that an earlier prerelease added, as [Releases](/releases#prereleases) explains, along with how to pin an exact release. A security fix can change or remove an API in a [minor release](/releases#deprecations); the sections below list what to change.
 
-## Removed in 2.8
+## Removed in 2.7.2
 
-GTKX 2.8 no longer generates `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode`, because they return an address inside the text they are given. Nothing replaces them.
+GTKX 2.7.2 no longer generates `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode`, because they return an address inside the text they are given. Nothing replaces them.
 
 ## Removed in 2.7
 
