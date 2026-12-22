@@ -19,7 +19,7 @@ Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you updat
 
 ## Removed in 2.7
 
-GTKX 2.7 no longer generates `GstMpegts.Descriptor.parseAudioPreselectionList` and `parseAudioPreselectionDump`, because it cannot copy the records they list. Nothing replaces them.
+GTKX 2.7 no longer generates `GstMpegts.Descriptor.parseAudioPreselectionList` and `parseAudioPreselectionDump`, nor the function form `GstMpegts.descriptorParseAudioPreselectionDump`, because it cannot copy the records they list. Nothing replaces them.
 
 It no longer generates these functions either, because the wrapper releases the value it holds. Delete the calls; nothing replaces them:
 
