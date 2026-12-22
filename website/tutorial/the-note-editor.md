@@ -72,6 +72,7 @@ The editor shows a note's text in a [`GtkSourceView`](https://gnome.pages.gitlab
 <<< @/figures/tutorial/the-note-editor/src/editor/note-editor.tsx [src/editor/note-editor.tsx]
 
 - The view's `buffer` prop takes a `GtkSourceBuffer` element, which holds the text, its language and its colors. Object properties accept elements, as [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications) describes.
+- `defaultText` fills the buffer when the editor mounts and leaves the text to the user from then on.
 - `getLanguage("markdown")` loads GtkSourceView's Markdown definition once, when the module loads.
 - GtkSourceView includes `Adwaita` and `Adwaita-dark` style schemes, which match the app's light and dark styles. `useProperty` follows the style manager's `dark` property and re-renders when it changes, so the buffer switches scheme with the system; see [Following a property](/guide/native-state#following-a-property).
 - `accessibleLabel` names the text view for screen readers.

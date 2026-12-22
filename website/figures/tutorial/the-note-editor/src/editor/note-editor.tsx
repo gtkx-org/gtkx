@@ -26,7 +26,7 @@ export const NoteEditor = ({ text }: { text: string }) => {
                 rightMargin={18}
                 buffer={
                     <GtkSourceBuffer
-                        text={text}
+                        defaultText={text}
                         language={markdown}
                         styleScheme={styleScheme}
                     />

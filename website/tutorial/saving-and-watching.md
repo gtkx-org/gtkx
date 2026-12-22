@@ -23,9 +23,9 @@ npm install --save-dev @types/write-file-atomic
 
 The editor reports each change to its buffer:
 
-<<< @/figures/tutorial/saving-and-watching/src/editor/note-editor.tsx{11-13,34-42} [src/editor/note-editor.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/editor/note-editor.tsx{11-13,31,34-42} [src/editor/note-editor.tsx]
 
-`onChanged` handles the buffer's [`changed`](https://docs.gtk.org/gtk4/signal.TextBuffer.changed.html) signal, and `getText` reads the buffer from its start to its end. The `text` prop still fills the buffer: GTKX writes it only when it differs from the buffer's text, so typing never resets the cursor, and writing it doesn't call `onChanged`; see [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications).
+`onChanged` handles the buffer's [`changed`](https://docs.gtk.org/gtk4/signal.TextBuffer.changed.html) signal, and `getText` reads the buffer from its start to its end. `text` replaces `defaultText`, so the buffer always shows the note's text. What the user types stays because `onChange` updates the note before the handler returns, and a change from another program will appear in the open editor. GTKX writes `text` only when it differs from the buffer's text, so typing never resets the cursor, and writing it doesn't call `onChanged`; see [Controlled Props](/guide/controlled-props#updating-from-a-handler).
 
 The note screen passes each change to the store's `edit` action:
 

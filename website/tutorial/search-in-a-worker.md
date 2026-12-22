@@ -42,7 +42,8 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 <<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-16,18,22,47-65,85-87,107-109,112-126,128-161} [src/screens/notes-screen.tsx]
 
-- The entry emits [`search-changed`](https://docs.gtk.org/gtk4/signal.SearchEntry.search-changed.html) once typing pauses for 150 milliseconds rather than on every key, so `query` and the worker see one query per pause. `onSearchChanged` stores the entry's text, trimmed before it reaches the hook.
+- `onChanged` stores the entry's text in `query` on every edit, so the list narrows as you type. The query is trimmed before it reaches the hook.
+- `onSearchChanged` would come too late to update `text`: the entry emits [`search-changed`](https://docs.gtk.org/gtk4/signal.SearchEntry.search-changed.html) only once typing pauses, and by then GTKX has put the old `query` back. See [Updating from a handler](/guide/controlled-props#updating-from-a-handler).
 - Escape emits [`stop-search`](https://docs.gtk.org/gtk4/signal.SearchEntry.stop-search.html), and `onStopSearch` empties the query.
 - `accessibleLabel` names the entry for screen readers and for tests, which find it by that name in [Test the App](/tutorial/testing).
 - The list keeps only the notes in the matches, still newest first, and a status page replaces it when none match.

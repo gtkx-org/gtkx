@@ -118,7 +118,7 @@ export const NotesScreen = ({
                 accessibleLabel={t("Search Notes")}
                 placeholderText={t("Search notes")}
                 text={query}
-                onSearchChanged={(entry) => setQuery(entry.getText())}
+                onChanged={(entry) => setQuery(entry.getText())}
                 onStopSearch={() => setQuery("")}
                 marginTop={6}
                 marginBottom={6}
