@@ -87,6 +87,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "dialog-error", exports: ["DialogError"] },
         { module: "editable", exports: [], needsBootstrap: true },
         { module: "list-anchor", exports: [], needsBootstrap: true },
+        { module: "menu-section-box", exports: [], needsBootstrap: true },
         { module: "pages", exports: [], needsBootstrap: true },
         { module: "recent-manager", exports: ["type RecentDataObj"], needsBootstrap: true },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
