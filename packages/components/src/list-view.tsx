@@ -7,7 +7,7 @@ import { useCollectionCells, useCollectionHeaders } from "./internal/collection-
 import { showFirstHeader } from "./internal/first-header.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
-import { useStickToEnd } from "./use-stick-to-end.js";
+import { useFollower } from "./use-stick-to-end.js";
 
 const LIST_VIEW_PROPS = [
     "items",
@@ -48,10 +48,11 @@ function ListViewImpl(props: ListViewProps): ReactNode {
     const height = props.estimatedItemHeight ?? -1;
     const rest = omit(props, LIST_VIEW_PROPS);
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
+    const follower = useFollower(props.shouldStickToEnd === true ? view : null);
     const { collection, selection } = useCollection({
         ...props,
         view,
-        onSectionsFilled: () => showFirstHeader(viewRef.current),
+        onSectionsFilled: () => showFirstHeader(viewRef.current, follower),
     });
     const [factory, cells] = useCollectionCells({
         state: collection.state,
@@ -65,7 +66,6 @@ function ListViewImpl(props: ListViewProps): ReactNode {
         rowProps,
     });
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width, height });
-    useStickToEnd(props.shouldStickToEnd === true ? view : null);
 
     return (
         <>

@@ -30,12 +30,15 @@ function findList(widget: SectionedWidget): Gtk.ListView | null {
     return parent === null ? null : findInside(parent, Gtk.ListView);
 }
 
-/** Whether the list starts at its first row, with that row's section header just out of view above it. */
+/**
+ * Whether the list starts at its first row, with that row's section header just out of view above it. GTK leaves the
+ * bounds of a header further away as they were.
+ */
 function isPastFirstHeader(list: Gtk.ListView): boolean {
     const header = list.getFirstChild();
     const row = header?.getNextSibling() ?? null;
 
-    if (header?.getCssName() !== "header" || row === null) {
+    if (header?.getCssName() !== "header" || !header.getChildVisible() || row === null) {
         return false;
     }
 
@@ -46,11 +49,13 @@ function isPastFirstHeader(list: Gtk.ListView): boolean {
 }
 
 /**
+ * Starts a list at its first section header, unless it follows its end.
+ *
  * TODO: GTK anchors a list whose model fills after the list holds it at the first row, scrolled past that row's
  * section header. Scrolling to the top once GTK has laid the list out starts it at the header, within the same frame.
  * Remove once a GTK release fixes the anchor and GTKX requires it.
  */
-function showFirstHeader(widget: SectionedWidget | null): void {
+function showFirstHeader(widget: SectionedWidget | null, follower?: { isFollowing: boolean }): void {
     const list = widget === null ? null : findList(widget);
 
     if (list === null) {
@@ -59,11 +64,11 @@ function showFirstHeader(widget: SectionedWidget | null): void {
 
     whenMapped(list, () => {
         afterLayout(list, () => {
-            if (isPastFirstHeader(list)) {
+            if (follower?.isFollowing !== true && isPastFirstHeader(list)) {
                 list.getVadjustment()?.setValue(0);
             }
         });
     });
 }
 
-export { findList, showFirstHeader };
+export { findList, isPastFirstHeader, showFirstHeader };

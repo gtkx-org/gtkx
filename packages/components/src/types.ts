@@ -274,8 +274,9 @@ type RecyclingProps = {
 type StickToEndProps = {
     /**
      * Keeps the view at its end while items arrive, as a chat or a log does, through {@link useStickToEnd}: the view
-     * starts at its end, stops following once the user scrolls away from it, and follows again when the user scrolls
-     * back to it or presses End. The view must sit in a `GtkScrolledWindow`.
+     * starts at its end, stops following once the user or the app scrolls away from it, and follows again when the user
+     * scrolls back to it or presses End. A view that is elsewhere when this turns on stays there. The view must sit in
+     * a `GtkScrolledWindow`.
      */
     shouldStickToEnd?: boolean | undefined;
 };
