@@ -200,6 +200,25 @@ class WrapperHandle extends ExistingObject {
     }
 }
 
+/**
+ * Returns the handles of the GTKX objects the fields of an instance hold, directly or as items of an
+ * array, set or map. Accessors are not called, and private `#` fields are not visible.
+ */
+function getFieldHandles(instance: object): ExternalObject<Handle>[] {
+    return Reflect.ownKeys(instance)
+        .flatMap((key): unknown[] => {
+            const value: unknown = Reflect.getOwnPropertyDescriptor(instance, key)?.value;
+
+            if (value instanceof Map) {
+                return [...value.values()];
+            }
+
+            return Array.isArray(value) || value instanceof Set ? [...value] : [value];
+        })
+        .map((value) => WrapperHandle.find(value))
+        .filter((handle) => handle !== undefined);
+}
+
 function isObject(value: unknown): value is object {
     return (typeof value === "object" && value !== null) || typeof value === "function";
 }
@@ -1002,6 +1021,7 @@ export {
     wrapFundamentalHandle,
     wrapHandle,
     getExactWrapperClass,
+    getFieldHandles,
     getWrapperClass,
     resolveWrapperClass,
     getHandle,

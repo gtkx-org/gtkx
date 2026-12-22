@@ -113,7 +113,7 @@ while (performance.now() < busyEnd) {
     turns += 1;
 }
 const dispatches = benchmark.stopBusy(source);
-quit();
+quit(() => []);
 const runloop = { backend, wakeups, busy: { dispatchesPerMs: dispatches / 500, immediatesPerMs: turns / 500 } };
 process.stdout.write(
     `${JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch, results, runloop }, null, 2)}\n`,
