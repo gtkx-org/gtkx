@@ -9,7 +9,7 @@ use napi_derive::napi;
 use crate::api::bind::FunctionSignature;
 use crate::api::native_result;
 use crate::ffi::Stash;
-use crate::ffi::closure::{CallbackRole, ClosureState, call_signal_override};
+use crate::ffi::closure::{CallbackRole, ClosureState, call_for_emission, emitter_of};
 use crate::ffi::codec::{
     CallbackCodec, CallbackReleasePolicy, CallbackScope, Codec, DestroyNotifyKind, Encoder as _,
 };
@@ -118,9 +118,9 @@ unsafe extern "C" fn marshal_borrowed_object(
     }
 }
 
-/// Runs a signal override through `marshal`, a [`MarshalFn`], or the handler it overrides when the
-/// override refuses its emitter.
-unsafe extern "C" fn marshal_override(
+/// Runs a closure through `marshal`, a [`MarshalFn`]. When a default handler refuses the emitter of
+/// its signal, the handler it overrides runs instead.
+unsafe extern "C" fn marshal_emission(
     closure: *mut gobject_ffi::GClosure,
     return_value: *mut gobject_ffi::GValue,
     n_param_values: u32,
@@ -129,10 +129,10 @@ unsafe extern "C" fn marshal_override(
     marshal: *mut c_void,
 ) {
     // SAFETY: `create_closure` passes the marshal of the closure it creates, and GLib passes the
-    // arguments of a marshal, inside the emission that the chained handler belongs to.
+    // arguments of a marshal.
     unsafe {
         let marshal = std::mem::transmute::<*mut c_void, MarshalFn>(marshal);
-        let has_accepted = call_signal_override(|| {
+        let run = || {
             marshal(
                 closure,
                 return_value,
@@ -141,14 +141,21 @@ unsafe extern "C" fn marshal_override(
                 invocation_hint,
                 std::ptr::null_mut(),
             );
-        });
-        if has_accepted {
+        };
+        let emitter = if invocation_hint.is_null() || n_param_values == 0 {
+            std::ptr::null_mut()
+        } else {
+            emitter_of(param_values)
+        };
+        if emitter.is_null() {
+            run();
             return;
         }
         // GLib chains the innermost emission of the instance, which another thread may have started
         // since.
-        let emitter = gobject_ffi::g_value_peek_pointer(param_values);
-        if gobject_ffi::g_signal_get_invocation_hint(emitter.cast()).cast() == invocation_hint {
+        if call_for_emission(closure, emitter, invocation_hint, run)
+            && gobject_ffi::g_signal_get_invocation_hint(emitter).cast() == invocation_hint
+        {
             gobject_ffi::g_signal_chain_from_overridden(param_values, return_value);
         }
     }
@@ -165,15 +172,15 @@ pub enum FunctionOptions {
     Closure {
         generic_marshal: bool,
         is_floating: bool,
-        is_signal_override: bool,
     },
 }
 
 /// Creates an owned callback pointer or a `GClosure` from a compiled signature.
 /// For closures, a generic marshal calls the typed callback; otherwise the callback is the marshal.
 /// A floating closure stays as `g_cclosure_new` returns it, for C to adopt by sinking it. Any other
-/// is sunk, so that C sinking it cannot take the handle's own reference. For an instance whose
-/// wrapper was collected, a signal override leaves the emission to the handler it overrides.
+/// is sunk, so that C sinking it cannot take the handle's own reference. A closure does not run for
+/// a signal of an instance whose wrapper was collected; the handler that a default handler overrides
+/// runs instead.
 #[napi(catch_unwind, ts_return_type = "ExternalObject<Handle>")]
 pub fn create_function<'e>(
     env: &'e Env,
@@ -209,16 +216,8 @@ pub fn create_function<'e>(
         FunctionOptions::Closure {
             generic_marshal,
             is_floating,
-            is_signal_override,
         } => {
-            let handle = create_closure(
-                env,
-                &codec,
-                callback,
-                generic_marshal,
-                is_floating,
-                is_signal_override,
-            )?;
+            let handle = create_closure(env, &codec, callback, generic_marshal, is_floating)?;
             crate::value::handle_to_unknown(env, handle)
         }
     }
@@ -230,7 +229,6 @@ fn create_closure(
     callback: Unknown<'_>,
     generic_marshal: bool,
     is_floating: bool,
-    is_signal_override: bool,
 ) -> Result<Handle> {
     let Stash::Callback(encoded) = native_result("create_function", codec.encode(env, callback))?
     else {
@@ -285,13 +283,11 @@ fn create_closure(
             gobject_ffi::g_closure_sink(closure);
         }
         gobject_ffi::g_closure_set_marshal(closure, Some(marshal));
-        if is_signal_override {
-            gobject_ffi::g_closure_set_meta_marshal(
-                closure,
-                marshal as *mut c_void,
-                Some(marshal_override),
-            );
-        }
+        gobject_ffi::g_closure_set_meta_marshal(
+            closure,
+            marshal as *mut c_void,
+            Some(marshal_emission),
+        );
     }
     Ok(handle)
 }

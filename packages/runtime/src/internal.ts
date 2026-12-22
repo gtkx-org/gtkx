@@ -177,6 +177,7 @@ export { initializeWrapper } from "./wrapper-brand.js";
 export { onTerminationSignal } from "./exit-hook.js";
 export { keepAlive } from "./keep-alive.js";
 export {
+    addWrapperHandler,
     alloc,
     deferFinalization,
     type ExternalObject,

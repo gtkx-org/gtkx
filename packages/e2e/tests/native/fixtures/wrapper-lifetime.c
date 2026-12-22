@@ -229,6 +229,11 @@ GObject *gtkx_lifetime_held(guint index)
     return g_ptr_array_index(held, index);
 }
 
+void gtkx_lifetime_held_emit(guint index)
+{
+    gtkx_lifetime_probe_emit(g_ptr_array_index(held, index));
+}
+
 void gtkx_lifetime_release(void)
 {
     g_ptr_array_set_size(held, 0);

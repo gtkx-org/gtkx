@@ -43,6 +43,8 @@ pub struct FunctionPlan {
     /// The argument a callback call that cannot run JavaScript returns, with the ownership its C
     /// caller passed it with, instead of `fallback_return`.
     pub(crate) fallback_arg_index: Option<usize>,
+    /// The argument that holds the values of the signal emission a call is for.
+    pub(crate) emission_values_index: Option<usize>,
     /// The return word a callback that can throw reports failure with, when not zero.
     pub(crate) error_return: Option<u64>,
     pub(crate) match_info: Option<MatchInfoPlan>,
@@ -121,6 +123,9 @@ pub struct CallbackOptions {
     /// that lets its item through does. The argument and the return value must hold an instance
     /// of the same type with the same ownership.
     pub fallback_arg_index: Option<u32>,
+    /// The argument that holds the values of the signal emission a call is for, the emitter first.
+    /// A call for an emitter whose wrapper was collected is skipped.
+    pub emission_values_index: Option<u32>,
     /// The integer a call that can throw returns when its JavaScript throws, zero when absent.
     pub error_return: Option<i32>,
 }
@@ -235,6 +240,22 @@ fn error_return_word(
     .map_err(|error| Error::from_reason(error.to_string()))
 }
 
+/// The word a skipped call returns. Refuses a fallback return of a callback that returns no integer.
+fn fallback_return_word(callback: Option<&CallbackOptions>, return_codec: &Codec) -> Result<u64> {
+    match (
+        callback.and_then(|options| options.fallback_return),
+        return_codec,
+    ) {
+        (None, _) => Ok(0),
+        (Some(value), Codec::Integer(kind)) => kind
+            .return_word(value)
+            .map_err(|error| Error::from_reason(error.to_string())),
+        (Some(_), _) => Err(Error::from_reason(
+            "A callback fallback return requires an integer return type",
+        )),
+    }
+}
+
 /// Refuses a fallback argument index of a callback whose argument or return value holds no
 /// instance.
 fn fallback_arg_index(
@@ -257,6 +278,22 @@ fn fallback_arg_index(
     Ok(index)
 }
 
+/// Refuses an emission values index of a callback whose argument is no array.
+fn emission_values_index(
+    callback: Option<&CallbackOptions>,
+    arg_codecs: &[Codec],
+) -> Result<Option<usize>> {
+    let index = callback
+        .and_then(|options| options.emission_values_index)
+        .map(|index| index as usize);
+    if index.is_some_and(|index| !matches!(arg_codecs.get(index), Some(Codec::Array(_)))) {
+        return Err(Error::from_reason(
+            "The emission values of a callback must be an array argument",
+        ));
+    }
+    Ok(index)
+}
+
 pub(crate) fn prepare(
     label: String,
     arg_codecs: Vec<Codec>,
@@ -272,23 +309,9 @@ pub(crate) fn prepare(
         .as_ref()
         .and_then(|options| options.user_data_index)
         .map(|index| index as usize);
-    let fallback_return = match (
-        callback
-            .as_ref()
-            .and_then(|options| options.fallback_return),
-        &return_codec,
-    ) {
-        (None, _) => 0,
-        (Some(value), Codec::Integer(kind)) => kind
-            .return_word(value)
-            .map_err(|error| Error::from_reason(error.to_string()))?,
-        (Some(_), _) => {
-            return Err(Error::from_reason(
-                "A callback fallback return requires an integer return type",
-            ));
-        }
-    };
+    let fallback_return = fallback_return_word(callback.as_ref(), &return_codec)?;
     let fallback_arg_index = fallback_arg_index(callback.as_ref(), &arg_codecs, &return_codec)?;
+    let emission_values_index = emission_values_index(callback.as_ref(), &arg_codecs)?;
     let error_return = error_return_word(callback.as_ref(), &return_codec)?;
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
@@ -354,6 +377,7 @@ pub(crate) fn prepare(
         completion_index,
         fallback_return,
         fallback_arg_index,
+        emission_values_index,
         error_return,
         match_info,
         view_access,

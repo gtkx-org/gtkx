@@ -2,8 +2,9 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { type ClosureCallback, registerClass } from "@gtkx/runtime";
+import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { expect, it } from "vitest";
-import { gcUntil } from "../helpers/native-utils.js";
+import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
 const uniqueName = createTypeNameFactory("_");
@@ -162,6 +163,26 @@ it("runs a closure createClosure returns while a signal holds it and releases it
     await gcUntil(() => handler.deref() === undefined);
 
     expect(handler.deref()).toBeUndefined();
+});
+
+it("finalizes an object without its destroy handler once its wrapper is collected", async () => {
+    const scope = new Scope();
+    let calls = 0;
+    scope.handlers.set("on_destroy", () => {
+        calls += 1;
+    });
+    const witness = finalizationWitness(
+        getButton(
+            build(
+                scope,
+                '<object class="GtkButton" id="button"><signal name="destroy" handler="on_destroy"/></object>',
+            ),
+        ),
+    );
+    await gcUntil(() => !isNativeHandleAlive(witness));
+
+    expect(isNativeHandleAlive(witness)).toBe(false);
+    expect(calls).toBe(0);
 });
 
 it("fails to build a UI definition whose handler the scope throws for", () => {

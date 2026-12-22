@@ -475,8 +475,6 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
                   (...args: unknown[]) => handler.apply(args[0], args.slice(1)),
                   handlerLabel(signal),
                   signalTypes(signalId).staticScopes,
-                  undefined,
-                  true,
               )
             : newCCallbackClosure(
                   `${String(type)}\0${signal}`,
@@ -486,8 +484,6 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
                       callback,
                       dispatch?.hasUnpackedArguments === true ? "unpacked-signal-class" : "signal-class",
                   ),
-                  undefined,
-                  true,
               );
     gSignalOverrideClassClosure(signalId, type, closure);
 }

@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-An `on…` method of a registered class, such as `onDestroy`, now runs only while the JavaScript object of its instance is alive, as a virtual function does.
+An `on…` method of a registered class, a closure connected to a signal and an emission hook no longer run for an instance whose JavaScript object was garbage-collected, as a virtual function does not.

@@ -16,13 +16,15 @@ import {
 import {
     bump,
     callProbe,
+    disposals,
     getCount,
     emitDisposing,
+    emitHeldDisposing,
     getId,
     heldAt,
     holdNatively,
     isFinalized,
-    type LifetimeProbe,
+    LifetimeProbe,
     newProbe,
     ProbeImpl,
     release,
@@ -88,6 +90,55 @@ test("a signal handler keeps running while native code holds the object it was c
     await drainGC(6);
     emitDisposing(heldAt(0));
     expect(calls).toBe(1);
+});
+
+test("a function connected with signalConnectClosure runs until native code lets go of the object", async () => {
+    let calls = 0;
+    const id = (() => {
+        const probe = newProbe();
+        GObject.signalConnectClosure(
+            probe,
+            "disposing",
+            () => {
+                calls += 1;
+            },
+            false,
+        );
+        handOver(probe);
+        return getId(probe);
+    })();
+
+    await drainGC(6);
+    emitDisposing(heldAt(0));
+    expect(calls).toBe(1);
+    release();
+    expect(await isFinalized(id)).toBe(true);
+    expect(calls).toBe(1);
+    expect(disposals(id)).toBe(1);
+});
+
+test("an emission hook runs for an object native code holds while its wrapper is being collected", async () => {
+    const emitters: number[] = [];
+    const signalId = GObject.signalLookup("disposing", LifetimeProbe);
+    const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
+        emitters.push(getId(values[0]?.getObject() as LifetimeProbe));
+        return true;
+    });
+
+    try {
+        const id = (() => {
+            const probe = newProbe();
+            handOver(probe);
+            return getId(probe);
+        })();
+        await new Promise((resolve) => setImmediate(resolve));
+        globalThis.gc?.();
+        emitHeldDisposing(0);
+
+        expect(emitters).toEqual([id]);
+    } finally {
+        GObject.signalRemoveEmissionHook(signalId, hookId);
+    }
 });
 
 test("a notify handler keeps running while native code holds its object", async () => {

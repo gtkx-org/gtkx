@@ -85,6 +85,7 @@ const probeDisposedMeasure = t.bind(library, "gtkx_lifetime_probe_disposed_measu
 const probeDisposedProbe = t.bind(library, "gtkx_lifetime_probe_disposed_probe", [t.uint32], t.int32);
 const probeWasFinalized = t.bind(library, "gtkx_lifetime_probe_was_finalized", [t.uint32], t.boolean);
 const hold = t.bind(library, "gtkx_lifetime_hold", [t.object()], t.void);
+const emitHeld = t.bind(library, "gtkx_lifetime_held_emit", [t.uint32], t.void);
 const heldAt = t.fn(library, "gtkx_lifetime_held", { args: [{ type: t.uint32 }], returns: t.object("borrowed") }) as (
     index: number,
 ) => GObject.Object;
@@ -108,6 +109,10 @@ const defaults = (id: number): number => probeDefaults(id) as number;
 const disposedMeasure = (id: number): number => probeDisposedMeasure(id) as number;
 const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
+/** Emits "disposing" on an object native code holds without giving the object to JavaScript. */
+const emitHeldDisposing = (index: number): void => {
+    emitHeld(index);
+};
 const holdNatively = (object: GObject.Object): void => {
     hold(getHandle(object));
 };
@@ -121,6 +126,7 @@ export {
     disposedMeasure,
     disposedProbe,
     emitDisposing,
+    emitHeldDisposing,
     getId,
     heldAt,
     holdNatively,

@@ -143,15 +143,19 @@ unsafe fn handle_qdata(
     unsafe { borrow_object(gobject).qdata::<Rc<WrapperHandle>>(quark()) }
 }
 
-/// Whether `gobject` had a JavaScript wrapper that was garbage-collected and whose cleanup has not
-/// finished, including while that cleanup disposes the object.
+/// Whether `gobject` lost its JavaScript wrapper for good and the wrapper's cleanup has not finished:
+/// nothing but the wrapper held the object when it was garbage-collected, or the cleanup is releasing
+/// the object, which may dispose it. An object that native code may still hold gets a new wrapper
+/// until then.
 ///
 /// # Safety
 ///
 /// `gobject` must be live, on the thread `install` ran on.
 pub(crate) unsafe fn is_collected(gobject: *mut glib::gobject_ffi::GObject) -> bool {
-    unsafe { handle_qdata(gobject) }
-        .is_some_and(|handle| !unsafe { handle.as_ref() }.is_reachable())
+    unsafe { handle_qdata(gobject) }.is_some_and(|handle| {
+        let handle = unsafe { handle.as_ref() };
+        !handle.is_reachable() && (handle.is_retained.get() || !handle.holds_toggle.get())
+    })
 }
 
 /// Keeps the object's current wrapper alive for as long as native code references the object, as

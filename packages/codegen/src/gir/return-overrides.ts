@@ -41,6 +41,11 @@ const FALLBACK_ARGUMENTS: Map<string, string> = new Map([
     ["Gio.DBusMessageFilterFunction", "message"],
 ]);
 
+/* GIR does not record that a callback is called for the emissions of a signal. A callback of these types takes the
+ * values of the emission in the listed parameter, and GLib keeps it installed for as long as it returns TRUE.
+ */
+const EMISSION_HOOKS: Map<string, string> = new Map([["GObject.SignalEmissionHook", "param_values"]]);
+
 /* Fallback functions that never read their user data argument, so the state GTKX passes in place of a callback's
  * user data cannot reach them. g_log_default_handler names it unused_data.
  */
@@ -79,6 +84,9 @@ const fallbackFunctionFor = (name: string): string | undefined => FALLBACK_FUNCT
 
 /** The parameter a call of the callback type `name` returns when GTKX cannot run it, if any. */
 const fallbackArgumentFor = (name: string): string | undefined => FALLBACK_ARGUMENTS.get(name);
+
+/** The parameter that holds the emission's values when the callback type `name` is an emission hook. */
+const emissionValuesFor = (name: string): string | undefined => EMISSION_HOOKS.get(name);
 
 type PassedValue = Pick<GirParameter, "type" | "transferOwnership">;
 
@@ -163,6 +171,7 @@ const checkFallbackArguments = (namespace: GirNamespace): void => {
 export {
     checkFallbackArguments,
     checkFallbackFunctions,
+    emissionValuesFor,
     errorReturnValue,
     fallbackArgumentFor,
     fallbackFunctionFor,

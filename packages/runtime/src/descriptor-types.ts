@@ -127,6 +127,11 @@ type Descriptor =
                * value has the argument's type and ownership, so `fallbackReturn` does not apply.
                */
               fallbackArgIndex?: number;
+              /**
+               * Position of the argument that holds the values of the signal emission a call is for, the emitter first.
+               * GTKX skips a call for an emitter whose JavaScript object was garbage-collected.
+               */
+              emissionValuesIndex?: number;
               /** Library `fallbackFnName` is resolved in. */
               sharedLibrary?: string;
               /**
