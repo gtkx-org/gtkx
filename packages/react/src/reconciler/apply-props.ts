@@ -7,6 +7,7 @@ import {
     coerceProperty,
     getInstanceType,
     isReadableProperty as isReadableObjectProperty,
+    onceSignal,
     signalForHandlerName,
     TYPE_INVALID,
     typeFromName,
@@ -39,7 +40,9 @@ import {
     typeInfoFor,
 } from "./metadata.js";
 import {
+    type AnyNode,
     DEFAULT_SLOT,
+    ELEMENT_KIND,
     type ElementNode,
     isUncommitted,
     type LazyNode,
@@ -47,13 +50,13 @@ import {
     markCommitted,
     markUncommitted,
     type PlacedChild,
+    renderedChildren,
     type SignalTarget,
 } from "./node.js";
 import {
     type ActivityRecord,
     isActivityHidden,
     recordWhileHidden,
-    screenWait,
     setActivityHidden,
     showOnScreen,
     shownValue,
@@ -100,6 +103,9 @@ const VISIBLE_PROP = "visible";
  * default or a reveal asked for it, and also made while the prop is left out when they did.
  */
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
+
+/** A popover that opened, and whether GTK found room for it, which it decides as it lays out the next frame. */
+type ShownPopover = { isPlaced: boolean };
 const accessibleDirty: Map<ElementNode, Props | null> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
 const dependentPropsDirty: Set<ElementNode> = new Set();
@@ -107,6 +113,8 @@ const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
 const pendingOpenings: WeakMap<ElementNode, Opening> = new WeakMap();
+const shownPopovers: WeakMap<ElementNode, ShownPopover> = new WeakMap();
+const boundaryHidden: WeakSet<ElementNode> = new WeakSet();
 const uncommittedPlacements: WeakMap<ElementNode, Map<string, () => void>> = new WeakMap();
 const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const placedPositions: Map<ElementNode, Set<string>> = new Map();
@@ -837,7 +845,40 @@ const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
     }
 };
 
+/** The props of `node` that open a popover: `visible` on the popover itself, or anchored props such as `active`. */
+const popoverProps = (node: ElementNode, info: TypeInfo): string[] =>
+    node.object instanceof Gtk.Popover ? [VISIBLE_PROP] : [...info.anchoredProps];
+
+/** Follows the popover that `name`, one of the {@link popoverProps} of `node`, just opened until GTK has placed it. */
+const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void => {
+    const { object } = node;
+    const isOpen = (): boolean => Reflect.get(object, name) === true;
+
+    if (!popoverProps(node, info).includes(name) || !isOpen()) {
+        return;
+    }
+
+    const clock = object instanceof Gtk.Widget ? object.getFrameClock() : null;
+
+    if (clock !== null) {
+        const shown: ShownPopover = { isPlaced: false };
+        shownPopovers.set(node, shown);
+        onceSignal(clock, "layout", () => {
+            shown.isPlaced = isOpen();
+        });
+    }
+};
+
+/**
+ * Whether GTK closed the popover of `node` for lack of room since React last rendered the element. Opening it again
+ * would only make GTK close it again.
+ */
+const isRefusedOpening = (node: ElementNode, value: unknown): boolean =>
+    value === true && shownPopovers.get(node)?.isPlaced === false;
+
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
+    shownPopovers.delete(node);
+
     for (const [prop, controlled] of Object.entries(info.controlledProps)) {
         consumed.add(prop);
 
@@ -857,6 +898,7 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
                     signal,
                     () => {
                         queueSettle(node, isApplyingWrite() ? committedControlled : changedControlled);
+                        watchPlacement(node, info, prop);
                     },
                     false,
                 );
@@ -1142,9 +1184,10 @@ const controlledValues = (node: ElementNode, info: TypeInfo): [string, unknown][
         ]);
 
 /**
- * Whether writing `true` to `name`, a prop that shows something anchored to the widget, is left for later: while an
- * `Activity` boundary hides the widget, whose reveal opens it, while another opening of the element waits, and until
- * the widget is on screen, when it is written as rendered. Writing `false` is never left for later.
+ * Whether writing `true` to `name`, a prop that shows something anchored to the widget, is left for later: until the
+ * reveal while an `Activity` boundary hides the widget, and otherwise until the commit is over and the widget is on
+ * screen, when it is written as rendered. Writing `false` is never left for later, so what a commit closes is closed
+ * before what it opens is shown.
  */
 const isDeferredOpening = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean => {
     const widget = node.object;
@@ -1153,15 +1196,9 @@ const isDeferredOpening = (node: ElementNode, info: TypeInfo, name: string, valu
         return false;
     }
 
-    if (recordWhileHidden(widget, name, true)) {
-        return true;
+    if (!recordWhileHidden(widget, name, true)) {
+        writeOnScreen(node, widget, name, { isQuiet: false, isUncontrolled: false });
     }
-
-    if (!pendingOpenings.has(node) && screenWait(widget) === null) {
-        return false;
-    }
-
-    writeOnScreen(node, widget, name, { isQuiet: false, isUncontrolled: false });
 
     return true;
 };
@@ -1183,23 +1220,22 @@ const writeControlledValue = (node: ElementNode, name: string, value: unknown): 
     }
 };
 
-const recordShown = (node: ElementNode, info: TypeInfo): ActivityRecord => {
-    const { object } = node;
+const recordShown = (node: ElementNode, names: string[]): ActivityRecord => {
     const opening = pendingOpenings.get(node);
     pendingOpenings.delete(node);
 
-    return new Map([
-        [VISIBLE_PROP, Reflect.get(object, VISIBLE_PROP) === true],
-        ...[...info.anchoredProps].map((prop): [string, boolean] => [
-            prop,
-            Reflect.get(object, prop) === true || (opening !== undefined && isOpeningWanted(node, prop, opening)),
+    return new Map(
+        names.map((name) => [
+            name,
+            Reflect.get(node.object, name) === true ||
+                (name !== VISIBLE_PROP && opening !== undefined && isOpeningWanted(node, name, opening)),
         ]),
-    ]);
+    );
 };
 
-const hideForActivity = (node: ElementNode, info: TypeInfo): void => {
+const hideForActivity = (node: ElementNode, names: string[]): void => {
     const { object } = node;
-    const record = takeActivityHidden(object) ?? recordShown(node, info);
+    const record: ActivityRecord = new Map([...recordShown(node, names), ...(takeActivityHidden(object) ?? [])]);
     applyMutation(() => {
         for (const name of record.keys()) {
             writeValue(object, name, false);
@@ -1208,41 +1244,29 @@ const hideForActivity = (node: ElementNode, info: TypeInfo): void => {
     setActivityHidden(object, record);
 };
 
-/**
- * Hides `node` while an `Activity` boundary hides it, closing what its anchored props show. Until the boundary reveals
- * it, the renderer's writes of those props and of `visible` update what the renderer shows for it instead of the
- * widget, and the reveal applies that, so the element shows what it would show had it never been hidden. An element
- * the boundary never hid, such as one inserted in the revealing commit, is left as it is. A `visible` an element
- * behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop opens once the widget is on
- * screen. These are renderer writes, so the handlers of the user's changes stay quiet.
- */
-const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
+const revealForActivity = (node: ElementNode): void => {
+    const widget = node.object;
+    const record = takeActivityHidden(widget);
+
+    if (record === undefined || !(widget instanceof Gtk.Widget)) {
+        return;
+    }
+
     const info = typeInfoFor(node.typeName);
 
-    if (isHidden) {
-        hideForActivity(node, info);
+    if (record.has(VISIBLE_PROP)) {
+        const isVisible = record.get(VISIBLE_PROP) === true;
+        applyMutation(() => {
+            const { visible } = node.props;
+            const isApplied = whileRevealing(widget, isVisible, () =>
+                isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: visible, prevValue: visible }),
+            );
 
-        return;
+            if (!isApplied) {
+                writeValue(widget, VISIBLE_PROP, isVisible);
+            }
+        });
     }
-
-    const record = takeActivityHidden(node.object);
-
-    if (record === undefined || !(node.object instanceof Gtk.Widget)) {
-        return;
-    }
-
-    const widget = node.object;
-    const isVisible = record.get(VISIBLE_PROP) === true;
-    applyMutation(() => {
-        const { visible } = node.props;
-        const isApplied = whileRevealing(widget, isVisible, () =>
-            isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: visible, prevValue: visible }),
-        );
-
-        if (!isApplied) {
-            writeValue(widget, VISIBLE_PROP, isVisible);
-        }
-    });
 
     for (const name of info.anchoredProps) {
         if (record.get(name) === true) {
@@ -1252,16 +1276,61 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
 };
 
 /**
+ * The elements below `node`, parents first, without those that another boundary hides and what is below them, which the
+ * reveal of that boundary takes care of.
+ */
+const elementsBelow = (node: AnyNode): ElementNode[] =>
+    [...renderedChildren(node)].flatMap((child) => {
+        if (child.kind !== ELEMENT_KIND) {
+            return elementsBelow(child);
+        }
+
+        return boundaryHidden.has(child) ? [] : [child, ...elementsBelow(child)];
+    });
+
+/**
+ * Hides `node` while an `Activity` boundary hides it, closing what its anchored props show and the popovers of the
+ * elements below it, which GTK would otherwise close after the commit as if the user had. Until the boundary reveals
+ * it, the renderer's writes of those props and of `visible` update what the renderer shows for it instead of the
+ * widget, and the reveal applies that, so the element shows what it would show had it never been hidden. An element
+ * the boundary never hid, such as one inserted in the revealing commit, is left as it is. A `visible` an element
+ * behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop opens once the widget is on
+ * screen. These are renderer writes, so the handlers of the user's changes stay quiet.
+ */
+const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
+    if (isHidden) {
+        boundaryHidden.add(node);
+        hideForActivity(node, [VISIBLE_PROP, ...typeInfoFor(node.typeName).anchoredProps]);
+
+        for (const element of elementsBelow(node)) {
+            const names = popoverProps(element, typeInfoFor(element.typeName));
+
+            if (names.length > 0) {
+                hideForActivity(element, names);
+            }
+        }
+
+        return;
+    }
+
+    boundaryHidden.delete(node);
+
+    for (const element of [node, ...elementsBelow(node)]) {
+        revealForActivity(element);
+    }
+};
+
+/**
  * Writes the controlled props of `node` that the widget holds at another value. A prop an element behavior consumes is
  * applied by that behavior, as when the prop changes from the widget's value to the rendered one, a prop that shows
- * something anchored to the widget waits until the widget is on screen, and a prop that names a child the element
- * does not hold waits until that child is placed.
+ * something anchored to the widget waits until the widget is on screen, a prop that names a child the element does not
+ * hold waits until that child is placed, and a popover GTK has no room for stays closed until React renders it again.
  */
 const settleControlledProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
 
     if (isActivityHidden(node.object)) {
-        hideForActivity(node, info);
+        hideForActivity(node, []);
     }
 
     for (const [name, value] of controlledValues(node, info)) {
@@ -1270,6 +1339,7 @@ const settleControlledProps = (node: ElementNode): void => {
         if (Object.is(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
         } else if (
+            !isRefusedOpening(node, value) &&
             !namesMissingChild(node, info, name, value) &&
             !isDeferredOpening(node, info, name, value) &&
             !isAppliedByBehavior(node, info, { name, value, prevValue })
