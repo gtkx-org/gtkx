@@ -70,9 +70,16 @@ import {
     recordConstructedSlots,
     teardownPlacements,
 } from "./placement.js";
-import { isRootElement, type RootElement } from "./root-element.js";
 import {
-    applyMutation,
+    type Container,
+    destroyDiscardedWindows,
+    destroyWindow,
+    RenderRoot,
+    startRender,
+    trackWindow,
+} from "./render-root.js";
+import { isRootElement } from "./root-element.js";
+import {
     disconnectAllHandlers,
     scheduleQueuedNotifies,
     whileInserting,
@@ -89,8 +96,8 @@ import {
     validateContentMix,
 } from "./text.js";
 
-/** What a tree is rendered into: any GObject, or the {@link RootElement} marker to render at the top level. */
-type Container = RootElement | GObject.Object;
+/** A container React passes to the host config: that of a portal, or a render root. */
+type HostContainer = Container | RenderRoot;
 
 type HostContext = { isParentOwned: boolean };
 
@@ -151,7 +158,7 @@ const hostConfig = {
     cancelTimeout: (id: ReturnType<typeof setTimeout>): void => {
         clearTimeout(id);
     },
-    createInstance: (type: string, props: Props, _container: Container, context: HostContext): Instance =>
+    createInstance: (type: string, props: Props, _container: HostContainer, context: HostContext): Instance =>
         whileRendering(() => createNode(type, props, context.isParentOwned)),
     createTextInstance: createTextNode,
     appendInitialChild: (parent: Instance, child: AnyNode): void => {
@@ -170,12 +177,18 @@ const hostConfig = {
         throwKeptError(instance);
     },
     shouldSetTextContent: (): boolean => false,
-    getRootHostContext: (): HostContext => HOST_CONTEXT,
+    getRootHostContext: (container: HostContainer): HostContext => {
+        if (container instanceof RenderRoot) {
+            startRender(container);
+        }
+
+        return HOST_CONTEXT;
+    },
     getChildHostContext: (_parent: HostContext, type: string): HostContext =>
         type === ParentOwnedProp ? PARENT_OWNED_CONTEXT : HOST_CONTEXT,
     getPublicInstance,
     prepareForCommit: (): null => null,
-    resetAfterCommit: (containerInfo: Container): void => {
+    resetAfterCommit: (containerInfo: HostContainer): void => {
         settleCommit(containerInfo, () => {
             for (const node of flushObjectProps()) {
                 runCommitWork(node, readoptLayoutChildren);
@@ -204,6 +217,10 @@ const hostConfig = {
             flushCommittedHooks();
             scheduleQueuedNotifies();
         });
+
+        if (containerInfo instanceof RenderRoot) {
+            destroyDiscardedWindows(containerInfo);
+        }
     },
     preparePortalMount: (): void => undefined,
     clearContainer: (): void => undefined,
@@ -212,7 +229,7 @@ const hostConfig = {
             attachChild(parent, child, null);
         });
     },
-    appendChildToContainer: (container: Container, child: AnyNode): void => {
+    appendChildToContainer: (container: HostContainer, child: AnyNode): void => {
         attachToContainer(container, child, null);
     },
     insertBefore: (parent: Instance, child: AnyNode, before: AnyNode): void => {
@@ -220,7 +237,7 @@ const hostConfig = {
             attachChild(parent, child, before);
         });
     },
-    insertInContainerBefore: (container: Container, child: AnyNode, before: AnyNode): void => {
+    insertInContainerBefore: (container: HostContainer, child: AnyNode, before: AnyNode): void => {
         attachToContainer(container, child, before);
     },
     removeChild: (parent: Instance, child: AnyNode): void => {
@@ -228,7 +245,7 @@ const hostConfig = {
             detachChild(parent, child);
         });
     },
-    removeChildFromContainer: (container: Container, child: AnyNode): void => {
+    removeChildFromContainer: (container: HostContainer, child: AnyNode): void => {
         detachFromContainer(container, child);
     },
     commitTextUpdate: (textInstance: TextNode, _oldText: string, newText: string): void => {
@@ -286,7 +303,7 @@ const hostConfig = {
     HostTransitionContext: createContext(null),
 };
 
-const reconciler: ReactReconciler.Reconciler<Container, Instance, TextNode, unknown, unknown, object | null> =
+const reconciler: ReactReconciler.Reconciler<HostContainer, Instance, TextNode, unknown, unknown, object | null> =
     ReactReconciler(hostConfig);
 
 function createPriorityTracker(): PriorityTracker {
@@ -329,22 +346,6 @@ const dispatchEvent: Dispatch = (fn) => {
 
 const isRunningApplication = (object: GObject.Object): boolean =>
     object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote();
-
-/**
- * Destroys a removed window once the commit has removed its content, so that content leaves a realized window:
- * libadwaita renders the thumbnail of a closing tab page with the window's renderer, which a destroyed window no
- * longer has. GTK keeps a window until it is destroyed, so this is how a window leaves the tree; hiding it, as an
- * `Activity` boundary does, keeps it. The window's handlers, held by `target`, are disconnected afterwards, so its own
- * `onUnmap` and `onUnrealize` run.
- */
-const destroyWindow = (window: Gtk.Window, target: SignalTarget): void => {
-    queueMicrotask(() => {
-        applyMutation(() => {
-            window.destroy();
-        });
-        disconnectAllHandlers(target);
-    });
-};
 
 const removedChildren = (instance: ElementNode): AnyNode[] =>
     [...renderedChildren(instance)].filter((child) => !instance.externalChildren.has(child));
@@ -394,6 +395,11 @@ const removedTargets = (node: AnyNode): SignalTarget[] => {
  * Takes the model from `object` if it is a widget that shows a list model. Such a widget follows its model until it is
  * finalized, and garbage collection can end the widget the model belongs to, such as the stack whose pages it lists,
  * first.
+ *
+ * TODO: libadwaita 1.9 announces the removal of each page of a tab view, navigation view or toggle group it disposes
+ * while the model still counts the pages, and GTK 4.22 does so for a notebook, which crashes a list of them. Remove
+ * once releases of both that GTKX requires drop the pages first, as `GtkStack` does.
+ * https://github.com/gtkx-org/gtkx/issues/2658
  */
 const releaseListModel = (object: GObject.Object): void => {
     if (
@@ -465,6 +471,7 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
     } else if (node.kind === LAZY_KIND && isUncommitted(node)) {
         commitLazy(node);
     } else if (node.kind === ELEMENT_KIND) {
+        containerNodes.set(node.object, node);
         commitElement(node);
         commitAttaches(node);
 
@@ -515,20 +522,29 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
     }
 };
 
-const attachToContainer = (container: Container, child: AnyNode, before: AnyNode | null): void => {
+/** The object React renders into through `container`, or `null` at the top level. */
+const getContainerObject = (container: HostContainer): GObject.Object | null => {
+    const target = container instanceof RenderRoot ? container.container : container;
+
+    return isRootElement(target) ? null : target;
+};
+
+const attachToContainer = (container: HostContainer, child: AnyNode, before: AnyNode | null): void => {
+    const object = getContainerObject(container);
     insertSubtree(child, () => {
-        if (!isRootElement(container)) {
-            const parent = getOrCreateContainerNode(container);
+        if (object !== null) {
+            const parent = getOrCreateContainerNode(object);
             parent.externalChildren.add(child);
             attachChild(parent, child, before);
         }
     });
 };
 
-const detachFromContainer = (container: Container, child: AnyNode): void => {
+const detachFromContainer = (container: HostContainer, child: AnyNode): void => {
+    const object = getContainerObject(container);
     removeSubtree(child, () => {
-        if (!isRootElement(container)) {
-            const parent = getOrCreateContainerNode(container);
+        if (object !== null) {
+            const parent = getOrCreateContainerNode(object);
             detachChild(parent, child);
             parent.externalChildren.delete(child);
         }
@@ -612,7 +628,10 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     }
 
     if (node.kind === ELEMENT_KIND) {
-        containerNodes.set(node.object, node);
+        if (node.object instanceof Gtk.Window) {
+            trackWindow(node, node.object);
+        }
+
         recordConstructedSlots(node, routedObjects);
         applyElementProps(node, {}, props, node.props);
     }
@@ -620,4 +639,4 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     return node;
 };
 
-export { reconciler, type Container, type InspectionConfig };
+export { reconciler, type InspectionConfig };
