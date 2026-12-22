@@ -144,7 +144,7 @@ const generateClass = (context: ModuleContext, klass: GirClass): void => {
         methods: dedupeCallables(klass.methods),
     };
 
-    generateBindings(context, callables);
+    generateBindings(context, callables, instanceScope(className, callables));
     const parentExpression = resolveParent(context, klass);
     const implemented = resolveImplementedRefs(context, klass);
     const heritage = renderExtendsClause({ context, parentExpression, klass, callables });

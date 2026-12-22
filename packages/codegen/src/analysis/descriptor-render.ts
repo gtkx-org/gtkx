@@ -88,6 +88,8 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isInline?: boolean;
     isConst?: boolean;
     isWritableWhenUnique?: boolean;
+    /** The descriptors that replace those of a callback's arguments, by index. */
+    argOverrides?: Map<number, string> | undefined;
 };
 
 /**
@@ -243,12 +245,17 @@ const renderDescriptor = (
         case "callback": {
             const userDataIndex = callbackUserDataIndex(context.library, type.value.parameters);
 
-            return callbackDescriptor(context, type.value, [
-                ...callbackNameOption(context, ref),
-                ...skippedCallOptions(context, ref),
-                'scope: "call"',
-                ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
-            ]);
+            return callbackDescriptor(
+                context,
+                type.value,
+                [
+                    ...callbackNameOption(context, ref),
+                    ...skippedCallOptions(context, ref),
+                    'scope: "call"',
+                    ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
+                ],
+                options.argOverrides,
+            );
         }
         case "class":
         case "interface":
