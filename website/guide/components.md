@@ -76,6 +76,8 @@ A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-ali
     <figcaption>Captured from the sample above after clicking the drop-down.</figcaption>
 </figure>
 
+Set `enableSearch` to let the user search the popup. When the item values are objects, pass `itemText` to say which text the search matches, as in `itemText={(tag) => tag.name}`.
+
 `ComboRow<T, S>` from `@gtkx/components` takes the same collection props and renders an `Adw.ComboRow`, the drop-down as a row for a preferences group. See the tutorial's [preferences chapter](/tutorial/preferences-and-theming) for an example.
 
 ### List hooks

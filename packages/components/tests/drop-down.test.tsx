@@ -3,7 +3,7 @@ import type { ReactNode, RefObject } from "react";
 import { ComboRow, DropDown } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwApplication, AdwApplicationWindow, AdwPreferencesGroup } from "@gtkx/jsx/adw";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkDropDown, GtkLabel, GtkStringList } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import { render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { Activity, createRef } from "react";
@@ -12,6 +12,8 @@ import { valueItems } from "./helpers/list-fixtures.js";
 import { expectTextPresent } from "./helpers/text-presence.js";
 
 type IdItem = { id: string; value: string };
+
+type TagUse = { tag: string; count: number };
 
 type Scheme = "light" | "dark";
 
@@ -29,6 +31,11 @@ type RemovalCase = {
 const SECTIONS = [
     { id: "letters", value: "Letters", data: [{ id: "a", value: "Alpha" }] },
     { id: "numbers", value: "Numbers", data: [{ id: "1", value: "One" }] },
+];
+
+const TAG_USES: ListItem<TagUse>[] = [
+    { id: "gtk", value: { tag: "GTK", count: 3 } },
+    { id: "react", value: { tag: "React", count: 5 } },
 ];
 
 const abcItems = (): IdItem[] => [
@@ -196,6 +203,28 @@ describe("DropDown item ids", () => {
     it("takes no positional default selection beside the id-based one", () => {
         expectTypeOf<DropDownProps>().not.toHaveProperty("defaultSelected");
         expectTypeOf<ComboRowProps>().not.toHaveProperty("defaultSelected");
+    });
+});
+
+describe("DropDown text", () => {
+    it("starts the selected text where GtkDropDown does", async () => {
+        const textOffset = (name: string): number | undefined =>
+            within(screen.getByName(name)).getByText("First", { as: Gtk.Label }).getLayoutOffsets()[0];
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL} widthRequest={400} halign={Gtk.Align.START}>
+                <GtkDropDown name="gtk" model={<GtkStringList strings={["First", "Second"]} />} />
+                <DropDown name="gtkx" items={abcItems()} selectedId="a" />
+            </GtkBox>,
+        );
+        expect(textOffset("gtkx")).toBe(textOffset("gtk"));
+    });
+
+    it("takes structured values with a renderItem or an itemText", () => {
+        expectTypeOf<{ items: ListItem<TagUse>[] }>().not.toExtend<DropDownProps<TagUse>>();
+        expectTypeOf<{
+            items: ListItem<TagUse>[];
+            itemText: (use: TagUse) => string;
+        }>().toExtend<DropDownProps<TagUse>>();
     });
 });
 
@@ -481,6 +510,74 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
         expect(combo).toHaveDisplayValue("Selected: Choice");
         await userEvent.click(combo);
         expect(await screen.findByText("Option: Choice")).toBeVisible();
+    });
+
+    it("renders the selected item with renderItem after its text changes in place", async () => {
+        const draw = (first: string): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component
+                    items={[{ id: "a", value: first }, ...abcItems().slice(1)]}
+                    renderItem={({ item }) => <GtkLabel>{`Item ${item}`}</GtkLabel>}
+                    selectedId="a"
+                />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw("First"));
+        await rerender(draw("Renamed"));
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveDisplayValue("Item Renamed");
+        await userEvent.click(combo);
+        expect(await screen.findByText("Item Second")).toBeVisible();
+    });
+
+    it("keeps its renderers when its expression changes", async () => {
+        const draw = (expression: Gtk.Expression): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component
+                    expression={expression}
+                    items={abcItems()}
+                    renderItem={({ item }) => <GtkLabel>{`Selected: ${item}`}</GtkLabel>}
+                    renderListItem={({ item }) => <GtkLabel>{`Option: ${item}`}</GtkLabel>}
+                    selectedId="a"
+                />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw(Gtk.ConstantExpression.newForValue("one")));
+        await rerender(draw(Gtk.ConstantExpression.newForValue("two")));
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveDisplayValue("Selected: First");
+        await userEvent.click(combo);
+        expect(await screen.findByText("Option: Second")).toBeVisible();
+    });
+
+    it("searches the itemText of structured values", async () => {
+        await render(
+            <AdwPreferencesGroup halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
+                <Component
+                    enableSearch
+                    items={TAG_USES}
+                    itemText={(use) => use.tag}
+                    renderItem={({ item }) => <GtkLabel>{`${item.tag} (${String(item.count)})`}</GtkLabel>}
+                    selectedId="gtk"
+                />
+            </AdwPreferencesGroup>,
+        );
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
+        await screen.findByText("React (5)");
+        await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX), "Re");
+
+        await waitFor(() => {
+            expect(screen.getAllByText(/^GTK/)).toHaveLength(1);
+        });
+        expect(screen.getByText("React (5)")).toBeVisible();
+    });
+
+    it("displays the itemText of structured values without renderItem", async () => {
+        await renderValue(<Component items={TAG_USES} itemText={(use) => use.tag} selectedId="react" />);
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveDisplayValue("React");
+        await userEvent.click(combo);
+        expect(await screen.findByText("GTK")).toBeVisible();
     });
 
     it("propagates renderer errors", async () => {

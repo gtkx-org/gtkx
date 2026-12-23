@@ -127,6 +127,25 @@ describe("render - ComboRow", () => {
         expect(ref.current).toHaveObjectProperty("subtitle", "By file size");
     });
 
+    it("shows the itemText of a structured value as its subtitle with useSubtitle", async () => {
+        const ref = createRef<Adw.ComboRow>();
+        const draw = (label: string): ReactNode => (
+            <GtkListBox>
+                <ComboRow
+                    ref={ref}
+                    items={[{ id: "date", value: { label } }]}
+                    itemText={(order) => order.label}
+                    selectedId="date"
+                    useSubtitle
+                />
+            </GtkListBox>
+        );
+        const { rerender } = await render(draw("By date"));
+        expect(ref.current).toHaveObjectProperty("subtitle", "By date");
+        await rerender(draw("By creation date"));
+        expect(ref.current).toHaveObjectProperty("subtitle", "By creation date");
+    });
+
     it("renders custom item templates", async () => {
         const ref = createRef<Adw.ComboRow>();
         await render(<TemplatedComboProbe comboRef={ref} />);

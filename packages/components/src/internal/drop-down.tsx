@@ -1,11 +1,12 @@
 import type * as Adw from "@gtkx/gi/adw";
-import type { ElementType, ReactNode, Ref } from "react";
+import type { ElementType, ReactNode, Ref, RefObject } from "react";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import type * as Pango from "@gtkx/gi/pango";
 import { GtkBox, GtkImage, GtkLabel } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
-import { omit, type Primitive } from "@gtkx/utils";
+import { useLatestRef } from "@gtkx/react/internal";
+import { omit } from "@gtkx/utils";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DropDownOwnProps, ListItem, ListItemRenderer } from "../types.js";
 import { ItemObjectClass } from "../list-model.js";
@@ -36,6 +37,7 @@ type SelectionOptions = {
     props: DropDownBaseProps;
 };
 
+type ItemTextGetter = (item: unknown) => string;
 type NotifySelectedHandler = NonNullable<DropDownBaseProps["onNotifySelected"]>;
 type ApplyState = { isApplying: boolean; isReady: boolean };
 type ShownSelection = { object: GObject.Object | null; text: string };
@@ -56,7 +58,9 @@ const NO_ITEM_LABEL: ItemLabelProps = {};
 
 const DROP_DOWN_PROPS: string[] = [
     "component",
+    "expression",
     "itemLabel",
+    "itemText",
     "items",
     "sections",
     "selectedId",
@@ -73,21 +77,22 @@ function newApplyState(): ApplyState {
 }
 
 const defaultRenderer =
-    (itemLabel: ItemLabelProps): ListItemRenderer<Primitive> =>
-    ({ item }) =>
-        item == null ? null : <GtkLabel {...itemLabel}>{String(item)}</GtkLabel>;
+    (itemText: ItemTextGetter, itemLabel: ItemLabelProps): ListItemRenderer<unknown> =>
+    ({ item }) => (
+        <GtkLabel xalign={0} {...itemLabel}>
+            {itemText(item)}
+        </GtkLabel>
+    );
 
 const selectionMarkedRenderer =
-    (selected: number | undefined, itemLabel: ItemLabelProps): ListItemRenderer<Primitive> =>
-    ({ item, index }) => (
+    (selected: number | undefined, renderLabel: ListItemRenderer<unknown>): ListItemRenderer<unknown> =>
+    (args) => (
         <GtkBox>
-            <GtkLabel xalign={0} {...itemLabel}>
-                {item == null ? "" : String(item)}
-            </GtkLabel>
+            {renderLabel(args)}
             <GtkImage
                 iconName="object-select-symbolic"
                 accessibleRole={Gtk.AccessibleRole.PRESENTATION}
-                opacity={index === selected ? 1 : 0}
+                opacity={args.index === selected ? 1 : 0}
             />
         </GtkBox>
     );
@@ -107,32 +112,63 @@ const toText = (value: unknown): string => {
     }
 };
 
-const itemText = (object: GObject.Object | null): string =>
-    object instanceof ItemObjectClass ? toText((object.value as ListItem).value) : "";
+const getObjectText = (object: GObject.Object | null, itemText: ItemTextGetter): string =>
+    object instanceof ItemObjectClass ? itemText((object.value as ListItem).value) : "";
 
-const createExpression = (): Gtk.Expression => Gtk.ClosureExpression.new(GObject.TYPE_STRING, itemText, null);
+const createExpression = (itemText: RefObject<ItemTextGetter>): Gtk.Expression =>
+    Gtk.ClosureExpression.new(
+        GObject.TYPE_STRING,
+        (object: GObject.Object | null) => getObjectText(object, itemText.current),
+        null,
+    );
 
 /**
  * AdwComboRow reads the selected item's text for its subtitle only when the selected item or the expression changes.
- * Items keep their objects when their value changes in place, so the expression is replaced when the selected item's
- * text changes without a selection change.
+ * Items keep their objects when their value changes in place, so the expression of a combo row is replaced when the
+ * selected item's text changes without a selection change.
  */
-const useItemTextExpression = (widget: SelectableWidget | null): Gtk.Expression => {
+const useItemTextExpression = (widget: SelectableWidget | null, itemText: ItemTextGetter): Gtk.Expression => {
     const shown = useRef<ShownSelection>({ object: null, text: "" });
-    const [expression, setExpression] = useState(createExpression);
+    const latestItemText = useLatestRef(itemText);
+    const [expression, setExpression] = useState(() => createExpression(latestItemText));
 
     useLayoutEffect(() => {
-        const object = widget?.getSelectedItem() ?? null;
-        const text = itemText(object);
+        if (widget === null || widget instanceof Gtk.DropDown) {
+            return;
+        }
+
+        const object = widget.getSelectedItem();
+        const text = getObjectText(object, itemText);
         const isRenamed = object !== null && object === shown.current.object && text !== shown.current.text;
         shown.current = { object, text };
 
         if (isRenamed) {
-            setExpression(createExpression());
+            setExpression(createExpression(latestItemText));
         }
     });
 
     return expression;
+};
+
+/**
+ * Gives a drop-down its factories again after its expression changes.
+ *
+ * TODO: GTK 4.22 replaces the factories of a drop-down with its default one whenever the expression changes. Remove
+ * once a GTK release keeps them and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2396
+ */
+const useKeptFactories = (
+    widget: SelectableWidget | null,
+    expression: unknown,
+    factory: Gtk.ListItemFactory,
+    listFactory: Gtk.ListItemFactory | null,
+): void => {
+    useLayoutEffect(() => {
+        if (widget instanceof Gtk.DropDown) {
+            widget.setFactory(factory);
+            widget.setListFactory(listFactory);
+        }
+    }, [widget, expression, factory, listFactory]);
 };
 
 const resolvePosition = (widget: SelectableWidget, collection: Collection, selectedId: string | undefined): number => {
@@ -254,22 +290,27 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
 function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemLabel?: ItemLabelProps }): ReactNode {
     const { component: Component, itemLabel = NO_ITEM_LABEL, items, sections, ref } = props;
     const { renderItem, renderListItem, renderHeader } = props;
+    const itemText = props.itemText ?? toText;
     const rest = omit(props, DROP_DOWN_PROPS);
     const [widget, refCallback, widgetRef] = useWidgetRef<SelectableWidget>(ref);
     useFirstHeader(widgetRef, props);
     const collection = useCollectionData({ items, sections, isFlat: true });
     const handleNotifySelected = useDropDownSelection({ widget, collection, props });
     const selected = useProperty(widget, "selected");
-    const expression = useItemTextExpression(widget);
-    const renderFace = useMemo(() => renderItem ?? defaultRenderer(itemLabel), [renderItem, itemLabel]);
+    const textExpression = useItemTextExpression(widget, itemText);
+    const { expression = textExpression } = props;
+    const renderLabel = useMemo(() => defaultRenderer(itemText, itemLabel), [itemText, itemLabel]);
+    const renderFace = renderItem ?? renderLabel;
     const renderPopup = useMemo(
-        () => renderListItem ?? (renderItem == null ? selectionMarkedRenderer(selected, itemLabel) : null),
-        [renderListItem, renderItem, selected, itemLabel],
+        () => renderListItem ?? (renderItem == null ? selectionMarkedRenderer(selected, renderLabel) : null),
+        [renderListItem, renderItem, selected, renderLabel],
     );
     const cells = { state: collection.state, hasExpander: false, width: -1, height: -1, isFiltered: true };
     const [factory, faceCells] = useCollectionCells({ ...cells, render: renderFace });
-    const [listFactory, listCells] = useCollectionCells({ ...cells, render: renderPopup ?? renderFace });
+    const [popupFactory, listCells] = useCollectionCells({ ...cells, render: renderPopup ?? renderFace });
+    const listFactory = renderPopup === null ? null : popupFactory;
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height: -1 });
+    useKeptFactories(widget, expression, factory, listFactory);
 
     return (
         <>
@@ -278,7 +319,7 @@ function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemL
                 expression={expression}
                 model={collection.state.model}
                 factory={factory}
-                listFactory={renderPopup === null ? null : listFactory}
+                listFactory={listFactory}
                 headerFactory={renderHeader == null ? null : headerFactory}
                 {...rest}
                 onNotifySelected={handleNotifySelected}
