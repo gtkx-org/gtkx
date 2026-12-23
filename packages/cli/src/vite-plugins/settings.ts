@@ -6,19 +6,23 @@ import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { outputRootUrlExpression, prependBanner } from "../internal/banner.js";
+import { SOURCE_ID_RE } from "../internal/source-imports.js";
 import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { COMPILED_SCHEMAS_FILENAME, compileSchemas } from "../settings/compile.js";
 import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
 import { renderRuntimeModule, renderSchemaSourceModule } from "../settings/render.js";
 import {
-    emitSchemaEnv,
+    createSchemaEnv,
     prependSchemaDir,
     projectRelativeSchemaPath,
     readProjectSchema,
+    requireStagedSchema,
     SCHEMA_SUFFIX,
+    type SchemaEnv,
     stageSchema,
     uniqueSchemaFiles,
 } from "../settings/schema.js";
+import { stripQuery } from "./strip-query.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
 type PluginState = {
@@ -27,6 +31,7 @@ type PluginState = {
     settingsSchemas: readonly string[];
     isSchemaSourceOnly: boolean;
     isBuild: boolean;
+    schemaEnv: SchemaEnv | null;
     schemaEnvTimer: ReturnType<typeof setTimeout> | null;
     trackedSchemas: Map<string, string>;
     buildSchemas: Set<string>;
@@ -80,9 +85,12 @@ const compileSchemaDir = (state: PluginState): void => {
     process.env.GSETTINGS_SCHEMA_DIR = prependSchemaDir(dir, process.env.GSETTINGS_SCHEMA_DIR);
 };
 
+const ensureSchemaEnv = (state: PluginState): SchemaEnv =>
+    (state.schemaEnv ??= createSchemaEnv(state.rootDir, state.settingsSchemas));
+
 const syncSchemaEnv = (state: PluginState): void => {
     try {
-        emitSchemaEnv(state.rootDir, state.settingsSchemas);
+        ensureSchemaEnv(state).emit();
     } catch (error_) {
         error(`Failed to generate GSettings schema types: ${errorMessage(error_)}`);
     }
@@ -128,6 +136,7 @@ const registerSchemaForMode = (state: PluginState, filePath: string, id: string)
         return;
     }
 
+    requireStagedSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
     state.trackedSchemas.set(filePath, id);
     const dir = ensureSchemaDir(state);
     stageSchema(dir, filePath);
@@ -160,7 +169,7 @@ const loadSchemaModule = (
 
     const filePath = fromVirtualId(id);
     registerSchemaForMode(state, filePath, id);
-    const parsed = readProjectSchema(state.rootDir, filePath);
+    const parsed = readProjectSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
 
     return renderRuntimeModule(parsed, state.isBuild ? VIRTUAL_SOURCE : undefined);
 };
@@ -257,10 +266,6 @@ const fillCompiledSchemas = (
 };
 
 const handleSchemaHotUpdate = (state: PluginState, file: string, server: ViteDevServer): ModuleNode[] | undefined => {
-    if (file.endsWith(SCHEMA_SUFFIX) || SOURCE_MODULE_RE.test(file)) {
-        scheduleSchemaEnvSync(state);
-    }
-
     const virtualId = state.trackedSchemas.get(file);
 
     if (!virtualId) {
@@ -293,11 +298,13 @@ const watchSchemaFiles = (state: PluginState, server: ViteDevServer): void => {
 
     const refreshSchemaTypes = (file: string): void => {
         if (file.endsWith(SCHEMA_SUFFIX) || SOURCE_MODULE_RE.test(file)) {
+            ensureSchemaEnv(state).scan.update(file);
             scheduleSchemaEnvSync(state);
         }
     };
 
     server.watcher.on("add", refreshSchemaTypes);
+    server.watcher.on("change", refreshSchemaTypes);
     server.watcher.on("unlink", refreshSchemaTypes);
 };
 
@@ -312,6 +319,7 @@ function gtkxSettings(
         settingsSchemas: [],
         isSchemaSourceOnly: false,
         isBuild: false,
+        schemaEnv: null,
         schemaEnvTimer: null,
         trackedSchemas: new Map(),
         buildSchemas: new Set(),
@@ -351,6 +359,16 @@ function gtkxSettings(
 
             handler(id) {
                 return loadSchemaModule(this, state, id);
+            },
+        },
+
+        transform: {
+            filter: { id: SOURCE_ID_RE },
+
+            handler(_code, id) {
+                if (!state.isBuild && ensureSchemaEnv(state).scan.update(stripQuery(id))) {
+                    scheduleSchemaEnvSync(state);
+                }
             },
         },
 

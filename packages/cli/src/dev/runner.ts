@@ -1,9 +1,17 @@
 import type { InlineConfig, ModuleNode, Plugin, ViteDevServer } from "vite";
 import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, warn } from "@gtkx/utils";
 import { isCatalogSource } from "../i18n/catalogs.js";
+import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
-import { projectSchemaFiles, SCHEMA_SUFFIX, stageAndCompileProjectSchemas } from "../settings/schema.js";
+import {
+    importedSchemaFiles,
+    projectSchemaFiles,
+    requireStagedSchema,
+    SCHEMA_SUFFIX,
+    stageAndCompileSchemas,
+    stagedSchemaFiles,
+} from "../settings/schema.js";
 import { createStorybookSession, type StorybookSession } from "../storybook/session.js";
 import { isUrlSpecifier } from "../vite-plugins/asset-specifier.js";
 import { injectedCssId } from "../vite-plugins/css.js";
@@ -80,15 +88,19 @@ type ShutdownController = {
     shutdown: (requestQuit: () => void | Promise<void>) => Promise<void>;
 };
 
-type DevSession = {
+type TrackedModules = {
+    imports: Map<string, Set<string>>;
+    registrations: Set<string>;
+    importScan: ImportScan;
+};
+
+type DevSession = TrackedModules & {
     server: ViteDevServer;
     deps: DevRunnerDeps;
     controller: ShutdownController;
     refreshTracker: RefreshTracker;
     failure: FailureTracker;
     pendingSaves: Map<string, string>;
-    imports: Map<string, Set<string>>;
-    registrations: Set<string>;
     schemaFiles: Set<string>;
     workerSources: Set<string>;
     hasPendingSchemaChange: boolean;
@@ -610,9 +622,20 @@ const restartForCatalog = async (session: DevSession, changedPath: string): Prom
     await requestRestart(session);
 };
 
+const loadedSchemaFiles = (session: DevSession): string[] =>
+    importedSchemaFiles(session.importScan.getImports().filter(({ importer }) => session.imports.has(importer)));
+
 const restartForSchema = async (session: DevSession): Promise<void> => {
+    const { root } = session.server.config;
+    const imports = session.importScan.getImports();
+    const loaded = loadedSchemaFiles(session);
+
     try {
-        stageAndCompileProjectSchemas(session.server.config.root);
+        for (const filePath of loaded) {
+            requireStagedSchema(root, imports, filePath);
+        }
+
+        stageAndCompileSchemas([...stagedSchemaFiles(root, imports), ...loaded]);
     } catch (error_) {
         error("Schema compilation failed; keeping the current application.", error_);
 
@@ -629,15 +652,19 @@ const hasChangedSchemaInputs = (session: DevSession, change: WatchedChange): boo
         return false;
     }
 
-    const { files, isComplete } = projectSchemaFiles(session.server.config.root);
+    session.importScan.update(change.path);
+    const files = new Set([
+        ...projectSchemaFiles(session.server.config.root, session.importScan.getImports()),
+        ...loadedSchemaFiles(session),
+    ]);
 
-    if (isSchemaFile && (session.schemaFiles.has(change.path) || files.includes(change.path))) {
+    if (isSchemaFile && (session.schemaFiles.has(change.path) || files.has(change.path))) {
         session.hasPendingSchemaChange = true;
     }
 
     return (
-        isComplete &&
-        (session.hasPendingSchemaChange || new Set(files).symmetricDifference(session.schemaFiles).size > 0)
+        !session.importScan.getUnparsed().some((path) => session.imports.has(path)) &&
+        (session.hasPendingSchemaChange || files.symmetricDifference(session.schemaFiles).size > 0)
     );
 };
 
@@ -1010,11 +1037,12 @@ const announceReady = (session: DevSession): void => {
     session.deps.announceStarted();
 };
 
-const trackModuleImports = (imports: Map<string, Set<string>>): Plugin => ({
+const trackModuleImports = ({ imports, importScan }: TrackedModules): Plugin => ({
     name: "gtkx:dev-imports",
     enforce: "pre",
     transform(_code, id) {
         const path = stripQuery(id);
+        importScan.update(path);
 
         if (!imports.has(path) && sourceLanguage(path) !== undefined) {
             const entries = parseRuntimeImportsIn(path);
@@ -1026,7 +1054,7 @@ const trackModuleImports = (imports: Map<string, Set<string>>): Plugin => ({
     },
 });
 
-const trackRefreshRegistrations = (registrations: Set<string>): Plugin => ({
+const trackRefreshRegistrations = ({ registrations }: TrackedModules): Plugin => ({
     name: "gtkx:dev-refresh-registrations",
     transform(code, id) {
         if (code.includes(REFRESH_REG)) {
@@ -1041,7 +1069,7 @@ const createSession = (
     server: ViteDevServer,
     logger: DevLogger,
     deps: DevRunnerDeps,
-    tracked: { imports: Map<string, Set<string>>; registrations: Set<string> },
+    tracked: TrackedModules,
     keepsApplicationOnError: boolean,
 ): DevSession => {
     const refreshTracker = createRefreshTracker(deps.performRefresh);
@@ -1056,9 +1084,8 @@ const createSession = (
             deps.reportApplicationError(cause);
         }, refreshTracker.isRefreshing),
         pendingSaves: new Map(),
-        imports: tracked.imports,
-        registrations: tracked.registrations,
-        schemaFiles: new Set(projectSchemaFiles(server.config.root).files),
+        ...tracked,
+        schemaFiles: new Set(projectSchemaFiles(server.config.root, tracked.importScan.getImports())),
         workerSources: new Set(),
         hasPendingSchemaChange: false,
         isParked: false,
@@ -1069,24 +1096,21 @@ const createSession = (
 
 const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): DevRunner => ({
     async run(entryPath: string): Promise<void> {
-        const imports = new Map<string, Set<string>>();
-        const registrations = new Set<string>();
+        const tracked: TrackedModules = {
+            imports: new Map(),
+            registrations: new Set(),
+            importScan: scanProjectImports(process.cwd()),
+        };
         const logger = createDevLogger();
         const server = await deps.createServer(
             createDevServerConfig(
                 process.cwd(),
                 deps.deployOutDir,
-                [trackModuleImports(imports), ...deps.plugins(entryPath), trackRefreshRegistrations(registrations)],
+                [trackModuleImports(tracked), ...deps.plugins(entryPath), trackRefreshRegistrations(tracked)],
                 logger.logger,
             ),
         );
-        const session = createSession(
-            server,
-            logger,
-            deps,
-            { imports, registrations },
-            options.storybookConfig !== undefined,
-        );
+        const session = createSession(server, logger, deps, tracked, options.storybookConfig !== undefined);
         deps.installShutdownHandlers(onShutdownSignal(session));
 
         deps.watchUncaughtErrors((cause) => {

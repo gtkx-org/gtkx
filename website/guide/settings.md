@@ -19,7 +19,7 @@ Import the file without a query wherever a hook needs it. GTKX compiles and bund
 import schema from "../data/com.example.Notes.gschema.xml";
 ```
 
-GTKX installs schemas by file name, so imported schema files that share a name must be identical, including [copies in workspace packages](/guide/workspaces#workspace-sources); otherwise GTKX stops with an error naming both.
+GTKX installs schemas by file name, so the schema files your app or its tests load under one name must be identical, including [copies in workspace packages](/guide/workspaces#workspace-sources); otherwise `gtkx dev`, `gtkx build` or Vitest stops with an error naming both.
 
 A schema without a `path` attribute is relocatable: its import has an `at(path)` method, and each path keeps its own values. Pass what `at` returns wherever a schema is expected.
 
