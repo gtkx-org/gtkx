@@ -1075,6 +1075,18 @@ describe("userEvent.click", () => {
         ]);
     });
 
+    it("waits for a menu button that was just added to be laid out before clicking it", async () => {
+        const boxRef = createRef<Gtk.Box>();
+        await render(<GtkBox ref={boxRef} />);
+        const menuButton = new Gtk.MenuButton({ label: "Menu", popover: new Gtk.Popover() });
+        boxRef.current?.append(menuButton);
+        boxRef.current?.append(new Gtk.Label({ label: "After" }));
+
+        await userEvent.click(menuButton);
+
+        expect(menuButton.getActive()).toBe(true);
+    });
+
     it("rejects a pointer input it does not know", async () => {
         const { button } = await renderClickButton();
         const input: string = "[MouseBack]";

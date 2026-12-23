@@ -341,9 +341,9 @@ type ScrollReport = { isHandled: boolean };
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
  * held across calls until released, and the pointer stays where `hover`, or under `future.v3PointerCrossings` any
  * pointer helper, moved it; the cleanup after a test that rendered clears what this default instance still holds,
- * without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
- * the target; when the target or an ancestor inside its window or popover has `canTarget` off, they reject naming the
- * nearest ancestor a pointer would land on.
+ * without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until GTK has given the
+ * target a size and a pointer can reach it; when the target or an ancestor inside its window or popover has `canTarget`
+ * off, they reject naming the nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and

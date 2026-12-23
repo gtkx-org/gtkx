@@ -11,6 +11,7 @@ import {
     GtkDropTarget,
     GtkEntry,
     GtkEventControllerMotion,
+    GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
     GtkLabel,
@@ -574,6 +575,19 @@ describe("userEvent actionability - pointer input", () => {
         await waitFor(() => {
             expect(clicks.count).toBe(1);
         });
+    });
+
+    it("refuses pointer helpers on a widget that gets no size", async () => {
+        const presses = callCounter();
+
+        await render(
+            <GtkBox>
+                <GtkBox name="empty" controllers={<GtkGestureClick onPressed={presses.callback} />} />
+            </GtkBox>,
+        );
+
+        await expect(userEvent.click(screen.getByName("empty"))).rejects.toThrow();
+        expect(presses.count).toBe(0);
     });
 
     it("clicks inside a popover whose parent cannot be targeted, as GTK picks from the popover", async () => {
