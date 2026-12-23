@@ -6,8 +6,8 @@ import { AdwApplication, AdwApplicationWindow, AdwPreferencesGroup } from "@gtkx
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import { render, screen, userEvent, waitFor, within } from "@gtkx/testing";
-import { createRef } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { Activity, createRef } from "react";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { valueItems } from "./helpers/list-fixtures.js";
 import { expectTextPresent } from "./helpers/text-presence.js";
 
@@ -115,6 +115,25 @@ describe("DropDown", () => {
             expect(screen.queryAllByText("Second")).toHaveLength(0);
             expect(screen.queryAllByText("Third")).toHaveLength(0);
         });
+    });
+
+    it("mounts in a hidden Activity without reporting its rendered cells as missing", async () => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        const draw = (mode: "hidden" | "visible"): ReactNode => (
+            <AdwPreferencesGroup>
+                <Activity mode={mode}>
+                    <DropDown items={abcItems()} selectedId="b" />
+                </Activity>
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw("hidden"));
+        expect(stderr.mock.calls.filter(([line]) => String(line).includes("useItemFactory"))).toHaveLength(0);
+
+        await rerender(draw("visible"));
+        expect(await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX)).toHaveDisplayValue("Second");
     });
 
     it("selects the item selectedId names and reports what the user picks", async () => {
@@ -410,6 +429,30 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
         await waitFor(() => {
             expect(screen.getByText(/^As Needed at/)).toHaveTextContent("As Needed at 3");
         });
+    });
+
+    it("renders again only the popup rows that a change of its items moves", async () => {
+        const rendered: string[] = [];
+        const renderListItem = ({ item, index }: { item: string; index: number }): ReactNode => {
+            rendered.push(`${item} at ${String(index)}`);
+
+            return <GtkLabel>{item}</GtkLabel>;
+        };
+        const draw = (items: IdItem[]): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component items={items} selectedId="a" renderListItem={renderListItem} />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw(abcItems()));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
+        await screen.findByText("Third");
+        rendered.length = 0;
+
+        await rerender(draw(abcItems()));
+        expect(rendered).toEqual([]);
+
+        await rerender(draw(abcItems().filter(({ id }) => id !== "b")));
+        expect(rendered).toEqual(["Third at 1"]);
     });
 
     it.each([null, undefined, ""])("leaves an empty display for %s", async (value) => {
