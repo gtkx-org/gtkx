@@ -57,13 +57,6 @@ const Thrower = (): ReactNode => {
     throw failure;
 };
 
-const rejectLater = (error: Error): Promise<string> =>
-    new Promise((_resolve, reject) => {
-        setTimeout(() => {
-            reject(error);
-        }, 50);
-    });
-
 const Loaded = ({ load }: { load: Promise<string> }): ReactNode => <GtkLabel>{use(load)}</GtkLabel>;
 
 const WrappingProvider: WrapperComponent = ({ children }) => (
@@ -310,15 +303,17 @@ describe("render", () => {
     });
 
     it("keeps an error boundary's fallback for a load that fails after rendering", async () => {
-        const load = rejectLater(new Error("load failed"));
+        const load = Promise.withResolvers<string>();
 
         await render(
             <ErrorBoundary>
                 <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
-                    <Loaded load={load} />
+                    <Loaded load={load.promise} />
                 </Suspense>
             </ErrorBoundary>,
         );
+
+        load.reject(new Error("load failed"));
 
         expect(await screen.findByText("error")).toBeVisible();
         await cleanup();
@@ -328,11 +323,13 @@ describe("render", () => {
         await expect(render(<Thrower />)).rejects.toBe(failure);
 
         const loadFailure = new Error("load failed");
+        const load = Promise.withResolvers<string>();
         await render(
             <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
-                <Loaded load={rejectLater(loadFailure)} />
+                <Loaded load={load.promise} />
             </Suspense>,
         );
+        load.reject(loadFailure);
 
         await waitFor(() => {
             expect(screen.queryByText("Loading")).toBeNull();
