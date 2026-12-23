@@ -38,6 +38,7 @@ import {
     GtkStringList,
     GtkSwitch,
     GtkToggleButton,
+    type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import {
     cleanup,
@@ -79,11 +80,21 @@ import {
     userEvent,
     within,
 } from "@gtkx/testing";
-import { rootElement } from "@gtkx/react";
+import { createElementComponent, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTargetIn, TARGET_PLACES, VBox } from "./widget-fixtures.js";
+
+class RatingBase extends Gtk.Widget implements Gtk.AccessibleRangeImpl {
+    vfuncSetCurrentValue(): boolean {
+        return false;
+    }
+}
+
+const Rating = registerClass(RatingBase, { typeName: "TestingRating", implements: [Gtk.AccessibleRange] });
+const RatingElement = createElementComponent<GtkWidgetProps>("TestingRating", Rating);
 
 type LabelledRefs = {
     first: Gtk.Entry | null;
@@ -329,6 +340,34 @@ describe("ByRole", () => {
         expect(queryByRole(container, Gtk.AccessibleRole.PROGRESS_BAR, { value: { now: 0.25 } })).not.toBeNull();
         expect(queryByRole(container, Gtk.AccessibleRole.METER, { value: { now: 0.3, min: 0 } })).not.toBeNull();
         expect(queryByRole(container, Gtk.AccessibleRole.METER, { value: { now: 0.9 } })).toBeNull();
+    });
+
+    it("matches the numbers of a widget only when assistive technologies can read them", async () => {
+        const rating = {
+            accessibleRole: Gtk.AccessibleRole.SLIDER,
+            accessibleValueMin: 0,
+            accessibleValueMax: 5,
+            accessibleValueNow: 4,
+            accessibleValueText: "4 stars",
+        };
+        const { container } = await render(
+            <VBox>
+                <GtkBox {...rating} name="box" />
+                <RatingElement {...rating} name="range" />
+            </VBox>,
+        );
+        const range = getByName(container, "range");
+
+        for (const value of [{ now: 4 }, { min: 0 }, { max: 5 }]) {
+            expect(queryAllByRole(container, Gtk.AccessibleRole.SLIDER, { value })).toEqual([range]);
+        }
+
+        expect(queryAllByRole(container, Gtk.AccessibleRole.SLIDER, { value: { text: "4 stars" } })).toHaveLength(2);
+        expect(range).toHaveValue(4);
+
+        expect(() => {
+            expect(getByName(container, "box")).toHaveValue(4);
+        }).toThrow();
     });
 
     it("names a widget from the label GTK relates it to, ahead of an authored accessibleLabel", async () => {
