@@ -49,6 +49,9 @@ const addon = require(addonPath) as { open(path: string): unknown };
 Choose a prebuild matching the deployment architecture and Node.js ABI. Import the `.node` file itself, not
 the package that loads it: `gtkx build` cannot bundle a package whose entry point requires its `.node` file
 and stops with an error naming that package, and a loader that searches its original `node_modules` directory will not find that directory after bundling.
+
+When a dependency loads an addon inside a `try` block, the build leaves the addon out with a warning. The app then runs on the package's own fallback, as with ssh2, and stops at start if the package has none, as with the loaders that napi-rs generates.
+
 For prebuilds published as one package per
 platform, such as `@node-rs/xxhash-linux-x64-gnu`, add that package as a dependency and import its `.node` file.
 

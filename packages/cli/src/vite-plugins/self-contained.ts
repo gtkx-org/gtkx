@@ -1,8 +1,20 @@
 import type { Plugin, Rollup } from "vite";
-import { type NodePath, type ParseResult, parseSync, traverse, type types } from "@babel/core";
+import { type NodePath, traverse, type types } from "@babel/core";
 import { existsSync } from "node:fs";
-import { isBuiltin } from "node:module";
-import { posix, relative } from "node:path";
+import { builtinModules, isBuiltin } from "node:module";
+import { isAbsolute, join, posix, relative } from "node:path";
+import { isInstalled, packageForModule } from "./build-manifest.js";
+import { URL_QUERY_RE } from "./built-url.js";
+import {
+    isGuarded,
+    isReachedUnguarded,
+    literalString,
+    moduleImporters,
+    parseModule,
+    requiredModules,
+} from "./guarded-require.js";
+import { isAddon } from "./is-addon.js";
+import { addonAdvice, bundledAddonMessage } from "./native.js";
 
 type BindingKind = "factory" | "require";
 
@@ -10,25 +22,59 @@ type Scope = NodePath["scope"];
 
 type ResolvedBinding = NonNullable<ReturnType<Scope["getBinding"]>>;
 
-type Chunk = {
-    fileName: string;
-    code: string;
-};
-
-type ImportRequest = {
+type Load = {
+    importer: string;
     specifier: string;
-    importer: string | undefined;
+    isBundlerChecked?: boolean;
+    isDeferred?: boolean;
+    isGuarded?: boolean;
 };
 
-type ResolutionScan = {
+type ComputedPath = {
+    importer: string;
+    expression: string;
+};
+
+type LoadScan = {
     requireNames: string[];
-    specifiers: string[];
+    loads: Load[];
+    computed: ComputedPath[];
 };
 
-const RUNTIME_RESOLUTION = String.raw`createRequire|import\.meta\W+resolve`;
+type ResolvedLoad = {
+    name: string;
+    target: string | null;
+};
+
+type LocatedPath = {
+    directory: string;
+    segments: NodePath[];
+};
+
+type LocationScan = {
+    files: string[];
+    computed: ComputedPath[];
+};
+
+type ChunkText = {
+    code: string;
+    moduleAt: (path: NodePath) => string;
+};
+
+type Check = {
+    ctx: Rollup.PluginContext;
+    root: string;
+    chunk: Rollup.OutputChunk;
+    emitted: Set<string>;
+    leftOutLoads: Set<string>;
+};
+
+const BUILTIN_REQUIRE = String.raw`(?:\$\d+)?(?:\(\)\))?\("(?:node:)?(?:${builtinModules.map((name) => RegExp.escape(name)).join("|")})"\)`;
+const COMMONJS_LOAD = String.raw`__require(?!${BUILTIN_REQUIRE})`;
+const DYNAMIC_IMPORT = String.raw`\bimport\((?!"(?:\.|node:))`;
+const RUNTIME_LOAD = [String.raw`createRequire|import\.meta\W+resolve`, COMMONJS_LOAD, DYNAMIC_IMPORT].join("|");
 const REQUIRE_FACTORY = /^createRequire(?:\$\d+)?$/;
 const COMMONJS_REQUIRE = /^__require(?:\$\d+)?$/;
-const COMMONJS_RESOLUTION = /__require(?:\$\d+)?\W+resolve/;
 const RESOLVE_PROPERTY = "resolve";
 const OUTPUT_DIRECTORY = ".";
 const RELATIVE_SPECIFIER = /^\.\.?(?:\/|$)/;
@@ -57,14 +103,16 @@ const memberName = (path: NodePath): string | null => {
 const isImportMeta = (path: NodePath): boolean =>
     path.isMetaProperty() && path.node.meta.name === "import" && path.node.property.name === "meta";
 
-const bindingKind = (binding: ResolvedBinding, seen: Set<ResolvedBinding>): BindingKind | null => {
-    if (seen.has(binding)) {
-        return null;
-    }
-
+const getInitializer = (binding: ResolvedBinding): NodePath | null => {
     const initializer = binding.path.isVariableDeclarator() ? binding.path.get("init") : null;
 
-    return initializer?.isExpression() ? expressionKind(initializer, new Set(seen).add(binding)) : null;
+    return initializer?.isExpression() ? initializer : null;
+};
+
+const bindingKind = (binding: ResolvedBinding, seen: Set<ResolvedBinding>): BindingKind | null => {
+    const initializer = seen.has(binding) ? null : getInitializer(binding);
+
+    return initializer === null ? null : expressionKind(initializer, new Set(seen).add(binding));
 };
 
 const expressionKind = (path: NodePath, seen: Set<ResolvedBinding> = new Set()): BindingKind | null => {
@@ -97,53 +145,85 @@ const isCommonJsRequire = (path: NodePath): boolean =>
         ? path.node.arguments.length === 0 && isCommonJsRequire(path.get("callee"))
         : COMMONJS_REQUIRE.test(calleeName(path) ?? "");
 
-const isCommonJsResolution = (callee: NodePath): boolean => {
-    const target = resolveTarget(callee);
+const isResolvingCommonJs = (callee: NodePath): boolean => isCommonJsRequire(resolveTarget(callee) ?? callee);
 
-    return target !== null && isCommonJsRequire(target);
-};
+const assignedValues = (binding: ResolvedBinding): NodePath[] =>
+    [
+        getInitializer(binding),
+        ...binding.constantViolations.map((violation) =>
+            violation.isAssignmentExpression() ? violation.get("right") : null,
+        ),
+    ].filter((value) => value !== null);
 
-const literalString = (path: NodePath): string | null => {
-    if (path.isStringLiteral()) {
-        return path.node.value;
+/** Whether `path` may hold a `require` function, which code assigns or chooses at run time to hide it from bundlers. */
+const mayResolve = (path: NodePath, seen: Set<ResolvedBinding> = new Set()): boolean => {
+    if (isResolvingCallee(path) || isResolvingCommonJs(path)) {
+        return true;
     }
 
-    if (!path.isTemplateLiteral() || path.node.expressions.length > 0) {
-        return null;
+    if (path.isConditionalExpression()) {
+        return mayResolve(path.get("consequent"), seen) || mayResolve(path.get("alternate"), seen);
     }
 
-    return path.node.quasis[0]?.value.cooked ?? null;
-};
+    const binding = path.isIdentifier() ? path.scope.getBinding(path.node.name) : undefined;
 
-const literalArguments = (path: NodePath<types.CallExpression>): string[] =>
-    path
-        .get("arguments")
-        .map(literalString)
-        .filter((argument) => argument !== null);
-
-const parseChunk = (chunk: Chunk): ParseResult => {
-    const ast = parseSync(chunk.code, {
-        ast: true,
-        babelrc: false,
-        configFile: false,
-        filename: chunk.fileName,
-        sourceType: "module",
-    });
-
-    if (ast === null) {
-        throw new Error(`Cannot inspect ${chunk.fileName}`);
+    if (binding === undefined || seen.has(binding)) {
+        return false;
     }
 
-    return ast;
+    seen.add(binding);
+
+    return assignedValues(binding).some((value) => mayResolve(value, seen));
 };
 
-const scanResolutions = (chunk: Chunk): ResolutionScan => {
-    const scan: ResolutionScan = { requireNames: [], specifiers: [] };
+const sourceText = (code: string, { node }: NodePath): string =>
+    code.slice(node.start ?? 0, node.end ?? 0).replaceAll(/\s+/g, " ");
 
-    traverse(parseChunk(chunk), {
+const joinModules = (modules: [string, Rollup.RenderedModule][]): ChunkText => {
+    const starts: { id: string; start: number }[] = [];
+    let code = "";
+
+    for (const [id, module] of modules) {
+        starts.push({ id, start: code.length });
+        code += `${module.code ?? ""}\n`;
+    }
+
+    return {
+        code,
+        moduleAt: ({ node }) => starts.findLast(({ start }) => start <= (node.start ?? 0))?.id ?? "",
+    };
+};
+
+const isEmittedUrl = (path: NodePath, { moduleAt }: ChunkText): boolean => {
+    const binding = path.isIdentifier() ? path.scope.getBinding(path.node.name) : undefined;
+
+    return binding !== undefined && URL_QUERY_RE.test(moduleAt(binding.path));
+};
+
+const scanLoads = (chunk: Rollup.OutputChunk, text: ChunkText): LoadScan => {
+    const scan: LoadScan = { requireNames: [], loads: [], computed: [] };
+
+    traverse(parseModule(chunk.fileName, text.code), {
         CallExpression: (path) => {
-            if (isResolvingCallee(path.get("callee"))) {
-                scan.specifiers.push(...literalArguments(path));
+            const callee = path.get("callee");
+            const [argument] = path.get("arguments");
+
+            if (argument === undefined || !(callee.isImport() || mayResolve(callee))) {
+                return;
+            }
+
+            const importer = text.moduleAt(path);
+            const isBundlerChecked = isResolvingCommonJs(callee);
+            const isChecked = callee.isImport() || isBundlerChecked || isResolvingCallee(callee);
+            const specifier = isChecked ? literalString(argument) : null;
+
+            if (specifier === null) {
+                if (!isEmittedUrl(argument, text)) {
+                    scan.computed.push({ importer, expression: sourceText(text.code, argument) });
+                }
+            } else if (!callee.isImport() || chunk.dynamicImports.includes(specifier)) {
+                const isDeferred = path.getFunctionParent() !== null;
+                scan.loads.push({ importer, specifier, isBundlerChecked, isDeferred, isGuarded: isGuarded(path) });
             }
         },
         Program: (path) => {
@@ -156,19 +236,16 @@ const scanResolutions = (chunk: Chunk): ResolutionScan => {
     return scan;
 };
 
-/** Lists the literal specifiers that the modules of `chunk` resolve through `createRequire` or `import.meta.resolve`. */
-const resolvedSpecifiers = (chunk: Rollup.OutputChunk, requireNames: string[] = []): string[] => {
+/** Finds what the modules of `chunk` load with `import()`, `require`, `createRequire` or `import.meta.resolve`. */
+const runtimeLoads = (chunk: Rollup.OutputChunk, requireNames: string[] = []): LoadScan => {
     const mentions = requireNames.map((name) => String.raw`(?<![\w$])${RegExp.escape(name)}(?![\w$])`);
-    const canResolve = new RegExp([RUNTIME_RESOLUTION, ...mentions].join("|"));
-    const code = Object.values(chunk.modules)
-        .map((module) => module.code ?? "")
-        .filter((moduleCode) => canResolve.test(moduleCode))
-        .join("\n");
-    const scan = scanResolutions({ fileName: chunk.fileName, code });
+    const canLoad = new RegExp([RUNTIME_LOAD, ...mentions].join("|"));
+    const modules = Object.entries(chunk.modules).filter(
+        ([id, { code }]) => URL_QUERY_RE.test(id) || canLoad.test(code ?? ""),
+    );
+    const scan = scanLoads(chunk, joinModules(modules));
 
-    return scan.requireNames.length > requireNames.length
-        ? resolvedSpecifiers(chunk, scan.requireNames)
-        : scan.specifiers;
+    return scan.requireNames.length > requireNames.length ? runtimeLoads(chunk, scan.requireNames) : scan;
 };
 
 const isEmitted = (target: string, emitted: Set<string>): boolean => target === OUTPUT_DIRECTORY || emitted.has(target);
@@ -177,68 +254,44 @@ const isReachable = (specifier: string, directory: string, emitted: Set<string>)
     isBuiltin(specifier) ||
     (RELATIVE_SPECIFIER.test(specifier) && isEmitted(posix.join(directory, specifier), emitted));
 
-const unresolvedImport = (root: string, importer: string, specifier: string): Error =>
+const unresolvedImport = (module: string, specifier: string): Error =>
     new Error(
-        `${relative(root, importer)} imports ${specifier}, which cannot be resolved. Install the package that provides it or correct the import.`,
+        `${module} imports ${specifier}, which cannot be resolved. Install the package that provides it or correct the import.`,
     );
 
-const importerFor = (ctx: Rollup.PluginContext, chunk: Rollup.OutputChunk, specifier: string): string | undefined =>
-    chunk.moduleIds.find((id) => {
-        const info = ctx.getModuleInfo(id);
+/** Lists the modules `chunk` imports that the build does not bundle, apart from those that `scanned` holds. */
+const unbundledImports = ({ ctx, root, chunk, emitted }: Check, scanned: Load[]): Load[] =>
+    chunk.imports
+        .filter((specifier) => !emitted.has(specifier) && !isBuiltin(specifier))
+        .flatMap((specifier) => {
+            const importers = chunk.moduleIds.filter((id) => ctx.getModuleInfo(id)?.importedIds.includes(specifier));
 
-        return info?.importedIds.includes(specifier) || info?.dynamicallyImportedIds.includes(specifier);
-    });
+            return (importers.length === 0 ? [join(root, chunk.fileName)] : importers)
+                .filter((importer) =>
+                    scanned.every((load) => load.importer !== importer || load.specifier !== specifier),
+                )
+                .map((importer) => ({ importer, specifier }));
+        });
 
-const commonJsResolutions = (importer: string, code: string): ImportRequest[] => {
-    const requests: ImportRequest[] = [];
+const addonLoads = async ({ ctx, chunk }: Check): Promise<Load[]> => {
+    const loads: Load[] = [];
+    const addons = chunk.moduleIds.filter(isAddon);
 
-    traverse(parseChunk({ fileName: importer, code }), {
-        CallExpression: (path) => {
-            if (isCommonJsResolution(path.get("callee"))) {
-                requests.push(...literalArguments(path).map((specifier) => ({ specifier, importer })));
-            }
-        },
-    });
+    for (const importer of new Set(addons.flatMap((addon) => moduleImporters(ctx, addon)))) {
+        const required = await requiredModules(ctx, importer);
 
-    return requests;
-};
-
-const importRequests = (ctx: Rollup.PluginContext, chunk: Rollup.OutputChunk): ImportRequest[] => [
-    ...[...chunk.imports, ...chunk.dynamicImports].map((specifier) => ({
-        specifier,
-        importer: importerFor(ctx, chunk, specifier),
-    })),
-    ...Object.entries(chunk.modules).flatMap(([id, { code }]) =>
-        code !== null && COMMONJS_RESOLUTION.test(code) ? commonJsResolutions(id, code) : [],
-    ),
-];
-
-/**
- * Lists the modules that `chunk` imports, or that its CommonJS modules require or resolve, and the build does not
- * bundle. A missing module that is not imported dynamically is left out: the bundler logs it unless a `try` handles it.
- */
-const unbundledImports = async (
-    ctx: Rollup.PluginContext,
-    root: string,
-    chunk: Rollup.OutputChunk,
-    emitted: Set<string>,
-): Promise<string[]> => {
-    const directory = posix.dirname(chunk.fileName);
-    const unbundled: string[] = [];
-
-    for (const { specifier, importer } of importRequests(ctx, chunk)) {
-        if (emitted.has(specifier) || isReachable(specifier, directory, emitted)) {
-            continue;
-        }
-
-        if (importer === undefined || (await ctx.resolve(specifier, importer)) !== null) {
-            unbundled.push(specifier);
-        } else if (chunk.dynamicImports.includes(specifier)) {
-            throw unresolvedImport(root, importer, specifier);
+        for (const addon of addons.filter((id) => moduleImporters(ctx, id).includes(importer))) {
+            loads.push({ importer, specifier: addon, isGuarded: required.get(addon) === true });
         }
     }
 
-    return unbundled;
+    return loads;
+};
+
+const isDependency = (id: string): boolean => {
+    const source = packageForModule(id);
+
+    return source !== null && isInstalled(source);
 };
 
 const calleeName = (path: NodePath): string | null => {
@@ -268,14 +321,11 @@ const metaLocation = (path: NodePath, file: string): string | null => {
 const moduleLocation = (path: NodePath, file: string, seen: Set<ResolvedBinding> = new Set()): string | null => {
     if (path.isIdentifier()) {
         const binding = path.scope.getBinding(path.node.name);
+        const initializer = binding?.constant && !seen.has(binding) ? getInitializer(binding) : null;
 
-        if (binding === undefined || !binding.constant || seen.has(binding) || !binding.path.isVariableDeclarator()) {
-            return null;
-        }
-
-        const initializer = binding.path.get("init");
-
-        return initializer.isExpression() ? moduleLocation(initializer, file, new Set(seen).add(binding)) : null;
+        return binding === undefined || initializer === null
+            ? null
+            : moduleLocation(initializer, file, new Set(seen).add(binding));
     }
 
     if (!path.isCallExpression()) {
@@ -293,146 +343,253 @@ const moduleLocation = (path: NodePath, file: string, seen: Set<ResolvedBinding>
     return name === DIRECTORY_LOCATION ? posix.dirname(location) : null;
 };
 
-const urlTarget = (path: NodePath<types.NewExpression>, file: string): string | null => {
+const urlPath = (path: NodePath<types.NewExpression>, file: string): LocatedPath | null => {
     const [reference, base] = path.get("arguments");
 
     if (calleeName(path.get("callee")) !== URL_CONSTRUCTOR || reference === undefined || base === undefined) {
         return null;
     }
 
-    const relativeUrl = literalString(reference);
     const location = moduleLocation(base, file);
+    const url = literalString(reference) ?? "";
 
-    if (relativeUrl === null || location === null || URL.canParse(relativeUrl) || posix.isAbsolute(relativeUrl)) {
+    if (location === null || URL.canParse(url) || posix.isAbsolute(url)) {
         return null;
     }
 
-    return posix.join(posix.dirname(location), relativeUrl);
+    return { directory: posix.dirname(location), segments: [reference] };
 };
 
-const joinTarget = (path: NodePath<types.CallExpression>, file: string): string | null => {
+const joinedPath = (path: NodePath<types.CallExpression>, file: string): LocatedPath | null => {
     const name = calleeName(path.get("callee"));
-    const [base, ...rest] = path.get("arguments");
-    const segments = rest.map(literalString);
+    const [base, ...segments] = path.get("arguments");
 
     if (name === null || !PATH_JOINS.has(name) || base === undefined || segments.length === 0) {
         return null;
     }
 
-    const location = moduleLocation(base, file);
+    const directory = moduleLocation(base, file);
 
-    if (location === null || !segments.every((segment) => segment !== null)) {
-        return null;
-    }
-
-    return posix.join(location, ...segments);
+    return directory === null ? null : { directory, segments };
 };
 
-const concatenationTarget = (path: NodePath<types.BinaryExpression>, file: string): string | null => {
-    if (path.node.operator !== "+") {
-        return null;
-    }
+const concatenatedPath = (path: NodePath<types.BinaryExpression>, file: string): LocatedPath | null => {
+    const directory = path.node.operator === "+" ? moduleLocation(path.get("left"), file) : null;
 
-    const location = moduleLocation(path.get("left"), file);
-    const segment = literalString(path.get("right"));
-
-    return location === null || segment === null ? null : posix.join(location, segment);
+    return directory === null ? null : { directory, segments: [path.get("right")] };
 };
 
-const locatedFiles = (module: Chunk): string[] => {
-    const file = module.fileName;
-    const located: string[] = [];
-    const collect = (target: string | null): void => {
-        if (target !== null) {
-            located.push(target);
+const templatePath = (path: NodePath<types.TemplateLiteral>, file: string): LocatedPath | null => {
+    const [base] = path.get("expressions");
+    const directory = base === undefined || path.node.quasis[0]?.value.raw !== "" ? null : moduleLocation(base, file);
+
+    return directory === null ? null : { directory, segments: [path] };
+};
+
+/** Finds the paths that a module builds from its own location. */
+const scanLocations = (id: string, code: string): LocationScan => {
+    const scan: LocationScan = { files: [], computed: [] };
+    const collect = (path: NodePath, located: LocatedPath | null): void => {
+        if (located === null) {
+            return;
+        }
+
+        const segments = located.segments.map(literalString);
+
+        if (segments.every((segment) => segment !== null)) {
+            scan.files.push(posix.join(located.directory, ...segments));
+        } else {
+            scan.computed.push({ importer: id, expression: sourceText(code, path) });
         }
     };
 
-    traverse(parseChunk(module), {
+    traverse(parseModule(id, code), {
         BinaryExpression: (path) => {
-            collect(concatenationTarget(path, file));
+            collect(path, concatenatedPath(path, id));
         },
         CallExpression: (path) => {
-            collect(joinTarget(path, file));
+            collect(path, joinedPath(path, id));
         },
         NewExpression: (path) => {
-            collect(urlTarget(path, file));
+            collect(path, urlPath(path, id));
+        },
+        TemplateLiteral: (path) => {
+            collect(path, templatePath(path, id));
         },
     });
 
-    return located;
+    return scan;
 };
 
-const assertSelfContained = async (
-    ctx: Rollup.PluginContext,
-    root: string,
-    chunk: Rollup.OutputChunk,
-    emitted: Set<string>,
-): Promise<void> => {
-    const directory = posix.dirname(chunk.fileName);
-    const unreachable = resolvedSpecifiers(chunk).filter((specifier) => !isReachable(specifier, directory, emitted));
-    const specifiers = new Set([...(await unbundledImports(ctx, root, chunk, emitted)), ...unreachable]);
-
-    if (specifiers.size === 0) {
-        return;
-    }
-
-    throw new Error(
+const unbundledModules = (module: string, chunk: string, specifiers: Set<string>): Error =>
+    new Error(
         [
-            `${chunk.fileName} resolves ${[...specifiers].toSorted().join(", ")} at runtime,`,
+            `${module} resolves ${[...specifiers].toSorted().join(", ")} at runtime from ${chunk},`,
             "so the built app only starts where that resolution succeeds from wherever it was installed.",
             "The artifact may resolve node: builtins and the files the build emits beside it, nothing else:",
             "bundle the module, emit the file, or read the data at build time.",
         ].join(" "),
     );
+
+const leftOutWarning = (root: string, importer: string, leftOut: ResolvedLoad[]): string => {
+    const found = leftOut.filter(({ target }) => target !== null);
+    const names = new Set((found.length > 0 ? found : leftOut).map(({ name }) => name));
+    const addon = found.map(({ target }) => target ?? "").find(isAddon);
+
+    return [
+        `${relative(root, importer)} tries to load ${[...names].toSorted().join(", ")}, which the build leaves out.`,
+        ...(found.length > 0 && isDependency(importer)
+            ? ["The app stops at start unless the package that needs it has a fallback."]
+            : []),
+        ...(addon === undefined ? [] : [addonAdvice(root, addon)]),
+    ].join(" ");
+};
+
+const loadKey = (importer: string, specifier: string): string => `${specifier} from ${importer}`;
+
+const locatedWarning = (root: string, importer: string, files: string[]): string =>
+    `${relative(root, importer)} loads ${files.map((file) => relative(root, file)).join(", ")}, which the build ` +
+    "leaves out. The app fails when that code runs.";
+
+/**
+ * Checks what the module `importer` loads outside the bundle. A load that a `try` block guards stays in the output with a
+ * warning, and so does a function of a dependency that loads a file of its own. An addon that the app can import itself
+ * fails the build.
+ */
+const checkLoads = async (check: Check, importer: string, loads: Load[]): Promise<void> => {
+    const { ctx, root, chunk, leftOutLoads } = check;
+    const module = relative(root, importer);
+    const isInstalledModule = isDependency(importer);
+    const isOptional = !(await isReachedUnguarded(ctx, importer));
+    const leftOut: ResolvedLoad[] = [];
+    const located: Set<string> = new Set();
+    const unbundled: Set<string> = new Set();
+
+    for (const load of loads) {
+        const { specifier } = load;
+        const target = (await ctx.resolve(specifier, importer))?.id ?? null;
+        const name = isAbsolute(specifier) ? relative(root, specifier) : specifier;
+        const mayStay = load.isGuarded || isOptional;
+
+        if (target !== null && isAddon(target) && !(mayStay && isInstalledModule)) {
+            throw new Error(bundledAddonMessage(root, target, importer));
+        }
+
+        if (mayStay) {
+            leftOut.push({ name, target });
+            leftOutLoads.add(loadKey(importer, specifier));
+        } else if (target === null) {
+            if (!load.isBundlerChecked) {
+                throw unresolvedImport(module, name);
+            }
+        } else if (isInstalledModule && load.isDeferred && RELATIVE_SPECIFIER.test(specifier)) {
+            located.add(target);
+        } else {
+            unbundled.add(name);
+        }
+    }
+
+    if (unbundled.size > 0) {
+        throw unbundledModules(module, chunk.fileName, unbundled);
+    }
+
+    if (leftOut.length > 0) {
+        ctx.warn(leftOutWarning(root, importer, leftOut));
+    }
+
+    if (located.size > 0) {
+        ctx.warn(locatedWarning(root, importer, [...located]));
+    }
 };
 
 const bundledTarget = (chunk: Rollup.OutputChunk, id: string, target: string): string =>
     posix.join(posix.dirname(chunk.fileName), posix.relative(posix.dirname(id), target));
 
-const assertLocatedFilesEmitted = (root: string, chunk: Rollup.OutputChunk, emitted: Set<string>): void => {
-    for (const [id, { code }] of Object.entries(chunk.modules)) {
-        if (code === null || !code.includes(MODULE_LOCATION_MARKER)) {
-            continue;
-        }
+const checkLocatedFiles = ({ ctx, root, chunk, emitted }: Check, id: string, files: string[]): void => {
+    const missing = [...new Set(files)].filter(
+        (file) => existsSync(file) && !isEmitted(bundledTarget(chunk, id, file), emitted),
+    );
 
-        const missing = new Set(locatedFiles({ fileName: id, code }))
-            .values()
-            .filter((target) => existsSync(target) && !isEmitted(bundledTarget(chunk, id, target), emitted))
-            .map((target) => relative(root, target))
-            .toArray();
+    if (missing.length === 0) {
+        return;
+    }
 
-        if (missing.length > 0) {
-            throw new Error(
-                [
-                    `${relative(root, id)} loads ${missing.join(", ")}, which the build does not emit beside`,
-                    `${chunk.fileName}. The built app fails when that code runs.`,
-                    "Bundled code may load only the files the build emits: import a file with ?url,",
-                    "start a worker with new Worker(new URL(...)), or read the data at build time.",
-                ].join(" "),
+    if (isDependency(id)) {
+        ctx.warn(locatedWarning(root, id, missing));
+
+        return;
+    }
+
+    throw new Error(
+        [
+            `${relative(root, id)} loads ${missing.map((file) => relative(root, file)).join(", ")}, which the build does`,
+            `not emit beside ${chunk.fileName}. The built app fails when that code runs.`,
+            "Bundled code may load only the files the build emits: import a file with ?url,",
+            "start a worker with new Worker(new URL(...)) or a child process with fork(new URL(...)),",
+            "or read the data at build time.",
+        ].join(" "),
+    );
+};
+
+const checkComputedPaths = ({ ctx, root }: Check, computed: ComputedPath[]): void => {
+    for (const [id, [first]] of Map.groupBy(computed, ({ importer }) => importer)) {
+        if (first !== undefined && isDependency(id)) {
+            ctx.warn(
+                `${relative(root, id)} loads files by a path that it builds at run time, ${first.expression}. ` +
+                    "The build leaves out the files that it finds this way.",
             );
         }
     }
 };
 
+const checkChunk = async (check: Check): Promise<void> => {
+    const { chunk, emitted } = check;
+    const directory = posix.dirname(chunk.fileName);
+    const { loads, computed } = runtimeLoads(chunk);
+    const outside = [...loads, ...unbundledImports(check, loads), ...(await addonLoads(check))].filter(
+        ({ specifier }) => !isReachable(specifier, directory, emitted),
+    );
+
+    for (const [importer, moduleLoads] of Map.groupBy(outside, (load) => load.importer)) {
+        await checkLoads(check, importer, moduleLoads);
+    }
+
+    for (const [id, { code }] of Object.entries(chunk.modules)) {
+        if (code?.includes(MODULE_LOCATION_MARKER)) {
+            const located = scanLocations(id, code);
+            checkLocatedFiles(check, id, located.files);
+            computed.push(...located.computed);
+        }
+    }
+
+    checkComputedPaths(check, computed);
+};
+
 function gtkxSelfContained(root: string): Plugin {
+    const leftOutLoads: Set<string> = new Set();
+
     return {
         name: "gtkx:self-contained",
         apply: "build",
 
         onLog(_level, log) {
-            if (log.code === UNRESOLVED_IMPORT && log.id !== undefined && log.exporter !== undefined) {
-                throw unresolvedImport(root, log.id, log.exporter);
+            if (log.code !== UNRESOLVED_IMPORT || log.id === undefined || log.exporter === undefined) {
+                return;
             }
+
+            if (leftOutLoads.has(loadKey(log.id, log.exporter))) {
+                return false;
+            }
+
+            throw unresolvedImport(relative(root, log.id), log.exporter);
         },
 
         async generateBundle(_options, bundle) {
             const emitted = new Set(Object.keys(bundle));
 
-            for (const output of Object.values(bundle)) {
-                if (output.type === "chunk") {
-                    await assertSelfContained(this, root, output, emitted);
-                    assertLocatedFilesEmitted(root, output, emitted);
+            for (const chunk of Object.values(bundle)) {
+                if (chunk.type === "chunk") {
+                    await checkChunk({ ctx: this, root, chunk, emitted, leftOutLoads });
                 }
             }
         },
