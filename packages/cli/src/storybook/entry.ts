@@ -27,7 +27,7 @@ const createStorybookEntry = (root: string): string => {
         'import { applicationId } from "virtual:gtkx-config";',
         `const selectionPath = ${JSON.stringify(selectionPath)};`,
         "const explorer = startStorybook({",
-        `    applicationId: applicationId + ${JSON.stringify(STORYBOOK_APPLICATION_ID_SUFFIX)},`,
+        "    applicationId,",
         '    initialStoryId: existsSync(selectionPath) ? readFileSync(selectionPath, "utf8") : undefined,',
         "    onStorySelected: (id) => writeFileSync(selectionPath, id),",
         "});",

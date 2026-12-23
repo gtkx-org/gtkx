@@ -5,9 +5,9 @@ import { AdwHeaderBar, AdwStatusPage, AdwToolbarView, AdwWindowTitle } from "@gt
 import { GtkBox, GtkButton, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { normalizeError } from "@gtkx/utils";
-import { Component, useMemo, useState } from "react";
+import { Component, useEffect, useEffectEvent, useMemo, useState, useTransition } from "react";
 import type { StoryEntry } from "./catalog.js";
-import type { Args, ArgTypes, ComposedStory } from "./types.js";
+import type { Args, ArgTypes, ComposedStory, StoryContext } from "./types.js";
 import { ActionsPanel } from "./actions-panel.js";
 import { ActionStore, bindActions } from "./actions.js";
 import { Controls } from "./controls.js";
@@ -133,6 +133,57 @@ const PreviewContent = ({ story: Story, args }: { story: ComposedStory; args: Ar
     );
 };
 
+type SetupProps = PreviewProps & { args: Args; children: ReactNode };
+
+let previousCleanup: Promise<void> = Promise.resolve();
+
+const runBeforeEach = async (entry: StoryEntry, args: Args, cleanups: AsyncDisposableStack): Promise<void> => {
+    await previousCleanup;
+    const { args: initialArgs, parameters, globals } = entry.story;
+    const context: StoryContext = {
+        id: entry.id,
+        name: entry.name,
+        title: entry.title,
+        args,
+        initialArgs,
+        viewMode: "story",
+        parameters,
+        globals,
+    };
+
+    for (const beforeEach of entry.beforeEach) {
+        const cleanup = await beforeEach(context);
+
+        if (cleanup) {
+            cleanups.defer(async () => {
+                await cleanup();
+            });
+        }
+    }
+};
+
+const StorySetup = ({ entry, args, children }: SetupProps): ReactNode => {
+    const [isReady, setIsReady] = useState(false);
+    const [, startTransition] = useTransition();
+    const setUp = useEffectEvent((cleanups: AsyncDisposableStack) => runBeforeEach(entry, args, cleanups));
+
+    useEffect(() => {
+        const cleanups = new AsyncDisposableStack();
+        const setup = setUp(cleanups);
+        startTransition(async () => {
+            await setup;
+            setIsReady(true);
+        });
+
+        return () => {
+            const cleanUp = (): Promise<void> => cleanups.disposeAsync();
+            previousCleanup = setup.then(cleanUp, cleanUp);
+        };
+    }, []);
+
+    return isReady && children;
+};
+
 const usePreviewState = ({ entry }: PreviewProps) => {
     const [state, setState] = useState<PreviewState>(() => ({
         story: entry.story,
@@ -210,7 +261,9 @@ const StorybookPreview = ({ entry }: PreviewProps): ReactNode => {
             <GtkBox>
                 <GtkBox orientation={Gtk.Orientation.VERTICAL} hexpand vexpand>
                     <PreviewBoundary key={state.generation} args={state.args}>
-                        <PreviewContent story={entry.story} args={boundArgs} />
+                        <StorySetup entry={entry} args={boundArgs}>
+                            <PreviewContent story={entry.story} args={boundArgs} />
+                        </StorySetup>
                     </PreviewBoundary>
                 </GtkBox>
                 <StoryInspector entry={entry} actions={state.actions} args={state.args} onChange={onChange} />

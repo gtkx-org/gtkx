@@ -9,6 +9,7 @@ import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js"
 import { writeWorkerConfig } from "../internal/worker-config.js";
 import { workerSourcesPath } from "../internal/worker-files.js";
 import { storybookApplicationId } from "../storybook/entry.js";
+import { prepareExplorerIconDir } from "../storybook/icon-dir.js";
 import { announceDevRunnerFailed, receiveDevRunnerBootstrap } from "./bootstrap.js";
 import { connectDevTools } from "./devtools.js";
 import { prepareDevFontDir } from "./font-dir.js";
@@ -52,12 +53,19 @@ const main = async (): Promise<void> => {
         defaultApplicationId: storybookConfig === undefined ? undefined : LIBRARY_APPLICATION_ID,
     });
     const { config, root, translationDomain } = await loadConfig.load(cwd);
+    const applicationId =
+        storybookConfig === undefined ? config.applicationId : storybookApplicationId(config.applicationId);
     const staging = createProjectStaging();
     const localeDir = await prepareDevLocaleDir(root, translationDomain);
     prepareDevSchemaDir(root, staging.schemas);
     prepareDevIconDir(root, config.applicationId, config.applicationIcon);
+
+    if (storybookConfig !== undefined) {
+        prepareExplorerIconDir(root, config);
+    }
+
     prepareDevFontDir(root, staging.fonts);
-    await writeWorkerConfig(workerDir, root, loadConfig, localeDir);
+    await writeWorkerConfig(workerDir, root, loadConfig, localeDir, applicationId);
     writeFileSync(workerSourcesPath(workerDir), "");
     const entryPath = resolve(cwd, entryArg);
     ensureStoreLinks(root);
@@ -73,8 +81,7 @@ const main = async (): Promise<void> => {
     const runner = createDevRunner(
         defaultDevRunnerDeps(configFile, config.deploy?.outDir, {
             translationDomain,
-            mcpApplicationId:
-                storybookConfig === undefined ? config.applicationId : storybookApplicationId(config.applicationId),
+            applicationId,
             loadConfig,
             mcpSocketPath,
             headless,

@@ -1,6 +1,7 @@
 import { isPathInside } from "@gtkx/utils";
 import { statSync } from "node:fs";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
+import { type ListedFile, listFilesRecursive } from "./list-files.js";
 
 type ResolvedApplicationIcon = { kind: "file"; path: string } | { kind: "none" } | { kind: "theme"; path: string };
 
@@ -104,4 +105,21 @@ const relativeIconPath = (applicationId: string, file: string): string => {
     return `${iconThemeDir(file, extension)}/${applicationId}${extension}`;
 };
 
-export { relativeIconPath, resolveApplicationIcon, type ResolvedApplicationIcon };
+const listIconFiles = (applicationId: string, source: ResolvedApplicationIcon): ListedFile[] => {
+    if (source.kind === "theme") {
+        return listFilesRecursive(source.path);
+    }
+
+    if (source.kind === "none") {
+        return [];
+    }
+
+    return [
+        {
+            absPath: source.path,
+            rel: relativeIconPath(applicationId, source.path),
+        },
+    ];
+};
+
+export { listIconFiles, relativeIconPath, resolveApplicationIcon, type ResolvedApplicationIcon };

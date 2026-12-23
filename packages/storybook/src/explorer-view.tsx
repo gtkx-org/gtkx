@@ -10,6 +10,7 @@ import {
     AdwWindowTitle,
 } from "@gtkx/jsx/adw";
 import { quit } from "@gtkx/react";
+import { DefaultApplicationIdContext } from "@gtkx/react/internal";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import type { StoryCatalog } from "./catalog.js";
 import { StoryNavigator } from "./explorer-navigator.js";
@@ -23,7 +24,10 @@ type StorybookProps = {
     applicationId?: string;
     /** Explorer window and sidebar title; defaults to GTKX Storybook. */
     title?: string;
-    /** Story selected once the catalog lists it; the first story is selected otherwise. */
+    /**
+     * Story to select; defaults to the first story, which also shows while the catalog does not list the selected
+     * one.
+     */
     initialStoryId?: string | undefined;
     /** Called with the identifier of each story the explorer selects. */
     onStorySelected?: ((id: string) => void) | undefined;
@@ -43,22 +47,22 @@ const StorybookView = ({
     const getSnapshot = useCallback(() => catalog.getSnapshot(), [catalog]);
     const snapshot = useSyncExternalStore(subscribe, getSnapshot);
     const [selectedId, setSelectedId] = useState(initialStoryId);
-    const selected = snapshot.stories.find((entry) => entry.id === selectedId) ?? snapshot.stories[0];
+    const [firstStory] = snapshot.stories;
+    const shown = snapshot.stories.find((entry) => entry.id === selectedId) ?? firstStory;
 
-    if (selected !== undefined && selectedId !== selected.id) {
-        setSelectedId(selected.id);
+    if (selectedId === undefined && firstStory !== undefined) {
+        setSelectedId(firstStory.id);
     }
 
-    const selectedStoryId = selected?.id;
     const reportSelection = useEffectEvent((id: string) => {
         onStorySelected?.(id);
     });
 
     useEffect(() => {
-        if (selectedStoryId !== undefined) {
-            reportSelection(selectedStoryId);
+        if (selectedId !== undefined) {
+            reportSelection(selectedId);
         }
-    }, [selectedStoryId]);
+    }, [selectedId]);
 
     return (
         <AdwOverlaySplitView
@@ -77,14 +81,14 @@ const StorybookView = ({
                     <StoryNavigator
                         stories={snapshot.stories}
                         errors={snapshot.errors}
-                        selectedId={selectedStoryId}
+                        selectedId={shown?.id}
                         onSelect={setSelectedId}
                     />
                 </AdwToolbarView>
             }
         >
-            {selected ? (
-                <StorybookPreview key={selected.id} entry={selected} />
+            {shown ? (
+                <StorybookPreview key={shown.id} entry={shown} />
             ) : (
                 <AdwToolbarView top={<AdwHeaderBar />}>
                     <AdwStatusPage
@@ -109,12 +113,14 @@ const Storybook = ({
 }: StorybookProps): ReactNode => (
     <AdwApplication applicationId={applicationId} flags={Gio.ApplicationFlags.NON_UNIQUE}>
         <AdwApplicationWindow title={title} defaultWidth={1200} defaultHeight={800} onCloseRequest={quit}>
-            <StorybookView
-                catalog={catalog}
-                title={title}
-                initialStoryId={initialStoryId}
-                onStorySelected={onStorySelected}
-            />
+            <DefaultApplicationIdContext value={`${applicationId}.Story${String(process.pid)}`}>
+                <StorybookView
+                    catalog={catalog}
+                    title={title}
+                    initialStoryId={initialStoryId}
+                    onStorySelected={onStorySelected}
+                />
+            </DefaultApplicationIdContext>
         </AdwApplicationWindow>
     </AdwApplication>
 );

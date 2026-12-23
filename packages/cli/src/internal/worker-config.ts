@@ -11,6 +11,7 @@ const writeWorkerConfig = async (
     root: string,
     loadConfig: ConfigLoader,
     localeDir: string | null | undefined,
+    applicationId?: string,
 ): Promise<void> => {
     const config = await loadConfig.resolve(root);
 
@@ -20,6 +21,7 @@ const writeWorkerConfig = async (
             config,
             localeDir == null ? null : resolve(root, localeDir),
             namespaceDomains(resolveCatalogProject(root, config.translationDomain)),
+            applicationId,
         ),
     );
 };

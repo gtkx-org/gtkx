@@ -204,6 +204,48 @@ describe("gtkx storybook", () => {
         await expect(invoke(["storybook", "--cwd", app])).rejects.toThrow();
     });
 
+    it("gives stories and their workers the explorer's application ID, which also names the application's icon", async () => {
+        using project = createProject({ applicationIcon: "data/icons" });
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.json");
+        project.write(
+            "data/icons/hicolor/scalable/apps/org.gtkx.example.svg",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+        );
+        project.write(
+            "src/worker.ts",
+            'import { parentPort } from "node:worker_threads";\nimport { applicationId } from "virtual:gtkx-config";\nparentPort?.postMessage(applicationId);',
+        );
+        project.write(
+            "src/example.stories.tsx",
+            `import { Display } from "@gtkx/gi/gdk";
+            import { IconTheme } from "@gtkx/gi/gtk";
+            import { writeFileSync } from "node:fs";
+            import { Worker } from "node:worker_threads";
+            import { useEffect } from "react";
+            import { applicationId } from "virtual:gtkx-config";
+            const Example = () => {
+                useEffect(() => {
+                    const hasIcon = IconTheme.getForDisplay(Display.getDefault()).hasIcon(applicationId);
+                    new Worker(new URL("./worker.ts", import.meta.url)).once("message", (workerApplicationId) => {
+                        const seen = { applicationId, workerApplicationId, hasIcon };
+                        writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(seen));
+                    });
+                }, []);
+                return null;
+            };
+            export default { title: "Example", component: Example }; export const Shown = {};`,
+        );
+
+        await withSession("storybook", project.root, readyPath, () => Promise.resolve());
+
+        expect(JSON.parse(readFileSync(readyPath, "utf8"))).toEqual({
+            applicationId: "org.gtkx.example.Storybook",
+            workerApplicationId: "org.gtkx.example.Storybook",
+            hasIcon: true,
+        });
+    });
+
     it.each([
         {
             name: "an application",

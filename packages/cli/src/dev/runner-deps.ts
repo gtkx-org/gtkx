@@ -31,7 +31,7 @@ import { AWAIT_WRITE_FINISH } from "./vite-dev-server.js";
 
 type DevRunnerDepsOptions = {
     translationDomain: string;
-    mcpApplicationId: string;
+    applicationId: string;
     loadConfig: ConfigLoader;
     mcpSocketPath?: string | undefined;
     headless?: boolean | undefined;
@@ -239,6 +239,7 @@ const devPlugins =
             mode: DEV_MODE,
             entryPath,
             configFile,
+            applicationId: options.applicationId,
             loadConfig: options.loadConfig,
             onCatalogsWritten: catalogWrites.record,
             shouldWarnGraduatedFuture: false,
@@ -304,9 +305,9 @@ const createDevRunnerDeps = (
 ): DevRunnerDeps => ({
     createServer,
     waitForApplicationId: (timeoutMs, shouldKeepWaiting) =>
-        waitForApplicationId(options.mcpApplicationId, timeoutMs, shouldKeepWaiting),
+        waitForApplicationId(options.applicationId, timeoutMs, shouldKeepWaiting),
     translationDomain: options.translationDomain,
-    mcpApplicationId: options.mcpApplicationId,
+    mcpApplicationId: options.applicationId,
     startMcpClient: (applicationId, loadAppModule, reportUncaughtError) => {
         const loadTesting = cacheTestingModule(async () => {
             const [publicApi, internals] = await Promise.all([
