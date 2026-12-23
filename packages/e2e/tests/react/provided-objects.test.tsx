@@ -1,3 +1,6 @@
+import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
+import * as Gtk from "@gtkx/gi/gtk";
+import * as Pango from "@gtkx/gi/pango";
 import { GdkDmabufTexture, GdkGLTexture, GdkMemoryTexture } from "@gtkx/jsx/gdk";
 import { GdkPixbufSimpleAnimIter } from "@gtkx/jsx/gdkpixbuf";
 import {
@@ -11,6 +14,7 @@ import {
 } from "@gtkx/jsx/gio";
 import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { createElement, type JSX, type ReactNode } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -76,5 +80,28 @@ describe("elements of objects only their library creates", () => {
 
     it.each(LIBRARY_CREATED)("refuses a %s element", async (name) => {
         await expect(render(createPortal(createElement(name), rootElement))).rejects.toThrow();
+    });
+});
+
+describe("constructors of objects that crash the process when they are used", () => {
+    it("throw for a class that only its library's functions create", () => {
+        const context = new Gtk.Label().createPangoContext();
+        // @ts-expect-error Pango.Layout is abstract
+        const Layout: new (context: Pango.Context) => object = Pango.Layout;
+
+        expect(() => new Layout(context)).toThrow(Error);
+        expect(Pango.Layout.new(context).getLineCount()).toBe(1);
+    });
+
+    it("throw for a class that only its subclasses implement", () => {
+        const Subclass = registerClass(class extends GdkPixbuf.PixbufAnimation {}, {
+            typeName: "GtkxPixbufAnimationSubclass",
+        });
+        // @ts-expect-error GdkPixbuf.PixbufAnimation is abstract
+        const PixbufAnimation: new () => object = GdkPixbuf.PixbufAnimation;
+
+        expect(() => new PixbufAnimation()).toThrow(Error);
+        expect(new Subclass()).toBeInstanceOf(GdkPixbuf.PixbufAnimation);
+        expect(new GdkPixbuf.PixbufSimpleAnim().getWidth()).toBe(0);
     });
 });
