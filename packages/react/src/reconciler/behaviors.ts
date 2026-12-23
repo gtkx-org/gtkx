@@ -15,13 +15,18 @@ type SlotPlaceInfo = PlaceInfo & {
     typeName: string;
 };
 
+type SlotMoveInfo = SlotPlaceInfo & {
+    /** Position the child held, before the move, among the slot's children the same behavior holds. */
+    previousIndex: number;
+};
+
 type SlotDetachInfo<C extends GObject.Object> = Omit<DetachInfo, "remaining"> & { remaining: readonly C[] };
 
 type SlotHooks<P extends GObject.Object, C extends GObject.Object> = {
     accepts?: ((parent: P) => boolean) | undefined;
     attach: (parent: P, child: C, info: SlotPlaceInfo) => unknown;
     detach?: (parent: P, child: C, info: SlotDetachInfo<C>) => void;
-    reorder?: (parent: P, child: C, info: PlaceInfo) => unknown;
+    reorder?: (parent: P, child: C, info: SlotMoveInfo) => unknown;
     resolve?: (parent: P, child: C) => GObject.Object | null;
 };
 
@@ -234,7 +239,7 @@ const slot = <P extends GObject.Object, C extends GObject.Object>(
     slotMatchers.set(behavior, { slotName, childClass, matches });
 
     if (reorder !== undefined) {
-        behavior.reorder = (object, child, info) => reorder(object as P, child as C, info) ?? true;
+        behavior.reorder = (object, child, info) => reorder(object as P, child as C, info as SlotMoveInfo) ?? true;
     }
 
     if (detach !== undefined) {
@@ -507,5 +512,6 @@ export {
     holdsOneChild,
     attachingOnCommit,
     attachesOnCommit,
+    type SlotMoveInfo,
     type SlotPlaceInfo,
 };

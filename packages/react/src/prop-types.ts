@@ -39,11 +39,17 @@ type MenuItemAttributes = {
     hiddenWhen?: "action-disabled" | "action-missing" | "macos-menubar" | null;
     /** Accelerator shown beside the entry, in `Gtk.acceleratorParse` syntax such as `<Control>n`. */
     accel?: string | null;
-    /** Name of the icon shown for the entry or the submenu it opens. */
+    /**
+     * Name of the icon shown for the entry or the submenu it opens. A popover menu shows it only when there is no
+     * `label`.
+     */
     icon?: string | null;
     /** Name of the icon shown instead of the label in a section displayed as a row of buttons. */
     verbIcon?: string | null;
-    /** Whether `label` is Pango markup. */
+    /**
+     * Whether `label` is Pango markup. GTK still shows the tags as text in the heading of a section, in the title of
+     * an open submenu and in the top-level entries of a `GtkPopoverMenuBar`.
+     */
     useMarkup?: boolean | null;
     /** Name of a boolean action tracking whether the entry's submenu is open. */
     submenuAction?: string | null;
@@ -356,7 +362,10 @@ type ActionMapProps = {
 
 /** Props of a `Gio.Menu` element. */
 type MenuProps = {
-    /** Entries the menu is rebuilt from whenever they change. */
+    /**
+     * Entries of the menu. A change replaces only the entries that differ, and a change inside a `submenu` or
+     * `section` keeps the entry that holds it, so an open menu stays open.
+     */
     items?: ArrayProp<MenuItem> | null | undefined;
 } & ChildrenProps;
 

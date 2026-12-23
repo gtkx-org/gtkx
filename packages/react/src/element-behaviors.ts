@@ -863,13 +863,8 @@ const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.
     },
 });
 
-const menuAttributeValue = (value: string | boolean | null): GLib.Variant | null => {
-    if (value === null) {
-        return null;
-    }
-
-    return typeof value === "boolean" ? GLib.Variant.newBoolean(value) : GLib.Variant.newString(value);
-};
+const menuAttributeValue = (value: string | boolean | null): GLib.Variant | null =>
+    value === null || value === false ? null : GLib.Variant.newString(String(value));
 
 const menuItemAttributes = Object.entries(MENU_ITEM_ATTRIBUTES).map(([prop, attribute]) =>
     value<Gio.MenuItem, string | boolean | null>(prop, (item, next) => {
@@ -1530,14 +1525,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 attach: (menu, item, info) => {
                     menu.insertItem(info.index, item);
                 },
-                reorder: (menu, _item, info) => {
-                    menu.removeAll();
-
-                    for (const item of info.children) {
-                        if (item instanceof Gio.MenuItem) {
-                            menu.appendItem(item);
-                        }
-                    }
+                reorder: (menu, item, info) => {
+                    menu.remove(info.previousIndex);
+                    menu.insertItem(info.index, item);
                 },
                 detach: (menu, _item, info) => {
                     menu.remove(info.index);

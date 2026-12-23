@@ -21,7 +21,7 @@ import {
     attachesOnCommit,
     claimingSlot,
     holdsOneChild,
-    type SlotPlaceInfo,
+    type SlotMoveInfo,
     slotAccepting,
     slotAcceptsType,
     slotChildTypeNames,
@@ -127,13 +127,17 @@ const placeInfo = (
     entry: PlacedChild,
     index: number,
     behavior: ElementBehavior,
-): SlotPlaceInfo => {
+    previous: number = index,
+): SlotMoveInfo => {
     const entries = parent.placements.get(entry.slot) ?? [];
 
     return {
         slot: entry.slot,
         get index() {
             return countHeldBefore(entries, index, behavior);
+        },
+        get previousIndex() {
+            return countHeldBefore(entries.toSpliced(index, 1), previous, behavior);
         },
         sibling: findPrecedingHeld(entries, index, behavior),
         adopted: entry.adopted,
@@ -1029,7 +1033,13 @@ const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[
     }
 };
 
-const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[], index: number): void => {
+const moveEntry = (
+    parent: ElementNode,
+    entry: PlacedChild,
+    entries: PlacedChild[],
+    index: number,
+    previous: number,
+): void => {
     const behavior = entry.behavior;
     const reorder = behavior?.reorder;
 
@@ -1046,7 +1056,7 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild
     }
 
     const claim = applyPlacement(parent, () =>
-        reorder(parent.object, entry.object, placeInfo(parent, entry, index, behavior)),
+        reorder(parent.object, entry.object, placeInfo(parent, entry, index, behavior, previous)),
     );
     adoptedFrom(parent, entry, behavior, claim);
     applyLazyProps(entry);
@@ -1167,7 +1177,7 @@ const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, befo
     placedEntries.set(node, entry);
 
     if (isMove) {
-        moveEntry(parent, entry, entries, index);
+        moveEntry(parent, entry, entries, index, existing);
     } else {
         placeNew(parent, entry, entries, index);
     }
