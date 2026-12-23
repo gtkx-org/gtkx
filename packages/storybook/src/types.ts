@@ -90,8 +90,8 @@ type Annotations<TArgs extends object> = {
     render?: StoryRender<TArgs>;
     /**
      * Functions the explorer runs before it renders the story, those of the preview first and the story's own last.
-     * It runs the functions they return, in reverse order, when the story is reset, reloaded or closed, or another
-     * one is selected. A story composed with `composeStories` or `composeStory` does not run them.
+     * It runs the functions they return, in reverse order, when another story is selected, when this one is reset or
+     * reloaded, and when the explorer closes. A story composed with `composeStories` or `composeStory` runs neither.
      */
     beforeEach?: BeforeEach<TArgs> | BeforeEach<TArgs>[];
     /**

@@ -1,5 +1,8 @@
 declare module "virtual:gtkx-config" {
-    /** The application id from `gtkx.config.ts`, used as the default for application elements. */
+    /**
+     * The application id from `gtkx.config.ts`, used as the default for application elements. In the Storybook explorer
+     * it has a `.Storybook` suffix, and application elements in stories default to an id of their own.
+     */
     export const applicationId: import("@gtkx/config").ResolvedConfig["applicationId"];
     /** The production application id, used as the gettext domain and for the program name in every mode. */
     export const translationDomain: import("@gtkx/config").ResolvedConfig["translationDomain"];
