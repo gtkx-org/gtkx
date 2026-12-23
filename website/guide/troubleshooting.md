@@ -56,8 +56,6 @@ When the app was added to an existing [workspace](/guide/workspaces#add-an-app),
 
 Codegen reports that a GIR file, such as `GtkSource-5.gir`, was not found on `girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file). For `Adw-1.gir`, turn on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) or install [GTK's and libadwaita's development packages](/guide/configuration-and-codegen#gtk-from-the-system).
 
-When codegen reports that `pkg-config` failed querying `gobject-introspection-1.0`, install GObject Introspection's development files, which the [system packages](/guide/getting-started#system-packages) include.
-
 ### Codegen stops on a linked GTKX package
 
 Codegen writes the bindings into the `node_modules` the GTKX packages are installed in. Node resolves the imports of each GTKX package from its real location, so codegen stops with an error when a GTKX package that imports the bindings cannot reach them from there: when it is linked from another directory, as `npm link`, `pnpm link` and npm `file:` dependencies on a directory install it, or installed in an ancestor directory's `node_modules`. Install the GTKX packages with the package manager's default layout instead, from a registry or from packed tarballs.
@@ -178,7 +176,7 @@ These changes restart the app and reset its state. The terminal usually names th
 
 ### Sway does not start in a container
 
-Fedora may install Sway with the `CAP_SYS_NICE` file capability. A rootless container that excludes that capability can fail to start Sway with exit status 126, before a test runs. Check the container capability policy. For a disposable test container, removing the capability with `sudo setcap -r "$(command -v sway)"` allows Sway to run without it. This is a container workaround, not a desktop setup step.
+Tests and `gtkx dev --headless` stop with `spawn EPERM`, and running `sway` in a shell fails with exit status 126. Fedora and Arch Linux may install Sway with the `CAP_SYS_NICE` file capability, and a rootless container that excludes that capability cannot start it. Check the container capability policy. For a disposable test container, removing the capability with `sudo setcap -r "$(command -v sway)"` allows Sway to run without it. This is a container workaround, not a desktop setup step.
 
 ### Tests stop before they start with `isolate: false`
 
