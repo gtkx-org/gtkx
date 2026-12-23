@@ -377,6 +377,45 @@ describe("headless Vitest integration", () => {
             await expect.poll(() => existsSync(join(directory.path, `${name}.exited`))).toBe(true);
     });
 
+    it("tears down the display of a worker that Vitest kills while it exits", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-killed-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            'export default { applicationId: "org.gtkx.vitest", codegen: false };',
+        );
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { include: ["*.test.mjs"] } };`,
+        );
+        writeFileSync(
+            join(directory.path, "hangs.test.mjs"),
+            `import { test } from "vitest";
+            import { writeFileSync } from "node:fs";
+            const hang = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+            process.prependListener("SIGTERM", hang);
+            process.prependListener("exit", hang);
+            test("reports its runtime", () => {
+                writeFileSync(new URL("./runtime", import.meta.url), process.env.XDG_RUNTIME_DIR);
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            await runner.start();
+        } finally {
+            await runner.close();
+        }
+        expect(existsSync(readFileSync(join(directory.path, "runtime"), "utf8"))).toBe(false);
+    });
+
     it("tears down a worker's display and leaves a crashed worker's to recovery when test.env sets TMPDIR", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-tmpdir-"));
         const workerTemp = join(directory.path, "tmp");
