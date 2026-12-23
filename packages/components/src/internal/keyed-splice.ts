@@ -178,6 +178,33 @@ function keyedSplices(
 }
 
 /**
+ * Joins each splice with the one before it when the rows kept between them are no more than the rows it changes, up to
+ * {@link SEARCH_LIMIT} added rows. GTK fills the view with rows after every emission, so splices close to each other
+ * would bind rows that the next one takes away again. The kept rows are removed and added in one emission, as moved
+ * rows are, and keep their list item, focus and selection.
+ */
+function joinedSplices(splices: KeyedSplice[]): KeyedSplice[] {
+    const joined: KeyedSplice[] = [];
+
+    for (const splice of splices) {
+        const last = joined.at(-1);
+
+        if (
+            last !== undefined &&
+            splice.start - last.start - last.added <= splice.removed + splice.added &&
+            splice.start + splice.added - last.start <= SEARCH_LIMIT
+        ) {
+            last.removed = splice.previousStart + splice.removed - last.previousStart;
+            last.added = splice.start + splice.added - last.start;
+        } else {
+            joined.push({ ...splice });
+        }
+    }
+
+    return joined;
+}
+
+/**
  * Splits each splice that removes entries and adds more than {@link SEARCH_LIMIT} rows into blocks of `blockSize`
  * entries, each removed and added in one emission, so GTK reads the rows of at most the blocks that held a row it
  * tracks. A moved row keeps its list item, focus and selection only when it stays in its block; otherwise the focus
@@ -211,4 +238,4 @@ function blocks({ start, previousStart, removed, added }: KeyedSplice, size: num
     });
 }
 
-export { boundedSplices, keyedSplices, SEARCH_LIMIT, type KeyedSplice };
+export { boundedSplices, joinedSplices, keyedSplices, SEARCH_LIMIT, type KeyedSplice };

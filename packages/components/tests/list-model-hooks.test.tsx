@@ -244,6 +244,33 @@ describe("useFlattenListModel", () => {
         expect(list.log.headerMounts).toEqual([]);
     });
 
+    it("announces a whole section when rows join its end before another section, and keeps its selected row", async () => {
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const fruit = group("fruit", "Fruit", rows("apple", "pear"));
+        const veg = group("veg", "Veg", rows("leek"));
+        const list = await renderGroups([fruit, veg], selectionRef);
+        await act(() => {
+            selectionRef.current?.setSelected(1);
+        });
+
+        await list.to([{ ...fruit, rows: [...fruit.rows, ...rows("plum")] }, veg]);
+        await waitFor(() => {
+            expect(labelTexts(list.container)).toEqual(["Fruit:Fruit", "apple", "pear", "plum", "Veg:Veg", "leek"]);
+        });
+        expect(list.log.splices).toEqual([[0, 2, 3]]);
+        const selected = selectionRef.current?.getSelectedItem();
+        expect(selected instanceof ItemObject ? selected.key : null).toBe("pear");
+
+        await list.to([fruit, { ...veg, rows: [...veg.rows, ...rows("kale")] }]);
+        await waitFor(() => {
+            expect(labelTexts(list.container)).toEqual(["Fruit:Fruit", "apple", "pear", "Veg:Veg", "leek", "kale"]);
+        });
+        expect(list.log.splices).toEqual([
+            [2, 1, 0],
+            [3, 0, 1],
+        ]);
+    });
+
     it("moves a section among 2,000 rows in one splice that keeps its selected row", async () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
         const groups = Array.from({ length: 20 }, (_, section) =>

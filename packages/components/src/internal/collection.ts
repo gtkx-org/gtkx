@@ -16,6 +16,7 @@ import { createLevel, createTree, syncChildren, type Tree } from "../tree-list-m
 import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
 import { joinParts } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
+import { orderSections, placeSection, type SectionPlace } from "./section-end.js";
 
 type CollectionSource = {
     items: ListItem[] | undefined;
@@ -27,6 +28,7 @@ type Group = {
     section: ItemObject<ListSection> | null;
     root: ListModelStore<ListItem>;
     tree: Tree<ListItem> | null;
+    place: SectionPlace;
     expanded: Set<Gtk.TreeListRow>;
 };
 
@@ -167,8 +169,9 @@ function createGroup({ key, section, items }: GroupSource, isTree: boolean): Gro
     const root = isTree ? createLevel(items, keyFor) : createListModel(items, keyFor);
     root.section = object;
     root.isSameValue = isSameItem;
+    const tree = isTree ? createTree(root, TREE_OPTIONS) : null;
 
-    return { section: object, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
+    return { section: object, root, tree, place: placeSection(tree?.model ?? root), expanded: new Set() };
 }
 
 function updateGroup(
@@ -226,6 +229,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     state.groups = groups;
     state.keys = keys;
     state.positions = positions;
+    orderSections(groups.map(({ place }) => place));
     notifyValues(renamed);
 }
 

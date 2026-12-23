@@ -465,8 +465,12 @@ function CellImpl<H extends CellHost>({ record, render, shouldRecycle }: CellPro
     );
 }
 
+/**
+ * Renders the store's cells. In development React keeps the stack that created each element, and a stack keeps the
+ * array whose `map` it runs in, so `records.map` would keep every cell of that render alive, removed ones included.
+ */
 function ItemCells<H extends CellHost>({ store, render, shouldRecycle }: ItemCellsProps<H>): ReactNode {
-    return useCellRecords(store).map((record) => (
+    return Array.from(useCellRecords(store), (record) => (
         <Cell key={record.key} record={record} version={record.version} render={render} shouldRecycle={shouldRecycle} />
     ));
 }

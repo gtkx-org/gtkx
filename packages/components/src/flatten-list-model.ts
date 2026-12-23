@@ -6,6 +6,7 @@ import { useLayoutEffect, useState } from "react";
 import type { FlattenListModelOptions, ItemKey } from "./types.js";
 import { boundedSplices, type KeyedSplice, keyedSplices } from "./internal/keyed-splice.js";
 import { keepingListFocus } from "./internal/list-focus.js";
+import { orderSections, placeSection, type SectionPlace } from "./internal/section-end.js";
 import {
     applyItems,
     assignValue,
@@ -20,6 +21,7 @@ import {
 type Section<S, T> = {
     object: ItemObject<S>;
     model: ListModelStore<T>;
+    place: SectionPlace;
 };
 
 type FlattenState<S, T> = {
@@ -40,7 +42,7 @@ function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModel
     const model = createListModel(options.getItems(section), options.itemKey);
     model.section = object;
 
-    return { object, model };
+    return { object, model, place: placeSection(model) };
 }
 
 function sectionFor<S, T>(
@@ -100,6 +102,7 @@ function applySections<S, T>(
     state.keys = keys;
     state.positions = positions;
     state.entries = new Map(next.map((entry) => [entry.object.key, entry]));
+    orderSections(next.map(({ place }) => place));
     notifyValues(changed);
 }
 
@@ -126,10 +129,11 @@ function createFlatten<S, T>(sections: readonly S[], options: FlattenListModelOp
  * takes a later array in a layout effect of the commit that rendered it. A section keeps its place in the model while
  * its key stays in the array, and a section that is no longer `Object.is`-equal to the previous one under its key
  * takes the items `getItems` returns for it: only the rows that changed are spliced, and the header bound to the
- * section renders again. A section that moves is spliced with the sections it crosses, as a moved item of
- * {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans more than 4,096
- * rows, each of its sections is spliced on its own instead, and the rows of a moved section lose their list items,
- * selection and focus.
+ * section renders again. Rows added at the end of a section that another one follows splice the whole section, whose
+ * other rows keep their list items, selection and focus, because GTK before 4.25.1 can crash otherwise. A section that
+ * moves is spliced with the sections it crosses, as a moved item of {@link useListModel} is, so GTK keeps its rows,
+ * their selection and focus. When that splice spans more than 4,096 rows, each of its sections is spliced on its own
+ * instead, and the rows of a moved section lose their list items, selection and focus.
  *
  * The model reads the arrays by position after the commit, so pass new arrays for a change rather than mutating them.
  *

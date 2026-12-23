@@ -193,15 +193,32 @@ describe("useListModel", () => {
     });
 
     it("moves rows with their state in one splice over the rows they cross", async () => {
-        const list = await renderWords(words("a", "b", "c", "d", "e", "f"));
-        await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f"]);
+        const list = await renderWords(words("a", "b", "c", "d", "e", "f", "g", "h", "i"));
+        await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f", "g:g", "h:h", "i:i"]);
 
-        await list.to(words("b", "a", "c", "d", "f", "e"));
-        await list.texts(["b:b", "a:a", "c:c", "d:d", "f:f", "e:e"]);
+        await list.to(words("b", "a", "c", "d", "e", "f", "g", "i", "h"));
+        await list.texts(["b:b", "a:a", "c:c", "d:d", "e:e", "f:f", "g:g", "i:i", "h:h"]);
         expect(list.log.splices).toEqual([
             [0, 2, 2],
-            [4, 2, 2],
+            [7, 2, 2],
         ]);
+        expect(list.log.mounts).toEqual([]);
+    });
+
+    it("changes rows with few kept rows between them in one splice that keeps those rows' state and selection", async () => {
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const list = await renderWords(words("a", "b", "c", "d", "e", "f"), { selectionRef });
+        await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f"]);
+        await act(() => {
+            selectionRef.current?.setSelected(3);
+        });
+
+        await list.to(words("a", "d", "f"));
+        await list.texts(["a:a", "d:d", "f:f"]);
+        const selected = selectionRef.current?.getSelectedItem();
+
+        expect(list.log.splices).toEqual([[1, 4, 1]]);
+        expect(selected instanceof ItemObject ? selected.key : null).toBe("d");
         expect(list.log.mounts).toEqual([]);
     });
 
