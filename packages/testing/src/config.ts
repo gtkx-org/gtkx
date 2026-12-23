@@ -36,10 +36,11 @@ type Config = {
     actionabilityTimeout: number;
 
     /**
-     * Maximum milliseconds `render` waits for window layout and activation. Activation needs a
-     * compositor round trip, so this is longer than {@link Config.actionabilityTimeout}. Rendering
-     * resolves as soon as activation succeeds, or the compositor maps the window without activating
-     * it, without waiting out the timeout.
+     * Maximum milliseconds `render` waits for the first window of a tree rendered into `rootElement`,
+     * and then for window layout and activation. Activation needs a compositor round trip, so this is
+     * longer than {@link Config.actionabilityTimeout}. Rendering resolves as soon as activation
+     * succeeds, or the compositor maps the window without activating it, without waiting out the
+     * timeout.
      *
      * @defaultValue `5000`
      */

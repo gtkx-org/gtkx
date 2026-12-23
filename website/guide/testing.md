@@ -125,7 +125,7 @@ await render(<App />, { container: rootElement });
 
 An application window such as `AdwApplicationWindow` must render inside an application element, so wrap a window component tested on its own in `AdwApplication`. Use the `wrapper` option for context providers.
 
-Automatic cleanup unmounts rendered trees after each test. For hooks, use `renderHook` and assert on `result.current`.
+Automatic cleanup unmounts rendered trees after each test and closes the windows still open, such as a file chooser. When a test file ends, the roots it created itself with `createRoot` are unmounted too. For hooks, use `renderHook` and assert on `result.current`.
 
 <span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop; [Troubleshooting](/guide/troubleshooting#tests-fail-after-vi-resetmodules) explains why `vi.resetModules()` cannot reset it.
 

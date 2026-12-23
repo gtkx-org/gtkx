@@ -7,24 +7,26 @@ const CLOCK_STALL_FALLBACK_MS = 500;
 
 const hasFrameClock = (widget: Gtk.Widget | null): widget is Gtk.Widget => widget?.getFrameClock() != null;
 
+/** Calls back once a frame finds the widget ready, the widget is hidden or destroyed, or the timeout elapses. */
 const runUntilReady = (widget: Gtk.Widget, isReady: () => boolean, timeout: number, finish: () => void): void => {
-    let tickId = 0;
-
-    const fallback = scheduleTimeout(() => {
+    const stop = (): void => {
+        cancelTimeout(fallback);
+        widget.off("unmap", stop);
         widget.removeTickCallback(tickId);
         finish();
-    }, timeout);
+    };
 
-    tickId = widget.addTickCallback(() => {
-        if (!isReady()) {
-            return GLib.SOURCE_CONTINUE;
+    const fallback = scheduleTimeout(stop, timeout);
+
+    const tickId = widget.addTickCallback(() => {
+        if (isReady()) {
+            stop();
         }
 
-        cancelTimeout(fallback);
-        finish();
-
-        return GLib.SOURCE_REMOVE;
+        return GLib.SOURCE_CONTINUE;
     });
+
+    widget.on("unmap", stop);
 };
 
 const scheduleNextFrame = (widget: Gtk.Widget): Promise<void> =>

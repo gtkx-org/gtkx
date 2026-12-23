@@ -1,5 +1,6 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
+import { type ReactNode, useEffect } from "react";
 import { mappedToplevels } from "./window-state.js";
 
 type HarnessWindow = {
@@ -46,8 +47,19 @@ const createHarnessWindow = (): HarnessWindow => {
     return { window, content };
 };
 
-const presentWithCaretAtEnd = (window: Gtk.Window): void => {
-    window.present();
+/**
+ * Presents the harness window and runs the main loop until it has drawn, so that the compositor maps it before the
+ * windows a tree opens over it, and activates those. It does not wait asynchronously: a promise that rejects before the
+ * tree reads it would go unhandled.
+ */
+const presentHarnessWindow = (window: Gtk.Window | null): void => {
+    if (window) {
+        window.present();
+        Gtk.testWidgetWaitForDraw(window);
+    }
+};
+
+const placeCaretAtEnd = (window: Gtk.Window): void => {
     const focus = window.getFocus();
 
     if (focus instanceof Gtk.Text) {
@@ -55,36 +67,33 @@ const presentWithCaretAtEnd = (window: Gtk.Window): void => {
     }
 };
 
+const focusInitialWidget = (window: Gtk.Window): void => {
+    if (window.getFocus() === null) {
+        window.childFocus(Gtk.DirectionType.TAB_FORWARD);
+    }
+
+    placeCaretAtEnd(window);
+};
+
+/**
+ * Gives the harness window its initial focus, unless an effect of the tree has set one. GTK focuses the first focusable
+ * widget of a window as it shows it, before its first layout, and the harness window is shown empty. The microtask runs
+ * before that layout too, once React has made the commits that follow the first, such as one of an error boundary.
+ */
+const InitialFocus = ({ window }: { window: Gtk.Window }): ReactNode => {
+    useEffect(() => {
+        queueMicrotask(() => {
+            focusInitialWidget(window);
+        });
+    }, [window]);
+
+    return null;
+};
+
+/** The windows open over a window, oldest first. */
 const findTransients = (window: Gtk.Window): Gtk.Window[] =>
     mappedToplevels()
         .filter((toplevel) => toplevel.getTransientFor() === window)
         .toReversed();
 
-/**
- * Presents the harness window after the windows its tree already opened over it, which are hidden
- * first and returned oldest first for `presentHarnessTransient`, because a compositor activates a
- * newly mapped window but not one that is presented again.
- */
-const presentHarnessWindow = (window: Gtk.Window | null): Gtk.Window[] => {
-    if (!window) {
-        return [];
-    }
-
-    const transients = findTransients(window);
-
-    for (const transient of transients) {
-        transient.setVisible(false);
-    }
-
-    presentWithCaretAtEnd(window);
-
-    return transients;
-};
-
-/**
- * Presents a window `presentHarnessWindow` returned. The compositor maps windows in the order their
- * first frames reach it and activates the last, so each must be shown before the next is presented.
- */
-const presentHarnessTransient: (transient: Gtk.Window) => void = presentWithCaretAtEnd;
-
-export { createHarnessWindow, presentHarnessTransient, presentHarnessWindow };
+export { createHarnessWindow, findTransients, InitialFocus, placeCaretAtEnd, presentHarnessWindow };
