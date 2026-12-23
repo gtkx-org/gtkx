@@ -10,11 +10,21 @@ import {
     symlinkSync,
     unlinkSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, withSession } from "./invoke.js";
+import { invoke, startDevSession, withSession } from "./invoke.js";
+
+const loadedLibraryPath = (name: string): string => {
+    const [path] = readFileSync("/proc/self/maps", "utf8").match(new RegExp(`/\\S*/${RegExp.escape(name)}\\S*`)) ?? [];
+
+    if (path === undefined) {
+        throw new Error(`The test process does not load ${name}`);
+    }
+
+    return path;
+};
 
 describe("gtkx dev restarts", () => {
     it("reloads imported configuration after atomic saves and missing directories are created", async () => {
@@ -127,6 +137,36 @@ describe("gtkx dev restarts", () => {
 
         project.write("gir/Probe-1.0.gir", gir(["user_name", "host_name", "real_name"]));
         expect(await invoke(["build", "--cwd", project.root])).toContain("generated bindings out of date");
+    }, 600_000);
+
+    it("waits for a change when a listed library fails to load", async () => {
+        using project = createProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["gir"] });
+        const readyPath = join(project.root, "ready.txt");
+        const libraryPath = join(project.root, "lib/libprobe.so");
+        project.write(
+            "gir/Probe-1.0.gir",
+            `<?xml version="1.0"?>
+            <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+              xmlns:c="http://www.gtk.org/introspection/c/1.0">
+              <include name="GObject" version="2.0"/>
+              <namespace name="Probe" version="1.0" shared-library="${libraryPath}" c:prefix="Probe">
+                <function name="process_id" c:identifier="getpid">
+                  <return-value transfer-ownership="none"><type name="gint" c:type="int"/></return-value>
+                </function>
+              </namespace>
+            </repository>`,
+        );
+        project.write(
+            "src/index.ts",
+            `import * as Probe from "@gtkx/gi/probe";
+            import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(readyPath)}, String(Probe.processId() === process.pid));`,
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("Waiting for a change");
+        mkdirSync(dirname(libraryPath));
+        symlinkSync(loadedLibraryPath("libc.so"), libraryPath);
+        await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe("true");
     }, 600_000);
 
     it("loads Glitter into the app and its forked children only while future.v3UseGlitter is on", async () => {

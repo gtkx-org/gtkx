@@ -77,7 +77,7 @@ A function that native code calls, such as a signal handler, a draw function or 
 
 Use Node's [`uncaughtExceptionMonitor`](https://nodejs.org/api/process.html#event-uncaughtexceptionmonitor) to report crashes without changing that exit. An application that registers its own `uncaughtException` listener replaces the exit and keeps running, as any Node program does, although Node advises against resuming normal work after an uncaught exception. A built app's stack traces point into its minified bundle unless you turn on [`sourceMaps`](/reference/@gtkx/config/index/type-aliases/Config#sourcemaps).
 
-`gtkx dev` behaves like the built application, ends it and starts it again on the next save, while `gtkx storybook` prints the error and keeps the explorer open.
+`gtkx dev` behaves like the built application, ends it and starts it again on the next save, also when the application's own `uncaughtException` listener exits the process, while `gtkx storybook` prints the error and keeps the explorer open.
 
 ## Addon panics
 

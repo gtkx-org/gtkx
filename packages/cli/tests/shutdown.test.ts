@@ -108,6 +108,60 @@ const quittingApplicationSource = (logPath: string): string =>
     );
     createRoot().render(<Logged name="other root" />);`;
 
+const startCommand = (root: string, command: string, ...args: string[]) =>
+    observeChild(spawn(process.execPath, [cliBin(root), command, "--cwd", root, ...args], { stdio: "pipe" }));
+
+const commandLineApplicationSource = (readyPath: string): string =>
+    `import * as Gio from "@gtkx/gi/gio";
+    import * as GLib from "@gtkx/gi/glib";
+    import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+    import { createRoot } from "@gtkx/react";
+    import { writeFileSync } from "node:fs";
+    import { useEffect } from "react";
+    const mainOptions = [
+        { longName: "print-version", description: "Print the version" },
+        { longName: "status", arg: GLib.OptionArg.INT, description: "Answer with this exit status" },
+    ];
+    const handleCommandLine = (commandLine: Gio.ApplicationCommandLine, application: Gio.Application): number => {
+        const status = commandLine.getOptionsDict().lookupValue("status", null)?.getInt32() ?? 0;
+        application.activate();
+        commandLine.setExitStatus(status);
+        commandLine.done();
+        return status;
+    };
+    const MarkShown = () => {
+        useEffect(() => writeFileSync(${JSON.stringify(readyPath)}, String(process.pid)), []);
+        return null;
+    };
+    createRoot().render(
+        <AdwApplication
+            applicationId="org.gtkx.example"
+            flags={Gio.ApplicationFlags.HANDLES_COMMAND_LINE}
+            mainOptions={mainOptions}
+            onHandleLocalOptions={(options) => (options.contains("print-version") ? 0 : -1)}
+            onCommandLine={handleCommandLine}
+        >
+            <AdwApplicationWindow><MarkShown /></AdwApplicationWindow>
+        </AdwApplication>
+    );`;
+
+const crashingApplicationSource = (handle: string): string =>
+    `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+    import { createRoot, quit } from "@gtkx/react";
+    import { useEffect } from "react";
+    process.on("uncaughtException", () => { ${handle} });
+    const Crash = () => {
+        useEffect(() => {
+            setTimeout(() => { throw new Error("Out of ink"); }, 100);
+        }, []);
+        return null;
+    };
+    createRoot().render(
+        <AdwApplication applicationId="org.gtkx.example">
+            <AdwApplicationWindow onCloseRequest={quit}><Crash /></AdwApplicationWindow>
+        </AdwApplication>
+    );`;
+
 const loggedLines = (logPath: string): string[] =>
     readFileSync(logPath, "utf8")
         .split("\n")
@@ -372,51 +426,79 @@ describe("development process shutdown", () => {
         }
     });
 
-    it("stops with status 1 when another process already owns the application ID", async () => {
+    it("ends each launch with the application's own status", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         linkWorkspaceBindings(project.root);
-        project.write(
-            "src/index.tsx",
-            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-            import { createRoot } from "@gtkx/react";
-            import { writeFileSync } from "node:fs";
-            import { useEffect } from "react";
-            const MarkShown = () => {
-                useEffect(() => {
-                    writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
-                }, []);
-                return null;
-            };
-            createRoot().render(
-                <AdwApplication applicationId="org.gtkx.example">
-                    <AdwApplicationWindow><MarkShown /></AdwApplicationWindow>
-                </AdwApplication>
-            );`,
-        );
+        project.write("src/index.tsx", commandLineApplicationSource(readyPath));
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
-            const primary = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
+            const primary = startCommand(project.root, "dev");
             try {
                 await primary.waitForFile(readyPath);
-                const second = observeChild(
-                    spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+                await Promise.all(
+                    [
+                        { args: [], code: 0 },
+                        { args: ["--status", "7"], code: 7 },
+                        { args: ["--print-version"], code: 0 },
+                        { args: ["--unknown"], code: 1 },
+                    ].map(async ({ args, code }) => {
+                        const launch = startCommand(project.root, "dev", "--", ...args);
+                        expect(await launch.waitForExit()).toEqual({ code, signal: null });
+                    }),
                 );
-                try {
-                    expect(await second.waitForExit()).toEqual({ code: 1, signal: null });
-                    expect(second.output()).not.toContain("Entry did not mount an application");
-                    expect(second.output()).not.toContain("Application did not start");
-                } finally {
-                    await second.stop(undefined);
-                }
             } finally {
                 await primary.stop(undefined);
             }
         } finally {
             stopDisplay();
         }
+    });
+
+    it("reports once that the application quit while its entry was loading", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            const quit = Promise.withResolvers<void>();
+            createRoot().render(
+                <AdwApplication
+                    applicationId="org.gtkx.example"
+                    onShutdown={() => void setTimeout(quit.resolve, 200)}
+                />
+            );
+            await quit.promise;`,
+        );
+        const running = startCommand(project.root, "dev", "--headless");
+        expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+        expect(running.output().match(/Application quit/g)).toHaveLength(1);
+    });
+
+    it.each([
+        ["always", "process.exit(1);"],
+        ["when no other listener does", 'if (process.listenerCount("uncaughtException") === 1) process.exit(1);'],
+    ])("starts the application again on a save after its crash handler that %s exits", async (_when, handle) => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        linkWorkspaceBindings(project.root);
+        project.write("src/index.tsx", crashingApplicationSource(handle));
+        const running = startCommand(project.root, "dev", "--headless");
+        await expect.poll(running.output).toContain("Waiting for a change");
+        project.write(
+            "src/index.tsx",
+            `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(readyPath)}, "ready");`,
+        );
+        await running.waitForFile(readyPath);
+    });
+
+    it("ends with the application's status when it quits after handling an uncaught error", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("src/index.tsx", crashingApplicationSource("process.exitCode = 3; quit();"));
+        const running = startCommand(project.root, "dev", "--headless");
+        expect(await running.waitForExit()).toEqual({ code: 3, signal: null });
     });
 
     it("does not blame the command line when the application cannot register its ID", async () => {
@@ -761,9 +843,6 @@ const outputFiles = (directory: string): Record<string, string> =>
     );
 
 const stagedOutputs = (root: string): string[] => globSync(".gtkx/output-*", { cwd: root });
-
-const startCommand = (root: string, command: string, ...args: string[]) =>
-    observeChild(spawn(process.execPath, [cliBin(root), command, "--cwd", root, ...args], { stdio: "pipe" }));
 
 describe("interrupted commands", () => {
     it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("restores the previous build on %s", async (signal) => {

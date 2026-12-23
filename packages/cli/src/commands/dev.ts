@@ -66,6 +66,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                     cwd,
                     configFile,
                     execArgv,
+                    deployOutDir: config.deploy?.outDir,
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
                     headless: args.headless,

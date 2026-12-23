@@ -23,7 +23,7 @@ import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/swc-refresh.js";
 import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
-import { announceDevRunnerStarted, requestDevRunnerRestart } from "./bootstrap.js";
+import { announceDevRunnerFailed, announceDevRunnerStarted, requestDevRunnerRestart } from "./bootstrap.js";
 import { type CatalogWrites, createCatalogWrites } from "./catalog-writes.js";
 import type { WatchedChange } from "./change-queue.js";
 import { disconnectDevTools } from "./devtools.js";
@@ -39,6 +39,10 @@ type DevRunnerDepsOptions = {
     localeDir?: string | null | undefined;
     startupSignals: Disposable;
     hasStoreChanged: () => boolean;
+};
+
+type ApplicationRuns = {
+    runAsync: (this: Gio.Application, argv: readonly string[] | null) => Promise<number>;
 };
 
 const DEV_MODE = "development";
@@ -74,27 +78,24 @@ const currentApplicationRegistrationState = (): ApplicationState => {
     return application.getIsRemote() ? "remote" : "primary";
 };
 
-const watchApplicationRegistration = (): void => {
-    GObject.ObjectClass.peek(Gio.Application);
-    const signalId = GObject.signalLookup("handle-local-options", Gio.Application);
-    const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
-        const application = values[0]?.getObject();
+const recordStartedApplication = (application: Gio.Application): void => {
+    startedApplication = application;
 
-        if (application instanceof Gio.Application) {
-            startedApplication = application;
-            const handlerId = application.connect("notify::is-registered", () => {
-                application.disconnect(handlerId);
+    if (application.getIsRegistered() && application.getIsRemote()) {
+        remoteApplications.add(application);
+    }
+};
 
-                if (application.getIsRegistered() && application.getIsRemote()) {
-                    remoteApplications.add(application);
-                }
-            });
-        }
+const watchApplicationRuns = (): void => {
+    const runs: ApplicationRuns = Gio.Application.prototype;
+    const { runAsync } = runs;
 
-        return true;
-    });
+    runs.runAsync = function (argv) {
+        const completion = runAsync.call(this, argv);
+        recordStartedApplication(this);
 
-    onExit(() => GObject.signalRemoveEmissionHook(signalId, hookId));
+        return completion;
+    };
 };
 
 const watchApplicationShutdown = (onShutdown: () => void): void => {
@@ -189,13 +190,26 @@ const watchWorkerSources = (onSource: (path: string) => void, onChange: (change:
     };
 };
 
-const hasApplicationErrorHandler = (): boolean => process.listenerCount("uncaughtException") > 1;
+const hasApplicationErrorHandler = (): boolean => process.listenerCount("uncaughtException") > 0;
 
-const watchUncaughtErrors = (onUncaughtError: (cause: unknown) => void): void => {
-    process.on("uncaughtException", (cause) => {
-        if (!hasApplicationErrorHandler()) {
-            onUncaughtError(cause);
+const watchUncaughtErrors = (onUncaughtError: (cause: unknown) => void, isShuttingDown: () => boolean): void => {
+    process.once("uncaughtExceptionMonitor", () => {
+        process.prependOnceListener("exit", (code) => {
+            if (code !== 0 && !isShuttingDown()) {
+                error(`Application exited with status ${String(code)} after an uncaught error.`);
+                announceDevRunnerFailed();
+            }
+        });
+    });
+
+    process.addUncaughtExceptionCaptureCallback((cause) => {
+        if (hasApplicationErrorHandler()) {
+            return false;
         }
+
+        onUncaughtError(cause);
+
+        return true;
     });
 };
 
@@ -296,7 +310,7 @@ const createDevRunnerDeps = (
     stopMcpClient,
     disconnectDevTools,
     reportApplicationError: reportMcpApplicationError,
-    watchApplicationRegistration,
+    watchApplicationRuns,
     watchApplicationShutdown,
     watchUncaughtErrors,
     hasApplicationErrorHandler,
