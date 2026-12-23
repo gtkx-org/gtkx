@@ -1,5 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
+import { once } from "@gtkx/utils";
 import { runInAct, runWithActEnvironment } from "../act.js";
 import { getConfig } from "../config.js";
 import { formatRole } from "../role-helpers.js";
@@ -17,7 +19,7 @@ const WINDOW_NOT_ALLOCATED = "its window has not been allocated a size";
 const NOT_MAPPED = "it is not mapped (it is not shown on screen, e.g. it is hidden or on a non-visible page)";
 const POPUP_NOT_ALLOCATED = "the popover it is in has not been allocated a size";
 const BLOCKED_BY_MODAL = "its window is blocked by a modal window holding the grab";
-const NOT_ALLOCATED = "it has not been allocated a size";
+const NOT_LAID_OUT = "GTK has not laid it out";
 const NOT_TARGETABLE = "it cannot receive pointer input (its can-target property is off)";
 const ACTIONABLE_HOP_MS = 1;
 
@@ -131,10 +133,6 @@ const getPickChain = (widget: Gtk.Widget): Gtk.Widget[] => {
 const isUntargetable = (widget: Gtk.Widget): boolean => !widget.getCanTarget();
 
 const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
-    if (!isAllocated(widget)) {
-        return blocked(NOT_ALLOCATED);
-    }
-
     const chain = getPickChain(widget);
     const blocker = chain.find(isUntargetable);
 
@@ -152,8 +150,33 @@ const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
 
 const findEventActionabilityFailure = (widget: Gtk.Widget): Failure | null => blocked(findActionabilityFailure(widget));
 
-const findPointerActionabilityFailure = (widget: Gtk.Widget): Failure | null =>
-    findEventActionabilityFailure(widget) ?? findPointerFailure(widget);
+/**
+ * Creates the check of a pointer helper, which also waits for the first layout of a widget without a size. A layout can
+ * leave the widget without one, so the frame after the check first met the widget that way ends the wait.
+ */
+const createPointerFailureFinder = (): FailureFinder => {
+    let isLaidOut = false;
+
+    const awaitLayout = once((widget: Gtk.Widget): void => {
+        widget.addTickCallback(() => {
+            isLaidOut = true;
+
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+
+    return (widget) => {
+        const failure = findEventActionabilityFailure(widget);
+
+        if (failure !== null || isLaidOut || isAllocated(widget)) {
+            return failure ?? findPointerFailure(widget);
+        }
+
+        awaitLayout(widget);
+
+        return blocked(NOT_LAID_OUT);
+    };
+};
 
 const actionabilityError = (widget: Gtk.Widget, timeout: number, failure: Failure): Error => {
     const error = usageError(
@@ -206,12 +229,12 @@ const wrapEvent = (widget: Gtk.Widget, body: Step): Promise<void> =>
     dispatchWhenActionable(widget, findEventActionabilityFailure, [body]);
 
 /**
- * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: GTK has given it a size, and it is not
- * behind an open Adwaita dialog or inside a widget of its window or popover whose can-target property is off. The steps
- * run in turn, and React commits the state each step's handlers set before the next one runs, as it does between two
- * input events.
+ * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: GTK has laid it out, and it is not behind
+ * an open Adwaita dialog or inside a widget of its window or popover whose can-target property is off. The steps run in
+ * turn, and React commits the state each step's handlers set before the next one runs, as it does between two input
+ * events.
  */
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> =>
-    dispatchWhenActionable(widget, findPointerActionabilityFailure, steps);
+    dispatchWhenActionable(widget, createPointerFailureFinder(), steps);
 
 export { getPointerTarget, wrapEvent, wrapPointerEvent };

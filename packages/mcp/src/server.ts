@@ -808,8 +808,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "for a user. The drag sources of the source widget, or of its nearest ancestor that has one, " +
                 "provide the content. It needs a session started with --headless, and fails when neither the " +
                 "source nor an ancestor has a drag source, neither the target nor an ancestor has a drop target, " +
-                "or the pointer cannot reach the target, as when it is scrolled out of view, covered by another " +
-                "window or in a popover. The result says when no drop target took the drop.",
+                "or the pointer cannot reach the target, as when it is scrolled out of view or in a popover. The " +
+                "result says when no drop target took the drop.",
             inputSchema: dragAndDropShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<DragAndDropResult>(

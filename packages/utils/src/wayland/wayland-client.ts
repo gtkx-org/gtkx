@@ -3,10 +3,14 @@ import { connect, type Socket } from "node:net";
 type WireGlobal = { name: number; version: number };
 type PendingCallback = { resolve: () => void; reject: (error: Error) => void };
 
+/** Receives an event the compositor sends to an object: its opcode, and the encoded arguments. */
+type WaylandListener = (opcode: number, args: Buffer) => void;
+
 type WireState = {
     socket: Socket;
     globals: Map<string, WireGlobal>;
     pending: Map<number, PendingCallback>;
+    listeners: Map<number, WaylandListener>;
     inbox: Buffer;
     nextId: number;
 };
@@ -22,6 +26,8 @@ type WaylandClient = {
     newId: () => number;
     /** Sends a request to an object. */
     request: (objectId: number, opcode: number, args: WaylandArgument[]) => void;
+    /** Calls the listener with each event the compositor sends to an object from now on. */
+    listen: (objectId: number, listener: WaylandListener) => void;
     /** Resolves once the compositor has handled every request sent before it. */
     roundtrip: () => Promise<void>;
     /** Closes the connection, which destroys every object the client created. */
@@ -71,7 +77,8 @@ const sendRequest = (state: WireState, objectId: number, opcode: number, args: W
     state.socket.write(Buffer.concat([header, body]));
 };
 
-const readString = (body: Buffer, offset: number): string => {
+/** Reads the string argument of an event that starts at the offset. */
+const readWaylandString = (body: Buffer, offset: number): string => {
     const length = body.readUInt32LE(offset);
 
     return body.subarray(offset + WORD_SIZE, offset + WORD_SIZE + length - 1).toString("utf8");
@@ -86,7 +93,7 @@ const allocateId = (state: WireState): number => {
 
 const storeGlobal = (state: WireState, body: Buffer): void => {
     const name = body.readUInt32LE(0);
-    const interfaceName = readString(body, WORD_SIZE);
+    const interfaceName = readWaylandString(body, WORD_SIZE);
     const versionOffset = WORD_SIZE + WORD_SIZE + align4(interfaceName.length + 1);
     state.globals.set(interfaceName, { name, version: body.readUInt32LE(versionOffset) });
 };
@@ -114,7 +121,7 @@ const handleEvent = (state: WireState, objectId: number, opcode: number, body: B
     if (objectId === DISPLAY_ID && opcode === DISPLAY_ERROR) {
         rejectPending(
             state,
-            new Error(`The compositor rejected a request: ${readString(body, DISPLAY_ERROR_MESSAGE_OFFSET)}`),
+            new Error(`The compositor rejected a request: ${readWaylandString(body, DISPLAY_ERROR_MESSAGE_OFFSET)}`),
         );
 
         return;
@@ -126,6 +133,7 @@ const handleEvent = (state: WireState, objectId: number, opcode: number, body: B
         return;
     }
 
+    state.listeners.get(objectId)?.(opcode, body);
     settlePending(state, objectId);
 };
 
@@ -169,6 +177,7 @@ const openConnection = (socketPath: string, closedReason: () => Promise<Error>):
             socket,
             globals: new Map(),
             pending: new Map(),
+            listeners: new Map(),
             inbox: Buffer.alloc(0),
             nextId: FIRST_CLIENT_ID,
         };
@@ -223,6 +232,9 @@ const connectWayland = async (socketPath: string, closedReason: () => Promise<Er
         request: (objectId, opcode, args) => {
             sendRequest(state, objectId, opcode, args);
         },
+        listen: (objectId, listener) => {
+            state.listeners.set(objectId, listener);
+        },
         roundtrip: () => roundtrip(state),
         close: () => {
             state.socket.destroy();
@@ -230,4 +242,4 @@ const connectWayland = async (socketPath: string, closedReason: () => Promise<Er
     };
 };
 
-export { connectWayland, type WaylandClient };
+export { connectWayland, readWaylandString, type WaylandClient };
