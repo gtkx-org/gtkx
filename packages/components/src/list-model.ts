@@ -5,7 +5,7 @@ import { registerClass } from "@gtkx/runtime";
 import { getSharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
-import { boundedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
+import { boundedSplices, joinedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
 import { keepingListFocus } from "./internal/list-focus.js";
 
 /** Returns the key of an item from the item, its index and the whole array, as `Array.prototype.map` passes them. */
@@ -179,11 +179,11 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyGe
 
     const next = { items, keys: items.map(key) };
     const positions = toPositions(next.keys);
-
     const splices = keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves);
+    const joined = model.shouldSplitMoves ? splices : joinedSplices(splices);
 
     keepingListFocus(() => {
-        for (const splice of boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT)) {
+        for (const splice of boundedSplices(joined, ({ added }) => added, SEARCH_LIMIT)) {
             model.splicing = {
                 previous,
                 next,
@@ -242,11 +242,13 @@ function subscribeItemValues(listener: ValuesListener): () => void {
  *
  * A change emits `items-changed` for each stretch of rows that changed, and nothing for the rows between them that kept
  * their place. A stretch spans every row a moved key crosses, so that GTK finds the moved row among the rows the same
- * emission adds and keeps its list item, selection and focus. When a stretch removes the focused, selected or first
- * visible row, GTK reads every row the stretch adds to find it again, so a reorder costs time in proportion to the rows
- * it moves. A stretch of more than 4,096 rows is spliced in blocks of 4,096 rows instead, which bounds what GTK reads:
- * a row that moves out of its block loses its list item, selection and focus, and the view keeps its position rather
- * than its rows.
+ * emission adds and keeps its list item, selection and focus. It also spans the rows kept between two changes when they
+ * are no more than the rows the second change removes and adds, up to 4,096 rows: GTK fills the view after each
+ * emission, so a filter that keeps few rows would otherwise show rows that the next emission removes. When a stretch
+ * removes the focused, selected or first visible row, GTK reads every row the stretch adds to find it again, so a
+ * reorder costs time in proportion to the rows it moves. A stretch of more than 4,096 rows is spliced in blocks of
+ * 4,096 rows instead, which bounds what GTK reads: a row that moves out of its block loses its list item, selection
+ * and focus, and the view keeps its position rather than its rows.
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
