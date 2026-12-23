@@ -291,13 +291,19 @@ const COLOR_SECTIONS = ["Basic", "RGB", "HSV"].map((title) => ({
 }));
 
 describe.each([DropDown, ComboRow])("sectioned dropdown popup", (Component) => {
-    it("opens at the first section header", async () => {
-        await renderValue(
-            <Component
-                sections={COLOR_SECTIONS}
-                renderHeader={({ section }: { section: string }) => <GtkLabel>{`Header ${section}`}</GtkLabel>}
-            />,
-        );
+    const renderHeader = ({ section }: { section: string }): ReactNode => <GtkLabel>{`Header ${section}`}</GtkLabel>;
+    const sectioned = <Component sections={COLOR_SECTIONS} renderHeader={renderHeader} />;
+
+    it.each([
+        ["mounts with sections", sectioned],
+        ["has sections that replace its items", <Component items={COLOR_SECTIONS.flatMap(({ data }) => data)} />],
+        ["gets renderHeader after its sections", <Component sections={COLOR_SECTIONS} />],
+    ])("opens at the first section header when it %s", async (_name, initial) => {
+        const draw = (dropDown: ReactNode): ReactNode => <AdwPreferencesGroup>{dropDown}</AdwPreferencesGroup>;
+        const { rerender } = await render(draw(initial));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
+        await userEvent.keyboard("{Escape}");
+        await rerender(draw(sectioned));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
 
         const label = await screen.findByText("Header Basic");
