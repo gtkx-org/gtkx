@@ -25,4 +25,4 @@ const takeTabPageOrigin = (page: Adw.TabPage): TabPageOrigin | undefined => {
     return origin;
 };
 
-export { takeTabPageOrigin, type TabPageOrigin, watchTabPageOrigins };
+export { takeTabPageOrigin, watchTabPageOrigins };

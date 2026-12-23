@@ -255,6 +255,5 @@ export {
     registerPage,
     setDropLeftTabs,
     setOutlet,
-    type TabOutlet,
     type TabScene,
 };
