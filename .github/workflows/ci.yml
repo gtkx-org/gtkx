@@ -138,6 +138,9 @@ jobs:
             user: root
           - name: Bun and Deno
             args: -t smoke-bun-deno
+          - name: Portable addon
+            args: -t smoke-portable
+            user: root
     env:
       SWC_NATIVE_BINDING_CACHE: /tmp/swc-native-cache
     container:

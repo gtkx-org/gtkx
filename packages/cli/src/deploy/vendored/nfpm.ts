@@ -1,7 +1,7 @@
+import { cacheDir, downloadFile } from "@gtkx/utils";
 import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runCliTool } from "../../internal/run-cli-tool.js";
-import { cacheDir, downloadFile } from "../download.js";
 
 const NFPM_VERSION = "2.49.0";
 const NFPM_BASE_URL = `https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}`;

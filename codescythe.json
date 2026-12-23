@@ -58,6 +58,7 @@
         "packages/native/tools/asan.ts",
         "packages/native/tools/build.ts",
         "packages/native/tools/scheduler-benchmark.ts",
+        "packages/native/tools/smoke-portable.ts",
         "scripts/compute-environment-hash.ts",
         "scripts/check-unused-code.ts",
         "scripts/smoke-bun-deno.ts",

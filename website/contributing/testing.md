@@ -40,7 +40,7 @@ Examples demonstrate application development; retain example tests only when the
 
 ## CI verification and failure reproduction
 
-Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint` with its sub-targets, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and the [Bun and Deno smoke run](#bun-and-deno). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
+Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint` with its sub-targets, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, the [Bun and Deno smoke run](#bun-and-deno), and the [portable addon](#portable-addon). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
 
 Package `test` targets run integration and unit tests. The `@gtkx/e2e:e2e` target runs the React suite and depends on `@gtkx/native:test-asan`, which runs the sanitized native suite once. Native tests have no ordinary unsanitized test target. Nx prepares prerequisite builds and generated bindings and caches each suite.
 
@@ -56,7 +56,7 @@ Nx and Vitest run with their default concurrency.
 
 CI uses Nx [affected](https://nx.dev/docs/features/ci-features/affected) to select the tasks whose inputs a change touches. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit. A change selects a task through the task's own inputs or the dependency outputs it reads, not through `dependsOn` alone. A target CI runs therefore also lists the inputs of each dependency whose outputs it does not read, as `@gtkx/website:typecheck` does for `typecheck-figures`. The Lint job names the targets that `lint` depends on instead, because listing their inputs would select the root `lint`, and with it the root build, for every change.
 
-On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
+On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces, and the portable addon job because it starts a container through the runner's Docker socket. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
 
 The `image` job creates the versioned GHCR image named by `CI_IMAGE` in `.github/workflows/ci.yml` if it does not exist, then resolves its digest for the other jobs. Published image tags are never overwritten. Bump the image version in `ci.yml` whenever the Dockerfile, its Node, Go, Bun or Deno pins, the root package manager pin, or either Rust toolchain changes. Bump it also when refreshing distribution packages.
 
@@ -122,6 +122,16 @@ Package suites use `@gtkx/vitest` directly. The React integration suite and the 
 ## Consumer and packaging checks
 
 The CLI suite creates temporary projects and exercises development, builds, and deployment through the command parser. A project that generates its own bindings gets copies of the built workspace packages in pnpm's isolated layout, so they resolve its bindings as an installed project's packages do, and its development sessions run its own copy of the CLI. A project with `codegen: false` links the workspace packages and shares the workspace's bindings with the development runner; tests use it unless they are about generation or need a project's own bindings. Neither validates installation from a registry. The codegen suite likewise checks generated imports in temporary consumers of the workspace packages.
+
+### Portable addon
+
+The published native addon must load wherever Node.js does, on glibc 2.28 or later. `@gtkx/native:build-portable` builds it with napi-rs's cross toolchain and links it against the GLib of [Glitter](https://github.com/gtkx-org/glitter), GTKX's own build of GTK, which it downloads into `~/.cache/gtkx/glitter`. The `smoke-portable` target loads the result in an AlmaLinux 8 container and needs Docker or Podman's `docker` command:
+
+```bash
+pnpm exec nx run @gtkx/native:smoke-portable
+```
+
+The publication build also refuses an addon that needs a newer glibc.
 
 ### Bun and Deno
 

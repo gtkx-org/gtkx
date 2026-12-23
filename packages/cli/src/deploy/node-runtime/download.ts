@@ -1,8 +1,7 @@
+import { cachedDigest, cacheDir, type DigestRequest, downloadFile, publishedDigest } from "@gtkx/utils";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { DigestRequest } from "../download.js";
 import { runCliTool } from "../../internal/run-cli-tool.js";
-import { cachedDigest, cacheDir, downloadFile, publishedDigest } from "../download.js";
 import { LICENSE_FILENAME } from "./license.js";
 
 type DownloadedNode = {

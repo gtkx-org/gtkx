@@ -1,6 +1,6 @@
+import { cacheRoot } from "@gtkx/utils";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
-import { cacheRoot } from "./cache-root.js";
 
 const COMPILE_CACHE_SEGMENT = "compile-cache";
 

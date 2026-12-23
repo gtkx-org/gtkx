@@ -65,7 +65,7 @@ jobs:
       - uses: ./.github/actions/setup-ci
 
       - name: Build native binary
-        run: pnpm exec nx run @gtkx/native:build --skip-nx-cache
+        run: pnpm exec nx run @gtkx/native:build-portable --skip-nx-cache
 
       - name: Stage native bindings and checksums
         working-directory: packages/native
@@ -73,9 +73,9 @@ jobs:
           RELEASE_ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p artifacts
-          cp "native.linux-${RELEASE_ARCH}-gnu.node" artifacts/
-          cp index.js "artifacts/index.linux-${RELEASE_ARCH}-gnu.js"
-          cp index.d.ts "artifacts/index.linux-${RELEASE_ARCH}-gnu.d.ts"
+          cp "build/portable/native.linux-${RELEASE_ARCH}-gnu.node" artifacts/
+          cp build/portable/index.js "artifacts/index.linux-${RELEASE_ARCH}-gnu.js"
+          cp build/portable/index.d.ts "artifacts/index.linux-${RELEASE_ARCH}-gnu.d.ts"
           cd artifacts
           for artifact in "native.linux-${RELEASE_ARCH}-gnu.node" "index.linux-${RELEASE_ARCH}-gnu.js" "index.linux-${RELEASE_ARCH}-gnu.d.ts"; do
             sha256sum "$artifact" > "$artifact.sha256"

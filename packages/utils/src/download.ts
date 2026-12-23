@@ -1,13 +1,19 @@
-import { info, warn } from "@gtkx/utils";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cacheRoot } from "../internal/cache-root.js";
+import { cacheRoot } from "./cache-root.ts";
+import { errorMessage } from "./error/index.ts";
+import { info, warn } from "./log/index.ts";
 
+/** A SHA-256 digest that a release publishes in a list of checksums. */
 type DigestRequest = {
+    /** The address of the list. */
     url: string;
+    /** The file that keeps the digest once it is read. */
     dest: string;
+    /** The file name whose digest is read from the list. */
     assetName: string;
+    /** What the release is called in errors. */
     subject: string;
 };
 
@@ -28,6 +34,7 @@ const DIGEST_PATTERN: Record<DigestAlgorithm, RegExp> = {
     sha512: /^[\da-f]{128}$/,
 };
 
+/** Creates a folder under the cache root, if it is missing, and returns its path. */
 const cacheDir = (segments: string[]): string => {
     const dir = join(cacheRoot(), ...segments);
     mkdirSync(dir, { recursive: true });
@@ -47,13 +54,17 @@ const assertDigest = (url: string, contents: Buffer, expected: string, algorithm
 };
 
 const fetchBytes = async (url: string): Promise<Buffer> => {
-    const response = await fetch(url);
+    try {
+        const response = await fetch(url);
 
-    if (!response.ok) {
-        throw new Error(`Cannot download ${url}: HTTP ${String(response.status)} ${response.statusText}`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${String(response.status)} ${response.statusText}`);
+        }
+
+        return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+        throw new Error(`Cannot download ${url}: ${errorMessage(error)}`, { cause: error });
     }
-
-    return Buffer.from(await response.arrayBuffer());
 };
 
 const fetchText = async (url: string): Promise<string> => {
@@ -62,6 +73,7 @@ const fetchText = async (url: string): Promise<string> => {
     return bytes.toString("utf8");
 };
 
+/** Reads a digest that an earlier run kept, or returns undefined when the file is missing or holds no digest. */
 const readCachedDigest = (dest: string, algorithm: DigestAlgorithm): string | undefined => {
     try {
         const cached = readFileSync(dest, "utf8").trim();
@@ -72,12 +84,23 @@ const readCachedDigest = (dest: string, algorithm: DigestAlgorithm): string | un
     }
 };
 
-const writeAtomically = (dest: string, contents: string): void => {
-    const staging = `${dest}.partial`;
+/** Writes a file that other processes see either whole or not at all. */
+const writeAtomically = (dest: string, contents: Buffer | string, mode?: number): void => {
+    const staging = `${dest}.${String(process.pid)}.partial`;
     writeFileSync(staging, contents);
+
+    if (mode !== undefined) {
+        chmodSync(staging, mode);
+    }
+
     renameSync(staging, dest);
 };
 
+/**
+ * Downloads the digest that a release publishes for one of its files, and keeps it in `dest`.
+ *
+ * @throws If the list of checksums cannot be downloaded or holds no digest for the file.
+ */
 const publishedDigest = async (request: DigestRequest): Promise<string> => {
     const checksums = await fetchText(request.url);
     const digest = digestFromChecksums(checksums, request.assetName, request.subject);
@@ -91,6 +114,7 @@ const publishedDigest = async (request: DigestRequest): Promise<string> => {
     return digest;
 };
 
+/** Returns the digest kept in `dest`, or downloads it with {@link publishedDigest}. */
 const cachedDigest = async (request: DigestRequest): Promise<string> => {
     const cached = readCachedDigest(request.dest, "sha256");
 
@@ -111,6 +135,12 @@ const isCacheUsable = (dest: string, digest: string, algorithm: DigestAlgorithm)
     return false;
 };
 
+/**
+ * Downloads a file to `dest`, unless the file there already has the expected digest.
+ *
+ * @returns The path of the file, `dest`.
+ * @throws If the file cannot be downloaded or has another digest.
+ */
 const downloadFile = async (request: DownloadRequest): Promise<string> => {
     const { url, dest, label, digest, mode } = request;
     const algorithm = request.algorithm ?? "sha256";
@@ -121,16 +151,11 @@ const downloadFile = async (request: DownloadRequest): Promise<string> => {
 
     info(`Downloading ${label}`);
     const expected = request.freshDigest === undefined ? digest : await request.freshDigest();
-    const contents = await fetchBytes(url);
+    const contents = await fetchBytes(url).catch((error: unknown) => {
+        throw new Error(`${errorMessage(error)}\n  To work offline, place the file at ${dest}`, { cause: error });
+    });
     assertDigest(url, contents, expected, algorithm);
-    const staging = `${dest}.partial`;
-    writeFileSync(staging, contents);
-
-    if (mode !== undefined) {
-        chmodSync(staging, mode);
-    }
-
-    renameSync(staging, dest);
+    writeAtomically(dest, contents, mode);
 
     return dest;
 };

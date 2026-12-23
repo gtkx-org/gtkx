@@ -1,7 +1,7 @@
+import { cacheRoot } from "@gtkx/utils";
 import { readdirSync, rmSync } from "node:fs";
 import { getCompileCacheDir } from "node:module";
 import { basename, join } from "node:path";
-import { cacheRoot } from "./cache-root.js";
 import { COMPILE_CACHE_SEGMENT } from "./compile-cache.js";
 
 const RUNTIME_PREFIX = `v${process.versions.node}-${process.arch}-`;

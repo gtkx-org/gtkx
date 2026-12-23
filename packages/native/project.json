@@ -30,7 +30,7 @@
             "dependsOn": ["lint-oxlint", "lint-rust"]
         },
         "build": {
-            "dependsOn": [],
+            "dependsOn": ["@gtkx/utils:build"],
             "cache": true,
             "inputs": [
                 "crate",
@@ -47,6 +47,37 @@
                 "release-artifacts": {
                     "command": "pnpm run build --from-artifacts"
                 }
+            }
+        },
+        "build-portable": {
+            "dependsOn": ["@gtkx/utils:build"],
+            "cache": true,
+            "inputs": [
+                "crate",
+                "{projectRoot}/tools/build.ts",
+                "{workspaceRoot}/packages/utils/src/download.ts",
+                "{workspaceRoot}/packages/utils/src/glitter.ts"
+            ],
+            "outputs": ["{projectRoot}/build/portable"],
+            "command": "pnpm run build --portable",
+            "options": {
+                "cwd": "{projectRoot}"
+            }
+        },
+        "smoke-portable": {
+            "dependsOn": ["build-portable"],
+            "cache": true,
+            "inputs": [
+                "{projectRoot}/tools/smoke-portable.ts",
+                "{workspaceRoot}/packages/utils/src/glitter.ts",
+                {
+                    "dependentTasksOutputFiles": "**/*.node"
+                }
+            ],
+            "outputs": [],
+            "command": "node tools/smoke-portable.ts",
+            "options": {
+                "cwd": "{projectRoot}"
             }
         },
         "lint-rust": {

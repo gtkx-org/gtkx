@@ -1,5 +1,5 @@
+import { cacheDir, downloadFile } from "@gtkx/utils";
 import { join } from "node:path";
-import { cacheDir, downloadFile } from "../download.js";
 
 type AppimageTooling = {
     tool: string;
