@@ -1,13 +1,7 @@
 import type { ParseContext } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
 import { collectFields, type GirField } from "./field.js";
-import {
-    applyCallableOverrides,
-    applyStringLengthOverrides,
-    functionFromNode,
-    type GirFunction,
-    methodFromNode,
-} from "./function.js";
+import { applyCallableOverrides, functionFromNode, type GirFunction, methodFromNode } from "./function.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import { attr, getChildren, GIR_CONSTRUCTOR_TAG, isAttrTrue, type RawNode } from "./parse.js";
 import { type GirProperty, propertyFromNode } from "./property.js";
@@ -66,7 +60,7 @@ const virtualMethodsFromNode = (node: RawNode, context: ParseContext): GirVirtua
 const signalsFromNode = (node: RawNode, context: ParseContext): GirSignal[] =>
     getChildren(node, "glib:signal").map((signal) => {
         const callable = parseCallable(signal, context);
-        applyStringLengthOverrides(`${attr(node, "c:type") ?? ""}::${callable.name}`, callable.parameters);
+        applyCallableOverrides(`${attr(node, "c:type") ?? ""}::${callable.name}`, callable, signal, context);
 
         return { ...callable, isDetailed: isAttrTrue(signal, "detailed") };
     });

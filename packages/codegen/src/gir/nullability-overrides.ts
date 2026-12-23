@@ -54,6 +54,12 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["polkit_agent_listener_register:object_path", true],
     ["polkit_agent_listener_register_with_options:object_path", true],
+    /* TODO: Accept NULL, which restores the default word characters, until VTE annotates this parameter as nullable.
+     * Remove once every VTE release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2289
+     * https://github.com/gtkx-org/gtkx/issues/2921
+     */
+    ["vte_terminal_set_word_char_exceptions:exceptions", true],
     /* TODO: Accept NULL, which passes GST_ANALYTICS_MTD_TYPE_ANY, the wildcard that matches any type of analytics
      * metadata, until GStreamer annotates these parameters as nullable.
      * Remove once every GStreamer release GTKX supports carries the annotation.
@@ -174,6 +180,77 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["gtk_text_view_get_buffer:return", false],
     ["gtk_widget_get_css_classes:return", false],
     ["pango_font_family_get_name:return", false],
+    /* Neither do these for an object as its library creates it: the object gets the value then, creates it when it is
+     * first read, or refuses or replaces NULL for it, or the getter returns an empty array. GTK annotates only
+     * `gtk_font_dialog_button_get_font_desc` nullable.
+     * https://github.com/gtkx-org/gtkx/issues/2238
+     */
+    ["adw_application_window_get_dialogs:return", false],
+    ["adw_leaflet_get_pages:return", false],
+    ["adw_sidebar_get_items:return", false],
+    ["adw_sidebar_section_get_items:return", false],
+    ["adw_squeezer_get_pages:return", false],
+    ["adw_style_manager_get_accent_color_rgba:return", false],
+    ["adw_tab_page_get_child:return", false],
+    ["adw_tab_view_get_pages:return", false],
+    ["adw_toggle_group_get_toggles:return", false],
+    ["adw_window_get_dialogs:return", false],
+    ["g_filter_input_stream_get_base_stream:return", false],
+    ["g_filter_output_stream_get_base_stream:return", false],
+    ["g_inet_socket_address_get_address:return", false],
+    ["g_io_stream_get_input_stream:return", false],
+    ["g_io_stream_get_output_stream:return", false],
+    ["g_socket_connection_get_socket:return", false],
+    ["gtk_assistant_get_pages:return", false],
+    ["gtk_assistant_page_get_child:return", false],
+    ["gtk_calendar_get_date:return", false],
+    ["gtk_color_dialog_button_get_rgba:return", false],
+    ["gtk_entry_get_buffer:return", false],
+    ["gtk_font_dialog_button_get_font_desc:return", false],
+    ["gtk_notebook_page_get_child:return", false],
+    ["gtk_source_file_saver_get_encoding:return", false],
+    ["gtk_string_object_get_string:return", false],
+    ["gtk_text_get_buffer:return", false],
+    ["jsc_class_get_name:return", false],
+    ["jsc_context_get_virtual_machine:return", false],
+    ["jsc_value_get_context:return", false],
+    ["nm_active_connection_get_devices:return", false],
+    ["nm_client_get_active_connections:return", false],
+    ["nm_client_get_all_devices:return", false],
+    ["nm_client_get_checkpoints:return", false],
+    ["nm_client_get_connections:return", false],
+    ["nm_client_get_devices:return", false],
+    ["nm_device_get_available_connections:return", false],
+    ["nm_device_get_ports:return", false],
+    ["nm_device_wifi_get_access_points:return", false],
+    ["nm_device_wifi_p2p_get_peers:return", false],
+    ["udisks_client_get_object_manager:return", false],
+    /* The documentation of these results mentions NULL, but describes something else, such as a NULL argument, or a
+     * NULL that no valid call gets.
+     * https://github.com/gtkx-org/gtkx/issues/2812
+     */
+    ["AtkTextIface.get_bounded_ranges:return", false],
+    ["atk_text_get_bounded_ranges:return", false],
+    ["g_file_attribute_info_list_ref:return", false],
+    ["g_file_attribute_matcher_to_string:return", false],
+    ["g_file_icon_new:return", false],
+    ["g_io_module_new:return", false],
+    ["g_quark_from_static_string:return", false],
+    ["g_quark_from_string:return", false],
+    ["g_quark_try_string:return", false],
+    ["gst_collect_pads_new:return", false],
+    ["gst_cuda_stream_get_handle:return", false],
+    ["gst_pad_peer_query_caps:return", false],
+    ["gst_uri_copy:return", false],
+    ["gvir_connection_get_stream:return", false],
+    ["mks_screen_attributes_copy:return", false],
+    ["ostree_kernel_args_to_string:return", false],
+    ["ostree_kernel_args_to_strv:return", false],
+    ["pango_gravity_get_for_matrix:return", false],
+    ["pango_ot_tag_from_language:return", false],
+    ["poppler_annot_callout_line_copy:return", false],
+    ["poppler_annot_callout_line_new:return", false],
+    ["pseudo_tcp_socket_new:return", false],
     /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
      * callee stores a value through them that is never NULL.
      */
@@ -214,6 +291,185 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
 ]);
 
 /**
+ * Results that can be NULL where neither GIR nor the documentation of the result tells codegen so: return values and
+ * parameters, keyed as in {@link NULLABILITY_OVERRIDES}. They include `null` only under `future.v3NullableReturns`.
+ *
+ * TODO: Remove each once every release of its library that GTKX supports carries the annotation.
+ * https://github.com/gtkx-org/gtkx/issues/2812
+ */
+const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
+    /* Only the description of the function says when the result is NULL, or nothing does. */
+    "GAppInfoIface.get_supported_types:return",
+    "GdkPixbufAnimationClass.get_static_image:return",
+    "GstNonstreamAudioDecoderClass.get_main_tags:return",
+    "GstNonstreamAudioDecoderClass.get_subsong_tags:return",
+    "GstRTPBaseDepayloadClass.process:return",
+    "GstRTPBaseDepayloadClass.process_rtp_packet:return",
+    "GstVideoAggregatorClass.update_caps:return",
+    "NMVpnEditorPluginInterface.get_suggested_filename:return",
+    "OstreeRepoImportArchiveTranslatePathname:return",
+    "act_user_get_object_path:return",
+    "act_user_get_primary_session_id:return",
+    "as_validator_issue_get_explanation:return",
+    "atk_object_peek_parent:return",
+    "atk_state_set_and_sets:return",
+    "atk_state_set_xor_sets:return",
+    "flatpak_installation_get_display_name:return",
+    "g_app_info_get_supported_types:return",
+    "gcr_secret_exchange_get_secret:return",
+    "gdk_event_get_event_sequence:return",
+    "gdk_pixbuf_animation_get_static_image:return",
+    "nm_setting_ip_config_get_dns_option:return",
+    "nm_setting_ip_config_get_dns_search:return",
+    "nm_setting_match_get_driver:return",
+    "nm_setting_match_get_interface_name:return",
+    "nm_setting_match_get_kernel_command_line:return",
+    "nm_setting_match_get_path:return",
+    "nm_setting_wired_get_mac_blacklist_item:return",
+    "nm_setting_wireless_get_mac_blacklist_item:return",
+    "poppler_document_get_page_by_label:return",
+    "poppler_index_iter_get_child:return",
+    "poppler_index_iter_new:return",
+    "poppler_layers_iter_new:return",
+    "poppler_structure_element_iter_get_child:return",
+    "xdp_session_get_streams:return",
+    /* These throw, and also return NULL without an error when they find nothing or the user cancels. */
+    "as_metadata_component_to_metainfo:return",
+    "as_metadata_components_to_catalog:return",
+    "g_tls_database_lookup_certificate_for_handle_finish:return",
+    "g_tls_database_lookup_certificate_issuer:return",
+    "g_tls_database_lookup_certificate_issuer_finish:return",
+    "gck_modules_token_for_uri:return",
+    "gcr_prompt_password:return",
+    "gcr_prompt_password_finish:return",
+    "gcr_prompt_password_run:return",
+    "mm_modem_location_get_3gpp_finish:return",
+    "mm_modem_location_get_3gpp_sync:return",
+    "mm_modem_location_get_cdma_bs_finish:return",
+    "mm_modem_location_get_cdma_bs_sync:return",
+    "mm_modem_location_get_gps_nmea_finish:return",
+    "mm_modem_location_get_gps_nmea_sync:return",
+    "mm_modem_location_get_gps_raw_finish:return",
+    "mm_modem_location_get_gps_raw_sync:return",
+    "secret_password_lookup_finish:return",
+    "secret_password_lookupv_sync:return",
+    "secret_prompt_perform_finish:return",
+    "secret_prompt_perform_sync:return",
+    "secret_prompt_run:return",
+    "secret_service_lookup_finish:return",
+    "secret_service_lookup_sync:return",
+    "secret_service_prompt_finish:return",
+    "secret_service_prompt_sync:return",
+    "shumate_file_cache_get_tile_finish:return",
+    /* These return NULL for a component, property or time that lacks the value, which libical does not document.
+     * https://github.com/gtkx-org/gtkx/issues/2297
+     * https://github.com/gtkx-org/gtkx/issues/2922
+     */
+    "i_cal_comp_iter_deref:return",
+    "i_cal_comp_iter_next:return",
+    "i_cal_comp_iter_prior:return",
+    "i_cal_component_get_comment:return",
+    "i_cal_component_get_current_component:return",
+    "i_cal_component_get_current_property:return",
+    "i_cal_component_get_description:return",
+    "i_cal_component_get_first_real_component:return",
+    "i_cal_component_get_location:return",
+    "i_cal_component_get_relcalid:return",
+    "i_cal_component_get_summary:return",
+    "i_cal_component_get_uid:return",
+    "i_cal_parser_parse_string:return",
+    "i_cal_property_get_acceptresponse:return",
+    "i_cal_property_get_allowconflict:return",
+    "i_cal_property_get_attach:return",
+    "i_cal_property_get_attendee:return",
+    "i_cal_property_get_calid:return",
+    "i_cal_property_get_calmaster:return",
+    "i_cal_property_get_calscale:return",
+    "i_cal_property_get_capversion:return",
+    "i_cal_property_get_carid:return",
+    "i_cal_property_get_categories:return",
+    "i_cal_property_get_color:return",
+    "i_cal_property_get_comment:return",
+    "i_cal_property_get_components:return",
+    "i_cal_property_get_contact:return",
+    "i_cal_property_get_csid:return",
+    "i_cal_property_get_decreed:return",
+    "i_cal_property_get_defaultcharset:return",
+    "i_cal_property_get_defaultlocale:return",
+    "i_cal_property_get_defaulttzid:return",
+    "i_cal_property_get_defaultvcars:return",
+    "i_cal_property_get_deny:return",
+    "i_cal_property_get_description:return",
+    "i_cal_property_get_first_parameter:return",
+    "i_cal_property_get_grant:return",
+    "i_cal_property_get_itipversion:return",
+    "i_cal_property_get_location:return",
+    "i_cal_property_get_multipart:return",
+    "i_cal_property_get_name:return",
+    "i_cal_property_get_next_parameter:return",
+    "i_cal_property_get_organizer:return",
+    "i_cal_property_get_owner:return",
+    "i_cal_property_get_parameter_as_string:return",
+    "i_cal_property_get_permission:return",
+    "i_cal_property_get_pollproperties:return",
+    "i_cal_property_get_prodid:return",
+    "i_cal_property_get_query:return",
+    "i_cal_property_get_queryid:return",
+    "i_cal_property_get_queryname:return",
+    "i_cal_property_get_recuraccepted:return",
+    "i_cal_property_get_recurexpand:return",
+    "i_cal_property_get_recurlimit:return",
+    "i_cal_property_get_relatedto:return",
+    "i_cal_property_get_relcalid:return",
+    "i_cal_property_get_replyurl:return",
+    "i_cal_property_get_resources:return",
+    "i_cal_property_get_restriction:return",
+    "i_cal_property_get_scope:return",
+    "i_cal_property_get_storesexpanded:return",
+    "i_cal_property_get_summary:return",
+    "i_cal_property_get_target:return",
+    "i_cal_property_get_tzid:return",
+    "i_cal_property_get_tzidaliasof:return",
+    "i_cal_property_get_tzname:return",
+    "i_cal_property_get_tzurl:return",
+    "i_cal_property_get_uid:return",
+    "i_cal_property_get_url:return",
+    "i_cal_property_get_value:return",
+    "i_cal_property_get_value_as_string:return",
+    "i_cal_property_get_version:return",
+    "i_cal_property_get_voter:return",
+    "i_cal_property_get_x:return",
+    "i_cal_property_get_xlicclustercount:return",
+    "i_cal_property_get_xlicerror:return",
+    "i_cal_property_get_xlicmimecharset:return",
+    "i_cal_property_get_xlicmimecid:return",
+    "i_cal_property_get_xlicmimecontenttype:return",
+    "i_cal_property_get_xlicmimeencoding:return",
+    "i_cal_property_get_xlicmimefilename:return",
+    "i_cal_property_get_xlicmimeoptinfo:return",
+    "i_cal_reqstat_get_debug:return",
+    "i_cal_time_get_timezone:return",
+    "i_cal_timezone_get_builtin_timezone_from_offset:return",
+    "i_cal_timezone_get_builtin_timezone_from_tzid:return",
+    "i_cal_timezone_get_component:return",
+    "i_cal_timezone_get_display_name:return",
+    "i_cal_timezone_get_location_from_vtimezone:return",
+    "i_cal_timezone_get_tznames_from_vtimezone:return",
+    /* These outputs stay NULL for a page that was not loaded over HTTPS and for code without a syntax error.
+     * https://github.com/gtkx-org/gtkx/issues/2294
+     */
+    "jsc_context_check_syntax:exception",
+    "webkit_web_view_get_tls_info:certificate",
+    /* The pointer left the link. VTE's comment annotates both parameters in a place the scanner does not read, which
+     * also loses their names.
+     * https://github.com/gtkx-org/gtkx/issues/2289
+     * https://github.com/gtkx-org/gtkx/issues/2921
+     */
+    "VteTerminal::hyperlink-hover-uri-changed:object",
+    "VteTerminal::hyperlink-hover-uri-changed:p0",
+]);
+
+/**
  * Construct properties, keyed `Namespace.Class:property`, whose constructor props take NULL where a write of the
  * property does not (`true`), or refuse it where a write takes it (`false`).
  */
@@ -227,4 +483,4 @@ const CONSTRUCT_NULLABILITY_OVERRIDES: ReadonlyMap<string, boolean> = new Map([
     ["Gtk.TextView:buffer", false],
 ]);
 
-export { CONSTRUCT_NULLABILITY_OVERRIDES, NULLABILITY_OVERRIDES };
+export { CONSTRUCT_NULLABILITY_OVERRIDES, NULLABILITY_OVERRIDES, V3_NULLABLE_RESULTS };

@@ -631,6 +631,20 @@ type FutureOptions = {
      * @defaultValue `false`: the arrays are mutable, and a GType prop takes only a `GObject.Type`
      */
     v3WiderPropTypes?: boolean | undefined;
+    /**
+     * Whether the type of a result includes `null` when the library documents that it can be `NULL`, even where its GIR
+     * lacks the annotation. `Gio.SimpleActionGroup.lookup` then returns `Gio.Action | null`, because the group may have
+     * no such action. So do results that GTKX knows to be `NULL` without their documentation saying it, such as
+     * `ICalGLib.Component.getLocation`. Report a result that is never `NULL`, so that GTKX types it without `null`.
+     *
+     * A constructor that returns `NULL`, such as `Poppler.IndexIter.new` for a document without an outline, returns
+     * `null` instead of throwing. The flag changes the generated bindings, so projects that share them, such as the
+     * apps of a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: a result has the type its GIR annotation gives, which can leave out a `null` that the call
+     * returns, and a constructor typed without `null` throws when its library returns `NULL`
+     */
+    v3NullableReturns?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -670,6 +684,7 @@ type ResolvedConfig = {
         v3UseGlitter: boolean;
         v3KeptSplitViewContent: boolean;
         v3WiderPropTypes: boolean;
+        v3NullableReturns: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -836,6 +851,7 @@ const futureSchema = z.strictObject({
     v3UseGlitter: z.boolean({ error: "must be a boolean" }).optional(),
     v3KeptSplitViewContent: z.boolean({ error: "must be a boolean" }).optional(),
     v3WiderPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
+    v3NullableReturns: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1011,6 +1027,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3UseGlitter: config.future?.v3UseGlitter === true,
         v3KeptSplitViewContent: config.future?.v3KeptSplitViewContent === true,
         v3WiderPropTypes: config.future?.v3WiderPropTypes === true,
+        v3NullableReturns: config.future?.v3NullableReturns === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

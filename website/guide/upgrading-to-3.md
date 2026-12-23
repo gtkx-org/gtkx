@@ -41,8 +41,9 @@ export default defineConfig({
 | `v3UseGlitter`                | The app runs on GTKX's own build of GTK 4.22 and libadwaita 1.9 in development, tests and every package. The bindings offer the API of GLib 2.84. Remove GTK and libadwaita from `deploy.depends` and `deploy.minimumLibraryVersions`. [GTK from Glitter](/guide/configuration-and-codegen#gtk-from-glitter) covers the rest.     |
 | `v3KeptSplitViewContent`      | Going back to the sidebar of a collapsed split view navigator keeps the content screens and their state. Read the open route at the state's `index`, which is `0` while the sidebar shows, instead of last in `routes`. [Collapsing the panes](/guide/split-view-navigator#collapsing-the-panes) covers it.                       |
 | `v3WiderPropTypes`            | The arrays in the types of props, constructor properties, callback results, `GLib.VariantInput` and `Gio.DBusImplementation` are `readonly`, and a JSX prop that takes a GType also takes a class or an enumeration. Copy an array that you read out of such a type before you change it, or type it as `readonly`.               |
+| `v3NullableReturns`           | The type of a result includes `null` when its library documents that it can be `NULL`, as `Gio.SimpleActionGroup.lookup` does for a missing action, and a constructor that returns `NULL` returns `null` instead of throwing. Handle the `null`, or report a result that is never `NULL`.                                         |
 
-The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, and `v3WiderPropTypes`, change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, `v3WiderPropTypes` and `v3NullableReturns` change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
 
 ### Replace deprecated APIs
 
