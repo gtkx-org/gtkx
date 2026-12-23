@@ -1,10 +1,13 @@
 import type { ReactNode, Ref } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
+import * as Gio from "@gtkx/gi/gio";
 import {
     BindingFlags,
     getProperty,
+    Object as GObject,
     ParamFlags,
     paramSpecDouble,
+    paramSpecObject,
     paramSpecString,
     setProperty,
     TYPE_INT,
@@ -129,6 +132,25 @@ const AdjustmentAdapterElement = createElementComponent<
     AdjustmentAdapterProps & { ref?: Ref<InstanceType<typeof AdjustmentAdapter> | null> }
 >("GtkxE2eAdjustmentAdapter", AdjustmentAdapter);
 
+class CatalogBase extends GObject {
+    declare store: Gio.ListStore;
+}
+
+const Catalog = registerClass(CatalogBase, {
+    typeName: "GtkxCatalog",
+    properties: {
+        store: paramSpecObject("store", null, null, Gio.ListStore, ParamFlags.READWRITE | ParamFlags.CONSTRUCT_ONLY),
+    },
+});
+
+type Catalog = InstanceType<typeof Catalog>;
+
+const CatalogElement = createElementComponent<{ ref?: Ref<Catalog>; store: ReactNode }>("GtkxCatalog", Catalog);
+const StoreOfClass = createElementComponent<{ itemType: typeof Gtk.FileFilter | typeof Gtk.StringObject }>(
+    "GListStore",
+    Gio.ListStore,
+);
+
 const RegisteredListBox = registerClass(class extends Gtk.ListBox {}, { typeName: "GtkxRegisteredListBox" });
 
 const RegisteredListBoxElement = createElementComponent<GtkListBoxProps<InstanceType<typeof RegisteredListBox>>>(
@@ -137,6 +159,21 @@ const RegisteredListBoxElement = createElementComponent<GtkListBoxProps<Instance
 );
 
 describe("createElementComponent for a type codegen does not cover", () => {
+    it("builds a new object when the item class of the list store it is constructed with changes", async () => {
+        const ref = createRef<Catalog>();
+        const catalog = (itemType: typeof Gtk.FileFilter | typeof Gtk.StringObject) =>
+            createPortal(<CatalogElement ref={ref} store={<StoreOfClass itemType={itemType} />} />, rootElement);
+        const { rerender } = await render(catalog(Gtk.FileFilter));
+        const built = ref.current;
+        expect(built?.store.getItemType()).toBe(Gtk.FileFilter.prototype.__type__);
+
+        await rerender(catalog(Gtk.FileFilter));
+        expect(ref.current).toBe(built);
+
+        await rerender(catalog(Gtk.StringObject));
+        expect(ref.current?.store.getItemType()).toBe(Gtk.StringObject.prototype.__type__);
+    });
+
     it("renders a registered subclass with its own props", async () => {
         await render(<TaggedScaleElement name="tagged" tag="mine" />);
         const found = await screen.findByName("tagged");

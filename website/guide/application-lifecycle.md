@@ -179,9 +179,9 @@ The `mainOptions` prop declares the options the application accepts. GLib parses
 ```tsx [src/app.tsx]
 import * as GLib from "@gtkx/gi/glib";
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-import { quit } from "@gtkx/react";
+import { type MainOption, quit } from "@gtkx/react";
 
-const mainOptions = [
+const mainOptions: MainOption[] = [
     {
         longName: "list",
         shortName: "l",

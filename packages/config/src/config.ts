@@ -615,6 +615,20 @@ type FutureOptions = {
      * warning in development
      */
     v3KeptSplitViewContent?: boolean | undefined;
+    /**
+     * Whether the types of props, constructor properties, callback results, `GLib.VariantInput` and
+     * `Gio.DBusImplementation` name every value GTKX takes there. An array is then `readonly`, so an `as const` tuple or
+     * a frozen array fits, and a JSX prop that holds a GType also takes a class or an enumeration, as in
+     * `<GListStore itemType={Gtk.StringObject}>`. Code that reads such a value out of its type, as in
+     * `const own: string[] = props.cssClasses ?? []`, must copy the array before it changes it, or type it as
+     * `readonly`.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: the arrays are mutable, and a GType prop takes only a `GObject.Type`
+     */
+    v3WiderPropTypes?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -653,6 +667,7 @@ type ResolvedConfig = {
         v3NullableGetters: boolean;
         v3UseGlitter: boolean;
         v3KeptSplitViewContent: boolean;
+        v3WiderPropTypes: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -818,6 +833,7 @@ const futureSchema = z.strictObject({
     v3NullableGetters: z.boolean({ error: "must be a boolean" }).optional(),
     v3UseGlitter: z.boolean({ error: "must be a boolean" }).optional(),
     v3KeptSplitViewContent: z.boolean({ error: "must be a boolean" }).optional(),
+    v3WiderPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -992,6 +1008,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3NullableGetters: config.future?.v3NullableGetters === true,
         v3UseGlitter: config.future?.v3UseGlitter === true,
         v3KeptSplitViewContent: config.future?.v3KeptSplitViewContent === true,
+        v3WiderPropTypes: config.future?.v3WiderPropTypes === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

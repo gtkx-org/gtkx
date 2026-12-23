@@ -50,6 +50,7 @@ import {
     GtkCustomSorter,
     GtkDrawingArea,
     GtkDropTarget,
+    type GtkDropTargetProps,
     GtkEventControllerKey,
     GtkExpander,
     GtkFlowBox,
@@ -521,7 +522,7 @@ describe("default slots and non-widget children", () => {
 
     it("updates the accepted native types of a drop controller", async () => {
         const ref = createRef<Gtk.DropTarget>();
-        const target = (types: NonNullable<Parameters<Gtk.DropTarget["setGtypes"]>[0]>) => (
+        const target = (types: GtkDropTargetProps["types"]) => (
             <GtkLabel controllers={<GtkDropTarget ref={ref} types={types} />}>Drop here</GtkLabel>
         );
         const { rerender, unmount } = await render(target([GObject.TYPE_STRING]));

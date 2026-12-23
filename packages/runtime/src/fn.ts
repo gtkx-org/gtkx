@@ -72,8 +72,8 @@ type ArgSpec = {
      */
     isConverted: boolean;
     /**
-     * What the call turns the input into before anything else: a new `GValue` holding a value, or a closure wrapping
-     * a function. Undefined for an input the call takes as it is.
+     * What the call turns the input into before anything else: a new `GValue` holding a value, a closure wrapping a
+     * function, or the bytes of a string. Undefined for an input the call takes as it is.
      */
     wrapInput: ((input: unknown) => unknown) | undefined;
 };
@@ -82,6 +82,7 @@ type ArgSpec = {
 type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
 
 const NO_OUT_PARAMS: unknown[] = [];
+const encoder = new TextEncoder();
 const objectCallbacks: WeakMap<object, ExternalObject<Handle>[]> = new WeakMap();
 
 /** Whether an input of this type is a GType, a native instance, or a container holding either. */
@@ -105,6 +106,22 @@ const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
     return arg.isRequired === true ? toValueHandle : tryToValueHandle;
 };
 
+const isByteArrayDescriptor = (descriptor: Descriptor): descriptor is Extract<Descriptor, { kind: "array" }> =>
+    descriptor.kind === "array" && descriptor.itemDescriptor.kind === "uint8";
+
+/**
+ * Encodes a string given for a byte array as UTF-8, into an array of numbers when the callee takes the bytes over,
+ * since a typed array lends its own memory.
+ */
+const textEncoderFor = (type: Extract<Descriptor, { kind: "array" }>): ((input: unknown) => unknown) => {
+    const encode =
+        type.ownership === "full"
+            ? (text: string) => Array.from(encoder.encode(text))
+            : (text: string) => encoder.encode(text);
+
+    return (input) => (typeof input === "string" ? encode(input) : input);
+};
+
 const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined => {
     if (arg.isClosureInvoked === true) {
         const { closureSignature } = arg;
@@ -114,7 +131,11 @@ const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined =>
             : (input) => tryToClosure(input, closureSignature);
     }
 
-    return arg.isValueRead === true ? valueWrapperFor(arg) : undefined;
+    if (arg.isValueRead === true) {
+        return valueWrapperFor(arg);
+    }
+
+    return requiresInputArg(arg) && isByteArrayDescriptor(arg.type) ? textEncoderFor(arg.type) : undefined;
 };
 
 const callerAllocatedType = (type: Descriptor): Descriptor =>

@@ -115,7 +115,7 @@ type ValueNarrower = (jsValue: unknown) => unknown;
  * Use an explicitly initialized `GObject.Value` for types inference cannot select, such as
  * `guchar` or an enumeration.
  */
-type JsValue = string | number | bigint | boolean | string[] | TypedClass | null;
+type JsValue = string | number | bigint | boolean | readonly string[] | TypedClass | null;
 
 const setBoxedCache = createBindCache();
 const setStaticBoxedCache = createBindCache();

@@ -19,7 +19,7 @@ import { LIB } from "./library.js";
 
 type MatchParams = {
     regex: object;
-    subject: string | string[] | Uint8Array | number[];
+    subject: string | readonly string[] | Uint8Array | readonly number[];
     startPosition: number;
     matchOptions: number;
 };
@@ -45,11 +45,14 @@ type RegexBindings<MatchInfo extends object> = {
 const encoder = new TextEncoder();
 const memcpy = bind("libc.so.6", "memcpy", [bufferT, bufferT, uint64T], bufferT);
 
+const isTextParts = (subject: MatchParams["subject"]): subject is readonly string[] =>
+    Array.isArray(subject) && subject.every((part) => typeof part === "string");
+
 const encodeSubject = (subject: MatchParams["subject"]): Uint8Array => {
     if (typeof subject === "string") {
         return encoder.encode(subject);
     }
-    if (Array.isArray(subject) && subject.every((part) => typeof part === "string")) {
+    if (isTextParts(subject)) {
         return encoder.encode(subject.join(""));
     }
     const encoded = new Uint8Array(subject.length);

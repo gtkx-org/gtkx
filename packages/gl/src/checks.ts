@@ -343,7 +343,7 @@ const transferBytes = (api: ContextApi, buffer: PixelBuffer, pixels: PixelData, 
     return 0;
 };
 
-const ownElements = <E, V extends ArrayLike<E>>(values: E[] | V): E[] | V =>
+const ownElements = <E, V extends ArrayLike<E>>(values: readonly E[] | V): readonly E[] | V =>
     isTypedArray(values) && !isSharedView(values) ? values : Array.from<E>(values);
 
 const requireBytes = (name: string, view: ArrayBufferView | number | null, required: number): void => {
@@ -370,7 +370,7 @@ const requireStringBytes = (name: string, text: string, length: number): void =>
 
 const requireStringLengths = (
     name: string,
-    texts: string[],
+    texts: readonly string[],
     lengths: ArrayLike<number> | null,
     count: number,
 ): void => {

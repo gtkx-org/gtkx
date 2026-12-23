@@ -64,7 +64,7 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
         future: library.future,
     });
 
-    const listedSharedLibraries = listedLibraries(libraries).flatMap(
+    const sharedLibraries = listedLibraries(libraries).flatMap(
         (listed) => library.namespaces.get(getNamespace(listed))?.sharedLibrary ?? [],
     );
 
@@ -77,7 +77,7 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
             libraries: collectGeneratedLibraries(resolveBoundLibraries(libraries), library.namespaces),
             includes: collectNamespaceIncludes(library.namespaces.values()),
         },
-        listedSharedLibraries,
+        { sharedLibraries, future: library.future },
     );
 
     return { namespaces: library.namespaces.size, store };

@@ -1,5 +1,5 @@
 import type { AdwAlertDialogProps, AdwMessageDialogProps } from "@gtkx/jsx/adw";
-import type { CreditSection } from "@gtkx/react/internal";
+import type { CreditSection } from "@gtkx/react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";

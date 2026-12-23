@@ -2,8 +2,9 @@ import type * as Adw from "@gtkx/gi/adw";
 import type * as Gdk from "@gtkx/gi/gdk";
 import type * as Gio from "@gtkx/gi/gio";
 import type * as GLib from "@gtkx/gi/glib";
+import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
-import type { NativeInstance } from "@gtkx/runtime";
+import type { AnyClass, ArrayProp, NativeInstance, TypedClass, TypedEnum } from "@gtkx/runtime";
 import type { CSSProperties, ReactNode } from "react";
 
 declare const constructOnlyProps: unique symbol;
@@ -55,15 +56,15 @@ type MenuItemAttributes = {
 /** One entry of a `GMenu`'s `items` prop; `submenu` and `section` nest further menus. */
 type MenuItem = MenuItemAttributes & {
     /** Entries of a separate menu the labelled entry opens. */
-    submenu?: MenuItem[];
+    submenu?: ArrayProp<MenuItem>;
     /** Entries appended below the label as an inline section, used only when `submenu` is absent. */
-    section?: MenuItem[];
+    section?: ArrayProp<MenuItem>;
 };
 
 /** One Visual Format Language block applied to a `Gtk.ConstraintLayout`. */
 type VflConstraints = {
     /** Format lines, each describing every constraint on one row or column. */
-    lines: string[];
+    lines: ArrayProp<string>;
     /** Default horizontal spacing the `-` operator stands for; defaults to 0. */
     hspacing?: number;
     /** Default vertical spacing the `-` operator stands for; defaults to 0. */
@@ -95,7 +96,7 @@ type CreditSection = {
     /** Heading the names are listed under. */
     sectionName: string;
     /** Names listed in the section. */
-    people: string[];
+    people: ArrayProp<string>;
 };
 
 /** One additional link in an `Adw.AboutDialog`. */
@@ -111,7 +112,7 @@ type AboutDialogSection = {
     /** Optional section heading. */
     name?: string | null;
     /** Names, email addresses or links in the format accepted by libadwaita. */
-    people: string[];
+    people: ArrayProp<string>;
 };
 
 /** One legal section in an `Adw.AboutDialog`. */
@@ -147,7 +148,7 @@ type TabExtraDropTarget = {
     /** Supported drag actions. */
     actions: Gdk.DragAction;
     /** GTypes or generated classes accepted by the target. */
-    types: NonNullable<Parameters<Adw.TabBar["setupExtraDropTarget"]>[1]>;
+    types: ArrayProp<GObject.Type | AnyClass<TypedClass> | TypedEnum> | BigUint64Array;
 };
 
 /** One command-line option a `Gtk.Application` accepts. */
@@ -175,7 +176,7 @@ type ActionAccel = {
     /** Action the accelerators activate, such as `app.quit` or `win.open('file')`. */
     detailedActionName: string;
     /** Accelerators in `Gtk.acceleratorParse` syntax, cleared when the entry goes away. */
-    accels: string[];
+    accels: ArrayProp<string>;
 };
 
 /** The drag icon of a `Gtk.DragSource`, with its hotspot. */
@@ -303,7 +304,10 @@ type StyleProperties = Pick<
 /** Custom properties, such as `"--accent-bg-color"`, which the widget and its descendants read through `var()`. */
 type CustomProperties = Partial<Record<`--${string}`, string | number>>;
 
-/** Style declarations for one widget, as its `style` prop takes them. */
+/**
+ * Style declarations for one widget, as its `style` prop takes them. Declare it as the return type of a function that
+ * builds a style, so that TypeScript checks the declarations it returns.
+ */
 type Style = StyleProperties & CustomProperties & Partial<Record<`&${string}`, StyleProperties & CustomProperties>>;
 
 /** Objects a widget takes through a method call rather than a property. */
@@ -353,7 +357,7 @@ type ActionMapProps = {
 /** Props of a `Gio.Menu` element. */
 type MenuProps = {
     /** Entries the menu is rebuilt from whenever they change. */
-    items?: MenuItem[] | null | undefined;
+    items?: ArrayProp<MenuItem> | null | undefined;
 } & ChildrenProps;
 
 type MenuItemProps = MenuItemAttributes & {
@@ -516,7 +520,7 @@ type GtkConstraintLayoutProps = {
     /** `Gtk.ConstraintGuide` elements added to the layout as invisible spacers. */
     guides?: ReactNode | null | undefined;
     /** Visual Format Language blocks whose constraints are added alongside `constraints`. */
-    vfl?: VflConstraints[] | null | undefined;
+    vfl?: ArrayProp<VflConstraints> | null | undefined;
 };
 
 /**
@@ -566,7 +570,7 @@ type GtkNotebookPageProps = {
 /** Props of a `Gtk.Scale` element. */
 type GtkScaleProps = {
     /** Marks drawn along the scale, cleared and re-added whenever the list changes. */
-    marks?: ScaleMark[] | null | undefined;
+    marks?: ArrayProp<ScaleMark> | null | undefined;
 };
 
 /** Props of a `Gtk.ListBox` element. */
@@ -586,19 +590,19 @@ type GtkListBoxProps = {
 /** Props of a `Gtk.Calendar` element. */
 type GtkCalendarProps = {
     /** Days of the shown month drawn as marked, cleared and re-marked whenever the list changes. */
-    markedDays?: number[] | null | undefined;
+    markedDays?: ArrayProp<number> | null | undefined;
 };
 
 /** Props of a `Gtk.LevelBar` element. */
 type GtkLevelBarProps = {
     /** Offsets that split the bar's range into differently styled intervals. */
-    offsets?: LevelBarOffset[] | null | undefined;
+    offsets?: ArrayProp<LevelBarOffset> | null | undefined;
 };
 
 /** Props of a `Gtk.SizeGroup` element. */
 type GtkSizeGroupProps = {
     /** Widgets the group keeps at a common size. */
-    widgets?: Gtk.Widget[] | null | undefined;
+    widgets?: ArrayProp<Gtk.Widget> | null | undefined;
 };
 
 /** Props of a `Gtk.AboutDialog` element. */
@@ -607,7 +611,7 @@ type GtkAboutDialogProps = {
      * Extra sections appended to the dialog's credits. GTK offers no way to remove one, so the list
      * cannot change once it has been applied.
      */
-    creditSections?: CreditSection[] | null | undefined;
+    creditSections?: ArrayProp<CreditSection> | null | undefined;
 };
 
 /** Additional metadata for an `Adw.AboutDialog`, fixed once each nonempty list is applied. */
@@ -616,27 +620,27 @@ type AdwAboutDialogProps = {
      * Additional links below the website. Libadwaita cannot remove one, so once the list is applied nonempty, a
      * different list throws; give the dialog a new key to replace it.
      */
-    links?: AboutDialogLink[] | null | undefined;
+    links?: ArrayProp<AboutDialogLink> | null | undefined;
     /**
      * Additional credits sections. Libadwaita cannot remove one, so once the list is applied nonempty, a different
      * list throws; give the dialog a new key to replace it.
      */
-    creditSections?: AboutDialogSection[] | null | undefined;
+    creditSections?: ArrayProp<AboutDialogSection> | null | undefined;
     /**
      * Acknowledgement sections. Libadwaita cannot remove one, so once the list is applied nonempty, a different list
      * throws; give the dialog a new key to replace it.
      */
-    acknowledgementSections?: AboutDialogSection[] | null | undefined;
+    acknowledgementSections?: ArrayProp<AboutDialogSection> | null | undefined;
     /**
      * Copyright and license sections. Libadwaita cannot remove one, so once the list is applied nonempty, a different
      * list throws; give the dialog a new key to replace it.
      */
-    legalSections?: AboutDialogLegalSection[] | null | undefined;
+    legalSections?: ArrayProp<AboutDialogLegalSection> | null | undefined;
     /**
      * Related applications. Libadwaita cannot remove one, so once the list is applied nonempty, a different list
      * throws; give the dialog a new key to replace it.
      */
-    otherApps?: AboutDialogOtherApp[] | null | undefined;
+    otherApps?: ArrayProp<AboutDialogOtherApp> | null | undefined;
 };
 
 /** Configuration shared by `Adw.TabBar` and `Adw.TabOverview`. */
@@ -686,20 +690,20 @@ type AdwTabPageProps = {
 /** Props of a `Gtk.Application` element, whose `children` are the windows it owns. */
 type GtkApplicationProps = {
     /** Accelerators bound to the application's actions. */
-    actionAccels?: ActionAccel[] | null | undefined;
+    actionAccels?: ArrayProp<ActionAccel> | null | undefined;
     /**
      * Command-line options the application parses, registered before it starts. GLib offers no way to
      * unregister one, so the list cannot change once it has been applied. GLib's
      * [`add_main_option_entries`](https://docs.gtk.org/gio/method.Application.add_main_option_entries.html) documents
      * the fields and when each handler sees them.
      */
-    mainOptions?: MainOption[] | null | undefined;
+    mainOptions?: ArrayProp<MainOption> | null | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.DropTarget` element. */
 type GtkDropTargetProps = {
     /** GTypes or generated classes the target accepts a drop of. */
-    types?: Parameters<Gtk.DropTarget["setGtypes"]>[0] | undefined;
+    types?: ArrayProp<GObject.Type | AnyClass<TypedClass> | TypedEnum> | BigUint64Array | null | undefined;
 };
 
 /** Props of a `Gtk.DrawingArea` element. */
@@ -768,7 +772,7 @@ type AlertDialogResponse = {
 /** Props of an `Adw.AlertDialog` element. */
 type AdwAlertDialogProps = {
     /** Buttons the dialog offers, added and removed as the list changes. */
-    responses?: AlertDialogResponse[] | null | undefined;
+    responses?: ArrayProp<AlertDialogResponse> | null | undefined;
     /**
      * Widget set as the dialog's extra child, shown below the `heading` and `body` and above the
      * response buttons, leaving the dialog's own chrome in place.
@@ -823,6 +827,9 @@ export {
     type ConstructOnlyPropNames,
     type GeneratedElementProps,
     type constructOnlyProps,
+    type Style,
+    type MenuItem,
+    type VflConstraints,
     type ScaleMark,
     type LevelBarOffset,
     type CreditSection,

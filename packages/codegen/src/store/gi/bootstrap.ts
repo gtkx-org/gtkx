@@ -1,7 +1,16 @@
 import { sortStrings, sourceStringLiteral } from "@gtkx/utils";
 import type { GeneratedClass, ModuleContext } from "../../writer/context.js";
+import type { BindingFlags } from "../../gir/library.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
+import { renderBlock } from "../../writer/emit.js";
 import { renderOverrideImports } from "./overrides.js";
+
+/** What a store's own bootstrap opens and declares. */
+type StoreBootstrap = {
+    /** The shared libraries of the libraries a project lists, in their order. */
+    sharedLibraries: string[];
+    future: BindingFlags;
+};
 
 const CORE_WRAPPERS: Record<string, string[]> = {
     glib: ["Error", "Variant"],
@@ -95,17 +104,30 @@ const renderBootstrapModule = (context: ModuleContext): string => {
 
 const renderStringArray = (values: string[]): string => `[${values.map(sourceStringLiteral).join(", ")}]`;
 
+/** Declares the flag that types of GTKX's packages follow, since those packages are compiled before a project sets it. */
+const renderFutureTypes = (future: BindingFlags): string[] =>
+    future.v3WiderPropTypes
+        ? [
+              renderBlock(
+                  'declare module "@gtkx/runtime"',
+                  renderBlock("interface FutureTypes", "v3WiderPropTypes: true;"),
+              ),
+              "export {};",
+          ]
+        : [];
+
 /**
  * The store's own bootstrap, which every namespace bootstrap imports first. It registers the store's namespaces and
  * location, so a second copy of a namespace fails before it registers a class, then opens the shared libraries of
  * the libraries a project lists, in their order, before any namespace opens GTK.
  */
-const renderStoreBootstrapModule = (directories: string[], sharedLibraries: string[]): string =>
+const renderStoreBootstrapModule = (directories: string[], { sharedLibraries, future }: StoreBootstrap): string =>
     [
         'import { openLibraries, registerGeneratedBindings } from "@gtkx/runtime/internal";',
         `registerGeneratedBindings(import.meta, ${renderStringArray(sortStrings(directories))});`,
         `openLibraries(${renderStringArray(sharedLibraries)});`,
+        ...renderFutureTypes(future),
         "",
     ].join("\n");
 
-export { renderBootstrapModule, renderStoreBootstrapModule };
+export { renderBootstrapModule, renderStoreBootstrapModule, type StoreBootstrap };

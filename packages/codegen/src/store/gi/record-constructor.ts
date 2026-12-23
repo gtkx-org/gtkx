@@ -92,6 +92,7 @@ const renderRecordConstructorProp = (
     const type = renderParameterTsType(context, field.type, {
         isNullable: isNullableField(context, owner, field),
         isValueWidened: false,
+        canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
     });
 
     return `${getDoc(context.docLinks, field)}${name}?: ${type};`;

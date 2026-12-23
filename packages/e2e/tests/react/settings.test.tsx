@@ -485,7 +485,7 @@ describe("useSetting (hand-written schema objects)", () => {
 describe("useSetting (variant types: arrays)", () => {
     it("reads and writes byte arrays as Uint8Array", async () => {
         expectTypeOf<Value<"payload">>().toEqualTypeOf<Uint8Array<ArrayBuffer>>();
-        expectTypeOf<Input<"payload">>().toEqualTypeOf<string | Uint8Array | number[]>();
+        expectTypeOf<Input<"payload">>().toEqualTypeOf<string | Uint8Array | readonly number[]>();
         await expectSettingRoundTrip(schema, "payload", new Uint8Array([1, 2]), new Uint8Array([3, 4, 5]));
     });
 

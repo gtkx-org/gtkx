@@ -124,6 +124,15 @@ test("uint8 data is accepted from buffers typed arrays and plain arrays", () => 
     GIMarshallingTests.arrayUint8In([97, 98, 99, 100]);
 });
 
+test("a string given for a byte array is encoded as UTF-8", () => {
+    const encoder = new TextEncoder();
+    GIMarshallingTests.arrayUint8In("abcd");
+
+    expect(GLib.byteArrayAppend("né", "€")).toEqual(encoder.encode("né€"));
+    expect(GLib.Bytes.newTake("né").getData()).toEqual(encoder.encode("né"));
+    expect(GLib.Variant.newBytestring("né").getBytestring()).toEqual(encoder.encode("né"));
+});
+
 test("typed-array views pass through when the element type matches", () => {
     GIMarshallingTests.arrayIn(new Int32Array([-1, 0, 1, 2]));
     GIMarshallingTests.arrayFixedIntIn(new Int32Array([-1, 0, 1, 2]));

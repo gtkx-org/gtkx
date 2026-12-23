@@ -9,7 +9,7 @@ import {
     AccessibleState,
 } from "../gtk.js";
 
-type AttributeValue = boolean | number | string | NativeInstance<Accessible> | NativeInstance<Accessible>[];
+type AttributeValue = boolean | number | string | NativeInstance<Accessible> | readonly NativeInstance<Accessible>[];
 
 declare module "../gtk.js" {
     interface Accessible {
@@ -27,7 +27,10 @@ declare module "../gtk.js" {
          *     [5, "Five of ten"],
          * );
          */
-        updateProperty(properties: AccessibleProperty[] | Uint32Array, values: (Value | AttributeValue)[]): void;
+        updateProperty(
+            properties: readonly AccessibleProperty[] | Uint32Array,
+            values: readonly (Value | AttributeValue)[],
+        ): void;
         /**
          * Updates accessible relations. A plain value is stored as the `GObject.Value` type GTK reads for its
          * relation: an accessible for `ACTIVE_DESCENDANT`, an array of accessibles for a relation such as
@@ -40,7 +43,10 @@ declare module "../gtk.js" {
          * @example
          * cell.updateRelation([Gtk.AccessibleRelation.LABELLED_BY, Gtk.AccessibleRelation.ROW_INDEX], [[header], 3]);
          */
-        updateRelation(relations: AccessibleRelation[] | Uint32Array, values: (Value | AttributeValue)[]): void;
+        updateRelation(
+            relations: readonly AccessibleRelation[] | Uint32Array,
+            values: readonly (Value | AttributeValue)[],
+        ): void;
         /**
          * Updates accessible states. A plain value is stored as the `GObject.Value` type GTK reads for its state:
          * a boolean for a state such as `SELECTED` or `BUSY`, and a `Gtk.AccessibleTristate` or
@@ -53,14 +59,17 @@ declare module "../gtk.js" {
          * @example
          * row.updateState([Gtk.AccessibleState.SELECTED, Gtk.AccessibleState.EXPANDED], [true, false]);
          */
-        updateState(states: AccessibleState[] | Uint32Array, values: (Value | AttributeValue)[]): void;
+        updateState(
+            states: readonly AccessibleState[] | Uint32Array,
+            values: readonly (Value | AttributeValue)[],
+        ): void;
     }
 }
 
 type AccessibleLayer = Pick<Accessible, "announce" | "getAtContext"> & {
-    updateProperty: (properties: AccessibleProperty[] | Uint32Array, values: Value[]) => void;
-    updateRelation: (relations: AccessibleRelation[] | Uint32Array, values: Value[]) => void;
-    updateState: (states: AccessibleState[] | Uint32Array, values: Value[]) => void;
+    updateProperty: (properties: readonly AccessibleProperty[] | Uint32Array, values: Value[]) => void;
+    updateRelation: (relations: readonly AccessibleRelation[] | Uint32Array, values: Value[]) => void;
+    updateState: (states: readonly AccessibleState[] | Uint32Array, values: Value[]) => void;
 };
 
 type AttributeType = "string" | "boolean" | "optionalBoolean" | "int" | "double" | "object" | "list";
@@ -165,7 +174,7 @@ const ENCODERS: Record<AttributeType, (plain: AttributeValue) => Value> = {
     double: (plain) => initValue(TYPE_DOUBLE, (value) => value.setDouble(plain as number)),
     object: (plain) => initValue(TYPE_OBJECT, (value) => value.setObject(plain as NativeInstance<Accessible>)),
     list: (plain) => {
-        const list = AccessibleList.newFromList(plain as NativeInstance<Accessible>[]);
+        const list = AccessibleList.newFromList(plain as readonly NativeInstance<Accessible>[]);
 
         return initValue(AccessibleList, (value) => value.setBoxed(list));
     },
@@ -174,7 +183,7 @@ const ENCODERS: Record<AttributeType, (plain: AttributeValue) => Value> = {
 const encodeValues = <A extends number>(
     attributeType: (attribute: A) => AttributeType,
     attributes: ArrayLike<A>,
-    values: (Value | AttributeValue)[],
+    values: readonly (Value | AttributeValue)[],
 ): Value[] =>
     values.map((value, index) => {
         const attribute = attributes[index];
@@ -218,8 +227,8 @@ function extendAccessible<T extends AnyClass<AccessibleLayer>>(layer: T): T {
         updateProperty: {
             value: function (
                 this: AccessibleLayer,
-                properties: AccessibleProperty[] | Uint32Array,
-                values: (Value | AttributeValue)[],
+                properties: readonly AccessibleProperty[] | Uint32Array,
+                values: readonly (Value | AttributeValue)[],
             ): void {
                 updateProperty.call(this, properties, encodeValues(propertyType, properties, values));
             },
@@ -229,8 +238,8 @@ function extendAccessible<T extends AnyClass<AccessibleLayer>>(layer: T): T {
         updateRelation: {
             value: function (
                 this: AccessibleLayer,
-                relations: AccessibleRelation[] | Uint32Array,
-                values: (Value | AttributeValue)[],
+                relations: readonly AccessibleRelation[] | Uint32Array,
+                values: readonly (Value | AttributeValue)[],
             ): void {
                 updateRelation.call(this, relations, encodeValues(relationType, relations, values));
             },
@@ -240,8 +249,8 @@ function extendAccessible<T extends AnyClass<AccessibleLayer>>(layer: T): T {
         updateState: {
             value: function (
                 this: AccessibleLayer,
-                states: AccessibleState[] | Uint32Array,
-                values: (Value | AttributeValue)[],
+                states: readonly AccessibleState[] | Uint32Array,
+                values: readonly (Value | AttributeValue)[],
             ): void {
                 updateState.call(this, states, encodeValues(stateType, states, values));
             },

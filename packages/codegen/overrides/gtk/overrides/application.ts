@@ -17,7 +17,7 @@ const Application: WrapperClass<
 
 const observedApplications: WeakSet<Application> = new WeakSet();
 
-Application.prototype.runAsync = function (argv: string[] | null): Promise<number> {
+Application.prototype.runAsync = function (argv: readonly string[] | null): Promise<number> {
     if (!observedApplications.has(this)) {
         observedApplications.add(this);
         const receiver = new WeakRef(this);

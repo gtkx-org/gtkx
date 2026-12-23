@@ -2,13 +2,16 @@
     "entryPoints": ["./src/index.ts", "./src/config.ts"],
     "intentionallyNotExported": [
         "Container",
+        "CustomProperties",
         "ElementComponentProps",
+        "MenuItemAttributes",
         "ProjectElementConfig",
         "SettingInput",
         "SettingKind",
         "SettingValue",
         "SettingsSchemaKeys",
         "SettingsSchemaValues",
+        "StyleProperties",
         "UseBindSettingOptions",
         "UseSignalOptions"
     ]

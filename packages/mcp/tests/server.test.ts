@@ -445,8 +445,10 @@ describe("MCP server", () => {
         expect(await docs("Gtk.RecentManager.addFull")).toContain(
             "addFull(uri: string, recentData: RecentData | RecentDataObj): boolean\n",
         );
-        expect(await docs("Gio.Application.runAsync")).toContain("runAsync(argv: string[] | null): Promise<number>\n");
-        expect(await docs("GApplication")).toContain("runAsync(argv: string[] | null): Promise<number>\n");
+        expect(await docs("Gio.Application.runAsync")).toContain(
+            "runAsync(argv: readonly string[] | null): Promise<number>\n",
+        );
+        expect(await docs("GApplication")).toContain("runAsync(argv: readonly string[] | null): Promise<number>\n");
         expect(await docs("Gio.File.loadContentsAsync")).toContain(
             "): Promise<[Uint8Array<ArrayBuffer>, string | null]>\n",
         );

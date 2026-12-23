@@ -40,8 +40,9 @@ export default defineConfig({
 | `v3NullableGetters`           | A property's getter, such as `Gtk.AlertDialog.getMessage`, can return `null` where the property can read it. Handle the `null`, or report a getter that never returns one so that GTKX types it without `null`.                                                                                                                   |
 | `v3UseGlitter`                | `gtkx dev`, `gtkx storybook`, Vitest and built apps use GTKX's own build of GTK 4.22 and libadwaita 1.9, from which codegen generates the bindings. They offer the API of GLib 2.84, and videos need GStreamer 1.24 or later. [GTK from Glitter](/guide/configuration-and-codegen#gtk-from-glitter) covers the download.          |
 | `v3KeptSplitViewContent`      | Going back to the sidebar of a collapsed split view navigator keeps the content screens and their state. Read the open route at the state's `index`, which is `0` while the sidebar shows, instead of last in `routes`. [Collapsing the panes](/guide/split-view-navigator#collapsing-the-panes) covers it.                       |
+| `v3WiderPropTypes`            | The arrays in the types of props, constructor properties, callback results, `GLib.VariantInput` and `Gio.DBusImplementation` are `readonly`, and a JSX prop that takes a GType also takes a class or an enumeration. Copy an array that you read out of such a type before you change it, or type it as `readonly`.               |
 
-The flags from `v3SignalHandlerArguments` to `v3UseGlitter` change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, and `v3WiderPropTypes`, change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
 
 ### Replace deprecated APIs
 

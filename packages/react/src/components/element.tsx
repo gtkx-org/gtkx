@@ -5,6 +5,7 @@ import type {
     RegisteredSignalName,
     TypedSignalHandler,
 } from "@gtkx/runtime/internal";
+import { type AnyClass, getClassType, TYPE_INVALID } from "@gtkx/runtime";
 import {
     createElement,
     type ElementType,
@@ -179,11 +180,11 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
 
 type Build = { values: unknown[]; generation: number };
 
+const isCallback = (value: unknown): boolean =>
+    typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID;
+
 const isSameElementProp = (name: string, prev: unknown, next: unknown): boolean =>
-    name === "children" ||
-    name === "ref" ||
-    (typeof prev === "function" && typeof next === "function") ||
-    isSameBuildValue(prev, next);
+    name === "children" || name === "ref" || (isCallback(prev) && isCallback(next)) || isSameBuildValue(prev, next);
 
 const isSameElementProps = (prev: Props, next: Props): boolean =>
     [...new Set([...Object.keys(prev), ...Object.keys(next)])].every((name) =>
@@ -192,7 +193,7 @@ const isSameElementProps = (prev: Props, next: Props): boolean =>
 
 /**
  * Whether a construct-only value builds the same object as before: a native value counts by content, as the
- * reconciler compares it, and an element by its type, key and props other than handlers, refs and children.
+ * reconciler compares it, and an element by its type, key and props other than callbacks, refs and children.
  */
 const isSameBuildValue = (prev: unknown, next: unknown): boolean => {
     if (isValidElement<Props>(prev) && isValidElement<Props>(next)) {

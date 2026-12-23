@@ -1,3 +1,4 @@
+import type { FutureTypes } from "@gtkx/runtime";
 import { t } from "@gtkx/runtime/internal";
 import { Bytes, Variant as GeneratedVariant, VariantType } from "../glib.js";
 
@@ -38,7 +39,9 @@ type BasicCode = keyof BasicValueMap<unknown>;
 /** JavaScript type a byte array (`ay`) unpacks to. */
 type VariantByteArray = ReturnType<Bytes["unrefToArray"]>;
 /** Values a byte array (`ay`) packs from. */
-type ByteArrayInput = string | Uint8Array | number[];
+type ByteArrayInput<Flags> = string | Uint8Array | ArrayInput<number[], Flags>;
+/** The array or tuple type `Items`, `readonly` when `Flags` includes `v3WiderPropTypes`. */
+type ArrayInput<Items extends unknown[], Flags> = "v3WiderPropTypes" extends Flags ? Readonly<Items> : Items;
 
 /**
  * Parses the element type of an array, yielding the array type it produces and the rest of the string. An array of
@@ -136,22 +139,30 @@ type ParsedValue<S extends string, Bytes, Nested, IsInput extends boolean> = [
  */
 type VariantValue<S extends string> = ParsedValue<S, VariantByteArray, Variant, false>;
 
-type InputValue<Value> = Value extends GeneratedVariant
+type InputValue<Value, Flags> = Value extends GeneratedVariant
     ? Value
     : Value extends Uint8Array
-      ? ByteArrayInput
+      ? ByteArrayInput<Flags>
       : Value extends bigint
         ? bigint | number
-        : Value extends object
-          ? { [Key in keyof Value]: InputValue<Value[Key]> }
-          : Value;
+        : Value extends unknown[]
+          ? ArrayInput<{ [Key in keyof Value]: InputValue<Value[Key], Flags> }, Flags>
+          : Value extends object
+            ? { [Key in keyof Value]: InputValue<Value[Key], Flags> }
+            : Value;
 
 /**
  * Values accepted by the variant constructor for type string `S`, or `unknown` for a dynamic signature.
  * Byte arrays accept strings, `Uint8Array`, or byte arrays; 64-bit integers accept `bigint` or safe integer numbers;
- * a dictionary with boolean keys takes only the keys `"true"` and `"false"`.
+ * a dictionary with boolean keys takes only the keys `"true"` and `"false"`. Arrays are `readonly` when `Flags`, the
+ * project's `future` flags unless given, includes `v3WiderPropTypes`; the constructor takes them `readonly` either way.
  */
-type VariantInput<S extends string> = InputValue<ParsedValue<S, VariantByteArray, Variant, true>>;
+type VariantInput<S extends string, Flags = keyof FutureTypes> = InputValue<
+    ParsedValue<S, VariantByteArray, Variant, true>,
+    Flags
+>;
+/** What a call packs into a variant of type string `S`: a {@link VariantInput}, whose arrays may be `readonly`. */
+type PackedInput<S extends string> = VariantInput<S> | VariantInput<S, "v3WiderPropTypes">;
 /**
  * JavaScript type a variant of type string `S` unpacks to when every nested variant is unwrapped as well, so a `v`
  * reads as `unknown`.
@@ -184,7 +195,7 @@ type Variant<S extends string = string> = GeneratedVariant<S>;
 
 type VariantStatics = Omit<typeof GeneratedVariant, "new"> & {
     /** Packs a value using its GVariant type signature, like the constructor. */
-    new: <S extends string>(typeString: S, value: VariantInput<S>) => Variant<S>;
+    new: <S extends string>(typeString: S, value: PackedInput<S>) => Variant<S>;
     /**
      * Parses a variant from the text form that `print` produces. `text` must hold one value and nothing else but
      * whitespace.
@@ -201,7 +212,7 @@ type VariantStatics = Omit<typeof GeneratedVariant, "new"> & {
 /** The native variant class with GJS-compatible construction and its existing native factory methods. */
 type VariantConstructor = VariantStatics & {
     /** Packs a value using its GVariant type signature. Signed and unsigned 64-bit values unpack as `bigint`. */
-    new <S extends string>(typeString: S, value: VariantInput<S>): Variant<S>;
+    new <S extends string>(typeString: S, value: PackedInput<S>): Variant<S>;
 };
 
 type VariantTypeNode =
@@ -583,7 +594,7 @@ const packNode = (node: VariantTypeNode, value: unknown): Variant => {
     }
 };
 
-const createVariant = <S extends string>(typeString: S, value: VariantInput<S>): Variant<S> =>
+const createVariant = <S extends string>(typeString: S, value: PackedInput<S>): Variant<S> =>
     packNode(parseVariantType(typeString), value);
 
 const LIBRARY = "libgobject-2.0.so.0,libglib-2.0.so.0";

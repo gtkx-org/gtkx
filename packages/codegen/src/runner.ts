@@ -63,7 +63,7 @@ type CodegenRunnerOptions = {
     userControlledProps?: Record<string, Record<string, ControlledProp>>;
     /**
      * The project's `future` flags. Those that change the generated bindings apply: `v3SignalHandlerArguments`,
-     * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns` and `v3NullableGetters`.
+     * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters` and `v3WiderPropTypes`.
      */
     future?: FutureOptions | undefined;
     /** Regenerates both stores even when their fingerprints are fresh. */
