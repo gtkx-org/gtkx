@@ -5,7 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
-import { ancestors } from "../traversal.js";
+import { ancestors, TOPLEVELS, traverse } from "../traversal.js";
 import { controllersOn, queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import type { UserEventState } from "./state.js";
 
@@ -34,12 +34,13 @@ type PointerGesture = Gtk.GestureClick | Gtk.GestureDrag | Gtk.GestureLongPress 
 /**
  * The `pressed` and `released` handlers of a click gesture GTK added to one of its own widgets, run in place of the
  * gesture's signals. They call `setState` where GTK's handlers call `gtk_gesture_set_state`, which GTK applies only
- * to a gesture that holds a real event.
+ * to a gesture that holds a real event. `stopped` runs with the signal of that name, for a widget that handles it.
  */
 type NativeGesture = {
     gesture: Gtk.GestureClick;
     pressed: (nPress: number, x: number, y: number) => void;
     released: (nPress: number, x: number, y: number) => void;
+    stopped?: () => void;
 };
 
 /**
@@ -275,6 +276,7 @@ const stopCounting = (tracked: TrackedGesture): void => {
     if (tracked.isCounting && tracked.gesture instanceof Gtk.GestureClick) {
         tracked.isCounting = false;
         tracked.gesture.emit("stopped");
+        tracked.native?.stopped?.();
     }
 };
 
@@ -811,7 +813,8 @@ const crossedControllersFor = (owner: Gtk.Widget, targets: (Gtk.Widget | undefin
 /**
  * Sets a motion controller's pointer focus as GTK's `update_pointer_focus` does: it receives `leave` before it stops
  * holding the pointer and `enter` after it starts to. While it holds the pointer, its `containsPointer` and `isPointer`
- * report it.
+ * report it. GTK's own handlers read the property as it changes when the pointer leaves, as a menu item's does to drop
+ * the timer a motion over the item started.
  */
 const updatePointerFocus = (
     state: UserEventState,
@@ -828,6 +831,8 @@ const updatePointerFocus = (
     state.pointerFocus.delete(controller);
 
     if (focus === null) {
+        controller.notify("contains-pointer");
+
         return;
     }
 
@@ -1169,11 +1174,36 @@ const locateHeldPointer = (sequence: PointerSequence): PressLocation | null => {
     return picked === null ? null : { widget: sequence.widget, point, native, target: picked };
 };
 
-/** Presses the pointer's button at its point on the widget, or at the widget's center. */
+/**
+ * Closes the open popovers that hide on a press outside them and that the pressed target is not in, innermost first,
+ * and returns whether there were any.
+ */
+const dismissPopovers = (target: Gtk.Widget): boolean => {
+    const dismissed = [...traverse(TOPLEVELS)]
+        .filter((widget) => widget instanceof Gtk.Popover)
+        .filter((popover) => popover.getAutohide() && popover !== target && !target.isAncestor(popover));
+
+    for (const popover of dismissed.toReversed()) {
+        popover.setVisible(false);
+    }
+
+    return dismissed.length > 0;
+};
+
+/**
+ * Presses the pointer's button at its point on the widget, or at the widget's center. A press outside an open popover
+ * closes it and reaches no widget, as GDK drops it.
+ */
 const pressPointer = (sequence: PointerSequence): void => {
     const location = locatePress(sequence.widget, sequence.point);
 
     if (location === null) {
+        return;
+    }
+
+    if (dismissPopovers(location.target)) {
+        sequence.pressed.clear();
+
         return;
     }
 
@@ -1301,4 +1331,5 @@ export {
     type Point,
     type PointerOptions,
     type PointerSequence,
+    type PointerSequenceOptions,
 };

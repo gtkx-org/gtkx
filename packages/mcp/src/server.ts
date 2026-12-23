@@ -555,9 +555,10 @@ const slideText = (requested: number, value: number): string =>
           "app kept a value of its own.";
 
 const UNHANDLED_CLICK =
-    "Clicked, but nothing on the widget or its ancestors handled the click. GTK's own handling of clicks, as on a " +
-    "color chooser's swatch, needs a real pointer event, which this tool cannot send. If nothing changed, press " +
-    "{Space} or {Enter} on the widget with gtkx_press_keys.";
+    "Clicked, but nothing on the widget or its ancestors handled the click. If a menu or popover was open, the click " +
+    "only closed it: click again. GTK's own handling of clicks, as on a color chooser's swatch, needs a real pointer " +
+    "event, which this tool cannot send. If nothing changed, press {Space} or {Enter} on the widget with " +
+    "gtkx_press_keys.";
 
 const focusRedirectText = ({ keyWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
     if (keyWidgetId === undefined) {
@@ -611,13 +612,14 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             description:
                 "Click a widget through userEvent.click, at `x` and `y` in it or at its center. Works with " +
                 "buttons, checkboxes, switches, list and grid rows, tree expanders, and column headers: a " +
-                "row is selected, an expander toggles its row's expansion, and a header sorts its column. A widget " +
-                "a pointer cannot reach, such as one behind an open dialog, is refused with an error naming what " +
-                "blocks it. A widget inside one that cannot receive pointer input, such as a tab overview title, is " +
-                "refused with the widget ID of the ancestor a pointer lands on instead; click that ID. The result " +
-                "says when nothing on the widget or its ancestors handled the click, as with GTK's own widgets " +
-                "such as a color chooser's swatches, which need a real pointer; press {Space} or {Enter} on them " +
-                "with `gtkx_press_keys` instead.",
+                "row is selected, an expander toggles its row's expansion, and a header sorts its column. A " +
+                "`GtkExpander` toggles only from its title, and a click outside an open menu or popover only closes " +
+                "it. A widget a pointer cannot reach, such as one behind an open dialog, is refused with an error " +
+                "naming what blocks it. A widget inside one that cannot receive pointer input, such as a tab " +
+                "overview title, is refused with the widget ID of the ancestor a pointer lands on instead; click " +
+                "that ID. The result says when nothing on the widget or its ancestors handled the click, as with " +
+                "GTK's own widgets such as a color chooser's swatches, which need a real pointer; press {Space} or " +
+                "{Enter} on them with `gtkx_press_keys` instead.",
             inputSchema: widgetPointShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<ClickResult>(
@@ -719,9 +721,10 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
                 "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
                 "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move " +
-                "and `drag-end`. It fails when neither the widget nor an ancestor has a drag gesture, and on a " +
-                "slider such as a `GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
-                "`gtkx_drag_and_drop`.",
+                "and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that starts on an " +
+                "entry reaches no gesture around it. It fails when neither the widget nor an ancestor has a drag " +
+                "gesture, and on a slider such as a `GtkScale`, whose value `gtkx_slide` sets. To drag one widget " +
+                "onto another, use `gtkx_drag_and_drop`.",
             inputSchema: dragShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);

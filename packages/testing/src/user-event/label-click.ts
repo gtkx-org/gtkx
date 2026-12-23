@@ -60,8 +60,8 @@ const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
 /**
  * GTK's own click gesture of a label with links or selectable text. A press claims the sequence, and one elsewhere
  * than on a link of a label that cannot be selected denies it; a single click on a link activates the link at the
- * release. A press on a selectable label focuses it and places the cursor at the pressed point, a second press selects
- * the word there and a third the whole text.
+ * release, unless the pointer has left it. A press on a selectable label focuses it and places the cursor at the
+ * pressed point, a second press selects the word there and a third the whole text.
  */
 const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeGesture => {
     let pressedLink: string | null = null;
@@ -89,7 +89,7 @@ const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeG
             }
         },
         released: (nPress) => {
-            if (nPress === 1 && pressedLink !== null) {
+            if (nPress === 1 && pressedLink !== null && label.getCurrentUri() === pressedLink) {
                 label.emit("activate-link", pressedLink);
             }
         },
