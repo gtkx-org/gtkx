@@ -17,8 +17,8 @@ import {
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { closeDisplayPointer, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
-import { Component, createRef, useImperativeHandle, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { Component, createRef, Fragment, useImperativeHandle, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.js";
 import { expectNoBufferChangedOnReconcile } from "../helpers/text-buffer-view-render.js";
@@ -1431,6 +1431,156 @@ describe("render - TextBuffer content writes", () => {
         expect(hasTagAtOffset(buffer, "search", 406)).toBe(true);
         expect(hasTagAtOffset(buffer, "search", 418)).toBe(true);
         expect(hasTagAtOffset(buffer, "search", 419)).toBe(false);
+    });
+});
+
+const TAGGED_LENGTH = 4;
+
+const buildLevels = (keyFor: (level: string, index: number) => string) => (levels: string[]) =>
+    levels.map((level, index) => (
+        <Fragment key={keyFor(level, index)}>
+            <GtkTextTag weight={Pango.Weight.BOLD}>{level}</GtkTextTag>
+            {" text\n"}
+        </Fragment>
+    ));
+
+const buildTaggedLines = (lines: string[]) =>
+    lines.map((line) => (
+        <GtkTextTag key={line} weight={Pango.Weight.BOLD}>
+            {line}
+        </GtkTextTag>
+    ));
+
+const buildSizedTags = (hasInner: boolean) => (
+    <GtkTextTag sizePoints={40}>{hasInner ? <GtkTextTag sizePoints={8}>small</GtkTextTag> : "small"}</GtkTextTag>
+);
+
+/** An editor that tags the first characters of each line, as many as `TAGGED_LENGTH`. */
+const TaggedLinesEditor = ({ initial }: { initial: string }) => {
+    const [text, setText] = useState(initial);
+
+    return (
+        <GtkTextView accessibleLabel="Editor">
+            <GtkTextBuffer onChanged={readBufferInto(setText)}>
+                {text.split("\n").map((line, index) => (
+                    <Fragment key={String(index)}>
+                        {index > 0 && "\n"}
+                        <GtkTextTag weight={Pango.Weight.BOLD}>{line.slice(0, TAGGED_LENGTH)}</GtkTextTag>
+                        {line.slice(TAGGED_LENGTH)}
+                    </Fragment>
+                ))}
+            </GtkTextBuffer>
+        </GtkTextView>
+    );
+};
+
+const renderTaggedLinesEditor = async (initial: string): Promise<Gtk.TextView> => {
+    await render(<TaggedLinesEditor initial={initial} />);
+
+    return screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor", as: Gtk.TextView });
+};
+
+const numberedLines = (first: number, last: number): string[] =>
+    Array.from({ length: last - first }, (_line, index) => `${String(first + index).padStart(4, "0")} text\n`);
+
+/** The text of `buffer`, with a dot for each character that no tag or more than one covers. */
+const taggedText = (buffer: Gtk.TextBuffer): string =>
+    [...getBufferText(buffer)]
+        .map((char, offset) => (buffer.getIterAtOffset(offset).getTags().length === 1 ? char : "."))
+        .join("");
+
+/** What {@link taggedText} gives for a {@link TaggedLinesEditor} that shows `text`. */
+const taggedLineStarts = (text: string): string =>
+    text
+        .split("\n")
+        .map((line) => Array.from(line, (char, index) => (index < TAGGED_LENGTH ? char : ".")).join(""))
+        .join(".");
+
+const firstLineHeight = (buffer: Gtk.TextBuffer): number =>
+    screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { as: Gtk.TextView }).getIterLocation(buffer.getStartIter()).height;
+
+describe("render - TextBuffer tag ranges", () => {
+    it.each([
+        ["index", (_level: string, index: number) => String(index)],
+        ["index and text", (level: string, index: number) => `${String(index)} ${level}`],
+    ])("keeps each tag on its own text when lines keyed by %s come and go", async (_, keyFor) => {
+        const { buffer, rerender } = await renderTextBuffer([], buildLevels(keyFor));
+
+        for (const levels of [
+            ["WARN", "INFO", "NOTE"],
+            ["DONE", "WARN", "INFO", "NOTE"],
+            ["WARN", "INFO", "NOTE"],
+            ["WARN", "WARN", "WARN", "WARN"],
+            ["INFO", "WARN"],
+            ["WARN", "INFO", "INFO"],
+            ["INFO", "WARN", "INFO", "INFO"],
+        ]) {
+            await rerender(levels);
+            expect(getBufferText(buffer)).toBe(levels.map((level) => `${level} text\n`).join(""));
+            expect(taggedText(buffer)).toBe(levels.map((level) => `${level}......`).join(""));
+        }
+    });
+
+    it("looks for few tags when the first of many tagged lines is dropped", async () => {
+        const { buffer, rerender } = await renderTextBuffer(numberedLines(0, 100), buildTaggedLines);
+        using search = vi.spyOn(Gtk.TextIter.prototype, "forwardToTagToggle");
+        await rerender(numberedLines(1, 100));
+        expect(search.mock.calls.length).toBeLessThan(10);
+        expect(taggedText(buffer)).toBe(numberedLines(1, 100).join(""));
+    });
+
+    it.each([
+        ["before", 0],
+        ["among", 505],
+        ["after", 1000],
+    ])("looks for few tags when a key is typed %s many tagged lines", async (_, offset) => {
+        const view = await renderTaggedLinesEditor(numberedLines(0, 100).join(""));
+        const buffer = view.getBuffer();
+        await act(() => {
+            buffer.placeCursor(buffer.getIterAtOffset(offset));
+        });
+        using search = vi.spyOn(Gtk.TextIter.prototype, "forwardToTagToggle");
+        await userEvent.type(view, "x", { shouldFocus: false });
+        expect(search.mock.calls.length).toBeLessThan(10);
+        expect(getBufferText(buffer).charAt(offset)).toBe("x");
+        expect(taggedText(buffer)).toBe(taggedLineStarts(getBufferText(buffer)));
+    });
+
+    it("places the tags after the app edits the buffer in several places at once", async () => {
+        const view = await renderTaggedLinesEditor(numberedLines(0, 6).join(""));
+        const buffer = view.getBuffer();
+        await act(() => {
+            buffer.insert(buffer.getEndIter(), "last line", -1);
+            buffer.delete(buffer.getIterAtOffset(12), buffer.getIterAtOffset(25));
+            buffer.insertPaintable(buffer.getIterAtOffset(22), lookupIconPaintable("folder-symbolic"));
+            buffer.insert(buffer.getStartIter(), "first 🙂 line\n", -1);
+        });
+        expect(getBufferText(buffer)).toContain("last line");
+        expect(taggedText(buffer)).toBe(taggedLineStarts(getBufferText(buffer)));
+    });
+
+    it("takes a tag off the text that a paste brings it to", async () => {
+        const view = await renderTaggedLinesEditor("bold text\nother text");
+        const buffer = view.getBuffer();
+        await act(() => {
+            buffer.selectRange(buffer.getStartIter(), buffer.getIterAtOffset(TAGGED_LENGTH));
+        });
+        await userEvent.copy(view);
+        await act(() => {
+            buffer.placeCursor(buffer.getEndIter());
+        });
+        await userEvent.paste(view);
+        expect(getBufferText(buffer)).toBe("bold text\nother textbold");
+        expect(taggedText(buffer)).toBe("bold......othe..........");
+    });
+
+    it("lets a nested tag win over the one around it, whether they mount together or not", async () => {
+        const { buffer, rerender } = await renderTextBuffer(true, buildSizedTags);
+        const mountedTogether = firstLineHeight(buffer);
+        await rerender(false);
+        expect(mountedTogether).toBeLessThan(firstLineHeight(buffer));
+        await rerender(true);
+        expect(firstLineHeight(buffer)).toBe(mountedTogether);
     });
 });
 
