@@ -3,50 +3,65 @@ import type { ArgsDef, CommandDef } from "citty";
 import { existsSync, realpathSync } from "node:fs";
 import { resolveCwd } from "../internal/entry-arg.js";
 import {
+    ALL_FIELDS,
     installedDirectory,
-    linkedSourcePackages,
+    isLinkedSource,
     PACKAGE_FIELDS,
     PROJECT_FIELDS,
 } from "../internal/linked-packages.js";
-import { gtkxDependencies, manifestPath, readManifest } from "./manifest.js";
+import { dependencyNames, isGtkxPackage, manifestPath, readManifest } from "./manifest.js";
 
 type InstalledPackage = { name: string; version: string };
 
 /**
- * Lists the GTKX packages Node resolves for the project at `root`, following each package's own GTKX
- * dependencies from where it is installed, so nested and isolated copies count separately. Dependencies
- * linked from source, such as the packages of a workspace, are followed too, because the application loads
- * the GTKX packages they resolve from their own directories.
+ * Lists the GTKX packages that the package at `root` itself lists, at the versions installed for it.
+ */
+const listedGtkxPackages = (root: string): InstalledPackage[] =>
+    dependencyNames(readManifest(root), ALL_FIELDS)
+        .filter(isGtkxPackage)
+        .flatMap((name) => {
+            const directory = installedDirectory(root, name);
+
+            return directory === null ? [] : [{ name, version: readManifest(directory).version ?? "" }];
+        });
+
+/**
+ * Lists the GTKX packages Node resolves for the project at `root`, each from where its dependent is installed, so
+ * nested and isolated copies count separately. The dependencies of GTKX packages are followed, and so are those of
+ * the packages that depend on GTKX, such as component libraries, and of the packages linked from source, such as
+ * those of a workspace, because the application loads the GTKX packages they resolve from their own directories.
  */
 const installedGtkxPackages = (root: string): InstalledPackage[] => {
-    const installed: Map<string, InstalledPackage> = new Map();
+    const installed: InstalledPackage[] = [];
+    const visited: Set<string> = new Set();
 
     const visit = (from: string, names: string[]): void => {
         for (const name of names) {
             const directory = installedDirectory(from, name);
 
-            if (directory === null || installed.has(directory)) {
+            if (directory === null || visited.has(directory)) {
                 continue;
             }
 
+            visited.add(directory);
             const manifest = readManifest(directory);
-            installed.set(directory, { name, version: manifest.version ?? "" });
-            visit(directory, gtkxDependencies(manifest, PACKAGE_FIELDS));
+            const dependencies = dependencyNames(manifest, PACKAGE_FIELDS);
+
+            if (isGtkxPackage(name)) {
+                installed.push({ name, version: manifest.version ?? "" });
+                visit(directory, dependencies.filter(isGtkxPackage));
+            } else if (dependencies.some(isGtkxPackage) || isLinkedSource(directory)) {
+                visit(directory, dependencies);
+            }
         }
     };
 
-    if (!existsSync(manifestPath(root))) {
-        return [];
+    if (existsSync(manifestPath(root))) {
+        const project = realpathSync(root);
+        visit(project, dependencyNames(readManifest(project), PROJECT_FIELDS));
     }
 
-    const project = realpathSync(root);
-    visit(project, gtkxDependencies(readManifest(project), PROJECT_FIELDS));
-
-    for (const directory of linkedSourcePackages(project)) {
-        visit(directory, gtkxDependencies(readManifest(directory), PACKAGE_FIELDS));
-    }
-
-    return [...installed.values()];
+    return installed;
 };
 
 const mostCommonVersion = (packages: InstalledPackage[]): string => {
@@ -93,4 +108,4 @@ const withVersionSkewCheck = <T extends ArgsDef>(command: CommandDef<T>): Comman
     },
 });
 
-export { installedGtkxPackages, withVersionSkewCheck };
+export { installedGtkxPackages, listedGtkxPackages, withVersionSkewCheck };

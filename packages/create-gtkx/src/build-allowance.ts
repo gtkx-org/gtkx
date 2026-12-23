@@ -502,20 +502,31 @@ const enclosingWorkspace = (root: string, packageManager: PackageManager): Works
     return null;
 };
 
+const isClassicYarnRelease = (release: string | null): boolean => {
+    const major = Number(YARN_RELEASE_PATTERN.exec(release ?? "")?.[1]);
+
+    return Number.isNaN(major) || major < FIRST_PINNED_YARN_MAJOR;
+};
+
 /**
  * Whether `yarn` in the workspace at `root` is Yarn 1, judged by the release it runs there, and Yarn 1 when no
  * release can be determined.
  */
-const isClassicYarn = (root: string): boolean => {
-    const major = Number(YARN_RELEASE_PATTERN.exec(yarnRelease(root) ?? "")?.[1]);
+const isClassicYarn = (root: string): boolean => isClassicYarnRelease(yarnRelease(root));
 
-    return Number.isNaN(major) || major < FIRST_PINNED_YARN_MAJOR;
-};
+/**
+ * Whether Yarn 1 installs a new project outside a workspace, judged by its {@link packageManagerPin}, which Yarn 1
+ * goes without.
+ */
+const isClassicYarnPin = (pin: string | null): boolean =>
+    isClassicYarnRelease(pin === null ? null : pin.slice(YARN_PIN_PREFIX.length));
 
 export {
     PACKAGE_MANAGER_CONFIG_FILES,
     enclosingWorkspace,
     isClassicYarn,
+    isClassicYarnPin,
+    nearestDirectory,
     packageManagerPin,
     type Workspace,
     writePackageManagerSettings,

@@ -4,6 +4,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempDisposableSync,
+    readdirSync,
     readFileSync,
     statSync,
     symlinkSync,
@@ -12,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { minVersion, satisfies, subset, validRange } from "semver";
+import { inc, minVersion, satisfies, subset, validRange } from "semver";
 import { stdout, stderr } from "test-console";
 import { parseJsonConfigFileContent, sys } from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,14 +43,33 @@ const create = async (
     return { status: process.exitCode, output: stripVTControlCharacters(output.join("")) };
 };
 const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
-const writeInstallStub = (bin: string, manager: string, script: string) => {
+const { version: CREATE_VERSION } = JSON.parse(read(join(import.meta.dirname, ".."), "package.json")) as {
+    version: string;
+};
+const NEWER_VERSION = inc(CREATE_VERSION, "minor") ?? CREATE_VERSION;
+const writeInstallStub = (
+    bin: string,
+    manager: string,
+    script: string,
+    versionsByPackage: Record<string, string[]> = {},
+) => {
+    const query = `
+if (args.includes("view") || args.includes("info")) {
+    const name = args.find((arg) => arg.startsWith("@gtkx/"));
+    const versions = ${JSON.stringify(versionsByPackage)}[name] ?? [${JSON.stringify(CREATE_VERSION)}];
+    const document = { "dist-tags": { latest: versions.at(-1) }, versions };
+    console.log(JSON.stringify(args[0] === "info" ? { type: "inspect", data: document } : document));
+    process.exit(0);
+}
+`;
     for (const name of ["corepack", manager]) {
         writeFileSync(
             join(bin, name),
-            `#!${process.execPath}\nconst args = process.argv.slice(process.argv[2] === ${JSON.stringify(manager)} ? 3 : 2);\n${script}`,
+            `#!${process.execPath}\nconst args = process.argv.slice(process.argv[2] === ${JSON.stringify(manager)} ? 3 : 2);\n${query}${script}`,
             { mode: 0o755 },
         );
     }
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
 };
 const npmReleaseAgeExcludes = (root: string) =>
     read(root, ".npmrc")
@@ -595,10 +615,10 @@ describe("scaffold command", () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-install-"));
         const bin = join(directory.path, "node_modules/.bin");
         mkdirSync(bin, { recursive: true });
-        writeFileSync(
-            join(bin, "npm"),
-            `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nimport { setTimeout } from "node:timers/promises";\nappendFileSync("install.log", JSON.stringify(process.argv.slice(2)) + "\\n");\nawait setTimeout(500);\nprocess.exit(${status});\n`,
-            { mode: 0o755 },
+        writeInstallStub(
+            bin,
+            "npm",
+            `import { appendFileSync } from "node:fs";\nimport { setTimeout } from "node:timers/promises";\nappendFileSync("install.log", JSON.stringify(args) + "\\n");\nawait setTimeout(500);\nprocess.exit(${status});\n`,
         );
         const target = join(directory.path, "example");
         const { status: exitCode, output } = await create(target, [
@@ -614,6 +634,36 @@ describe("scaffold command", () => {
         expect(commands[0]).toContain("@gtkx/react");
         expect(read(target, "src/app.tsx")).toContain("AdwApplication");
     });
+
+    it.each([
+        { packageManager: "npm", userAgent: "npm/11.21.3 node/v26.7.0 linux x64" },
+        { packageManager: "pnpm", userAgent: "pnpm/12.23.0 npm/? node/v26.7.0 linux x64" },
+        { packageManager: "yarn", userAgent: yarnUserAgent("1.22.22") },
+        { packageManager: "yarn", userAgent: yarnUserAgent("4.18.1") },
+    ])(
+        "creates nothing with $packageManager ($userAgent) while a release is being published",
+        async ({ packageManager, userAgent }) => {
+            vi.stubEnv("npm_config_user_agent", userAgent);
+            using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-window-"));
+            const bin = join(directory.path, "node_modules/.bin");
+            mkdirSync(bin, { recursive: true });
+            const target = join(directory.path, "example");
+            const args = ["--no-skip-install", "--package-manager", packageManager];
+
+            for (const versionsByPackage of [
+                { "@gtkx/cli": ["1.6.0"] },
+                { "@gtkx/runtime": [CREATE_VERSION, NEWER_VERSION] },
+            ]) {
+                writeInstallStub(bin, packageManager, "", versionsByPackage);
+                expect((await create(target, args)).status).toBe(1);
+                expect(readdirSync(directory.path)).toEqual(["node_modules"]);
+            }
+
+            writeInstallStub(bin, packageManager, "");
+            expect((await create(target, args)).status).toBe(0);
+            expect(existsSync(join(target, "package.json"))).toBe(true);
+        },
+    );
 
     it("leaves dependency ranges to a package manager that keeps existing specifiers", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-ranges-"));

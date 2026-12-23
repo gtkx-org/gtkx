@@ -853,12 +853,18 @@ importers:
       nypm:
         specifier: ^0.6.12
         version: 0.6.12
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
       tinyexec:
         specifier: ^1.6.0
         version: 1.6.0
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@types/ejs':
         specifier: 'catalog:'
@@ -872,9 +878,6 @@ importers:
       '@types/test-console':
         specifier: ^2.0.3
         version: 2.0.3
-      semver:
-        specifier: ^7.8.6
-        version: 7.8.6
       test-console:
         specifier: ^2.0.0
         version: 2.0.0

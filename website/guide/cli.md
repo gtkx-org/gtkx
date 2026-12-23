@@ -35,6 +35,8 @@ npm create gtkx@latest -- my-app --yes --application-id com.example.MyApp \
 
 `npm create gtkx@latest -- --help` prints every option. The package name is the directory name, lowercased, without accents and with other characters replaced by hyphens when the name is not a valid npm package name, so `Unit Converter` becomes `unit-converter`. The new project depends on the major versions this GTKX release supports, not the newest ones: React, `@types/react` and Vitest within GTKX's peer ranges, the Vite range `@gtkx/cli` depends on, TypeScript 6 and the `@types/node` major of the oldest supported Node.js; when a later release supports a new major, run `gtkx upgrade` before moving those packages. With Yarn 2 or newer, the new `package.json` pins the installing Yarn release in its `packageManager` field, so Corepack runs that release on every machine, except in an app inside a Yarn workspace, whose root owns the pin.
 
+While a GTKX release is being published, its packages reach the registry one at a time. The command then stops before it creates anything; try again once the release is complete.
+
 ### Existing directories
 
 Without prompts, a directory that holds anything other than `.git` stops the command before it changes anything, and the error lists the scaffold files it would replace. `--overwrite` replaces those files and leaves every other file in place. Interactive runs ask before replacing them. The command refuses a destination reached through a symbolic link.

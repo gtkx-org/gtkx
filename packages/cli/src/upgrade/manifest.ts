@@ -30,13 +30,13 @@ const readManifest = (directory: string): Manifest =>
  */
 const isGtkxPackage = (name: string): boolean => name.startsWith("@gtkx/") || name === "create-gtkx";
 
-const gtkxDependencies = (manifest: Manifest, fields: readonly DependencyField[]): string[] => [
-    ...new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {}).filter(isGtkxPackage))),
+const dependencyNames = (manifest: Manifest, fields: readonly DependencyField[]): string[] => [
+    ...new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {}))),
 ];
 
 export {
     type DependencyField,
-    gtkxDependencies,
+    dependencyNames,
     isGtkxPackage,
     MANIFEST_FILE,
     type Manifest,

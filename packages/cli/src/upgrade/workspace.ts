@@ -7,7 +7,6 @@ import { MANIFEST_FILE, manifestPath, readManifest } from "./manifest.js";
 type Workspace = {
     root: string;
     members: string[];
-    catalogFile: string | null;
 };
 
 const PNPM_WORKSPACE_FILE = "pnpm-workspace.yaml";
@@ -55,7 +54,7 @@ const projectRoot = (cwd: string): string => {
     return cwd;
 };
 
-const enclosingWorkspace = (project: string): Omit<Workspace, "catalogFile"> | null => {
+const enclosingWorkspace = (project: string): Workspace | null => {
     for (let directory = project; ; directory = dirname(directory)) {
         const patterns = workspacePatterns(directory);
 
@@ -79,10 +78,8 @@ const enclosingWorkspace = (project: string): Omit<Workspace, "catalogFile"> | n
  */
 const findWorkspace = (cwd: string): Workspace => {
     const project = projectRoot(cwd);
-    const { root, members } = enclosingWorkspace(project) ?? { root: project, members: [project] };
-    const catalogFile = join(root, PNPM_WORKSPACE_FILE);
 
-    return { root, members, catalogFile: existsSync(catalogFile) ? catalogFile : null };
+    return enclosingWorkspace(project) ?? { root: project, members: [project] };
 };
 
 /**

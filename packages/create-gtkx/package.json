@@ -62,8 +62,10 @@
         "citty": "^0.2.2",
         "ejs": "catalog:",
         "nypm": "^0.6.12",
+        "semver": "^7.8.6",
         "tinyexec": "^1.6.0",
-        "yaml": "catalog:"
+        "yaml": "catalog:",
+        "zod": "catalog:"
     },
     "devDependencies": {
         "@types/ejs": "catalog:",
@@ -72,7 +74,6 @@
         "vitest": "catalog:",
         "test-console": "^2.0.0",
         "@types/test-console": "^2.0.3",
-        "semver": "^7.8.6",
         "@types/semver": "^7.8.0"
     }
 }

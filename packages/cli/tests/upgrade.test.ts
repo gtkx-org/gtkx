@@ -10,6 +10,7 @@ import {
     utimesSync,
     writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -25,6 +26,10 @@ type LoggedCommand = { name: string; cwd: string; args: string[]; settings: Reco
 
 type RegistryOptions = {
     yarnVersion?: string;
+    versions?: [string, ...string[]];
+    unpublished?: string[];
+    peers?: Record<string, Record<string, string>>;
+    optionalPeers?: string[];
     isInstallFailing?: boolean;
     latest?: string;
     isReachable?: boolean;
@@ -43,11 +48,19 @@ const CLI_DIST_TAG = prerelease(CLI_VERSION)?.[0] ?? "latest";
 
 const STABLE_VERSION = CLI_DIST_TAG === "latest" ? CLI_VERSION : "1.6.0";
 
-const registryDocument = (latest: string) => ({
-    name: "@gtkx/cli",
-    "dist-tags": { [CLI_DIST_TAG]: CLI_VERSION, latest },
-    versions: [...new Set(["1.6.0", "2.0.0-beta.11", "2.0.0-beta.12", "2.0.0-beta.13", CLI_VERSION, latest])],
-});
+const NEWER_VERSION = inc(CLI_VERSION, "minor") ?? CLI_VERSION;
+
+const PRERELEASES: [string, ...string[]] = ["2.0.0-beta.11", "2.0.0-beta.12", "2.0.0-beta.13"];
+
+const SEMVER = createRequire(import.meta.url).resolve("semver");
+
+const publishedReleases = (latest: string, versions?: string[]) =>
+    versions === undefined
+        ? {
+              "dist-tags": { [CLI_DIST_TAG]: CLI_VERSION, latest },
+              versions: [...new Set(["1.6.0", ...PRERELEASES, CLI_VERSION, latest])],
+          }
+        : { "dist-tags": { latest: versions.at(-1) }, versions };
 
 const invoke = async (args: string[]) => {
     let output = "";
@@ -62,23 +75,14 @@ const invoke = async (args: string[]) => {
     return output + errors;
 };
 
-const registryOutput = (name: string, yarnVersion: string, latest: string): string => {
-    const document = registryDocument(latest);
-    if (name === "npm") return JSON.stringify([document], null, 2);
-    if (name === "pnpm") return JSON.stringify(document, null, 2);
-    if (yarnVersion.startsWith("1.")) {
-        return [
-            JSON.stringify({ type: "warning", data: "package.json: No license field" }),
-            JSON.stringify({ type: "inspect", data: document }),
-        ].join("\n");
-    }
-    return JSON.stringify(document);
-};
-
 const createPackageManagers = (
     directory: string,
     {
         yarnVersion = "4.18.1",
+        versions,
+        unpublished = [],
+        peers = {},
+        optionalPeers = [],
         isInstallFailing = false,
         latest = STABLE_VERSION,
         isReachable = true,
@@ -93,9 +97,15 @@ const createPackageManagers = (
         writeFileSync(
             join(bin, name),
             `#!${process.execPath}
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
+import semver from ${JSON.stringify(SEMVER)};
 const args = process.argv.slice(2);
+const isYarnClassic = ${JSON.stringify(name === "yarn" && yarnVersion.startsWith("1."))};
+const releasesFor = (name) =>
+    ${JSON.stringify(unpublished)}.includes(name)
+        ? ${JSON.stringify(publishedReleases(latest, versions?.slice(0, -1)))}
+        : ${JSON.stringify(publishedReleases(latest, versions))};
 if (args[0] === "--version") {
     console.log(${JSON.stringify(name === "yarn" ? yarnVersion : "11.0.0")});
     process.exit(0);
@@ -110,11 +120,33 @@ if (args.includes("view") || args.includes("info")) {
         console.error("npm error code ENOTFOUND");
         process.exit(1);
     }
-    console.log(${JSON.stringify(registryOutput(name, yarnVersion, latest))});
+    const [, packageName] = /^(@?[^@]+)/.exec(args.find((arg) => arg.includes("gtkx")));
+    const document = {
+        name: packageName,
+        ...releasesFor(packageName),
+        peerDependencies: ${JSON.stringify(peers)}[packageName],
+        peerDependenciesMeta: Object.fromEntries(${JSON.stringify(optionalPeers)}.map((peer) => [peer, { optional: true }])),
+    };
+    if (isYarnClassic) {
+        console.log(JSON.stringify({ type: "warning", data: "package.json: No license field" }));
+        console.log(JSON.stringify({ type: "inspect", data: document }));
+    } else {
+        console.log(JSON.stringify(${JSON.stringify(name)} === "npm" ? [document] : document));
+    }
 }
 if (${JSON.stringify(isInstallFailing)} && args[0] === "install") {
     writeFileSync(${JSON.stringify(LOCKFILES[name])}, "partial");
     process.exit(1);
+}
+if (args[0] === "install" && existsSync("package.json")) {
+    const { dependencies, devDependencies, resolutions } = JSON.parse(readFileSync("package.json", "utf8"));
+    for (const [name, spec] of Object.entries({ ...dependencies, ...devDependencies, ...resolutions })) {
+        const version = name.includes("gtkx") ? semver.maxSatisfying(releasesFor(name).versions, spec) : null;
+        if (version !== null) {
+            mkdirSync("node_modules/" + name, { recursive: true });
+            writeFileSync("node_modules/" + name + "/package.json", JSON.stringify({ name, version }));
+        }
+    }
 }
 `,
             { mode: 0o755 },
@@ -174,22 +206,25 @@ afterEach(() => {
 
 describe("gtkx upgrade", () => {
     it("moves every GTKX spec of an npm project to the requested version, keeping range styles and other locks", async () => {
-        using project = createTemporaryProject({
-            "package.json": manifest(
-                { "@gtkx/react": "^2.0.0-beta.11", react: "^19.3.0" },
-                { "@gtkx/cli": "~2.0.0-beta.11", "create-gtkx": "2.0.0-beta.11" },
-            ),
-            "package-lock.json": JSON.stringify({
-                lockfileVersion: 3,
-                packages: {
-                    "": { name: "app" },
-                    "node_modules/@gtkx/react": { version: "2.0.0-beta.11" },
-                    "node_modules/@gtkx/cli/node_modules/@gtkx/codegen": { version: "2.0.0-beta.11" },
-                    "node_modules/create-gtkx": { version: "2.0.0-beta.11" },
-                    "node_modules/react": { version: "19.3.0" },
-                },
-            }),
-        });
+        using project = createTemporaryProject(
+            {
+                "package.json": manifest(
+                    { "@gtkx/react": "^2.0.0-beta.11", react: "^19.3.0" },
+                    { "@gtkx/cli": "~2.0.0-beta.11", "create-gtkx": "2.0.0-beta.11" },
+                ),
+                "package-lock.json": JSON.stringify({
+                    lockfileVersion: 3,
+                    packages: {
+                        "": { name: "app" },
+                        "node_modules/@gtkx/react": { version: "2.0.0-beta.11" },
+                        "node_modules/@gtkx/cli/node_modules/@gtkx/codegen": { version: "2.0.0-beta.11" },
+                        "node_modules/create-gtkx": { version: "2.0.0-beta.11" },
+                        "node_modules/react": { version: "19.3.0" },
+                    },
+                }),
+            },
+            { versions: PRERELEASES },
+        );
 
         await invoke(["upgrade", "2.0.0-beta.13", "--cwd", project.root]);
 
@@ -262,7 +297,7 @@ describe("gtkx upgrade", () => {
                     "yarn.lock": "",
                     "packages/app/package.json": manifest({ "@gtkx/react": "^2.0.0-beta.11" }),
                 },
-                { yarnVersion },
+                { yarnVersion, versions: PRERELEASES },
             );
 
             await invoke(["upgrade", "2.0.0-beta.13", "--cwd", join(project.root, "packages/app")]);
@@ -326,21 +361,203 @@ describe("gtkx upgrade", () => {
         expect(installs(project.commands())).toEqual([]);
     });
 
-    it("fails when the install leaves GTKX packages on another version", async () => {
-        using project = createTemporaryProject({
-            "package.json": JSON.stringify({
-                name: "app",
-                version: "1.0.0",
-                packageManager: "yarn@4.18.1",
-                dependencies: { "@gtkx/react": "catalog:", "@gtkx/css": "^2.0.0-beta.11" },
-            }),
-            ".yarnrc.yml": 'catalog:\n  "@gtkx/react": 2.0.0-beta.11\n',
-            "yarn.lock": "",
-            "node_modules/@gtkx/react/package.json": JSON.stringify({ name: "@gtkx/react", version: "2.0.0-beta.11" }),
-            "node_modules/@gtkx/css/package.json": JSON.stringify({ name: "@gtkx/css", version: "2.0.0-beta.13" }),
-        });
+    it("moves a project whose GTKX packages brought in newer ones", async () => {
+        using project = createTemporaryProject(
+            {
+                "package.json": manifest({ "@gtkx/react": "^2.1.0" }),
+                "pnpm-lock.yaml": "",
+                "node_modules/@gtkx/react/package.json": JSON.stringify({
+                    name: "@gtkx/react",
+                    version: "2.1.0",
+                    dependencies: { "@gtkx/css": "^2.1.0" },
+                }),
+                "node_modules/@gtkx/css/package.json": JSON.stringify({ name: "@gtkx/css", version: "2.5.1" }),
+            },
+            { versions: ["2.1.0", "2.4.0", "2.5.1"] },
+        );
 
-        await expect(invoke(["upgrade", "2.0.0-beta.13", "--cwd", project.root])).rejects.toThrow();
+        await invoke(["upgrade", "2.4.0", "--cwd", project.root]);
+
+        expect(JSON.parse(project.read("node_modules/@gtkx/react/package.json"))).toHaveProperty("version", "2.4.0");
+    });
+
+    it("writes the exact version where a range would select a newer release", async () => {
+        using project = createTemporaryProject(
+            {
+                "package.json": manifest(
+                    { "@gtkx/css": "~2.2.0", "@gtkx/react": "^2.2.0", "@gtkx/runtime": ">=2.2.0" },
+                    { "@gtkx/cli": "catalog:" },
+                ),
+                "pnpm-lock.yaml": "",
+                "pnpm-workspace.yaml": 'catalog:\n  "@gtkx/cli": ^2.2.0\n',
+            },
+            { versions: ["2.2.0", "2.4.0", "2.5.1"] },
+        );
+
+        await invoke(["upgrade", "2.4.0", "--cwd", project.root]);
+
+        expect(project.read("package.json")).toBe(
+            manifest(
+                { "@gtkx/css": "~2.4.0", "@gtkx/react": "2.4.0", "@gtkx/runtime": "2.4.0" },
+                { "@gtkx/cli": "catalog:" },
+            ),
+        );
+        expect(parse(project.read("pnpm-workspace.yaml"))).toHaveProperty("catalog", { "@gtkx/cli": "2.4.0" });
+        expect(JSON.parse(project.read("node_modules/@gtkx/react/package.json"))).toHaveProperty("version", "2.4.0");
+    });
+
+    it.each(["npm@11.21.3", "pnpm@12.23.0", "yarn@1.22.22", "yarn@4.18.1"])(
+        "puts back the files and packages of a %s project when the install leaves a GTKX package on another version",
+        async (packageManager) => {
+            using project = createTemporaryProject(
+                {
+                    "package.json": JSON.stringify({
+                        name: "app",
+                        packageManager,
+                        dependencies: { "@gtkx/css": "2.2.0", "@gtkx/react": "2.2.0" },
+                        resolutions: { "@gtkx/css": "2.2.0" },
+                    }),
+                    "node_modules/@gtkx/css/package.json": JSON.stringify({ name: "@gtkx/css", version: "2.2.0" }),
+                    "node_modules/@gtkx/react/package.json": JSON.stringify({ name: "@gtkx/react", version: "2.2.0" }),
+                },
+                { versions: ["2.2.0", "2.4.0"], yarnVersion: packageManager.replace("yarn@", "") },
+            );
+            const files = project.files();
+
+            await expect(invoke(["upgrade", "2.4.0", "--cwd", project.root])).rejects.toThrow();
+
+            expect(project.files()).toEqual(files);
+        },
+    );
+
+    it.each([
+        { outcome: "adds", packageManager: "yarn@1.22.22", isAdding: true },
+        { outcome: "adds", packageManager: "yarn@4.18.1", isAdding: true },
+        { outcome: "leaves out", packageManager: "pnpm@12.23.0", isAdding: false },
+        { outcome: "leaves out", packageManager: "npm@11.21.3", isAdding: false },
+    ])(
+        "$outcome the missing peer dependencies of GTKX packages in a $packageManager project",
+        async ({ packageManager, isAdding }) => {
+            const before = {
+                dependencies: { react: "^19.3.1", "@gtkx/animated": "^2.1.0" },
+                devDependencies: { "@gtkx/testing": "^2.1.0" },
+            };
+            using project = createTemporaryProject(
+                {
+                    "package.json": JSON.stringify({
+                        name: "studio",
+                        private: true,
+                        workspaces: ["app"],
+                        packageManager,
+                    }),
+                    "pnpm-workspace.yaml": "packages:\n  - app\n",
+                    "app/package.json": JSON.stringify({ name: "app", ...before }),
+                },
+                {
+                    versions: ["2.1.0", "2.2.0"],
+                    yarnVersion: packageManager.replace("yarn@", ""),
+                    peers: {
+                        "@gtkx/animated": { "@gtkx/react": "2.2.0", "@react-spring/core": "^10", react: "^19.3" },
+                        "@gtkx/react": { "@gtkx/runtime": "2.2.0", "@types/react": "^19.3", react: "^19.3" },
+                        "@gtkx/testing": { "@gtkx/react": "2.2.0", "@testing/peer": "^3", vitest: ">=5" },
+                    },
+                    optionalPeers: ["vitest"],
+                },
+            );
+
+            await invoke(["upgrade", "2.2.0", "--cwd", project.root]);
+
+            const added = isAdding
+                ? {
+                      dependencies: {
+                          "@gtkx/react": "2.2.0",
+                          "@gtkx/runtime": "2.2.0",
+                          "@react-spring/core": "^10",
+                          "@types/react": "^19.3",
+                      },
+                      devDependencies: { "@testing/peer": "^3" },
+                  }
+                : {};
+            expect(JSON.parse(project.read("app/package.json"))).toEqual({
+                name: "app",
+                dependencies: { react: "^19.3.1", "@gtkx/animated": "^2.2.0", ...added.dependencies },
+                devDependencies: { "@gtkx/testing": "^2.2.0", ...added.devDependencies },
+            });
+        },
+    );
+
+    it("upgrades the catalogs of a Yarn workspace", async () => {
+        using project = createTemporaryProject(
+            {
+                "package.json": JSON.stringify({
+                    name: "studio",
+                    private: true,
+                    workspaces: ["app"],
+                    packageManager: "yarn@4.18.1",
+                }),
+                "app/package.json": manifest({ "@gtkx/react": "catalog:" }, { "@gtkx/cli": "catalog:gtkx" }),
+                ".yarnrc.yml": [
+                    "# GTKX packages move together",
+                    "catalog:",
+                    '  "@gtkx/react": 2.6.0',
+                    "  react: ^19.3.0",
+                    "catalogs:",
+                    "  gtkx:",
+                    '    "@gtkx/cli": ^2.6.0',
+                    "",
+                ].join("\n"),
+                "yarn.lock": "",
+            },
+            { versions: ["2.6.0", "2.7.0"] },
+        );
+
+        await invoke(["upgrade", "2.7.0", "--cwd", project.root]);
+
+        expect(parse(project.read(".yarnrc.yml"))).toEqual({
+            catalog: { "@gtkx/react": "2.7.0", react: "^19.3.0" },
+            catalogs: { gtkx: { "@gtkx/cli": "^2.7.0" } },
+            npmPreapprovedPackages: ["@gtkx/*", "create-gtkx"],
+        });
+        expect(project.read(".yarnrc.yml")).toContain("# GTKX packages move together");
+        expect(project.read("app/package.json")).toBe(
+            manifest({ "@gtkx/react": "catalog:" }, { "@gtkx/cli": "catalog:gtkx" }),
+        );
+    });
+
+    it.each(["@gtkx/cli", "@gtkx/forms"])(
+        "leaves the project alone while the newest release lacks %s",
+        async (unpublished) => {
+            using project = createTemporaryProject(
+                {
+                    "package.json": manifest(
+                        { "@gtkx/forms": `^${CLI_VERSION}`, "@gtkx/runtime": `^${CLI_VERSION}` },
+                        { "@gtkx/cli": `^${CLI_VERSION}` },
+                    ),
+                    "package-lock.json": "{}",
+                },
+                { versions: [CLI_VERSION, NEWER_VERSION], unpublished: [unpublished] },
+            );
+            const files = project.files();
+
+            await expect(invoke(["upgrade", "--cwd", project.root])).rejects.toThrow();
+
+            expect(project.files()).toEqual(files);
+            expect(installs(project.commands())).toEqual([]);
+        },
+    );
+
+    it("moves to a complete release that is named while a newer one is being published", async () => {
+        using project = createTemporaryProject(
+            {
+                "package.json": manifest({ "@gtkx/runtime": "^2.4.0" }, { "@gtkx/cli": "^2.4.0" }),
+                "package-lock.json": "{}",
+            },
+            { versions: ["2.4.0", "2.5.1", "2.6.0"], unpublished: ["@gtkx/cli"] },
+        );
+
+        await invoke(["upgrade", "2.5.1", "--cwd", project.root]);
+
+        expect(project.read("package.json")).toBe(manifest({ "@gtkx/runtime": "2.5.1" }, { "@gtkx/cli": "2.5.1" }));
     });
 
     it.each([
@@ -579,10 +796,50 @@ describe("GTKX version skew", () => {
         expect(output).toContain("@gtkx/cairo 2.0.0-beta.11");
         expect(output).toContain("gtkx upgrade");
     });
+
+    it("warns when an installed library brings in other GTKX versions", async () => {
+        using project = createProject();
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "@example/dashboard": "^1.0.0", "@gtkx/cli": "^2.0.0", "@gtkx/react": "^2.0.0" },
+            }),
+        );
+        project.write(
+            "node_modules/@example/dashboard/package.json",
+            JSON.stringify({
+                name: "@example/dashboard",
+                version: "1.0.0",
+                dependencies: { "@example/charts": "^1.0.0" },
+                peerDependencies: { "@gtkx/react": "^2.0.0" },
+            }),
+        );
+        project.write(
+            "node_modules/@example/charts/package.json",
+            JSON.stringify({
+                name: "@example/charts",
+                version: "1.0.0",
+                peerDependencies: { "@gtkx/cairo": "^2.0.0" },
+            }),
+        );
+
+        expect(await invoke(["build", "--cwd", project.root])).not.toContain("gtkx upgrade");
+
+        project.write(
+            "node_modules/@example/charts/node_modules/@gtkx/cairo/package.json",
+            JSON.stringify({ name: "@gtkx/cairo", version: "2.0.0-beta.11" }),
+        );
+        const output = await invoke(["build", "--cwd", project.root]);
+
+        expect(output).toContain("@gtkx/cairo 2.0.0-beta.11");
+        expect(output).toContain("gtkx upgrade");
+    });
 });
 
 describe("gtkx dev release notice", () => {
-    const NEWER_VERSION = inc(CLI_VERSION, "minor") ?? CLI_VERSION;
     const QUIET_PERIOD_MS = 2000;
     const DAY_MS = 24 * 60 * 60 * 1000;
 

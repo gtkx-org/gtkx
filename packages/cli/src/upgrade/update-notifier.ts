@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gt } from "semver";
 import { hasTTY, isCI } from "std-env";
 import { stateRoot } from "../internal/state-root.js";
-import { detectInstaller, resolveTargetVersion } from "./package-manager.js";
+import { detectInstaller, readGtkxReleases, resolveTargetVersion } from "./package-manager.js";
 import { findWorkspace } from "./workspace.js";
 import packageManifest from "../../package.json" with { type: "json" };
 
@@ -40,7 +40,8 @@ const findNewerRelease = async (root: string, signal: AbortSignal): Promise<stri
     }
 
     const installer = await detectInstaller(findWorkspace(root).root);
-    const version = await resolveTargetVersion(installer, undefined, packageManifest.version, signal);
+    const releases = await readGtkxReleases(installer, [], signal);
+    const version = resolveTargetVersion(releases, undefined, packageManifest.version);
 
     return gt(version, packageManifest.version) ? version : null;
 };
