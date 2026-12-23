@@ -133,9 +133,16 @@ const nativeWidgetFor = (surface: Gdk.Surface): (Gtk.Native & Gtk.Widget) | null
     return native instanceof Gtk.Widget ? native : null;
 };
 
+/** The area of the monitor a surface is on. */
+const getMonitorArea = (surface: Gdk.Surface): Gdk.Rectangle => {
+    const display = surface.getDisplay();
+
+    return display.getMonitorAtSurface(surface)?.getGeometry() ?? getLayout(display);
+};
+
 /**
  * Where a surface's top-left corner probably is on the display: a popup where GDK placed it in its parent, and a
- * toplevel where Sway places a floating window, its geometry centered on its monitor.
+ * toplevel where Sway places a floating window, its geometry, no larger than the display, centered on its monitor.
  */
 const estimateOrigin = (surface: Gdk.Surface): Point => {
     const parent = surface instanceof Gdk.Popup ? surface.getParent() : null;
@@ -146,11 +153,12 @@ const estimateOrigin = (surface: Gdk.Surface): Point => {
         return { x: origin.x + surface.getPositionX(), y: origin.y + surface.getPositionY() };
     }
 
-    const monitor = surface.getDisplay().getMonitorAtSurface(surface)?.getGeometry() ?? getLayout(surface.getDisplay());
+    const monitor = getMonitorArea(surface);
+    const layout = getLayout(surface.getDisplay());
     const native = nativeWidgetFor(surface);
     const [shadowX, shadowY] = native?.getSurfaceTransform() ?? [0, 0];
-    const width = native?.getWidth() ?? surface.getWidth();
-    const height = native?.getHeight() ?? surface.getHeight();
+    const width = Math.min(native?.getWidth() ?? surface.getWidth(), layout.width);
+    const height = Math.min(native?.getHeight() ?? surface.getHeight(), layout.height);
 
     return {
         x: monitor.x + Math.floor((monitor.width - width) / 2) - shadowX,
@@ -208,8 +216,10 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
  * nearest point of the widget's surface that Wayland's 1/256 pixel can express: GTK receives the point exactly when
  * Wayland can express it and within 1/512 pixel otherwise, before its single-precision transforms round it into the
  * widget's coordinates. It goes where the point probably is, and then where GDK's report of the surface and point it
- * landed on puts it. While a drag is in progress, GDK reports where the drag is. Rejects when the pointer does not
- * land on the point within `actionabilityTimeout`.
+ * landed on puts it. While it misses the surface, as when the window grew after Sway placed it, it goes in turn to the
+ * middle of the monitor, which a window that grew still covers, and to where the point probably is. While a drag is in
+ * progress, GDK reports where the drag is. Rejects when the pointer does not land on the point within
+ * `actionabilityTimeout`.
  */
 const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
     requirePointerTarget(widget, point);
@@ -217,7 +227,10 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
     const device = getPointerDevice(display);
     const target = toSurfacePoint(widget, point);
     const aim = { x: toSubpixel(target.point.x), y: toSubpixel(target.point.y) };
-    let at = estimateDisplayPoint(widget, point);
+    const monitor = getMonitorArea(target.surface);
+    const middle = { x: monitor.x + monitor.width / 2, y: monitor.y + monitor.height / 2 };
+    const estimate = estimateDisplayPoint(widget, point);
+    let at = estimate;
     const deadline = now() + getConfig().actionabilityTimeout;
 
     for (;;) {
@@ -234,6 +247,8 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
 
         if (surface === target.surface) {
             at = { x: at.x + aim.x - x, y: at.y + aim.y - y };
+        } else {
+            at = at === estimate ? middle : estimate;
         }
     }
 };

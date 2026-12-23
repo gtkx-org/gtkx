@@ -52,6 +52,7 @@ import {
     GtkGestureStylus,
     GtkGestureSwipe,
     GtkGestureZoom,
+    GtkGridView,
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
@@ -163,6 +164,16 @@ const setupClaimingRow = (item: GObject.Object): void => {
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
         });
         label.addController(gesture);
+        item.setChild(label);
+    }
+};
+
+const setupDraggableRow = (item: GObject.Object): void => {
+    if (item instanceof Gtk.ListItem) {
+        const label = new Gtk.Label();
+        const source = new Gtk.DragSource();
+        source.connect("prepare", () => Gdk.ContentProvider.newForValue(label.getLabel()));
+        label.addController(source);
         item.setChild(label);
     }
 };
@@ -2716,6 +2727,37 @@ describe("userEvent.drag", () => {
         ]);
     });
 
+    it("reports each offset from where the widget is after it followed the previous one", async () => {
+        const offsets: number[] = [];
+        const Handle = () => {
+            const [start, setStart] = useState(0);
+
+            return (
+                <GtkLabel
+                    label="Resize"
+                    halign={Gtk.Align.START}
+                    marginStart={start}
+                    controllers={
+                        <GtkGestureDrag
+                            onDragUpdate={(dx) => {
+                                offsets.push(dx);
+                                setStart(dx);
+                            }}
+                            onDragEnd={(dx) => {
+                                offsets.push(dx);
+                            }}
+                        />
+                    }
+                />
+            );
+        };
+        await render(<Handle />);
+
+        await userEvent.drag(screen.getByText("Resize"), 40, 0, { steps: 4 });
+
+        expect(offsets).toEqual([10, 10, 20, 20, 20]);
+    });
+
     it("emits explicit intermediate offsets before the final one", async () => {
         const { label, updates } = await renderDragUpdateCapture();
 
@@ -3966,6 +4008,69 @@ describe("userEvent.dragAndDrop", () => {
         );
         await userEvent.dragAndDrop(await findByName("diagonal-source"), await findByName("diagonal-target"));
         expect(handleDrop.calls.map(([value]) => value)).toEqual(["diagonal"]);
+    });
+
+    it("drags an item out of a grid view with rubber-band selection", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const { findByText } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkGridView
+                    enableRubberband
+                    model={<GtkMultiSelection model={<GtkStringList strings={["a.txt", "b.txt"]} />} />}
+                    factory={<GtkSignalListItemFactory onSetup={setupDraggableRow} onBind={bindStringRow} />}
+                />
+                <GtkLabel
+                    controllers={
+                        <GtkDropTarget
+                            types={[GObject.TYPE_STRING]}
+                            actions={Gdk.DragAction.COPY}
+                            onDrop={handleDrop.onDrop}
+                        />
+                    }
+                >
+                    Folder
+                </GtkLabel>
+            </GtkBox>,
+        );
+
+        await userEvent.dragAndDrop(await findByText("a.txt"), await findByText("Folder"));
+
+        expect(handleDrop.calls.map(([value]) => value)).toEqual(["a.txt"]);
+    });
+
+    it.each([
+        { case: "opened wider than the display", openedWidth: 1200 },
+        { case: "grew wider than the display", openedWidth: 500 },
+    ])("drops near the left edge of a window that $case", async ({ openedWidth }) => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const view = (width: number): ReactElement => (
+            <AdwApplication>
+                <AdwApplicationWindow title="Board">
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL} widthRequest={width}>
+                        <GtkLabel
+                            label="Source"
+                            controllers={<GtkDragSource onPrepare={() => Gdk.ContentProvider.newForValue("clip")} />}
+                        />
+                        <GtkLabel
+                            label="Target"
+                            controllers={
+                                <GtkDropTarget
+                                    types={[GObject.TYPE_STRING]}
+                                    actions={Gdk.DragAction.COPY}
+                                    onDrop={handleDrop.onDrop}
+                                />
+                            }
+                        />
+                    </GtkBox>
+                </AdwApplicationWindow>
+            </AdwApplication>
+        );
+        const { rerender } = await render(view(openedWidth), { container: rootElement });
+        await rerender(view(1200));
+
+        await userEvent.dragAndDrop(screen.getByText("Source"), screen.getByText("Target"), undefined, { x: 20, y: 5 });
+
+        expect(handleDrop.calls).toEqual([withinSubpixel("clip", 20, 5)]);
     });
 
     it("drags from and drops onto the nearest ancestors carrying the controllers", async () => {

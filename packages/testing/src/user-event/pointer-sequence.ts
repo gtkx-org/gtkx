@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
+import { emitSignalByName, hasSignalListener, t } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { ancestors, TOPLEVELS, traverse } from "../traversal.js";
 import { controllersOn, queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
@@ -97,6 +97,7 @@ type PointerSequenceOptions = {
  * up to the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point
  * once more, as in a double click. A tablet tool's events carry the values of its axes, indexed by `Gdk.AxisUse`.
  * While GTK handles one of the events, `eventState` is the state GDK gives it; while GTK's timers fire, it is none.
+ * `origin` is where the widget's top-left corner was in its native when the pointer was pressed at `at`.
  */
 type PointerSequence = {
     state: UserEventState;
@@ -111,6 +112,7 @@ type PointerSequence = {
     tool: Gdk.DeviceTool | null;
     axes: Map<Gdk.AxisUse, number>;
     at: Point;
+    origin: Point;
     offset: Point;
     stops: NativeStop[];
     pressed: Set<NativeStop>;
@@ -119,6 +121,7 @@ type PointerSequence = {
     restores: (() => void)[];
 };
 
+const TOP_LEFT: Point = { x: 0, y: 0 };
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
 
 /** The mapped widgets an event on the target travels through: the target, then its ancestors. */
@@ -142,6 +145,7 @@ const createPointerSequence = (
     tool: options.tool ?? null,
     axes: new Map(),
     at: { x: 0, y: 0 },
+    origin: TOP_LEFT,
     offset: { x: 0, y: 0 },
     stops: [],
     pressed: new Set(),
@@ -631,8 +635,26 @@ const toSurfacePoint = (native: Gtk.Native & Gtk.Widget, { x, y }: Point): Point
     return { x: x + offsetX, y: y + offsetY };
 };
 
-/** The point the pressed pointer is at, in the coordinates of the widget it was pressed on. */
-const getHeldPoint = ({ at, offset }: PointerSequence): Point => ({ x: at.x + offset.x, y: at.y + offset.y });
+/**
+ * Where the top-left corner of the pressed widget was at the press, in the widget's coordinates now: away from its
+ * corner once the widget has moved in its native.
+ */
+const getPressOrigin = ({ widget, target, origin }: PointerSequence): Point => {
+    const native = getNativeWidget(target);
+
+    return native === null ? TOP_LEFT : pointInWidget(native, origin, widget);
+};
+
+/**
+ * The point the pressed pointer is at, in the current coordinates of the widget it was pressed on. The pointer moves
+ * in the widget's native, so it stays where it is there when the widget moves.
+ */
+const getHeldPoint = (sequence: PointerSequence): Point => {
+    const { at, offset } = sequence;
+    const origin = getPressOrigin(sequence);
+
+    return { x: at.x + offset.x + origin.x, y: at.y + offset.y + origin.y };
+};
 
 const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: SequenceEvent): boolean => {
     for (const stop of sequence.stops.filter((candidate) => candidate.widget === widget)) {
@@ -1153,6 +1175,52 @@ const leavePointer = (state: UserEventState): void => {
     crossPointer(state, null);
 };
 
+/** Binds a GObject function that acts on every handler of a signal of an instance, GTK's own included. */
+const bindHandlerMatch = (symbol: string): ((instance: GObject.Object, signalId: number) => void) => {
+    const uint = { type: t.uint32 };
+    const unmatched = { type: t.buffer };
+    const match = t.fn("libgobject-2.0.so.0", symbol, {
+        args: [{ type: t.object("borrowed") }, uint, uint, uint, unmatched, unmatched, unmatched],
+        returns: t.uint32,
+    });
+
+    return (instance, signalId) => {
+        match(instance, GObject.SignalMatchType.ID, signalId, 0, null, null, null);
+    };
+};
+
+const blockHandlers = bindHandlerMatch("g_signal_handlers_block_matched");
+const unblockHandlers = bindHandlerMatch("g_signal_handlers_unblock_matched");
+
+/**
+ * Runs `arrive`, which moves the display's pointer onto a widget. Under `future.v3PointerCrossings`, the pointer is over
+ * that widget already, and GTK moves it from then on: it enters the widgets there with the display's pointer, but their
+ * motion controllers have received `enter` and do not receive it again.
+ */
+const handOverPointer = async <T>(state: UserEventState, arrive: () => Promise<T>): Promise<T> => {
+    if (!future.v3PointerCrossings) {
+        return arrive();
+    }
+
+    const entered = [...state.pointerFocus.keys()];
+    const signalId = GObject.signalLookup("enter", Gtk.EventControllerMotion);
+
+    for (const controller of entered) {
+        blockHandlers(controller, signalId);
+    }
+
+    try {
+        const arrival = await arrive();
+        forgetPointer(state);
+
+        return arrival;
+    } finally {
+        for (const controller of entered) {
+            unblockHandlers(controller, signalId);
+        }
+    }
+};
+
 /**
  * Where the pressed pointer is after it moved: the widget GTK picks under it in the native it was pressed in, or none
  * when it is off that native.
@@ -1205,6 +1273,7 @@ const pressPointer = (sequence: PointerSequence): void => {
     }
 
     sequence.at = location.point;
+    sequence.origin = pointInWidget(sequence.widget, TOP_LEFT, location.native);
     sequence.offset = { x: 0, y: 0 };
     sequence.target = location.target;
     sequence.stops = sequence.stopsFor(location.target);
@@ -1264,7 +1333,8 @@ const movePointerOnto = (sequence: PointerSequence, widget: Gtk.Widget, at: Poin
         native !== null && native.getRoot() !== widget.getRoot()
             ? pointInWidget(native, OFF_WINDOW, sequence.widget)
             : pointInWidget(widget, pointerPoint(widget, at), sequence.widget);
-    const offset = { x: x - sequence.at.x, y: y - sequence.at.y };
+    const origin = getPressOrigin(sequence);
+    const offset = { x: x - sequence.at.x - origin.x, y: y - sequence.at.y - origin.y };
 
     if (offset.x !== sequence.offset.x || offset.y !== sequence.offset.y) {
         movePointer(sequence, offset);
@@ -1309,6 +1379,7 @@ export {
     crossingSteps,
     emitToHandlers,
     forgetPointer,
+    handOverPointer,
     holdPointer,
     hoverPointer,
     isPointerHandled,

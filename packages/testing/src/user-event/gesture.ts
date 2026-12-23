@@ -7,6 +7,7 @@ import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
 import { getConfig } from "../config.js";
+import { scheduleNextFrame } from "../frame-sync.js";
 import { delay, now } from "../timers.js";
 import { ancestors } from "../traversal.js";
 import { createHeldSequence } from "./click.js";
@@ -23,9 +24,11 @@ import {
 } from "./display-pointer.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
+    approachPointer,
     approachPress,
     crossingSteps,
     emitToHandlers,
+    handOverPointer,
     holdPointer,
     hoverPointer,
     leavePointer,
@@ -213,25 +216,27 @@ const zoom = (widget: Gtk.Widget, scale: number): Promise<void> =>
 
 /**
  * Presses the pointer on the widget, then runs `steps`, releases it and leaves it until the double-click time runs
- * out, each in its own act scope, once a gesture of the given type on the widget or an ancestor can receive it.
+ * out, once a gesture of the given type on the widget or an ancestor can receive it. GTK lays out what the handlers of
+ * the press and of each step changed before the next step runs.
  */
 const runPointerSequence = (
     widget: Gtk.Widget,
     type: ControllerConstructor<Gtk.GestureSingle>,
     sequence: PointerSequence,
     steps: (() => void)[],
-): Promise<void> =>
-    wrapPointerEvent(
+): Promise<void> => {
+    const press = (): void => {
+        findControllerOwner(widget, type);
+        pressPointer(sequence);
+    };
+
+    return wrapPointerEvent(
         widget,
         ...crossingSteps(() => {
             findControllerOwner(widget, type);
             approachPress(sequence);
         }),
-        () => {
-            findControllerOwner(widget, type);
-            pressPointer(sequence);
-        },
-        ...steps,
+        ...[press, ...steps].flatMap((step) => [step, () => scheduleNextFrame(widget)]),
         () => {
             releasePointer(sequence);
         },
@@ -239,6 +244,7 @@ const runPointerSequence = (
             restPointer(sequence);
         },
     );
+};
 
 /** Swipes a widget's gestures. */
 const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
@@ -478,11 +484,15 @@ const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefine
 
 type BegunDrag = { source: Gtk.DragSource; drag: Gdk.Drag };
 
+/** How long GTK's drag sources ignore motion after the press, its `MIN_TIME_TO_DND`. */
+const DRAG_SOURCE_DELAY_MS = 100;
+
 /**
- * Moves the pressed pointer toward a point until it is just past GTK's drag threshold on one axis, as GTK measures it,
- * back and forth by a pixel on each frame because a drag source begins only on a motion some time after the press,
- * until one of the drag sources begins a drag, and returns that source and its drag. Rejects when none begins within
- * `asyncUtilTimeout`, or when none of them holds the press any longer because another gesture claimed it.
+ * Holds the pressed pointer still until drag sources take a motion, which any other drag gesture would claim before
+ * that, as the rubber band of a list does. Then moves it toward a point until it is just past GTK's drag threshold on
+ * one axis, as GTK measures it, and back and forth by a pixel on each frame until one of the drag sources begins a
+ * drag, and returns that source and its drag. Rejects when none begins within `asyncUtilTimeout`, or when none of them
+ * holds the press any longer because another gesture claimed it.
  */
 const beginDrag = async (
     pointer: DisplayPointer,
@@ -494,6 +504,7 @@ const beginDrag = async (
     const threshold = Gtk.Settings.getForDisplay(display).gtkDndDragThreshold;
     const span = Math.max(Math.abs(toward.x - from.x), Math.abs(toward.y - from.y));
     const direction = span < 1 ? { x: 1, y: 0 } : { x: (toward.x - from.x) / span, y: (toward.y - from.y) / span };
+    await delay(DRAG_SOURCE_DELAY_MS);
     const deadline = now() + getConfig().asyncUtilTimeout;
 
     for (let step = 1; ; step++) {
@@ -611,12 +622,13 @@ const dragAndDrop = async (
         await wrapPointerEvent(
             source,
             ...crossingSteps(() => {
-                leavePointer(state);
+                findControllerOwner(source, Gtk.DragSource);
+                approachPointer(state, source);
             }),
             async () => {
                 sources = findControllerOwner(source, Gtk.DragSource).controllers;
                 restoreContent = offerContent(sources, content);
-                pressedAt = await reach(pointer, source, pointerPoint(source, {}));
+                pressedAt = await handOverPointer(state, () => reach(pointer, source, pointerPoint(source, {})));
                 await setButton(pointer, display, true);
             },
         );
