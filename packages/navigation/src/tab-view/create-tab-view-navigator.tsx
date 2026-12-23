@@ -75,6 +75,7 @@ function TabViewNavigator({
         createTabViewRouter({
             readExistingTabs: () => readExistingTabs(view),
             hasLeft: (key) => hasLeft(store, key),
+            forgetTab: store.delete,
         }),
     );
     const { state, descriptors, navigation, render } = useNavigationBuilder<

@@ -657,6 +657,37 @@ describe.each([
         expect(routeKeys(navigation)).toEqual(["A", "C"]);
     });
 
+    it.each([
+        ["its key", TabViewActions.openTab("Document", { title: "New" }, { key: "A" })],
+        ["its getId", TabViewActions.openTab("Document", { title: "New" })],
+        ["navigate", CommonActions.navigate("Document", { title: "New" })],
+    ])("leaves an empty window in which %s opens a new tab", async (_name, action) => {
+        const [first, second] = createViews();
+        const [navigation] = createRefs();
+        await render(
+            <>
+                <DocumentWindow
+                    view={first}
+                    navigation={navigation}
+                    titles={["A"]}
+                    getId={() => "document"}
+                    onUnhandledAction={() => undefined}
+                />
+                <DocumentWindow view={second} titles={["C"]} />
+            </>,
+            options,
+        );
+        await moveTab(first, 0, second, 0);
+
+        await act(() => {
+            navigation.dispatch(action);
+        });
+
+        expect(pageLabels(first)).toEqual(["New content"]);
+        expect(routeTitles(navigation)).toEqual(["New"]);
+        expect(pageLabels(second)).toEqual(["A content", "C content"]);
+    });
+
     it("unmounts its screen when the new window closes with it", async () => {
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();

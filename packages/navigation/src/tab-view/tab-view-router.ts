@@ -32,6 +32,8 @@ type NativeTabs = {
     readExistingTabs: () => readonly ExistingTab[];
     /** Returns whether the tab of a route moved to another navigator. */
     hasLeft: (key: string) => boolean;
+    /** Forgets the tab that left with a route key, which another tab takes. */
+    forgetTab: (key: string) => void;
 };
 
 type CloseRange = "CLOSE_OTHER_TABS" | "CLOSE_TABS_BEFORE" | "CLOSE_TABS_AFTER";
@@ -216,11 +218,15 @@ const routeId = (
     params: object | undefined,
 ): string | undefined => routeGetIdList[name]?.({ params });
 
-const lastRouteNamed = (state: State, name: string): Route | undefined =>
-    state.routes.findLast((route) => route.name === name);
+const lastRouteNamed = (routes: readonly Route[], name: string): Route | undefined =>
+    routes.findLast((route) => route.name === name);
 
-const routeWithId = (state: State, name: string, id: string, config: RouterConfigOptions): Route | undefined =>
-    state.routes.findLast((route) => route.name === name && routeId(config, name, route.params) === id);
+const routeWithId = (
+    routes: readonly Route[],
+    name: string,
+    id: string,
+    config: RouterConfigOptions,
+): Route | undefined => routes.findLast((route) => route.name === name && routeId(config, name, route.params) === id);
 
 const focusRoute = (state: State, route: Route, params: object | undefined, select: boolean): State => {
     const routes =
@@ -232,7 +238,13 @@ const focusRoute = (state: State, route: Route, params: object | undefined, sele
     return routes === state.routes && index === state.index ? state : { ...state, routes, index };
 };
 
-const openTab = (state: State, payload: OpenPayload, config: RouterConfigOptions): Result => {
+/** Opens a tab, or selects the one of `present`, the routes whose tabs have not left, that the payload asks for. */
+const openTab = (
+    state: State,
+    present: readonly Route[],
+    payload: OpenPayload,
+    config: RouterConfigOptions,
+): Result => {
     const { name, key, select, position, pinned = false } = payload;
     const { routeNames, routeParamList } = config;
 
@@ -248,7 +260,7 @@ const openTab = (state: State, payload: OpenPayload, config: RouterConfigOptions
 
     const params = mergeParams(routeParamList[name], payload.params);
     const id = key === undefined ? routeId(config, name, payload.params) : undefined;
-    const same = id === undefined ? undefined : routeWithId(state, name, id, config);
+    const same = id === undefined ? undefined : routeWithId(present, name, id, config);
 
     if (same !== undefined) {
         return focusRoute(state, same, params, select !== false);
@@ -345,6 +357,7 @@ const pinTab = (state: State, key: string, pinned: boolean): State | null => {
 
 const navigate = (
     state: State,
+    present: readonly Route[],
     payload: { name: string; params?: object; merge?: boolean },
     config: RouterConfigOptions,
 ): Result => {
@@ -355,10 +368,10 @@ const navigate = (
     }
 
     const id = routeId(config, name, params);
-    const target = id === undefined ? lastRouteNamed(state, name) : routeWithId(state, name, id, config);
+    const target = id === undefined ? lastRouteNamed(present, name) : routeWithId(present, name, id, config);
 
     if (target === undefined) {
-        return openTab(state, { name, params }, config);
+        return openTab(state, present, { name, params }, config);
     }
 
     const next =
@@ -436,7 +449,7 @@ const withoutLeftTabs = (state: State, hasLeft: NativeTabs["hasLeft"], replaceme
 
 /** Creates the router factory of a tab view navigator. */
 const createTabViewRouter =
-    ({ readExistingTabs, hasLeft }: NativeTabs): TabViewRouterFactory =>
+    ({ readExistingTabs, hasLeft, forgetTab }: NativeTabs): TabViewRouterFactory =>
     (options) => ({
         ...BaseRouter,
         type: "tabview",
@@ -509,13 +522,19 @@ const createTabViewRouter =
         },
 
         getStateForAction(state, action, config) {
+            const present = state.routes.filter((route) => !hasLeft(route.key));
+
             switch (action.type) {
                 case "OPEN_TAB": {
                     const { key } = action.payload;
-                    const present =
-                        key === undefined || !hasLeft(key) ? state : removeRoute(state, key, focusedKey(state));
 
-                    return openTab(present, action.payload, config);
+                    if (key === undefined || !hasLeft(key)) {
+                        return openTab(state, present, action.payload, config);
+                    }
+
+                    forgetTab(key);
+
+                    return openTab(removeRoute(state, key, focusedKey(state)), present, action.payload, config);
                 }
                 case "CLOSE_TAB": {
                     const key = action.payload.key ?? focusedKey(state);
@@ -542,7 +561,7 @@ const createTabViewRouter =
                 case "DROP_LEFT_TABS":
                     return { ...state, routeNames: UNSETTLED_ROUTE_NAMES };
                 case "NAVIGATE":
-                    return navigate(state, action.payload, config);
+                    return navigate(state, present, action.payload, config);
                 default:
                     return BaseRouter.getStateForAction(state, action);
             }
