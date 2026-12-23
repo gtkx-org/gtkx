@@ -4,7 +4,7 @@ import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwInlineViewSwitcher, AdwStatusPage, AdwViewStack, AdwViewStackPage } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { act, render, screen, waitFor } from "@gtkx/testing";
+import { act, cleanup, render, screen, waitFor } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -52,6 +52,37 @@ const pageRoot = (label: string, isBoxed: boolean): ReactNode => {
     }
 
     return <GtkLabel>{label}</GtkLabel>;
+};
+
+const collectGarbage = async (): Promise<void> => {
+    if (globalThis.gc === undefined) {
+        throw new Error("View switcher tests require --expose-gc");
+    }
+
+    for (let round = 0; round < 8; round++) {
+        await new Promise((resolve) => setImmediate(resolve));
+        globalThis.gc();
+    }
+};
+
+const SwitchedPages = ({ isSwitcherFirst }: { isSwitcherFirst: boolean }) => {
+    const [stack, setStack] = useState<Adw.ViewStack | null>(null);
+    const switcher = <AdwInlineViewSwitcher key="switcher" stack={stack} />;
+
+    return (
+        <GtkBox>
+            {isSwitcherFirst && switcher}
+            <AdwViewStack key="stack" ref={setStack}>
+                <AdwViewStackPage name="general" title="General">
+                    <GtkBox />
+                </AdwViewStackPage>
+                <AdwViewStackPage name="advanced" title="Advanced">
+                    <GtkBox />
+                </AdwViewStackPage>
+            </AdwViewStack>
+            {!isSwitcherFirst && switcher}
+        </GtkBox>
+    );
 };
 
 const buildRootPages = (stackRef: StackRef) => (pages: RootSpec[]) => (
@@ -343,5 +374,27 @@ describe("render - ViewStack page order", () => {
                 </AdwViewStack>,
             ),
         ).rejects.toThrow();
+    });
+});
+
+describe("render - unmounted InlineViewSwitcher", () => {
+    it.each([
+        ["before", true],
+        ["after", false],
+    ])("frees the tab labels of a switcher %s its stack", async (_place, isSwitcherFirst) => {
+        const labels: WeakRef<Gtk.Widget>[] = [];
+
+        for (let round = 0; round < 5; round++) {
+            await render(<SwitchedPages isSwitcherFirst={isSwitcherFirst} />);
+
+            for (const title of ["General", "Advanced"]) {
+                labels.push(new WeakRef(await screen.findByText(title)));
+            }
+
+            await cleanup();
+        }
+
+        await collectGarbage();
+        expect(labels.filter((label) => label.deref() !== undefined).length).toBeLessThanOrEqual(2);
     });
 });
