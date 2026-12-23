@@ -13,9 +13,7 @@ function gtkxSettingsWorkerEnv(staging: RetainedStagingDir, loadConfig: ConfigLo
 
         async config(config: UserConfig) {
             const loaded = await loadConfig.load(viteProjectRoot(config));
-            const dir = stageAndCompileProjectSchemas(loaded.root, staging, {
-                dirs: projectImportDirs(loaded.root),
-            });
+            const dir = stageAndCompileProjectSchemas(loaded.root, staging, projectImportDirs(loaded.root));
 
             if (dir === null) {
                 return;

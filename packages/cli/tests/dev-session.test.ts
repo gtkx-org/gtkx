@@ -254,6 +254,66 @@ describe("gtkx dev sessions", () => {
         });
     });
 
+    it("starts with the schema that the entry reaches through a path alias and a workspace package beside an unused one", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const app = join(project.root, "workspace/apps/recipes");
+        const readyPath = join(project.root, "ready.txt");
+        const schema = (value: string) =>
+            `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
+                <key name="value" type="s"><default>'${value}'</default></key>
+            </schema></schemalist>`;
+        vi.stubEnv("GSETTINGS_BACKEND", "memory");
+        project.write(
+            "workspace/apps/recipes/package.json",
+            JSON.stringify({
+                name: "recipes",
+                type: "module",
+                imports: { "#settings": "./src/settings.ts" },
+                dependencies: { "@studio/ui": "*" },
+            }),
+        );
+        project.write(
+            "workspace/apps/recipes/gtkx.config.ts",
+            'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
+        );
+        project.write(
+            "workspace/packages/ui/package.json",
+            JSON.stringify({
+                name: "@studio/ui",
+                type: "module",
+                exports: "./src/index.ts",
+                peerDependencies: { "@gtkx/react": "*" },
+            }),
+        );
+        project.write("workspace/packages/ui/src/app.gschema.xml", schema("app"));
+        project.write("workspace/packages/ui/src/index.ts", 'export { default } from "./app.gschema.xml";');
+        mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
+        symlinkSync("../../packages/ui", join(project.root, "workspace/node_modules/@studio/ui"), "dir");
+        project.write("workspace/apps/recipes/src/a.gschema.xml", schema("unused"));
+        project.write("workspace/apps/recipes/src/unused.ts", 'import "./a.gschema.xml";');
+        project.write(
+            "workspace/apps/recipes/src/early.ts",
+            'import { SettingsSchemaSource } from "@gtkx/gi/gio";\nSettingsSchemaSource.getDefault();',
+        );
+        project.write("workspace/apps/recipes/src/settings.ts", 'export { default } from "@studio/ui";');
+        project.write(
+            "workspace/apps/recipes/src/index.ts",
+            `import "./early.ts";
+            import schema from "#settings";
+            import { Application, Settings } from "@gtkx/gi/gio";
+            import { applicationId } from "virtual:gtkx-config";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(readyPath)}, new Settings({ schemaId: schema.id }).getString("value"));`,
+        );
+        await withSession("dev", app, readyPath, () => Promise.resolve());
+        expect(readFileSync(readyPath, "utf8")).toBe("app");
+    });
+
     it("keeps the dev session through malformed catalogs added while it runs", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");

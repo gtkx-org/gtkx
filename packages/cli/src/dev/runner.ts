@@ -5,6 +5,7 @@ import { type ImportScan, scanProjectImports } from "../internal/import-scan.js"
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
 import {
+    entrySchemaFiles,
     importedSchemas,
     projectSchemaFiles,
     requireStagedSchema,
@@ -96,6 +97,7 @@ type TrackedModules = {
 
 type DevSession = TrackedModules & {
     server: ViteDevServer;
+    entryPath: string;
     deps: DevRunnerDeps;
     controller: ShutdownController;
     refreshTracker: RefreshTracker;
@@ -626,16 +628,17 @@ const loadedSchemas = (session: DevSession): Map<string, string> =>
     importedSchemas(session.importScan.getImports().filter(({ importer }) => session.imports.has(importer)));
 
 const restartForSchema = async (session: DevSession): Promise<void> => {
-    const { root } = session.server.config;
+    const { config, environments } = session.server;
     const imports = session.importScan.getImports();
     const loaded = loadedSchemas(session);
+    const entrySchemas = await entrySchemaFiles(environments.ssr, session.entryPath, imports);
 
     try {
         for (const filePath of loaded.keys()) {
-            requireStagedSchema(root, imports, filePath);
+            requireStagedSchema(config.root, imports, entrySchemas, filePath);
         }
 
-        withCompiledSchemas([...loaded.keys(), ...stagedSchemaFiles(root, imports)], loaded, () => undefined);
+        withCompiledSchemas([...loaded.keys(), ...stagedSchemaFiles(config.root, imports)], loaded, () => undefined);
     } catch (error_) {
         error("Schema compilation failed; keeping the current application.", error_);
 
@@ -1067,6 +1070,7 @@ const trackRefreshRegistrations = ({ registrations }: TrackedModules): Plugin =>
 
 const createSession = (
     server: ViteDevServer,
+    entryPath: string,
     logger: DevLogger,
     deps: DevRunnerDeps,
     tracked: TrackedModules,
@@ -1076,6 +1080,7 @@ const createSession = (
 
     return {
         server,
+        entryPath,
         deps: { ...deps, performRefresh: refreshTracker.performRefresh },
         controller: createShutdownController(server, deps, logger),
         refreshTracker,
@@ -1110,7 +1115,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
                 logger.logger,
             ),
         );
-        const session = createSession(server, logger, deps, tracked, options.storybookConfig !== undefined);
+        const session = createSession(server, entryPath, logger, deps, tracked, options.storybookConfig !== undefined);
         deps.installShutdownHandlers(onShutdownSignal(session));
 
         deps.watchUncaughtErrors((cause) => {
