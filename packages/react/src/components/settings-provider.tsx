@@ -1,19 +1,9 @@
 import * as Gio from "@gtkx/gi/gio";
-import { type ReactNode, type Ref, use, useCallback, useMemo, useState } from "react";
+import { type ReactNode, type Ref, use, useImperativeHandle, useMemo } from "react";
 import { lookupSettingsSchema, type SettingsSchema } from "../utils/settings.js";
-import { useMergedRef } from "../hooks/use-merged-refs.js";
-import { rootElement } from "../reconciler/root-element.js";
-import { createPortal } from "../reconciler/root.js";
-import { createElementComponent } from "./element.js";
 import { createSettingsStore, SettingsContext, type SettingsScope } from "./settings-context.js";
 
-type SettingsElementProps = {
-    settingsSchema: Gio.SettingsSchema;
-    path?: string | undefined;
-    ref?: Ref<Gio.Settings> | undefined;
-};
-
-type MountedSettings = { settings: Gio.Settings; id: string; path: string | null };
+type SettingsRefProps = { settings: Gio.Settings; ref?: Ref<Gio.Settings> | undefined };
 
 /** Props of {@link SettingsProvider}. */
 type SettingsProviderProps = {
@@ -25,50 +15,40 @@ type SettingsProviderProps = {
     schema: SettingsSchema;
     /** Receives the `Gio.Settings` instance, for calls the hooks do not cover such as `reset` and `createAction`. */
     ref?: Ref<Gio.Settings>;
-    /** Rendered once the instance exists. */
+    /** Elements whose `useSetting` and `useBindSetting` calls use the instance. */
     children?: ReactNode;
 };
 
-const Settings = createElementComponent<SettingsElementProps>("GSettings", Gio.Settings);
+const SettingsRef = ({ settings, ref }: SettingsRefProps): ReactNode => {
+    useImperativeHandle(ref, () => settings, [settings]);
+
+    return null;
+};
 
 /**
  * Owns the `Gio.Settings` instance of a schema and gives it to the `useSetting` and `useBindSetting` calls
  * below that name the same schema. Providers nest, one per schema or relocatable path.
  *
- * The children render once the instance exists, and are remounted when `schema` names another id or path.
+ * When `schema` names another path of a relocatable schema, the children stay mounted and the hooks below follow the
+ * instance of that path; a `key` made from the path remounts them instead. They are remounted when `schema` names
+ * another id.
  */
 function SettingsProvider({ schema, ref, children }: SettingsProviderProps): ReactNode {
     const { id, path, source } = schema;
-    const settingsSchema = useMemo(() => lookupSettingsSchema({ id, source }), [id, source]);
     const parent = use(SettingsContext);
-    const [mounted, setMounted] = useState<MountedSettings | null>(null);
-    const capture = useCallback(
-        (settings: Gio.Settings | null): void => {
-            setMounted(settings === null ? null : { settings, id, path });
-        },
-        [id, path],
-    );
-    const settingsRef = useMergedRef(ref, capture);
-    const scope = useMemo((): SettingsScope | null => {
-        if (mounted === null || mounted.id !== id || mounted.path !== path) {
-            return null;
-        }
+    const instance = useMemo(() => {
+        const settings = new Gio.Settings({ settingsSchema: lookupSettingsSchema({ id, source }), path });
 
-        return { id, path, settings: mounted.settings, store: createSettingsStore(mounted.settings), parent };
-    }, [mounted, id, path, parent]);
+        return { settings, store: createSettingsStore(settings) };
+    }, [id, path, source]);
+    const scope = useMemo((): SettingsScope => ({ id, path, ...instance, parent }), [id, path, instance, parent]);
 
     return (
         <>
-            {createPortal(
-                <Settings
-                    key={`${id}:${path ?? ""}`}
-                    ref={settingsRef}
-                    settingsSchema={settingsSchema}
-                    path={path ?? undefined}
-                />,
-                rootElement,
-            )}
-            {scope !== null && <SettingsContext value={scope}>{children}</SettingsContext>}
+            <SettingsRef ref={ref} settings={instance.settings} />
+            <SettingsContext key={id} value={scope}>
+                {children}
+            </SettingsContext>
         </>
     );
 }

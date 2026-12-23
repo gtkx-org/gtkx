@@ -7,17 +7,18 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkSwitch } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkSwitch } from "@gtkx/jsx/gtk";
 import {
     lookupSettingsSchema,
     SettingsProvider,
     type SettingsSchema,
     type TypedSettingsSchema,
+    useBindSetting,
     useSetting,
 } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef } from "react";
+import { createRef, useLayoutEffect, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import schema, { com_gtkx_test_useSetting_profile as profile } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
@@ -140,6 +141,47 @@ describe("useSetting (setter identity)", () => {
     });
 });
 
+describe("useSetting (updater functions)", () => {
+    it("gives an updater what an earlier write of the same handler stored", async () => {
+        const settings = await renderSettings(SCHEMA_ID);
+        settings.setStrv("tags", ["groceries"]);
+        const { result } = await renderHook(
+            () => ({ first: useSetting(schema, "tags"), second: useSetting(schema, "tags") }),
+            { wrapper: settingsWrapper(schema) },
+        );
+
+        await act(() => {
+            result.current.first[1]((tags) => tags.filter((tag) => tag !== "groceries"));
+            result.current.second[1]((tags) => [...tags, "ideas"]);
+        });
+
+        expect(result.current.first[0]).toEqual(["ideas"]);
+    });
+
+    it("applies an updater called twice in one handler twice", async () => {
+        await resetSettingsKey(SCHEMA_ID, "count");
+        const { result } = await renderHook(() => useSetting(schema, "count"), { wrapper: settingsWrapper(schema) });
+
+        await act(() => {
+            result.current[1]((count) => count + 1);
+            result.current[1]((count) => count + 1);
+        });
+
+        expect(result.current[0]).toBe(2);
+    });
+
+    it("rejects an updater that returns another type than the key's", () => {
+        const useMistypedUpdater = () => {
+            const [, setCount] = useSetting(schema, "count");
+
+            // @ts-expect-error "count" holds a number
+            setCount((count) => count.toFixed());
+        };
+
+        expectTypeOf(useMistypedUpdater).toBeFunction();
+    });
+});
+
 describe.skipIf(future.v3SettingWriteErrors)("useSetting (refused writes)", () => {
     it("keeps the key's value when GSettings refuses a write", async () => {
         await resetSettingsKey(SCHEMA_ID, "level");
@@ -202,6 +244,77 @@ describe("useSetting (components generic over a key)", () => {
 
         expect(settingsRef.current?.getBoolean("enabled")).toBe(true);
         await resetSettingsKey(SCHEMA_ID, "enabled");
+    });
+
+    it("updates a key a component receives with its schema from its stored value", async () => {
+        const ToggleSetting = <P extends string>({
+            schema: toggleSchema,
+            settingKey,
+        }: {
+            schema: TypedSettingsSchema<Record<P, boolean>>;
+            settingKey: P;
+        }) => {
+            const [active, setActive] = useSetting(toggleSchema, settingKey);
+
+            return <GtkButton label={active ? "On" : "Off"} onClicked={() => setActive((stored) => !stored)} />;
+        };
+        await resetSettingsKey(SCHEMA_ID, "enabled");
+        await render(<ToggleSetting schema={schema} settingKey="enabled" />, { wrapper: settingsWrapper(schema) });
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Off" }));
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "On" })).toBeVisible();
+    });
+
+    it("reads, writes and binds a key of a relocatable schema given with and without a path", async () => {
+        const MutedSetting = <P extends string>({
+            schema: mutedSchema,
+            settingKey,
+            title,
+        }: {
+            schema: Omit<TypedSettingsSchema<Record<P, boolean>>, "path">;
+            settingKey: P;
+            title: string;
+        }) => {
+            const [muted, setMuted] = useSetting(mutedSchema, settingKey);
+            const [bound, setBound] = useState<Gtk.Switch | null>(null);
+            useBindSetting({ schema: mutedSchema, key: settingKey, object: bound, property: "active" });
+
+            return (
+                <GtkBox>
+                    <GtkButton
+                        label={`${title} ${muted ? "off" : "on"}`}
+                        onClicked={() => setMuted((stored) => !stored)}
+                    />
+                    <GtkSwitch ref={setBound} />
+                </GtkBox>
+            );
+        };
+        const useStringKey = () =>
+            // @ts-expect-error "title" holds a string
+            MutedSetting({ schema: profile, settingKey: "title", title: "Title" });
+        const outerPath = "/com/gtkx/test/useSetting/generic/outer/";
+        const innerPath = "/com/gtkx/test/useSetting/generic/inner/";
+        const outer = await renderSettings(profile.id, outerPath);
+        const inner = await renderSettings(profile.id, innerPath);
+        await render(
+            <GtkBox>
+                <MutedSetting schema={profile} settingKey="muted" title="Nearest" />
+                <MutedSetting schema={profile.at(outerPath)} settingKey="muted" title="Outer" />
+            </GtkBox>,
+            { wrapper: settingsWrapper(profile.at(outerPath), profile.at(innerPath)) },
+        );
+        const [nearest, atOuterPath] = screen.getAllByRole(Gtk.AccessibleRole.SWITCH);
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Nearest on" }));
+
+        expect(inner.getBoolean("muted")).toBe(true);
+        expect(outer.getBoolean("muted")).toBe(false);
+        expect(nearest).toBeChecked();
+        expect(atOuterPath).not.toBeChecked();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Nearest off" })).toBeVisible();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Outer on" })).toBeVisible();
+        expectTypeOf(useStringKey).toBeFunction();
     });
 
     it("accepts an object written by hand and rejects a key of another type", () => {
@@ -419,6 +532,69 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         expect(first.getString("title")).toBe("old target");
         await unmount();
         expect(isWatched(secondProvided)).toBe(false);
+    });
+
+    it("keeps its children mounted when its schema names another path", async () => {
+        const firstPath = "/com/gtkx/test/useSetting/mounted/first/";
+        const secondPath = "/com/gtkx/test/useSetting/mounted/second/";
+        const first = await renderSettings(profile.id, firstPath);
+        const second = await renderSettings(profile.id, secondPath);
+        first.setString("title", "first");
+        second.setString("title", "second");
+        const Title = () => {
+            const [title] = useSetting(profile, "title");
+            const [entry, setEntry] = useState<Gtk.Entry | null>(null);
+            useBindSetting({ schema: profile, key: "title", object: entry, property: "text" });
+
+            return (
+                <GtkBox>
+                    <GtkLabel label={title} />
+                    <GtkEntry ref={setEntry} />
+                </GtkBox>
+            );
+        };
+        const tree = (path: string) => (
+            <SettingsProvider schema={profile.at(path)}>
+                <Title />
+            </SettingsProvider>
+        );
+        const { rerender } = await render(tree(firstPath));
+        const label = screen.getByText("first");
+        const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX);
+
+        await rerender(tree(secondPath));
+
+        expect(screen.getByText("second")).toBe(label);
+        expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toBe(entry);
+        expect(entry).toHaveValue("second");
+        await userEvent.clear(entry);
+        await userEvent.type(entry, "edited");
+        expect(second.getString("title")).toBe("edited");
+        expect(first.getString("title")).toBe("first");
+    });
+
+    it("sets its ref to the instance of each path before its children's effects run", async () => {
+        const firstPath = "/com/gtkx/test/useSetting/ref/first/";
+        const secondPath = "/com/gtkx/test/useSetting/ref/second/";
+        const provided = createRef<Gio.Settings>();
+        const seen: (string | null | undefined)[] = [];
+        const Child = ({ path }: { path: string }): null => {
+            useLayoutEffect(() => {
+                seen.push(provided.current?.path);
+            }, [path]);
+
+            return null;
+        };
+        const tree = (path: string) => (
+            <SettingsProvider schema={profile.at(path)} ref={provided}>
+                <Child path={path} />
+            </SettingsProvider>
+        );
+
+        const { rerender } = await render(tree(firstPath));
+        await rerender(tree(secondPath));
+
+        expect(seen).toEqual([firstPath, secondPath]);
     });
 
     it("reads a relocatable schema's import from the nearest provider for its id", async () => {

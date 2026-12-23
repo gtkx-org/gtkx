@@ -5,7 +5,7 @@ import { getInstanceType } from "@gtkx/runtime";
 import { propertyValueType, type UndeclaredName, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
 import { useLayoutEffect } from "react";
-import type { SettingsSchema, SettingsSchemaKeys } from "../utils/settings.js";
+import type { SettingKindValue, SettingsSchema, SettingsSchemaKeys, TypedSettingsValues } from "../utils/settings.js";
 import { useSettingsScope } from "../components/settings-context.js";
 import { getPropertyName } from "../reconciler/metadata.js";
 import type { WritablePropertyName } from "./use-property.js";
@@ -16,14 +16,15 @@ type NumberKind = (typeof NUMBER_KEY_TYPES)[number];
 
 /**
  * Key kinds GSettings binds to a property holding `V`, as far as TypeScript tells property types apart: a `number`
- * may be a float, and an enum may be a flags type.
+ * may be a float, and an enum may be a flags type. `number` extends a numeric enum too, but `` `${number}` `` does not
+ * extend the enum's members.
  */
 type BindableKind<V> = [V] extends [boolean]
     ? "b"
     : [V] extends [bigint]
       ? NumberKind
       : [V] extends [number]
-        ? number extends V
+        ? `${number}` extends `${V}`
             ? NumberKind | "y"
             : "s" | "as" | "enum" | "flags"
         : [V] extends [string]
@@ -42,17 +43,29 @@ type BindablePropertyName<
           [N in WritablePropertyName<T>]: S extends BindableKind<NonNullable<WritableProperties<T>[N]>> ? N : never;
       }[WritablePropertyName<T>];
 
+/**
+ * camelCase names of the writable properties of `T` that GSettings can bind to a key of a `TypedSettingsSchema` whose
+ * value is `V`. It tests the value rather than the key's kind, which stays unresolved in a component that is generic
+ * over the key.
+ */
+type BindablePropertyNameByValue<T extends Pick<GObject.Object, "__properties__" | "__type__">, V> = {
+    [N in WritablePropertyName<T>]: [V] extends [SettingKindValue<BindableKind<NonNullable<WritableProperties<T>[N]>>>]
+        ? N
+        : never;
+}[WritablePropertyName<T>];
+
 /** Options for {@link useBindSetting}. */
 type UseBindSettingOptions<
     K extends SettingsSchemaKeys,
-    P extends keyof K & string,
+    P extends keyof K & keyof V & string,
     T extends Pick<GObject.Object, "__properties__" | "__type__">,
+    V extends object,
 > = {
     /**
      * Schema declaring the key, whose instance the nearest `SettingsProvider` for it supplies. A relocatable schema's
      * import, given without `at(path)`, binds the instance of the nearest provider for its id, whatever its path.
      */
-    schema: SettingsSchema<K> | Omit<SettingsSchema<K>, "path">;
+    schema: (SettingsSchema<K> | Omit<SettingsSchema<K>, "path">) & TypedSettingsValues<V>;
     /** Key of that schema to bind. */
     key: P;
     /** Object holding the property; nothing is bound while it is absent. */
@@ -62,7 +75,7 @@ type UseBindSettingOptions<
      * generated type declares, such as the `volume` of GStreamer's `playbin`, is named with `GObject.undeclared`, and
      * its type is checked when the hook binds it.
      */
-    property: BindablePropertyName<T, K[P]> | UndeclaredName;
+    property: BindablePropertyName<T, K[P]> | BindablePropertyNameByValue<T, V[P]> | UndeclaredName;
     /** Direction and conversion behavior of the bind; defaults to `Gio.SettingsBindFlags.DEFAULT`. */
     flags?: Gio.SettingsBindFlags;
 };
@@ -107,9 +120,10 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
  */
 function useBindSetting<
     K extends SettingsSchemaKeys,
-    P extends keyof K & string,
+    P extends keyof K & keyof V & string,
     T extends Pick<GObject.Object, "__properties__" | "__type__">,
->({ schema, key, object, property, flags = Gio.SettingsBindFlags.DEFAULT }: UseBindSettingOptions<K, P, T>): void {
+    V extends object = Record<string, unknown>,
+>({ schema, key, object, property, flags = Gio.SettingsBindFlags.DEFAULT }: UseBindSettingOptions<K, P, T, V>): void {
     const { settings } = useSettingsScope(schema);
 
     useLayoutEffect(() => {

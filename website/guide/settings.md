@@ -54,6 +54,8 @@ export const App = () => (
 
 `scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`, which the schema's [`values`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) also lists at runtime. A key the schema does not declare fails `tsc`, and so does a value of the wrong type.
 
+Like a `useState` setter, the setter also takes a function of the stored value, such as `(tags) => [...tags, "ideas"]`. Use one when the new value depends on the old, because a handler may write to the key more than once before the next render.
+
 ## Binding a key to a property
 
 `useBindSetting` keeps a key and an object's property in step, both ways by default, with no React state between them. Use it for values the widget owns, such as a window's size:

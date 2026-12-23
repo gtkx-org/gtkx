@@ -8,6 +8,7 @@ import {
     type TypedSettingsSchema,
     type SettingsSchemaValues,
     type SettingInput,
+    type SettingUpdate,
     type SettingValue,
 } from "../utils/settings.js";
 
@@ -16,17 +17,19 @@ import {
  * key is given, re-rendering when the stored value changes. The instance comes from the nearest `SettingsProvider`
  * rendered above for the same schema.
  *
- * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
- * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
- * logs a warning in development; under `future.v3SettingWriteErrors` the setter throws instead.
+ * The setter also takes a function, as a `useState` setter does. It calls the function with the stored value and
+ * writes the value it returns, so a handler can write to a key more than once. The setter keeps its identity across
+ * renders while the instance and key stay the same. When GSettings refuses a write, such as a value outside the key's
+ * range, the key keeps its value and GTKX logs a warning in development; under `future.v3SettingWriteErrors` the
+ * setter throws instead.
  *
  * @returns The current value, and a setter that writes a new one back to GSettings.
  * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
  */
 function useSetting<T extends object, P extends keyof T & string>(
-    schema: TypedSettingsSchema<T>,
+    schema: TypedSettingsSchema<T> | Omit<TypedSettingsSchema<T>, "path">,
     key: P,
-): [T[P], (value: T[P]) => void];
+): [T[P], (update: SettingUpdate<T[P]>) => void];
 /**
  * Reads and writes a single key of a GSettings schema, re-rendering when the stored value changes.
  * The instance comes from the nearest `SettingsProvider` rendered above for the same schema and path. A relocatable
@@ -35,9 +38,11 @@ function useSetting<T extends object, P extends keyof T & string>(
  * declared with `enum` or `flags`. The setter takes whatever `new GLib.Variant` accepts for the key's type, such as any
  * `Uint8Array` for an `ay` key or a safe integer `number` for an `x` key.
  *
- * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
- * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
- * logs a warning in development; under `future.v3SettingWriteErrors` the setter throws instead.
+ * The setter also takes a function, as a `useState` setter does. It calls the function with the stored value and
+ * writes the value it returns, so a handler can write to a key more than once. The setter keeps its identity across
+ * renders while the instance and key stay the same. When GSettings refuses a write, such as a value outside the key's
+ * range, the key keeps its value and GTKX logs a warning in development; under `future.v3SettingWriteErrors` the
+ * setter throws instead.
  *
  * @returns The current value, and a setter that writes a new one back to GSettings.
  * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
@@ -49,8 +54,8 @@ function useSetting<
 >(
     schema: SettingsSchema<K, V> | Omit<SettingsSchema<K, V>, "path">,
     key: P & string,
-): [SettingValue<K, P, V>, (value: SettingInput<K, P, V>) => void];
-function useSetting(schema: Omit<SettingsSchema, "path">, key: string): [unknown, (value: unknown) => void] {
+): [SettingValue<K, P, V>, (update: SettingUpdate<SettingValue<K, P, V>, SettingInput<K, P, V>>) => void];
+function useSetting(schema: Omit<SettingsSchema, "path">, key: string): [unknown, (update: unknown) => void] {
     const { settings, store } = useSettingsScope(schema);
     const kind = getSettingKind(schema, key);
     const accessor = useMemo(

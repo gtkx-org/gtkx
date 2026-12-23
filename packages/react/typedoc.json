@@ -7,11 +7,13 @@
         "MenuItemAttributes",
         "ProjectElementConfig",
         "SettingInput",
+        "SettingUpdate",
         "SettingKind",
         "SettingValue",
         "SettingsSchemaKeys",
         "SettingsSchemaValues",
         "StyleProperties",
+        "TypedSettingsValues",
         "UseBindSettingOptions",
         "UseSignalOptions"
     ]
