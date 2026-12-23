@@ -48,5 +48,8 @@ export default defineConfig({
         v3InterfaceMethodPrecedence: true,
         v3NullArrayReturns: true,
         v3NullableGetters: true,
+        v3KeptSplitViewContent: true,
+        v3WiderPropTypes: true,
+        v3NullableReturns: true,
     },
 });

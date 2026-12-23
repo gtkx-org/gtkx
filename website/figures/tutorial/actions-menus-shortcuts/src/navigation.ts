@@ -21,7 +21,7 @@ declare module "@react-navigation/core" {
 
 export const useOpenNoteName = (): string | null =>
     useNavigationState<RootParamList, string | null>((state) => {
-        const route = state.routes.at(-1);
+        const route = state.routes[state.index];
 
         return route?.name === "Note" ? (route.params?.name ?? null) : null;
     });

@@ -1,4 +1,5 @@
 import { createNavigationContainerRef, createSplitViewNavigator, useRootNavigationState } from "@gtkx/navigation";
+import { StackActions } from "@react-navigation/core";
 
 export type RootParamList = {
     Notes: undefined;
@@ -27,13 +28,13 @@ export const openNoteName = (): string | null => {
 
 export const closeNoteIfOpen = (name: string): void => {
     if (openNoteName() === name) {
-        navigationRef.goBack();
+        navigationRef.dispatch(StackActions.popToTop());
     }
 };
 
 export const useOpenNoteName = (): string | null =>
     useRootNavigationState(navigationRef, (state) => {
-        const route = state.routes.at(-1);
+        const route = state.routes[state.index];
 
         return route?.name === "Note" ? (route.params?.name ?? null) : null;
     }) ?? null;
