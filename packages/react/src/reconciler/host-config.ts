@@ -501,6 +501,30 @@ const releaseListModel = (object: GObject.Object): void => {
 };
 
 /**
+ * Takes the stack from `object` if it is an inline view switcher, and the content from its tabs. A switcher that keeps
+ * its stack builds its tabs again whenever a page of the stack goes.
+ *
+ * TODO: libadwaita 1.9 never frees the child of a toggle, which is the label and icon of a tab of the switcher. Remove
+ * once a libadwaita release frees it and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2771
+ */
+const releaseTabs = (object: GObject.Object): void => {
+    if (!(object instanceof Adw.InlineViewSwitcher)) {
+        return;
+    }
+
+    const group = object.getFirstChild();
+
+    if (group instanceof Adw.ToggleGroup) {
+        for (let index = 0; index < group.getNToggles(); index++) {
+            group.getToggle(index)?.setChild(null);
+        }
+    }
+
+    object.setStack(null);
+};
+
+/**
  * The signal targets that go away with `node`: those of the elements React removes and of the objects these own. An
  * object that belongs to an element which stays is left out, as it stays too.
  */
@@ -509,16 +533,20 @@ const discardedTargets = (node: AnyNode): SignalTarget[] =>
 
 /**
  * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
- * hear GTKX move the focus out of them, and stay connected while GTK unparents their widgets, so `onUnmap` and
- * `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists among them then lose
- * their models, which only the item factories of rows that are still there hear, and the handlers are disconnected, or
- * for a window once it is destroyed.
+ * hear GTKX move the focus out of them or take the tabs of view switchers, and stay connected while GTK unparents their
+ * widgets, so `onUnmap` and `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists
+ * among them then lose their models, which only the item factories of rows that are still there hear, and the handlers
+ * are disconnected, or for a window once it is destroyed.
  */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const removed = removedTargets(child);
     const discarded = discardedTargets(child);
     whileSilenced(removed, () => {
         releaseFocus(child);
+
+        for (const { object } of discarded) {
+            releaseTabs(object);
+        }
     });
     detachSubtree(child);
     detach();

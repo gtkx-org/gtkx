@@ -57,7 +57,7 @@ import {
     forTypes,
     registerElements,
 } from "./reconciler/registry.js";
-import { focusWithin } from "./reconciler/focus.js";
+import { focusWithin, watchHiddenFocus } from "./reconciler/focus.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
@@ -784,6 +784,13 @@ const scrollableChildProp: ElementBehavior = {
     },
 };
 
+/**
+ * The slots of a multi-layout view, named by the prop that fills them.
+ *
+ * TODO: libadwaita 1.9 can replace the child of a slot but not remove it, so an empty widget takes the place of a
+ * removed child. Remove the child itself once a libadwaita release that GTKX requires can do that.
+ * https://github.com/gtkx-org/gtkx/issues/2914
+ */
 const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     attach: (view, child, info) => {
         const id = getSlotId(info.slot);
@@ -804,17 +811,36 @@ const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
         }
 
         if (view.getChild(id) === child) {
-            child.unparent();
+            view.setChild(id, new Adw.Bin());
         }
     },
 };
 
+const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
+
+const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
+    overlayAllocators.getOrInsertComputed(overlay, () => () => {
+        overlay.queueAllocate();
+    });
+
+/**
+ * A slot for the overlay children of an overlay.
+ *
+ * TODO: GTK 4.22 allocates only the child when its alignment changes, while the overlay places the child by that
+ * alignment, so the child stays where it was. Remove the handlers once a GTK release allocates the overlay too and
+ * GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2576
+ */
 const overlaySlot = (name: string) =>
     slot<Gtk.Overlay, Gtk.Widget>(name, Gtk.Widget, {
         attach: (overlay, child) => {
+            const allocate = overlayAllocator(overlay);
             overlay.addOverlay(child);
+            child.on("notify::halign", allocate).on("notify::valign", allocate);
         },
         detach: (overlay, child) => {
+            const allocate = overlayAllocator(overlay);
+            child.off("notify::halign", allocate).off("notify::valign", allocate);
             overlay.removeOverlay(child);
         },
     });
@@ -1024,6 +1050,38 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
     },
 };
 
+const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+
+/**
+ * Presents `popover` each time the window or popover around it is laid out while it is open, which gives it the size
+ * and place its content and its parent need. GTK leaves this to the parent of a popover: a layout manager does it for
+ * every popover of its widget, while a widget that allocates its own children, such as an entry, a label or a text
+ * view, only does it for the popovers it creates.
+ */
+const presentWithLayout = (popover: Gtk.Popover): void => {
+    if (presentedPopovers.has(popover)) {
+        return;
+    }
+
+    presentedPopovers.add(popover);
+    let surface: Gdk.Surface | null = null;
+    const present = (): void => {
+        popover.present();
+    };
+    popover.on("map", () => {
+        const parent = popover.getParent();
+
+        if (parent?.getLayoutManager() === null) {
+            surface = parent.getNative()?.getSurface() ?? null;
+            surface?.on("layout", present);
+        }
+    });
+    popover.on("unmap", () => {
+        surface?.off("layout", present);
+        surface = null;
+    });
+};
+
 const openPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const waitingPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
@@ -1081,6 +1139,7 @@ const closePopover = (popover: Gtk.Popover, isWritten: boolean): void => {
     openPopovers.delete(popover);
 
     if (isWritten && !recordWhileHidden(popover, "visible", false)) {
+        watchHiddenFocus(popover);
         applyWrite("visible", () => {
             popover.setVisible(false);
         });
@@ -1274,6 +1333,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 slot<Gtk.Widget, Gtk.Popover>("children", Gtk.Popover, {
                     attach: (parent, popover) => {
                         popover.setParent(parent);
+                        presentWithLayout(popover);
                     },
                     detach: (_parent, popover) => {
                         popover.unparent();

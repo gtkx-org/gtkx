@@ -3,6 +3,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    AdwBottomSheet,
     AdwCarousel,
     AdwNavigationSplitView,
     AdwPreferencesGroup,
@@ -40,7 +41,7 @@ import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { rootElement } from "@gtkx/react";
 import { getWidgetText, render, screen, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { Component, createRef, Fragment, useLayoutEffect } from "react";
+import { Activity, type ActivityProps, Component, createRef, Fragment, useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createApplicationRenderer } from "../helpers/application-render.js";
@@ -107,6 +108,39 @@ function RemovableChildBox({ shouldShowChild }: { shouldShowChild: boolean }) {
 function RemovableChildFrame({ shouldShowChild }: { shouldShowChild: boolean }) {
     return <GtkFrame>{shouldShowChild && <GtkLabel>Child</GtkLabel>}</GtkFrame>;
 }
+
+type SheetPageProps = {
+    hasDelete?: boolean;
+    hasAdd?: boolean;
+    isVisible?: boolean;
+    mode?: ActivityProps["mode"];
+};
+
+/** A page with a closed bottom sheet, which takes the focus while it is hidden. */
+function SheetPage({ hasDelete = true, hasAdd = false, isVisible = true, mode = "visible" }: SheetPageProps) {
+    return (
+        <AdwBottomSheet sheet={<GtkLabel>Sheet</GtkLabel>}>
+            <GtkBox>
+                <Activity mode={mode}>{hasDelete && <GtkButton label="Delete" visible={isVisible} />}</Activity>
+                {hasAdd && <GtkButton label="Add" />}
+            </GtkBox>
+        </AdwBottomSheet>
+    );
+}
+
+const grabbedRoot = (name: string): Gtk.Root => {
+    const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name });
+    const root = button.getRoot();
+
+    if (root === null) {
+        throw new Error("expected the button to be in a window");
+    }
+
+    button.grabFocus();
+    expect(button).toHaveFocus();
+
+    return root;
+};
 
 function TextBox({ text }: { text: string }) {
     return verticalBox(<GtkLabel>{text}</GtkLabel>);
@@ -459,6 +493,56 @@ describe("host-config - children", () => {
             await rerender(view(false));
             expect(paned?.getFocusChild()).toBeNull();
             expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Outside" })).toHaveFocus();
+        });
+
+        it.each([
+            ["removed", { hasDelete: false }],
+            ["hidden", { isVisible: false }],
+            ["hidden by an Activity", { mode: "hidden" as const }],
+        ])("moves the focus past a closed bottom sheet when the focused widget is %s", async (_way, next) => {
+            const { rerender } = await render(<SheetPage hasAdd />);
+            const root = grabbedRoot("Delete");
+            await rerender(<SheetPage hasAdd {...next} />);
+            await waitFor(() => {
+                expect(root.getFocus()).toBe(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Add" }));
+            });
+        });
+
+        it.each([
+            ["removed", { hasDelete: false }],
+            ["hidden", { isVisible: false }],
+        ])("clears the focus when the only focusable widget is %s beside a closed bottom sheet", async (_way, next) => {
+            const { rerender } = await render(<SheetPage />);
+            const root = grabbedRoot("Delete");
+            await rerender(<SheetPage {...next} />);
+            await waitFor(() => {
+                expect(root.getFocus()).toBeNull();
+            });
+        });
+
+        it("moves the focus past a closed bottom sheet when the popover around it closes", async () => {
+            const popoverRef = createRef<Gtk.Popover>();
+            const view = (isOpen: boolean) => (
+                <AdwBottomSheet sheet={<GtkLabel>Sheet</GtkLabel>}>
+                    <GtkBox>
+                        <GtkBox>
+                            <GtkPopover ref={popoverRef} visible={isOpen}>
+                                <GtkButton label="Delete" />
+                            </GtkPopover>
+                        </GtkBox>
+                        <GtkButton label="Add" />
+                    </GtkBox>
+                </AdwBottomSheet>
+            );
+            const { rerender } = await render(view(true));
+            await waitFor(() => {
+                expect(popoverRef.current?.getMapped()).toBe(true);
+            });
+            const root = grabbedRoot("Delete");
+            await rerender(view(false));
+            await waitFor(() => {
+                expect(root.getFocus()).toBe(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Add" }));
+            });
         });
 
         it("clears child on single-child widget", async () => {

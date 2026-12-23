@@ -30,6 +30,7 @@ import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from ".
 import { describeElement, warnDismissal } from "../utils/dismissal.js";
 import { slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork } from "./commit-errors.js";
+import { watchHiddenFocus } from "./focus.js";
 import {
     getPropertyName,
     hasProperty,
@@ -282,6 +283,10 @@ const isSkippedValueName = (name: string, info: TypeInfo, consumed: Set<string>)
 const writeValue = (object: GObject.Object, name: string, value: unknown): void => {
     if (hasSameText(object, name, value) || recordWhileHidden(object, name, value)) {
         return;
+    }
+
+    if (name === VISIBLE_PROP && value === false && object instanceof Gtk.Widget) {
+        watchHiddenFocus(object);
     }
 
     applyWrite(name, () => {

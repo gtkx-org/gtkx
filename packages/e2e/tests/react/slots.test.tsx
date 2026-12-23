@@ -25,6 +25,7 @@ import {
     GtkEntry,
     GtkGestureClick,
     GtkHeaderBar,
+    GtkImage,
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
@@ -32,13 +33,16 @@ import {
     GtkOverlay,
     GtkPaned,
     GtkPopover,
+    GtkScrolledWindow,
     GtkStack,
+    GtkText,
+    GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { WebKitUserContentManager, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, useApplication } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 
 const renderApplication = createApplicationRenderer("org.gtkx.portaltest");
@@ -575,6 +579,45 @@ describe("render - Slot", () => {
         await rerender(app(null));
         expect(menuButtonRef.current?.getChild()).toBe(face);
         expect(menuButtonRef.current?.getPopover()).toBeNull();
+    });
+
+    it.each([
+        ["GtkBox", (popover: ReactNode) => <GtkBox valign={Gtk.Align.START}>{popover}</GtkBox>],
+        ["GtkEntry", (popover: ReactNode) => <GtkEntry valign={Gtk.Align.START}>{popover}</GtkEntry>],
+        ["GtkLabel", (popover: ReactNode) => <GtkLabel valign={Gtk.Align.START}>{popover}</GtkLabel>],
+        ["GtkImage", (popover: ReactNode) => <GtkImage valign={Gtk.Align.START}>{popover}</GtkImage>],
+        ["GtkText", (popover: ReactNode) => <GtkText valign={Gtk.Align.START}>{popover}</GtkText>],
+        ["GtkTextView", (popover: ReactNode) => <GtkTextView heightRequest={40}>{popover}</GtkTextView>],
+        ["GtkScrolledWindow", (popover: ReactNode) => <GtkScrolledWindow>{popover}</GtkScrolledWindow>],
+    ])("keeps a popover in a %s open while its content grows", async (_name, anchor) => {
+        const popoverRef = createRef<Gtk.Popover>();
+        const onClosed = vi.fn();
+        const view = (count: number) =>
+            anchor(
+                <GtkPopover ref={popoverRef} defaultVisible autohide={false} onClosed={onClosed}>
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        {Array.from({ length: count }, (_, index) => (
+                            <GtkLabel key={index} label={`Result ${index}`} />
+                        ))}
+                    </GtkBox>
+                </GtkPopover>,
+            );
+        const { rerender } = await render(view(1));
+        await waitFor(() => {
+            expect(popoverRef.current?.getHeight()).toBeGreaterThan(0);
+        });
+
+        for (const count of [5, 9]) {
+            await rerender(view(count));
+            const popover = mountedRef(popoverRef);
+            await waitFor(() => {
+                expect(popover.getHeight()).toBeGreaterThanOrEqual(popover.measure(Gtk.Orientation.VERTICAL, -1)[0]);
+            });
+            await frames(popover, 5);
+            expect(popover.getMapped()).toBe(true);
+        }
+
+        expect(onClosed).not.toHaveBeenCalled();
     });
 
     it("handles multiple slots on same parent", async () => {

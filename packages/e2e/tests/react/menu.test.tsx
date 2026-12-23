@@ -1,5 +1,5 @@
 import type { GMenuProps } from "@gtkx/jsx/gio";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
@@ -17,9 +17,11 @@ import {
     GtkShortcut,
     GtkShortcutController,
     GtkShortcutTrigger,
+    GtkText,
+    GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
-import { render, screen, userEvent } from "@gtkx/testing";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
@@ -522,6 +524,51 @@ describe("render - PopoverMenu widget integration", () => {
         );
 
         expect(ref.current?.getMenuModel()?.getNItems()).toBe(2);
+    });
+});
+
+describe("render - PopoverMenu in a widget that allocates its own children", () => {
+    const SECTIONS: MenuItem[] = [
+        {
+            section: [
+                { label: "Undo", action: "win.undo" },
+                { label: "Redo", action: "win.redo" },
+            ],
+        },
+        {
+            section: [
+                { label: "Cut", action: "win.cut" },
+                { label: "Copy", action: "win.copy" },
+            ],
+        },
+        { section: [{ label: "Select All", action: "win.all" }] },
+    ];
+
+    it.each([
+        ["GtkText", (menu: ReactNode) => <GtkText valign={Gtk.Align.START}>{menu}</GtkText>],
+        ["GtkTextView", (menu: ReactNode) => <GtkTextView heightRequest={40}>{menu}</GtkTextView>],
+    ])("opens a menu in a %s at its full height each time", async (_name, field) => {
+        const menuRef = createRef<Gtk.PopoverMenu>();
+        const view = (isOpen: boolean) =>
+            field(
+                isOpen && (
+                    <GtkPopoverMenu ref={menuRef} visible autohide={false} menuModel={<GMenu items={SECTIONS} />} />
+                ),
+            );
+        const { rerender } = await render(view(false));
+
+        for (let opening = 0; opening < 3; opening++) {
+            await rerender(view(true));
+            await waitFor(() => {
+                expect(menuRef.current?.getMapped()).toBe(true);
+            });
+            await waitFor(() => {
+                const menu = menuRef.current;
+                const [, natural] = menu?.measure(Gtk.Orientation.VERTICAL, -1) ?? [];
+                expect(menu?.getHeight()).toBe(natural);
+            });
+            await rerender(view(false));
+        }
     });
 });
 

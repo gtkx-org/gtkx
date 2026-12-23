@@ -1042,6 +1042,50 @@ describe("render - GtkOverlayLayoutChild", () => {
     });
 });
 
+describe("render - GtkOverlay child alignment", () => {
+    const getTop = (label: string): number => {
+        const child = screen.getByText(label);
+        const [, bounds] = child.computeBounds(child.getAncestor(Gtk.Overlay) ?? child);
+
+        return bounds.getY();
+    };
+
+    it("moves an overlay child whose valign changes", async () => {
+        const view = (valign: Gtk.Align) => (
+            <GtkOverlay heightRequest={300} overlay={<GtkLabel label="badge" valign={valign} />}>
+                <GtkLabel label="content" />
+            </GtkOverlay>
+        );
+        const { rerender } = await render(view(Gtk.Align.START));
+        await waitFor(() => {
+            expect(screen.getByText("badge").getHeight()).toBeGreaterThan(0);
+        });
+        expect(getTop("badge")).toBe(0);
+        await rerender(view(Gtk.Align.END));
+        await waitFor(() => {
+            expect(getTop("badge")).toBeGreaterThan(200);
+        });
+    });
+
+    it("moves an overlay child whose halign is set on the widget", async () => {
+        await render(
+            <GtkOverlay widthRequest={400} overlay={<GtkLabel label="badge" halign={Gtk.Align.START} />}>
+                <GtkLabel label="content" />
+            </GtkOverlay>,
+        );
+        const badge = await screen.findByText("badge");
+        const getLeft = (): number => badge.computeBounds(badge.getAncestor(Gtk.Overlay) ?? badge)[1].getX();
+        await waitFor(() => {
+            expect(badge.getWidth()).toBeGreaterThan(0);
+        });
+        expect(getLeft()).toBe(0);
+        badge.halign = Gtk.Align.END;
+        await waitFor(() => {
+            expect(getLeft()).toBeGreaterThan(200);
+        });
+    });
+});
+
 describe("render - layoutManager prop wiring", () => {
     it("attaches a GtkBoxLayout to the host widget", async () => {
         const layout = await renderLayoutManager(<GtkBoxLayout orientation={Gtk.Orientation.VERTICAL} spacing={12} />);
@@ -1146,6 +1190,36 @@ describe("render - AdwMultiLayoutView", () => {
         expect(await screen.findByText("Side")).toBeRooted();
         await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} />);
         expect(screen.queryByText("Side")).toBeNull();
+    });
+
+    it.each([
+        ["its layout shows it", "wide", "wide"],
+        ["another layout is shown", "mainOnly", "mainOnly"],
+        ["the layout changes with it", "wide", "mainOnly"],
+    ])("keeps a slot child away that is removed while %s", async (_when, before, after) => {
+        const view = (layoutName: string, sidebar: ReactNode) => (
+            <AdwMultiLayoutView
+                layoutName={layoutName}
+                layouts={
+                    <>
+                        {LAYOUTS}
+                        <AdwLayout name="mainOnly">
+                            <AdwLayoutSlot id="content" />
+                        </AdwLayout>
+                    </>
+                }
+                sidebarSlot={sidebar}
+                contentSlot={<GtkLabel>Main</GtkLabel>}
+            />
+        );
+        const { rerender } = await render(view(before, <GtkLabel>Side</GtkLabel>));
+        await rerender(view(after, null));
+        await rerender(view("mainOnly", null));
+        await rerender(view("narrow", null));
+        expect(screen.queryByText("Side")).toBeNull();
+        expect(screen.getByText("Main")).toBeRooted();
+        await rerender(view("narrow", <GtkLabel>Side again</GtkLabel>));
+        expect(screen.getByText("Side again")).toBeRooted();
     });
 });
 
