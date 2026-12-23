@@ -2,8 +2,8 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import type { ParamListBase } from "@react-navigation/core";
 import type { Context, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
-import type { ExistingTab } from "./tab-view-router.js";
 import type { TabViewNavigationOptions, TabViewNavigationState } from "./types.js";
+import { createRouteKey, type ExistingTab } from "./tab-view-router.js";
 
 type Route = TabViewNavigationState<ParamListBase>["routes"][number];
 
@@ -192,6 +192,10 @@ const hasLeft = (store: PageStore, key: string): boolean => {
     return record !== undefined && record.holder !== store && !record.leaving.has(store);
 };
 
+/** Finds the key of the route under which the navigator already knows a tab. */
+const findKey = (store: PageStore, record: PageRecord): string | undefined =>
+    store.keys().find((key) => store.get(key) === record);
+
 const findOwner = (page: Adw.TabPage): Adw.TabView | null => {
     let widget: Gtk.Widget | null = page.getChild();
 
@@ -206,7 +210,26 @@ const findOwner = (page: Adw.TabPage): Adw.TabView | null => {
     return null;
 };
 
+/** Gives a new route key to each tab of the view whose key an earlier one has, as tabs of several navigators can. */
+const separateKeys = (view: Adw.TabView): void => {
+    const keys = new Set<string>();
+
+    for (let position = 0; position < view.getNPages(); position += 1) {
+        const record = records.get(view.getNthPage(position));
+
+        if (record !== undefined) {
+            if (keys.has(record.route.key)) {
+                record.route = { ...record.route, key: createRouteKey(record.route.name) };
+            }
+
+            keys.add(record.route.key);
+        }
+    }
+};
+
 const readExistingTabs = (view: Adw.TabView): ExistingTab[] => {
+    separateKeys(view);
+
     const selected = view.getSelectedPage();
     const tabs: ExistingTab[] = [];
 
@@ -301,6 +324,7 @@ export {
     createPageStore,
     createScreenStore,
     dropScreens,
+    findKey,
     findOwner,
     getHome,
     hasLeft,

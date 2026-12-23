@@ -6,7 +6,7 @@ import { AdwBin, AdwTabBar, AdwTabOverview, AdwToolbarView } from "@gtkx/jsx/adw
 import { createPortal, rootElement, useProperty, useSignal } from "@gtkx/react";
 import { takeTabPageOrigin, withAppHandlerName } from "@gtkx/react/internal";
 import { NavigationProvider } from "@react-navigation/core";
-import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { cloneElement, createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { AppliedOptions, PageRecord, PageStore } from "./page-registry.js";
 import type {
     TabViewDescriptor,
@@ -19,7 +19,16 @@ import type {
 } from "./types.js";
 import { HeaderBar } from "../shared/header-bar.js";
 import { getFocusedRoute, requireDescriptor } from "../shared/routes.js";
-import { findOwner, getHome, hasLeft, holdPage, recordFor, registerPage, setDropLeftTabs } from "./page-registry.js";
+import {
+    findKey,
+    findOwner,
+    getHome,
+    hasLeft,
+    holdPage,
+    recordFor,
+    registerPage,
+    setDropLeftTabs,
+} from "./page-registry.js";
 import { createRouteKey, focusedKey, hasRoute, TabViewActions } from "./tab-view-router.js";
 import { type NavigatorScene, TabScreens, useKeptScreens } from "./tab-view-screens.js";
 import { useHasLoaded } from "../shared/use-has-loaded.js";
@@ -251,10 +260,11 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
     }
 };
 
+/** Renders the screen of a tab, which stays mounted when a move gives the tab another route key. */
 const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
     const hasLoaded = useHasLoaded(isFocused || descriptor.options.lazy === false);
 
-    return hasLoaded ? descriptor.render() : null;
+    return hasLoaded ? cloneElement(descriptor.render(), { key: "screen" }) : null;
 };
 
 const TabViewHost = (props: TabViewHostProps): ReactNode => {
@@ -411,9 +421,14 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             return;
         }
 
-        navigation.dispatch({ type: "OPEN_TAB", payload: { ...record.route, position, pinned: page.getPinned() } });
+        const { key, name } = record.route;
+        const isTaken = hasRoute(navigation.getState(), key) && !hasLeft(store, key);
+        const route = { ...record.route, key: findKey(store, record) ?? (isTaken ? createRouteKey(name) : key) };
+
+        navigation.dispatch({ type: "OPEN_TAB", payload: { ...route, position, pinned: page.getPinned() } });
+        record.route = route;
         holdPage(store, record);
-        navigation.dispatch(TabViewActions.reorderTab(record.route.key, position));
+        navigation.dispatch(TabViewActions.reorderTab(route.key, position));
     });
 
     useSignal(view, "page-detached", (page) => {

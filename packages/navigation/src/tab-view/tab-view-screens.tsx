@@ -146,7 +146,7 @@ const NavigatorScreens = ({ store, scenes }: TabScreensProps): ReactNode => {
     return (
         <>
             {[...heldScenes].map(([record, scene]) => (
-                <HeldTab key={record.route.key} record={record} scene={scene} />
+                <HeldTab key={record.screenKey} record={record} scene={scene} />
             ))}
             {store
                 .getScreens()

@@ -95,7 +95,7 @@ To reuse a menu model that already exists, such as one shared with another widge
 
 Pass `onCreateWindow` to open a window for a tab dragged out: create an `Adw.TabView`, store it, and return it. Render the new window with its own `NavigationContainer` and a navigator that receives that view through the `view` prop; the transferred page becomes its initial route.
 
-A tab dragged into another window moves to that navigator with its params, and its screen stays mounted: it reads the contexts around the new navigator, and its dialogs present over the new window. The move asks no `usePreventRemove` or `beforeRemove` listener, and moving a window's last tab out ends in an unhandled `CLOSE_TAB`, as closing it does. A tab whose screen the other navigator does not have goes back to the view it came from, as does one dropped on an `AdwTabView` that no navigator renders.
+A tab dragged into another window moves to that navigator with its params, and its screen stays mounted: it reads the contexts around the new navigator, and its dialogs present over the new window. It also keeps its route key, unless a tab there already has that key: the tab that arrives then gets a new one. The move asks no `usePreventRemove` or `beforeRemove` listener, and moving a window's last tab out ends in an unhandled `CLOSE_TAB`, as closing it does. A tab whose screen the other navigator does not have goes back to the view it came from, as does one dropped on an `AdwTabView` that no navigator renders.
 
 A screen lives as long as the window that opened it. When that window closes, the screens of the tabs that moved out of it mount again where they are, so keep state that must outlast it in params or an external store.
 

@@ -12,6 +12,7 @@ import {
     NavigationContainer,
     type NavigationContainerRefWithCurrent,
     type StackScreenProps,
+    TabViewActions,
     type TabViewScreenProps,
     TabViewScreenOwner,
     useNavigation,
@@ -48,6 +49,7 @@ type WindowProps = {
     component?: ComponentType<DocumentProps>;
     onStateChange?: () => void;
     onUnhandledAction?: (action: NavigationAction) => void;
+    getId?: (options: { params: Readonly<DocumentParams["Document"]> }) => string;
 };
 
 const Documents = createTabViewNavigator<DocumentParams>();
@@ -79,6 +81,7 @@ const DocumentWindow = ({
     component = DocumentScreen,
     onStateChange,
     onUnhandledAction,
+    getId,
 }: WindowProps): ReactNode => (
     <AdwWindow title={title}>
         <WindowTitleContext value={title}>
@@ -96,6 +99,7 @@ const DocumentWindow = ({
                     <Documents.Screen
                         name="Document"
                         component={component}
+                        getId={getId}
                         listeners={listeners}
                         initialParams={{ title: `${title} start` }}
                         options={({ route }) => ({ title: route.params.title, headerShown: false, lazy: false })}
@@ -125,6 +129,26 @@ const createRefs = (): [
 
 const routeTitles = (navigation: NavigationContainerRefWithCurrent<DocumentParams>): (string | undefined)[] =>
     navigation.getRootState()?.routes.map(routeTitle) ?? [];
+
+const routeKeys = (navigation: NavigationContainerRefWithCurrent<DocumentParams>): (string | undefined)[] =>
+    navigation.getRootState()?.routes.map(({ key }) => key) ?? [];
+
+const pageLabels = (view: Adw.TabView): (string | undefined)[] =>
+    Array.from({ length: view.getNPages() }, (_, position) => {
+        const content = view.getNthPage(position).getChild().getFirstChild();
+
+        return content instanceof Gtk.Label ? content.getLabel() : undefined;
+    });
+
+const openDocument = async (
+    navigation: NavigationContainerRefWithCurrent<DocumentParams>,
+    title: string,
+    key: string,
+): Promise<void> => {
+    await act(() => {
+        navigation.dispatch(TabViewActions.openTab("Document", { title }, { key }));
+    });
+};
 
 const moveTab = async (
     source: Adw.TabView,
@@ -508,6 +532,129 @@ describe.each([
 
         expect(events.filter((event) => event.endsWith("A")).at(-1)).toBe("focus A");
         expect(events.filter((event) => event === "focus A")).toHaveLength(1);
+    });
+
+    it("gets a new route key beside a tab that has its key, and goes back with it", async () => {
+        const [first, second] = createViews();
+        const [firstNavigation, secondNavigation] = createRefs();
+        const { events, Tracked } = createTracker();
+        await render(
+            <>
+                <DocumentWindow view={first} navigation={firstNavigation} titles={["A"]} component={Tracked} />
+                <DocumentWindow view={second} navigation={secondNavigation} titles={["C"]} component={Tracked} />
+            </>,
+            options,
+        );
+        await openDocument(firstNavigation, "First settings", "settings");
+        await openDocument(secondNavigation, "Second settings", "settings");
+        events.length = 0;
+
+        await moveTab(first, 1, second, 0);
+
+        expect(pageTitles(second)).toEqual(["First settings", "C", "Second settings"]);
+        expect(pageLabels(second)).toEqual(["First settings content", "C content", "Second settings content"]);
+        expect(routeTitles(secondNavigation)).toEqual(["First settings", "C", "Second settings"]);
+        expect(routeKeys(secondNavigation)).toEqual([expect.not.stringMatching(/^settings$/), "C", "settings"]);
+
+        await moveTab(second, 0, first, 1);
+
+        expect(events).toEqual([]);
+        expect(pageLabels(first)).toEqual(["A content", "First settings content"]);
+        expect(pageLabels(second)).toEqual(["C content", "Second settings content"]);
+        expect(routeTitles(firstNavigation)).toEqual(["A", "First settings"]);
+        expect(routeTitles(secondNavigation)).toEqual(["C", "Second settings"]);
+    });
+
+    it("goes back to a window it was the only tab of from one that has a tab with its key", async () => {
+        const [first, second] = createViews();
+        const [firstNavigation, secondNavigation] = createRefs();
+        const { events, Tracked } = createTracker();
+        const ignore = (): undefined => undefined;
+        await render(
+            <>
+                <DocumentWindow
+                    view={first}
+                    navigation={firstNavigation}
+                    titles={["A"]}
+                    component={Tracked}
+                    onUnhandledAction={ignore}
+                />
+                <DocumentWindow view={second} navigation={secondNavigation} titles={["C"]} component={Tracked} />
+            </>,
+            options,
+        );
+        await openDocument(secondNavigation, "Other A", "A");
+        events.length = 0;
+
+        await moveTab(first, 0, second, 0);
+        await moveTab(second, 0, first, 0);
+
+        expect(events).toEqual([]);
+        expect(routeTitles(firstNavigation)).toEqual(["A"]);
+        expect(pageLabels(first)).toEqual(["A content"]);
+        expect(pageLabels(second)).toEqual(["C content", "Other A content"]);
+
+        await act(() => {
+            second.closePage(second.getNthPage(1));
+        });
+        expect(events).toEqual(["unmount Other A"]);
+    });
+
+    it("keeps apart from a tab with its key in the window created for both", async () => {
+        const [first, second] = createViews();
+        const third = new Adw.TabView();
+        const [firstNavigation, secondNavigation] = createRefs();
+        const [thirdNavigation] = createRefs();
+        const { events, Tracked } = createTracker();
+        const windows = (hasThird: boolean) => (
+            <>
+                <DocumentWindow view={first} navigation={firstNavigation} titles={["A"]} component={Tracked} />
+                <DocumentWindow view={second} navigation={secondNavigation} titles={["C"]} component={Tracked} />
+                {hasThird ? <DocumentWindow view={third} navigation={thirdNavigation} component={Tracked} /> : null}
+            </>
+        );
+        const { rerender } = await render(windows(false), options);
+        await openDocument(firstNavigation, "First settings", "settings");
+        await openDocument(secondNavigation, "Second settings", "settings");
+        events.length = 0;
+
+        await moveTab(first, 1, third, 0);
+        await moveTab(second, 1, third, 1);
+        await rerender(windows(true));
+
+        expect(events).toEqual([]);
+        expect(pageTitles(third)).toEqual(["First settings", "Second settings"]);
+        expect(pageLabels(third)).toEqual(["First settings content", "Second settings content"]);
+        expect(routeTitles(thirdNavigation)).toEqual(["First settings", "Second settings"]);
+        expect(new Set(routeKeys(thirdNavigation)).size).toBe(2);
+    });
+
+    it("stays beside a tab with the same getId", async () => {
+        const [first, second] = createViews();
+        const [, navigation] = createRefs();
+        const { events, Tracked } = createTracker();
+        const getId = (): string => "document";
+        await render(
+            <>
+                <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} getId={getId} />
+                <DocumentWindow
+                    view={second}
+                    navigation={navigation}
+                    titles={["C"]}
+                    component={Tracked}
+                    getId={getId}
+                />
+            </>,
+            options,
+        );
+        events.length = 0;
+
+        await moveTab(first, 0, second, 0);
+
+        expect(events).toEqual([]);
+        expect(pageTitles(second)).toEqual(["A", "C"]);
+        expect(pageLabels(second)).toEqual(["A content", "C content"]);
+        expect(routeKeys(navigation)).toEqual(["A", "C"]);
     });
 
     it("unmounts its screen when the new window closes with it", async () => {
