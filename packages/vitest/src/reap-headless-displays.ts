@@ -58,6 +58,8 @@ const RUNTIME_DIRECTORY_PATTERN = /^gtkx-xdg-[A-Za-z0-9]{6}$/;
 const STOPPED_PROCESS_STATES: Set<string> = new Set(["Z", "X", "x"]);
 const CONFIG_SIZE_LIMIT = 2048;
 const MINIMUM_STALE_AGE_MS = 5000;
+const TERMINATION_GRACE_MS = 250;
+const EXIT_TIMEOUT_MS = 30_000;
 const RUNTIME_ROOT = headlessRuntimeRoot();
 
 const currentUserId = (): number | undefined => {
@@ -325,16 +327,27 @@ const isReapable = (candidate: StaleHeadlessDisplay, userId: number, live: Reado
     return ownershipMatches && hasGeneratedRuntimeFiles(candidate.runtimeDir, userId);
 };
 
-const signalRuntimeProcess = (identity: ProcessIdentity, userId: number, signal: NodeJS.Signals): boolean => {
+const didSignalProcess = (identity: ProcessIdentity, userId: number, signal: NodeJS.Signals): boolean => {
     if (!isOwnedProcessId(identity.pid, userId) || !isCurrentOwner(identity)) {
-        return true;
+        return false;
     }
     try {
-        process.kill(identity.pid, signal);
-        return true;
+        return process.kill(identity.pid, signal);
     } catch {
-        return !isCurrentOwner(identity);
+        return false;
     }
+};
+
+const waitForExit = (identities: readonly ProcessIdentity[], deadline: number): void => {
+    const pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+    while (identities.some(isCurrentOwner) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 10);
+};
+
+const killProcesses = (identities: readonly ProcessIdentity[], userId: number, deadline: number): void => {
+    waitForExit(
+        identities.filter((identity) => didSignalProcess(identity, userId, "SIGKILL")),
+        deadline,
+    );
 };
 
 const runtimeHelpers = (
@@ -375,40 +388,21 @@ const runtimeProcesses = (
     return [...runtimeHelpers(recorded, processes, runtimeDir), ...users].filter(({ pid }) => pid !== process.pid);
 };
 
-const hasRuntimeProcesses = (runtimeDir: string, userId: number, recorded: readonly ProcessIdentity[]): boolean => {
-    const processes = findRuntimeProcesses(userId);
-    return (
-        processes.live.has(runtimeDir) ||
-        runtimeHelpers(recorded, processes, runtimeDir).length > 0 ||
-        recorded.some((leader) =>
-            processes.members.some((member) => member.processGroupId === leader.pid || member.sessionId === leader.pid),
-        )
+const hasRuntimeProcesses = (
+    recorded: readonly ProcessIdentity[],
+    processes: RuntimeProcesses,
+    runtimeDir: string,
+): boolean =>
+    processes.live.has(runtimeDir) ||
+    runtimeHelpers(recorded, processes, runtimeDir).length > 0 ||
+    recorded.some((leader) =>
+        processes.members.some((member) => member.processGroupId === leader.pid || member.sessionId === leader.pid),
     );
-};
 
-const didReapCandidate = (candidate: StaleHeadlessDisplay, userId: number, processes: RuntimeProcesses): boolean => {
-    if (!isReapable(candidate, userId, processes.live)) {
-        return false;
-    }
+const didRemoveRuntime = ({ cleanupDirectory, runtimeDir }: StaleHeadlessDisplay): boolean => {
+    removeCleanupDirectory(cleanupDirectory);
 
-    const recorded = runtimeState(candidate.runtimeDir, userId)?.helpers ?? [];
-    const running = runtimeProcesses(recorded, processes, candidate.runtimeDir);
-    if (
-        candidate.owner !== undefined &&
-        !running.every((identity) => signalRuntimeProcess(identity, userId, "SIGKILL"))
-    ) {
-        return false;
-    }
-
-    const deadline = Date.now() + 500;
-    const pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
-    while (running.some(isCurrentOwner) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 10);
-
-    if (hasRuntimeProcesses(candidate.runtimeDir, userId, recorded)) return false;
-
-    removeCleanupDirectory(candidate.cleanupDirectory);
-
-    return cleanupDirectoryIdentity(candidate.runtimeDir) === undefined;
+    return cleanupDirectoryIdentity(runtimeDir) === undefined;
 };
 
 const reapStaleHeadlessDisplays = (
@@ -416,20 +410,26 @@ const reapStaleHeadlessDisplays = (
 ): string[] => {
     const userId = currentUserId();
 
-    if (userId === undefined) {
+    if (userId === undefined || candidates.length === 0) {
         return [];
     }
 
+    const snapshot = findRuntimeProcesses(userId);
+    const stale = candidates
+        .filter((candidate) => isReapable(candidate, userId, snapshot.live))
+        .map((candidate) => ({ candidate, recorded: runtimeState(candidate.runtimeDir, userId)?.helpers ?? [] }));
+    const running = stale.flatMap(({ candidate, recorded }) =>
+        candidate.owner === undefined ? [] : runtimeProcesses(recorded, snapshot, candidate.runtimeDir),
+    );
+    killProcesses(running, userId, Date.now() + EXIT_TIMEOUT_MS);
     const processes = findRuntimeProcesses(userId);
-    const removed: string[] = [];
 
-    for (const candidate of candidates) {
-        if (didReapCandidate(candidate, userId, processes)) {
-            removed.push(candidate.runtimeDir);
-        }
-    }
-
-    return removed;
+    return stale
+        .filter(
+            ({ candidate, recorded }) =>
+                !hasRuntimeProcesses(recorded, processes, candidate.runtimeDir) && didRemoveRuntime(candidate),
+        )
+        .map(({ candidate }) => candidate.runtimeDir);
 };
 
 const reapStaleHeadlessDisplaysAtStartup = (): void => {
@@ -452,31 +452,26 @@ const stopHeadlessRuntime = ({ cleanupDirectory, owner, helpers: recorded }: Hea
     const isOriginalDirectory = (): boolean =>
         isSameCleanupDirectory(cleanupDirectoryIdentity(runtimeDir), cleanupDirectory);
     const captured = new Map<number, ProcessIdentity>();
-    const running = (): ProcessIdentity[] => {
-        const processes = findRuntimeProcesses(userId);
+    const running = (processes: RuntimeProcesses): ProcessIdentity[] => {
         const current = isOriginalDirectory() ? runtimeDir : undefined;
         for (const identity of runtimeProcesses(recorded, processes, current)) captured.set(identity.pid, identity);
         return [...captured.values()].filter(isCurrentOwner);
     };
-    for (const identity of running()) signalRuntimeProcess(identity, userId, "SIGTERM");
-    const removeIfStopped = (): boolean => {
-        if ([...captured.values()].some(isCurrentOwner)) return false;
-        if (!isOriginalDirectory()) return true;
-        if (hasRuntimeProcesses(runtimeDir, userId, recorded)) return false;
-        removeCleanupDirectory(cleanupDirectory);
-        return true;
-    };
-    if (removeIfStopped()) return;
-    const started = Date.now();
-    const pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
-    while (Date.now() - started < 1000) {
-        if (removeIfStopped()) return;
-        if (Date.now() - started >= 250) {
-            for (const identity of running()) signalRuntimeProcess(identity, userId, "SIGKILL");
-        }
-        Atomics.wait(pause, 0, 0, 10);
+    const terminated = running(findRuntimeProcesses(userId)).filter((identity) =>
+        didSignalProcess(identity, userId, "SIGTERM"),
+    );
+    waitForExit(terminated, Date.now() + TERMINATION_GRACE_MS);
+    const deadline = Date.now() + EXIT_TIMEOUT_MS;
+    let processes = findRuntimeProcesses(userId);
+    for (let left = running(processes); left.length > 0 && Date.now() < deadline; left = running(processes)) {
+        killProcesses(left, userId, deadline);
+        processes = findRuntimeProcesses(userId);
     }
-    if (removeIfStopped() || !isOriginalDirectory()) return;
+    if (!isOriginalDirectory()) return;
+    if (!hasRuntimeProcesses(recorded, processes, runtimeDir)) {
+        removeCleanupDirectory(cleanupDirectory);
+        return;
+    }
     try {
         const pending = join(runtimeDir, `${HEADLESS_RUNTIME_MARKER}.${randomUUID()}`);
         writeFileSync(pending, createHeadlessRuntimeMarker(runtimeDir, owner, recorded), { flag: "wx", mode: 0o600 });

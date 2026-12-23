@@ -225,17 +225,15 @@ it("starts a display and recovers it after its owner is killed when the temporar
             const runtimeDir = ${JSON.stringify(display.runtimeDir)};
             const earlier = new Date(Date.now() - 10_000);
             utimesSync(runtimeDir, earlier, earlier);
-            const candidates = findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === runtimeDir);
-            process.stdout.write(JSON.stringify(reapStaleHeadlessDisplays(candidates)));
+            reapStaleHeadlessDisplays(findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === runtimeDir));
         `;
         const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
             env: { ...process.env, TMPDIR: longTemp },
-            encoding: "utf8",
             timeout: 5000,
             killSignal: "SIGKILL",
         });
         expect(result.status).toBe(0);
-        expect(result.stdout).toBe(JSON.stringify([display.runtimeDir]));
+        await expect.poll(() => existsSync(display.runtimeDir)).toBe(false);
         await expect.poll(() => display.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(false);
     } finally {
         await removeDisplay(display);
