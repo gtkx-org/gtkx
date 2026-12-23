@@ -240,6 +240,12 @@ describe("forms - edge cases", () => {
         expectTypeOf<ComboRowProps>().not.toHaveProperty("defaultSelected");
     });
 
+    it("takes any string as the id of a choice", () => {
+        type SortRowProps = ComboRowProps<{ sort: "newest" | "oldest" }, "sort">;
+        expectTypeOf<NonNullable<SortRowProps["items"]>[number]["id"]>().toEqualTypeOf<string>();
+        expectTypeOf<Parameters<NonNullable<SortRowProps["onSelectionChanged"]>>>().toEqualTypeOf<[string | null]>();
+    });
+
     it("applies programmatic values and resets every row to falsy defaults", async () => {
         const refs = createFormRefs();
         await render(<ResetForm {...refs} />);

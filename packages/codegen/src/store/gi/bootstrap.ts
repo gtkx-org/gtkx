@@ -105,7 +105,7 @@ const renderBootstrapModule = (context: ModuleContext): string => {
 const renderStringArray = (values: string[]): string => `[${values.map(sourceStringLiteral).join(", ")}]`;
 
 /** The `future` flags that types of GTKX's packages follow. */
-const PACKAGE_TYPE_FLAGS = ["v3WiderPropTypes", "v3ExactNavigationTypes"] as const;
+const PACKAGE_TYPE_FLAGS = ["v3WiderPropTypes", "v3ExactNavigationTypes", "v3TypedFormChoices"] as const;
 
 /** Declares the flags that types of GTKX's packages follow, since those packages are compiled before a project sets them. */
 const renderFutureTypes = (future: BindingFlags): string[] => {

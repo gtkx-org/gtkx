@@ -32,11 +32,13 @@ You can also import `FormProvider` from `@gtkx/forms` to supply the control to r
 
 The rows retain their native props, children, refs and signal handlers.
 
+Text and spin rows report each edit as the user types. `SpinRow` reports the number GTK would commit, and its text stays as typed until the user presses Enter or leaves the row.
+
 The form owns the current value, so change it with `setValue` or `reset`. The row shows those values without reporting them as edits, so the options you pass to `setValue` alone decide dirty state and validation.
 
 If GTK clamps a value to a spin row's range or cuts text at `maxLength`, the form keeps the stored value and submits it. The row is marked invalid, and a development build logs a warning, until an edit replaces the value.
 
-`ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID, which stays stable when items move or their labels change.
+`ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID, which stays stable when items move or their labels change. Turn on [`v3TypedFormChoices`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3typedformchoices) to check the IDs of its choices against the type of the field.
 
 ## Native validation feedback
 
@@ -50,7 +52,7 @@ In text and spin rows, a screen reader announces the field that receives focus, 
     <figcaption>Captured from <a href="#connect-a-form">the form above</a> after clicking <strong>Save</strong> with an empty display name. The row has the <code>error</code> class and the focus.</figcaption>
 </figure>
 
-The rows do not add a persistent error label. Render one beside the row when your application needs visible feedback. Native handlers such as `onNotifyText` still run after the form receives an edit.
+The rows do not add a persistent error label. Render one beside the row when your application needs visible feedback. Native handlers such as `onNotifyText` on an entry row or `onNotifyValue` on a spin row still run after the form receives an edit.
 
 ## Focus and disabled fields
 

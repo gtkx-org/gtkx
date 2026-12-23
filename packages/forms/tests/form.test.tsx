@@ -4,7 +4,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { render, screen, userEvent } from "@gtkx/testing";
 import { createRef, type ReactNode, useState } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -111,11 +111,6 @@ describe("forms - happy path", () => {
         const spin = requireRef(refs.spinRef);
         await userEvent.clear(spin);
         await userEvent.type(spin, "7");
-
-        await act(() => {
-            spin.update();
-        });
-
         await userEvent.selectOptions(requireRef(refs.comboRef), 1);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Submit" }));
         expect(await screen.findByName("submitted-values")).toHaveTextContent("Ada|secret|true|7|date");

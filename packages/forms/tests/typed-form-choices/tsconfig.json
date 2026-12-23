@@ -1,0 +1,32 @@
+{
+    "extends": "../../tsconfig.test.json",
+    "compilerOptions": {
+        "outDir": "../../out-tsc/typed-form-choices",
+        "tsBuildInfoFile": "../../out-tsc/typed-form-choices.tsbuildinfo"
+    },
+    "include": ["**/*.tsx"],
+    "exclude": [],
+    "references": [
+        {
+            "path": "../../tsconfig.lib.json"
+        },
+        {
+            "path": "../../../components/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../config/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../react/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../runtime/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../testing/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../vitest/tsconfig.lib.json"
+        }
+    ]
+}

@@ -7,6 +7,9 @@
         },
         {
             "path": "./tsconfig.test.json"
+        },
+        {
+            "path": "./tests/typed-form-choices/tsconfig.json"
         }
     ]
 }
