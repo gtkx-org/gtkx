@@ -17,7 +17,7 @@ import {
     writableObjectPropertyFor,
     writePropertyValue,
 } from "./properties.js";
-import { propertyReadComplete, propertyWriteComplete } from "./property-brand.js";
+import { propertyReadComplete, propertyWriteComplete, propertyWriteStart } from "./property-brand.js";
 import { getHandle, getInstanceType, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT, typeIsA } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
@@ -382,6 +382,10 @@ function setObjectProperty(obj: object, propertyName: string, jsValue: unknown):
         throw nullRefusal(obj, property.name);
     }
 
+    (obj as { [propertyWriteStart]?: (name: string, value: unknown) => void })[propertyWriteStart]?.(
+        property.name,
+        jsValue,
+    );
     writePropertyValue(obj, property.name, jsValue, property.value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(property.name);
 }

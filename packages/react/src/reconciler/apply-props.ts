@@ -98,6 +98,7 @@ const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const VISIBLE_PROP = "visible";
+const GROUP_PROP = "group";
 
 /**
  * A write of `true` to an anchored prop waiting for the widget to be on screen: written unseen by any handler when a
@@ -120,6 +121,8 @@ const uncommittedPlacements: WeakMap<ElementNode, Map<string, () => void>> = new
 const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const placedPositions: Map<ElementNode, Set<string>> = new Map();
 const changedElements: Set<ElementNode> = new Set();
+const groupedButtons: Set<ElementNode> = new Set();
+const changedGroups: Map<unknown, ElementNode> = new Map();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -600,10 +603,56 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
     writeRendered(node, info, name, value);
 };
 
+const isGroupedButton = (object: GObject.Object): boolean =>
+    object instanceof Gtk.CheckButton || object instanceof Gtk.ToggleButton;
+
+const writeGroup = (node: ElementNode, group: unknown): void => {
+    runCommitWork(node, () => {
+        placeDependingProps(node, () => {
+            applyPlacement(node, () => setOrReset(node.object, typeInfoFor(node.typeName), GROUP_PROP, group));
+        });
+    });
+};
+
+const joinGroup = (button: unknown): void => {
+    const node = changedGroups.get(button);
+
+    if (node === undefined) {
+        return;
+    }
+
+    changedGroups.delete(button);
+    joinGroup(node.props[GROUP_PROP]);
+    writeGroup(node, node.props[GROUP_PROP]);
+};
+
+/**
+ * Regroups the check and toggle buttons whose `group` prop the commit changed, and those that name one of them. Every
+ * one of them leaves its group first, and the button that another one names joins before it, so the groups depend only
+ * on the props and not on the order React updates the buttons in.
+ */
+const flushGroups = (): void => {
+    for (const button of changedGroups.keys()) {
+        for (const node of groupedButtons) {
+            if (node.props[GROUP_PROP] === button) {
+                changedGroups.set(node.object, node);
+            }
+        }
+    }
+
+    for (const node of changedGroups.values()) {
+        writeGroup(node, null);
+    }
+
+    for (const button of changedGroups.keys()) {
+        joinGroup(button);
+    }
+};
+
 /**
  * Places the native object that `node` passes as `name`. On an element React has not committed yet, the write waits
  * for the end of the commit that inserts it, so a render React abandons leaves the object free for the render React
- * tries next.
+ * tries next. The end of the commit also regroups a button whose `group` changed, as {@link flushGroups} says.
  */
 const placeObjectProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
     const place = (): void => {
@@ -614,6 +663,10 @@ const placeObjectProp = (node: ElementNode, info: TypeInfo, name: string, value:
         uncommittedPlacements.getOrInsertComputed(node, () => new Map()).set(name, place);
     } else {
         placeDependingProps(node, place);
+
+        if (name === GROUP_PROP && isGroupedButton(node.object) && value !== node.object) {
+            changedGroups.set(node.object, node);
+        }
     }
 };
 
@@ -833,6 +886,8 @@ const discardAccessible = (node: ElementNode): void => {
     committedControlled.delete(node);
     changedControlled.delete(node);
     changedElements.delete(node);
+    groupedButtons.delete(node);
+    changedGroups.delete(node.object);
 };
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
@@ -1113,6 +1168,10 @@ const commitElement = (node: ElementNode): void => {
     insertedElements.add(node);
     markAccessible(node, null);
     queueCommittedHooks(node, info);
+
+    if (isGroupedButton(node.object)) {
+        groupedButtons.add(node);
+    }
 
     if (node.content.length > 0) {
         markTextDirty(node);
@@ -1550,6 +1609,7 @@ export {
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
+    flushGroups,
     flushObjectProps,
     flushCommittedHooks,
     queueCommittedHooks,
