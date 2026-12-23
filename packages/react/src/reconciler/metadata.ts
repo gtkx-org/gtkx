@@ -15,6 +15,7 @@ import {
     registeredElementSignals,
 } from "@gtkx/runtime/internal";
 import {
+    BUILTIN_ELEMENTS,
     CONTROLLED_PROPS,
     type ControlledProp,
     defaultPropName,
@@ -29,7 +30,13 @@ import {
 } from "@gtkx/config/elements";
 import { controlledProps, future, userEventSignals } from "virtual:gtkx-config";
 import type { ContentKind } from "./node.js";
-import { type ElementBehavior, ELEMENTS, type ModuleExport } from "./registry.js";
+import {
+    APP_COMPONENTS,
+    type ComponentFactory,
+    type ElementBehavior,
+    ELEMENTS,
+    type ModuleExport,
+} from "./registry.js";
 
 type TypeInfo = {
     typeName: string;
@@ -127,14 +134,17 @@ const buildAncestry = (name: string): string[] => {
 
 const ancestryFor = (name: string): string[] => ancestryCache.getOrInsertComputed(name, buildAncestry);
 
+const isComponentInherited = (ancestor: string): boolean =>
+    APP_COMPONENTS[ancestor]?.isInherited ?? BUILTIN_ELEMENTS[ancestor]?.props?.composition !== "factory";
+
 /**
- * The `component` that generated JSX gives the type `name`: its own, or that of its nearest ancestor whose `component`
- * subtypes inherit.
+ * The `component` that renders the type `name`: its own, or that of its nearest ancestor whose `component` subtypes
+ * inherit. The app's own is the factory itself, a built-in one names an export of `@gtkx/react/internal`.
  */
-const findComponent = (name: string): ModuleExport | undefined =>
-    buildAncestry(name)
-        .filter((ancestor) => ancestor === name || ELEMENTS[ancestor]?.props?.composition !== "factory")
-        .map((ancestor) => ELEMENTS[ancestor]?.component)
+const findComponent = (name: string): ComponentFactory | ModuleExport | undefined =>
+    ancestryFor(name)
+        .filter((ancestor) => ancestor === name || isComponentInherited(ancestor))
+        .map((ancestor) => APP_COMPONENTS[ancestor]?.component ?? BUILTIN_ELEMENTS[ancestor]?.component)
         .find((component) => component !== undefined);
 
 const addAll = <T>(target: Set<T>, source: Iterable<T> | undefined): void => {

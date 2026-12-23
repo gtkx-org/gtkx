@@ -1376,6 +1376,62 @@ describe("gtkx build", () => {
         }
     });
 
+    it("renders the component configured for a type, whose module renders generated elements, in generated and registered elements", async () => {
+        const component = { module: "./src/with-note.tsx", export: "withNote" };
+        using project = createProject({ codegen: true, elements: { config: { GtkBox: { component } } } });
+        project.write(
+            "src/with-note.tsx",
+            `import { type GtkBoxProps, GtkLabel } from "@gtkx/jsx/gtk";
+            import type { ReactNode } from "react";
+            export const withNote = (Component: (props: GtkBoxProps) => ReactNode) =>
+                ({ children, ...props }: GtkBoxProps) => (
+                    <Component {...props}>
+                        {children}
+                        <GtkLabel label="Note" />
+                    </Component>
+                );`,
+        );
+        project.write(
+            "src/index.tsx",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkApplication, GtkApplicationWindow, GtkBox, type GtkBoxProps } from "@gtkx/jsx/gtk";
+            import { createElementComponent, createRoot, quit } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            import { useEffect, useRef } from "react";
+            const Shelf = registerClass(class extends Gtk.Box {}, { typeName: "ExampleShelf" });
+            const ShelfElement = createElementComponent<GtkBoxProps<InstanceType<typeof Shelf>>>("ExampleShelf", Shelf);
+            const note = (box: Gtk.Box | null) => {
+                const child = box?.getLastChild();
+                return child instanceof Gtk.Label ? child.getLabel() : null;
+            };
+            const Content = () => {
+                const box = useRef<Gtk.Box>(null);
+                const shelf = useRef<InstanceType<typeof Shelf>>(null);
+                useEffect(() => {
+                    process.stdout.write(JSON.stringify([note(box.current), note(shelf.current)]));
+                    setTimeout(quit, 100);
+                }, []);
+                return <GtkBox ref={box}><ShelfElement ref={shelf} /></GtkBox>;
+            };
+            createRoot().render(
+                <GtkApplication>
+                    <GtkApplicationWindow><Content /></GtkApplicationWindow>
+                </GtkApplication>,
+            );`,
+        );
+        await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+            });
+
+            expect(JSON.parse(stdout)).toEqual(["Note", "Note"]);
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("compiles a registered class with declared properties and keeps fields without a value, as tsc does", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

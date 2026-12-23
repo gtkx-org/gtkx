@@ -166,7 +166,10 @@ const applyResolvedConfig = async (
     ]
         .map(importStatement)
         .join("");
-    state.elementsImport = application.elements === null ? "" : importStatement(GTKX_ELEMENTS_VIRTUAL_ID);
+    state.elementsImport =
+        application.elements === null && Object.keys(application.elementComponents).length === 0
+            ? ""
+            : importStatement(GTKX_ELEMENTS_VIRTUAL_ID);
 };
 
 const buildCatalogs = (state: I18nState): void => {

@@ -46,14 +46,39 @@ const renderConfigModule = (
     ].join("\n");
 };
 
-const renderElementsModule = (config: ResolvedConfig): string =>
+const renderComponentRegistration = (config: ResolvedConfig): string[] => {
+    const components = Object.entries(config.elementComponents);
+
+    if (components.length === 0) {
+        return [];
+    }
+
+    return [
+        'import { registerAppComponents } from "@gtkx/react/register-elements";',
+        ...components.map(
+            ([, component], index) =>
+                `import { ${component.export} as component${String(index)} } from ${JSON.stringify(component.module)};`,
+        ),
+        "registerAppComponents({",
+        ...components.map(
+            ([type, { isInherited }], index) =>
+                `${JSON.stringify(type)}: { component: component${String(index)}, isInherited: ${String(isInherited)} },`,
+        ),
+        "});",
+    ];
+};
+
+const renderBehaviorRegistration = (config: ResolvedConfig): string[] =>
     config.elements === null
-        ? ""
+        ? []
         : [
               'import { registerAppElements } from "@gtkx/react/register-elements";',
               `import elements from ${JSON.stringify(config.elements)};`,
               "registerAppElements(elements);",
-          ].join("\n");
+          ];
+
+const renderElementsModule = (config: ResolvedConfig): string =>
+    [...renderComponentRegistration(config), ...renderBehaviorRegistration(config)].join("\n");
 
 export {
     GTKX_CONFIG_VIRTUAL_ID,

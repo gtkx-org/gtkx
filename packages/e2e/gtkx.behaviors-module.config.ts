@@ -9,6 +9,7 @@ export default mergeConfig(
         elements: {
             behaviors: "./tests/fixtures/behaviors.ts",
             config: {
+                GtkDrawingArea: { component: { module: "./tests/fixtures/captioned.tsx", export: "captioned" } },
                 GtkxE2eTagged: { props: { module: DECLARED_PROPS, export: "TaggedProps", constructOnly: ["code"] } },
                 GtkxE2eShelf: { props: { module: DECLARED_PROPS, export: "ShelfProps", composition: "factory" } },
                 GtkShortcutTrigger: {

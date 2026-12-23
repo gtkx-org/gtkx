@@ -29,12 +29,7 @@ type CandidateExportOptions = {
     components: Record<string, ElementComponent>;
 };
 
-type ElementComponentExport = {
-    glibName: string;
-    component: ElementComponent | undefined;
-    classRef: string;
-    propsType: string;
-};
+const BUILTIN_COMPONENTS_MODULE = "@gtkx/react/internal";
 
 const generateElementComponentsSection = (
     targetNamespace: GirNamespace,
@@ -101,7 +96,7 @@ const collectLazyElementExports = (
     links: DocLinks,
 ): void => {
     for (const spec of lazyElements) {
-        collector.imports.addNamed("@gtkx/react/internal", "createElementComponent", false);
+        collector.imports.addNamed(BUILTIN_COMPONENTS_MODULE, "createElementComponent", false);
         collector.imports.addNamed("react", "ReactNode", true);
 
         const classRef = lazyClassRef(collector, spec);
@@ -128,6 +123,33 @@ const renderLazyElementExport = (spec: LazyElementSpec, classRef: string, links:
     return `${doc}${spec.typeSource}\n\n${component}`;
 };
 
+/**
+ * Renders the call that creates an element's component, applying a built-in `component`. An app's own is left to the
+ * renderer, which applies it when the element first renders, so that its module can import the generated elements.
+ */
+const renderElementComponent = (
+    imports: ImportsBuilder,
+    component: ElementComponent | undefined,
+    args: string,
+): string => {
+    if (component !== undefined && component.module !== BUILTIN_COMPONENTS_MODULE) {
+        imports.addNamed("@gtkx/react", "createElementComponent", false, "createCustomElementComponent");
+
+        return `/* @__PURE__ */ createCustomElementComponent(${args})`;
+    }
+
+    imports.addNamed(BUILTIN_COMPONENTS_MODULE, "createElementComponent", false);
+    const element = `/* @__PURE__ */ createElementComponent(${args})`;
+
+    if (component === undefined) {
+        return element;
+    }
+
+    imports.addNamed(component.module, component.export, false);
+
+    return `/* @__PURE__ */ ${component.export}(${element})`;
+};
+
 const renderCandidateExport = (
     candidate: GlibNamedClass,
     imports: ImportsBuilder,
@@ -138,12 +160,7 @@ const renderCandidateExport = (
     const ancestry = ancestorGlibNames(klass, namespace, library);
     const factoryProps = factoryElementPropTypeFor(glibName);
     const component = factoryProps === undefined ? resolveElementComponent(ancestry, components) : components[glibName];
-    imports.addNamed("@gtkx/react/internal", "createElementComponent", false);
     imports.addNamed("react", "ReactNode", true);
-
-    if (component !== undefined) {
-        imports.addNamed(component.module, component.export, false);
-    }
 
     const alias = `${namespace.name}$`;
     const specifier = externalPackageFor(namespace.name) ?? `@gtkx/gi/${namespace.name.toLowerCase()}`;
@@ -151,9 +168,10 @@ const renderCandidateExport = (
     const classRef = `${alias}.${sanitizeTypeIdentifier(klass.name)}`;
     const doc = getDoc(docLinksFor(library, namespace), klass);
 
-    const propsType = `${glibName}Props`;
+    const args = [sourceStringLiteral(glibName), classRef].join(", ");
+    const element = renderElementComponent(imports, component, args);
 
-    return `${doc}${renderElementComponentExport({ glibName, component, classRef, propsType })}`;
+    return `${doc}export const ${glibName}: (props: ${glibName}Props) => ReactNode = ${element};`;
 };
 
 const resolveElementComponent = (
@@ -169,19 +187,6 @@ const resolveElementComponent = (
     }
 
     return undefined;
-};
-
-const renderElementComponentExport = (spec: ElementComponentExport): string => {
-    const { glibName, component, classRef, propsType } = spec;
-    const annotation = `(props: ${propsType}) => ReactNode`;
-    const args = [sourceStringLiteral(glibName), classRef];
-    const factoryCall = `/* @__PURE__ */ createElementComponent(${args.join(", ")})`;
-
-    if (component === undefined) {
-        return `export const ${glibName}: ${annotation} = ${factoryCall};`;
-    }
-
-    return `export const ${glibName}: ${annotation} = /* @__PURE__ */ ${component.export}(${factoryCall});`;
 };
 
 export { generateElementComponentsSection, type ElementComponentOverrides };
