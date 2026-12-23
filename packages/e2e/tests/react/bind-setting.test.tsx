@@ -1,13 +1,15 @@
-import type * as Gtk from "@gtkx/gi/gtk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
-import { GtkLabel, GtkSwitch } from "@gtkx/jsx/gtk";
-import { type SettingsSchema, useBindSetting } from "@gtkx/react";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkLabel, GtkSwitch, GtkTextView } from "@gtkx/jsx/gtk";
+import { type SettingsSchema, type TypedSettingsSchema, useBindSetting } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
-import { act, render, renderHook, waitFor } from "@gtkx/testing";
-import { createRef } from "react";
+import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
+import { createRef, useState } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { com_gtkx_test_useSetting_profile as profile } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
+import appSchema, {
+    com_gtkx_test_useSetting_profile as profile,
+} from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
 import { renderHookWithSettings, renderSettings, resetSettingsKey, settingsWrapper } from "../helpers/settings.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
@@ -30,6 +32,27 @@ const useReadOnlyProperty = (toggle: Gtk.Switch) =>
 const useMismatchedProperty = (toggle: Gtk.Switch) =>
     // @ts-expect-error a string key does not bind to a boolean property
     useBindSetting({ schema: SCHEMA, key: "label", object: toggle, property: "active" });
+
+const useIntegerKeyForEnum = (view: Gtk.TextView) =>
+    // @ts-expect-error an integer key does not bind to an enum property
+    useBindSetting({ schema: appSchema, key: "count", object: view, property: "wrapMode" });
+
+const useEnumKeyForInteger = (view: Gtk.TextView) =>
+    // @ts-expect-error an enum key does not bind to an integer property
+    useBindSetting({ schema: appSchema, key: "wrap-mode", object: view, property: "leftMargin" });
+
+type KeyProps<P extends string, V> = { schema: TypedSettingsSchema<Record<P, V>>; settingKey: P };
+
+const useStringPropertyForBoolean = <P extends string>({ schema, settingKey }: KeyProps<P, boolean>, row: Gtk.Label) =>
+    // @ts-expect-error a boolean key does not bind to a string property
+    useBindSetting({ schema, key: settingKey, object: row, property: "label" });
+
+const SwitchSetting = <P extends string>({ schema, settingKey }: KeyProps<P, boolean>) => {
+    const [toggle, setToggle] = useState<Gtk.Switch | null>(null);
+    useBindSetting({ schema, key: settingKey, object: toggle, property: "active" });
+
+    return <GtkSwitch ref={setToggle} />;
+};
 
 const uniqueName = createTypeNameFactory("_");
 
@@ -155,6 +178,31 @@ describe("useBindSetting", () => {
         await resetSettingsKey(SCHEMA_ID, "label");
     });
 
+    it("binds an enum key to an enum property by nick", async () => {
+        const settings = await renderSettings(SCHEMA_ID);
+        settings.setEnum("wrap-mode", appSchema.values["wrap-mode"].word);
+        const ref = createRef<Gtk.TextView>();
+        await render(<GtkTextView ref={ref} />);
+
+        await renderHookWithSettings(appSchema, () => {
+            useBindSetting({ schema: appSchema, key: "wrap-mode", object: ref.current, property: "wrapMode" });
+        });
+
+        expect(ref.current?.wrapMode).toBe(Gtk.WrapMode.WORD);
+    });
+
+    it("binds a key a component receives with its schema", async () => {
+        await resetSettingsKey(SCHEMA_ID, "enabled");
+        const settings = await renderSettings(SCHEMA_ID);
+        await render(<SwitchSetting schema={appSchema} settingKey="enabled" />, {
+            wrapper: settingsWrapper(appSchema),
+        });
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.SWITCH));
+
+        expect(settings.getBoolean("enabled")).toBe(true);
+    });
+
     it("rejects a property the object does not have", async () => {
         const toggle = await renderSwitch();
 
@@ -238,5 +286,8 @@ describe("useBindSetting", () => {
 
     it("accepts only properties of a type the key binds to", () => {
         expectTypeOf(useMismatchedProperty).toBeFunction();
+        expectTypeOf(useIntegerKeyForEnum).toBeFunction();
+        expectTypeOf(useEnumKeyForInteger).toBeFunction();
+        expectTypeOf(useStringPropertyForBoolean).toBeFunction();
     });
 });

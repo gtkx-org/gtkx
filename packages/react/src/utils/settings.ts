@@ -35,6 +35,9 @@ type SettingInput<
     V extends SettingsSchemaValues = Record<never, never>,
 > = DeclaredValue<K, P, V, SettingKindInput<K[P] & string>>;
 
+/** What the setter of a key takes: a value to write, or a function that returns one from the stored value. */
+type SettingUpdate<Value, Input = Value> = Input | ((stored: Value) => Input);
+
 type SettingsSchemaValues = Record<string, Readonly<Record<string, number>> | readonly string[]>;
 
 type WithChoices<T, C extends string> = T extends string
@@ -87,11 +90,20 @@ type SettingKind<V> = [V] extends [boolean]
             ? "as" | "ao" | "ag"
             : string;
 
+/** The part of a {@link TypedSettingsSchema} that carries the value types of its keys. */
+type TypedSettingsValues<T extends object> = {
+    /** Value type of each key; declared for types only. */
+    readonly __values__?: T;
+};
+
 /**
  * A schema whose every key `P` of `T` holds a value of type `T[P]`, for a component that is given the key, such as
  * `TypedSettingsSchema<Record<P, boolean>>` for a row that renders any boolean key `P`. `useSetting` inside the component
- * reads and writes `T[P]`. A schema import and a hand-written object both match. `tsc` rejects a key the schema
- * declares with another kind, for a boolean, number, bigint, string or string array value.
+ * reads and writes `T[P]`, and `useBindSetting` binds the key to a property of that type. A schema import and a
+ * hand-written object both match, and a relocatable schema's import through its `at(path)`. For a component that also
+ * takes that import without a path, type the prop `Omit<TypedSettingsSchema<Record<P, boolean>>, "path">`, which both
+ * hooks accept. `tsc` rejects a key the schema declares with another kind, for a boolean, number, bigint, string or
+ * string array value.
  *
  * @example
  * ```tsx
@@ -110,10 +122,8 @@ type SettingKind<V> = [V] extends [boolean]
  */
 type TypedSettingsSchema<T extends object> = SettingsSchema<
     NoInfer<{ [P in keyof T & string]: SettingKind<T[P & keyof T]> }>
-> & {
-    /** Value type of each key; declared for types only. */
-    readonly __values__?: T;
-};
+> &
+    TypedSettingsValues<T>;
 
 /**
  * @deprecated Since 2.5. Use {@link TypedSettingsSchema}. It will be removed in 3.0.
@@ -127,7 +137,7 @@ type SettingAccessor<T = unknown> = {
 
 type ResolvedSettingAccessor = {
     get: () => unknown;
-    set: (value: unknown) => void;
+    set: (update: unknown) => void;
 };
 
 const log: Logger = createLogger("react");
@@ -199,6 +209,8 @@ const reportRefusedWrite = (schemaId: string, key: string): void => {
     }
 };
 
+const isUpdater = (update: unknown): update is (stored: unknown) => unknown => typeof update === "function";
+
 const resolveSettingAccessor = (
     settings: Gio.Settings,
     schemaId: string,
@@ -206,11 +218,12 @@ const resolveSettingAccessor = (
     kind: string,
 ): ResolvedSettingAccessor => {
     const accessor = (ACCESSORS[kind] ?? defaultAccessor(kind)) as SettingAccessor;
+    const get = (): unknown => accessor.get(settings, key);
 
     return {
-        get: accessor.get.bind(null, settings, key),
-        set: (value) => {
-            if (!accessor.set(settings, key, value)) {
+        get,
+        set: (update) => {
+            if (!accessor.set(settings, key, isUpdater(update) ? update(get()) : update)) {
                 reportRefusedWrite(schemaId, key);
             }
         },
@@ -225,7 +238,10 @@ export {
     type SettingsSchemaOf,
     type SettingsSchemaValues,
     type TypedSettingsSchema,
+    type TypedSettingsValues,
     type SettingInput,
+    type SettingKindValue,
+    type SettingUpdate,
     type SettingValue,
     type SettingsSchema,
 };

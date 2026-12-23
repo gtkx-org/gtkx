@@ -140,5 +140,9 @@
       <default>'untitled'</default>
       <summary>Profile title</summary>
     </key>
+    <key name="muted" type="b">
+      <default>false</default>
+      <summary>Muted flag</summary>
+    </key>
   </schema>
 </schemalist>
