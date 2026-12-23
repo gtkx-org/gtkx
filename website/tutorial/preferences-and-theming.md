@@ -46,7 +46,7 @@ The window saves its size, and the navigation opens the folder the settings name
 
 The store's actions keep working on the folder they started in, and change the list only while that folder is open: `create`, `rename` and `trash` check the folder's abort signal after their file operations, `create` and `rename` resolve to `null` once it has closed, and Undo restores a trashed note into the folder it came from:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,41,43-44,179,191,195-197,211,215-217,230,233,238-249} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,41,43-44,185,197,201-203,217,221-223,236,239,244-255} [src/notes/notes-store.ts]
 
 Preferences is also the way out of a folder the app can't read. `FolderError` says so, and its button opens the dialog:
 

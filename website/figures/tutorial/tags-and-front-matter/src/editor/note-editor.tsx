@@ -36,7 +36,7 @@ export const NoteEditor = ({ text, onChange }: NoteEditorProps) => {
                                 buffer.getText(
                                     buffer.getStartIter(),
                                     buffer.getEndIter(),
-                                    false,
+                                    true,
                                 ),
                             );
                         }}

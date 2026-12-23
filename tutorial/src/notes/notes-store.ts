@@ -99,8 +99,10 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
         };
 
         const refresh = async (name: string): Promise<void> => {
+            const lastWrite = writes.get(name);
+            await lastWrite;
             const note = await readNote(path, name);
-            if (signal.aborted || note?.text === saved.get(name)) {
+            if (signal.aborted || writes.get(name) !== lastWrite || note?.text === saved.get(name)) {
                 return;
             }
             const current = get().notes.get(name);
