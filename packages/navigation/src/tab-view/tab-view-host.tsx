@@ -4,7 +4,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import { AdwBin, AdwTabBar, AdwTabOverview, AdwToolbarView } from "@gtkx/jsx/adw";
 import { createPortal, rootElement, useProperty, useSignal } from "@gtkx/react";
-import { takeTabPageOrigin } from "@gtkx/react/internal";
+import { takeTabPageOrigin, withAppHandlerName } from "@gtkx/react/internal";
 import { NavigationProvider } from "@react-navigation/core";
 import { FiberProvider, useContextMap } from "its-fine";
 import {
@@ -651,7 +651,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
                     extraDropTarget={extraDropTarget ?? null}
                     onCreateTab={createTab}
                     onExtraDragDrop={drop}
-                    onNotifyOpen={(open) => overview.onOpenChange?.(open ?? false)}
+                    onNotifyOpen={withAppHandlerName("onOpenChange", (open) => overview.onOpenChange?.(open ?? false))}
                 >
                     {content}
                 </AdwTabOverview>

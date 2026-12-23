@@ -24,7 +24,7 @@ import { annotationSpec, notifySpec, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isLazyElement } from "./element-prop-types.js";
-import { buildGirIndex, getChain } from "./gir-index.js";
+import { buildGirIndex, getChain, type GirIndex, type GirTypeEntry } from "./gir-index.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
 import { isOmittedProp } from "./omitted-props.js";
 
@@ -110,25 +110,107 @@ const setControlledProps = (table: Record<string, Record<string, ControlledProp>
     }
 };
 
+/** Whether the type whose chain is `classes` emits `signal`, which may carry a detail such as `notify::value`. */
+const hasSignal = (classes: GirClass[], signal: string): boolean => {
+    const [name = "", detail] = signal.split("::");
+
+    if (name === "notify") {
+        return (
+            detail === undefined ||
+            classes.some(({ properties }) => properties.some((property) => property.name === detail))
+        );
+    }
+
+    const spelling = name.replaceAll("_", "-");
+
+    return classes.some(({ signals }) => signals.some((candidate) => candidate.name.replaceAll("_", "-") === spelling));
+};
+
+const hasProp = (classes: GirClass[], jsName: string): boolean =>
+    classes.some(({ properties }) => properties.some((property) => toCamelIdentifier(property.name) === jsName));
+
+/** The classes whose members every object of the type has: its chain and, for an interface, those of what it requires. */
+const getMemberChain = (context: GirIndex, entry: GirTypeEntry): GirClass[] => {
+    const required = entry.isInterface ? entry.klass.prerequisites : [];
+
+    return [
+        ...getChain(context, entry),
+        ...required.flatMap((name) => {
+            const type = context.library.resolveType(entry.namespace.name, name);
+
+            return type?.kind === "class" || type?.kind === "interface"
+                ? getMemberChain(context, {
+                      klass: type.value,
+                      namespace: type.namespace,
+                      isInterface: type.kind === "interface",
+                  })
+                : [];
+        }),
+    ];
+};
+
+/** The classes of the widget the user edits an object through: the object itself, or the text view showing a buffer. */
+const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => {
+    const view = context.index.get("GtkTextView");
+
+    return view === undefined || members.some((klass) => getGlibName(klass) === "GtkWidget")
+        ? members
+        : getChain(context, view);
+};
+
 /**
- * Throws unless every entry of `table` names a property that its type declares or inherits and that can be written
- * after construction.
+ * Throws unless every entry of `table` is keyed by the name of a type of `library`, names a property that the type
+ * declares or inherits and that can be written after construction, and names only signals and props its objects have.
  */
 const validateControlledProps = (library: Library, table: Record<string, Record<string, ControlledProp>>): void => {
     const context = buildGirIndex(library);
 
     for (const [glibName, props] of Object.entries(table)) {
         const entry = context.index.get(glibName);
-        const properties = entry === undefined ? [] : getChain(context, entry).flatMap((klass) => klass.properties);
 
-        for (const jsName of Object.keys(props)) {
+        if (entry === undefined) {
+            throw new Error(`elements.config.${glibName} must name a type of the project's libraries`);
+        }
+
+        const properties = getChain(context, entry).flatMap((klass) => klass.properties);
+        const members = getMemberChain(context, entry);
+        const editing = getEditingChain(context, members);
+
+        for (const [jsName, controlled] of Object.entries(props)) {
+            const {
+                signal,
+                reportedBy = [],
+                refusedSignal,
+                enabledBy,
+                range = [],
+                positionIn,
+                refusedUnless,
+            } = controlled;
+            const path = `elements.config.${glibName}.controlledProps.${jsName}`;
             const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
 
             if (property === undefined || !property.writable || property.constructOnly) {
-                throw new Error(
-                    `elements.config.${glibName}.controlledProps.${jsName} must name a property of ${glibName} ` +
-                        "that can be written after construction",
-                );
+                throw new Error(`${path} must name a property of ${glibName} that can be written after construction`);
+            }
+
+            const unknownSignal = [signal, ...reportedBy, refusedSignal].find(
+                (name) => name !== undefined && !hasSignal(members, name),
+            );
+
+            if (unknownSignal !== undefined) {
+                throw new Error(`${path} names '${unknownSignal}', which is not a signal of ${glibName}`);
+            }
+
+            const unknownProp = [...range, positionIn, refusedUnless].find(
+                (name) => name !== undefined && !hasProp(members, name),
+            );
+
+            if (unknownProp !== undefined) {
+                throw new Error(`${path} names '${unknownProp}', which is not a prop of ${glibName}`);
+            }
+
+            if (enabledBy !== undefined && !hasProp(editing, enabledBy)) {
+                throw new Error(`${path}.enabledBy names '${enabledBy}', which the widget that edits it does not have`);
             }
         }
     }

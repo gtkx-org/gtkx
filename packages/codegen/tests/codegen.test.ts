@@ -8278,6 +8278,66 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
+    it("refuses a configured controlled prop whose type, signals or props do not exist", async () => {
+        using directory = createProject();
+        const generate = (types: Record<string, Record<string, ControlledProp>>) =>
+            generateBindings({
+                cwd: directory.path,
+                config: {
+                    applicationId: "org.gtkx.ControlledNames",
+                    elements: {
+                        config: Object.fromEntries(
+                            Object.entries(types).map(([typeName, controlledProps]) => [typeName, { controlledProps }]),
+                        ),
+                    },
+                },
+            });
+        await generate({
+            GtkScaleButton: {
+                value: {
+                    signal: "notify::value",
+                    reportedBy: ["value_changed", "popdown", "notify"],
+                    enabledBy: "sensitive",
+                },
+            },
+            GtkEditable: { text: { signal: "changed", reportedBy: ["show"], enabledBy: "sensitive" } },
+            GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },
+            GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
+            GtkNotebook: { page: { signal: "notify::page", positionIn: "pages" } },
+            GtkWindow: {
+                visible: {
+                    signal: "notify::visible",
+                    refusedSignal: "close-request",
+                    refusedUnless: "hideOnClose",
+                },
+            },
+        });
+        await expect(generate({ GtkScaleButon: { value: { signal: "value-changed" } } })).rejects.toThrow();
+        await expect(generate({ GtkScaleButton: { value: { signal: "value-change" } } })).rejects.toThrow();
+        await expect(generate({ GtkScaleButton: { value: { signal: "notify::valu" } } })).rejects.toThrow();
+        await expect(
+            generate({ GtkScaleButton: { value: { signal: "value-changed", reportedBy: ["popdwn"] } } }),
+        ).rejects.toThrow();
+        await expect(
+            generate({ GtkScaleButton: { value: { signal: "value-changed", refusedSignal: "close-request" } } }),
+        ).rejects.toThrow();
+        await expect(
+            generate({ GtkScaleButton: { value: { signal: "value-changed", enabledBy: "sensitve" } } }),
+        ).rejects.toThrow();
+        await expect(
+            generate({ GtkTextBuffer: { text: { signal: "changed", enabledBy: "editble" } } }),
+        ).rejects.toThrow();
+        await expect(
+            generate({ GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPositon"] } } }),
+        ).rejects.toThrow();
+        await expect(
+            generate({ GtkNotebook: { page: { signal: "notify::page", positionIn: "pags" } } }),
+        ).rejects.toThrow();
+        await expect(
+            generate({ GtkWindow: { visible: { signal: "notify::visible", refusedUnless: "hideOnClos" } } }),
+        ).rejects.toThrow();
+    });
+
     it("types configured element props from a module relative to the project root", async () => {
         using directory = createProject();
         mkdirSync(join(directory.path, "src"));

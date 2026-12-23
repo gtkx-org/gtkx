@@ -6,6 +6,21 @@ import { isApplyingWrite } from "../reconciler/signals.js";
 
 const log: Logger = createLogger("react");
 const warned: Set<string> = new Set();
+const appHandlerNames: WeakMap<WeakKey, string> = new WeakMap();
+
+/**
+ * Returns `handler` after recording `name`, the app's own prop it calls. A component that passes `handler` to an
+ * element it renders uses this, so a warning about that element names the prop the app has.
+ */
+const withAppHandlerName = <T extends WeakKey>(name: string, handler: T): T => {
+    appHandlerNames.set(handler, name);
+
+    return handler;
+};
+
+/** The name {@link withAppHandlerName} recorded for `handler`, if any. */
+const appHandlerNameFor = (handler: unknown): string | undefined =>
+    typeof handler === "function" ? appHandlerNames.get(handler) : undefined;
 
 const warnDismissal = (key: string, message: string): void => {
     if (warned.has(key)) {
@@ -24,6 +39,17 @@ const describeElement = (object: GObject.Object, props: Props): string => {
     return typeof title === "string" && title !== ""
         ? `<${getTypeName(object)} title="${title}">`
         : `<${getTypeName(object)}>`;
+};
+
+/** Warns, once per name, that `prop` holds `value`, the name of a `child` that `object` does not have. */
+const warnMissingChild = (object: GObject.Object, props: Props, prop: string, value: unknown, child: string): void => {
+    const name = String(value);
+
+    warnDismissal(
+        `${getTypeName(object)}:${prop}:${name}`,
+        `${describeElement(object, props)} is given ${prop}="${name}", but has no ${child} with that name. GTKX ` +
+            `applies ${prop} once one is added.`,
+    );
 };
 
 /**
@@ -60,4 +86,12 @@ const watchDismissal = (
     };
 };
 
-export { describeElement, getTypeName, warnDismissal, watchDismissal };
+export {
+    appHandlerNameFor,
+    describeElement,
+    getTypeName,
+    warnDismissal,
+    warnMissingChild,
+    watchDismissal,
+    withAppHandlerName,
+};

@@ -26,7 +26,8 @@ type ControlledProp = {
      * Whether the value is the `name` of one of the element's children, or of the page the element creates for one,
      * such as the page a preferences dialog shows. GTKX then leaves it out of construction, writes it only while a
      * child the element holds has that name, and writes it again when a child with that name is placed, so a page
-     * rendered after the element or removed and added back is shown, with or without `future.v3ControlledRestore`.
+     * rendered after the element or removed and added back is shown, with or without `future.v3ControlledRestore`. In
+     * development, it warns when a commit ends and no child has the name.
      */
     namesChild?: boolean | undefined;
     /**

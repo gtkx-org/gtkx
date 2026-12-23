@@ -1,6 +1,23 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
-import { AdwExpanderRow, AdwPreferencesGroup } from "@gtkx/jsx/adw";
+import type * as Adw from "@gtkx/gi/adw";
+import * as Gtk from "@gtkx/gi/gtk";
+import {
+    AdwExpanderRow,
+    AdwLayout,
+    AdwMultiLayoutView,
+    AdwPreferencesDialog,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwPreferencesWindow,
+    AdwTabOverview,
+    AdwTabPage,
+    AdwTabView,
+    AdwToggle,
+    AdwToggleGroup,
+    AdwViewStack,
+    AdwViewStackPage,
+} from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
@@ -15,6 +32,8 @@ import {
     GtkPopover,
     GtkScale,
     GtkSpinButton,
+    GtkStack,
+    GtkStackPage,
     GtkStringList,
     GtkSwitch,
     GtkTextBuffer,
@@ -24,14 +43,103 @@ import {
 } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { rootElement } from "@gtkx/react";
-import { render } from "@gtkx/testing";
-import { Suspense, use } from "react";
+import { render, screen, userEvent } from "@gtkx/testing";
+import { createRef, Suspense, use, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, type MockInstance, onTestFinished, vi } from "vitest";
 
 const STRINGS = ["Red", "Green", "Blue"];
 const ignoreChange = (): void => undefined;
 const pending = new Promise<never>(() => undefined);
+
+const NAMED_CHILD_CASES: [string, (name: string) => ReactNode][] = [
+    [
+        "AdwPreferencesDialog",
+        (name) => (
+            <AdwPreferencesDialog visiblePageName={name} onNotifyVisiblePageName={ignoreChange}>
+                <AdwPreferencesPage name="known" title="Known" />
+            </AdwPreferencesDialog>
+        ),
+    ],
+    [
+        "AdwPreferencesDialog given a default",
+        (name) => (
+            <AdwPreferencesDialog defaultVisiblePageName={name}>
+                <AdwPreferencesPage name="known" title="Known" />
+            </AdwPreferencesDialog>
+        ),
+    ],
+    [
+        "AdwPreferencesWindow",
+        (name) => (
+            <AdwPreferencesWindow visiblePageName={name} onNotifyVisiblePageName={ignoreChange}>
+                <AdwPreferencesPage name="known" title="Known" />
+            </AdwPreferencesWindow>
+        ),
+    ],
+    [
+        "GtkStack",
+        (name) => (
+            <GtkStack visibleChildName={name}>
+                <GtkStackPage name="known">
+                    <GtkLabel>Known</GtkLabel>
+                </GtkStackPage>
+            </GtkStack>
+        ),
+    ],
+    [
+        "AdwViewStack",
+        (name) => (
+            <AdwViewStack visibleChildName={name}>
+                <AdwViewStackPage name="known">
+                    <GtkLabel>Known</GtkLabel>
+                </AdwViewStackPage>
+            </AdwViewStack>
+        ),
+    ],
+    [
+        "AdwToggleGroup",
+        (name) => (
+            <AdwToggleGroup activeName={name}>
+                <AdwToggle name="known" label="Known" />
+            </AdwToggleGroup>
+        ),
+    ],
+    [
+        "AdwMultiLayoutView",
+        (name) => (
+            <AdwMultiLayoutView
+                layoutName={name}
+                layouts={
+                    <AdwLayout name="known">
+                        <GtkLabel>Known</GtkLabel>
+                    </AdwLayout>
+                }
+            />
+        ),
+    ],
+];
+
+const TabOverviewApp = ({ isAnswering }: { isAnswering: boolean }): ReactNode => {
+    const [isOpen, setIsOpen] = useState(true);
+    const [view, setView] = useState<Adw.TabView | null>(null);
+
+    return (
+        <AdwTabOverview
+            view={view}
+            open={isOpen || !isAnswering}
+            enableNewTab
+            onNotifyOpen={setIsOpen}
+            onCreateTab={() => view?.append(new Gtk.Label())}
+        >
+            <AdwTabView ref={setView}>
+                <AdwTabPage title="First">
+                    <GtkLabel>First page</GtkLabel>
+                </AdwTabPage>
+            </AdwTabView>
+        </AdwTabOverview>
+    );
+};
 
 const Suspended = (): ReactNode => use(pending);
 
@@ -296,5 +404,74 @@ describe("a controlled window, popover or menu without a change handler", () => 
             </GtkMenuButton>,
         );
         expect(stderr).toHaveBeenCalled();
+    });
+});
+
+describe("a tab overview its New Tab button closes", () => {
+    it.each([
+        ["does not warn when the app renders it closed", true],
+        ["warns when the app keeps rendering it open", false],
+    ])("%s", async (_name, isAnswering) => {
+        await render(<TabOverviewApp isAnswering={isAnswering} />);
+        const stderr = observeStderr();
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "New Tab" }));
+        expect(stderr).toHaveBeenCalledTimes(isAnswering ? 0 : 1);
+    });
+});
+
+describe("a prop that names a child", () => {
+    it.each(NAMED_CHILD_CASES)("warns when no child of the %s has the name", async (_name, field) => {
+        const stderr = observeStderr();
+        await render(field("unknown"));
+        expect(stderr).toHaveBeenCalled();
+    });
+
+    it.each(NAMED_CHILD_CASES)("does not warn when a child of the %s has the name", async (_name, field) => {
+        const stderr = observeStderr();
+        await render(field("known"));
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("warns when the named page is removed and shows it once it is back", async () => {
+        const stack = createRef<Gtk.Stack>();
+        const pages = (names: string[]) => (
+            <GtkStack ref={stack} visibleChildName="details">
+                {names.map((name) => (
+                    <GtkStackPage key={name} name={name}>
+                        <GtkLabel>{name}</GtkLabel>
+                    </GtkStackPage>
+                ))}
+            </GtkStack>
+        );
+        const { rerender } = await render(pages(["list", "details"]));
+        const stderr = observeStderr();
+        await rerender(pages(["list"]));
+        expect(stderr).toHaveBeenCalled();
+        await rerender(pages(["list", "details"]));
+        expect(stack.current?.getVisibleChildName()).toBe("details");
+    });
+
+    it("warns when the page a preferences dialog names is removed", async () => {
+        const dialog = (names: string[]) => (
+            <AdwPreferencesDialog visiblePageName="details" onNotifyVisiblePageName={ignoreChange}>
+                {names.map((name) => (
+                    <AdwPreferencesPage key={name} name={name} title={name} />
+                ))}
+            </AdwPreferencesDialog>
+        );
+        const { rerender } = await render(dialog(["list", "details"]));
+        const stderr = observeStderr();
+        await rerender(dialog(["list"]));
+        expect(stderr).toHaveBeenCalled();
+    });
+
+    it("does not warn about an open tab overview that has no page to show yet", async () => {
+        const stderr = observeStderr();
+        await render(
+            <AdwTabOverview open onNotifyOpen={ignoreChange}>
+                <AdwTabView />
+            </AdwTabOverview>,
+        );
+        expect(stderr).not.toHaveBeenCalled();
     });
 });

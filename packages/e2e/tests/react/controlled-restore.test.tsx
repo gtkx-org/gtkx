@@ -1,7 +1,8 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
+import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwEntryRow } from "@gtkx/jsx/adw";
+import { AdwEntryRow, AdwTabOverview, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkCheckButton,
@@ -378,7 +379,43 @@ const renderEditor = async (): Promise<(text: string) => Promise<void>> => {
     };
 };
 
+const ControlledTabOverview = ({ overviewRef }: { overviewRef: (overview: Adw.TabOverview | null) => void }) => {
+    const [isOpen, setIsOpen] = useState(true);
+    const [view, setView] = useState<Adw.TabView | null>(null);
+
+    return (
+        <AdwTabOverview
+            ref={overviewRef}
+            view={view}
+            open={isOpen}
+            enableNewTab
+            onNotifyOpen={setIsOpen}
+            onCreateTab={() => view?.append(new Gtk.Label())}
+        >
+            <AdwTabView ref={setView}>
+                <AdwTabPage title="First">
+                    <GtkLabel>First page</GtkLabel>
+                </AdwTabPage>
+            </AdwTabView>
+        </AdwTabOverview>
+    );
+};
+
 describe("controlled props", () => {
+    it("closes a tab overview once when its New Tab button adds a page", async () => {
+        const changes: boolean[] = [];
+        await render(
+            <ControlledTabOverview
+                overviewRef={(overview) => {
+                    overview?.connect("notify::open", () => changes.push(overview.getOpen()));
+                }}
+            />,
+        );
+        changes.length = 0;
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "New Tab" }));
+        expect(changes).toEqual([false]);
+    });
+
     it("restores the rendered value after a slot receives a new object", async () => {
         const swaps: (() => void)[] = [];
         const AdjustmentSource = (): ReactNode => {
