@@ -1,7 +1,7 @@
 import type { ESTree, ParseResult, ParserOptions } from "vite";
-import { sortStringsBy } from "@gtkx/utils";
+import { isPathWithin, sortStringsBy } from "@gtkx/utils";
 import { existsSync, globSync, readFileSync, realpathSync } from "node:fs";
-import { extname, join, relative, resolve } from "node:path";
+import { extname, join, matchesGlob, relative, resolve } from "node:path";
 import { parseSync, Visitor } from "vite";
 import { applicationSourcePackages } from "./linked-packages.js";
 
@@ -24,6 +24,7 @@ const SOURCE_LANGUAGES: Map<string, SourceLanguage> = new Map([
 
 const SOURCE_ID_RE = /\.(?:[jt]sx?|m[jt]s)(?:\?.*)?$/i;
 const DECLARATION_FILE_RE = /\.d(?:\.[^./]+)?\.m?ts$/;
+const PROJECT_FILES = "**/{*,.*}";
 const PROJECT_FILE_EXCLUDES = [
     "**/{build,coverage,dist,node_modules,out-tsc}/**",
     "**/.gtkx/output-*/**",
@@ -48,7 +49,7 @@ const sourceDirFor = (root: string): string => {
 
 const discoverSourceFiles = (dir: string): string[] =>
     sortStringsBy(
-        globSync("**/{*,.*}", {
+        globSync(PROJECT_FILES, {
             cwd: dir,
             exclude: PROJECT_FILE_EXCLUDES,
             withFileTypes: true,
@@ -58,6 +59,18 @@ const discoverSourceFiles = (dir: string): string[] =>
             .filter((path) => sourceLanguage(path) !== undefined),
         (path) => path,
     );
+
+/** Whether {@link discoverSourceFiles} lists the file at `path` under `dir` while it exists. */
+const isSourceFileIn = (dir: string, path: string): boolean => {
+    const file = relative(dir, path);
+
+    return (
+        isPathWithin(dir, path) &&
+        sourceLanguage(path) !== undefined &&
+        matchesGlob(file, PROJECT_FILES) &&
+        !PROJECT_FILE_EXCLUDES.some((pattern) => matchesGlob(file, pattern))
+    );
+};
 
 /**
  * Lists the roots of the workspace packages the application at `root` uses from source (see
@@ -223,6 +236,7 @@ export {
     discoverSourceFilesIn,
     importSourcesIn,
     importsIn,
+    isSourceFileIn,
     parseRuntimeImportsIn,
     PROJECT_FILE_EXCLUDES,
     projectImportDirs,

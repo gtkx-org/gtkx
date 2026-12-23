@@ -7,6 +7,7 @@ import { moduleHash } from "./module-hash.js";
 import {
     discoverSourceFiles,
     importSourcesIn,
+    isSourceFileIn,
     projectSourceDirs,
     readSource,
     sortSourceImports,
@@ -14,18 +15,22 @@ import {
 } from "./source-imports.js";
 import { isStagingOwnerRunning, STAGING_SUFFIX, writeAtomically } from "./staging-file.js";
 
-type ScanIndex = Record<string, string[]>;
-
 type ScanCache = z.infer<typeof cacheSchema>;
 
-type ScanResult = {
-    index: ScanIndex;
-    isComplete: boolean;
+type DirScan = {
+    index: Map<string, string[]>;
+    unparsed: Set<string>;
 };
 
-type ProjectImports = {
-    imports: SourceImport[];
-    isComplete: boolean;
+/** The imports of a project's modules, kept current one file at a time. */
+type ImportScan = {
+    getImports: () => SourceImport[];
+    /** Lists the modules that do not parse, whose imports are those they last had. */
+    getUnparsed: () => string[];
+    /** Reads the file at `path` again after it was added, changed or removed, and returns whether its imports changed. */
+    update: (path: string) => boolean;
+    /** Saves the imports for the next scan of the project. */
+    save: () => void;
 };
 
 const CACHE_FILE = ["node_modules", ".gtkx", "import-scan.json"];
@@ -103,53 +108,88 @@ const writeCache = (path: string, cache: ScanCache): void => {
     writeAtomically(path, JSON.stringify(cache));
 };
 
-const scanSourceDir = (dir: string, previous: ScanIndex): ScanResult => {
-    const index: ScanIndex = {};
-    let isComplete = true;
+const scanFile = ({ index, unparsed }: DirScan, path: string, previous: string[] | undefined): void => {
+    const code = readSource(path);
+    const sources = code === null ? null : importSourcesIn(path, code);
+    const retained = sources ?? previous;
+
+    if (retained !== undefined) {
+        index.set(path, retained);
+    }
+
+    if (sources === null) {
+        unparsed.add(path);
+    } else {
+        unparsed.delete(path);
+    }
+};
+
+const scanSourceDir = (dir: string, previous: Record<string, string[]> = {}): DirScan => {
+    const scan: DirScan = { index: new Map(), unparsed: new Set() };
 
     for (const path of discoverSourceFiles(dir)) {
-        const code = readSource(path);
-        const sources = code === null ? null : importSourcesIn(path, code);
-        isComplete &&= sources !== null;
-        const retained = sources ?? previous[path];
-
-        if (retained !== undefined) {
-            index[path] = retained;
-        }
+        scanFile(scan, path, previous[path]);
     }
 
-    return { index, isComplete };
+    return scan;
 };
 
-const toSourceImports = (index: ScanIndex): SourceImport[] =>
-    sortSourceImports(
-        Object.entries(index).flatMap(([importer, sources]) => sources.map((source) => ({ importer, source }))),
-    );
+const didUpdateSourceDir = (dir: string, scan: DirScan, path: string): boolean => {
+    if (!isSourceFileIn(dir, path)) {
+        return false;
+    }
 
-const discoverProjectImports = (root: string, dirs: readonly string[] = projectSourceDirs(root)): ProjectImports => {
+    const previous = scan.index.get(path);
+
+    if (existsSync(path)) {
+        scanFile(scan, path, previous);
+    } else {
+        scan.index.delete(path);
+        scan.unparsed.delete(path);
+    }
+
+    return JSON.stringify(scan.index.get(path)) !== JSON.stringify(previous);
+};
+
+const saveScans = (root: string, scans: ReadonlyMap<string, DirScan>): void => {
     const path = scanCachePath(root);
     const cache = readCache(path);
-    const index: ScanIndex = {};
-    let isComplete = true;
-    let isChanged = false;
+    const dirs = { ...cache.dirs };
 
-    for (const dir of dirs) {
-        const previous = cache.dirs[dir];
-        const scanned = scanSourceDir(dir, previous ?? {});
-        Object.assign(index, scanned.index);
-        isComplete &&= scanned.isComplete;
-
-        if (scanned.isComplete && JSON.stringify(previous) !== JSON.stringify(scanned.index)) {
-            cache.dirs[dir] = scanned.index;
-            isChanged = true;
-        }
+    for (const [dir, { index }] of scans) {
+        dirs[dir] = Object.fromEntries(index);
     }
 
-    if (isChanged) {
-        writeCache(path, cache);
+    if (JSON.stringify(dirs) !== JSON.stringify(cache.dirs)) {
+        writeCache(path, { ...cache, dirs });
     }
-
-    return { imports: toSourceImports(index), isComplete };
 };
 
-export { discoverProjectImports };
+const toSourceImports = (scans: ReadonlyMap<string, DirScan>): SourceImport[] => {
+    const index = new Map(scans.values().flatMap((scan) => scan.index));
+
+    return sortSourceImports(
+        [...index].flatMap(([importer, sources]) => sources.map((source) => ({ importer, source }))),
+    );
+};
+
+/**
+ * Reads the imports of every module in `dirs`, by default the source directories of the project at `root`, and saves
+ * them, so that a module that no longer parses in a later scan still counts with the imports it last had.
+ */
+const scanProjectImports = (root: string, dirs: readonly string[] = projectSourceDirs(root)): ImportScan => {
+    const cache = readCache(scanCachePath(root));
+    const scans = new Map(dirs.map((dir) => [dir, scanSourceDir(dir, cache.dirs[dir])]));
+    saveScans(root, scans);
+
+    return {
+        getImports: () => toSourceImports(scans),
+        getUnparsed: () => [...new Set(scans.values().flatMap(({ unparsed }) => unparsed))],
+        update: (path) => [...scans].filter(([dir, scan]) => didUpdateSourceDir(dir, scan, path)).length > 0,
+        save: () => {
+            saveScans(root, scans);
+        },
+    };
+};
+
+export { type ImportScan, scanProjectImports };

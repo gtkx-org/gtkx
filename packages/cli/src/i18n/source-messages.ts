@@ -6,6 +6,7 @@ import { runExtractor } from "i18next-cli";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { CatalogProject } from "./catalogs.js";
+import { scanProjectImports } from "../internal/import-scan.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
 import { runCliTool } from "../internal/run-cli-tool.js";
 import { sourceLanguage } from "../internal/source-imports.js";
@@ -2203,8 +2204,8 @@ const withoutStoryLocations = (
     });
 
 const catalogSchemaFiles = (project: CatalogProject): string[] =>
-    projectSchemaFiles(project.root)
-        .files.map((path) => projectPath(project, path))
+    projectSchemaFiles(project.root, scanProjectImports(project.root).getImports())
+        .map((path) => projectPath(project, path))
         .filter((path): path is string => path !== null);
 
 const prepareSourceCatalog = async (project: CatalogProject, paths: string[]): Promise<SourceCatalog> => {

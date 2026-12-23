@@ -1528,6 +1528,14 @@ describe("gtkx build", () => {
         expect(await typecheck()).toMatch(/^src\/logo\.ts\(1,25\): error TS2307: [^\n]*\n$/);
     });
 
+    it("declares the asset imports of the modules that parse when another does not", async () => {
+        using project = createProject();
+        project.write("tmp/broken.js", "function broken( {");
+        project.write("src/index.ts", 'export { default } from "../data/app.svg?icon=example";');
+        await invoke(["codegen", "--cwd", project.root]);
+        expect(readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8")).toContain("?icon=example");
+    });
+
     it("types the GSettings schemas the project imports, symlinked ones included, from declarations beside each", async () => {
         using project = createProject();
         const writeTsconfig = (compilerOptions: Record<string, unknown>) =>
@@ -1705,8 +1713,9 @@ describe("gtkx build", () => {
         await expect(invoke(["codegen", "--cwd", project.root])).rejects.toThrow();
     });
 
-    it("types identical copies of a GSettings schema and rejects differing copies", async () => {
+    it("types copies of a GSettings schema and rejects only a build that bundles differing ones", async () => {
         using project = createProject();
+        linkWorkspaceBindings(project.root);
         project.write(
             "tsconfig.json",
             JSON.stringify({
@@ -1742,7 +1751,19 @@ describe("gtkx build", () => {
         await promisify(execFile)(tsc, ["-p", "."], { cwd: project.root, timeout: 180_000 });
 
         project.write("src/viewer/data/org.gtkx.example.gschema.xml", schema("sidebar"));
-        await expect(invoke(["codegen", "--cwd", project.root])).rejects.toThrow();
+        project.write("src/viewer/missing.ts", 'export { default } from "./data/org.gtkx.missing.gschema.xml";');
+        project.write(
+            "src/viewer/key.ts",
+            'import schema from "./data/org.gtkx.example.gschema.xml";\nexport const key: "b" = schema.keys.sidebar;',
+        );
+        project.write("src/index.ts", 'export { id } from "./editor/settings.js";');
+        await invoke(["build", "--cwd", project.root]);
+        await expect(promisify(execFile)(tsc, ["-p", "."], { cwd: project.root, timeout: 180_000 })).rejects.toThrow();
+        rmSync(join(project.root, "src/viewer/missing.ts"));
+        await promisify(execFile)(tsc, ["-p", "."], { cwd: project.root, timeout: 180_000 });
+
+        project.write("src/index.ts", 'export * from "./editor/settings.js";\nexport { key } from "./viewer/key.js";');
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
     it("bundles stylesheets imported with ?resource, warning about unbundled url() targets, while a slower Vite plugin resolves another import", async () => {

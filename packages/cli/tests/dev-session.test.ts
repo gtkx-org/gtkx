@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import {
@@ -197,6 +198,50 @@ describe("gtkx dev sessions", () => {
             await expect
                 .poll(() => readFileSync(join(app, "po/org.gtkx.example.pot"), "utf8"))
                 .toContain('#: ../../packages/ui/src/index.ts:2\nmsgid "Goodbye, {{name}}!"');
+        });
+    });
+
+    it("restarts for a saved schema beside an unused module that does not parse, but not while the schema is missing", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const schemaPath = "data/org.gtkx.example.gschema.xml";
+        const launchesPath = join(project.root, "launches.txt");
+        const readyPath = join(project.root, "ready.txt");
+        const schema = (value: string) =>
+            `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
+                <key name="value" type="s"><default>'${value}'</default></key>
+            </schema></schemalist>`;
+        const launches = () => readFileSync(launchesPath, "utf8").length;
+        vi.stubEnv("GSETTINGS_BACKEND", "memory");
+        project.write(schemaPath, schema("first"));
+        project.write("src/broken.ts", "function broken( {");
+        project.write(
+            "src/launch.ts",
+            `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(launchesPath)}, ".");`,
+        );
+        project.write(
+            "src/index.ts",
+            `import "./launch.ts";
+            import schema from "../${schemaPath}";
+            import { Application, Settings } from "@gtkx/gi/gio";
+            import { applicationId } from "virtual:gtkx-config";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(readyPath)}, new Settings({ schemaId: schema.id }).getString("value"));`,
+        );
+        await withSession("dev", project.root, readyPath, async () => {
+            expect(readFileSync(readyPath, "utf8")).toBe("first");
+            project.write(schemaPath, schema("second"));
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("second");
+            const launched = launches();
+            rmSync(join(project.root, schemaPath));
+            await setTimeout(1000);
+            project.write(schemaPath, schema("third"));
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("third");
+            expect(launches()).toBe(launched + 1);
         });
     });
 

@@ -1,9 +1,19 @@
 import { createConfigLoader } from "@gtkx/config/internal";
 import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import {
+    cpSync,
+    existsSync,
+    globSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { createServer, type ViteDevServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createVitest } from "vitest/node";
@@ -294,6 +304,163 @@ describe("runtime configuration", () => {
         try {
             expect(value("org.gtkx.example.fixture")).toBe("'fixture'");
             expect(value("org.gtkx.example")).toBe("'app'");
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("ignores missing and differing schemas that only unused modules import, but refuses to load a differing copy", async () => {
+        using project = createProject();
+        const schema = (value: string) =>
+            `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
+                <key name="value" type="s"><default>'${value}'</default></key>
+            </schema></schemalist>`;
+        const entry = 'export { default } from "../data/org.gtkx.example.gschema.xml";';
+        project.write("data/org.gtkx.example.gschema.xml", schema("app"));
+        project.write("src/index.ts", entry);
+        project.write("copy/data/org.gtkx.example.gschema.xml", schema("copy"));
+        project.write("copy/src/index.ts", entry);
+        project.write("copy/src/probe.ts", 'export { default } from "./gone.gschema.xml";');
+        const server = await createServer({
+            configFile: false,
+            root: project.root,
+            plugins: gtkx(),
+            server: { middlewareMode: true, ws: false },
+            appType: "custom",
+        });
+        const value = () =>
+            execFileSync("gsettings", ["get", "org.gtkx.example", "value"], {
+                encoding: "utf8",
+                env: {
+                    ...process.env,
+                    GSETTINGS_SCHEMA_DIR: server.config.test?.env?.GSETTINGS_SCHEMA_DIR,
+                    GSETTINGS_BACKEND: "memory",
+                },
+            }).trim();
+        try {
+            expect(value()).toBe("'app'");
+            await server.ssrLoadModule(join(project.root, "src/index.ts"));
+            expect(value()).toBe("'app'");
+            await expect(server.ssrLoadModule(join(project.root, "copy/src/index.ts"))).rejects.toThrow();
+            expect(value()).toBe("'app'");
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("updates the import declarations for modules added, changed and removed while another does not parse", async () => {
+        using project = createProject();
+        const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
+        const schemaTypes = join(project.root, "data/org.gtkx.example.gschema.d.xml.ts");
+        project.write("broken.js", "function broken( {");
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            '<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/"/></schemalist>',
+        );
+        project.write("src/index.ts", 'export { default } from "./app.svg?icon=first";');
+        const server = await createServer({
+            configFile: false,
+            root: project.root,
+            plugins: gtkxVitePlugins({ mode: "development" }),
+            server: { middlewareMode: true, ws: false },
+            appType: "custom",
+        });
+        try {
+            expect(declarations()).toContain("?icon=first");
+            await expect
+                .poll(
+                    () => {
+                        project.write("src/index.ts", 'export { default } from "./app.svg?icon=second";');
+                        return declarations();
+                    },
+                    { interval: 500 },
+                )
+                .toContain("?icon=second");
+            expect(declarations()).not.toContain("?icon=first");
+            project.write("src/added.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
+            await expect.poll(() => existsSync(schemaTypes)).toBe(true);
+            rmSync(join(project.root, "src/added.ts"));
+            await expect.poll(() => existsSync(schemaTypes)).toBe(false);
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("declares the asset imports of a workspace package's new module once Vite loads it", async () => {
+        using project = createProject();
+        const root = join(project.root, "apps/recipes");
+        project.write(
+            "apps/recipes/package.json",
+            JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
+        );
+        project.write(
+            "apps/recipes/gtkx.config.ts",
+            'export default { applicationId: "org.gtkx.example", codegen: false };',
+        );
+        project.write("apps/recipes/src/index.ts", "export {};");
+        project.write(
+            "packages/ui/package.json",
+            JSON.stringify({ name: "@studio/ui", type: "module", peerDependencies: { "@gtkx/react": "*" } }),
+        );
+        project.write("packages/ui/src/index.ts", "export {};");
+        mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+        const server = await createServer({
+            configFile: false,
+            root,
+            plugins: gtkxVitePlugins({ mode: "development" }),
+            server: { middlewareMode: true, ws: false },
+            appType: "custom",
+        });
+        try {
+            project.write(
+                "packages/ui/src/star.svg",
+                '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+            );
+            project.write("packages/ui/src/star.ts", 'export const load = () => import("./star.svg?icon=star");');
+            await server.ssrLoadModule(join(project.root, "packages/ui/src/star.ts"));
+            await expect
+                .poll(() => readFileSync(join(root, "node_modules/.gtkx/env.d.ts"), "utf8"))
+                .toContain("?icon=star");
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("updates the import declarations at a save without listing the project folder again", async () => {
+        using project = createProject();
+        const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
+        const cpuTime = async (run: () => unknown) => {
+            const start = process.cpuUsage();
+            await run();
+            const { user, system } = process.cpuUsage(start);
+            return user + system;
+        };
+        mkdirSync(join(project.root, "native/target"), { recursive: true });
+        for (let index = 0; index < 20_000; index++) {
+            writeFileSync(join(project.root, "native/target", `${String(index)}.o`), "");
+        }
+        project.write("src/index.ts", 'export { default } from "./app.svg?icon=first";');
+        const server = await createServer({
+            configFile: false,
+            root: project.root,
+            plugins: gtkxVitePlugins({ mode: "development" }),
+            server: { middlewareMode: true, ws: false, watch: { ignored: ["**/native/**"] } },
+            appType: "custom",
+        });
+        const save = (icon: string) => {
+            project.write("src/index.ts", `export { default } from "./app.svg?icon=${icon}";`);
+            return declarations();
+        };
+        try {
+            await expect.poll(() => save("second"), { interval: 500 }).toContain("?icon=second");
+            await setTimeout(200);
+            const listing = await cpuTime(() => globSync("**/*", { cwd: project.root, withFileTypes: true }));
+            const saving = await cpuTime(async () => {
+                save("third");
+                await expect.poll(declarations).toContain("?icon=third");
+            });
+            expect(saving).toBeLessThan(listing / 2);
         } finally {
             await server.close();
         }
