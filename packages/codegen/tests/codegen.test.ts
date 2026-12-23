@@ -1601,6 +1601,56 @@ describe("generated bindings", () => {
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
 
+    it("takes only null for a nullable hash table of pointers, and leaves out other pointers", async () => {
+        using directory = createProject();
+        const hash = (name: string, type: string, nullable: string) => `
+            <function name="${name}" c:identifier="g_direct_hash">
+              <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
+              <parameters>
+                <parameter name="extra" transfer-ownership="none" ${nullable}>${type}</parameter>
+              </parameters>
+            </function>`;
+        const table = (value: string) =>
+            `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="${value}"/></type>`;
+        writeFileSync(
+            join(directory.path, "Extras-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Extras" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Extras" c:symbol-prefixes="extras">
+                 ${hash("hash_table", table("gpointer"), 'nullable="1"')}
+                 ${hash("hash_required_table", table("gpointer"), "")}
+                 ${hash("hash_pointer", '<type name="gpointer" c:type="gpointer"/>', 'nullable="1"')}
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Extras-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as Extras from "@gtkx/gi/extras";
+            let isRefused = false;
+            try {
+                // @ts-expect-error JavaScript cannot make the pointers that the table would hold
+                Extras.hashTable(new Map([["key", new Uint8Array(8)]]));
+            } catch {
+                isRefused = true;
+            }
+            console.log(JSON.stringify({ hash: Extras.hashTable(null), isRefused, names: Object.keys(Extras) }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ hash: 0, isRefused: true, names: ["hashTable"] });
+        const page = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup("Extras.hashTable");
+        expect(page.outcome === "page" ? page.markdown : "").toContain("extra: null");
+    });
+
     it("takes only null for a function GLib would run in the child process it forks", async () => {
         using directory = createProject();
         const libraries = ["GLib-2.0"];

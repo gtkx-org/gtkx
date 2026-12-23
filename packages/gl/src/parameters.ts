@@ -3,6 +3,8 @@ import { requireCurrentContext } from "./checks.js";
 import {
     ACTIVE_TEXTURE,
     ALIASED_LINE_WIDTH_RANGE,
+    ALIASED_POINT_SIZE_RANGE,
+    ALPHA_BITS,
     ARRAY_BUFFER_BINDING,
     ATOMIC_COUNTER_BUFFER_BINDING,
     ATOMIC_COUNTER_BUFFER_SIZE,
@@ -15,6 +17,7 @@ import {
     BLEND_EQUATION_RGB,
     BLEND_SRC_ALPHA,
     BLEND_SRC_RGB,
+    BLUE_BITS,
     CLAMP_READ_COLOR,
     CLIP_DEPTH_MODE,
     CLIP_DISTANCE0,
@@ -42,6 +45,7 @@ import {
     DEBUG_NEXT_LOGGED_MESSAGE_LENGTH,
     DEBUG_OUTPUT,
     DEBUG_OUTPUT_SYNCHRONOUS,
+    DEPTH_BITS,
     DEPTH_CLAMP,
     DEPTH_CLEAR_VALUE,
     DEPTH_FUNC,
@@ -75,6 +79,8 @@ import {
     FRAMEBUFFER_BINDING,
     FRAMEBUFFER_SRGB,
     FRONT_FACE,
+    GENERATE_MIPMAP_HINT,
+    GREEN_BITS,
     IMAGE_BINDING_ACCESS,
     IMAGE_BINDING_FORMAT,
     IMAGE_BINDING_LAYER,
@@ -280,6 +286,7 @@ import {
     RASTERIZER_DISCARD,
     READ_BUFFER,
     READ_FRAMEBUFFER_BINDING,
+    RED_BITS,
     RENDERBUFFER_BINDING,
     RENDERER,
     RESET_NOTIFICATION_STRATEGY,
@@ -312,6 +319,7 @@ import {
     STENCIL_BACK_REF,
     STENCIL_BACK_VALUE_MASK,
     STENCIL_BACK_WRITEMASK,
+    STENCIL_BITS,
     STENCIL_CLEAR_VALUE,
     STENCIL_FAIL,
     STENCIL_FUNC,
@@ -435,6 +443,7 @@ type ParameterValues = Record<
 > &
     Record<
         | typeof ACTIVE_TEXTURE
+        | typeof ALPHA_BITS
         | typeof ARRAY_BUFFER_BINDING
         | typeof ATOMIC_COUNTER_BUFFER_BINDING
         | typeof BLEND_DST_ALPHA
@@ -443,6 +452,7 @@ type ParameterValues = Record<
         | typeof BLEND_EQUATION_RGB
         | typeof BLEND_SRC_ALPHA
         | typeof BLEND_SRC_RGB
+        | typeof BLUE_BITS
         | typeof CLAMP_READ_COLOR
         | typeof CLIP_DEPTH_MODE
         | typeof CLIP_ORIGIN
@@ -455,6 +465,7 @@ type ParameterValues = Record<
         | typeof DEBUG_GROUP_STACK_DEPTH
         | typeof DEBUG_LOGGED_MESSAGES
         | typeof DEBUG_NEXT_LOGGED_MESSAGE_LENGTH
+        | typeof DEPTH_BITS
         | typeof DEPTH_CLEAR_VALUE
         | typeof DEPTH_FUNC
         | typeof DISPATCH_INDIRECT_BUFFER_BINDING
@@ -481,6 +492,8 @@ type ParameterValues = Record<
         | typeof FRAGMENT_SHADER_DERIVATIVE_HINT
         | typeof FRAMEBUFFER_BINDING
         | typeof FRONT_FACE
+        | typeof GENERATE_MIPMAP_HINT
+        | typeof GREEN_BITS
         | typeof IMPLEMENTATION_COLOR_READ_FORMAT
         | typeof IMPLEMENTATION_COLOR_READ_TYPE
         | typeof LAYER_PROVOKING_VERTEX
@@ -654,6 +667,7 @@ type ParameterValues = Record<
         | typeof PROVOKING_VERTEX
         | typeof READ_BUFFER
         | typeof READ_FRAMEBUFFER_BINDING
+        | typeof RED_BITS
         | typeof RENDERBUFFER_BINDING
         | typeof RESET_NOTIFICATION_STRATEGY
         | typeof SAMPLER_BINDING
@@ -670,6 +684,7 @@ type ParameterValues = Record<
         | typeof STENCIL_BACK_REF
         | typeof STENCIL_BACK_VALUE_MASK
         | typeof STENCIL_BACK_WRITEMASK
+        | typeof STENCIL_BITS
         | typeof STENCIL_CLEAR_VALUE
         | typeof STENCIL_FAIL
         | typeof STENCIL_FUNC
@@ -727,6 +742,7 @@ type ParameterValues = Record<
     Record<typeof MAX_VIEWPORT_DIMS | typeof SCISSOR_BOX | typeof VIEWPORT, Int32Array> &
     Record<
         | typeof ALIASED_LINE_WIDTH_RANGE
+        | typeof ALIASED_POINT_SIZE_RANGE
         | typeof BLEND_COLOR
         | typeof COLOR_CLEAR_VALUE
         | typeof DEPTH_RANGE
@@ -954,6 +970,8 @@ const floatsAt =
 const parameterReaders = (): { [P in keyof ParameterValues]: Read<ParameterValues[P]> } => ({
     [ACTIVE_TEXTURE]: readInteger,
     [ALIASED_LINE_WIDTH_RANGE]: floats(2),
+    [ALIASED_POINT_SIZE_RANGE]: floats(2),
+    [ALPHA_BITS]: readInteger,
     [ARRAY_BUFFER_BINDING]: readInteger,
     [ATOMIC_COUNTER_BUFFER_BINDING]: readInteger,
     [BLEND]: readBoolean,
@@ -964,6 +982,7 @@ const parameterReaders = (): { [P in keyof ParameterValues]: Read<ParameterValue
     [BLEND_EQUATION_RGB]: readInteger,
     [BLEND_SRC_ALPHA]: readInteger,
     [BLEND_SRC_RGB]: readInteger,
+    [BLUE_BITS]: readInteger,
     [CLAMP_READ_COLOR]: readInteger,
     [CLIP_DEPTH_MODE]: readInteger,
     [CLIP_DISTANCE0]: readBoolean,
@@ -991,6 +1010,7 @@ const parameterReaders = (): { [P in keyof ParameterValues]: Read<ParameterValue
     [DEBUG_NEXT_LOGGED_MESSAGE_LENGTH]: readInteger,
     [DEBUG_OUTPUT]: readBoolean,
     [DEBUG_OUTPUT_SYNCHRONOUS]: readBoolean,
+    [DEPTH_BITS]: readInteger,
     [DEPTH_CLAMP]: readBoolean,
     [DEPTH_CLEAR_VALUE]: readFloat,
     [DEPTH_FUNC]: readInteger,
@@ -1024,6 +1044,8 @@ const parameterReaders = (): { [P in keyof ParameterValues]: Read<ParameterValue
     [FRAMEBUFFER_BINDING]: readInteger,
     [FRAMEBUFFER_SRGB]: readBoolean,
     [FRONT_FACE]: readInteger,
+    [GENERATE_MIPMAP_HINT]: readInteger,
+    [GREEN_BITS]: readInteger,
     [IMPLEMENTATION_COLOR_READ_FORMAT]: readInteger,
     [IMPLEMENTATION_COLOR_READ_TYPE]: readInteger,
     [LAYER_PROVOKING_VERTEX]: readInteger,
@@ -1221,6 +1243,7 @@ const parameterReaders = (): { [P in keyof ParameterValues]: Read<ParameterValue
     [RASTERIZER_DISCARD]: readBoolean,
     [READ_BUFFER]: readInteger,
     [READ_FRAMEBUFFER_BINDING]: readInteger,
+    [RED_BITS]: readInteger,
     [RENDERBUFFER_BINDING]: readInteger,
     [RENDERER]: readString,
     [RESET_NOTIFICATION_STRATEGY]: readInteger,
@@ -1250,6 +1273,7 @@ const parameterReaders = (): { [P in keyof ParameterValues]: Read<ParameterValue
     [STENCIL_BACK_REF]: readInteger,
     [STENCIL_BACK_VALUE_MASK]: readUnsigned,
     [STENCIL_BACK_WRITEMASK]: readUnsigned,
+    [STENCIL_BITS]: readInteger,
     [STENCIL_CLEAR_VALUE]: readInteger,
     [STENCIL_FAIL]: readInteger,
     [STENCIL_FUNC]: readInteger,
@@ -1352,7 +1376,8 @@ let indexedReaders: ReadonlyMap<number, ReadAt<IndexedParameterValue>> | undefin
  *
  * {@link ParameterValues} lists the names it reads and the type each returns. A name the current context does not
  * support, such as an OpenGL-only name in an OpenGL ES context, records `INVALID_ENUM` for `getError()` and returns
- * zero values.
+ * zero values. The limits of `gl_PointSize`, for example, are `ALIASED_POINT_SIZE_RANGE` in an OpenGL ES context and
+ * `POINT_SIZE_RANGE` in an OpenGL one.
  * @param pname The name of the state value or limit, such as `MAX_TEXTURE_SIZE`.
  * @returns The value, typed by the name.
  * @throws {RangeError} When `pname` is not a name listed in {@link ParameterValues}, or no GdkGLContext is current.

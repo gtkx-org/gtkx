@@ -20,7 +20,11 @@ import { recordInlineSize } from "../store/gi/record-layout.js";
 import { runtimeOverrideFor } from "../store/gi/runtime-override.js";
 import { hasCallbackType, isSupportedCallback } from "./callback-shape.js";
 import { isReadInPlaceRecord, isUnownableStruct, transferOwnership } from "./descriptor-render.js";
-import { hasTransferredNumericHashTableInput, hasUnsupportedHashTableSlot } from "./hash-table-admission.js";
+import {
+    hasTransferredNumericHashTableInput,
+    hasUnsupportedHashTableSlot,
+    isNullOnlyHashTable,
+} from "./hash-table-admission.js";
 import { hasUnsupportedInlineRecordArray } from "./inline-record-array-admission.js";
 import { inoutHandleIndirection } from "./inout-handle.js";
 import { byValueRecordAbi } from "./record-value-abi.js";
@@ -408,6 +412,7 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
     return callable.parameters.some(
         (parameter, index) =>
             !claimed.has(index) &&
+            !isNullOnlyHashTable(context.library, parameter) &&
             (hasUnsupportedHashTableSlot(context.library, parameter.type) ||
                 hasTransferredNumericHashTableInput(context.library, parameter) ||
                 hasUnsupportedNestedArrayParameter(context.library, parameter) ||

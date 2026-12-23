@@ -2,7 +2,7 @@ import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { TypeId } from "../gir/type-id.js";
 import { deriveElementTransfer, type GirParameter, type ParameterTransfer } from "../gir/parameter.js";
-import { hasTypeMatching, isByteSequence, underlyingType } from "./type-shape.js";
+import { hasPrimitivePointer, hasTypeMatching, isByteSequence, underlyingType } from "./type-shape.js";
 
 const BIGINT_CATEGORIES: ReadonlySet<PrimitiveCategory> = new Set(["bigint64", "biguint64", "gtype"]);
 const NUMERIC_CELL_CATEGORIES: ReadonlySet<PrimitiveCategory> = new Set([...BIGINT_CATEGORIES, "float32", "float64"]);
@@ -73,4 +73,20 @@ const hasTransferredNumericHashTableInput = (library: Library, parameter: GirPar
     parameter.direction !== "out" &&
     hasTransferredNumericHashTable(library, parameter.type, parameter.transferOwnership);
 
-export { hasTransferredNumericHashTable, hasTransferredNumericHashTableInput, hasUnsupportedHashTableSlot };
+/**
+ * Whether a call takes only `null` for a parameter: a hash table of plain pointers, whose entries JavaScript cannot
+ * make, that the library declares nullable. GIR marks almost every plain pointer nullable by default, so there the mark
+ * does not say that `null` is of use.
+ */
+const isNullOnlyHashTable = (library: Library, parameter: GirParameter): boolean =>
+    parameter.direction === "in" &&
+    parameter.nullable &&
+    underlyingType(library, parameter.type)?.kind === "hashtable" &&
+    hasPrimitivePointer(library, parameter.type);
+
+export {
+    hasTransferredNumericHashTable,
+    hasTransferredNumericHashTableInput,
+    hasUnsupportedHashTableSlot,
+    isNullOnlyHashTable,
+};

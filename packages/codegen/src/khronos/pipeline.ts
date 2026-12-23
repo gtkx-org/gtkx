@@ -588,6 +588,20 @@ const GROUP_BEARING_PARAM_KINDS: Set<ParamPlan["kind"]> = new Set(["scalar", "ar
 
 const GL_SELECTION: GlSelection = { api: "gl", version: 4.6, profile: "core" };
 
+/** The names that WebGL 2's `getParameter` reads and the core profile lacks, which OpenGL ES requires. */
+const ES_PARAMETERS: Map<string, GlSymbolProvenance> = new Map(
+    [
+        "GL_ALIASED_POINT_SIZE_RANGE",
+        "GL_ALPHA_BITS",
+        "GL_BLUE_BITS",
+        "GL_DEPTH_BITS",
+        "GL_GENERATE_MIPMAP_HINT",
+        "GL_GREEN_BITS",
+        "GL_RED_BITS",
+        "GL_STENCIL_BITS",
+    ].map((name) => [name, { feature: "GL_ES_VERSION_2_0", removals: [] }]),
+);
+
 const enumExportName = (name: string): string =>
     sanitizeIdentifier((name.startsWith("GL_") ? name.slice(3) : name).toUpperCase());
 
@@ -864,7 +878,7 @@ const generateGlModules = (options: GlGenerationOptions): GlGenerationResult => 
     const subset = selectSubset(registry, selection);
     assertChecksCover(subset.commands.keys());
     const { okPlans, planFeatures, exclusions } = planSelectedCommands(registry, subset.commands);
-    const { rows, enumExclusions } = buildEnumRows(registry, subset.enums, selection);
+    const { rows, enumExclusions } = buildEnumRows(registry, new Map([...subset.enums, ...ES_PARAMETERS]), selection);
     const groupAliases = collectGroupAliases(okPlans);
 
     const docs = buildDocContext({

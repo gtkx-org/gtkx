@@ -122,6 +122,58 @@ describe.each(APIS)("getParameter on %s", (_, allowedApis) => {
     });
 });
 
+describe("getParameter on OpenGL ES, for the names that OpenGL lacks", () => {
+    it("reads the limits of a point's size", async () => {
+        const result = await inGlContext(
+            () => ({ range: gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE), error: gl.getError() }),
+            Gdk.GLAPI.GLES,
+        );
+
+        expect(result.range).toHaveLength(2);
+        expect(result.range[1]).toBeGreaterThanOrEqual(1);
+        expect(result.error).toBe(gl.NO_ERROR);
+    });
+
+    it("reads the bits of the framebuffer and the mipmap hint", async () => {
+        const result = await inGlContext(() => {
+            const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+            const framebuffer = gl.genFramebuffer();
+            const color = gl.genRenderbuffer();
+            const depthStencil = gl.genRenderbuffer();
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+            gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+            gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 4, 4);
+            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+            gl.bindRenderbuffer(gl.RENDERBUFFER, depthStencil);
+            gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, 4, 4);
+            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depthStencil);
+            gl.hint(gl.GENERATE_MIPMAP_HINT, gl.NICEST);
+            const values = {
+                color: [gl.RED_BITS, gl.GREEN_BITS, gl.BLUE_BITS, gl.ALPHA_BITS].map((name) => gl.getParameter(name)),
+                depth: gl.getParameter(gl.DEPTH_BITS),
+                stencil: gl.getParameter(gl.STENCIL_BITS),
+                hint: gl.getParameter(gl.GENERATE_MIPMAP_HINT),
+                error: gl.getError(),
+            };
+            gl.hint(gl.GENERATE_MIPMAP_HINT, gl.DONT_CARE);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+            gl.deleteFramebuffer(framebuffer);
+            gl.deleteRenderbuffer(color);
+            gl.deleteRenderbuffer(depthStencil);
+
+            return values;
+        }, Gdk.GLAPI.GLES);
+
+        expect(result).toEqual({
+            color: [8, 8, 8, 8],
+            depth: 24,
+            stencil: 8,
+            hint: gl.NICEST,
+            error: gl.NO_ERROR,
+        });
+    });
+});
+
 describe.each(APIS)("getIndexedParameter on %s", (_, allowedApis) => {
     it("reads a buffer range bound to an indexed target", async () => {
         const values = await inGlContext(() => {

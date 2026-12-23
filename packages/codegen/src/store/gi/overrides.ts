@@ -52,6 +52,7 @@ const OVERRIDES: Record<string, Override[]> = {
         },
         { module: "list-model", exports: [], needsBootstrap: true, interfaces: { ListModel: "extendListModel" } },
         { module: "settings", exports: ["Settings"], needsBootstrap: true },
+        { module: "settings-backend", exports: ["SettingsBackend"], needsBootstrap: true },
     ],
     glib: [
         { module: "bytes", exports: [], needsBootstrap: true },

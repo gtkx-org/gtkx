@@ -80,6 +80,40 @@ describe("reading a Gio.InputStream with for await", () => {
         await expect(breakAfterFirst(stream)).rejects.toThrow();
         expect(stream.isClosed()).toBe(true);
     });
+
+    it("ends the loop and closes the stream when a signal aborts while no data arrives", async () => {
+        const child = Gio.Subprocess.new(["sleep", "60"], Gio.SubprocessFlags.STDOUT_PIPE);
+        const stream = child.getStdoutPipe();
+        const controller = new AbortController();
+        const reason = new RangeError("unmounted");
+
+        if (stream === null) {
+            throw new Error("The subprocess has no output pipe");
+        }
+
+        const loop = breakAfterFirst(stream.values(controller.signal));
+        controller.abort(reason);
+
+        await expect(loop).rejects.toBe(reason);
+        expect(stream.isClosed()).toBe(true);
+        child.forceExit();
+    });
+
+    it("closes the stream when a signal aborts between two chunks", async () => {
+        const stream = memoryStream(DATA);
+        const controller = new AbortController();
+        const chunks: Uint8Array[] = [];
+        const read = async (): Promise<void> => {
+            for await (const chunk of stream.values(controller.signal)) {
+                chunks.push(chunk);
+                controller.abort();
+            }
+        };
+
+        await expect(read()).rejects.toThrow(DOMException);
+        expect(chunks).toHaveLength(1);
+        expect(stream.isClosed()).toBe(true);
+    });
 });
 
 describe("listing a Gio.FileEnumerator with for await", () => {
@@ -132,6 +166,20 @@ describe("listing a Gio.FileEnumerator with for await", () => {
         const enumerator = await enumerate();
         await expect(throwOnFirst(enumerator)).rejects.toThrow(RangeError);
         expect(enumerator.isClosed()).toBe(true);
+    });
+
+    it("ends the loop and closes the enumerator when a signal aborts or a cancellable is cancelled", async () => {
+        createFiles(3);
+        const aborted = await enumerate();
+        const cancelled = await enumerate();
+        const cancellable = Gio.Cancellable.new();
+        cancellable.cancel();
+
+        await expect(breakAfterFirst(aborted.values(AbortSignal.abort()))).rejects.toThrow(DOMException);
+        await expect(breakAfterFirst(cancelled.values(cancellable))).rejects.toMatchObject({
+            code: Gio.IOErrorEnum.CANCELLED,
+        });
+        expect([aborted.isClosed(), cancelled.isClosed()]).toEqual([true, true]);
     });
 });
 
