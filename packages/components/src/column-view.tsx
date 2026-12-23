@@ -9,7 +9,7 @@ import type { ColumnViewColumn, ColumnViewProps, ExpanderDescriptions, SortProps
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
 import { useControlledSync } from "./internal/controlled-sync.js";
 import { useCollection } from "./internal/use-collection.js";
-import { showFirstHeader } from "./internal/first-header.js";
+import { useFirstHeader } from "./internal/first-header.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { useFollower } from "./use-stick-to-end.js";
 
@@ -212,11 +212,8 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
     const height = props.estimatedItemHeight ?? -1;
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
     const follower = useFollower(props.shouldStickToEnd === true ? view : null);
-    const { collection, selection } = useCollection({
-        ...props,
-        view,
-        onSectionsFilled: () => showFirstHeader(viewRef.current, follower),
-    });
+    useFirstHeader(viewRef, props, follower);
+    const { collection, selection } = useCollection({ ...props, view });
     const columnList = columns as ColumnViewColumn<never>[];
     const expanderIndex = expanderIndexFor(columnList);
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height });

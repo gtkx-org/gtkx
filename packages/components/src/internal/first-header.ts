@@ -1,8 +1,17 @@
 import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import type { ListSection, ListSectionRenderer } from "../types.js";
 import { afterLayout, whenMapped } from "./layout.js";
 
 type SectionedWidget = Gtk.ListView | Gtk.ColumnView | Gtk.DropDown | Adw.ComboRow;
+
+type HeaderProps = {
+    sections?: ListSection[] | undefined;
+    renderHeader?: ListSectionRenderer<never> | null | undefined;
+};
+
+type EndFollower = { isFollowing: boolean };
 
 function findInside<T extends Gtk.Widget>(widget: Gtk.Widget, type: new () => T): T | null {
     for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
@@ -49,17 +58,19 @@ function isPastFirstHeader(list: Gtk.ListView): boolean {
 }
 
 /**
- * Starts a list at its first section header, unless it follows its end.
- *
- * TODO: GTK anchors a list whose model fills after the list holds it at the first row, scrolled past that row's
- * section header. Scrolling to the top once GTK has laid the list out starts it at the header, within the same frame.
- * Remove once a GTK release fixes the anchor and GTKX requires it.
+ * Starts a list at its first section header, unless it follows its end or shows other rows. A list at its start may be
+ * anchored at any row in view, such as one the user clicked, and GTK keeps that row in place under the headers that
+ * arrive above it, so the list is anchored at its first row before GTK lays them out.
  */
-function showFirstHeader(widget: SectionedWidget | null, follower?: { isFollowing: boolean }): void {
+function showFirstHeader(widget: SectionedWidget | null, follower: EndFollower | undefined): void {
     const list = widget === null ? null : findList(widget);
 
     if (list === null) {
         return;
+    }
+
+    if (list.getVadjustment()?.getValue() === 0 && (list.getModel()?.getNItems() ?? 0) > 0) {
+        list.scrollTo(0, Gtk.ListScrollFlags.NONE, null);
     }
 
     whenMapped(list, () => {
@@ -71,4 +82,30 @@ function showFirstHeader(widget: SectionedWidget | null, follower?: { isFollowin
     });
 }
 
-export { findList, isPastFirstHeader, showFirstHeader };
+/**
+ * Starts a view at its first section header once it has section headers to show: when sections fill it or replace its
+ * items, and when `renderHeader` arrives after them. Call it before the hook that gives the view its rows, so that the
+ * view is anchored at its first row while it still holds the rows it had.
+ *
+ * TODO: GTK anchors a list at its first row when the headers arrive after the list holds its model, scrolled past that
+ * row's section header. Scrolling to the top once GTK has laid the list out starts it at the header, within the same
+ * frame. Remove once a GTK release fixes the anchor and GTKX requires it.
+ */
+function useFirstHeader(
+    widget: RefObject<SectionedWidget | null>,
+    { sections, renderHeader }: HeaderProps,
+    follower?: EndFollower,
+): void {
+    const hasHeaders = renderHeader != null && sections?.some(({ data }) => data.length > 0) === true;
+    const hadHeaders = useRef(false);
+
+    useLayoutEffect(() => {
+        if (hasHeaders && !hadHeaders.current) {
+            showFirstHeader(widget.current, follower);
+        }
+
+        hadHeaders.current = hasHeaders;
+    }, [widget, follower, hasHeaders]);
+}
+
+export { findList, isPastFirstHeader, useFirstHeader };

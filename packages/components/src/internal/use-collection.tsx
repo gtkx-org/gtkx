@@ -1,5 +1,4 @@
 import type { ReactElement } from "react";
-import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { ExpansionProps, ListItem, ListSection, SelectionProps } from "../types.js";
 import { type Collection, createCollectionState, syncCollection } from "./collection.js";
@@ -11,7 +10,6 @@ type CollectionDataOptions = {
     items?: ListItem[] | undefined;
     sections?: ListSection[] | undefined;
     isFlat?: boolean | undefined;
-    onSectionsFilled?: (() => void) | undefined;
 };
 
 type CollectionOptions = CollectionDataOptions &
@@ -34,13 +32,10 @@ function useCollectionData(options: CollectionDataOptions): Collection {
     const { items, sections, isFlat } = options;
     const source = useMemo(() => ({ items, sections, isFlat: isFlat === true }), [items, sections, isFlat]);
     const [state] = useState(createCollectionState);
-    const onSectionsFilled = useLatestRef(options.onSectionsFilled);
 
     useLayoutEffect(() => {
-        syncCollection(state, source, () => {
-            onSectionsFilled.current?.();
-        });
-    }, [state, source, onSectionsFilled]);
+        syncCollection(state, source);
+    }, [state, source]);
 
     return useMemo(() => ({ state, source }), [state, source]);
 }

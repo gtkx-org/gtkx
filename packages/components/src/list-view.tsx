@@ -4,7 +4,7 @@ import { GtkListView } from "@gtkx/jsx/gtk";
 import { omit } from "@gtkx/utils";
 import type { ListViewProps } from "./types.js";
 import { useCollectionCells, useCollectionHeaders } from "./internal/collection-cells.js";
-import { showFirstHeader } from "./internal/first-header.js";
+import { useFirstHeader } from "./internal/first-header.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { useFollower } from "./use-stick-to-end.js";
@@ -49,11 +49,8 @@ function ListViewImpl(props: ListViewProps): ReactNode {
     const rest = omit(props, LIST_VIEW_PROPS);
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
     const follower = useFollower(props.shouldStickToEnd === true ? view : null);
-    const { collection, selection } = useCollection({
-        ...props,
-        view,
-        onSectionsFilled: () => showFirstHeader(viewRef.current, follower),
-    });
+    useFirstHeader(viewRef, props, follower);
+    const { collection, selection } = useCollection({ ...props, view });
     const [factory, cells] = useCollectionCells({
         state: collection.state,
         render: renderItem,

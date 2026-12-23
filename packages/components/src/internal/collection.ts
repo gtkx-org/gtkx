@@ -150,12 +150,6 @@ function groupSources({ items, sections }: CollectionSource): GroupSource[] {
     return sections.map((section, index) => ({ key: keyFor(section, index, sections), section, items: section.data }));
 }
 
-function rowCount({ items, sections }: CollectionSource): number {
-    return sections === undefined
-        ? (items?.length ?? 0)
-        : sections.reduce((rows, section) => rows + section.data.length, 0);
-}
-
 function groupModel(group: Group): GObject.Object {
     return group.tree?.model ?? group.root;
 }
@@ -234,11 +228,10 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 }
 
 /**
- * Gives the collection new data, splicing each group by key, and calls `onSectionsFilled` when sections fill a
- * collection that had no rows. A change between items and sections, or between a flat list and a tree, replaces every
- * group. Selection and expansion changes GTK makes meanwhile are not reported.
+ * Gives the collection new data, splicing each group by key. A change between items and sections, or between a flat
+ * list and a tree, replaces every group. Selection and expansion changes GTK makes meanwhile are not reported.
  */
-function syncCollection(state: CollectionState, source: CollectionSource, onSectionsFilled: () => void): void {
+function syncCollection(state: CollectionState, source: CollectionSource): void {
     const previous = state.source;
     const isTree = isTreeSource(source);
     const sources = groupSources(source);
@@ -247,10 +240,6 @@ function syncCollection(state: CollectionState, source: CollectionSource, onSect
 
     try {
         applyGroups(state, sources, isTree, isReplaced);
-
-        if (rowCount(previous) === 0 && sources.some((group) => group.section !== null && group.items.length > 0)) {
-            onSectionsFilled();
-        }
     } finally {
         state.isSyncing = false;
     }

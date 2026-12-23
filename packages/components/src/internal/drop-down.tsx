@@ -12,7 +12,7 @@ import { ItemObjectClass } from "../list-model.js";
 import { useCollectionCells, useCollectionHeaders } from "./collection-cells.js";
 import { type Collection, idAt, isIdle, positionFor } from "./collection.js";
 import { useControlledSync } from "./controlled-sync.js";
-import { showFirstHeader } from "./first-header.js";
+import { useFirstHeader } from "./first-header.js";
 import { useCollectionData } from "./use-collection.js";
 import { useWidgetRef } from "./use-widget-ref.js";
 
@@ -256,12 +256,8 @@ function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemL
     const { renderItem, renderListItem, renderHeader } = props;
     const rest = omit(props, DROP_DOWN_PROPS);
     const [widget, refCallback, widgetRef] = useWidgetRef<SelectableWidget>(ref);
-    const collection = useCollectionData({
-        items,
-        sections,
-        isFlat: true,
-        onSectionsFilled: () => showFirstHeader(widgetRef.current),
-    });
+    useFirstHeader(widgetRef, props);
+    const collection = useCollectionData({ items, sections, isFlat: true });
     const handleNotifySelected = useDropDownSelection({ widget, collection, props });
     const selected = useProperty(widget, "selected");
     const expression = useItemTextExpression(widget);
