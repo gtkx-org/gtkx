@@ -85,6 +85,16 @@ const getLayout = (display: Gdk.Display): Gdk.Rectangle => {
     return layout;
 };
 
+/** The point of the display nearest to one that may be off it. */
+const clampToDisplay = (display: Gdk.Display, { x, y }: Point): Point => {
+    const layout = getLayout(display);
+
+    return {
+        x: Math.min(Math.max(x, layout.x), layout.x + layout.width - 1),
+        y: Math.min(Math.max(y, layout.y), layout.y + layout.height - 1),
+    };
+};
+
 /**
  * Waits until GTK has handled the input sent so far, and the compositor the requests GTK sent in reply, such as a
  * drop target's status.
@@ -141,24 +151,16 @@ const getMonitorArea = (surface: Gdk.Surface): Gdk.Rectangle => {
 };
 
 /**
- * Where a surface's top-left corner probably is on the display: a popup where GDK placed it in its parent, and a
- * toplevel where Sway places a floating window, its geometry, no larger than the display, centered on its monitor.
+ * Where the top-left corner of a toplevel probably is on the display: where Sway places a floating window, its
+ * geometry, no larger than the display, centered on its monitor.
  */
-const estimateOrigin = (surface: Gdk.Surface): Point => {
-    const parent = surface instanceof Gdk.Popup ? surface.getParent() : null;
-
-    if (surface instanceof Gdk.Popup && parent !== null) {
-        const origin = estimateOrigin(parent);
-
-        return { x: origin.x + surface.getPositionX(), y: origin.y + surface.getPositionY() };
-    }
-
-    const monitor = getMonitorArea(surface);
-    const layout = getLayout(surface.getDisplay());
-    const native = nativeWidgetFor(surface);
+const estimateOrigin = (toplevel: Gdk.Surface): Point => {
+    const monitor = getMonitorArea(toplevel);
+    const layout = getLayout(toplevel.getDisplay());
+    const native = nativeWidgetFor(toplevel);
     const [shadowX, shadowY] = native?.getSurfaceTransform() ?? [0, 0];
-    const width = Math.min(native?.getWidth() ?? surface.getWidth(), layout.width);
-    const height = Math.min(native?.getHeight() ?? surface.getHeight(), layout.height);
+    const width = Math.min(native?.getWidth() ?? toplevel.getWidth(), layout.width);
+    const height = Math.min(native?.getHeight() ?? toplevel.getHeight(), layout.height);
 
     return {
         x: monitor.x + Math.floor((monitor.width - width) / 2) - shadowX,
@@ -167,6 +169,20 @@ const estimateOrigin = (surface: Gdk.Surface): Point => {
 };
 
 type SurfacePoint = { surface: Gdk.Surface; point: Point };
+
+/** A point of a surface in the coordinates of its toplevel, by where GDK placed each popup in its parent. */
+const toToplevelPoint = ({ surface, point }: SurfacePoint): SurfacePoint => {
+    const parent = surface instanceof Gdk.Popup ? surface.getParent() : null;
+
+    if (!(surface instanceof Gdk.Popup) || parent === null) {
+        return { surface, point };
+    }
+
+    return toToplevelPoint({
+        surface: parent,
+        point: { x: point.x + surface.getPositionX(), y: point.y + surface.getPositionY() },
+    });
+};
 
 const toSubpixel = (value: number): number => Math.round(value * SUBPIXELS) / SUBPIXELS;
 
@@ -205,7 +221,7 @@ const isOnPoint = (reported: number, expected: number): boolean => Math.abs(repo
 
 /** Where a point of a widget probably is on the display, before the pointer has gone there. */
 const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
-    const target = toSurfacePoint(widget, point);
+    const target = toToplevelPoint(toSurfacePoint(widget, point));
     const origin = estimateOrigin(target.surface);
 
     return { x: origin.x + target.point.x, y: origin.y + target.point.y };
@@ -216,10 +232,10 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
  * nearest point of the widget's surface that Wayland's 1/256 pixel can express: GTK receives the point exactly when
  * Wayland can express it and within 1/512 pixel otherwise, before its single-precision transforms round it into the
  * widget's coordinates. It goes where the point probably is, and then where GDK's report of the surface and point it
- * landed on puts it. While it misses the surface, as when the window grew after Sway placed it, it goes in turn to the
- * middle of the monitor, which a window that grew still covers, and to where the point probably is. While a drag is in
- * progress, GDK reports where the drag is. Rejects when the pointer does not land on the point within
- * `actionabilityTimeout`.
+ * landed on puts it, which any surface of the widget's window does, as its popovers and the window share a toplevel.
+ * While it misses the window, as when the window grew after Sway placed it, it goes in turn to the middle of the
+ * monitor, which a window that grew still covers, and to where the point probably is. While a drag is in progress, GDK
+ * reports where the drag is. Rejects when the pointer does not land on the point within `actionabilityTimeout`.
  */
 const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
     requirePointerTarget(widget, point);
@@ -229,7 +245,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
     const aim = { x: toSubpixel(target.point.x), y: toSubpixel(target.point.y) };
     const monitor = getMonitorArea(target.surface);
     const middle = { x: monitor.x + monitor.width / 2, y: monitor.y + monitor.height / 2 };
-    const estimate = estimateDisplayPoint(widget, point);
+    const estimate = clampToDisplay(display, estimateDisplayPoint(widget, point));
     let at = estimate;
     const deadline = now() + getConfig().actionabilityTimeout;
 
@@ -245,8 +261,11 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
             throw usageError(new Error(UNREACHABLE));
         }
 
-        if (surface === target.surface) {
-            at = { x: at.x + aim.x - x, y: at.y + aim.y - y };
+        const landed = surface === null ? null : toToplevelPoint({ surface, point: { x, y } });
+        const goal = toToplevelPoint({ surface: target.surface, point: aim });
+
+        if (landed?.surface === goal.surface) {
+            at = { x: at.x + goal.point.x - landed.point.x, y: at.y + goal.point.y - landed.point.y };
         } else {
             at = at === estimate ? middle : estimate;
         }

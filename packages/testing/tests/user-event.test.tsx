@@ -4073,6 +4073,53 @@ describe("userEvent.dragAndDrop", () => {
         expect(handleDrop.calls).toEqual([withinSubpixel("clip", 20, 5)]);
     });
 
+    it.each([
+        { case: "a popover", halign: Gtk.Align.CENTER, sourceWidth: -1 },
+        { case: "a popover that reaches past the left edge", halign: Gtk.Align.END, sourceWidth: 300 },
+    ])("drags out of $case of a window that grew after it opened", async ({ halign, sourceWidth }) => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const view = (width: number): ReactElement => (
+            <AdwApplication>
+                <AdwApplicationWindow title="Board">
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL} widthRequest={width}>
+                        <GtkMenuButton
+                            label="Clips"
+                            halign={Gtk.Align.START}
+                            popover={
+                                <GtkPopover halign={halign} autohide={false}>
+                                    <GtkLabel
+                                        label="Source"
+                                        widthRequest={sourceWidth}
+                                        controllers={
+                                            <GtkDragSource onPrepare={() => Gdk.ContentProvider.newForValue("clip")} />
+                                        }
+                                    />
+                                </GtkPopover>
+                            }
+                        />
+                        <GtkLabel
+                            label="Target"
+                            controllers={
+                                <GtkDropTarget
+                                    types={[GObject.TYPE_STRING]}
+                                    actions={Gdk.DragAction.COPY}
+                                    onDrop={handleDrop.onDrop}
+                                />
+                            }
+                        />
+                    </GtkBox>
+                </AdwApplicationWindow>
+            </AdwApplication>
+        );
+        const { rerender } = await render(view(360), { container: rootElement });
+        await rerender(view(900));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Clips" }));
+
+        await userEvent.dragAndDrop(await screen.findByText("Source"), screen.getByText("Target"));
+
+        expect(handleDrop.calls).toHaveLength(1);
+    });
+
     it("drags from and drops onto the nearest ancestors carrying the controllers", async () => {
         const handleDrop = dropHandler((value) => value.getString());
         const { findByName } = await renderScoped(
