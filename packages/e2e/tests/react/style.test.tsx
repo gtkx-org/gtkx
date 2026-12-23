@@ -1,9 +1,9 @@
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import { css, injectGlobal } from "@gtkx/css";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkFrame, GtkLabel } from "@gtkx/jsx/gtk";
-import { render, waitFor } from "@gtkx/testing";
-import { createRef } from "react";
+import { GtkBox, GtkButton, GtkFrame, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { render, screen, waitFor } from "@gtkx/testing";
+import { createRef, startTransition, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type LabelStyle = ComponentProps<typeof GtkLabel>["style"];
@@ -29,6 +29,8 @@ const GREEN_CSS = "rgb(0, 255, 0)";
 const BLUE_CSS = "rgb(0, 0, 255)";
 const NAMED_ALPHA = 0.4;
 const WIDE = 200;
+const ROWS = 300;
+const SETTLE = { timeout: 20_000 };
 const competing = css({ color: "rgb(0, 0, 255)" });
 
 const Pair = ({ plainRef, styledRef, style, classes }: PairProps): ReactNode => (
@@ -39,6 +41,30 @@ const Pair = ({ plainRef, styledRef, style, classes }: PairProps): ReactNode => 
         </GtkLabel>
     </GtkBox>
 );
+
+const LongList = (): ReactNode => {
+    const [count, setCount] = useState(0);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkButton
+                label="Show"
+                onClicked={() => {
+                    startTransition(() => {
+                        setCount(ROWS);
+                    });
+                }}
+            />
+            <GtkScrolledWindow>
+                <GtkBox name="list" orientation={Gtk.Orientation.VERTICAL}>
+                    {Array.from({ length: count }, (_, index) => (
+                        <GtkLabel key={index} label={`row ${index}`} style={{ minWidth: WIDE }} />
+                    ))}
+                </GtkBox>
+            </GtkScrolledWindow>
+        </GtkBox>
+    );
+};
 
 const mounted = <T,>(widget: T | null): T => {
     if (widget === null) {
@@ -190,6 +216,52 @@ describe("style prop reloads", () => {
         expect(getMinWidth(first.current)).toBeGreaterThanOrEqual(CHANGED_WIDTH);
         expect(parsed).toContain(String(CHANGED_WIDTH));
         expect(parsed).not.toContain(String(LAST_WIDTH));
+    });
+});
+
+describe("style prop of elements React has not committed", () => {
+    it("loads the rules of elements a transition creates once React commits them", async () => {
+        await render(<LongList />);
+        const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+        onTestFinished(() => {
+            load.mockRestore();
+        });
+        const loadsAtFirstRow = vi.fn<(loads: number) => void>();
+        const rows = screen.getByName("list").observeChildren();
+        rows.once("items-changed", () => {
+            loadsAtFirstRow(load.mock.calls.length);
+        });
+
+        screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Show", as: Gtk.Button }).emit("clicked");
+        const last = await screen.findByText(`row ${ROWS - 1}`, {}, SETTLE);
+
+        expect(getMinWidth(last)).toBeGreaterThanOrEqual(WIDE);
+        expect(loadsAtFirstRow).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
+    it("never loads the rules of a render React discards", async () => {
+        const DISCARDED_WIDTH = 391;
+        const COMMITTED_WIDTH = 393;
+        const pending = new Promise<string>(() => {});
+        const Pending = (): ReactNode => <GtkLabel>{use(pending)}</GtkLabel>;
+        const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+        onTestFinished(() => {
+            load.mockRestore();
+        });
+
+        const { rerender } = await render(
+            <Suspense fallback={<GtkLabel label="loading" />}>
+                <GtkLabel style={{ minWidth: DISCARDED_WIDTH }}>discarded</GtkLabel>
+                <Pending />
+            </Suspense>,
+        );
+
+        expect(screen.getByText("loading")).toBeVisible();
+        await rerender(<GtkLabel style={{ minWidth: COMMITTED_WIDTH }}>committed</GtkLabel>);
+        const loaded = load.mock.calls.map(([css]) => css).join("\n");
+
+        expect(loaded).toContain(String(COMMITTED_WIDTH));
+        expect(loaded).not.toContain(String(DISCARDED_WIDTH));
     });
 });
 

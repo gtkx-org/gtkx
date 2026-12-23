@@ -6,7 +6,7 @@ import {
     config,
     type FluidValue,
     Globals,
-    type SpringValue,
+    SpringValue,
     useSpring,
 } from "@gtkx/animated";
 import { ParamFlags, paramSpecDouble } from "@gtkx/gi/gobject";
@@ -32,7 +32,8 @@ import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useEffect } from "react";
-import { describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { paintedAfter } from "./helpers/painted-after.js";
 
 type OpacityProps = { labelRef: RefObject<Gtk.Label | null>; to: number; duration?: number };
 type SwitchProps = { labelRef: RefObject<Gtk.Label | null>; mode: "first" | "second" | "static" };
@@ -94,6 +95,8 @@ const LONG = { duration: 1500 };
 const SETTLE = { timeout: 3000 };
 const AnimatedForwarding = animated(Forwarding);
 const AnimatedOpaque = animated(Opaque);
+const AnimatedReading = animated(Reading);
+const AnimatedAppearing = animated(Appearing);
 const AnimatedForwardingText = animated(ForwardingText);
 const NARROW = 100;
 const WIDE = 200;
@@ -289,6 +292,14 @@ function Forwarding({ ref, opacity, renders }: ForwardingProps): ReactNode {
     return <GtkLabel ref={ref} opacity={opacity} label="forwarding" />;
 }
 
+function Reading({ value }: { value: number }): ReactNode {
+    return <GtkLabel name="reading" label={String(value)} />;
+}
+
+function Appearing({ value, onRealize }: { value: number; onRealize: () => void }): ReactNode {
+    return value > 0 && <GtkLabel onRealize={onRealize} />;
+}
+
 function Opaque({ opacity, renders }: OpaqueProps): ReactNode {
     renders.push(opacity ?? -1);
 
@@ -449,6 +460,60 @@ describe("animated - spring values on widgets", () => {
         });
 
         expect(renders.length).toBeGreaterThan(1);
+    });
+});
+
+describe("animated - frames", () => {
+    it("paints components that re-render in the frame that computes their value", async () => {
+        const x = new SpringValue(0);
+
+        await render(
+            <GtkBox>
+                <AnimatedLabel name="reading" label={x.to(String)} />
+                <AnimatedReading value={x} />
+                <AnimatedReading value={x} />
+            </GtkBox>,
+            ANIMATED,
+        );
+
+        const labels = screen.getAllByName("reading", { as: Gtk.Label });
+
+        const painted = await paintedAfter(
+            labels[0] as Gtk.Label,
+            () => {
+                x.set(40);
+            },
+            () => labels.map((label) => label.getLabel()),
+        );
+
+        expect(painted).toEqual(["40", "40", "40"]);
+    });
+
+    it("leaves an error uncaught that a handler of a re-rendered component throws", async () => {
+        const x = new SpringValue(0);
+        const failure = new Error("the handler failed");
+        const onUncaught = vi.fn<(error: unknown) => void>();
+        process.setUncaughtExceptionCaptureCallback(onUncaught);
+        onTestFinished(() => {
+            process.setUncaughtExceptionCaptureCallback(null);
+        });
+
+        await render(
+            <GtkBox>
+                <AnimatedAppearing
+                    value={x}
+                    onRealize={() => {
+                        throw failure;
+                    }}
+                />
+            </GtkBox>,
+            ANIMATED,
+        );
+        x.set(1);
+
+        await waitFor(() => {
+            expect(onUncaught).toHaveBeenCalledExactlyOnceWith(failure);
+        });
     });
 });
 

@@ -2,8 +2,8 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import { attachParsingErrorLogger, registerProviderForDefaultDisplay, scopedRule } from "@gtkx/css/internal";
 import { STYLE_PROVIDER_PRIORITY_APPLICATION } from "@gtkx/gi/gtk";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
-import type { SignalTarget } from "./node.js";
 import type { Props } from "./registry.js";
+import { isUncommitted, type SignalTarget } from "./node.js";
 import { applyWrite, connectHandler, disconnectHandler } from "./signals.js";
 
 type StyleState = SignalTarget & { ownedClasses: Set<string> };
@@ -15,7 +15,11 @@ type StyleState = SignalTarget & { ownedClasses: Set<string> };
  */
 type StyleSheet = { provider: Gtk.CssProvider | null; slots: StyleSlot[] };
 
-type StyleSlot = { className: string; css: string; sheet: StyleSheet };
+/**
+ * The class of one widget and its rule: `css` is the text its sheet holds, and `renderedCss` the text a new element was
+ * rendered with, for {@link commitStyle} to load.
+ */
+type StyleSlot = { className: string; css: string; renderedCss: string; sheet: StyleSheet };
 
 const CLASS_PREFIX = "gtkx-s";
 const CSS_CLASSES_PROP = "cssClasses";
@@ -89,7 +93,8 @@ const openSheet = (): StyleSheet => {
 
 const createSlot = (): StyleSlot => {
     counter.next += 1;
-    const slot: StyleSlot = { className: `${CLASS_PREFIX}${counter.next.toString()}`, css: "", sheet: openSheet() };
+    const className = `${CLASS_PREFIX}${counter.next.toString()}`;
+    const slot: StyleSlot = { className, css: "", renderedCss: "", sheet: openSheet() };
     slot.sheet.slots.push(slot);
 
     return slot;
@@ -146,6 +151,23 @@ const applyStyle = (widget: Gtk.Widget, style: unknown): string | null => {
     setSlotCss(slot, scopedRule(slot.className, style as object));
 
     return slot.className;
+};
+
+const renderStyle = (widget: Gtk.Widget, style: unknown): void => {
+    const slot = ensureSlot(widget);
+    slot.renderedCss = scopedRule(slot.className, style as object);
+};
+
+/**
+ * Loads the rule of the `style` a new element was rendered with, once React commits the element. Each load restyles
+ * every widget on the display, and React can render over many main-loop iterations or discard what it rendered.
+ */
+const commitStyle = (widget: Gtk.Widget): void => {
+    const slot = styles.get(widget);
+
+    if (slot !== undefined) {
+        setSlotCss(slot, slot.renderedCss);
+    }
 };
 
 const cssClassNames = (value: unknown): Set<string> =>
@@ -252,7 +274,8 @@ const isRestyled = (prev: Props, next: Props): boolean => {
 
 function updateStyle(widget: Gtk.Widget, prev: Props, next: Props, state: StyleState): void {
     if (isRestyled(prev, next)) {
-        applyStyle(widget, next.style);
+        const write = isUncommitted(state) ? renderStyle : applyStyle;
+        write(widget, next.style);
     }
 
     if (!Object.is(prev.cssClasses, next.cssClasses)) {
@@ -260,4 +283,4 @@ function updateStyle(widget: Gtk.Widget, prev: Props, next: Props, state: StyleS
     }
 }
 
-export { applyStyle, flushStyles, releaseCssClasses, releaseStyle, updateStyle };
+export { applyStyle, commitStyle, flushStyles, releaseCssClasses, releaseStyle, updateStyle };
