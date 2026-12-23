@@ -92,7 +92,7 @@ type ByRoleValue<T extends Gtk.Accessible = Gtk.Accessible> = {
 
 /** Options for role queries: an accessible name matcher plus accessible state and value constraints. */
 type ByRoleOptions<T extends Gtk.Accessible = Gtk.Accessible> = MatcherOptions<T> & {
-    /** Matcher for the widget's accessible name, the one `toHaveAccessibleName` asserts. */
+    /** Matcher for the widget's accessible name, the one `toHaveAccessibleName` asserts, empty when it has none. */
     name?: Matcher<T> | undefined;
     /** Required checked state; a mixed check button reads as neither, so it matches neither value. */
     checked?: boolean | undefined;
@@ -106,7 +106,7 @@ type ByRoleOptions<T extends Gtk.Accessible = Gtk.Accessible> = MatcherOptions<T
     level?: number | undefined;
     /** Required busy state, which an unset state satisfies as false. */
     busy?: boolean | undefined;
-    /** Matcher for the widget's own accessible description, ignoring its `described-by` targets. */
+    /** Matcher for the widget's own accessible description, empty when unset, ignoring its `described-by` targets. */
     description?: Matcher<T> | undefined;
     /** Constraints on the widget's range value, each checked only when given. */
     value?: ByRoleValue<T> | undefined;

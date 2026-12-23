@@ -14,14 +14,14 @@ type QueryDescriptor =
     | { queryType: "displayValue"; value: Matcher };
 
 const roleOptionFormatters: ((options: ByRoleOptions) => string | null)[] = [
-    (o) => (o.name ? `name ${formatTextMatcher(o.name)}` : null),
+    (o) => (o.name === undefined ? null : `name ${formatTextMatcher(o.name)}`),
     (o) => (o.checked === undefined ? null : `checked=${String(o.checked)}`),
     (o) => (o.pressed === undefined ? null : `pressed=${String(o.pressed)}`),
     (o) => (o.selected === undefined ? null : `selected=${String(o.selected)}`),
     (o) => (o.expanded === undefined ? null : `expanded=${String(o.expanded)}`),
     (o) => (o.level === undefined ? null : `level=${String(o.level)}`),
     (o) => (o.busy === undefined ? null : `busy=${String(o.busy)}`),
-    (o) => (o.description ? `description ${formatTextMatcher(o.description)}` : null),
+    (o) => (o.description === undefined ? null : `description ${formatTextMatcher(o.description)}`),
     (o) => (o.value ? `value ${formatByRoleValue(o.value)}` : null),
     (o) => (o.hidden === undefined ? null : `hidden=${String(o.hidden)}`),
 ];

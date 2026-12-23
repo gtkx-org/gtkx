@@ -279,7 +279,7 @@ const hasMatchingAccessibleName = <T extends Gtk.Accessible>(widget: T, options:
         return true;
     }
 
-    const text = getWidgetAccessibleName(widget);
+    const text = getWidgetAccessibleName(widget) ?? "";
 
     return isTextMatch(text, options.name, widget, options);
 };
@@ -330,7 +330,7 @@ const hasMatchingLevelState = <T extends Gtk.Accessible>(widget: T, options: ByR
 
 const hasMatchingDescriptionState = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean =>
     options.description === undefined ||
-    isTextMatch(getWidgetDescription(widget), options.description, widget, options);
+    isTextMatch(getWidgetDescription(widget) ?? "", options.description, widget, options);
 
 const hasMatchingValueState = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean =>
     options.value === undefined || hasMatchingAccessibleValue(widget, options.value, options);

@@ -118,6 +118,7 @@ export type {
 export { createRegexBindings } from "./regex.js";
 export {
     collectWrappers,
+    describeValueKind,
     getExactWrapperClass,
     getHandle,
     getVfuncRegistry,

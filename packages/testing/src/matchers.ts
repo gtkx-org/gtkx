@@ -1,6 +1,8 @@
 import type { SyncMatcherResult } from "vitest";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import { describeValueKind } from "@gtkx/runtime/internal";
+import { format, plugins } from "@vitest/pretty-format";
 import type { ByRoleOptions, Matcher, MatcherOptions } from "./types.js";
 import {
     ACCESSIBLE_NUMBER_TOLERANCE,
@@ -43,8 +45,14 @@ import {
 import { getTypeTag } from "./widget-getters.js";
 import { isWindowActivated } from "./window-state.js";
 
-/** The expected value for a text matcher: an exact string or a regular expression. */
-type TextExpectation = string | RegExp;
+/** An asymmetric matcher for text, such as `expect.stringContaining("Save")`. */
+type AsymmetricTextMatcher = {
+    /** Whether the text satisfies the matcher. */
+    asymmetricMatch: (text: string) => boolean;
+};
+
+/** The expected value for a text matcher: an exact string, a regular expression or an asymmetric matcher. */
+type TextExpectation = string | RegExp | AsymmetricTextMatcher;
 
 /** Options controlling how `toHaveTextContent` normalizes the text it reads. */
 type TextContentOptions = {
@@ -55,8 +63,8 @@ type TextContentOptions = {
     normalizeWhitespace?: boolean | undefined;
 };
 
-/** The expected value for a style class: an exact class name or a regular expression. */
-type ClassExpectation = string | RegExp;
+/** The expected value for a style class: an exact class name, a regular expression or an asymmetric matcher. */
+type ClassExpectation = string | RegExp | AsymmetricTextMatcher;
 /** The outcome of a matcher: whether it passed, and the failure text built on demand. */
 type MatcherResult = Pick<SyncMatcherResult, "message" | "pass">;
 
@@ -134,23 +142,23 @@ type MatcherImplementations = {
     /** Asserts the widget's own text, or its descendants' when it has none, contains or matches the expectation. */
     toHaveTextContent: TextContentMatcher;
     /**
-     * Asserts the widget's accessible name; with no argument, that it has one. Under `future.v3SpokenNames` the name
-     * is the one screen readers such as Orca speak: the name GTK gives them, or, when that is empty, the names of the
-     * widget's `labelled-by` targets, taking the text of a target that has none. A widget that is unmapped, or whose
-     * role is `NONE` or `PRESENTATION`, then has no name. Without the flag, a widget that GTK leaves unnamed may still
-     * be named from its label property, `title` or the labels inside it.
+     * Asserts the widget's accessible name, empty when it has none; with no argument, that it has one. Under
+     * `future.v3SpokenNames` the name is the one screen readers such as Orca speak: the name GTK gives them, or, when
+     * that is empty, the names of the widget's `labelled-by` targets, taking the text of a target that has none. A
+     * widget that is unmapped, or whose role is `NONE` or `PRESENTATION`, then has no name. Without the flag, a widget
+     * that GTK leaves unnamed may still be named from its label property, `title` or the labels inside it.
      */
     toHaveAccessibleName: TextMatcher;
     /**
-     * Asserts the accessible description a screen reader conveys; with no argument, that it has one. A widget that is
-     * unmapped, or whose role is `NONE` or `PRESENTATION`, has none. The description is the one GTK computes, which is
-     * empty for a role that takes no name. With a `described-by` relation, GTK computes it from the targets alone: each
-     * adds its `description`, or else the descriptions and tooltips of its content, or else its tooltip. Otherwise GTK
-     * uses the widget's `description`, then the descriptions and tooltips of its content if its role takes its name
-     * from content, then its tooltip unless that is also its accessible name. The button inside a menu button,
-     * drop-down, scale button or dialog button has the outer widget's description. When GTK's description is empty,
-     * screen readers such as Orca read the names of the `described-by` targets instead, or the text of a target that
-     * has no name, unless that repeats the widget's accessible name.
+     * Asserts the accessible description a screen reader conveys, empty when the widget has none; with no argument,
+     * that it has one. A widget that is unmapped, or whose role is `NONE` or `PRESENTATION`, has none. The description
+     * is the one GTK computes, which is empty for a role that takes no name. With a `described-by` relation, GTK
+     * computes it from the targets alone: each adds its `description`, or else the descriptions and tooltips of its
+     * content, or else its tooltip. Otherwise GTK uses the widget's `description`, then the descriptions and tooltips
+     * of its content if its role takes its name from content, then its tooltip unless that is also its accessible name.
+     * The button inside a menu button, drop-down, scale button or dialog button has the outer widget's description.
+     * When GTK's description is empty, screen readers such as Orca read the names of the `described-by` targets
+     * instead, or the text of a target that has no name, unless that repeats the widget's accessible name.
      */
     toHaveAccessibleDescription: TextMatcher;
     /**
@@ -192,8 +200,9 @@ type MatcherImplementations = {
     /** Asserts the widget and all of its ancestors are sensitive. */
     toBeEnabled: StateMatcher;
     /**
-     * Asserts the widget and its ancestors are all visible and shown by their containers, as a collapsed
-     * revealer or an inactive stack page does not show its child, and that none of them is fully transparent.
+     * Asserts the widget is in a window, as `toBeRooted` does, that it and its ancestors are all visible and
+     * shown by their containers, as a collapsed revealer or an inactive stack page does not show its child,
+     * and that none of them is fully transparent.
      */
     toBeVisible: StateMatcher;
     /** Asserts the widget's root is a window that is still in the toplevel list. */
@@ -246,8 +255,8 @@ type MatcherImplementations = {
     /** Asserts exactly one widget under the received one matches the `ByDisplayValue` query. */
     toContainOneByDisplayValue: ContainmentMatcher<TextQueryArgs>;
     /**
-     * Asserts the widget carries every given style class, each a name, a space-separated list, or a pattern.
-     * Pass `{ exact: true }` last to require exactly that set, which rules out patterns.
+     * Asserts the widget carries every given style class, each a name, a space-separated list, a regular expression
+     * or an asymmetric matcher. Pass `{ exact: true }` last to require exactly that set, which takes only names.
      */
     toHaveClass: (received: unknown, ...args: unknown[]) => MatcherResult;
     /**
@@ -276,14 +285,14 @@ const displayValueMatcher: TextMatcher = textMatcher("toHaveDisplayValue", asWid
 const toHaveAccessibleName: TextMatcher = textMatcher(
     "toHaveAccessibleName",
     asAccessible,
-    getWidgetAccessibleName,
+    (widget) => getWidgetAccessibleName(widget) ?? "",
     "exact",
 );
 
 const toHaveAccessibleDescription: TextMatcher = textMatcher(
     "toHaveAccessibleDescription",
     asAccessible,
-    getWidgetAccessibleDescription,
+    (widget) => getWidgetAccessibleDescription(widget) ?? "",
     "exact",
 );
 
@@ -407,7 +416,7 @@ const matchers: MatcherImplementations = {
 
 function asWidget(received: unknown, matcherName: string): Gtk.Widget {
     if (!(received instanceof Gtk.Widget)) {
-        throw new TypeError(`${matcherName}: received value must be a Gtk.Widget, got ${typeof received}`);
+        throw new TypeError(`${matcherName}: received value must be a Gtk.Widget, got ${describeValueKind(received)}`);
     }
 
     return received;
@@ -415,7 +424,9 @@ function asWidget(received: unknown, matcherName: string): Gtk.Widget {
 
 function asAccessible(received: unknown, matcherName: string): Gtk.Accessible {
     if (!(received instanceof Gtk.Accessible)) {
-        throw new TypeError(`${matcherName}: received value must be a Gtk.Accessible, got ${typeof received}`);
+        throw new TypeError(
+            `${matcherName}: received value must be a Gtk.Accessible, got ${describeValueKind(received)}`,
+        );
     }
 
     return received;
@@ -423,7 +434,7 @@ function asAccessible(received: unknown, matcherName: string): Gtk.Accessible {
 
 const asObject = (received: unknown, matcherName: string): GObject.Object => {
     if (!(received instanceof GObject.Object)) {
-        throw new TypeError(`${matcherName}: received value must be a GObject, got ${typeof received}`);
+        throw new TypeError(`${matcherName}: received value must be a GObject, got ${describeValueKind(received)}`);
     }
 
     return received;
@@ -439,7 +450,14 @@ const describeWidget = (widget: Gtk.Accessible): string => {
 const describeObject = (object: GObject.Object): string =>
     object instanceof Gtk.Widget ? describeWidget(object) : `<${getTypeTag(object)}>`;
 
+const isAsymmetricMatcher = (value: unknown): value is AsymmetricTextMatcher =>
+    typeof value === "object" && value !== null && typeof Reflect.get(value, "asymmetricMatch") === "function";
+
 const isTextMatch = (actual: string, expected: TextExpectation, mode: "exact" | "substring"): boolean => {
+    if (isAsymmetricMatcher(expected)) {
+        return expected.asymmetricMatch(actual);
+    }
+
     if (expected instanceof RegExp) {
         expected.lastIndex = 0;
 
@@ -450,7 +468,9 @@ const isTextMatch = (actual: string, expected: TextExpectation, mode: "exact" | 
 };
 
 const describeExpected = (expected: TextExpectation): string =>
-    expected instanceof RegExp ? String(expected) : JSON.stringify(expected);
+    typeof expected === "string"
+        ? JSON.stringify(expected)
+        : format(expected, { plugins: [plugins.AsymmetricMatcher] });
 
 const negationPrefix = (isPass: boolean): string => (isPass ? "not " : "");
 
@@ -571,9 +591,6 @@ const isAppearingBefore = (first: Gtk.Widget, second: Gtk.Widget): boolean => {
     return isSeparateWidget(first, second) && root === getTreeRoot(second) && isPrecedingWidget(root, first, second);
 };
 
-const isAsymmetricMatcher = (value: unknown): boolean =>
-    typeof value === "object" && value !== null && typeof Reflect.get(value, "asymmetricMatch") === "function";
-
 const isEqualValue = (context: MatcherContext, actual: unknown, expected: unknown): boolean => {
     if (isAsymmetricMatcher(expected)) {
         return context.equals(actual, expected);
@@ -638,12 +655,13 @@ function readObjectProperty(object: GObject.Object, name: string): unknown {
 }
 
 function classEntries(entry: unknown): ClassExpectation[] {
-    return entry instanceof RegExp ? [entry] : String(entry).split(/\s+/).filter(Boolean);
+    return entry instanceof RegExp || isAsymmetricMatcher(entry) ? [entry] : String(entry).split(/\s+/).filter(Boolean);
 }
 
 function parseClassArguments(args: unknown[]): ClassArguments {
     const last = args.at(-1);
-    const isOptions = typeof last === "object" && last !== null && !(last instanceof RegExp);
+    const isOptions =
+        typeof last === "object" && last !== null && !(last instanceof RegExp) && !isAsymmetricMatcher(last);
     const isExact = isOptions && Reflect.get(last, "exact") === true;
     const entries = isOptions ? args.slice(0, -1) : args;
 
@@ -651,8 +669,8 @@ function parseClassArguments(args: unknown[]): ClassArguments {
 }
 
 function exactClassResult(widget: Gtk.Widget, actual: string[], expected: ClassExpectation[]): MatcherResult {
-    if (expected.some((entry) => entry instanceof RegExp)) {
-        throw new TypeError("toHaveClass: the exact option cannot be combined with a regular expression");
+    if (expected.some((entry) => typeof entry !== "string")) {
+        throw new TypeError("toHaveClass: the exact option takes only class names");
     }
 
     const names = expected.map(String);
@@ -925,8 +943,18 @@ const HIDDEN_REASONS = {
     transparent: "has opacity 0",
 } as const;
 
+const hiddenResult = (widget: Gtk.Widget, reason: string): MatcherResult => ({
+    pass: false,
+    message: () => `expected widget to be visible, but ${reason}\n${describeWidget(widget)}`,
+});
+
 function toBeVisible(received: unknown): MatcherResult {
     const widget = asWidget(received, "toBeVisible");
+
+    if (!isWidgetRooted(widget)) {
+        return hiddenResult(widget, "it is in no window");
+    }
+
     const hidden = findHiddenCause(widget);
 
     if (!hidden) {
@@ -934,12 +962,8 @@ function toBeVisible(received: unknown): MatcherResult {
     }
 
     const subject = hidden.widget === widget ? "it" : `its ancestor ${describeWidget(hidden.widget)}`;
-    const reason = HIDDEN_REASONS[hidden.cause];
 
-    return {
-        pass: false,
-        message: () => `expected widget to be visible, but ${subject} ${reason}\n${describeWidget(widget)}`,
-    };
+    return hiddenResult(widget, `${subject} ${HIDDEN_REASONS[hidden.cause]}`);
 }
 
 function toBeRooted(received: unknown): MatcherResult {
@@ -1022,7 +1046,7 @@ function toHaveClass(received: unknown, ...args: unknown[]): MatcherResult {
     return {
         pass: isPass,
         message: () =>
-            `expected widget ${negationPrefix(isPass)}to have class ${expected.map(String).join(", ")}, ` +
+            `expected widget ${negationPrefix(isPass)}to have class ${expected.map(describeExpected).join(", ")}, ` +
             `but received ${JSON.stringify(actual)}\n${describeWidget(widget)}`,
     };
 }
@@ -1129,6 +1153,7 @@ export {
     isTextMatch,
     matchers,
     registerMatchers,
+    type AsymmetricTextMatcher,
     type ClassExpectation,
     type MatcherImplementations,
     type TextContentOptions,

@@ -22,6 +22,7 @@ import {
     GtkCheckButton,
     GtkColorDialogButton,
     GtkDropDown,
+    GtkEditableLabel,
     GtkEntry,
     GtkExpander,
     GtkFontDialogButton,
@@ -56,6 +57,7 @@ import {
     getAllByPlaceholderText,
     getByDisplayValue,
     getByLabelText,
+    getByName,
     getByPlaceholderText,
     getByText,
     getDefaultNormalizer,
@@ -266,6 +268,23 @@ describe("ByRole", () => {
         const section = await findByRole(container, Gtk.AccessibleRole.LABEL, { level: 2, name: "Section" });
         expect(section).toHaveTextContent("Section");
         expect(queryByRole(container, Gtk.AccessibleRole.LABEL, { level: 9 })).toBeNull();
+    });
+
+    it("takes a missing name or description as an empty one", async () => {
+        const { container } = await render(
+            <VBox>
+                <GtkSearchEntry name="named" accessibleLabel="Search notes" accessibleDescription="Titles only" />
+                <GtkSearchEntry name="unnamed" />
+            </VBox>,
+        );
+
+        const unnamed = getByName(container, "unnamed");
+        const role = Gtk.AccessibleRole.SEARCH_BOX;
+        expect(queryByRole(container, role, { name: "" })).toBe(unnamed);
+        expect(queryByRole(container, role, { name: /^$/ })).toBe(unnamed);
+        expect(queryByRole(container, role, { name: (name) => name === "" })).toBe(unnamed);
+        expect(queryByRole(container, role, { description: "" })).toBe(unnamed);
+        expect(queryByRole(container, role, { name: "", description: "Titles only" })).toBeNull();
     });
 
     it("narrows by checked and pressed state across checkboxes, switches and toggles", async () => {
@@ -736,6 +755,21 @@ describe("ByDisplayValue", () => {
         expect(getAllByDisplayValue(container, "same")).toHaveLength(2);
         expect(await findByDisplayValue(container, "order-1234")).toBe(order);
         expect(await findAllByDisplayValue(container, "same")).toHaveLength(2);
+    });
+
+    it("matches an editable label and an entry row's text field, each once", async () => {
+        const { container } = await render(
+            <VBox>
+                <GtkEditableLabel name="budget" text="200" />
+                <AdwEntryRow title="Email" text="ada@example.com" />
+            </VBox>,
+        );
+
+        const budget = getByName(container, "budget", { as: Gtk.EditableLabel });
+        expect(getByDisplayValue(container, "200")).toBe(budget);
+        budget.startEditing();
+        expect(getByDisplayValue(container, "200")).toBe(budget);
+        expect(getAllByDisplayValue(container, "ada@example.com")).toHaveLength(1);
     });
 
     it("reports nothing, and the get variant throws, when no value matches", async () => {
