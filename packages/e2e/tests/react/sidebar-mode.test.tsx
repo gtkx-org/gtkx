@@ -1,5 +1,6 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwBreakpoint,
     AdwBreakpointBin,
@@ -11,7 +12,7 @@ import {
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { typeFromName } from "@gtkx/runtime";
 import { setProperty, t } from "@gtkx/runtime/internal";
-import { act, render, waitFor } from "@gtkx/testing";
+import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -74,6 +75,40 @@ const sidebarFixture = (mode: Adw.SidebarMode = Adw.SidebarMode.SIDEBAR) => {
     );
 
     return { sidebarRef, itemRef, suffixRef, Fixture };
+};
+
+const countLabel = (tag: string) => <GtkLabel label={`${tag} count`} />;
+
+const Tags = ({ tags, mode, uncounted }: { tags: string[]; mode: Adw.SidebarMode; uncounted?: string }) => (
+    <AdwSidebar mode={mode}>
+        <AdwSidebarSection title="Tags">
+            {tags.map((tag) => (
+                <AdwSidebarItem key={tag} title={tag} suffix={tag === uncounted ? null : countLabel(tag)} />
+            ))}
+        </AdwSidebarSection>
+    </AdwSidebar>
+);
+
+const TagSections = ({ tags, mode }: { tags: string[]; mode: Adw.SidebarMode }) => (
+    <AdwSidebar mode={mode}>
+        {tags.map((tag) => (
+            <AdwSidebarSection key={tag} title={`${tag} section`}>
+                <AdwSidebarItem title={tag} suffix={countLabel(tag)} />
+            </AdwSidebarSection>
+        ))}
+    </AdwSidebar>
+);
+
+const focusRow = (title: string): void => {
+    const row = screen.getByText(title).getAncestor(Gtk.ListBoxRow);
+    row?.grabFocus();
+    expect(row).toHaveFocus();
+};
+
+const expectCount = (tag: string): void => {
+    const count = screen.getByText(`${tag} count`);
+    expect(count).toBeRooted();
+    expect(count.getAncestor(Gtk.ListBoxRow)).toBe(screen.getByText(tag).getAncestor(Gtk.ListBoxRow));
 };
 
 const expectSuffix = (item: Adw.SidebarItem | null, suffix: Adw.Spinner | null): void => {
@@ -173,5 +208,52 @@ describe("Sidebar native mode compatibility", () => {
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.PAGE);
         expect(sidebarRef.current).toBe(sidebar);
         expectSuffix(itemRef.current, suffixRef.current);
+    });
+});
+
+describe.each([
+    ["sidebar", Adw.SidebarMode.SIDEBAR],
+    ["page", Adw.SidebarMode.PAGE],
+])("Sidebar items moved in %s mode", (_name, mode) => {
+    it("keeps the suffix of an item whose row has the focus", async () => {
+        const { rerender } = await render(<Tags mode={mode} tags={["alpha", "beta", "gamma"]} />);
+        focusRow("alpha");
+        await rerender(<Tags mode={mode} tags={["gamma", "beta", "alpha"]} />);
+
+        for (const tag of ["alpha", "beta", "gamma"]) {
+            expectCount(tag);
+        }
+    });
+
+    it("shows a suffix that an item gets after its focused row has moved", async () => {
+        const { rerender } = await render(<Tags mode={mode} tags={["alpha", "beta"]} uncounted="alpha" />);
+        focusRow("alpha");
+        await rerender(<Tags mode={mode} tags={["beta", "alpha"]} uncounted="alpha" />);
+        await rerender(<Tags mode={mode} tags={["beta", "alpha"]} />);
+        expectCount("alpha");
+    });
+
+    it("leaves the suffixes of other items to the filter after a section is removed", () => {
+        const sidebar = new Adw.Sidebar({ mode });
+        const [tags, others] = [new Adw.SidebarSection(), new Adw.SidebarSection()];
+        const count = new Gtk.Label({ label: "alpha count" });
+        const counted = new Adw.SidebarItem({ title: "alpha" });
+        counted.setSuffix(count);
+        tags.append(counted);
+        others.append(new Adw.SidebarItem({ title: "beta" }));
+        sidebar.append(tags);
+        sidebar.append(others);
+        sidebar.remove(others);
+        sidebar.setFilter(Gtk.CustomFilter.new((item) => item !== counted));
+        sidebar.setFilter(null);
+        expect(count.getAncestor(Adw.Sidebar)).toBe(sidebar);
+    });
+
+    it("keeps the suffixes of a moved section whose row has the focus", async () => {
+        const { rerender } = await render(<TagSections mode={mode} tags={["alpha", "beta"]} />);
+        focusRow("alpha");
+        await rerender(<TagSections mode={mode} tags={["beta", "alpha"]} />);
+        expectCount("alpha");
+        expectCount("beta");
     });
 });
