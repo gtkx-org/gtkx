@@ -478,9 +478,10 @@ type FutureOptions = {
      * button held send only motion to the widget that took the press, and the crossing waits for the release. The
      * pointer stays where the last helper left it: the widgets under it keep the `:hover` state, and their motion
      * controllers' `containsPointer` returns `true`. When the widget under it is hidden or removed, the pointer leaves
-     * it at once and enters the widget now under it. `drop` and `dragAndDrop`, which move the display's pointer
-     * instead, first move the pointer off the window. The pointer tools of the MCP server that `gtkx dev` runs follow
-     * the app's flag.
+     * it at once and enters the widget now under it. `drop` and `dragAndDrop` press with the display's pointer
+     * instead: `drop` first moves the pointer off the window, as a drag from another app starts outside it, and
+     * `dragAndDrop` moves it onto the source and leaves the widgets there once the drag has begun. The pointer tools of
+     * the MCP server that `gtkx dev` runs follow the app's flag.
      *
      * @defaultValue `false`: the helpers other than `hover` and `unhover` press or scroll where they are asked without
      * moving the pointer first, and `hover` gives no widget the `:hover` state.

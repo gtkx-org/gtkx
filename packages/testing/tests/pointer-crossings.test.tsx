@@ -6,6 +6,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkBox,
     GtkButton,
+    GtkDragSource,
     GtkDrawingArea,
     GtkDropTarget,
     GtkEventControllerMotion,
@@ -22,7 +23,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { queryAllControllers, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
-import { createRef } from "react";
+import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { withHostWindow } from "./widget-fixtures.js";
 
@@ -400,6 +401,44 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         expect(events).toEqual(["pad motion", "board motion", "pad leave", "other enter", "pad drag-end 120,0"]);
     });
 
+    it("leaves a held pointer where hover moved it when the pressed widget follows it", async () => {
+        const offsets: number[] = [];
+        const Handle = () => {
+            const [start, setStart] = useState(0);
+
+            return (
+                <GtkDrawingArea
+                    name="handle"
+                    halign={Gtk.Align.START}
+                    marginStart={start}
+                    contentWidth={40}
+                    contentHeight={40}
+                    controllers={
+                        <GtkGestureDrag
+                            onDragUpdate={(dx) => {
+                                offsets.push(dx);
+                                setStart(dx);
+                            }}
+                        />
+                    }
+                />
+            );
+        };
+        await render(
+            <GtkBox name="track" orientation={Gtk.Orientation.VERTICAL}>
+                <Handle />
+            </GtkBox>,
+        );
+        const track = screen.getByName("track");
+
+        await userEvent.pointer(screen.getByName("handle"), "[MouseLeft>]", { x: 10, y: 10 });
+        await userEvent.hover(track, { x: 90, y: 10 });
+        await userEvent.hover(track, { x: 90, y: 10 });
+        await userEvent.pointer(track, "[/MouseLeft]", { x: 90, y: 10 });
+
+        expect(offsets).toEqual([80]);
+    });
+
     it("moves a held pointer off the window on unhover without leaving the widget that took the press", async () => {
         const { events, pad, other } = await renderPads();
 
@@ -517,6 +556,68 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         await userEvent.drop(screen.getByText("Drop here"), "payload");
 
         expect(events).toEqual(["near enter", "near motion", "near leave", "dropped"]);
+    });
+
+    it("drags a row by the handle it shows on hover, and leaves the row once the drag has begun", async () => {
+        const events: string[] = [];
+        const Row = () => {
+            const [isHovered, setIsHovered] = useState(false);
+
+            return (
+                <GtkBox
+                    controllers={
+                        <GtkEventControllerMotion
+                            onEnter={() => {
+                                events.push("row enter");
+                                setIsHovered(true);
+                            }}
+                            onLeave={() => {
+                                events.push("row leave");
+                                setIsHovered(false);
+                            }}
+                        />
+                    }
+                >
+                    <GtkLabel label="Row" />
+                    <GtkLabel
+                        label="Handle"
+                        visible={isHovered}
+                        controllers={
+                            <GtkDragSource
+                                onPrepare={() => Gdk.ContentProvider.newForValue("row")}
+                                onDragBegin={() => {
+                                    events.push("drag begin");
+                                }}
+                            />
+                        }
+                    />
+                </GtkBox>
+            );
+        };
+        await render(
+            <GtkBox>
+                <Row />
+                <GtkLabel
+                    label="Target"
+                    controllers={
+                        <GtkDropTarget
+                            types={[GObject.TYPE_STRING]}
+                            actions={Gdk.DragAction.COPY}
+                            onDrop={() => {
+                                events.push("dropped");
+
+                                return true;
+                            }}
+                        />
+                    }
+                />
+            </GtkBox>,
+        );
+
+        await userEvent.hover(screen.getByText("Row"));
+        await userEvent.dragAndDrop(await screen.findByText("Handle"), screen.getByText("Target"));
+
+        expect(events).toEqual(["row enter", "drag begin", "row leave", "dropped"]);
     });
 });
 
