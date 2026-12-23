@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { BINDING_FILENAME } from "../deploy/native-addon.js";
 import { resolveBinding, resolveNativeManifest } from "../internal/native-binding.js";
 import { isInstalled, packageForModule } from "./build-manifest.js";
+import { isAddon } from "./is-addon.js";
 import { stripQuery } from "./strip-query.js";
 
 type AddonReferences = {
@@ -14,7 +15,8 @@ type AddonReferences = {
 };
 
 const GLITTER_DIRNAME = "glitter";
-const ADDON_EXTENSION = ".node";
+const LOCAL_ADDON = /^\.\.?\/(?:.*\.node|(?:.*\/)?build\/(?:Release|Debug)\/[^/.]+)$/;
+const ADDON_FILE = /(?:\.node)?$/;
 const ADDON_GUIDE_URL = "https://gtkx.dev/v2/guide/advanced-packaging#additional-native-addons";
 
 function resolvePlatformBinary(root: string): Buffer {
@@ -81,15 +83,15 @@ const transformLoader = (
     return { code: rewriteLoader(code, addons), map: { mappings: "" } };
 };
 
-const isBundledAddon = (id: string): boolean => id.startsWith("/") && !id.includes("?") && id.endsWith(ADDON_EXTENSION);
+const missingAddonModule = (root: string, addon: string): string => {
+    const message = `Cannot find module '${relative(root, addon)}'`;
 
-const addonLoader = (root: string, importers: readonly string[]): string => {
-    const importer = importers[0];
+    return `module.exports = (() => {
+        throw Object.assign(new Error(${JSON.stringify(message)}), { code: "MODULE_NOT_FOUND" });
+    })();`;
+};
 
-    if (importer === undefined) {
-        return "A module";
-    }
-
+const addonLoader = (root: string, importer: string): string => {
     const source = packageForModule(importer);
 
     return source !== null && isInstalled(source) ? source.manifest.name : relative(root, importer);
@@ -103,16 +105,18 @@ const addonUrlSpecifier = (root: string, addon: string): string => {
         : `${relative(root, addon)}?url`;
 };
 
-const bundledAddonMessage = (root: string, addon: string, importers: readonly string[]): string =>
-    `${addonLoader(root, importers)} loads the native addon ${relative(root, addon)}, which gtkx build cannot ` +
-    `bundle. Import the addon file itself with ?url, such as "${addonUrlSpecifier(root, addon)}", and load it ` +
-    'with createRequire; see "Additional native addons" in the Advanced Packaging guide: ' +
-    `${ADDON_GUIDE_URL}`;
+const addonAdvice = (root: string, addon: string): string =>
+    `Import the addon file itself with ?url, such as "${addonUrlSpecifier(root, addon)}", and load it with ` +
+    'createRequire; see "Additional native addons" in the Advanced Packaging guide: ' +
+    ADDON_GUIDE_URL;
+
+const bundledAddonMessage = (root: string, addon: string, importer: string): string =>
+    `${addonLoader(root, importer)} loads the native addon ${relative(root, addon)}, which gtkx build cannot ` +
+    `bundle. ${addonAdvice(root, addon)}`;
 
 function gtkxNative(root: string, glitterDirs: string[]): Plugin {
     let cachedLoaderPath: string | undefined;
     let addons: AddonReferences | null = null;
-    const bundledAddons: Set<string> = new Set();
 
     const loaderPath = (): string => {
         cachedLoaderPath ??= join(dirname(resolveNativeManifest(root)), "index.js");
@@ -126,7 +130,6 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
         apply: "build",
 
         buildStart() {
-            bundledAddons.clear();
             addons = {
                 glitter: glitterDirs.map((dir) =>
                     this.emitFile({
@@ -143,22 +146,22 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
             };
         },
 
-        load(id) {
-            if (!isBundledAddon(id)) {
-                return null;
-            }
+        resolveId: {
+            filter: { id: LOCAL_ADDON },
 
-            bundledAddons.add(id);
+            async handler(source, importer, options) {
+                if (importer === undefined || options.kind !== "require-call") {
+                    return null;
+                }
 
-            return { code: "export {};", moduleType: "js" };
+                const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+
+                return resolved ?? resolve(dirname(importer), source.replace(ADDON_FILE, ".node"));
+            },
         },
 
-        buildEnd(error) {
-            const [addon] = bundledAddons;
-
-            if (error === undefined && addon !== undefined) {
-                this.error(bundledAddonMessage(root, addon, this.getModuleInfo(addon)?.importers ?? []));
-            }
+        load(id) {
+            return isAddon(id) ? { code: missingAddonModule(root, id), moduleType: "js" } : null;
         },
 
         transform(code, id) {
@@ -183,4 +186,4 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
     };
 }
 
-export { GLITTER_DIRNAME, gtkxNative };
+export { addonAdvice, bundledAddonMessage, GLITTER_DIRNAME, gtkxNative };

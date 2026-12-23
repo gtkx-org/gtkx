@@ -116,9 +116,41 @@ gtkx deploy --skip-build
 Keep `dist/gtkx-schemas.json` beside the bundle: it records the build's entry,
 configuration, imported schemas, and dependency notices. Deployment rejects a build of another entry, such as a
 helper built without `--out`, a different production configuration, or an older metadata format; rebuild to update
-it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies. Unresolved package imports fail the build, and so does code that loads a file beside its own module that the build does not emit.
+it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies. Unresolved package imports fail the build, and so does code of your own that loads a file beside its module that the build does not emit.
+
+The build prints a warning instead for what it leaves out of a dependency's code: a file the dependency loads by its own path, such as pino's worker for a transport, or by a path it builds at run time, such as moment's locales. It also warns about a package or [native addon](/guide/advanced-packaging#additional-native-addons) that code loads inside a `try` block. The app starts without them if the code has a fallback, so run `node dist/bundle.mjs` and use the features that a warning names before you publish the package.
 
 `dist/bundle.mjs` turns on Node.js's [compile cache](https://nodejs.org/api/module.html#module-compile-cache) before it loads the app, so later starts skip compiling its JavaScript. It keeps the cache in the system's temporary directory unless `NODE_COMPILE_CACHE` names another, and `NODE_DISABLE_COMPILE_CACHE=1` turns it off.
+
+### Child processes
+
+`gtkx build` bundles a child process that the app starts with [`fork`](/guide/workers#child-processes), and only that way. For a service that keeps running after the app exits, detach the child and close the channel that `fork` opens to it:
+
+```ts
+import { fork } from "node:child_process";
+
+const service = fork(new URL("./service.ts", import.meta.url), {
+    detached: true,
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+});
+service.disconnect();
+service.unref();
+```
+
+To collect what a child prints, as `execFile` does, pipe its standard output:
+
+```ts
+import { fork } from "node:child_process";
+import { text } from "node:stream/consumers";
+
+const report = fork(new URL("./report.ts", import.meta.url), {
+    stdio: ["ignore", "pipe", "inherit", "ipc"],
+});
+
+if (report.stdout !== null) {
+    showReport(await text(report.stdout));
+}
+```
 
 ### Architectures
 

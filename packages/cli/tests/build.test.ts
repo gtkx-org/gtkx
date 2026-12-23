@@ -32,6 +32,30 @@ const builtModules = (root: string): string[] =>
         .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
         .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
 
+const installPackage = (
+    project: ReturnType<typeof createProject>,
+    name: string,
+    files: Record<string, string | Buffer>,
+    type: "commonjs" | "module" = "commonjs",
+): void => {
+    project.write(
+        `node_modules/${name}/package.json`,
+        JSON.stringify({ name, version: "1.0.0", type, main: "index.js" }),
+    );
+
+    for (const [path, content] of Object.entries(files)) {
+        project.write(`node_modules/${name}/${path}`, content);
+    }
+};
+
+const runBundle = async (root: string): Promise<string> => {
+    const { stdout } = await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], {
+        timeout: 30_000,
+    });
+
+    return stdout;
+};
+
 afterEach(() => {
     vi.unstubAllEnvs();
 });
@@ -1468,25 +1492,9 @@ describe("gtkx build", () => {
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
-    it("fails a build whose bundled code loads a file beside its own module that the build does not emit", async () => {
+    it("fails a build whose own code loads a file beside its module that the build does not emit", async () => {
         using project = createProject();
-        project.write(
-            "node_modules/@studio/pool/package.json",
-            JSON.stringify({ name: "@studio/pool", version: "1.0.0", main: "index.js" }),
-        );
-        project.write(
-            "node_modules/@studio/pool/index.js",
-            'const node_path_1 = require("node:path");\nexports.workerPath = () => (0, node_path_1.resolve)(__dirname, "worker.js");',
-        );
-        project.write("node_modules/@studio/pool/worker.js", "");
         project.write("src/task.ts", "export {};");
-        project.write(
-            "src/index.ts",
-            'import { workerPath } from "@studio/pool";\nprocess.stdout.write(workerPath());',
-        );
-
-        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
-
         project.write("src/index.ts", 'process.stdout.write(new URL("./task.ts", import.meta.url).href);');
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
 
@@ -1495,6 +1503,200 @@ describe("gtkx build", () => {
             'import { Worker } from "node:worker_threads";\nvoid new Worker(new URL("./task.ts", import.meta.url)).terminate();',
         );
         await invoke(["build", "--cwd", project.root]);
+    });
+
+    it("warns about the files a dependency loads by a constant path or by one it builds at run time", async () => {
+        using project = createProject();
+        installPackage(project, "@studio/pool", {
+            "index.js": `const node_path_1 = require("node:path");
+                exports.workerPath = () => (0, node_path_1.resolve)(__dirname, "worker.js");`,
+            "worker.js": "",
+        });
+        installPackage(project, "@studio/dates", {
+            "index.js": `exports.monthName = (locale) => {
+                    var aliasedRequire;
+                    try {
+                        aliasedRequire = require;
+                        return aliasedRequire("./locales/" + locale);
+                    } catch {
+                        return "December";
+                    }
+                };`,
+            "locales/fr.js": 'module.exports = "décembre";',
+        });
+        installPackage(
+            project,
+            "@studio/themes",
+            {
+                "index.js": `import { dirname, join } from "node:path";
+                    import { fileURLToPath } from "node:url";
+                    const here = dirname(fileURLToPath(import.meta.url));
+                    export const loadTheme = (name) => import(join(here, name));`,
+            },
+            "module",
+        );
+        project.write(
+            "src/index.ts",
+            `import { monthName } from "@studio/dates";
+            import { workerPath } from "@studio/pool";
+            import { loadTheme } from "@studio/themes";
+            process.stdout.write([typeof workerPath, typeof loadTheme, monthName("fr")].join(" "));`,
+        );
+
+        const output = await invoke(["build", "--cwd", project.root]);
+
+        for (const file of ["pool/worker.js", "dates/index.js", "themes/index.js"]) {
+            expect(output).toContain(`node_modules/@studio/${file}`);
+        }
+        expect(await runBundle(project.root)).toBe("function function December");
+    });
+
+    it("leaves a module that a try block looks for out of the build with a warning", async () => {
+        using project = createProject();
+        installPackage(
+            project,
+            "@studio/tracing",
+            {
+                "index.js": `import { createRequire } from "node:module";
+                    const probe = () => {
+                        try {
+                            return createRequire(import.meta.url)("@studio/exporter");
+                        } catch {
+                            return "no exporter";
+                        }
+                    };
+                    export const exporter = probe();`,
+            },
+            "module",
+        );
+        installPackage(project, "@studio/codec", { "index.js": 'module.exports = require("@studio/codec-tables");' });
+        installPackage(project, "@studio/socket", {
+            "index.js": `exports.found = [];
+                try {
+                    exports.found = ["masking"].map(() => require("@studio/masking"));
+                } catch {}
+                try {
+                    exports.found.push(require("@studio/codec"));
+                } catch {}`,
+        });
+        project.write("src/greeting.ts", 'export const greeting = "hello";');
+        project.write(
+            "src/index.ts",
+            `import { found } from "@studio/socket";
+            import { exporter } from "@studio/tracing";
+            import { createRequire } from "node:module";
+            let compiler = "no compiler";
+            try {
+                compiler = createRequire(import.meta.url).resolve("@studio/compiler");
+            } catch {}
+            let plugin = "no plugin";
+            try {
+                plugin = String(await import("@studio/plugin"));
+            } catch {}
+            const { greeting } = await import("./greeting.js");
+            process.stdout.write([greeting, exporter, compiler, plugin, found.length].join(", "));`,
+        );
+
+        const output = await invoke(["build", "--cwd", project.root]);
+
+        for (const name of ["exporter", "compiler", "plugin", "masking", "codec-tables"]) {
+            expect(output).toContain(`@studio/${name}`);
+        }
+        expect(await runBundle(project.root)).toBe("hello, no exporter, no compiler, no plugin, 0");
+
+        project.write(
+            "src/index.ts",
+            `import { createRequire } from "node:module";
+            process.stdout.write(createRequire(import.meta.url).resolve("@studio/compiler"));`,
+        );
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+    });
+
+    it("leaves a native addon that a dependency loads in a try block out of the build with a warning", async () => {
+        using project = createProject();
+        const addon = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
+        installPackage(project, "@studio/ssh", {
+            "index.js": `let mode = "native";
+                try {
+                    require("@studio/cpu");
+                } catch (error) {
+                    mode = error.code;
+                }
+                exports.mode = mode;`,
+        });
+        installPackage(
+            project,
+            "@studio/parser",
+            {
+                "index.js": `import { createRequire } from "node:module";
+                    let mode = "native";
+                    try {
+                        createRequire(import.meta.url)("./parser.node");
+                    } catch (error) {
+                        mode = error.code;
+                    }
+                    export { mode };`,
+                "parser.node": addon,
+            },
+            "module",
+        );
+        project.write(
+            "src/index.ts",
+            `import { mode as parserMode } from "@studio/parser";
+            import { mode as sshMode } from "@studio/ssh";
+            process.stdout.write([parserMode, sshMode].join(" "));`,
+        );
+
+        for (const files of [
+            { "index.js": 'module.exports = require("./build/Release/cpu.node");' },
+            { "build/Release/cpu.node": addon },
+            { "index.js": 'module.exports = require("./build/Release/cpu");' },
+        ]) {
+            installPackage(project, "@studio/cpu", files);
+            const output = await invoke(["build", "--cwd", project.root]);
+
+            expect(output).toContain("@studio/parser/parser.node?url");
+            expect(output).toContain("node_modules/@studio/cpu/build/Release/cpu.node");
+            expect(await runBundle(project.root)).toBe("MODULE_NOT_FOUND MODULE_NOT_FOUND");
+        }
+
+        project.write("src/index.ts", 'import cpu from "@studio/cpu";\nprocess.stdout.write(typeof cpu);');
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+    });
+
+    it("fails a build whose own code loads a native addon in a try block without importing it with ?url", async () => {
+        using project = createProject();
+        project.write("native/hash.node", Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+        project.write("src/index.ts", 'import "./hash.cjs";');
+
+        for (const load of ["require", 'require("node:module").createRequire(__filename)']) {
+            project.write("src/hash.cjs", `try {\n    ${load}("../native/hash.node");\n} catch {}`);
+            await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        }
+
+        project.write("src/hash.cjs", 'try {\n    require("../native/missing.node");\n} catch {}');
+        await invoke(["build", "--cwd", project.root]);
+    });
+
+    it("builds without a warning a dependency that loads an addon it imports with ?url", async () => {
+        using project = createProject();
+        installPackage(
+            project,
+            "@studio/hash",
+            {
+                "hash.node": Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
+                "index.js": `import { createRequire } from "node:module";
+                    import addonPath from "./hash.node?url";
+                    export const loadHash = () => createRequire(import.meta.url)(addonPath);`,
+            },
+            "module",
+        );
+        project.write(
+            "src/index.ts",
+            'import { loadHash } from "@studio/hash";\nprocess.stdout.write(typeof loadHash);',
+        );
+
+        expect(await invoke(["build", "--cwd", project.root])).not.toContain("node_modules/@studio/hash/index.js");
     });
 
     it("warns about the module-level directives a build drops, except React's", async () => {

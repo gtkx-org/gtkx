@@ -18,6 +18,7 @@ import {
     type RecordedPackage,
 } from "../internal/build-manifest.js";
 import { BUNDLE_FILENAME } from "./esm-extension.js";
+import { isAddon } from "./is-addon.js";
 import { stripQuery } from "./strip-query.js";
 
 type PackageSource = {
@@ -80,7 +81,7 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
         generateBundle(_options, bundle) {
             const ids = Object.values(bundle).flatMap((output) => (output.type === "chunk" ? output.moduleIds : []));
 
-            const packages = packagesFor(ids);
+            const packages = packagesFor(ids.filter((id) => !isAddon(id)));
             warnUndeclaredDependencies(packages);
             const manifest: BuildManifest = {
                 generator: BUILD_MANIFEST_GENERATOR,

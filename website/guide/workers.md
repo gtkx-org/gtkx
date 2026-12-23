@@ -77,7 +77,7 @@ const child = fork(new URL("./exporter.ts", import.meta.url));
 child.on("message", setProgress);
 ```
 
-`gtkx build` emits the child's entry when the URL appears directly inside `fork(...)`, or inside `fileURLToPath(...)` there, as in `fork(fileURLToPath(new URL("./exporter.ts", import.meta.url)))`. The call may also go through a namespace import, as `childProcess.fork(...)`. The URL names the child through a relative path and resolves by the same rule as a worker's. A URL that is bound to a variable first, or passed to `spawn`, `execFile` or `exec`, stays as written; `gtkx build` emits no file for it and fails.
+`gtkx build` emits the child's entry when the URL appears directly inside `fork(...)`, or inside `fileURLToPath(...)` there, as in `fork(fileURLToPath(new URL("./exporter.ts", import.meta.url)))`. The call may also go through a namespace import, as `childProcess.fork(...)`. The URL names the child through a relative path and resolves by the same rule as a worker's. A URL that is bound to a variable first, or passed to `spawn`, `execFile` or `exec`, stays as written; `gtkx build` emits no file for it and fails. [Deploying](/guide/deploying#child-processes) shows how to fork a detached service or collect a child's output instead.
 
 During `gtkx dev` and Vitest, Node runs the child's source directly, as it loads a worker's, and a child started with its own `execArgv` must include `process.execArgv` to keep the `.js` names above. `gtkx deploy` installs the child's entry with the rest of the build, and `fork` starts it with the runtime that runs the app.
 
