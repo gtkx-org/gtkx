@@ -14,6 +14,7 @@ import {
     queueCommittedHooks,
     unsupportedPropError,
     writeNamedChild,
+    yieldNames,
 } from "./apply-props.js";
 import {
     appendsChildren,
@@ -1015,6 +1016,10 @@ const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): numb
 };
 
 const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[], index: number): void => {
+    if (entry.node.kind === ELEMENT_KIND && !isUncommitted(parent)) {
+        yieldNames(entry.node);
+    }
+
     const isAttached = attachEntry(parent, entry, index);
     const isInsertedBeforeEnd = index < entries.length - 1;
     const isCannotReorderInPlace = entry.behavior !== null && entry.behavior.reorder === undefined;

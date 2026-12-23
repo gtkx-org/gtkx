@@ -184,6 +184,15 @@ const UNRESETTABLE_PROPS: Record<string, string[]> = {
 };
 
 /**
+ * Props that name an element among its siblings, keyed by GLib type name: the container they share refuses a name that
+ * another of its children has. Subtypes inherit an entry.
+ */
+const SIBLING_NAME_PROPS: Record<string, string[]> = {
+    AdwNavigationPage: ["tag"],
+    AdwToggle: ["name"],
+};
+
+/**
  * Properties a type's object must be constructed with, keyed by GLib type name: without them, its library crashes the
  * process or logs a critical when the object is constructed, released or used. Subtypes inherit an entry.
  * A nested list names alternatives, any one of which will do. Generated props require each property that has no
@@ -639,6 +648,7 @@ export {
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
+    SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,

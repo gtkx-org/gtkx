@@ -22,6 +22,7 @@ import {
     EXPECTED_PARENTS,
     mergeControlledProps,
     REQUIRED_PARENTS,
+    SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
@@ -45,6 +46,7 @@ type TypeInfo = {
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
     unresettableProps: Set<string>;
+    siblingNameProps: Set<string>;
     requiredParents: Set<string>;
     expectedParents: Set<string>;
     expectedAncestors: Set<string>;
@@ -139,6 +141,7 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
+    addAll(info.siblingNameProps, SIBLING_NAME_PROPS[ancestor]);
     addAll(info.requiredParents, REQUIRED_PARENTS[ancestor]);
     addAll(info.expectedParents, EXPECTED_PARENTS[ancestor]);
     addAll(info.expectedAncestors, EXPECTED_ANCESTORS[ancestor]);
@@ -259,6 +262,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         omittedProps: new Set(),
         unsupportedProps: new Set(),
         unresettableProps: new Set(),
+        siblingNameProps: new Set(),
         requiredParents: new Set(),
         expectedParents: new Set(),
         expectedAncestors: new Set(),
