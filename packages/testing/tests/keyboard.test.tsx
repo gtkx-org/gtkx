@@ -14,6 +14,7 @@ import {
     GtkColorChooserWidget,
     GtkComboBoxText,
     GtkDrawingArea,
+    GtkEditableLabel,
     GtkEntry,
     GtkEventControllerKey,
     GtkEventControllerLegacy,
@@ -37,7 +38,7 @@ import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { WebKitWebView } from "@gtkx/jsx/webkit";
 import { rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
-import { render, screen, userEvent } from "@gtkx/testing";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
 import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -143,6 +144,33 @@ const TypeToEdit = () => {
                 />
             )}
         </GtkBox>
+    );
+};
+
+const Location = () => {
+    const [location, setLocation] = useState<string | null>(null);
+
+    return location === null ? (
+        <GtkEntry name="location" onActivate={(entry) => setLocation(entry.getText())} />
+    ) : (
+        <GtkLabel label={`Opened ${location}`} />
+    );
+};
+
+const Block = () => {
+    const [text, setText] = useState("");
+
+    return (
+        <GtkEntry
+            key={text.startsWith("# ") ? "heading" : "paragraph"}
+            name="block"
+            text={text}
+            onChanged={(entry) => setText(entry.getText())}
+            ref={(entry) => {
+                entry?.grabFocusWithoutSelecting();
+                entry?.setPosition(-1);
+            }}
+        />
     );
 };
 
@@ -261,12 +289,38 @@ describe("keyboard text input", () => {
         expect(name).toHaveDisplayValue("Zoë λ");
     });
 
+    it("types a doubled opening brace as a literal one", async () => {
+        await render(<GtkEntry name="name" />);
+
+        const name = screen.getByName("name");
+        await userEvent.keyboard(name, "a{{b{{Enter}");
+        expect(name).toHaveDisplayValue("a{b{Enter}");
+    });
+
+    it.each(["a{b", "a{Enter", "a{"])("rejects %s, with an unclosed brace, without typing", async (input) => {
+        await render(<GtkEntry name="name" />);
+
+        const name = screen.getByName("name");
+        await expect(userEvent.keyboard(name, input)).rejects.toThrow();
+        expect(name).toHaveDisplayValue("");
+    });
+
     it("types the rest of a sequence into the editor its first key opened", async () => {
         await render(<TypeToEdit />);
 
         await userEvent.keyboard(screen.getByName("grid"), "abc");
         expect(await screen.findByName("editor")).toHaveDisplayValue("abc");
     });
+
+    it.each(["type", "keyboard"] as const)(
+        "enters the rest of a text with %s into the field that replaced the focused one",
+        async (method) => {
+            await render(<Block />);
+
+            await userEvent[method](screen.getByName("block"), "# Plan");
+            expect(screen.getByName("block")).toHaveDisplayValue("# Plan");
+        },
+    );
 
     it("gives keys to a key controller's own input method before its key handlers", async () => {
         const committed: string[] = [];
@@ -720,52 +774,62 @@ describe("keyboard event delivery", () => {
                 "Greek_lambda 0 0 no event",
             ]);
         });
+    });
 
-        it("gives controllers no key event for a release after the press closed their dialog", async () => {
-            const events: string[] = [];
-            const key = new Gtk.EventControllerKey();
-            key.on("key-pressed", (keyval, keycode) => {
-                events.push(`pressed ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
+    it("sends the release of a key that closed a dialog to the window that keeps the focus", async () => {
+        const released: string[] = [];
+        const onReleased = (name: string) => (keyval: number) => {
+            released.push(`${name} ${Gdk.keyvalName(keyval) ?? ""}`);
+        };
 
-                return false;
-            });
-            key.on("key-released", (keyval, keycode) => {
-                events.push(`released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
-            });
-            const legacy = new Gtk.EventControllerLegacy();
-            legacy.on("event", (event) => {
-                const type = event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release";
-                events.push(`legacy ${type} ${event instanceof Gdk.KeyEvent ? event.getKeycode() : 0}`);
+        await render(
+            <GtkBox controllers={<GtkEventControllerKey onKeyReleased={onReleased("host")} />}>
+                <GtkButton label="Host" />
+                <AdwDialog title="Edit" onClosed={() => released.push("closed")}>
+                    <GtkButton
+                        name="inside"
+                        label="Inside"
+                        controllers={<GtkEventControllerKey onKeyReleased={onReleased("inside")} />}
+                    />
+                </AdwDialog>
+            </GtkBox>,
+        );
+        const inside = await screen.findByName("inside");
+        await waitFor(() => expect(inside.getMapped()).toBe(true));
+        inside.grabFocus();
 
-                return false;
-            });
-            const ClosingDialog = () => {
-                const [isOpen, setIsOpen] = useState(true);
+        await userEvent.keyboard("{Escape}");
 
-                return isOpen ? (
-                    <AdwDialog title="Edit" onClosed={() => setIsOpen(false)}>
-                        <GtkButton
-                            name="inside"
-                            label="Inside"
-                            ref={(button) => {
-                                button?.addController(key);
-                                button?.addController(legacy);
-                            }}
-                        />
-                    </AdwDialog>
-                ) : null;
-            };
+        expect(released).toEqual(["closed", "host Escape"]);
+    });
 
-            await render(<ClosingDialog />);
-            const inside = await screen.findByName("inside");
-            await userEvent.keyboard(inside, "{Escape}");
-            expect(inside).not.toBeRooted();
-            expect(events).toEqual([
-                "legacy press 9",
-                "pressed Escape 9 press Escape 9 0 key keyboard state 0 group 0",
-                "released Escape 0 no event",
-            ]);
-        });
+    it("presses and releases a key whose press removed the focused entry", async () => {
+        await render(<Location />);
+
+        await userEvent.type(screen.getByName("location"), "/tmp");
+        await userEvent.keyboard("{Enter}");
+        expect(screen.getByText("Opened /tmp")).toBeVisible();
+    });
+
+    it("stops a key's release at the controller that removes the focused entry", async () => {
+        const box = createRef<Gtk.Box>();
+        const entry = new Gtk.Entry();
+
+        await render(
+            <GtkBox
+                ref={box}
+                controllers={
+                    <GtkEventControllerKey
+                        propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                        onKeyReleased={() => box.current?.remove(entry)}
+                    />
+                }
+            />,
+        );
+        box.current?.append(entry);
+
+        await userEvent.keyboard(entry, "{Escape}");
+        expect(entry).not.toBeRooted();
     });
 
     it("stops a key at a shortcut controller before key controllers it precedes", async () => {
@@ -1330,6 +1394,22 @@ describe("keyboard focus movement", () => {
         expect(activated).toEqual(["search"]);
     });
 
+    it("starts editing an editable label with Enter and types into it", async () => {
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton label="Add" />
+                <GtkEditableLabel name="cue" defaultText="Hello" />
+            </GtkBox>,
+        );
+
+        const cue = screen.getByName("cue", { as: Gtk.EditableLabel });
+        await userEvent.keyboard(cue, "{Enter}");
+        expect(cue.getEditing()).toBe(true);
+        await userEvent.keyboard(cue, "Intro{Enter}");
+        expect(cue.getEditing()).toBe(false);
+        expect(cue.getText()).toBe("Intro");
+    });
+
     it("opens a menu button that passes its focus to its button when Enter is pressed on it", async () => {
         const activated: string[] = [];
 
@@ -1501,6 +1581,24 @@ describe("keyboard in popovers", () => {
         await userEvent.keyboard("{Escape}");
         expect(content).not.toBeVisible();
         expect(anchor).toHaveDisplayValue("a");
+    });
+
+    it("searches the window for an open popover no more than once for each press and release", async () => {
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton name="focused" label="Focused" />
+                <GtkLabel name="beside" label="Beside" />
+            </GtkBox>,
+        );
+
+        const focused = screen.getByName("focused");
+        const beside = screen.getByName("beside");
+        const visits = vi.spyOn(Gtk.Widget.prototype, "getFirstChild");
+        await userEvent.keyboard(focused, "{ArrowDown}".repeat(5));
+        const count = visits.mock.contexts.filter((widget) => widget === beside).length;
+        visits.mockRestore();
+
+        expect(count).toBeLessThanOrEqual(future.v3RealKeyEvents ? 0 : 10);
     });
 
     it("closes an open popover with Escape before an enclosing dialog handles it", async () => {

@@ -3,7 +3,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
-import { AdwDialog, AdwSidebar, AdwSidebarItem, AdwSidebarSection } from "@gtkx/jsx/adw";
+import { AdwSidebar, AdwSidebarItem, AdwSidebarSection } from "@gtkx/jsx/adw";
 import {
     GtkBox,
     GtkButton,
@@ -18,7 +18,7 @@ import {
     GtkStackPage,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
-import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { render, screen, userEvent } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
@@ -126,11 +126,11 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
         expect(field.getText()).toBe("aλ");
     });
 
-    it("gives key controllers no key for a character the keyboard layout lacks", async () => {
+    it("rejects a character the keyboard layout lacks when the focus widget has no input method", async () => {
         const events: string[] = [];
         const pad = await renderKeyPad(events);
 
-        await userEvent.keyboard(pad, "λ");
+        await expect(userEvent.keyboard(pad, "λ")).rejects.toThrow();
 
         expect(events).toEqual([]);
     });
@@ -329,32 +329,5 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
         await userEvent.keyboard(row, "{Enter}");
 
         expect(boxShortcuts).toBe(1);
-    });
-
-    it("sends the release of a key that closed a dialog to the window that keeps the focus", async () => {
-        const released: string[] = [];
-        const onReleased = (name: string) => (keyval: number) => {
-            released.push(`${name} ${Gdk.keyvalName(keyval) ?? ""}`);
-        };
-
-        await render(
-            <GtkBox controllers={<GtkEventControllerKey onKeyReleased={onReleased("host")} />}>
-                <GtkButton label="Host" />
-                <AdwDialog title="Edit" onClosed={() => released.push("closed")}>
-                    <GtkButton
-                        name="inside"
-                        label="Inside"
-                        controllers={<GtkEventControllerKey onKeyReleased={onReleased("inside")} />}
-                    />
-                </AdwDialog>
-            </GtkBox>,
-        );
-        const inside = await screen.findByName("inside");
-        await waitFor(() => expect(inside.getMapped()).toBe(true));
-        inside.grabFocus();
-
-        await userEvent.keyboard("{Escape}");
-
-        expect(released).toEqual(["closed", "host Escape"]);
     });
 });
