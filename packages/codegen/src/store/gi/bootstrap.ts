@@ -56,46 +56,47 @@ const commonTypeNamePrefix = (classes: GeneratedClass[]): string => {
     return common;
 };
 
-const renderGeneratedClasses = (context: ModuleContext, directory: string): string[] => {
+/**
+ * The statements a namespace's `@gtkx/gi` module registers its classes and interfaces with. They are not in the
+ * bootstrap, which also loads for the namespaces that depend on it without loading its classes.
+ */
+const renderGeneratedClasses = (context: ModuleContext): string => {
     const classes = context.generatedClasses;
 
     if (classes.length === 0) {
-        return [];
+        return "";
     }
 
     const prefix = commonTypeNamePrefix(classes);
     const names = classes.map(({ className, glibTypeName }) =>
         prefix + className === glibTypeName ? className : `${className}:${glibTypeName}`,
     );
-    const args = [context.namespace.name, directory, prefix, names.join(" ")].map(sourceStringLiteral);
+    const args = [context.namespace.name, namespaceDirectory(context.namespace), prefix, names.join(" ")];
 
-    return [`registerGeneratedClasses(${args.join(", ")});`];
-};
-
-const renderRuntimeImports = (coreWrappers: string[], generatedClasses: string[]): string[] => {
-    const names = [
-        ...(generatedClasses.length === 0 ? [] : ["registerGeneratedClasses"]),
-        ...(coreWrappers.length === 0 ? [] : ["retainWrapperClasses"]),
-    ];
-
-    return names.length === 0 ? [] : [`import { ${names.join(", ")} } from "@gtkx/runtime/internal";`];
+    return [
+        'import { registerGeneratedClasses } from "@gtkx/runtime/internal";',
+        `registerGeneratedClasses(${args.map(sourceStringLiteral).join(", ")});`,
+        "",
+    ].join("\n");
 };
 
 const renderBootstrapModule = (context: ModuleContext): string => {
     const directory = namespaceDirectory(context.namespace);
     const coreWrappers = CORE_WRAPPERS[directory] ?? [];
-    const generatedClasses = renderGeneratedClasses(context, directory);
-
-    const retention = coreWrappers.length === 0 ? [] : [`retainWrapperClasses([${coreWrappers.join(", ")}]);`];
+    const retention =
+        coreWrappers.length === 0
+            ? []
+            : [
+                  'import { retainWrapperClasses } from "@gtkx/runtime/internal";',
+                  `retainWrapperClasses(() => [${coreWrappers.join(", ")}]);`,
+              ];
 
     const lines = [
         ...renderDependencyImports(context),
         ...renderOverrideImports(directory),
-        ...renderRuntimeImports(coreWrappers, generatedClasses),
         ...renderModuleImports(context, directory, coreWrappers),
         "",
         ...retention,
-        ...generatedClasses,
         ...context.bootstrapCalls,
     ];
 
@@ -136,4 +137,4 @@ const renderStoreBootstrapModule = (directories: string[], { sharedLibraries, fu
         "",
     ].join("\n");
 
-export { renderBootstrapModule, renderStoreBootstrapModule, type StoreBootstrap };
+export { renderBootstrapModule, renderGeneratedClasses, renderStoreBootstrapModule, type StoreBootstrap };

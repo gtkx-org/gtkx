@@ -39,7 +39,11 @@ const signalConnect: typeof signalConnectImpl = signalConnectImpl;
  */
 const signalEmit: typeof signalEmitImpl = signalEmitImpl;
 
-const retainWrapperClasses = (wrappers: readonly unknown[]): readonly unknown[] => wrappers;
+/**
+ * Keeps classes and interfaces in a production bundle that keeps the call.
+ * @param wrappers Returns them. It is never called, so it may name classes defined later in a module.
+ */
+const retainWrapperClasses = (wrappers: () => readonly unknown[]): (() => readonly unknown[]) => wrappers;
 
 type SignalMethodMember = "connect" | "disconnect" | "emit" | "off" | "on" | "once";
 

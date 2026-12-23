@@ -29,6 +29,7 @@ const generateGiNamespace = (namespace: GirNamespace, library: Library): GiNames
         directory: namespaceDirectory(namespace),
         rawSource: generated.source,
         rawBootstrapSource: generated.bootstrapSource,
+        rawRegistrationSource: generated.registrationSource,
         girFile: namespace.girFile,
     };
 };

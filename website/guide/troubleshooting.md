@@ -109,14 +109,14 @@ The items of a native model that `ListItemFactory`, `useItemFactory`, `useHeader
 <ListItemFactory itemClass={Gtk.StringObject} renderItem={({ item }) => <GtkLabel label={item.getString()} />} />
 ```
 
-When a production build receives such an object through a closure, a list item factory or `useListModelItems` and has dropped its class, it prints a warning once for that class, naming the class to reference and the module to import it from:
+When a production build receives such an object through a closure, a list item factory or `useListModelItems` and has dropped its class or an interface it implements, it prints a warning once for that class or interface, naming what to reference and the module to import it from:
 
 ```text
 [gtkx:runtime] warn AdwEnumListItem objects reach JavaScript as GObject
 because the production build dropped Adw.EnumListItem, ...
 ```
 
-The object is still wrapped as its nearest retained ancestor, so the warning usually comes right before the error it explains. Objects returned from typed functions, methods and properties keep at least their declared class and never trigger it, and so do the arguments of closure handlers whose types the bindings declare, such as the ready handler of `Gio.File.copyAsync`. Private library classes that have no generated class never trigger it either.
+The object is still wrapped as its nearest retained ancestor, so the warning usually comes right before the error it explains. Objects returned from typed functions, methods and properties keep at least their declared class and never trigger it, and so do the arguments of closure handlers whose types the bindings declare, such as the ready handler of `Gio.File.copyAsync`. A class that development lacks too never triggers it either: a private library class that has no generated class, or a class of a namespace the app does not load.
 
 A type assertion is erased too, so it does not keep a more derived class than the declared one. `Gst.parseLaunch` declares a `Gst.Element`, so `(pipeline as Gst.Bin).getByName("sink")` throws `getByName is not a function` in a production build unless the app references `Gst.Bin` as a value. No warning precedes these errors. Narrow with `instanceof` instead of a cast:
 

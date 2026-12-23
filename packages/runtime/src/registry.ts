@@ -680,7 +680,7 @@ function getExactWrapperClass(type: bigint, label?: string): AnyClass {
 }
 
 function isRegisteredType(type: bigint): boolean {
-    return classRegistry.has(type);
+    return classRegistry.has(type) || interfaceMemberRegistry.has(type);
 }
 
 /**
@@ -864,9 +864,9 @@ function createWrapper(handle: ExternalObject<Handle>, fallbackClass?: () => Any
 }
 
 /**
- * Warns once per class, as for an object that reaches JavaScript through a closure, when the production bundle dropped
- * the generated class of a wrapper's object, for a caller that hands the wrapper on typed only by a type argument, as a
- * list item factory hands its items.
+ * Warns once per class or interface, as for an object that reaches JavaScript through a closure, when the production
+ * bundle dropped the generated class of a wrapper's object or an interface it implements, for a caller that hands the
+ * wrapper on typed only by a type argument, as a list item factory hands its items.
  * @param instance Wrapper of the object being handed on.
  */
 function reportDroppedInstanceClass(instance: object): void {

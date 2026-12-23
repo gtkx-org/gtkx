@@ -1147,6 +1147,136 @@ describe("gtkx build", () => {
         }
     });
 
+    it("keeps the classes and interfaces a production bundle's interfaces require", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            const stream = new Gio.SimpleIOStream({
+                inputStream: new Gio.MemoryInputStream(),
+                outputStream: Gio.MemoryOutputStream.newResizable(),
+            });
+            const socket = Gio.Socket.new(Gio.SocketFamily.IPV4, Gio.SocketType.DATAGRAM, Gio.SocketProtocol.UDP);
+            const connection = Gio.TlsClientConnection.new(stream, null);
+            const datagrams = Gio.DtlsClientConnection.new(socket, null);
+            process.stdout.write(JSON.stringify([typeof connection.handshakeAsync, typeof datagrams.handshakeAsync]));`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            timeout: 30_000,
+        });
+
+        expect(JSON.parse(stdout)).toEqual(["function", "function"]);
+    });
+
+    it("warns once about each class and interface a production bundle dropped from the namespaces an app loads", async () => {
+        using project = createProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["gir"] });
+        project.write(
+            "gir/Probe-1.0.gir",
+            `<?xml version="1.0"?>
+            <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
+              xmlns:c="http://www.gtk.org/introspection/c/1.0">
+              <include name="Gio" version="2.0"/>
+              <namespace name="Probe" version="1.0" shared-library="libgio-2.0.so.0" c:prefix="Probe">
+                <function name="client" c:identifier="g_socket_client_new">
+                  <return-value transfer-ownership="full"><type name="GObject.Object" c:type="GObject*"/></return-value>
+                </function>
+                <function name="address" c:identifier="g_inet_socket_address_new_from_string">
+                  <return-value transfer-ownership="full"><type name="GObject.Object" c:type="GObject*"/></return-value>
+                  <parameters>
+                    <parameter name="address"><type name="utf8" c:type="const char*"/></parameter>
+                    <parameter name="port"><type name="guint" c:type="guint"/></parameter>
+                  </parameters>
+                </function>
+                <function name="any" c:identifier="g_inet_address_new_any">
+                  <return-value transfer-ownership="full"><type name="GObject.Object" c:type="GObject*"/></return-value>
+                  <parameters>
+                    <parameter name="family"><type name="Gio.SocketFamily" c:type="GSocketFamily"/></parameter>
+                  </parameters>
+                </function>
+              </namespace>
+            </repository>`,
+        );
+        const run = async (imports: string, uses: string) => {
+            project.write(
+                "src/index.ts",
+                `import * as GObject from "@gtkx/gi/gobject";
+                import * as Probe from "@gtkx/gi/probe";
+                ${imports}
+                const read = (object: GObject.Object, name: string) =>
+                    GObject.getProperty(object, GObject.undeclared(name)) as GObject.Object;
+                const resolvers = [Probe.client(), Probe.client()].map((client) => read(client, "proxy-resolver"));
+                const address = read(Probe.address("127.0.0.1", 80), "address");
+                ${uses}
+                process.stdout.write(JSON.stringify(["lookup" in resolvers[0], "getIsLoopback" in address]));`,
+            );
+            await invoke(["build", "--cwd", project.root]);
+            const { stdout, stderr } = await promisify(execFile)(
+                process.execPath,
+                [join(project.root, "dist/bundle.mjs")],
+                { timeout: 30_000 },
+            );
+            const warnings = ["Gio.ProxyResolver", "Gio.InetAddress"].map(
+                (name) => stderr.split("\n").filter((line) => line.includes(`dropped ${name}`)).length,
+            );
+            return { members: JSON.parse(stdout) as boolean[], warnings };
+        };
+
+        expect(await run("", "")).toEqual({ members: [false, false], warnings: [0, 0] });
+        expect(await run('import "@gtkx/gi/gio";', "")).toEqual({ members: [false, false], warnings: [1, 1] });
+        expect(
+            await run(
+                'import * as Gio from "@gtkx/gi/gio";',
+                "if (!(resolvers[0] instanceof Gio.ProxyResolver && address instanceof Gio.InetAddress)) process.exit(1);",
+            ),
+        ).toEqual({ members: [true, true], warnings: [0, 0] });
+    });
+
+    it("prints no dropped class warning for the windows that GTK opens for its dialogs", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import * as Gio from "@gtkx/gi/gio";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkApplication, GtkApplicationWindow } from "@gtkx/jsx/gtk";
+            import { createRoot, quit } from "@gtkx/react";
+            import { setTimeout as sleep } from "node:timers/promises";
+            const open = async (window: Gtk.Window) => {
+                const cancellable = new Gio.Cancellable();
+                const dialog = new Gtk.AlertDialog({ buttons: ["Cancel", "Delete"], defaultButton: 1 });
+                const chosen = dialog.choose(window, cancellable).catch(() => {});
+                process.stdout.write(String(Gtk.Window.listToplevels().length));
+                cancellable.cancel();
+                await chosen;
+                for (let round = 0; round < 10; round++) {
+                    await sleep(20);
+                    globalThis.gc?.();
+                }
+                quit();
+            };
+            createRoot().render(
+                <GtkApplication applicationId="org.gtkx.dialogwindow">
+                    <GtkApplicationWindow onMap={(window) => void open(window)} />
+                </GtkApplication>
+            );`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stdout, stderr } = await promisify(execFile)(
+                process.execPath,
+                ["--expose-gc", join(project.root, "dist/bundle.mjs")],
+                { timeout: 30_000 },
+            );
+            expect(stdout).toBe("2");
+            expect(stderr).not.toContain("Gtk.MessageDialog");
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("hands the closures of a production bundle the classes their signatures declare", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
