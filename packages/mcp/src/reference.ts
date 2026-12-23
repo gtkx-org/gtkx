@@ -1,37 +1,26 @@
-import {
-    API_MEMBER_KINDS,
-    API_SYMBOL_KINDS,
-    type ApiReference,
-    type ApiSymbol,
-    loadApiReference,
-    mergeOmittedProps,
-    resolveLibraries,
-} from "@gtkx/codegen";
-import { readBuiltinElementsForDocs, resolveProjectGirPath } from "@gtkx/codegen/internal";
-import { loadConfig } from "@gtkx/config";
-import { mergeControlledProps } from "@gtkx/config/elements";
-import { errorMessage } from "@gtkx/utils";
-import {
-    configCandidatePaths,
-    configDependenciesFor,
-    LIBRARY_APPLICATION_ID,
-    resolveAcceptedChildTypes,
-    resolveControlledProps,
-    resolveElementProps,
-    resolveLazyElements,
-    resolveOmittedProps,
-} from "@gtkx/config/internal";
+import { API_MEMBER_KINDS, API_SYMBOL_KINDS, type ApiSymbol } from "@gtkx/codegen";
+import { configCandidatePaths } from "@gtkx/config/internal";
+import { errorMessage, normalizeError } from "@gtkx/utils";
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { type CallToolResult, ErrorCode, McpError, type ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
-import { existsSync, statSync } from "node:fs";
+import { type BirpcReturn, createBirpc } from "birpc";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
 import { z } from "zod";
+import type { ReferenceApi, ReferenceFunctions } from "./reference-worker.js";
 import { defineTool, textContent, textError, type Tool, type ToolArgs } from "./tool.js";
 
-type ReferenceApi = Pick<
-    ApiReference,
-    "lookup" | "namespaceOverview" | "namespaces" | "overview" | "search" | "symbolNames"
->;
+type ProjectReference = {
+    [Method in keyof ReferenceApi]: (
+        ...args: Parameters<ReferenceApi[Method]>
+    ) => Promise<ReturnType<ReferenceApi[Method]>>;
+};
+
+type ReferenceWorker = {
+    rpc: BirpcReturn<ReferenceFunctions>;
+    thread: Worker;
+};
 
 type ProjectSource = "argument" | "workingDirectory" | "app";
 
@@ -41,7 +30,7 @@ type ResolvedProject = {
 };
 
 type ScopedReference = ResolvedProject & {
-    reference: ReferenceApi;
+    reference: ProjectReference;
 };
 
 type ReferenceProviderOptions = {
@@ -50,35 +39,12 @@ type ReferenceProviderOptions = {
 };
 
 type ReferenceProvider = {
-    get(projectRoot?: string): Promise<ScopedReference>;
-    load(project: ResolvedProject): Promise<ScopedReference>;
-    resolve(projectRoot?: string): ResolvedProject;
+    get(projectRoot?: string): ScopedReference;
+    close(): Promise<void>;
 };
 
-type WatchedFile = {
-    path: string;
-    mtimeMs: number;
-    size: number;
-};
-
-type LoadedReference = {
-    reference: ApiReference;
-    root: string;
-    watched: WatchedFile[];
-};
-
-type CacheEntry = {
-    pending: Promise<LoadedReference>;
-    verifiedAt: number;
-    failedAt: number | undefined;
-};
-
-type ReferenceCache = Map<string, CacheEntry>;
 type SearchOptions = Parameters<ReferenceApi["search"]>[0];
 type ResourceServer = Pick<McpServer, "registerResource">;
-
-const FRESHNESS_INTERVAL_MS = 2000;
-const FAILURE_RETRY_MS = 5000;
 
 const PROJECT_SOURCE_LABELS: Record<ProjectSource, string> = {
     argument: "requested with `projectRoot`",
@@ -134,23 +100,6 @@ const apiDocsShape = {
     ),
 };
 
-const watchFile = (path: string): WatchedFile => {
-    try {
-        const stats = statSync(path);
-
-        return { path, mtimeMs: stats.mtimeMs, size: stats.size };
-    } catch {
-        return { path, mtimeMs: -1, size: -1 };
-    }
-};
-
-const isFresh = (loaded: LoadedReference): boolean =>
-    loaded.watched.every((file) => {
-        const current = watchFile(file.path);
-
-        return current.mtimeMs === file.mtimeMs && current.size === file.size;
-    }) && loaded.reference.hasFreshInputs();
-
 const hasConfigFile = (directory: string): boolean => configCandidatePaths(directory).some(existsSync);
 
 const findProjectRoot = (start: string): string | undefined => {
@@ -193,110 +142,54 @@ const resolveProject = (
         : projectAt(appRoot, "app");
 };
 
-const loadReference = async (requestedRoot: string): Promise<LoadedReference> => {
-    const loaded = await loadConfig(requestedRoot, { defaultApplicationId: LIBRARY_APPLICATION_ID });
-    const { config, root } = loaded;
+const startReferenceWorker = (): ReferenceWorker => {
+    const thread = new Worker(new URL("./reference-worker.js", import.meta.url));
+    const rpc = createBirpc<ReferenceFunctions>(
+        {},
+        {
+            post: (data) => thread.postMessage(data),
+            on: (listener) => thread.on("message", listener),
+            timeout: -1,
+        },
+    );
 
-    if (config.codegen === false) {
-        throw new Error(
-            `codegen is disabled for the project at ${root}, so there are no generated bindings to document. ` +
-                "Remove `codegen: false` from gtkx.config.ts to use the API reference, or point the `projectRoot` " +
-                "argument at another project.",
-        );
-    }
+    thread.on("error", (error) => rpc.$close(normalizeError(error)));
+    thread.on("exit", () => rpc.$close(new Error("The API reference worker stopped")));
 
-    const girPath = await resolveProjectGirPath(config, root);
-
-    if (girPath.length === 0) {
-        throw new Error(
-            "No GIR search paths available. Install gobject-introspection " +
-                "(Linux: `sudo dnf install gobject-introspection-devel` or `sudo apt install libgirepository1.0-dev`), " +
-                "or set `girPath` in gtkx.config.ts.",
-        );
-    }
-
-    const libraries = resolveLibraries(config.libraries);
-    const builtin = await readBuiltinElementsForDocs();
-
-    const reference = loadApiReference({
-        libraries,
-        girPath,
-        resolveFrom: root,
-        props: { ...builtin.props, ...resolveElementProps(config.elements, root) },
-        omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
-        lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
-        controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
-        acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
-        future: config.future,
-    });
-
-    const watched = [
-        ...new Set([...configDependenciesFor(loaded), ...configCandidatePaths(root), ...reference.inputFiles]),
-    ].map(watchFile);
-
-    return { reference, root, watched };
-};
-
-const startLoad = (cache: ReferenceCache, root: string): CacheEntry => {
-    const entry: CacheEntry = { pending: loadReference(root), verifiedAt: Date.now(), failedAt: undefined };
-
-    void entry.pending.catch(() => {
-        entry.failedAt = Date.now();
-    });
-
-    cache.set(root, entry);
-
-    return entry;
-};
-
-const isRetryDue = (entry: CacheEntry): boolean =>
-    entry.failedAt !== undefined && Date.now() - entry.failedAt >= FAILURE_RETRY_MS;
-
-const resolveEntry = (cache: ReferenceCache, root: string): CacheEntry => {
-    const entry = cache.get(root) ?? startLoad(cache, root);
-
-    return isRetryDue(entry) ? startLoad(cache, root) : entry;
-};
-
-const revalidate = (cache: ReferenceCache, root: string, entry: CacheEntry): CacheEntry => {
-    const current = cache.get(root);
-
-    return current === undefined || current === entry ? startLoad(cache, root) : current;
-};
-
-const currentReference = async (cache: ReferenceCache, root: string): Promise<LoadedReference> => {
-    const entry = resolveEntry(cache, root);
-    const loaded = await entry.pending;
-
-    if (Date.now() - entry.verifiedAt < FRESHNESS_INTERVAL_MS) {
-        return loaded;
-    }
-
-    if (isFresh(loaded)) {
-        entry.verifiedAt = Date.now();
-
-        return loaded;
-    }
-
-    return revalidate(cache, root, entry).pending;
+    return { rpc, thread };
 };
 
 const createReferenceProvider = (options: ReferenceProviderOptions): ReferenceProvider => {
-    const cache: ReferenceCache = new Map();
     const getWorkingDirectory = options.getWorkingDirectory ?? (() => process.cwd());
+    let worker: ReferenceWorker | undefined;
 
-    const resolve = (projectRoot?: string): ResolvedProject =>
-        resolveProject(getWorkingDirectory(), options.getAppRoot, projectRoot);
+    const runningWorker = (): BirpcReturn<ReferenceFunctions> => {
+        if (worker === undefined || worker.rpc.$closed) {
+            worker = startReferenceWorker();
+        }
 
-    const load = async (project: ResolvedProject): Promise<ScopedReference> => {
-        const loaded = await currentReference(cache, project.root);
-
-        return { reference: loaded.reference, root: loaded.root, source: project.source };
+        return worker.rpc;
     };
 
-    const get = (projectRoot?: string): Promise<ScopedReference> => load(resolve(projectRoot));
+    const projectReference = (root: string): ProjectReference => ({
+        lookup: (...args) => runningWorker().lookup(root, ...args),
+        namespaceOverview: (...args) => runningWorker().namespaceOverview(root, ...args),
+        namespaces: () => runningWorker().namespaces(root),
+        overview: () => runningWorker().overview(root),
+        search: (...args) => runningWorker().search(root, ...args),
+        symbolNames: (...args) => runningWorker().symbolNames(root, ...args),
+    });
 
-    return { get, load, resolve };
+    return {
+        get: (projectRoot) => {
+            const project = resolveProject(getWorkingDirectory(), options.getAppRoot, projectRoot);
+
+            return { ...project, reference: projectReference(project.root) };
+        },
+        close: async () => {
+            await worker?.thread.terminate();
+        },
+    };
 };
 
 const projectNote = (project: ResolvedProject): string =>
@@ -310,16 +203,14 @@ const withProjectNote = (result: CallToolResult, note: string): CallToolResult =
 const scopedResult = async (
     provider: ReferenceProvider,
     projectRoot: string | undefined,
-    render: (reference: ReferenceApi) => CallToolResult,
+    render: (reference: ProjectReference) => Promise<CallToolResult>,
 ): Promise<CallToolResult> => {
-    const resolved = provider.resolve(projectRoot);
+    const scoped = provider.get(projectRoot);
 
     try {
-        const scoped = await provider.load(resolved);
-
-        return withProjectNote(render(scoped.reference), projectNote(scoped));
+        return withProjectNote(await render(scoped.reference), projectNote(scoped));
     } catch (error) {
-        return withProjectNote(textError(errorMessage(error)), projectNote(resolved));
+        return withProjectNote(textError(errorMessage(error)), projectNote(scoped));
     }
 };
 
@@ -333,27 +224,33 @@ const buildSearchOptions = (args: ToolArgs<typeof searchApiShape>): SearchOption
     ...(args.limit !== undefined && { limit: args.limit }),
 });
 
-const listApiResult = (reference: ReferenceApi, namespace: string | undefined): CallToolResult => {
+const namespaceNames = async (reference: ProjectReference): Promise<string[]> => {
+    const namespaces = await reference.namespaces();
+
+    return namespaces.map((summary) => summary.name);
+};
+
+const listApiResult = async (reference: ProjectReference, namespace: string | undefined): Promise<CallToolResult> => {
     if (namespace === undefined) {
-        return textContent(reference.overview());
+        return textContent(await reference.overview());
     }
 
-    const overview = reference.namespaceOverview(namespace);
+    const overview = await reference.namespaceOverview(namespace);
 
     if (overview === undefined) {
-        const names = reference
-            .namespaces()
-            .map((summary) => summary.name)
-            .join(", ");
+        const names = await namespaceNames(reference);
 
-        return textError(`Unknown namespace "${namespace}". Available namespaces: ${names}`);
+        return textError(`Unknown namespace "${namespace}". Available namespaces: ${names.join(", ")}`);
     }
 
     return textContent(overview);
 };
 
-const searchApiResult = (reference: ReferenceApi, args: ToolArgs<typeof searchApiShape>): CallToolResult => {
-    const results = reference.search(buildSearchOptions(args));
+const searchApiResult = async (
+    reference: ProjectReference,
+    args: ToolArgs<typeof searchApiShape>,
+): Promise<CallToolResult> => {
+    const results = await reference.search(buildSearchOptions(args));
 
     if (results.length === 0) {
         return textContent(
@@ -364,8 +261,11 @@ const searchApiResult = (reference: ReferenceApi, args: ToolArgs<typeof searchAp
     return textContent(JSON.stringify(results, null, 2));
 };
 
-const apiDocsResult = (reference: ReferenceApi, args: ToolArgs<typeof apiDocsShape>): CallToolResult => {
-    const result = reference.lookup(args.symbol, args.kind);
+const apiDocsResult = async (
+    reference: ProjectReference,
+    args: ToolArgs<typeof apiDocsShape>,
+): Promise<CallToolResult> => {
+    const result = await reference.lookup(args.symbol, args.kind);
 
     if (result.outcome === "notFound") {
         return textError(`No symbol named "${args.symbol}". Use \`gtkx_search_api\` to find the right name.`);
@@ -448,18 +348,18 @@ const withLoadFallback = async <T>(load: () => Promise<T>, fallback: T): Promise
 const completeNames = (
     provider: ReferenceProvider,
     value: string,
-    collect: (reference: ReferenceApi) => string[],
+    collect: (reference: ProjectReference) => Promise<string[]>,
 ): Promise<string[]> =>
     withLoadFallback(async () => {
-        const { reference } = await provider.get();
+        const names = await collect(provider.get().reference);
 
-        return collect(reference).filter((name) => name.toLowerCase().startsWith(value.toLowerCase()));
+        return names.filter((name) => name.toLowerCase().startsWith(value.toLowerCase()));
     }, []);
 
 const namespaceCompleter =
     (provider: ReferenceProvider) =>
     (value: string): Promise<string[]> =>
-        completeNames(provider, value, (reference) => reference.namespaces().map((summary) => summary.name));
+        completeNames(provider, value, namespaceNames);
 
 const completeSymbol = (provider: ReferenceProvider, namespace: string, value: string): Promise<string[]> => {
     if (namespace.length === 0) {
@@ -477,8 +377,7 @@ const symbolPage = async (
     namespace: string,
     symbol: string,
 ): Promise<ReadResourceResult> => {
-    const { reference } = await provider.get();
-    const result = reference.lookup(`${namespace}.${symbol}`);
+    const result = await provider.get().reference.lookup(`${namespace}.${symbol}`);
 
     if (result.outcome === "page") {
         return markdownResource(uri, result.markdown);
@@ -502,11 +401,7 @@ const registerIndexResource = (server: ResourceServer, provider: ReferenceProvid
             description: "Namespaces of the project's generated bindings, with symbol and JSX element counts.",
             mimeType: "text/markdown",
         },
-        async (uri) => {
-            const { reference } = await provider.get();
-
-            return markdownResource(uri, reference.overview());
-        },
+        async (uri) => markdownResource(uri, await provider.get().reference.overview()),
     );
 };
 
@@ -517,12 +412,12 @@ const registerNamespaceResource = (server: ResourceServer, provider: ReferencePr
             list: () =>
                 withLoadFallback(
                     async () => {
-                        const { reference } = await provider.get();
+                        const names = await namespaceNames(provider.get().reference);
 
                         return {
-                            resources: reference.namespaces().map((summary) => ({
-                                uri: `gtkx://reference/${summary.name}`,
-                                name: `${summary.name} namespace reference`,
+                            resources: names.map((name) => ({
+                                uri: `gtkx://reference/${name}`,
+                                name: `${name} namespace reference`,
                                 mimeType: "text/markdown",
                             })),
                         };
@@ -540,8 +435,7 @@ const registerNamespaceResource = (server: ResourceServer, provider: ReferencePr
         },
         async (uri, variables) => {
             const namespace = variableValue(variables.namespace);
-            const { reference } = await provider.get();
-            const overview = reference.namespaceOverview(namespace);
+            const overview = await provider.get().reference.namespaceOverview(namespace);
 
             if (overview === undefined) {
                 throw resourceNotFound(`Unknown namespace "${namespace}"`);

@@ -63,6 +63,7 @@
         "@gtkx/react": "workspace:*",
         "@gtkx/utils": "workspace:*",
         "@modelcontextprotocol/sdk": "^1.32.3",
+        "birpc": "^4.2.0",
         "zod": "catalog:"
     },
     "devDependencies": {

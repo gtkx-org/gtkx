@@ -91,6 +91,7 @@ type ServerLifecycle = {
     socketServer: SocketServer;
     mcpServer: McpServer;
     appRouter: AppRouter;
+    referenceProvider: ReferenceProvider;
     socketPath: string;
     isStopRequested: boolean;
     startup: Promise<void> | null;
@@ -874,6 +875,7 @@ function stopServer(state: ServerLifecycle): Promise<void> {
         state.disconnectStdio?.();
         await state.socketServer.stop();
         await state.mcpServer.close();
+        await state.referenceProvider.close();
     })();
 
     state.shutdown = shutdown;
@@ -927,6 +929,7 @@ const createServerHandle = (
     socketServer: SocketServer,
     mcpServer: McpServer,
     appRouter: AppRouter,
+    referenceProvider: ReferenceProvider,
     socketPath: string,
     transport: Transport | undefined,
 ): McpServerHandle => {
@@ -936,6 +939,7 @@ const createServerHandle = (
         socketServer,
         mcpServer,
         appRouter,
+        referenceProvider,
         socketPath,
         isStopRequested: false,
         startup: null,
@@ -982,7 +986,7 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     registerTools(mcpServer, appRouter, referenceProvider, options.settings ?? DEFAULT_SETTINGS);
     registerReferenceResources(mcpServer, referenceProvider);
 
-    return createServerHandle(socketServer, mcpServer, appRouter, socketPath, options.transport);
+    return createServerHandle(socketServer, mcpServer, appRouter, referenceProvider, socketPath, options.transport);
 };
 
 const configuredSettings = async (cwd: string): Promise<McpSettings> => {

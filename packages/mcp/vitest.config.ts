@@ -9,6 +9,7 @@ export default defineConfig(
             name: "mcp",
             include: ["tests/**/*.test.ts"],
             pool: "forks",
+            execArgv: ["--import", new URL("../../scripts/register-workspace-loader.ts", import.meta.url).href],
             disableConsoleIntercept: true,
             testTimeout: 120_000,
             hookTimeout: 120_000,
