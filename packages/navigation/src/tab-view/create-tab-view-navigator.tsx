@@ -22,6 +22,7 @@ import type {
 import { createPageStore, hasLeft, readExistingTabs } from "./page-registry.js";
 import { TabViewHost } from "./tab-view-host.js";
 import { createTabViewRouter } from "./tab-view-router.js";
+import { useScreenOwner } from "./tab-view-screens.js";
 
 /** Type bag describing the tab view navigator to React Navigation's typed APIs. */
 type TabViewTypeBag<
@@ -68,7 +69,8 @@ function TabViewNavigator({
     ...options
 }: TabViewNavigatorProps): ReactNode {
     const [view] = useState(() => providedView ?? new Adw.TabView());
-    const [store] = useState(createPageStore);
+    const owner = useScreenOwner();
+    const [store] = useState(() => createPageStore(owner));
     const [router] = useState(() =>
         createTabViewRouter({
             readExistingTabs: () => readExistingTabs(view),

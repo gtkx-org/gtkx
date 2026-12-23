@@ -99,6 +99,42 @@ A tab dragged into another window moves to that navigator with its params, and i
 
 A screen lives as long as the window that opened it. When that window closes, the screens of the tabs that moved out of it mount again where they are, so keep state that must outlast it in params or an external store.
 
+To keep those screens mounted instead, such as a terminal with a running shell, render one [`TabViewScreenOwner`](/reference/@gtkx/navigation/functions/TabViewScreenOwner) above the windows of the app. `DocumentWindow` here renders its own `NavigationContainer` and navigator:
+
+```tsx
+import type * as Adw from "@gtkx/gi/adw";
+import { AdwApplication } from "@gtkx/jsx/adw";
+import { TabViewScreenOwner } from "@gtkx/navigation";
+import { DocumentWindow } from "./document-window.js";
+
+type DocumentsAppProps = { windows: { id: string; view: Adw.TabView }[] };
+
+export const DocumentsApp = ({ windows }: DocumentsAppProps) => (
+    <AdwApplication>
+        <TabViewScreenOwner>
+            {windows.map(({ id, view }) => (
+                <DocumentWindow key={id} view={view} />
+            ))}
+        </TabViewScreenOwner>
+    </AdwApplication>
+);
+```
+
+Every screen below the owner belongs to it, including those whose tabs never move. Its errors and suspensions therefore reach the boundaries around the owner, not those inside the window, and a boundary there replaces or hides every window. Give the navigator a `screenLayout` that renders the boundaries around each screen, here with the `ErrorBoundary` of [react-error-boundary](https://github.com/bvaughn/react-error-boundary):
+
+```tsx
+<Tabs.Navigator
+    view={view}
+    screenLayout={({ children }) => (
+        <ErrorBoundary fallback={<GtkLabel label="This document failed." />}>
+            <Suspense fallback={<AdwSpinner />}>{children}</Suspense>
+        </ErrorBoundary>
+    )}
+>
+    <Tabs.Screen name="Document" component={Document} />
+</Tabs.Navigator>
+```
+
 The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.9.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
 
 ## Tabs without the navigator
