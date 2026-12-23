@@ -2,14 +2,14 @@ import type { ConfigLoader } from "@gtkx/config";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { onExit } from "@gtkx/runtime";
-import { error, errorCode, info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
+import { error, info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
 import { watch } from "chokidar";
-import { readFileSync } from "node:fs";
+import { openSync, readFileSync, statSync, watch as watchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
-import { digestFor, openWorkerSources, type WorkerSource } from "../internal/worker-sources.js";
+import { type WorkerSource, workerSourcesPath } from "../internal/worker-files.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
 import {
@@ -37,6 +37,7 @@ type DevRunnerDepsOptions = {
     headless?: boolean | undefined;
     staging: ProjectStaging;
     localeDir?: string | null | undefined;
+    workerDir: string;
     startupSignals: Disposable;
     hasStoreChanged: () => boolean;
 };
@@ -133,24 +134,21 @@ const waitForApplicationId = async (
 
 const readFileRevision = (path: string): Promise<string> => readFile(path, "utf8");
 
-const parseWorkerSource = (message: unknown): WorkerSource => {
-    if (!isRecord(message) || typeof message.path !== "string" || typeof message.digest !== "string") {
-        throw new Error("Invalid worker source message");
+const parseWorkerSource = (report: string): WorkerSource => {
+    const source: unknown = JSON.parse(report);
+
+    if (!isRecord(source) || typeof source.path !== "string" || typeof source.modifiedAt !== "number") {
+        throw new Error("Invalid worker source report");
     }
 
-    return { path: message.path, digest: message.digest };
+    return { path: source.path, modifiedAt: source.modifiedAt };
 };
 
-const currentDigest = (path: string): string | null => {
-    try {
-        return digestFor(readFileSync(path));
-    } catch (cause) {
-        if (errorCode(cause) === "ENOENT") {
-            return null;
-        }
+/** Whether a worker or child loaded an earlier version of a file. A file that it wrote or removed itself is unedited. */
+const isWorkerSourceEdited = ({ path, modifiedAt }: WorkerSource): boolean => {
+    const stats = statSync(path, { throwIfNoEntry: false });
 
-        throw cause;
-    }
+    return stats !== undefined && stats.mtimeMs !== modifiedAt;
 };
 
 const watchWorkerSource = (source: WorkerSource, onChange: (change: WatchedChange) => void): void => {
@@ -160,34 +158,54 @@ const watchWorkerSource = (source: WorkerSource, onChange: (change: WatchedChang
         awaitWriteFinish: AWAIT_WRITE_FINISH,
     });
     watcher.on("all", (event, path) => {
-        if (event === "add" || event === "change" || event === "unlink") {
+        if ((event === "add" || event === "change") && isWorkerSourceEdited(source)) {
             onChange({ event, path });
         }
     });
     watcher.on("error", (cause) => {
-        error(`Worker module watch failed for ${source.path}`, cause);
+        error(`Worker or child module watch failed for ${source.path}`, cause);
     });
     watcher.once("ready", () => {
-        if (currentDigest(source.path) !== source.digest) {
+        if (isWorkerSourceEdited(source)) {
             onChange({ event: "change", path: source.path });
         }
     });
 };
 
-const watchWorkerSources = (onSource: (path: string) => void, onChange: (change: WatchedChange) => void): void => {
-    const digests = new Map<string, string>();
-    openWorkerSources().onmessage = (event) => {
-        const source = parseWorkerSource(event.data);
-        const known = digests.get(source.path);
+const watchReports = (path: string, onReport: (report: string) => void): void => {
+    const descriptor = openSync(path, "r");
+    let unfinished = Buffer.alloc(0);
 
-        if (known === undefined) {
-            digests.set(source.path, source.digest);
-            onSource(source.path);
-            watchWorkerSource(source, onChange);
-        } else if (known !== source.digest) {
-            onChange({ event: "change", path: source.path });
+    const readReports = (): void => {
+        const contents = Buffer.concat([unfinished, readFileSync(descriptor)]);
+        const end = contents.lastIndexOf("\n") + 1;
+        unfinished = contents.subarray(end);
+
+        for (const report of contents.toString("utf8", 0, end).split("\n").slice(0, -1)) {
+            onReport(report);
         }
     };
+
+    watchFile(path, { persistent: false }, readReports);
+    readReports();
+};
+
+const watchWorkerSources = (
+    workerDir: string,
+    sources: Map<string, WorkerSource>,
+    onChange: (change: WatchedChange) => void,
+): void => {
+    watchReports(workerSourcesPath(workerDir), (report) => {
+        const source = parseWorkerSource(report);
+        const known = sources.get(source.path);
+
+        if (known === undefined) {
+            sources.set(source.path, source);
+            watchWorkerSource(source, onChange);
+        } else if (known.modifiedAt !== source.modifiedAt) {
+            onChange({ event: "change", path: source.path });
+        }
+    });
 };
 
 const hasApplicationErrorHandler = (): boolean => process.listenerCount("uncaughtException") > 0;
@@ -314,7 +332,10 @@ const createDevRunnerDeps = (
     watchApplicationShutdown,
     watchUncaughtErrors,
     hasApplicationErrorHandler,
-    watchWorkerSources,
+    watchWorkerSources: (sources, onChange) => {
+        watchWorkerSources(options.workerDir, sources, onChange);
+    },
+    isWorkerSourceEdited,
     getApplicationRegistrationState: currentApplicationRegistrationState,
     hasStoreChanged: options.hasStoreChanged,
     installShutdownHandlers: (onSignal) => {

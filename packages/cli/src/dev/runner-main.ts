@@ -1,10 +1,13 @@
 import { ensureStoreLinks } from "@gtkx/codegen/internal";
 import { createConfigLoader, LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { error } from "@gtkx/utils";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createProjectStaging } from "../internal/project-staging.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
+import { writeWorkerConfig } from "../internal/worker-config.js";
+import { workerSourcesPath } from "../internal/worker-files.js";
 import { storybookApplicationId } from "../storybook/entry.js";
 import { announceDevRunnerFailed, receiveDevRunnerBootstrap } from "./bootstrap.js";
 import { connectDevTools } from "./devtools.js";
@@ -36,6 +39,7 @@ const main = async (): Promise<void> => {
     const {
         entryPath: entryArg,
         configFile,
+        workerDir,
         storybookConfig,
         mcpSocketPath,
         headless,
@@ -53,6 +57,8 @@ const main = async (): Promise<void> => {
     prepareDevSchemaDir(root, staging.schemas);
     prepareDevIconDir(root, config.applicationId, config.applicationIcon);
     prepareDevFontDir(root, staging.fonts);
+    await writeWorkerConfig(workerDir, root, loadConfig, localeDir);
+    writeFileSync(workerSourcesPath(workerDir), "");
     const entryPath = resolve(cwd, entryArg);
     ensureStoreLinks(root);
     const linkDirs = storeLinkDirs(root);
@@ -74,6 +80,7 @@ const main = async (): Promise<void> => {
             headless,
             staging,
             localeDir,
+            workerDir,
             startupSignals,
             hasStoreChanged: () => storeGeneration(linkDirs) !== generation,
         }),

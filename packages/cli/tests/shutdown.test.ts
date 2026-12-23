@@ -698,7 +698,11 @@ describe("development process shutdown", () => {
             (root) => {
                 const child = fork(cliBin(root, "gtkx-dev-runner.js"), [], { cwd: root, silent: true, execArgv: [] });
                 child.once("message", () => {
-                    child.send({ entryPath: "src/index.ts", configFile: "gtkx.config.ts" });
+                    child.send({
+                        entryPath: "src/index.ts",
+                        configFile: "gtkx.config.ts",
+                        workerDir: join(root, "node_modules"),
+                    });
                 });
                 return child;
             },

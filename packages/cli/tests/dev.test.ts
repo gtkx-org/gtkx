@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
 import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, startDevSession, withSession, withMcpClient, queryWidgets } from "./invoke.js";
+import { invoke, startDevSession, withSession, withMcpClient, writeWidgetApp, queryWidgets } from "./invoke.js";
 
 const stringTable = ([, , size, ...rest]: [number, number, number, ...number[]]): string[] => {
     const table = rest.slice(0, size);
@@ -879,6 +879,208 @@ describe("gtkx dev", () => {
         await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
         expect(result()).toEqual(expected);
+    });
+
+    it("gives workers and forked children the main thread's configuration, translations and file imports in development, tests and production", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "replies.json");
+        const greeting = "Bonjour, Ada !";
+        const files = {
+            captions: "captions of a package",
+            notes: "notes",
+            notesData: "data:text/plain;base64,bm90ZXM=",
+        };
+        vi.stubEnv("LANG", "fr_FR.UTF-8");
+        vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
+        vi.stubEnv("LANGUAGE", "fr");
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+        project.write(
+            "node_modules/captions/package.json",
+            JSON.stringify({ name: "captions", exports: { "./first.txt": "./files/first.txt" } }),
+        );
+        project.write("node_modules/captions/files/first.txt", files.captions);
+        project.write("data/notes.txt", files.notes);
+        project.write(
+            "src/contents.ts",
+            `import captions from "captions/first.txt?raw";
+            import captionsPath from "captions/first.txt?url";
+            import * as config from "virtual:gtkx-config";
+            import notesData from "../data/notes.txt?inline";
+            import notes from "../data/notes.txt?raw";
+            export const contents = { config: { ...config }, captions, captionsPath, notes, notesData };`,
+        );
+        project.write(
+            "src/translated.ts",
+            `import { t } from "@gtkx/i18n";
+            import { contents } from "./contents.js";
+            export const translated = { ...contents, greeting: t("Hello, {{name}}!", { name: "Ada" }) };`,
+        );
+        project.write(
+            "src/worker.ts",
+            'import { parentPort } from "node:worker_threads";\nimport { contents } from "./contents.js";\nparentPort?.postMessage(contents);',
+        );
+        project.write("src/child.ts", 'import { translated } from "./translated.js";\nprocess.send?.(translated);');
+        project.write(
+            "src/replies.ts",
+            `import { type ChildProcess, fork } from "node:child_process";
+            import { Worker } from "node:worker_threads";
+            import { translated } from "./translated.ts";
+            const reply = (source: ChildProcess | Worker) =>
+                new Promise<unknown>((resolve, reject) => {
+                    source.once("message", resolve);
+                    source.once("error", reject);
+                    source.once("exit", (code) => reject(new Error("exited with " + String(code))));
+                });
+            export const replies = async () => {
+                const [worker, child] = await Promise.all([
+                    reply(new Worker(new URL("./worker.ts", import.meta.url))),
+                    reply(fork(new URL("./child.ts", import.meta.url))),
+                ]);
+                return { app: translated, worker, child };
+            };`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { replies } from "./replies.ts";
+            const result = await replies().catch((error: unknown) => ({ error: String(error) }));
+            writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(result));`,
+        );
+        project.write(
+            "tests/replies.test.ts",
+            `import { expect, test } from "vitest";
+            import { replies } from "../src/replies.ts";
+            test("gives workers and forked children the main thread's modules", async () => {
+                const { app, worker, child } = await replies();
+                expect(app).toMatchObject(${JSON.stringify(files)});
+                expect({ greeting: app.greeting, ...worker }).toEqual(app);
+                expect(child).toEqual(app);
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const expectReplies = () => {
+            const { app, worker, child } = JSON.parse(readFileSync(readyPath, "utf8")) as Record<string, object>;
+            expect(app).toMatchObject({ ...files, greeting });
+            expect({ greeting, ...worker }).toEqual(app);
+            expect(child).toEqual(app);
+        };
+
+        await withSession("dev", project.root, readyPath, () => {
+            expectReplies();
+            return Promise.resolve();
+        });
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", project.root]);
+        await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+        expectReplies();
+    });
+
+    it("restarts for edits to the files that only a forked child or its own child loaded, even once it has exited", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        const label = (text: string) => `export const label: string = ${JSON.stringify(text)};`;
+        project.write("data/notes.txt", "notes");
+        project.write("src/label.ts", label("label"));
+        project.write(
+            "src/nested.ts",
+            'import notes from "../data/notes.txt?raw";\nprocess.send?.(notes);\nprocess.disconnect();',
+        );
+        project.write(
+            "src/child.ts",
+            `import { fork } from "node:child_process";
+            import { label } from "./label.js";
+            fork(new URL("./nested.ts", import.meta.url)).once("message", (notes) => {
+                process.send?.(label + " and " + String(notes));
+                process.disconnect();
+            });`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { fork } from "node:child_process";
+            import { writeFileSync } from "node:fs";
+            let reply = "no reply";
+            fork(new URL("./child.ts", import.meta.url))
+                .once("message", (message) => { reply = String(message); })
+                .once("exit", () => writeFileSync(${JSON.stringify(readyPath)}, reply));`,
+        );
+        const reply = () => readFileSync(readyPath, "utf8");
+
+        await withSession("dev", project.root, readyPath, async () => {
+            expect(reply()).toBe("label and notes");
+            project.write("src/label.ts", label("edited label"));
+            await expect.poll(reply).toBe("edited label and notes");
+            project.write("data/notes.txt", "edited notes");
+            await expect.poll(reply).toBe("edited label and edited notes");
+        });
+    });
+
+    it("keeps the app running when a worker or forked child loads modules it has just written and removes one", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        const startsPath = join(project.root, "starts.txt");
+        const builtPath = join(project.root, "built.txt");
+        const contentPath = join(project.root, "content.txt");
+        const content = (text: string) => `import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            import "./build.ts";
+            export const Content = () => {
+                useEffect(() => writeFileSync(${JSON.stringify(contentPath)}, ${JSON.stringify(text)}), []);
+                return <GtkLabel label=${JSON.stringify(text)} />;
+            };`;
+        project.write(
+            "src/builder.ts",
+            `import { rmSync, writeFileSync } from "node:fs";
+            import { parentPort } from "node:worker_threads";
+            const load = async (name: string) => {
+                const url = new URL((parentPort ? "./worker-" : "./child-") + name + ".mjs", import.meta.url);
+                writeFileSync(url, "export default " + process.pid);
+                await import(url.href);
+                return url;
+            };
+            await load("generated");
+            rmSync(await load("temporary"));
+            parentPort?.postMessage("built");
+            process.send?.("built");`,
+        );
+        project.write(
+            "src/build.ts",
+            `import { fork } from "node:child_process";
+            import { once } from "node:events";
+            import { appendFileSync, writeFileSync } from "node:fs";
+            import { Worker } from "node:worker_threads";
+            appendFileSync(${JSON.stringify(startsPath)}, "started\\n");
+            void Promise.all([
+                once(new Worker(new URL("./builder.ts", import.meta.url)), "message"),
+                once(fork(new URL("./builder.ts", import.meta.url)), "message"),
+            ]).then(() => writeFileSync(${JSON.stringify(builtPath)}, "built"));`,
+        );
+        writeWidgetApp(project, readyPath, content("first"));
+
+        await withSession("dev", project.root, readyPath, async () => {
+            await expect.poll(() => existsSync(builtPath)).toBe(true);
+            project.write("src/content.tsx", content("second"));
+            await expect.poll(() => readFileSync(contentPath, "utf8")).toBe("second");
+            expect(readFileSync(startsPath, "utf8")).toBe("started\n");
+        });
     });
 
     it("shows a forked child's window on the test's display and lets the test call it on its bus", async () => {
