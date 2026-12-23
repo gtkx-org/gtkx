@@ -495,9 +495,9 @@ type FutureOptions = {
      * and a key that the layout types only with Shift, such as `A`, gets a Shift press before it and a Shift release
      * after it while Shift is up, as a typist presses them. A character that the layout lacks, or types only at an
      * AltGr level, is committed to the focus widget's input method, as an input method commits it, so no key
-     * controller receives a key for it. Any other key that the layout lacks, such as `{F13}` on a US layout, throws
-     * before any key is sent. The keys never leave the process, so they need no compositor and reach no other client.
-     * The key tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     * controller receives a key for it, and throws when that widget has none. Any other key that the layout lacks, such
+     * as `{F13}` on a US layout, throws before any key is sent. The keys never leave the process, so they need no
+     * compositor and reach no other client. The key tools of the MCP server that `gtkx dev` runs follow the app's flag.
      *
      * @defaultValue `false`: `keyboard` finds the controllers a key would reach and calls them, and reproduces what
      * GTK would do with the key afterwards.

@@ -6,7 +6,7 @@ import { future } from "virtual:gtkx-config";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { fireEvent } from "../fire-event.js";
-import { ancestors, children, descendants, findAll } from "../traversal.js";
+import { ancestors, children, descendants } from "../traversal.js";
 import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
 import { patchMethods, runWithEventState } from "./pointer-sequence.js";
@@ -22,9 +22,8 @@ type TabOptions = {
 };
 
 type KeyAction = { keyval: number; isPress: boolean };
-type ParseStep = { actions: KeyAction[]; next: number };
 type TypedStep = { text: string } | { actions: KeyAction[] };
-type TypedParseStep = { step: TypedStep; next: number };
+type ParseStep = { step: TypedStep; next: number };
 type KeyEventController = Gtk.EventControllerKey | Gtk.EventControllerLegacy;
 type KeyStopController = KeyEventController | Gtk.ShortcutController;
 type ControllerStop = { widget: Gtk.Widget; controller: KeyStopController };
@@ -32,6 +31,8 @@ type CompletionStop = { widget: Gtk.Widget; completionList: Gtk.Widget };
 type KeyStop = ControllerStop | CompletionStop;
 type KeyTarget = { root: Gtk.Root | null; focus: Gtk.Widget | null };
 type MatchingShortcut = { shortcut: Gtk.Shortcut; host: Gtk.Widget; index: number };
+/** The widgets a key propagates through, from the one GTK delivers it to up to its window or the popover it stays in. */
+type KeyPath = [Gtk.Widget, ...Gtk.Widget[]];
 
 /**
  * The keys of a sequence whose presses nothing handled, named as `keyboard` input names them, and the widget GTK
@@ -75,6 +76,9 @@ const LITERAL_BRACE = "{{";
 const LEVEL_MODIFIERS = [0, Gdk.ModifierType.SHIFT_MASK];
 const NO_TEXT_INPUT_MODIFIERS = Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK;
 const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/** GTK's names for the controllers through which a window, dialog or popover runs the managed shortcuts below it. */
+const SHORTCUT_MANAGER_CONTROLLER_NAMES = ["gtk-shortcut-manager-capture", "gtk-shortcut-manager-bubble"];
 
 const MODIFIER_KEYVAL_TO_MASK: Record<number, number> = {
     [Gdk.KEY_Shift_L]: Gdk.ModifierType.SHIFT_MASK,
@@ -184,28 +188,32 @@ const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRel
     return { keyval, isPress, isRelease };
 };
 
-const parseCharAt = (input: string, i: number): ParseStep => {
-    const character = input.codePointAt(i) ?? 0;
-    const keyval = Gdk.unicodeToKeyval(character);
+const characterKeyActions = (character: string): KeyAction[] => {
+    const keyval = Gdk.unicodeToKeyval(character.codePointAt(0) ?? 0);
 
     if (future.v3RealKeyEvents && !isTypeable(keyval)) {
         throw usageError(new Error(`No key of the keyboard layout types ${keyLabel(keyval)}`));
     }
 
-    return {
-        actions: [
-            { keyval, isPress: true },
-            { keyval, isPress: false },
-        ],
-        next: i + String.fromCodePoint(character).length,
-    };
+    return [
+        { keyval, isPress: true },
+        { keyval, isPress: false },
+    ];
 };
 
-const parseBraceAt = (input: string, i: number): ParseStep | null => {
+const characterActions = (text: string): KeyAction[] => Array.from(text).flatMap(characterKeyActions);
+
+const parseCharAt = (input: string, i: number): ParseStep => {
+    const text = String.fromCodePoint(input.codePointAt(i) ?? 0);
+
+    return { step: { text }, next: i + text.length };
+};
+
+const parseBraceAt = (input: string, i: number): ParseStep => {
     const endBrace = input.indexOf("}", i);
 
     if (endBrace === -1) {
-        return null;
+        throw usageError(new Error(`Unclosed key descriptor at ${String(i)} in "${input}"; type a literal { as {{`));
     }
 
     const { keyval, isPress, isRelease } = parseKeyToken(input.slice(i + 1, endBrace));
@@ -219,55 +227,15 @@ const parseBraceAt = (input: string, i: number): ParseStep | null => {
         actions.push({ keyval, isPress: false });
     }
 
-    return { actions, next: endBrace + 1 };
+    return { step: { actions }, next: endBrace + 1 };
 };
 
-const parseStepAt = (input: string, i: number): ParseStep | null =>
-    input[i] === "{" ? parseBraceAt(input, i) : parseCharAt(input, i);
-
-const parseKeyboardInput = (input: string): KeyAction[] => {
-    const actions: KeyAction[] = [];
-    let i = 0;
-
-    while (i < input.length) {
-        const step = parseStepAt(input, i);
-
-        if (step === null) {
-            break;
-        }
-
-        actions.push(...step.actions);
-        i = step.next;
-    }
-
-    return actions;
-};
-
-const characterActions = (text: string): KeyAction[] =>
-    Array.from(text, (character) => parseCharAt(character, 0).actions).flat();
-
-const parseTypedCharAt = (input: string, i: number): TypedParseStep => {
-    const text = String.fromCodePoint(input.codePointAt(i) ?? 0);
-
-    return { step: { text }, next: i + text.length };
-};
-
-const parseTypedStepAt = (input: string, i: number): TypedParseStep => {
+const parseStepAt = (input: string, i: number): ParseStep => {
     if (input.startsWith(LITERAL_BRACE, i)) {
         return { step: { text: "{" }, next: i + LITERAL_BRACE.length };
     }
 
-    if (input[i] !== "{") {
-        return parseTypedCharAt(input, i);
-    }
-
-    const brace = parseBraceAt(input, i);
-
-    if (brace === null) {
-        throw usageError(new Error(`Unclosed key descriptor at ${String(i)} in "${input}"; type a literal { as {{`));
-    }
-
-    return { step: { actions: brace.actions }, next: brace.next };
+    return input[i] === "{" ? parseBraceAt(input, i) : parseCharAt(input, i);
 };
 
 const parseTypedInput = (input: string): TypedStep[] => {
@@ -275,13 +243,16 @@ const parseTypedInput = (input: string): TypedStep[] => {
     let i = 0;
 
     while (i < input.length) {
-        const { step, next } = parseTypedStepAt(input, i);
+        const { step, next } = parseStepAt(input, i);
         steps.push(step);
         i = next;
     }
 
     return steps;
 };
+
+const parseKeyboardInput = (input: string): KeyAction[] =>
+    parseTypedInput(input).flatMap((step) => ("actions" in step ? step.actions : characterActions(step.text)));
 
 const updateModifierState = (state: UserEventState, action: KeyAction): void => {
     const mask = MODIFIER_KEYVAL_TO_MASK[action.keyval];
@@ -323,32 +294,53 @@ const isTriggerMatch = (
     return false;
 };
 
-const hasShortcut = (controller: Gtk.ShortcutController, shortcut: Gtk.Shortcut): boolean => {
+const isManagedController = (controller: Gtk.EventController): controller is Gtk.ShortcutController =>
+    controller instanceof Gtk.ShortcutController && controller.getScope() !== Gtk.ShortcutScope.LOCAL;
+
+const shortcutsOn = function* (controller: Gtk.ShortcutController): Generator<Gtk.Shortcut> {
     const count = controller.getNItems();
 
     for (let i = 0; i < count; i++) {
-        if (controller.getItem(i) === shortcut) {
-            return true;
+        const shortcut = controller.getItem(i);
+
+        if (shortcut instanceof Gtk.Shortcut) {
+            yield shortcut;
+        }
+    }
+};
+
+/** The shortcuts of the managed and global controllers on a widget and below it, each with the widget that holds it. */
+const managedShortcuts = function* (widget: Gtk.Widget): Generator<[Gtk.Shortcut, Gtk.Widget]> {
+    for (const controller of controllersOn(widget).filter(isManagedController)) {
+        for (const shortcut of shortcutsOn(controller)) {
+            yield [shortcut, widget];
         }
     }
 
-    return false;
+    for (const child of children(widget)) {
+        yield* managedShortcuts(child);
+    }
 };
 
-const isManagingShortcut = (controller: Gtk.EventController, shortcut: Gtk.Shortcut): boolean =>
-    controller instanceof Gtk.ShortcutController &&
-    controller.getScope() !== Gtk.ShortcutScope.LOCAL &&
-    hasShortcut(controller, shortcut);
+/** The widgets that hold the shortcuts a manager controller matched, found with one walk of the widgets it manages. */
+const managedShortcutHosts = (manager: Gtk.Widget, shortcuts: Gtk.Shortcut[]): Map<Gtk.Shortcut, Gtk.Widget> => {
+    const hosts: Map<Gtk.Shortcut, Gtk.Widget> = new Map();
 
-const managedShortcutHost = (manager: Gtk.Widget, shortcut: Gtk.Shortcut): Gtk.Widget | null => {
-    for (const current of [manager, ...descendants(manager)]) {
-        if (controllersOn(current).some((controller) => isManagingShortcut(controller, shortcut))) {
-            return current;
+    for (const [shortcut, host] of managedShortcuts(manager)) {
+        if (shortcuts.includes(shortcut)) {
+            hosts.set(shortcut, host);
+        }
+
+        if (hosts.size === shortcuts.length) {
+            break;
         }
     }
 
-    return null;
+    return hosts;
 };
+
+const isShortcutManager = (controller: Gtk.ShortcutController): boolean =>
+    SHORTCUT_MANAGER_CONTROLLER_NAMES.includes(controller.getName() ?? "");
 
 const isShortcutLive = (host: Gtk.Widget): boolean => host.isSensitive() && host.getMapped();
 
@@ -385,27 +377,31 @@ const matchingShortcuts = (
 
     const areMnemonicsEnabled = mnemonicModifiersFor(widget, keyval, modifiers) === controller.getMnemonicsModifiers();
     const offset = areMnemonicsEnabled ? (lastActivatedShortcuts.get(controller) ?? 0) + 1 : 0;
-    const matches: MatchingShortcut[] = [];
+    const matches: Omit<MatchingShortcut, "host">[] = [];
 
     for (let j = 0; j < count; j++) {
         const index = (offset + j) % count;
         const shortcut = controller.getItem(index);
 
         if (
-            !(shortcut instanceof Gtk.Shortcut) ||
-            !isTriggerMatch(shortcut.getTrigger(), keyval, modifiers, areMnemonicsEnabled)
+            shortcut instanceof Gtk.Shortcut &&
+            isTriggerMatch(shortcut.getTrigger(), keyval, modifiers, areMnemonicsEnabled)
         ) {
-            continue;
-        }
-
-        const host = managedShortcutHost(widget, shortcut) ?? widget;
-
-        if (isShortcutLive(host)) {
-            matches.push({ shortcut, host, index });
+            matches.push({ shortcut, index });
         }
     }
 
-    return matches;
+    const hosts =
+        matches.length > 0 && isShortcutManager(controller)
+            ? managedShortcutHosts(
+                  widget,
+                  matches.map(({ shortcut }) => shortcut),
+              )
+            : new Map<Gtk.Shortcut, Gtk.Widget>();
+
+    return matches
+        .map((match) => ({ ...match, host: hosts.get(match.shortcut) ?? widget }))
+        .filter(({ host }) => isShortcutLive(host));
 };
 
 const didActivateMatchingShortcut = (
@@ -579,26 +575,36 @@ const holdsFocus = (widget: Gtk.Widget): boolean => {
     return focus?.getMapped() === true && (focus === widget || focus.isAncestor(widget));
 };
 
-const isGrabbingPopover = (widget: Gtk.Widget): boolean => widget instanceof Gtk.Popover && widget.getAutohide();
+const isGrabbingPopover = (widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Popover && widget.getAutohide() && widget.getMapped();
 
 /**
- * The widgets a key propagates through in the widget's window, from the one GTK delivers it to: the focus widget, or
- * the window itself while its focus widget is not on screen. An open autohide popover holds GTK's grab, and the one
+ * The window a key goes to: the widget's window while it is on screen, or else the window the compositor focuses, the
+ * newest when it has not focused one yet, as after the key closed the widget's window.
+ */
+const findKeyWindow = (widget: Gtk.Widget): Gtk.Root | null => {
+    const root = widget.getRoot();
+
+    return root?.getMapped() ? root : (activeToplevel() ?? mappedToplevels()[0] ?? null);
+};
+
+/** The window's focus widget, or the window itself while its focus widget is not on screen. */
+const getKeyFocus = (window: Gtk.Root): Gtk.Widget => {
+    const focus = window.getFocus();
+
+    return focus?.getMapped() ? focus : window;
+};
+
+/**
+ * The path of a key to the window, from its focus widget. An open autohide popover holds GTK's grab, and the one
  * opened last is last in the tree: a key whose focus widget is outside it goes to the popover, and a key inside it
  * propagates no further than the popover.
  */
-const keyPropagationPath = (widget: Gtk.Widget): Gtk.Widget[] => {
-    const root = widget.getRoot();
-
-    if (root === null) {
-        return [widget, ...ancestors(widget)];
-    }
-
-    const focus = root.getFocus();
-    const target = focus?.getMapped() === true ? focus : root;
-    const grab = findAll(root, isGrabbingPopover).at(-1);
-    const eventWidget = grab === undefined || (target.isSensitive() && target.isAncestor(grab)) ? target : grab;
-    const path = [eventWidget];
+const keyPropagationPath = (window: Gtk.Root): KeyPath => {
+    const focus = getKeyFocus(window);
+    const grab = descendants(window).filter(isGrabbingPopover).toArray().at(-1);
+    const eventWidget = grab === undefined || (focus.isSensitive() && focus.isAncestor(grab)) ? focus : grab;
+    const path: KeyPath = [eventWidget];
 
     for (const ancestor of ancestors(eventWidget)) {
         path.push(ancestor);
@@ -611,16 +617,13 @@ const keyPropagationPath = (widget: Gtk.Widget): Gtk.Widget[] => {
     return path;
 };
 
-const keyEventWidget = (widget: Gtk.Widget): Gtk.Widget => keyPropagationPath(widget)[0] ?? widget;
-
-const keyPropagationChain = (widget: Gtk.Widget): KeyStop[] => {
-    const chain = keyPropagationPath(widget);
-    const [eventWidget = widget] = chain;
+const keyPropagationChain = (path: KeyPath): KeyStop[] => {
+    const [eventWidget] = path;
 
     return [
-        ...chain.toReversed().flatMap((current) => keyStopsInPhase(current, Gtk.PropagationPhase.CAPTURE, eventWidget)),
+        ...path.toReversed().flatMap((current) => keyStopsInPhase(current, Gtk.PropagationPhase.CAPTURE, eventWidget)),
         ...keyStopsInPhase(eventWidget, Gtk.PropagationPhase.TARGET, eventWidget),
-        ...chain.flatMap((current) => keyStopsInPhase(current, Gtk.PropagationPhase.BUBBLE, eventWidget)),
+        ...path.flatMap((current) => keyStopsInPhase(current, Gtk.PropagationPhase.BUBBLE, eventWidget)),
     ];
 };
 
@@ -700,7 +703,7 @@ const KeyEventSourceClass = getSharedClass(Symbol.for("gtkx.testing.key-event-so
 
 /**
  * The key event GDK gives for the action's key, as an input method receives it, or `null` for a character the
- * keyboard layout lacks or a widget outside a realized window, such as one whose window the key's press closed.
+ * keyboard layout lacks.
  *
  * TODO: GTK 4.22 builds the key events it gives an input method with `is_modifier` always false, so the event's
  * `isModifier()` reports the layout's modifier keys as GDK's own events do. Remove once a GTK release that GTKX
@@ -713,10 +716,6 @@ const createKeyEvent = (
     modifiers: Gdk.ModifierType,
     time?: number,
 ): Gdk.KeyEvent | null => {
-    if (!widget.getRoot()?.getSurface()) {
-        return null;
-    }
-
     const source = new KeyEventSourceClass();
     didInputMethodFilter(source, widget, action, modifiers, time);
     const { event } = source;
@@ -732,7 +731,7 @@ const createKeyEvent = (
 /**
  * The key event for the action's key when it carries the action's keyval and the held modifiers, as a real key's
  * event does, or `null` when the keyboard layout types the keyval only at another Shift level, as `A` without Shift,
- * or not at all, or when the widget is outside a realized window.
+ * or not at all.
  */
 const createHeldKeyEvent = (
     widget: Gtk.Widget,
@@ -906,10 +905,11 @@ const isKeyTargetInvalidated = (widget: Gtk.Widget, target: KeyTarget): boolean 
     return current.root !== target.root || current.focus !== target.focus || !widget.getMapped();
 };
 
-const didHandlePress = (widget: Gtk.Widget, keyval: number, modifiers: Gdk.ModifierType): boolean => {
+const didHandlePress = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): boolean => {
+    const [widget] = path;
     const target = keyTargetFor(widget);
 
-    for (const stop of keyPropagationChain(widget)) {
+    for (const stop of keyPropagationChain(path)) {
         if (didStopHandlePress(stop, keyval, modifiers) || isKeyTargetInvalidated(widget, target)) {
             return true;
         }
@@ -918,20 +918,26 @@ const didHandlePress = (widget: Gtk.Widget, keyval: number, modifiers: Gdk.Modif
     return false;
 };
 
-const emitKeyReleased = (widget: Gtk.Widget, keyval: number, modifiers: Gdk.ModifierType): void => {
-    for (const stop of keyPropagationChain(widget)) {
-        if (
-            "controller" in stop &&
-            !(stop.controller instanceof Gtk.ShortcutController) &&
-            didKeyOrLegacyControllerHandle(stop.controller, stop.widget, { keyval, isPress: false }, modifiers)
-        ) {
+const didStopHandleRelease = (stop: KeyStop, keyval: number, modifiers: Gdk.ModifierType): boolean =>
+    "controller" in stop &&
+    !(stop.controller instanceof Gtk.ShortcutController) &&
+    didKeyOrLegacyControllerHandle(stop.controller, stop.widget, { keyval, isPress: false }, modifiers);
+
+/** Releases the key along the path until a controller handles it or removes the widget it goes to, as GTK does. */
+const emitKeyReleased = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): void => {
+    const [widget] = path;
+
+    for (const stop of keyPropagationChain(path)) {
+        if (didStopHandleRelease(stop, keyval, modifiers) || !widget.getRealized()) {
             return;
         }
     }
 };
 
-const applyKeyPress = async (widget: Gtk.Widget, keyval: number, modifiers: Gdk.ModifierType): Promise<boolean> => {
-    if (didHandlePress(widget, keyval, modifiers)) {
+const applyKeyPress = async (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): Promise<boolean> => {
+    const [widget] = path;
+
+    if (didHandlePress(path, keyval, modifiers)) {
         return true;
     }
 
@@ -945,26 +951,24 @@ const applyKeyPress = async (widget: Gtk.Widget, keyval: number, modifiers: Gdk.
 };
 
 /**
- * The window a key goes to: the widget's window while it is on screen, or else the window the compositor focuses, the
- * newest when it has not focused one yet, as after the key closed the widget's window.
+ * Commits the character of a key the keyboard layout lacks to the focus widget's input method, as an input method does.
+ * Throws when the focus widget has none that GTK lists, such as a `VteTerminal`, which keeps its own private.
  */
-const findKeyWindow = (widget: Gtk.Widget): Gtk.Root | null => {
-    const root = widget.getRoot();
-
-    return root?.getMapped() ? root : (activeToplevel() ?? mappedToplevels()[0] ?? null);
-};
-
-/** Commits the character of a key the keyboard layout lacks to the focus widget's input method, as an input method does. */
 const didCommitToFocus = (window: Gtk.Root, keyval: number, modifiers: Gdk.ModifierType): boolean => {
-    const focus = window.getFocus();
-    const inputMethod =
-        focus === null
-            ? null
-            : (queryAllControllers(focus, Gtk.EventControllerKey)
-                  .find((controller) => controller.getImContext() !== null)
-                  ?.getImContext() ?? null);
+    const inputMethod = queryAllControllers(getKeyFocus(window), Gtk.EventControllerKey)
+        .map((controller) => controller.getImContext())
+        .find((context) => context !== null);
 
-    return inputMethod !== null && didCommitCharacter(inputMethod, keyval, modifiers);
+    if (!inputMethod) {
+        throw usageError(
+            new Error(
+                `No key of the keyboard layout types ${keyLabel(keyval)}, and the focus widget has no input method ` +
+                    "that takes it as committed text",
+            ),
+        );
+    }
+
+    return didCommitCharacter(inputMethod, keyval, modifiers);
 };
 
 /**
@@ -1038,43 +1042,56 @@ const isUnhandledPress = async (widget: Gtk.Widget, state: UserEventState, actio
 
     const modifiers = state.modifierState;
     updateModifierState(state, action);
+    const window = findKeyWindow(widget);
+    const path = window && keyPropagationPath(window);
 
     if (!action.isPress) {
-        emitKeyReleased(widget, action.keyval, modifiers);
+        if (path) {
+            emitKeyReleased(path, action.keyval, modifiers);
+        }
 
         return false;
     }
 
-    const isHandled = await applyKeyPress(widget, action.keyval, modifiers);
+    const isHandled = path !== null && (await applyKeyPress(path, action.keyval, modifiers));
 
     return !isHandled && MODIFIER_KEYVAL_TO_MASK[action.keyval] === undefined;
 };
 
 /**
  * Returns a function that resolves the widget keys meant for `widget` reach now: the widget, or the widget outside it
- * that focus has moved to since, as after a {Tab}.
+ * that focus has moved to since, as after a {Tab}. Once a key takes the widget off the screen, they reach the focus of
+ * its window, such as the field that replaced it, or of the window that has the focus after a key closed its own.
  */
 const followKeyFocus = (widget: Gtk.Widget): (() => Gtk.Widget) => {
-    const start = keyTargetFor(widget);
+    const window = widget.getRoot() ?? widget;
+    const { focus: startFocus } = keyTargetFor(widget);
 
     return () => {
-        const { root, focus } = keyTargetFor(widget);
+        const keyWindow = findKeyWindow(window);
 
-        return root === start.root && focus !== null && focus !== start.focus && !focus.isAncestor(widget)
-            ? focus
-            : widget;
+        if (keyWindow === null) {
+            return window;
+        }
+
+        const focus = getKeyFocus(keyWindow);
+        const isKept = focus === keyWindow || focus === startFocus || focus.isAncestor(widget);
+
+        return widget.getMapped() && isKept ? widget : focus;
     };
 };
 
 /**
- * Applies the key actions in the widget's window, each to the widget GTK delivers it to, and returns the keyvals of
- * the presses, other than modifiers, that nothing handled.
+ * Applies the key actions in the widget's window, each to the widget GTK delivers it to by then, and returns the
+ * keyvals of the presses, other than modifiers, that nothing handled. A key can remove the widget, so the actions
+ * follow its window.
  */
 const applyKeyActions = async (widget: Gtk.Widget, state: UserEventState, actions: KeyAction[]): Promise<number[]> => {
+    const window = widget.getRoot() ?? widget;
     const unhandled: number[] = [];
 
     for (const action of actions) {
-        if (await isUnhandledPress(keyEventWidget(widget), state, action)) {
+        if (await isUnhandledPress(window, state, action)) {
             unhandled.push(action.keyval);
         }
     }
@@ -1097,8 +1114,9 @@ const canTakeFocus = (widget: Gtk.Widget): boolean => widget.getFocusable() && w
 
 /**
  * Focuses a target whose window has its focus elsewhere, as a user does before typing. An entry that delegates its
- * focus to its text, such as a search entry, takes it there without selecting the text, as a click does. A widget
- * that passes its focus to a child, such as a menu button to its button, focuses that child.
+ * focus to its text, such as a search entry, takes it there without selecting the text, as a click does, while that
+ * text is on screen: an editable label shows it only while it is edited. A widget that passes its focus to a child,
+ * such as a menu button to its button, focuses that child.
  */
 const focusKeyTarget = (widget: Gtk.Widget): void => {
     if (holdsFocus(widget)) {
@@ -1107,24 +1125,32 @@ const focusKeyTarget = (widget: Gtk.Widget): void => {
 
     const delegate = getEditableDelegate(widget);
 
-    if (delegate instanceof Gtk.Text && canTakeFocus(delegate)) {
+    if (delegate instanceof Gtk.Text && delegate.getMapped() && canTakeFocus(delegate)) {
         delegate.grabFocusWithoutSelecting();
     } else {
         widget.grabFocus();
     }
 };
 
+/** Focuses the widget and sends the key sequence to the window's focus widget. */
+const keyboard = (state: UserEventState, widget: Gtk.Widget, input: string): Promise<void> =>
+    wrapEvent(widget, async () => {
+        focusKeyTarget(widget);
+        await applyKeyActions(widget, state, parseKeyboardInput(input));
+    });
+
 /**
- * Focuses the widget, sends the key sequence to the window's focus widget and reports the keys whose presses nothing
- * on that widget or its ancestors handled, with the widget the first key went to.
+ * Presses the keys as `keyboard` does, and reports the keys whose presses nothing on the focus widget or its ancestors
+ * handled, with the widget the first key went to.
  */
-const keyboard = async (state: UserEventState, widget: Gtk.Widget, input: string): Promise<KeyboardReport> => {
+const reportKeyboard = async (state: UserEventState, widget: Gtk.Widget, input: string): Promise<KeyboardReport> => {
     let unhandled: number[] = [];
     let keyWidget = widget;
 
     await wrapEvent(widget, async () => {
         focusKeyTarget(widget);
-        keyWidget = keyEventWidget(widget);
+        const window = findKeyWindow(widget);
+        keyWidget = window ? keyPropagationPath(window)[0] : widget;
         unhandled = await applyKeyActions(widget, state, parseKeyboardInput(input));
     });
 
@@ -1138,9 +1164,7 @@ const focusedKeyWidget = (): Gtk.Widget => {
         throw usageError(new Error("No window is open to receive the keys"));
     }
 
-    const focus = window.getFocus();
-
-    return focus?.getMapped() ? focus : window;
+    return getKeyFocus(window);
 };
 
 export {
@@ -1152,6 +1176,7 @@ export {
     keyboard,
     type KeyboardReport,
     parseTypedInput,
+    reportKeyboard,
     tab,
     type TabOptions,
     type TypedStep,

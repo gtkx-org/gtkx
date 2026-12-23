@@ -21,7 +21,15 @@ import {
     unhover,
     zoom,
 } from "./gesture.js";
-import { focusedKeyWidget, heldModifiers, keyboard, type KeyboardReport, tab, type TabOptions } from "./keyboard.js";
+import {
+    focusedKeyWidget,
+    heldModifiers,
+    keyboard,
+    type KeyboardReport,
+    reportKeyboard,
+    tab,
+    type TabOptions,
+} from "./keyboard.js";
 import { pointer, type PointerInput } from "./pointer.js";
 import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
@@ -72,10 +80,11 @@ type UserEvent = {
     /** Moves focus forward or backward within the root. */
     tab: (widget: Gtk.Accessible, options?: TabOptions) => Promise<void>;
     /**
-     * Types into an editable widget one character at a time, committing each as an input method commits a typed key,
-     * so a character typed over a selection replaces it as a key press does. Keys named in braces, such as `{Enter}`,
-     * `{Backspace}` or `{Tab}`, are pressed as `keyboard` presses them, and a doubled opening brace types a literal `{`.
-     * Once a key moves focus out of the widget, as `{Tab}` does, the rest of the text goes to the newly focused widget.
+     * Types into an editable widget one character at a time, committing each as an input method commits a typed key, so
+     * a character typed over a selection replaces it as a key press does. Keys named in braces, such as `{Enter}`,
+     * `{Backspace}` or `{Tab}`, are pressed as `keyboard` presses them, and a doubled opening brace types a literal
+     * `{`. Once a key moves focus out of the widget, as `{Tab}` does, or a character makes the app remove it, the rest
+     * of the text goes to the widget that has the focus by then.
      */
     type: (widget: Gtk.Accessible, text: string, options?: TypeOptions) => Promise<void>;
     /** Deletes all text from an editable widget. */
@@ -229,18 +238,20 @@ type UserEvent = {
      */
     scroll: (widget: Gtk.Accessible, delta: ScrollDelta) => Promise<void>;
     /**
-     * Presses a key sequence as a user does on the keyboard. Each key goes to the focus widget of the window, or to
-     * the window itself while its focus widget is not on screen, and propagates through its ancestors as a real key
-     * does. While an autohide popover is open, a key whose focus widget is outside it goes to the popover. A given
-     * widget is focused first unless it holds or contains the focus, as a user would before typing; a menu button
-     * passes the focus to its button. A widget that cannot take focus and passes it to no child leaves it where it
-     * is, so its own key controllers do not receive the keys. Without a widget, the keys go to the focus widget of the
-     * active window, as in Testing Library.
+     * Presses a key sequence as a user does on the keyboard. Each key goes to the focus widget of the window, or to the
+     * window itself while its focus widget is not on screen, and propagates through its ancestors as a real key does.
+     * While an autohide popover is open, a key whose focus widget is outside it goes to the popover. Once a key closes
+     * the window, the rest go to the window that has the focus by then. A given widget is focused first unless it holds
+     * or contains the focus, as a user would before typing; a menu button passes the focus to its button, and a
+     * `GtkEditableLabel` that is not being edited keeps it, so `{Enter}` starts editing. A widget that cannot take
+     * focus and passes it to no child leaves it where it is, so its own key controllers do not receive the keys.
+     * Without a widget, the keys go to the focus widget of the active window, as in Testing Library.
      *
      * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
      * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
      * trailing `>`, as in `{Super>}`, and release it with a leading `/`, as in `{/Super}`. A lock key such as
-     * `{CapsLock}` is pressed without changing the lock state.
+     * `{CapsLock}` is pressed without changing the lock state. A doubled opening brace types a literal `{`, and a brace
+     * that is never closed throws before any key is sent.
      *
      * Keys go through input methods, key bindings and key controllers, including the ones GTK's own widgets add, so
      * printable keys type into a focused text field and `{Space}` or `{Enter}` selects a swatch in a
@@ -271,12 +282,13 @@ type UserEvent = {
      * - A WebKit web view.
      *
      * With `future.v3RealKeyEvents`, the window's surface emits each key as GDK emits a key from the compositor, and
-     * GTK handles it as a real key: the handlers listed above receive it, every controller's `getCurrentEvent()` is
-     * the key's event, with its time, and a key controller's `forward()` works. A key to a focus widget that is not on
+     * GTK handles it as a real key: the handlers listed above receive it, every controller's `getCurrentEvent()` is the
+     * key's event, with its time, and a key controller's `forward()` works. A key to a focus widget that is not on
      * screen stops there, a press continues through the widgets it started on after a handler moves the focus, and a
      * release goes to the window that holds the focus when it happens. `{Shift>}a` arrives as `A`, and a key that the
      * layout types only with Shift, such as `A`, gets a Shift press and release around it while Shift is up. A
-     * character that the layout lacks or types only at an AltGr level reaches no key controller, and any other key
+     * character that the layout lacks or types only at an AltGr level reaches no key controller, and throws when the
+     * focus widget has no input method that GTK lists among its controllers, such as a `VteTerminal`. Any other key
      * that the layout lacks, such as `{F13}` on a US layout, throws before any key is sent.
      */
     keyboard: {
@@ -388,7 +400,8 @@ const userEventReports = {
     ): Promise<DragAndDropReport> => ({
         isDropped: await dragAndDrop(defaultState, requireWidget(source), requireWidget(target), undefined, options),
     }),
-    keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> => keyboard(defaultState, ...resolveKeyboardArgs(args)),
+    keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> =>
+        reportKeyboard(defaultState, ...resolveKeyboardArgs(args)),
     scroll: async (target: Gtk.Accessible, delta: ScrollDelta): Promise<ScrollReport> => ({
         isHandled: await scroll(defaultState, requireWidget(target), delta),
     }),
@@ -483,7 +496,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         ),
         slide: after(onWidget(slide)),
         scroll: after(onWidget(silently((widget: Gtk.Widget, delta: ScrollDelta) => scroll(state, widget, delta)))),
-        keyboard: after(silently((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args)))),
+        keyboard: after((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args))),
         pointer: after(
             onWidget((widget: Gtk.Widget, input: PointerInput, options?: PointerOptions): Promise<void> =>
                 pointer(state, widget, input, options),
