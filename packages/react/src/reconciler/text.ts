@@ -27,7 +27,7 @@ type TextChange = CharRange & { length: number };
  */
 type BufferRun = InlineText & CharRange & { anchor: Gtk.TextChildAnchor | null };
 
-type LaidOutTag = CharRange & { node: ElementNode };
+type LaidOutTag = CharRange & { node: ElementNode; tag: Gtk.TextTag };
 
 /** The content children of a buffer, laid out as runs, with the character offsets their tags and marks cover. */
 type BufferLayout = {
@@ -60,18 +60,19 @@ type SharedLine = Pick<Span, "heldFrom" | "heldTo" | "from" | "to"> & { link: Sh
 
 type Match = { units: number; chars: number };
 
+/**
+ * What a buffer held when GTKX last wrote its content children: `length` characters, with each tag on its range.
+ * Nothing but GTKX, such as typing, an undo or the app's own calls, has changed the first `head` or the last `tail` of
+ * them since. Both are infinite until something does.
+ */
+type WrittenContent = { length: number; tagRanges: Map<Gtk.TextTag, CharRange>; head: number; tail: number };
+
 const dirtyHosts: Set<ElementNode> = new Set();
 const anchorMoveHosts: Set<ElementNode> = new Set();
 const refusedHosts: Set<ElementNode> = new Set();
 const tagTables: WeakMap<object, Gtk.TextTagTable> = new WeakMap();
 const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
-/**
- * Whether each buffer GTKX has written its content children to changed since then by anything but that write, such as
- * typing, an undo or the app's own calls. GTK reports every change to a buffer's text with `changed`.
- */
-const editedBuffers: WeakMap<Gtk.TextBuffer, boolean> = new WeakMap();
-/** The range each tag covered when GTKX last wrote the content of its buffer. */
-const writtenTagRanges: WeakMap<Gtk.TextTag, CharRange> = new WeakMap();
+const writtenContents: WeakMap<Gtk.TextBuffer, WrittenContent> = new WeakMap();
 /**
  * The text each buffer held when GTKX last wrote or read its `text`, or null once anything else changed it since. GTK
  * reports every change to a buffer's text with `changed`.
@@ -455,13 +456,7 @@ const detachTag = (tag: Gtk.TextTag, table: Gtk.TextTagTable, name: string | nul
     }
 };
 
-const ensureTag = (table: Gtk.TextTagTable, node: ElementNode): void => {
-    const tag = node.object;
-
-    if (!(tag instanceof Gtk.TextTag) || tagTables.get(tag) === table) {
-        return;
-    }
-
+const addTag = (table: Gtk.TextTagTable, { node, tag }: LaidOutTag): void => {
     const name = typeof node.props.name === "string" ? node.props.name : null;
     detachTag(tag, table, name);
 
@@ -513,10 +508,21 @@ const addObject = (layout: BufferLayout, object: InlineObject): void => {
     layout.offset += 1;
 };
 
-const layOutTag = (layout: BufferLayout, node: ElementNode): void => {
-    const start = layout.offset;
+/** Lays out `text`. The half of a surrogate pair it starts with adds no character when the text before holds the other. */
+const addText = (layout: BufferLayout, text: string): void => {
+    const { run } = layout;
+    const completesPair =
+        isLowSurrogate(text.charCodeAt(0)) && isHighSurrogate(run.text.charCodeAt(run.text.length - 1));
+    run.text += text;
+    layout.offset += charLength(text) - (completesPair ? 1 : 0);
+};
+
+/** Lays out the tag element `node`, before the tags in it: GTK ranks a tag above those its table already holds. */
+const layOutTag = (layout: BufferLayout, node: ElementNode, tag: Gtk.TextTag): void => {
+    const laidOut = { node, tag, start: layout.offset, end: layout.offset };
+    layout.tags.push(laidOut);
     layOutContent(layout, node.content);
-    layout.tags.push({ node, start, end: layout.offset });
+    laidOut.end = layout.offset;
 };
 
 const contentPaintable = (node: ElementNode): Gdk.Paintable | null => {
@@ -554,10 +560,9 @@ const layOutAnchor = (layout: BufferLayout, node: ElementNode): void => {
 const layOutContent = (layout: BufferLayout, nodes: ContentChild[]): void => {
     for (const child of nodes) {
         if (child.kind === TEXT_KIND) {
-            layout.run.text += child.text;
-            layout.offset += charLength(child.text);
-        } else if (child.contentKind === "tag") {
-            layOutTag(layout, child);
+            addText(layout, child.text);
+        } else if (child.object instanceof Gtk.TextTag) {
+            layOutTag(layout, child, child.object);
         } else if (child.contentKind === "anchor") {
             layOutAnchor(layout, child);
         } else {
@@ -716,9 +721,11 @@ const sharedLines = (span: Span): SharedLine[] => {
 
 /**
  * Returns the edits, in the order they appear in the buffer, that make the characters of `buffer` from `start` to `end`
- * hold `content`: one for each stretch that differs between the lines both hold, as {@link sharedLines} finds them.
+ * hold `written`: one for each stretch that differs between the lines both hold, as {@link sharedLines} finds them. Half
+ * of a surrogate pair on its own becomes a replacement character, as GTK holds only valid Unicode.
  */
-const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, content: InlineText): ContentEdit[] => {
+const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, written: InlineText): ContentEdit[] => {
+    const content = { ...written, text: written.text.toWellFormed() };
     const held = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
     const span = trimSpan(buffer, {
         start,
@@ -804,24 +811,13 @@ const applyEdits = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): void
     }
 };
 
-/** The range of the text each of `changes`, in the order they appear in a text, writes once they are all made. */
-const writtenRanges = (changes: readonly TextChange[]): CharRange[] => {
-    let shift = 0;
-
-    return changes.map(({ start, end, length }) => {
-        const range = { start: start + shift, end: start + shift + length };
-        shift += length - end + start;
-
-        return range;
-    });
-};
-
 /**
  * Makes `buffer` hold `runs`, writing only the characters that differ from what it holds, so the cursor, the selection
  * and the tags on the rest stay. The write replaces the buffer's undo history, as a `text` write does; when the buffer
- * already holds the runs, such as the text the user typed, nothing is written. Returns the ranges of the text written.
+ * already holds the runs, such as the text the user typed, nothing is written. Returns the changes in the order they
+ * appear in the buffer.
  */
-const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): CharRange[] => {
+const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): TextChange[] => {
     let start = 0;
     const edits = runs.flatMap((run) => {
         const end = run.anchor === null ? buffer.getCharCount() : buffer.getIterAtChildAnchor(run.anchor).getOffset();
@@ -837,7 +833,7 @@ const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): CharRange[] => {
         buffer.endIrreversibleAction();
     }
 
-    return writtenRanges(edits);
+    return edits;
 };
 
 /**
@@ -868,7 +864,7 @@ const attachAnchoredWidget = (view: Gtk.TextView | null, node: ElementNode): voi
 };
 
 /** Returns whether `tag` covers exactly the characters of `buffer` from `start` to `end`. */
-const coversExactly = (buffer: Gtk.TextBuffer, tag: Gtk.TextTag, { start, end }: CharRange): boolean => {
+const coversExactly = (buffer: Gtk.TextBuffer, { tag, start, end }: LaidOutTag): boolean => {
     const iter = buffer.getStartIter();
 
     if (!iter.startsTag(tag) && !iter.forwardToTagToggle(tag)) {
@@ -884,37 +880,81 @@ const coversExactly = (buffer: Gtk.TextBuffer, tag: Gtk.TextTag, { start, end }:
     return iter.getOffset() === end && !iter.forwardToTagToggle(tag);
 };
 
-const touches = (range: CharRange, other: CharRange): boolean => range.start <= other.end && other.start <= range.end;
+/** Starts the record of `buffer`, before GTKX first writes to it, and keeps it up to date with what changes there. */
+const trackContent = (buffer: Gtk.TextBuffer): WrittenContent => {
+    const content: WrittenContent = { length: 0, tagRanges: new Map(), head: Infinity, tail: Infinity };
+
+    const recordEdit = (start: number, end: number): void => {
+        content.head = Math.min(content.head, start);
+        content.tail = Math.min(content.tail, buffer.getCharCount() - end);
+    };
+
+    const recordInsertion = (location: Pick<Gtk.TextIter, "getOffset">): void => {
+        const offset = location.getOffset();
+        recordEdit(offset, offset);
+    };
+
+    buffer.connect("insert-text", recordInsertion);
+    buffer.connect("insert-paintable", recordInsertion);
+    buffer.connect("insert-child-anchor", recordInsertion);
+    buffer.connect("delete-range", (start, end) => {
+        recordEdit(start.getOffset(), end.getOffset());
+    });
+
+    const forgetTag = (tag: Gtk.TextTag): void => {
+        content.tagRanges.delete(tag);
+    };
+
+    buffer.connect("apply-tag", forgetTag);
+    buffer.connect("remove-tag", forgetTag);
+
+    return content;
+};
+
+/** The one change that covers everything but GTKX's own writes since GTKX wrote `content` to `buffer`. */
+const outsideChange = (buffer: Gtk.TextBuffer, { length, head, tail }: WrittenContent): TextChange => ({
+    start: head,
+    end: length - tail,
+    length: buffer.getCharCount() - head - tail,
+});
+
+/** Where a tag on `range` lies once `change` is made, or null when the change touches the range. */
+const movedRange = (range: CharRange | null, { start, end, length }: TextChange): CharRange | null => {
+    if (range === null || range.end < start) {
+        return range;
+    }
+
+    const shift = length - end + start;
+
+    return range.start > end ? { start: range.start + shift, end: range.end + shift } : null;
+};
 
 /**
- * Makes the tag of `laidOut` cover its range. GTK moves a tag with the text around it, so when nothing but GTKX has
- * edited the buffer since its last write, a tag still in the table whose range is unchanged and touches none of the
- * text this write changed already covers it. Any other tag is read back and corrected.
+ * Makes the tag of `laidOut` cover its range. GTK moves a tag with the text around it, so the range `written` holds for
+ * a tag and `changes`, those made since with the latest first, tell where it is. Only a tag they touch is read back.
  */
 const applyTagRange = (
     buffer: Gtk.TextBuffer,
     table: Gtk.TextTagTable,
     laidOut: LaidOutTag,
-    mayHaveMoved: boolean,
+    written: WrittenContent,
+    changes: readonly TextChange[],
 ): void => {
-    const tag = laidOut.node.object;
+    const { tag, start, end } = laidOut;
 
-    if (!(tag instanceof Gtk.TextTag)) {
-        return;
-    }
+    if (tagTables.get(tag) === table) {
+        const current = changes.reduceRight(movedRange, written.tagRanges.get(tag) ?? null);
 
-    const previous = tagTables.get(tag) === table ? writtenTagRanges.get(tag) : undefined;
-    ensureTag(table, laidOut.node);
-    writtenTagRanges.set(tag, laidOut);
+        if (current === null ? coversExactly(buffer, laidOut) : current.start === start && current.end === end) {
+            return;
+        }
 
-    if (!mayHaveMoved && previous?.start === laidOut.start && previous.end === laidOut.end) {
-        return;
-    }
-
-    if (!coversExactly(buffer, tag, laidOut)) {
         buffer.removeTag(tag, buffer.getStartIter(), buffer.getEndIter());
-        buffer.applyTag(tag, buffer.getIterAtOffset(laidOut.start), buffer.getIterAtOffset(laidOut.end));
+    } else {
+        addTag(table, laidOut);
     }
+
+    buffer.applyTag(tag, buffer.getIterAtOffset(start), buffer.getIterAtOffset(end));
 };
 
 const placeMark = (buffer: Gtk.TextBuffer, node: ElementNode, offset: number): void => {
@@ -951,16 +991,11 @@ const syncBuffer = (node: ElementNode): void => {
         throw anchorOrderError();
     }
 
-    if (!editedBuffers.has(buffer)) {
-        buffer.connect("changed", () => {
-            editedBuffers.set(buffer, true);
-        });
-    }
-
-    const isEdited = editedBuffers.get(buffer) !== false;
+    const written = writtenContents.getOrInsertComputed(buffer, trackContent);
+    const change = outsideChange(buffer, written);
 
     applyMutation(() => {
-        const written = writeRuns(buffer, layout.runs);
+        const changes = [...writeRuns(buffer, layout.runs), change];
 
         for (const anchor of layout.anchors) {
             attachAnchoredWidget(node.bufferView, anchor);
@@ -969,7 +1004,7 @@ const syncBuffer = (node: ElementNode): void => {
         const table = buffer.getTagTable();
 
         for (const tag of layout.tags) {
-            applyTagRange(buffer, table, tag, isEdited || written.some((range) => touches(range, tag)));
+            applyTagRange(buffer, table, tag, written, changes);
         }
 
         for (const mark of layout.marks) {
@@ -977,7 +1012,10 @@ const syncBuffer = (node: ElementNode): void => {
         }
     });
 
-    editedBuffers.set(buffer, false);
+    written.length = buffer.getCharCount();
+    written.tagRanges = new Map(layout.tags.map((laidOut) => [laidOut.tag, laidOut]));
+    written.head = Infinity;
+    written.tail = Infinity;
 };
 
 const rebuildLabel = (node: ElementNode): void => {
