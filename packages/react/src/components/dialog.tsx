@@ -1,7 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
-import { type ElementType, type ReactNode, useCallback } from "react";
+import { type ElementType, type ReactNode, useCallback, useState } from "react";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
-import { useParentWindow } from "../hooks/use-parent-window.js";
+import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
 import { applyMutation } from "../reconciler/signals.js";
@@ -63,14 +63,38 @@ const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props 
     return useDialogCloseRequests(dialog, props);
 };
 
-const createDialogComponent = (Component: ElementType): ((props: DialogComponentProps) => ReactNode) =>
-    createPortaledComponent(
-        createPresentedComponent<Adw.Dialog>(Component, {
-            usePresent: usePresentDialog,
-            dismiss: closeDialog,
-            useNativeProps: process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings,
-        }),
-    );
+const createDialogComponent = (Component: ElementType): ((props: DialogComponentProps) => ReactNode) => {
+    const PresentedDialog = createPresentedComponent<Adw.Dialog>(Component, {
+        usePresent: usePresentDialog,
+        dismiss: closeDialog,
+        useNativeProps: process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings,
+    });
+
+    /**
+     * Creates the dialog again when it moves to another window, because Adwaita cannot present an open dialog over a
+     * second one.
+     */
+    const DialogOverWindow = (props: DialogComponentProps): ReactNode => {
+        const parent = useParentWindow();
+        const [{ window, moves }, setPresentation] = useState({ window: parent, moves: 0 });
+
+        if (parent !== null && parent !== window) {
+            setPresentation({ window: parent, moves: window === null ? moves : moves + 1 });
+        }
+
+        return (
+            <ParentWindowContext value={window}>
+                <PresentedDialog key={moves} {...props} />
+            </ParentWindowContext>
+        );
+    };
+
+    if (process.env.NODE_ENV !== "production") {
+        DialogOverWindow.displayName = typeof Component === "string" ? Component : Component.displayName;
+    }
+
+    return createPortaledComponent(DialogOverWindow);
+};
 
 /** @internal */
 export { createDialogComponent };

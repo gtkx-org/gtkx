@@ -48,7 +48,8 @@
     },
     "dependencies": {
         "@gtkx/utils": "workspace:*",
-        "@react-navigation/routers": "^7.6.6"
+        "@react-navigation/routers": "^7.6.6",
+        "its-fine": "catalog:"
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:*",

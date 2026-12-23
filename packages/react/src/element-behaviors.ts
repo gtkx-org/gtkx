@@ -66,6 +66,7 @@ import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
+import { watchTabPageOrigins } from "./utils/tab-page-origins.js";
 
 type AdwChildSetter =
     | Adw.Bin
@@ -535,7 +536,7 @@ const insertInOrder = (parent: Gtk.Widget, child: Gtk.Widget, info: PlaceInfo): 
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
 
 const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
-const refusingTabViews: WeakSet<Adw.TabView> = new WeakSet();
+const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
 
 const warnRefusedTabClose = (view: Adw.TabView, page: Adw.TabPage): void => {
     warnDismissal(
@@ -566,12 +567,13 @@ const hasOtherClosePageHandler = (view: Adw.TabView, ownHandler: SignalHandlerId
     }
 };
 
-const refuseUnansweredTabCloses = (view: Adw.TabView): void => {
-    if (refusingTabViews.has(view)) {
+const watchTabView = (view: Adw.TabView): void => {
+    if (watchedTabViews.has(view)) {
         return;
     }
 
-    refusingTabViews.add(view);
+    watchedTabViews.add(view);
+    watchTabPageOrigins(view, (page) => renderedTabPages.has(page));
     const ownHandler = view.connect("close-page", (page) => {
         if (isApplyingWrite() || !renderedTabPages.has(page) || page.getPinned()) {
             return false;
@@ -601,7 +603,7 @@ const attachTabPage = (view: Adw.TabView, child: Gtk.Widget, info: PlaceInfo): A
         view.setSelectedPage(page);
     }
 
-    refuseUnansweredTabCloses(view);
+    watchTabView(view);
     renderedTabPages.add(page);
 
     return page;

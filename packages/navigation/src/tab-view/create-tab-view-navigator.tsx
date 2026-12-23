@@ -11,6 +11,7 @@ import { createNavigatorFactory, createScreenFactory, useNavigationBuilder } fro
 import { useState } from "react";
 import type {
     TabViewActionHelpers,
+    TabViewEmittedEventMap,
     TabViewNavigationEventMap,
     TabViewNavigationOptions,
     TabViewNavigationProp,
@@ -18,7 +19,7 @@ import type {
     TabViewNavigatorProps,
     TabViewRouterOptions,
 } from "./types.js";
-import { readExistingTabs } from "./page-registry.js";
+import { createPageStore, hasLeft, readExistingTabs } from "./page-registry.js";
 import { TabViewHost } from "./tab-view-host.js";
 import { createTabViewRouter } from "./tab-view-router.js";
 
@@ -67,18 +68,25 @@ function TabViewNavigator({
     ...options
 }: TabViewNavigatorProps): ReactNode {
     const [view] = useState(() => providedView ?? new Adw.TabView());
-    const [router] = useState(() => createTabViewRouter(() => readExistingTabs(view)));
+    const [store] = useState(createPageStore);
+    const [router] = useState(() =>
+        createTabViewRouter({
+            readExistingTabs: () => readExistingTabs(view),
+            hasLeft: (key) => hasLeft(store, key),
+        }),
+    );
     const { state, descriptors, navigation, render } = useNavigationBuilder<
         TabViewNavigationState<ParamListBase>,
         TabViewRouterOptions,
         TabViewActionHelpers<ParamListBase>,
         TabViewNavigationOptions,
-        TabViewNavigationEventMap
+        TabViewEmittedEventMap
     >(router, options);
 
     return render(
         <TabViewHost
             view={view}
+            store={store}
             state={state}
             navigation={navigation}
             descriptors={descriptors}
@@ -95,6 +103,7 @@ function TabViewNavigator({
             onSetupMenu={onSetupMenu}
             shortcuts={shortcuts}
             defaultIcon={defaultIcon}
+            replaceLastTab={options.replaceLastTab === true}
         />,
     );
 }

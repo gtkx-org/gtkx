@@ -105,7 +105,7 @@ const mountContainer = (container: OpaqueRoot, element: ReactNode): void => {
  * A root created for a container owns its rendered children separately from the component that created the
  * container, until its `unmount()` is called. A tab rendered into an `Adw.TabView` this way keeps its native widget
  * and React state after libadwaita transfers it to another window and the original view unmounts. The tab view
- * navigator remounts a transferred screen instead; see
+ * navigator keeps a transferred screen mounted only until the window that opened it closes; see
  * [Windows and transfers](https://gtkx.dev/v2/guide/tab-view-navigator#windows-and-transfers).
  *
  * @param container The GObject to render into; defaults to the shared {@link rootElement}, which holds no object.
