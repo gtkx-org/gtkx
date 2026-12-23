@@ -31,6 +31,12 @@ type DropDownBaseProps = DropDownOwnProps<unknown, unknown> & {
     ref?: Ref<SelectableWidget | null> | undefined;
 } & Record<string, unknown>;
 
+type DropDownComponentProps = {
+    component: ElementType;
+    componentName: string;
+    itemLabel?: ItemLabelProps;
+};
+
 type SelectionOptions = {
     widget: SelectableWidget | null;
     collection: Collection;
@@ -58,6 +64,7 @@ const NO_ITEM_LABEL: ItemLabelProps = {};
 
 const DROP_DOWN_PROPS: string[] = [
     "component",
+    "componentName",
     "expression",
     "itemLabel",
     "itemText",
@@ -287,14 +294,14 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
     };
 };
 
-function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemLabel?: ItemLabelProps }): ReactNode {
-    const { component: Component, itemLabel = NO_ITEM_LABEL, items, sections, ref } = props;
+function DropDownBase(props: DropDownBaseProps & DropDownComponentProps): ReactNode {
+    const { component: Component, componentName, itemLabel = NO_ITEM_LABEL, items, sections, ref } = props;
     const { renderItem, renderListItem, renderHeader } = props;
     const itemText = props.itemText ?? toText;
     const rest = omit(props, DROP_DOWN_PROPS);
     const [widget, refCallback, widgetRef] = useWidgetRef<SelectableWidget>(ref);
     useFirstHeader(widgetRef, props);
-    const collection = useCollectionData({ items, sections, isFlat: true });
+    const collection = useCollectionData({ componentName, items, sections, isFlat: true });
     const handleNotifySelected = useDropDownSelection({ widget, collection, props });
     const selected = useProperty(widget, "selected");
     const textExpression = useItemTextExpression(widget, itemText);

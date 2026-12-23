@@ -7,6 +7,9 @@
         },
         {
             "path": "./tsconfig.test.json"
+        },
+        {
+            "path": "./tests/wider-prop-types/tsconfig.json"
         }
     ]
 }

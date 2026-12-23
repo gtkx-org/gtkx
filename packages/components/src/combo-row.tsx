@@ -22,7 +22,7 @@ const ComboRow: ComboRowComponent = ComboRowImpl as ComboRowComponent;
 const ITEM_LABEL = { ellipsize: Pango.EllipsizeMode.END, maxWidthChars: 20, widthChars: 1 };
 
 function ComboRowImpl(props: DropDownBaseProps): ReactNode {
-    return <DropDownBase {...props} component={AdwComboRow} itemLabel={ITEM_LABEL} />;
+    return <DropDownBase {...props} component={AdwComboRow} componentName="ComboRow" itemLabel={ITEM_LABEL} />;
 }
 
 export { ComboRow };

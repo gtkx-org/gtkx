@@ -26,7 +26,7 @@ type ColumnCellsProps = {
 };
 
 type ColumnListProps = Omit<ColumnCellsProps, "column" | "hasExpander"> & {
-    columns: ColumnViewColumn<never>[];
+    columns: readonly ColumnViewColumn<never>[];
     expanderIndex: number;
 };
 
@@ -54,7 +54,7 @@ const COLUMN_VIEW_PROPS = [
     "ref",
 ] as const satisfies (keyof ColumnViewProps)[];
 
-const expanderIndexFor = (columns: ColumnViewColumn<never>[]): number => {
+const expanderIndexFor = (columns: readonly ColumnViewColumn<never>[]): number => {
     const marked = columns.findIndex((column) => column.hasExpander === true && column.visible !== false);
 
     return marked === -1 ? columns.findIndex((column) => column.visible !== false) : marked;
@@ -132,7 +132,11 @@ const syncSort = (
     applySort(sorting, target.view, target.column, sortOrder);
 };
 
-const useColumnSorting = (view: Gtk.ColumnView | null, sort: SortProps, columns: ColumnViewColumn<never>[]): void => {
+const useColumnSorting = (
+    view: Gtk.ColumnView | null,
+    sort: SortProps,
+    columns: readonly ColumnViewColumn<never>[],
+): void => {
     const sorting = useRef(false);
     const sorter = view?.getSorter() ?? null;
     const columnSorter = sorter instanceof Gtk.ColumnViewSorter ? sorter : null;
@@ -213,8 +217,8 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
     const follower = useFollower(props.shouldStickToEnd === true ? view : null);
     useFirstHeader(viewRef, props, follower);
-    const { collection, selection } = useCollection({ ...props, view });
-    const columnList = columns as ColumnViewColumn<never>[];
+    const { collection, selection } = useCollection({ ...props, componentName: "ColumnView", view });
+    const columnList = columns as readonly ColumnViewColumn<never>[];
     const expanderIndex = expanderIndexFor(columnList);
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height });
     const [rowFactory, rows] = useCollectionRows({

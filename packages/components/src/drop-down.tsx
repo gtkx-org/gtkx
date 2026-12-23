@@ -18,7 +18,7 @@ type DropDownComponent = <T = unknown, S = unknown, I extends string = string>(
 const DropDown: DropDownComponent = DropDownImpl as DropDownComponent;
 
 function DropDownImpl(props: DropDownBaseProps): ReactNode {
-    return <DropDownBase {...props} component={GtkDropDown} />;
+    return <DropDownBase {...props} component={GtkDropDown} componentName="DropDown" />;
 }
 
 export { DropDown };

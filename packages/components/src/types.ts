@@ -11,6 +11,7 @@ import type {
     GtkGridViewProps,
     GtkListViewProps,
 } from "@gtkx/jsx/gtk";
+import type { ArrayProp } from "@gtkx/runtime";
 import type { Primitive } from "@gtkx/utils";
 import type { ReactNode, RefObject } from "react";
 
@@ -21,7 +22,9 @@ import type { ReactNode, RefObject } from "react";
  */
 type ListItem<T = unknown, I extends string = string> = {
     /**
-     * Stable identifier that names the item in selection and expansion, so keep it unique across the collection.
+     * Stable identifier that names the item in selection, in expansion and in {@link findPosition}, which look for it
+     * in every section and tree branch. Keep it unique in the whole view, not only among its siblings: GTKX logs a
+     * warning in development when two items of the view share an id, and counts nested items once their row expands.
      * A row keeps its component state, selection and keyboard focus while its id stays among the same siblings, also
      * when it moves, when the first item gets children or the last nested item goes, and when the view goes to another
      * parent. A view that hides keeps the state of its rows too. A reorder whose moves span more than 4,096 rows is
@@ -33,7 +36,7 @@ type ListItem<T = unknown, I extends string = string> = {
     /** Payload handed to the cell renderer as `ListItemRenderArgs.item`. */
     value: T;
     /** Child items in an acyclic tree, read only as rows are drawn. */
-    children?: ListItem<T, I>[] | undefined;
+    children?: ArrayProp<ListItem<T, I>> | undefined;
     /**
      * Whether the row can expand, so that it shows an expander before its children are loaded. Defaults to whether
      * `children` holds an item. A row that can expand and has no `children` expands to no rows, and
@@ -55,7 +58,7 @@ type ListSection<S = unknown, T = unknown, I extends string = string> = {
     /** Payload handed to the section header renderer as `ListSectionRenderArgs.section`. */
     value: S;
     /** Items belonging to this section. */
-    data: ListItem<T, I>[];
+    data: ArrayProp<ListItem<T, I>>;
 };
 
 /** Arguments passed to a {@link ListItemRenderer} when rendering one cell. */
@@ -300,13 +303,13 @@ type SelectionProps<I extends string = string> = {
      * Omitting it keeps nothing selected, unless `defaultSelectedIds` is given or `future.v3ControlledRestore` is set:
      * then the selection is left to the user.
      */
-    selectedIds?: I[] | null | undefined;
+    selectedIds?: readonly I[] | null | undefined;
     /**
      * Ids of the items selected when the view mounts, with the selection left to the user afterwards, with or without
      * `future.v3ControlledRestore`. Later changes to it are ignored, and a new `key` starts over. `selectedIds` takes
      * precedence when both are given.
      */
-    defaultSelectedIds?: I[] | undefined;
+    defaultSelectedIds?: readonly I[] | undefined;
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
      * `selectedIds` names is not in the collection. A `selectedIds` change is not reported back, and an empty
@@ -342,13 +345,13 @@ type ExpansionProps<I extends string = string> = {
      * the expansion is left to the user. When a collapse hides the row that holds the focus, the focus moves to the row
      * that follows the collapsed rows, or to the last row when none follows.
      */
-    expandedIds?: I[] | null | undefined;
+    expandedIds?: readonly I[] | null | undefined;
     /**
      * Ids of the items expanded when the view mounts, with the expansion left to the user afterwards, with or without
      * `future.v3ControlledRestore`. Later changes to it are ignored, and a new `key` starts over. `expandedIds` takes
      * precedence when both are given.
      */
-    defaultExpandedIds?: I[] | undefined;
+    defaultExpandedIds?: readonly I[] | undefined;
     /**
      * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or
      * when a row `expandedIds` names cannot expand; an `expandedIds` change is not reported back.
@@ -375,14 +378,14 @@ type SortProps = {
 /** The data of a collection view given as a plain item list. */
 type ItemsSourceProps<T, I extends string = string> = {
     /** Items to render, nesting through `ListItem.children` for a tree. */
-    items?: ListItem<T, I>[] | undefined;
+    items?: readonly ListItem<T, I>[] | undefined;
 } & Partial<Record<"sections", undefined>> &
     Partial<Record<"renderHeader", null | undefined>>;
 
 /** The data of a collection view grouped into sections. */
 type SectionsSourceProps<T, S, I extends string = string> = {
     /** Items grouped under section headers. */
-    sections: ListSection<S, T, I>[];
+    sections: readonly ListSection<S, T, I>[];
     /** Renders the header shown above each section. */
     renderHeader?: ListSectionRenderer<S> | null | undefined;
 } & Partial<Record<"items", undefined>>;
@@ -421,7 +424,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     StickToEndProps &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each carries its own cell renderer. */
-        columns: ColumnViewColumn<T>[];
+        columns: readonly ColumnViewColumn<T>[];
     };
 
 /**
@@ -483,7 +486,7 @@ type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     RecyclingProps &
     StickToEndProps & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
-        items?: ListItem<T, I>[] | undefined;
+        items?: readonly ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
         renderItem: ListItemRenderer<T>;
     };

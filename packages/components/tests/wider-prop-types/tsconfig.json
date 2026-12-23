@@ -1,0 +1,29 @@
+{
+    "extends": "../../tsconfig.test.json",
+    "compilerOptions": {
+        "outDir": "../../out-tsc/wider-prop-types",
+        "tsBuildInfoFile": "../../out-tsc/wider-prop-types.tsbuildinfo"
+    },
+    "include": ["**/*.tsx"],
+    "exclude": [],
+    "references": [
+        {
+            "path": "../../tsconfig.lib.json"
+        },
+        {
+            "path": "../../../config/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../react/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../runtime/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../testing/tsconfig.lib.json"
+        },
+        {
+            "path": "../../../vitest/tsconfig.lib.json"
+        }
+    ]
+}

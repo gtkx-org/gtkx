@@ -50,7 +50,7 @@ function ListViewImpl(props: ListViewProps): ReactNode {
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
     const follower = useFollower(props.shouldStickToEnd === true ? view : null);
     useFirstHeader(viewRef, props, follower);
-    const { collection, selection } = useCollection({ ...props, view });
+    const { collection, selection } = useCollection({ ...props, componentName: "ListView", view });
     const [factory, cells] = useCollectionCells({
         state: collection.state,
         render: renderItem,

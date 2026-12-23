@@ -1,6 +1,7 @@
 import * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import { createLogger, type Logger } from "@gtkx/utils";
 import type { ItemKey, ListItem, ListSection } from "../types.js";
 import {
     applyItems,
@@ -19,8 +20,8 @@ import { keepingListFocus } from "./list-focus.js";
 import { orderSections, placeSection, type SectionPlace } from "./section-end.js";
 
 type CollectionSource = {
-    items: ListItem[] | undefined;
-    sections: ListSection[] | undefined;
+    items: readonly ListItem[] | undefined;
+    sections: readonly ListSection[] | undefined;
     isFlat: boolean;
 };
 
@@ -37,10 +38,14 @@ type Group = {
 type GroupSource = {
     key: ItemKey;
     section: ListSection | null;
-    items: ListItem[];
+    items: readonly ListItem[];
 };
 
 type CollectionState = {
+    /** The name of the component, for the development warning. */
+    componentName: string;
+    /** The repeated ids the development warning has named. */
+    warnedIds: Set<string>;
     store: Gio.ListStore;
     model: Gtk.FlattenListModel;
     source: CollectionSource;
@@ -88,9 +93,10 @@ type Level = {
 
 type Identified = { id: string };
 
-const NO_ITEMS: ListItem[] = [];
+const NO_ITEMS: readonly ListItem[] = [];
 const NO_ROWS: MatchedRows = { positions: [], ids: [] };
 const EMPTY_SOURCE: CollectionSource = { items: undefined, sections: undefined, isFlat: false };
+const log: Logger = createLogger("components");
 const pairedKeys: WeakMap<readonly Identified[], ItemKey[]> = new WeakMap();
 const states: WeakMap<Gtk.FlattenListModel, CollectionState> = new WeakMap();
 
@@ -116,7 +122,8 @@ function keyFor(_entry: Identified, index: number, entries: readonly Identified[
 const isExpandable = (item: ListItem): boolean =>
     item.isExpandable ?? (item.children !== undefined && item.children.length > 0);
 
-const getChildren = (item: ListItem): ListItem[] | null => (isExpandable(item) ? (item.children ?? NO_ITEMS) : null);
+const getChildren = (item: ListItem): readonly ListItem[] | null =>
+    isExpandable(item) ? (item.children ?? NO_ITEMS) : null;
 
 /**
  * Whether an item renders the same as the item it replaces under its id: new `{ id, value }` wrappers around the same
@@ -275,11 +282,15 @@ function syncCollection(state: CollectionState, source: CollectionSource): void 
             listener();
         }
     });
+
+    warnRepeatedIds(state);
 }
 
-function createCollectionState(): CollectionState {
+function createCollectionState(componentName: string): CollectionState {
     const store = Gio.ListStore.new(Gio.ListModel);
     const state: CollectionState = {
+        componentName,
+        warnedIds: new Set(),
         store,
         model: Gtk.FlattenListModel.new(store),
         source: EMPTY_SOURCE,
@@ -419,6 +430,36 @@ function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
     return { positions: matches.map(({ position }) => position), ids: matches.map(({ id }) => id) };
 }
 
+/**
+ * Warns in development about each id that several items share among those {@link rowsFor} looks through: the items of
+ * every section, and the children of every expanded row.
+ */
+function warnRepeatedIds(state: CollectionState): void {
+    if (process.env.NODE_ENV === "production") {
+        return;
+    }
+
+    const { componentName, groups, warnedIds } = state;
+    const seen: Set<string> = new Set();
+    const items = [
+        ...groups.flatMap(({ root }) => root.current.items),
+        ...expandedRows(state).flatMap(({ group, row }) => childStore(group, row)?.current.items ?? NO_ITEMS),
+    ];
+
+    for (const { id } of items) {
+        if (seen.has(id) && !warnedIds.has(id)) {
+            warnedIds.add(id);
+            log.warn(
+                `${componentName} was given two items with the id ${JSON.stringify(id)}. Selection and expansion look ` +
+                    "for an id in every section and tree branch, so they can pick the wrong item. Give each item an " +
+                    "id of its own.",
+            );
+        }
+
+        seen.add(id);
+    }
+}
+
 function positionFor(state: CollectionState, id: string): number {
     return rowsFor(state, [id]).positions[0] ?? -1;
 }
@@ -524,6 +565,8 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     } finally {
         state.isApplying = false;
     }
+
+    warnRepeatedIds(state);
 }
 
 function groupOfRow(state: CollectionState, row: Gtk.TreeListRow): Group | undefined {
@@ -553,6 +596,8 @@ function toggleRow(state: CollectionState, row: Gtk.TreeListRow): void {
     } else {
         expanded?.delete(row);
     }
+
+    warnRepeatedIds(state);
 
     for (const listener of state.toggleListeners) {
         listener();
