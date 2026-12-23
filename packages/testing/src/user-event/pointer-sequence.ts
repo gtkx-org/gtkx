@@ -97,7 +97,8 @@ type PointerSequenceOptions = {
  * up to the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point
  * once more, as in a double click. A tablet tool's events carry the values of its axes, indexed by `Gdk.AxisUse`.
  * While GTK handles one of the events, `eventState` is the state GDK gives it; while GTK's timers fire, it is none.
- * `origin` is where the widget's top-left corner was in its native when the pointer was pressed at `at`.
+ * `origin` is where the widget's top-left corner was in its native when the pointer was pressed at `at`, and `position`
+ * where `pressPointer` or `movePointerOnto` last put the pointer in that native.
  */
 type PointerSequence = {
     state: UserEventState;
@@ -113,6 +114,7 @@ type PointerSequence = {
     axes: Map<Gdk.AxisUse, number>;
     at: Point;
     origin: Point;
+    position: Point;
     offset: Point;
     stops: NativeStop[];
     pressed: Set<NativeStop>;
@@ -123,6 +125,8 @@ type PointerSequence = {
 
 const TOP_LEFT: Point = { x: 0, y: 0 };
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
+
+const isSamePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
 
 /** The mapped widgets an event on the target travels through: the target, then its ancestors. */
 const mappedPath = (target: Gtk.Widget): Gtk.Widget[] =>
@@ -146,6 +150,7 @@ const createPointerSequence = (
     axes: new Map(),
     at: { x: 0, y: 0 },
     origin: TOP_LEFT,
+    position: TOP_LEFT,
     offset: { x: 0, y: 0 },
     stops: [],
     pressed: new Set(),
@@ -642,7 +647,9 @@ const toSurfacePoint = (native: Gtk.Native & Gtk.Widget, { x, y }: Point): Point
 const getPressOrigin = ({ widget, target, origin }: PointerSequence): Point => {
     const native = getNativeWidget(target);
 
-    return native === null ? TOP_LEFT : pointInWidget(native, origin, widget);
+    return native === null || isSamePoint(pointInWidget(widget, TOP_LEFT, native), origin)
+        ? TOP_LEFT
+        : pointInWidget(native, origin, widget);
 };
 
 /**
@@ -1274,6 +1281,7 @@ const pressPointer = (sequence: PointerSequence): void => {
 
     sequence.at = location.point;
     sequence.origin = pointInWidget(sequence.widget, TOP_LEFT, location.native);
+    sequence.position = pointInWidget(sequence.widget, location.point, location.native);
     sequence.offset = { x: 0, y: 0 };
     sequence.target = location.target;
     sequence.stops = sequence.stopsFor(location.target);
@@ -1325,20 +1333,26 @@ const holdPointer = (sequence: PointerSequence): void => {
 /**
  * Moves the pressed pointer onto a point of the widget, or its center, unless it is there already. The motion reaches
  * the path of the widget it was pressed on, as GTK sends motion during the press. A widget in another window is off
- * the native the pointer was pressed in, so the pointer moves just outside that native.
+ * the native the pointer was pressed in, so the pointer moves just outside that native. Whether the pointer is there
+ * already is compared in the native: GTK converts a point to an ancestor's coordinates exactly, but inverts a matrix to
+ * convert it to a descendant's, which rounds differently from one build of Graphene to another.
  */
 const movePointerOnto = (sequence: PointerSequence, widget: Gtk.Widget, at: PointerOptions = {}): void => {
     const native = getNativeWidget(sequence.target);
-    const { x, y } =
+    const [owner, point] =
         native !== null && native.getRoot() !== widget.getRoot()
-            ? pointInWidget(native, OFF_WINDOW, sequence.widget)
-            : pointInWidget(widget, pointerPoint(widget, at), sequence.widget);
-    const origin = getPressOrigin(sequence);
-    const offset = { x: x - sequence.at.x - origin.x, y: y - sequence.at.y - origin.y };
+            ? [native, OFF_WINDOW]
+            : [widget, pointerPoint(widget, at)];
+    const position = pointInWidget(owner, point, native ?? sequence.widget);
 
-    if (offset.x !== sequence.offset.x || offset.y !== sequence.offset.y) {
-        movePointer(sequence, offset);
+    if (isSamePoint(position, sequence.position)) {
+        return;
     }
+
+    const { x, y } = pointInWidget(owner, point, sequence.widget);
+    const origin = getPressOrigin(sequence);
+    sequence.position = position;
+    movePointer(sequence, { x: x - sequence.at.x - origin.x, y: y - sequence.at.y - origin.y });
 };
 
 /**
