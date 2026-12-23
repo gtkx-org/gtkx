@@ -1200,6 +1200,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3WiderPropTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3NullableReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactNavigationTypes: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3TypedFormChoices: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -8033,22 +8034,25 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
-    it("declares future.v3ExactNavigationTypes to the types of GTKX's packages", async () => {
-        using directory = createProject();
-        const { gi } = resolveStore(directory.path);
-        await runCodegen({
-            libraries: ["GLib-2.0"],
-            girPath: resolveGirPath(undefined, directory.path),
-            gi,
-            future: { v3ExactNavigationTypes: true },
-        });
-        const consumer = `import "@gtkx/gi/glib";
-            import type { FutureTypes } from "@gtkx/runtime";
-            export const exact: keyof FutureTypes = "v3ExactNavigationTypes";
-            // @ts-expect-error
-            export const wider: keyof FutureTypes = "v3WiderPropTypes";`;
-        expect(diagnostics(directory.path, consumer)).toEqual([]);
-    });
+    it.each(["v3ExactNavigationTypes", "v3TypedFormChoices"] as const)(
+        "declares future.%s to the types of GTKX's packages",
+        async (flag) => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+            await runCodegen({
+                libraries: ["GLib-2.0"],
+                girPath: resolveGirPath(undefined, directory.path),
+                gi,
+                future: { [flag]: true },
+            });
+            const consumer = `import "@gtkx/gi/glib";
+                import type { FutureTypes } from "@gtkx/runtime";
+                export const declared: keyof FutureTypes = "${flag}";
+                // @ts-expect-error
+                export const wider: keyof FutureTypes = "v3WiderPropTypes";`;
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
 
     it("types read-only properties holding a parent-owned object as elements of its class", async () => {
         using directory = createProject();

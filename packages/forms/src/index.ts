@@ -6,6 +6,7 @@ export { SwitchRow } from "./switch-row.js";
 export type {
     ComboRowProps,
     EntryRowProps,
+    FormChoiceId,
     FormFieldPath,
     FormFieldProps,
     PasswordEntryRowProps,

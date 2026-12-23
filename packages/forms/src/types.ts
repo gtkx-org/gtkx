@@ -1,7 +1,15 @@
 import type { ComboRowProps as BaseComboRowProps } from "@gtkx/components";
 import type { AdwEntryRowProps, AdwPasswordEntryRowProps, AdwSpinRowProps, AdwSwitchRowProps } from "@gtkx/jsx/adw";
+import type { FutureTypes } from "@gtkx/runtime";
 import type { DistributedOmit } from "@gtkx/utils";
-import type { FieldPath, FieldPathByValue, FieldValues, UseControllerProps } from "react-hook-form";
+import type {
+    FieldPath,
+    FieldPathByValue,
+    FieldPathValue,
+    FieldValues,
+    IsAny,
+    UseControllerProps,
+} from "react-hook-form";
 
 /** A form field path whose value can be represented by a GTKX control. */
 type FormFieldPath<TFieldValues extends FieldValues, TValue> = FieldPathByValue<
@@ -58,9 +66,20 @@ type SpinRowProps<
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
 /**
+ * The type of the ids of a `ComboRow`'s choices, for a field of type `TValue`: the strings in `TValue` under
+ * `future.v3TypedFormChoices`, and any `string` without it or for a form without a type.
+ */
+type FormChoiceId<TValue> = "v3TypedFormChoices" extends keyof FutureTypes
+    ? IsAny<TValue> extends true
+        ? string
+        : Extract<TValue, string>
+    : string;
+
+/**
  * Props for an ID-based Adwaita combo row controlled by React Hook Form. With `control` passed, TypeScript infers every
  * type parameter, so renderers get the item and section types of `items` or `sections`; naming the form type explicitly
- * leaves them `unknown`.
+ * leaves them `unknown`. Under `future.v3TypedFormChoices`, the ids of the choices, which `onSelectionChanged` also
+ * receives, have the type of the field; without it, they are any `string`.
  */
 type ComboRowProps<
     TFieldValues extends FieldValues = FieldValues,
@@ -68,12 +87,16 @@ type ComboRowProps<
     TTransformedValues = TFieldValues,
     TItem = unknown,
     TSection = unknown,
-> = DistributedOmit<BaseComboRowProps<TItem, TSection>, "accessibleInvalid" | "selectedId"> &
+> = DistributedOmit<
+    BaseComboRowProps<TItem, TSection, FormChoiceId<FieldPathValue<TFieldValues, TName>>>,
+    "accessibleInvalid" | "selectedId"
+> &
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
 export {
     type ComboRowProps,
     type EntryRowProps,
+    type FormChoiceId,
     type FormFieldPath,
     type FormFieldProps,
     type PasswordEntryRowProps,

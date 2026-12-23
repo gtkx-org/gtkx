@@ -1,5 +1,6 @@
 {
     "extends": "../../tsconfig.test.json",
+    "exclude": ["tests/typed-form-choices"],
     "references": [
         {
             "path": "./tsconfig.lib.json"
@@ -15,6 +16,9 @@
         },
         {
             "path": "../react/tsconfig.lib.json"
+        },
+        {
+            "path": "../runtime/tsconfig.lib.json"
         },
         {
             "path": "../testing/tsconfig.lib.json"

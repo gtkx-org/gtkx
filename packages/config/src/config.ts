@@ -671,6 +671,18 @@ type FutureOptions = {
      * @defaultValue `false`: `onCreateTab` returns any name and params, and `viewSwitcher` is a `ReactNode`
      */
     v3ExactNavigationTypes?: boolean | undefined;
+    /**
+     * Whether the choices of the `ComboRow` of `@gtkx/forms` take ids of its field's type. For a field typed
+     * `"newest" | "oldest"`, an item whose id is misspelled then does not compile, and `onSelectionChanged` receives
+     * `"newest" | "oldest" | null`. Type a table of such choices by the field, as in
+     * `const items: ListItem<string, Values["sort"]>[]`, or declare it `as const`.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: the ids are any `string`
+     */
+    v3TypedFormChoices?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -713,6 +725,7 @@ type ResolvedConfig = {
         v3NullableReturns: boolean;
         v3KeptExpandedIds: boolean;
         v3ExactNavigationTypes: boolean;
+        v3TypedFormChoices: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -882,6 +895,7 @@ const futureSchema = z.strictObject({
     v3NullableReturns: z.boolean({ error: "must be a boolean" }).optional(),
     v3KeptExpandedIds: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactNavigationTypes: z.boolean({ error: "must be a boolean" }).optional(),
+    v3TypedFormChoices: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1060,6 +1074,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3NullableReturns: config.future?.v3NullableReturns === true,
         v3KeptExpandedIds: config.future?.v3KeptExpandedIds === true,
         v3ExactNavigationTypes: config.future?.v3ExactNavigationTypes === true,
+        v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
