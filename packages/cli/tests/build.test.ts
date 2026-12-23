@@ -1421,6 +1421,53 @@ describe("gtkx build", () => {
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
+    it("fails a build whose CommonJS code loads a package left out of the bundle, but not one that handles a missing package", async () => {
+        using project = createProject();
+        project.write(
+            "vite.config.ts",
+            'export default { build: { rolldownOptions: { external: ["@studio/cpu"] } } };',
+        );
+        project.write(
+            "node_modules/@studio/cpu/package.json",
+            JSON.stringify({ name: "@studio/cpu", main: "index.js" }),
+        );
+        project.write("node_modules/@studio/cpu/index.js", "module.exports = () => 8;");
+        project.write("src/index.ts", 'import "./start.cjs";\nvoid import("./cpu.cjs");');
+        project.write("src/start.cjs", 'process.stdout.write("start");');
+        project.write(
+            "src/cpu.cjs",
+            'let cores = () => 1;\ntry {\n    cores = require("@studio/missing");\n} catch {}\nprocess.stdout.write(String(cores()));',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        project.write("src/cpu.cjs", 'process.stdout.write(String(require("@studio/cpu")()));');
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+
+        project.write("src/cpu.cjs", 'process.stdout.write(require.resolve("@studio/cpu"));');
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+    });
+
+    it("fails a build that loads a package with a require function another module creates", async () => {
+        using project = createProject();
+        project.write(
+            "src/require.ts",
+            'import { createRequire } from "node:module";\nexport const load = createRequire(import.meta.url);',
+        );
+        project.write(
+            "src/index.ts",
+            'import { load } from "./require.js";\nprocess.stdout.write(typeof load("node:os"));',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        project.write(
+            "src/index.ts",
+            'import { load } from "./require.js";\nprocess.stdout.write(typeof load("@studio/cpu"));',
+        );
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+    });
+
     it("fails a build whose bundled code loads a file beside its own module that the build does not emit", async () => {
         using project = createProject();
         project.write(
