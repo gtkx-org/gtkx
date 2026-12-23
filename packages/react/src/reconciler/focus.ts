@@ -45,11 +45,14 @@ const keepingFocus = (widgets: readonly Gtk.Widget[], reattach: () => void): voi
     }
 };
 
-const grabNearestAncestor = (widget: Gtk.Widget): boolean => {
+/** Whether the focus of `root` is on a widget that is on screen when `root` is. */
+const hasShownFocus = (root: Gtk.Root & Gtk.Widget): boolean => root.getFocus()?.getMapped() === root.getMapped();
+
+const grabNearestAncestor = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): boolean => {
     let ancestor = widget.getParent();
 
     while (ancestor !== null) {
-        if (ancestor.getVisible() && ancestor.grabFocus()) {
+        if (ancestor.getVisible() && ancestor.grabFocus() && hasShownFocus(root)) {
             return true;
         }
 
@@ -60,7 +63,7 @@ const grabNearestAncestor = (widget: Gtk.Widget): boolean => {
 };
 
 const focusFirstOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): boolean =>
-    grabNearestAncestor(widget) || root.childFocus(Gtk.DirectionType.TAB_FORWARD);
+    grabNearestAncestor(widget, root) || (root.childFocus(Gtk.DirectionType.TAB_FORWARD) && hasShownFocus(root));
 
 const moveFocusOutOf = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void => {
     if (widget === root) {
@@ -84,9 +87,9 @@ const moveFocusOutOf = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void =
 /**
  * Moves the window's focus out of a subtree that is about to be detached, where GTK would move it
  * after the removal: to the nearest visible ancestor that takes the focus, else to the window's
- * first focusable widget outside the subtree, and nowhere when the whole window goes. Detaching
- * innermost first otherwise leaves the window pointing at an unparented widget, which makes
- * containers such as `GtkPaned` warn.
+ * first focusable widget outside the subtree, and nowhere when the whole window goes or only
+ * widgets that are not on screen take it. Detaching innermost first otherwise leaves the window
+ * pointing at an unparented widget, which makes containers such as `GtkPaned` warn.
  */
 const releaseFocus = (node: AnyNode): void => {
     for (const widget of removedWidgets(node)) {
@@ -99,4 +102,26 @@ const releaseFocus = (node: AnyNode): void => {
     }
 };
 
-export { focusWithin, keepingFocus, releaseFocus };
+/**
+ * Moves the window's focus to a widget on screen, or clears it, when GTK moves it out of `widget`, which is about to
+ * be hidden, to a widget that is not on screen. GTK moves it once the next frame is painted.
+ *
+ * TODO: libadwaita 1.9 gives the focus to the hidden sheet of a closed bottom sheet, and GTK runs no shortcuts from
+ * there. Remove once a libadwaita release refuses the focus on that sheet and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2678
+ */
+const watchHiddenFocus = (widget: Gtk.Widget): void => {
+    const root = widget.getRoot();
+
+    if (!(root instanceof Gtk.Widget) || (widget.getStateFlags() & Gtk.StateFlags.FOCUS_WITHIN) === 0) {
+        return;
+    }
+
+    root.getFrameClock()?.once("after-paint", () => {
+        if (root.getFocus() !== null && !hasShownFocus(root)) {
+            moveFocusOutOf(widget, root);
+        }
+    });
+};
+
+export { focusWithin, keepingFocus, releaseFocus, watchHiddenFocus };

@@ -57,7 +57,7 @@ import {
     forTypes,
     registerElements,
 } from "./reconciler/registry.js";
-import { focusWithin } from "./reconciler/focus.js";
+import { focusWithin, watchHiddenFocus } from "./reconciler/focus.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
@@ -1107,6 +1107,7 @@ const closePopover = (popover: Gtk.Popover, isWritten: boolean): void => {
     openPopovers.delete(popover);
 
     if (isWritten && !recordWhileHidden(popover, "visible", false)) {
+        watchHiddenFocus(popover);
         applyWrite("visible", () => {
             popover.setVisible(false);
         });
