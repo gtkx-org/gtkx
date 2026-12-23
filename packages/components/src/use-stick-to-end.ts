@@ -1,4 +1,5 @@
 import type * as Gdk from "@gtkx/gi/gdk";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
@@ -274,6 +275,16 @@ function observeItems(follower: Follower, view: StickyView, position: number, re
 }
 
 /**
+ * Whether GTK is moving the focus off the row, which has just left the view with its item, to the row that takes its
+ * place. It does so while the model reports the change, before {@link observeItems} hears of it.
+ */
+function isLosingRow(view: StickyView, row: Gtk.Widget | null): boolean {
+    const model = view.getModel();
+
+    return row?.getParent() === null && model !== null && GObject.signalGetInvocationHint(model) !== null;
+}
+
+/**
  * Follows the end once the focus moves to the last row, as the End key moves it. GTK scrolls to the focused row and can
  * stop short of the end: items that arrive first lie past the row, and it places a row it has not shown by an
  * estimated height. GTK keeps widgets only for the focused row and the rows around the item it is anchored at, so a
@@ -283,15 +294,16 @@ function observeItems(follower: Follower, view: StickyView, position: number, re
  * that takes its place.
  */
 function observeFocus(follower: Follower, view: StickyView): void {
+    const { focusedRow } = follower;
     const row = findFocusedRow(view);
 
-    if (row === null || row === follower.focusedRow) {
+    if (row === null || row === focusedRow) {
         return;
     }
 
     follower.focusedRow = row;
 
-    if (isKeepingListFocus()) {
+    if (isKeepingListFocus() || isLosingRow(view, focusedRow)) {
         return;
     }
 

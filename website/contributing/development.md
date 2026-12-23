@@ -73,7 +73,7 @@ Generated outputs, test fixtures, changelogs, and generated agent instructions a
 
 ## Generated bindings
 
-The root `gtkx.config.base.ts` defines the shared configuration imported by workspace packages. It selects the workspace's additional native libraries. The root generation targets select it explicitly with `--config`; package and application configs keep the normal `gtkx.config.ts` filename. Codegen reads `GTKX_GIR_PATH` when GIR files are installed outside the normal search paths.
+The root `gtkx.config.base.ts` defines the shared configuration imported by workspace packages. It selects the workspace's additional native libraries, and turns on `future.v3UseGlitter` for tasks that run in the [`glitter` configuration](/contributing/testing#on-glitter). The root generation targets select it explicitly with `--config`; package and application configs keep the normal `gtkx.config.ts` filename. Codegen reads `GTKX_GIR_PATH` when GIR files are installed outside the normal search paths.
 
 Regenerate the workspace's bindings and other codegen targets through Nx:
 

@@ -107,6 +107,7 @@
                 }
             ],
             "outputs": [],
+            "parallelism": false,
             "command": "pnpm run test-asan",
             "options": {
                 "cwd": "{projectRoot}"

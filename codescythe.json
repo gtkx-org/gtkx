@@ -74,6 +74,7 @@
         "scripts/release/publish-package.ts",
         "scripts/release/publish-release.ts",
         "scripts/release/resolve-release.ts",
+        "scripts/record-loaded-gtk.ts",
         "scripts/register-workspace-loader.ts",
         "packages/gl/scripts/codegen.ts",
         "packages/codegen/scripts/typecheck-bindings.ts",

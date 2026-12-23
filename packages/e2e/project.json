@@ -105,7 +105,10 @@
             "options": {
                 "cwd": "{projectRoot}"
             },
-            "dependsOn": ["^build", "gtkx:bindings", "codegen", "@gtkx/native:test-asan"],
+            "configurations": {
+                "glitter": {}
+            },
+            "dependsOn": ["^build", "gtkx:bindings", "codegen"],
             "inputs": [
                 "...",
                 "integration",

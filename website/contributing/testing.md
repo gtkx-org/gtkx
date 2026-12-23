@@ -40,9 +40,9 @@ Examples demonstrate application development; retain example tests only when the
 
 ## CI verification and failure reproduction
 
-Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint` with its sub-targets, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, the [Bun and Deno smoke run](#bun-and-deno), and the [portable addon](#portable-addon). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
+Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint` with its sub-targets, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, `test` and `e2e` again [on Glitter](#on-glitter), the [Bun and Deno smoke run](#bun-and-deno), and the [portable addon](#portable-addon). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
 
-Package `test` targets run integration and unit tests. The `@gtkx/e2e:e2e` target runs the React suite and depends on `@gtkx/native:test-asan`, which runs the sanitized native suite once. Native tests have no ordinary unsanitized test target. Nx prepares prerequisite builds and generated bindings and caches each suite.
+Package `test` targets run integration and unit tests. The `@gtkx/e2e:e2e` target runs the React suite, and `@gtkx/native:test-asan` runs the sanitized native suite. Native tests have no ordinary unsanitized test target. Nx prepares prerequisite builds and generated bindings and caches each suite.
 
 When diagnosing a CI failure, reproduce the owning target and optionally pass a Vitest file filter through Nx:
 
@@ -51,6 +51,16 @@ pnpm exec nx run @gtkx/components:test -- tests/drop-down.test.tsx
 ```
 
 Nx and Vitest run with their default concurrency.
+
+### On Glitter
+
+The `glitter` configuration of the `test` and `e2e` targets turns on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) in `gtkx.config.base.ts`, so the bindings come from Glitter's GIR files and the tests run on its GTK and libadwaita:
+
+```bash
+pnpm exec nx run @gtkx/components:test:glitter -- tests/drop-down.test.tsx
+```
+
+A package whose tests load GTK needs a `gtkx.config.ts` that uses the base configuration. Without one, its tests stay on the system's libraries, and the job fails: in CI, each test file records the GTK and libadwaita that its process has mapped, and the Glitter jobs reject any other copy. Those jobs leave out the projects that do not use the base configuration. A test must pass on both copies of GTK.
 
 ## CI environment
 

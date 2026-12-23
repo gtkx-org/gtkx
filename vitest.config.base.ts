@@ -5,6 +5,7 @@ import { workspaceAliases } from "./scripts/resolve-workspace-aliases.js";
 
 const INLINE_DEPS: RegExp[] = [/@gtkx\/(?!native)/, /[/\\]\.gtkx[/\\]/];
 const BINDINGS_LINK = fileURLToPath(new URL("node_modules/@gtkx/gi", import.meta.url));
+const RECORD_LOADED_GTK = fileURLToPath(new URL("scripts/record-loaded-gtk.ts", import.meta.url));
 
 const bindingsCacheKey: Plugin = {
     name: "gtkx:bindings-cache-key",
@@ -23,6 +24,7 @@ const sourceResolveConfig = defineConfig({
         })),
     },
     test: {
+        setupFiles: process.env.CI === undefined ? [] : [RECORD_LOADED_GTK],
         server: {
             deps: {
                 inline: INLINE_DEPS,

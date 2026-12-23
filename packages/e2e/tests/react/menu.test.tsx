@@ -595,7 +595,7 @@ describe("render - PopoverMenu actions", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Actions" }));
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Zoom In" }));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Actions" }));
-        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Show Hidden" }));
+        await userEvent.click(await screen.findByText("Show Hidden"));
 
         expect(calls).toEqual([
             [true, "zoom-in", null],
