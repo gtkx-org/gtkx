@@ -91,7 +91,8 @@ export type {
 export type { InspectionConfig } from "./reconciler/host-config.js";
 export { keepingFocus, regrabFocus } from "./reconciler/focus.js";
 export { isRootElement } from "./reconciler/root-element.js";
+export { commitSync } from "./reconciler/root.js";
 export { applyWrite } from "./reconciler/signals.js";
-export { applyStyle } from "./reconciler/style.js";
+export { applyStyle, flushStyles } from "./reconciler/style.js";
 export type { SettingInput, SettingsSchemaKeys, SettingsSchemaValues, SettingValue } from "./utils/settings.js";
 export type { DistributedOmit } from "@gtkx/utils";

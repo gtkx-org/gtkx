@@ -203,4 +203,22 @@ const flushSync = <R>(fn: () => R): R => {
     }
 };
 
-export { createRoot, quit, onQuit, createPortal, flushSync, type CaughtErrorInfo, type Root, type RootOptions };
+/**
+ * Runs `fn`, then commits the updates it scheduled before returning, as {@link flushSync} does, but leaves the handlers
+ * the commit holds to the microtask that runs those of every other commit, where an error one throws stays uncaught.
+ */
+const commitSync = (fn: () => void): void => {
+    reconciler.flushSyncFromReconciler(fn);
+};
+
+export {
+    createRoot,
+    quit,
+    onQuit,
+    createPortal,
+    commitSync,
+    flushSync,
+    type CaughtErrorInfo,
+    type Root,
+    type RootOptions,
+};

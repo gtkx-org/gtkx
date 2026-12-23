@@ -1,12 +1,13 @@
 import type { ComponentProps, ReactNode, Ref, RefObject } from "react";
-import { animated, useSpring } from "@gtkx/animated";
+import { animated, SpringValue, useSpring } from "@gtkx/animated";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkButton, GtkFixed, GtkFixedLayoutChild, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkFixed, GtkFixedLayoutChild, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { paintedAfter } from "./helpers/painted-after.js";
 
 type LabelStyle = ComponentProps<typeof GtkLabel>["style"];
 type ForwardingProps = { ref?: Ref<Gtk.Label | null>; style?: LabelStyle; renders: LabelStyle[] };
@@ -19,12 +20,14 @@ type SlideProps = { renders: number[] };
 
 const ANIMATED = { areAnimationsEnabled: true };
 const AnimatedLabel = animated(GtkLabel);
+const AnimatedBox = animated(GtkBox);
 const SLOW = { duration: 400 };
 const LONG = { duration: 1500 };
 const SETTLE = { timeout: 3000 };
 const NARROW = 100;
 const WIDE = 200;
 const OFFSET = 8;
+const SHIFT = 40;
 const STATIC_WIDTH = 140;
 const AnimatedForwarding = animated(Forwarding);
 const AnimatedOpaque = animated(Opaque);
@@ -190,6 +193,36 @@ describe("animated - style", () => {
             expect(labelRef.current?.getOpacity()).toBeCloseTo(1, 2);
             expect(getMinWidth(labelRef.current)).toBe(WIDE);
         }, SETTLE);
+    });
+});
+
+describe("animated - style frames", () => {
+    it("paints a style in the frame that computes it", async () => {
+        const y = new SpringValue(0);
+
+        await render(
+            <GtkBox name="list">
+                <AnimatedBox style={y.to((offset) => ({ transform: `translateY(${offset}px)` }))}>
+                    <GtkLabel label="shifted" />
+                </AnimatedBox>
+            </GtkBox>,
+            ANIMATED,
+        );
+
+        const list = screen.getByName("list");
+        const label = screen.getByText("shifted");
+        const getOffset = (): number => label.computeBounds(list)[1].getY();
+        const before = getOffset();
+
+        const painted = await paintedAfter(
+            label,
+            () => {
+                y.set(SHIFT);
+            },
+            getOffset,
+        );
+
+        expect(painted).toBe(before + SHIFT);
     });
 });
 

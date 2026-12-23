@@ -1,6 +1,6 @@
 import type { Lookup } from "@react-spring/types";
-import { useMergedRef } from "@gtkx/react/internal";
-import { isDeepEqual } from "@gtkx/utils";
+import { commitSync, flushStyles, useMergedRef } from "@gtkx/react/internal";
+import { drain, isDeepEqual } from "@gtkx/utils";
 import {
     addFluidObserver,
     type FluidEvent,
@@ -21,6 +21,7 @@ type Wrappable = Exclude<ElementType, string>;
 
 const STYLE_PROP = "style";
 const cache: WeakMap<object, AnimatedComponent<Wrappable>> = new WeakMap();
+const rerenders: Set<() => void> = new Set();
 
 const getDisplayName = (component: Wrappable): string => {
     const { displayName, name } = component as { displayName?: unknown; name?: unknown };
@@ -140,6 +141,19 @@ const collectRendered = (rendered: Lookup, previous: Lookup, applied: Lookup): v
     }
 };
 
+/** Commits the re-renders and loads the styles that a frame's writes ask for, before GTK lays out and paints it. */
+const finishFrame = (): void => {
+    if (rerenders.size > 0) {
+        commitSync(() => {
+            drain(rerenders, (rerender) => {
+                rerender();
+            });
+        });
+    }
+
+    flushStyles();
+};
+
 const observe = (observer: PropsObserver): void => {
     for (const dependency of observer.dependencies) {
         addFluidObserver(dependency, observer);
@@ -200,8 +214,10 @@ const useAnimatedUpdate = (
             didApplyAnimatedValues(instance, collectChanges(resolveProps(props, true), appliedRef.current));
 
         if (!isApplied) {
-            forceUpdate();
+            rerenders.add(forceUpdate);
         }
+
+        raf.onFinish(finishFrame);
     };
 };
 

@@ -76,7 +76,7 @@ import {
     releaseNotifies,
     settleQueuedNotifies,
 } from "./signals.js";
-import { updateStyle } from "./style.js";
+import { commitStyle, updateStyle } from "./style.js";
 import {
     hasSameText,
     heldText,
@@ -1355,8 +1355,8 @@ const restoreDependentProps = (node: ElementNode): void => {
  * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
  * element above it: placing the native objects its props pass, restoring every construct prop that construction or
  * its children left at another value, writing its `default*` props, settling its controlled props, applying its
- * accessibility props, setting the text its text children give and running the `committed` hooks of its behaviors.
- * The property notifications held for it until then are delivered after the commit.
+ * accessibility props, loading the rule of its `style`, setting the text its text children give and running the
+ * `committed` hooks of its behaviors. The property notifications held for it until then are delivered after the commit.
  */
 const commitElement = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
@@ -1368,6 +1368,10 @@ const commitElement = (node: ElementNode): void => {
 
     if (isGroupedButton(node.object)) {
         groupedButtons.add(node);
+    }
+
+    if (node.object instanceof Gtk.Widget) {
+        commitStyle(node.object);
     }
 
     if (node.content.length > 0) {
