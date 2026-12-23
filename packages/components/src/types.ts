@@ -440,8 +440,14 @@ type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & 
     /** Called with the selected id, or `null` when the model becomes empty. */
     onSelectionChanged?: ((id: I | null) => void) | null | undefined;
     /**
-     * Renders the collapsed display and, unless overridden, the popup rows. Required for non-primitive values;
-     * without it, a primitive value displays as a label, and `null` or `undefined` leaves the display empty.
+     * Returns the text of an item. The search of the popup matches it, a `ComboRow` with `useSubtitle` shows it as its
+     * subtitle, and without `renderItem` a label displays it. Defaults to the text of a primitive value, and to an
+     * empty string for any other value. An `expression` replaces it in the search and in the subtitle.
+     */
+    itemText?: ((item: T) => string) | null | undefined;
+    /**
+     * Renders the collapsed display and, unless overridden, the popup rows. Non-primitive values require it or
+     * `itemText`. Without it, a label displays the text of the item, which is empty for `null` and `undefined`.
      */
     renderItem?: ListItemRenderer<T> | null | undefined;
     /** Renderer for items in the open popup list, falling back to renderItem when omitted. */
@@ -454,7 +460,11 @@ type DropDownWidgetProps<Widget, T, S, I extends string = string> = Omit<
     "model" | "factory" | "listFactory" | "headerFactory" | "defaultSelected" | keyof DropDownOwnProps<T, S, I>
 > &
     DropDownOwnProps<T, S, I> &
-    (SourceProps<T & Primitive, S, I> | Record<"renderItem", ListItemRenderer<T>>);
+    (
+        | SourceProps<T & Primitive, S, I>
+        | Record<"renderItem", ListItemRenderer<T>>
+        | Record<"itemText", (item: T) => string>
+    );
 
 /**
  * Native `Gtk.DropDown` props with declarative collections, controlled selection, and display/popup renderers.
