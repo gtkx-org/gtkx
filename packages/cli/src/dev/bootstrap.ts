@@ -12,6 +12,8 @@ type DevRunnerBootstrap = {
 const DEV_RUNNER_READY = "gtkx:dev-ready";
 const DEV_RUNNER_RESTART = "gtkx:dev-restart";
 const DEV_RUNNER_STARTED = "gtkx:dev-started";
+const DEV_RUNNER_FAILED = "gtkx:dev-failed";
+const WAITING_FOR_CHANGE = "Waiting for a change to restart the application...";
 
 const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
     if (
@@ -73,12 +75,19 @@ const announceDevRunnerStarted = (): void => {
     process.send?.(DEV_RUNNER_STARTED);
 };
 
+const announceDevRunnerFailed = (): void => {
+    process.send?.(DEV_RUNNER_FAILED);
+};
+
 export {
+    announceDevRunnerFailed,
     announceDevRunnerStarted,
+    DEV_RUNNER_FAILED,
     DEV_RUNNER_READY,
     DEV_RUNNER_RESTART,
     DEV_RUNNER_STARTED,
     receiveDevRunnerBootstrap,
     requestDevRunnerRestart,
     type DevRunnerBootstrap,
+    WAITING_FOR_CHANGE,
 };

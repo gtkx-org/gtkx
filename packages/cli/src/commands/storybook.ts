@@ -78,6 +78,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                     configFile: context.configFile,
                     storybookConfig: args["storybook-config"] ?? "",
                     execArgv,
+                    deployOutDir: context.config.deploy?.outDir,
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
                     headless: args.headless,

@@ -19,6 +19,7 @@ import { injectedCssId } from "../vite-plugins/css.js";
 import { REFRESH_REG } from "../vite-plugins/fast-refresh/refresh-filter.js";
 import { REL_SEPARATOR, toVirtualId } from "../vite-plugins/resource-shared.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
+import { WAITING_FOR_CHANGE } from "./bootstrap.js";
 import { createChangeQueue, type WatchedChange } from "./change-queue.js";
 import { createFailureTracker, type FailureTracker } from "./failure-tracker.js";
 import { checkDevCatalogs } from "./locale-dir.js";
@@ -49,9 +50,9 @@ type DevRunnerDeps = {
     stopMcpClient(): void;
     disconnectDevTools(): void;
     reportApplicationError(cause: unknown): void;
-    watchApplicationRegistration(): void;
+    watchApplicationRuns(): void;
     watchApplicationShutdown(onShutdown: () => void): void;
-    watchUncaughtErrors(onUncaughtError: (cause: unknown) => void): void;
+    watchUncaughtErrors(onUncaughtError: (cause: unknown) => void, isShuttingDown: () => boolean): void;
     hasApplicationErrorHandler(): boolean;
     watchWorkerSources(onSource: (path: string) => void, onChange: (change: WatchedChange) => void): void;
     getApplicationRegistrationState(): ApplicationState;
@@ -129,7 +130,6 @@ type PlanLoad = {
 };
 
 const APPLICATION_MOUNT_TIMEOUT_MS = 10_000;
-const OWNED_ID_EXIT_CODE = 1;
 const LOAD_ATTEMPT_LIMIT = 5;
 const WATCH_EVENTS: DevServerWatchEvent[] = ["add", "change", "unlink"];
 const SKIP_REASON = `did not settle in ${String(LOAD_ATTEMPT_LIMIT)} attempts; save it again to patch the window.`;
@@ -199,7 +199,7 @@ const parkSession = (session: DevSession): void => {
     }
 
     session.isParked = true;
-    session.deps.log("Waiting for a change to restart the application...");
+    session.deps.log(WAITING_FOR_CHANGE);
 };
 
 const registersComponents = (session: DevSession, module: ModuleNode, rejected: ReadonlySet<ModuleNode>): boolean =>
@@ -852,8 +852,15 @@ const closeSession = async (session: DevSession): Promise<boolean> => {
     return true;
 };
 
-const closeAndExit = async (session: DevSession, code = 0): Promise<never> =>
-    session.deps.exit((await closeSession(session)) ? code : 1);
+const applicationExitCode = (): number => Number(process.exitCode ?? 0);
+
+const stopWithApplicationStatus = async (session: DevSession): Promise<void> => {
+    if (!(await closeSession(session))) {
+        session.deps.exit(1);
+    }
+
+    session.deps.exitWhenIdle(applicationExitCode());
+};
 
 const isSessionInactive = (session: DevSession): boolean => {
     if (session.controller.isShuttingDown() || session.controller.isRestarting()) {
@@ -871,12 +878,7 @@ const isSessionInactive = (session: DevSession): boolean => {
 
 const stopForApplicationQuit = async (session: DevSession): Promise<void> => {
     session.deps.log("Application quit - stopping dev runner...");
-
-    if (!(await closeSession(session))) {
-        session.deps.exit(1);
-    }
-
-    session.deps.exitWhenIdle(process.exitCode === undefined ? 0 : Number(process.exitCode));
+    await stopWithApplicationStatus(session);
 };
 
 const settleUnmount = (session: DevSession, wasRefreshing: boolean): void => {
@@ -912,8 +914,6 @@ const onApplicationShutdown =
         handleApplicationShutdown(session);
     };
 
-const refusedExitCode = (): number => (process.exitCode === undefined ? 1 : Number(process.exitCode));
-
 const startMcpClient = async (session: DevSession, applicationId: string): Promise<void> => {
     const { deps, server } = session;
     await deps.startMcpClient(
@@ -941,15 +941,16 @@ const stopForStoppedApplication = async (session: DevSession, registrationState:
     }
 
     if (registrationState === "shutDown") {
-        await stopForApplicationQuit(session);
-
         return;
     }
 
-    session.deps.log(
-        "Application did not start: it rejected its command line or could not register its ID - stopping dev runner...",
-    );
-    await closeAndExit(session, refusedExitCode());
+    if (applicationExitCode() !== 0) {
+        session.deps.log(
+            "Application did not start: it rejected its command line or could not register its ID - stopping dev runner...",
+        );
+    }
+
+    await stopWithApplicationStatus(session);
 };
 
 const connectLiveApplication = async (session: DevSession, applicationId: string): Promise<void> => {
@@ -962,7 +963,7 @@ const connectLiveApplication = async (session: DevSession, applicationId: string
     }
 
     if (registrationState === "remote") {
-        await closeAndExit(session, OWNED_ID_EXIT_CODE);
+        await stopWithApplicationStatus(session);
 
         return;
     }
@@ -1032,7 +1033,7 @@ const announceReady = (session: DevSession): void => {
         session.failure.fail();
     }
 
-    if (isSessionInactive(session)) {
+    if (isSessionInactive(session) || session.deps.getApplicationRegistrationState() === "shutDown") {
         return;
     }
 
@@ -1120,9 +1121,9 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
 
         deps.watchUncaughtErrors((cause) => {
             stopFailedApplication(session, cause);
-        });
+        }, session.controller.isShuttingDown);
 
-        deps.watchApplicationRegistration();
+        deps.watchApplicationRuns();
         deps.watchApplicationShutdown(onApplicationShutdown(session));
         watchProjectFiles(session);
         await loadEntry(session, entryPath, options.storybookConfig);
@@ -1137,4 +1138,4 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
     },
 });
 
-export { type ApplicationState, createDevRunner, type DevRunnerDeps };
+export { type ApplicationState, createDevRunner, type DevRunnerDeps, STOPPED_FAILURE };

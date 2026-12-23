@@ -197,7 +197,7 @@ const resolveConfigWatch = async (
     inputs: string[];
     resolvePaths: () => string[];
     resolveInputs: () => string[];
-    regenerate: () => Promise<{ paths: string[]; execArgv: string[] }>;
+    regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
 }> => {
     const { reload, resolvePaths } = await createConfigReloader(cwd, options, initialDependencies);
     const resolveInputs = (): string[] => [
@@ -215,7 +215,7 @@ const resolveConfigWatch = async (
             const execArgv = await resolveGlitterArgs(loaded.config);
             await runCodegen({ cwd, resolved: loaded, onRegenerate: () => info("regenerating bindings...") });
 
-            return { paths: resolvePaths(), execArgv };
+            return { paths: resolvePaths(), execArgv, deployOutDir: loaded.config.deploy?.outDir };
         },
     };
 };

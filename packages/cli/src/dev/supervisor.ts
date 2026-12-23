@@ -6,15 +6,23 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
 import { WORKER_PRELOAD_ARGS } from "../internal/worker-preload-args.js";
-import { installedDirectory } from "../internal/linked-packages.js";
-import { DEV_RUNNER_READY, DEV_RUNNER_RESTART, DEV_RUNNER_STARTED, type DevRunnerBootstrap } from "./bootstrap.js";
+import { installedDirectory, linkedSourcePackages } from "../internal/linked-packages.js";
+import {
+    DEV_RUNNER_FAILED,
+    DEV_RUNNER_READY,
+    DEV_RUNNER_RESTART,
+    DEV_RUNNER_STARTED,
+    type DevRunnerBootstrap,
+    WAITING_FOR_CHANGE,
+} from "./bootstrap.js";
+import { createWatchIgnore } from "./watch-ignore.js";
 
 type DevWatch = {
     paths: string[];
     inputs: string[];
     resolvePaths: () => string[];
     resolveInputs: () => string[];
-    regenerate: () => Promise<{ paths: string[]; execArgv: string[] }>;
+    regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
 };
 
 type SupervisorState = {
@@ -31,9 +39,11 @@ type SupervisorState = {
     cwd: string;
     projectCli: string | null;
     execArgv: string[];
+    deployOutDir: string | undefined;
     args: string[];
     watch: DevWatch | undefined;
     watchers: Map<string, FSWatcher>;
+    sourceWatcher: FSWatcher | null;
     changedPaths: Set<string>;
     restartTimer: DebounceTimer;
     child: ChildProcess | null;
@@ -55,6 +65,7 @@ type DevSupervisorOptions = {
     cwd: string;
     /** Node.js arguments for the dev runner, which the ones that `watch.regenerate` returns replace. */
     execArgv: string[];
+    deployOutDir: string | undefined;
     args?: string[] | undefined;
     watch?: DevWatch | undefined;
 };
@@ -66,6 +77,8 @@ const DEV_RUNNER_URL = new URL(`../../${DEV_RUNNER_PATH}`, import.meta.url);
 const CLI_MANIFEST_PATH = fileURLToPath(new URL("../../package.json", import.meta.url));
 const FORCE_KILL_TIMEOUT_MS = 5000;
 const CONFIG_DEBOUNCE_MS = 150;
+const UNWATCHED_DIRECTORY = /\/(?:\.git|node_modules)(?:\/|$)/;
+
 const forkRunner = ({ runnerPath, args, cwd, execArgv }: SupervisorState): ChildProcess =>
     nodeFork(runnerPath, args, {
         cwd,
@@ -82,7 +95,37 @@ const captureShutdownExit = (state: SupervisorState, code: number | null, signal
     }
 };
 
-const handleChildExit = (state: SupervisorState, code: number | null, signal: NodeJS.Signals | null): void => {
+const closeSourceWatcher = async (state: SupervisorState): Promise<void> => {
+    const watcher = state.sourceWatcher;
+    state.sourceWatcher = null;
+    await watcher?.close();
+};
+
+const waitForChange = (state: SupervisorState): void => {
+    const isIgnored = createWatchIgnore(state.cwd, state.deployOutDir);
+    const watcher = watchFs([state.cwd, ...linkedSourcePackages(state.cwd)], {
+        ignoreInitial: true,
+        ignorePermissionErrors: true,
+        ignored: (path) => UNWATCHED_DIRECTORY.test(path) || isIgnored(path),
+    });
+    state.sourceWatcher = watcher;
+    watcher.on("all", (_event, path) => {
+        scheduleRestart(state, [path]);
+    });
+    watcher.on("error", (cause) => {
+        error("Project watch failed", cause);
+    });
+    watcher.once("ready", () => {
+        info(WAITING_FOR_CHANGE);
+    });
+};
+
+const handleChildExit = (
+    state: SupervisorState,
+    code: number | null,
+    signal: NodeJS.Signals | null,
+    hasFailed: boolean,
+): void => {
     state.child = null;
 
     if (state.isRestarting) {
@@ -91,6 +134,12 @@ const handleChildExit = (state: SupervisorState, code: number | null, signal: No
 
     if (state.isShuttingDown) {
         captureShutdownExit(state, code, signal);
+
+        return;
+    }
+
+    if (hasFailed) {
+        waitForChange(state);
 
         return;
     }
@@ -118,6 +167,7 @@ const relaunchWhenStopped = (state: SupervisorState, child: ChildProcess): void 
 
 const launch = (state: SupervisorState): void => {
     const child = forkRunner(state);
+    let hasFailed = false;
 
     state.child = child;
     child.once("error", state.fail);
@@ -158,10 +208,14 @@ const launch = (state: SupervisorState): void => {
         if (message === DEV_RUNNER_STARTED && isCurrentRunner()) {
             state.onStarted?.();
         }
+
+        if (message === DEV_RUNNER_FAILED) {
+            hasFailed = true;
+        }
     });
 
     child.on("exit", (code, signal) => {
-        handleChildExit(state, code, signal);
+        handleChildExit(state, code, signal, hasFailed);
     });
 };
 
@@ -348,15 +402,22 @@ const restart = async (state: SupervisorState): Promise<void> => {
 
     state.isRestarting = true;
     info(`${consumeChangedPaths(state)} changed`);
+    await closeSourceWatcher(state);
     await reconcileConfigWatchers(state, watch.resolvePaths());
 
     try {
-        const { paths, execArgv } = await watch.regenerate();
+        const { paths, execArgv, deployOutDir } = await watch.regenerate();
         state.execArgv = execArgv;
+        state.deployOutDir = deployOutDir;
         await reconcileConfigWatchers(state, paths);
     } catch (error_) {
         await reconcileConfigWatchers(state, watch.resolvePaths());
-        error("Codegen failed; keeping the current dev runner. Fix the error and save again.", error_);
+        error("Codegen failed, so nothing restarted. Fix the error and save again.", error_);
+
+        if (state.child === null) {
+            waitForChange(state);
+        }
+
         runPendingRestart(state);
 
         return;
@@ -424,7 +485,7 @@ const configWatchDirectory = (path: string): string => {
 const closeWatchers = async (state: SupervisorState): Promise<void> => {
     const watchers = [...state.watchers.values()];
     state.watchers.clear();
-    await Promise.all(watchers.map((watcher) => watcher.close()));
+    await Promise.all([closeSourceWatcher(state), ...watchers.map((watcher) => watcher.close())]);
 };
 
 const shutdownOnSignal = async (state: SupervisorState, signal: NodeJS.Signals): Promise<void> => {
@@ -473,6 +534,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         onStarted,
         cwd,
         execArgv,
+        deployOutDir,
         args = [],
         watch,
     } = options;
@@ -491,9 +553,11 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         cwd,
         projectCli: installedDirectory(cwd, "@gtkx/cli"),
         execArgv,
+        deployOutDir,
         args,
         watch,
         watchers: new Map(),
+        sourceWatcher: null,
         changedPaths: new Set(),
         restartTimer: { handle: null },
         child: null,

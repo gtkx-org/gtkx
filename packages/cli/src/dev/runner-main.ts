@@ -1,17 +1,28 @@
 import { ensureStoreLinks } from "@gtkx/codegen/internal";
 import { createConfigLoader, LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
+import { error } from "@gtkx/utils";
 import { resolve } from "node:path";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createProjectStaging } from "../internal/project-staging.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
 import { storybookApplicationId } from "../storybook/entry.js";
-import { receiveDevRunnerBootstrap } from "./bootstrap.js";
+import { announceDevRunnerFailed, receiveDevRunnerBootstrap } from "./bootstrap.js";
 import { connectDevTools } from "./devtools.js";
 import { prepareDevFontDir } from "./font-dir.js";
 import { prepareDevIconDir } from "./icon-dir.js";
 import { prepareDevLocaleDir } from "./locale-dir.js";
-import { createDevRunner } from "./runner.js";
+import { createDevRunner, STOPPED_FAILURE } from "./runner.js";
 import { prepareDevSchemaDir } from "./schema-dir.js";
+
+const openLibraries = async (): Promise<void> => {
+    try {
+        await import("@gtkx/gi/gio");
+    } catch (cause) {
+        error(STOPPED_FAILURE, cause);
+        announceDevRunnerFailed();
+        process.exit(1);
+    }
+};
 
 const main = async (): Promise<void> => {
     if (process.channel) {
@@ -51,6 +62,7 @@ const main = async (): Promise<void> => {
         await connectDevTools();
     }
 
+    await openLibraries();
     const { defaultDevRunnerDeps } = await import("./runner-deps.js");
     const runner = createDevRunner(
         defaultDevRunnerDeps(configFile, config.deploy?.outDir, {
