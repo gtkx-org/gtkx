@@ -67,6 +67,21 @@ const NativeList: View = ({ messages, follows = true }) => {
     );
 };
 
+const LabelList = ({ model }: { model: Gtk.SelectionModel }): ReactNode => {
+    const [view, setView] = useState<Gtk.ListView | null>(null);
+    const [factory, cells] = useItemFactory(({ item }) => renderMessage({ item: item.getString() }), {
+        itemClass: Gtk.StringObject,
+    });
+    useStickToEnd(view);
+
+    return (
+        <>
+            <GtkListView ref={setView} model={model} factory={factory} />
+            {cells}
+        </>
+    );
+};
+
 const viewsWith = (renderItem: (props: { item: string }) => ReactNode): Record<"list" | "grid" | "column", View> => ({
     list: ({ messages, viewRef, follows = true }) => (
         <ListView ref={viewRef} items={messages} renderItem={renderItem} shouldStickToEnd={follows} />
@@ -647,6 +662,40 @@ describe("shouldStickToEnd", () => {
         }
 
         expect(adjustment.getValue()).toBe(1000);
+    });
+
+    it("leaves a reader above the end when the focused last item of the app's own model is replaced", async () => {
+        const items = Gtk.StringList.new(messagesUpTo(100).map(({ value }) => value));
+        const scrolled = createRef<Gtk.ScrolledWindow>();
+        await render(
+            <GtkScrolledWindow ref={scrolled} minContentHeight={200} maxContentHeight={200}>
+                <LabelList model={new Gtk.NoSelection({ model: items })} />
+            </GtkScrolledWindow>,
+        );
+        const window = mounted(scrolled);
+        const view = window.getChild();
+        const adjustment = window.getVadjustment();
+
+        if (view === null) {
+            throw new Error("Expected the scrolled window to have a child");
+        }
+
+        await frames(window, 3);
+        await focusRow(window, view, 99);
+        await act(() => {
+            adjustment.setValue(1000);
+        });
+        await frames(window, 3);
+
+        for (const last of ["sent", "read"]) {
+            await act(() => {
+                items.splice(99, 1, [last]);
+            });
+            await frames(window, 3);
+        }
+
+        expect(getPosition(adjustment).end).toBeGreaterThan(1000);
+        expect(adjustment.getValue()).toBeLessThanOrEqual(1000);
     });
 
     it.each(views)("follows a %s again after it is emptied at its top", async (_name, View) => {
