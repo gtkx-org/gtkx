@@ -7,6 +7,7 @@ type TestingModule = TestingPublicModule &
         | "getPointerTarget"
         | "getTypeTag"
         | "getWidgetAccessibleName"
+        | "getWidgetStates"
         | "isUncaughtError"
         | "isUsageError"
         | "userEventReports"
@@ -20,6 +21,7 @@ function mergeTestingModule(publicApi: TestingPublicModule, internals: TestingIn
         getPointerTarget: internals.getPointerTarget,
         getTypeTag: internals.getTypeTag,
         getWidgetAccessibleName: internals.getWidgetAccessibleName,
+        getWidgetStates: internals.getWidgetStates,
         isUncaughtError: internals.isUncaughtError,
         isUsageError: internals.isUsageError,
         userEventReports: internals.userEventReports,

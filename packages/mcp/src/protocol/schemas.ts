@@ -8,6 +8,11 @@ type SerializedWidget = {
     text: string | null;
     isSensitive: boolean;
     isVisible: boolean;
+    checked?: boolean | undefined;
+    pressed?: boolean | undefined;
+    selected?: boolean | undefined;
+    expanded?: boolean | undefined;
+    busy?: boolean | undefined;
     cssClasses: string[];
     children: SerializedWidget[];
     hiddenChildren?: number;
@@ -71,6 +76,11 @@ const queryOptionsSchema: z.ZodObject<
     {
         name: z.ZodOptional<z.ZodString>;
         exact: z.ZodOptional<z.ZodBoolean>;
+        checked: z.ZodOptional<z.ZodBoolean>;
+        pressed: z.ZodOptional<z.ZodBoolean>;
+        selected: z.ZodOptional<z.ZodBoolean>;
+        expanded: z.ZodOptional<z.ZodBoolean>;
+        busy: z.ZodOptional<z.ZodBoolean>;
         timeout: z.ZodOptional<z.ZodNumber>;
     },
     z.core.$strict
@@ -83,6 +93,29 @@ const queryOptionsSchema: z.ZodObject<
             "When true (the default), the value and name must match whole and case-sensitively; when false, " +
                 "they match case-insensitively as substrings.",
         ),
+    checked: z
+        .boolean()
+        .optional()
+        .describe(
+            'With by:"role", the checked state the widget must have, such as a check button or a switch; a mixed ' +
+                "check button matches neither value.",
+        ),
+    pressed: z
+        .boolean()
+        .optional()
+        .describe('With by:"role", whether the toggle button must be active; other widgets match neither value.'),
+    selected: z
+        .boolean()
+        .optional()
+        .describe('With by:"role", the selected state the row, list item, grid cell, option or tree item must have.'),
+    expanded: z
+        .boolean()
+        .optional()
+        .describe('With by:"role", the expanded state the expander or tree expander must have.'),
+    busy: z
+        .boolean()
+        .optional()
+        .describe('With by:"role", the busy state the widget must have; a widget without one matches false.'),
     timeout: z
         .number()
         .nonnegative()

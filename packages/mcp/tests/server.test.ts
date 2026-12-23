@@ -1,15 +1,22 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
+import { CallToolResultSchema, type JSONRPCMessage, LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { describe, expect, it, vi } from "vitest";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ProtocolConnection } from "../src/internal.js";
 import { createMcpServer, type CreateMcpServerOptions } from "../src/server.js";
+
+const REFERENCE_TIMEOUT_MS = 600_000;
+const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+const serverFixture = fileURLToPath(new URL("./fixtures/server.ts", import.meta.url));
 
 const openServer = async (options: Partial<CreateMcpServerOptions> = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-test-"));
@@ -45,7 +52,9 @@ const openServer = async (options: Partial<CreateMcpServerOptions> = {}) => {
 };
 
 const textResult = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
-    const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
+    const result = CallToolResultSchema.parse(
+        await client.callTool({ name, arguments: args }, undefined, { timeout: REFERENCE_TIMEOUT_MS }),
+    );
     expect(result).not.toMatchObject({ isError: true });
     return result.content
         .filter((content) => content.type === "text")
@@ -366,6 +375,80 @@ describe("MCP server", () => {
         expect(
             await session.client.callTool({ name: "gtkx_get_widget_tree", arguments: { appTimeout: 0 } }),
         ).toMatchObject({ isError: true });
+    });
+
+    it("registers and lists an app while it loads an API reference, and stops without waiting for the reference", async () => {
+        await using session = await openServer();
+        writeFileSync(join(session.root, "gtkx.config.mjs"), 'export default { libraries: ["Gio-2.0"] };');
+        let isAnswered = false;
+        const docs = textResult(session.client, "gtkx_get_api_docs", { symbol: "Gio.File" }).then(
+            () => {
+                isAnswered = true;
+            },
+            () => undefined,
+        );
+        await delay(1000);
+        const socket = createConnection(session.socketPath);
+        await once(socket, "connect");
+        const connection = ProtocolConnection.fromSocket(socket, {
+            onClose: () => undefined,
+            onError: () => undefined,
+        });
+        connection.fallbackRequestHandler = () => Promise.resolve({ windows: [] });
+        try {
+            await connection.send("app.register", { applicationId: "org.gtkx.test", pid: process.pid });
+            expect(JSON.parse(await textResult(session.client, "gtkx_list_apps"))).toEqual([
+                expect.objectContaining({ applicationId: "org.gtkx.test" }),
+            ]);
+            await session.server.stop();
+            await docs;
+            expect(isAnswered).toBe(false);
+        } finally {
+            await connection.close();
+        }
+    });
+
+    it("exits when its client disconnects while it loads an API reference", async () => {
+        using project = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-test-"));
+        writeFileSync(join(project.path, "gtkx.config.mjs"), 'export default { libraries: ["Gio-2.0"] };');
+        const server = spawn(process.execPath, ["--import", loader, serverFixture], {
+            cwd: project.path,
+            env: { ...process.env, GTKX_MCP_SOCKET_PATH: join(project.path, "app.sock") },
+            stdio: ["pipe", "pipe", "inherit"],
+        });
+        onTestFinished(() => {
+            server.kill("SIGKILL");
+        });
+        const exited = once(server, "exit");
+        const messages: JSONRPCMessage[] = [
+            {
+                jsonrpc: "2.0",
+                id: "initialize",
+                method: "initialize",
+                params: {
+                    protocolVersion: LATEST_PROTOCOL_VERSION,
+                    capabilities: {},
+                    clientInfo: { name: "integration", version: "1.0.0" },
+                },
+            },
+            { jsonrpc: "2.0", method: "notifications/initialized" },
+            {
+                jsonrpc: "2.0",
+                id: "docs",
+                method: "tools/call",
+                params: { name: "gtkx_get_api_docs", arguments: { symbol: "Gio.File" } },
+            },
+        ];
+        let output = "";
+        server.stdout.on("data", (chunk: Buffer) => {
+            output += chunk.toString();
+        });
+        server.stdin.write(messages.map(serializeMessage).join(""));
+        await expect.poll(() => output, { timeout: REFERENCE_TIMEOUT_MS }).toContain("\n");
+        await delay(1000);
+        server.stdin.end();
+        expect(await exited).toEqual([0, null]);
+        expect(output.trim().split("\n")).toEqual([expect.stringContaining('"id":"initialize"')]);
     });
 
     it("serves upstream API reference tools and resources from a component library's configuration", async () => {

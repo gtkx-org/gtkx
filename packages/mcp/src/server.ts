@@ -91,6 +91,7 @@ type ServerLifecycle = {
     socketServer: SocketServer;
     mcpServer: McpServer;
     appRouter: AppRouter;
+    referenceProvider: ReferenceProvider;
     socketPath: string;
     isStopRequested: boolean;
     startup: Promise<void> | null;
@@ -460,7 +461,9 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
         kind: "readOnly",
         description:
             "Read a widget's type, accessible role, accessible name, text, sensitivity, visibility, CSS classes, " +
-            `and descendants. Defaults to ${String(DEFAULT_SUBTREE_DEPTH)} levels; \`maxDepth\` changes ` +
+            "accessible states and descendants. `checked`, `pressed`, `selected`, `expanded` and `busy` each appear " +
+            "only on a widget that has the state. " +
+            `Defaults to ${String(DEFAULT_SUBTREE_DEPTH)} levels; \`maxDepth\` changes ` +
             `the depth. Results contain at most ${String(MAX_SUBTREE_WIDGETS)} widgets, in breadth-first ` +
             "order. `hiddenChildren` counts omitted direct children; query that widget's ID to expand it. " +
             "Use `gtkx_get_widget_tree` for an overview. Requested GObject `properties` appear first, " +
@@ -507,7 +510,8 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
             title: "Query widgets",
             kind: "readOnly",
             description:
-                "Find widgets by role, text, name, or label. Returns each match with its ID and the same " +
+                "Find widgets by role, text, name, or label; `options` narrows a role by accessible name and by " +
+                "state, such as the selected rows of a list. Returns each match with its ID and the same " +
                 "fixed summary `gtkx_get_widget_props` returns, with no descendants: a match that has " +
                 "children carries `hiddenChildren`, the count of its direct children left out. Read a " +
                 "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`.",
@@ -874,6 +878,7 @@ function stopServer(state: ServerLifecycle): Promise<void> {
         state.disconnectStdio?.();
         await state.socketServer.stop();
         await state.mcpServer.close();
+        await state.referenceProvider.close();
     })();
 
     state.shutdown = shutdown;
@@ -927,6 +932,7 @@ const createServerHandle = (
     socketServer: SocketServer,
     mcpServer: McpServer,
     appRouter: AppRouter,
+    referenceProvider: ReferenceProvider,
     socketPath: string,
     transport: Transport | undefined,
 ): McpServerHandle => {
@@ -936,6 +942,7 @@ const createServerHandle = (
         socketServer,
         mcpServer,
         appRouter,
+        referenceProvider,
         socketPath,
         isStopRequested: false,
         startup: null,
@@ -982,7 +989,7 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     registerTools(mcpServer, appRouter, referenceProvider, options.settings ?? DEFAULT_SETTINGS);
     registerReferenceResources(mcpServer, referenceProvider);
 
-    return createServerHandle(socketServer, mcpServer, appRouter, socketPath, options.transport);
+    return createServerHandle(socketServer, mcpServer, appRouter, referenceProvider, socketPath, options.transport);
 };
 
 const configuredSettings = async (cwd: string): Promise<McpSettings> => {

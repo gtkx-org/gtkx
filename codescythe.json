@@ -92,6 +92,7 @@
         "packages/cli/src/stylesheet-runtime.ts",
         "packages/cli/src/worker-preload.ts",
         "packages/create-gtkx/src/cli.ts",
+        "packages/mcp/src/reference-worker.ts",
         "packages/mcp/src/server.ts",
         "packages/vitest/src/worker-preload.ts",
         "packages/vitest/src/elements-setup.ts",
