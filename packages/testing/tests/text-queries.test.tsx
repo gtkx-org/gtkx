@@ -3,10 +3,14 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { AdwActionRow } from "@gtkx/jsx/adw";
 import {
     GtkBox,
+    GtkButton,
     GtkEntry,
     GtkExpander,
+    GtkInscription,
     GtkLabel,
     GtkListBox,
+    GtkPasswordEntry,
+    GtkSearchEntry,
     GtkTextBuffer,
     GtkTextView,
     type GtkWidgetProps,
@@ -121,6 +125,45 @@ describe("rendered label text", () => {
         await render(<GtkLabel label="<b>Literal</b>" />);
         expect(screen.getByText("<b>Literal</b>")).toHaveTextContent("<b>Literal</b>");
         expect(screen.queryByText("Literal")).toBeNull();
+    });
+});
+
+describe("text an entry or an inscription shows", () => {
+    it("leaves an entry's placeholder to ByPlaceholderText", async () => {
+        await render(
+            <GtkBox>
+                <GtkEntry placeholderText="Title" />
+                <GtkPasswordEntry placeholderText="Title" />
+                <GtkSearchEntry placeholderText="Title" />
+                <GtkLabel name="heading" label="Title" />
+            </GtkBox>,
+        );
+        expect(screen.getAllByPlaceholderText("Title")).toHaveLength(3);
+        expect(screen.getByText("Title")).toBe(screen.getByName("heading"));
+    });
+
+    it("tells the text of a label or an inscription from its accessible label", async () => {
+        await render(
+            <GtkBox>
+                <GtkLabel name="label" label="7" accessibleLabel="7 overdue cards" />
+                <GtkInscription name="text" text="7" accessibleLabel="7 overdue cards" />
+                <GtkInscription name="markup" markup="<b>7</b>" accessibleLabel="7 overdue cards" />
+            </GtkBox>,
+        );
+        const shown = [screen.getByName("label"), screen.getByName("text"), screen.getByName("markup")];
+        expect(screen.getAllByText("7")).toEqual(shown);
+        expect(screen.queryAllByLabelText("7 overdue cards")).toEqual(shown);
+        expect(screen.queryAllByText("7 overdue cards")).toEqual([]);
+        expect(screen.queryAllByLabelText("7")).toEqual([]);
+    });
+
+    it("names a button from the accessible label of the inscription it contains", async () => {
+        await render(
+            <GtkButton>
+                <GtkInscription text="7" accessibleLabel="7 overdue cards" />
+            </GtkButton>,
+        );
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName("7 overdue cards");
     });
 });
 

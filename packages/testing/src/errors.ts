@@ -3,7 +3,7 @@ import type { Container } from "./traversal.js";
 import type { ByRoleOptions, ByRoleValue, Matcher } from "./types.js";
 import { getConfig } from "./config.js";
 import { prettyWidget } from "./pretty-widget.js";
-import { formatAccessiblePreview, formatRole, prettyRoles } from "./role-helpers.js";
+import { formatAccessiblePreview, formatAccessibleRoles, formatRole, roleCandidates } from "./role-helpers.js";
 
 type QueryDescriptor =
     | { queryType: "role"; role: Gtk.AccessibleRole; options?: ByRoleOptions | undefined }
@@ -146,7 +146,8 @@ const notFoundError = (container: Container, descriptor: QueryDescriptor): Error
     const headLines = [`Unable to find an element with ${description}`];
 
     if (!expensiveErrorDiagnostics.isDisabled && descriptor.queryType === "role") {
-        headLines.push("", "Here are the accessible roles:", "", prettyRoles(container));
+        const candidates = roleCandidates(container, descriptor.options?.as);
+        headLines.push("", "Here are the accessible roles:", "", formatAccessibleRoles(candidates));
     }
 
     return buildElementError(container, headLines);

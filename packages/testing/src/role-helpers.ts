@@ -1,6 +1,8 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { getClassType, typeIsA } from "@gtkx/runtime";
 import { sortStringsBy } from "@gtkx/utils";
-import { type Container, traverse } from "./traversal.js";
+import type { WidgetType } from "./types.js";
+import { type Container, traverse, traverseAccessibles } from "./traversal.js";
 import { getWidgetAccessibleName, getWidgetLevel } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
 
@@ -47,6 +49,16 @@ const formatRoleList = (roles: Iterable<Gtk.AccessibleRole>): string => {
     return `${head.join(", ")}, or ${last}`;
 };
 
+const isWidgetClass = (type: WidgetType | undefined): boolean =>
+    type === undefined || typeIsA(getClassType(type), getClassType(Gtk.Widget));
+
+/** Every object a role query searches: the mapped widgets, with the objects they expose when `type` admits those. */
+const roleCandidates = (container: Container, type: WidgetType | undefined): IteratorObject<Gtk.Accessible> =>
+    isWidgetClass(type) ? traverse(container) : traverseAccessibles(container);
+
+const groupByRole = <T extends Gtk.Accessible>(accessibles: Iterable<T>): Map<string, T[]> =>
+    Map.groupBy(accessibles, (accessible) => formatRole(accessible.getAccessibleRole()));
+
 /**
  * Groups every mapped widget in a container's tree by its accessible role name. Widgets that are not
  * mapped are left out.
@@ -54,22 +66,7 @@ const formatRoleList = (roles: Iterable<Gtk.AccessibleRole>): string => {
  * @param container The scope to traverse.
  * @returns A map from role name to the mapped widgets that have that role.
  */
-const getRoles = (container: Container): Map<string, Gtk.Widget[]> => {
-    const roles: Map<string, Gtk.Widget[]> = new Map();
-
-    for (const widget of traverse(container)) {
-        const roleName = formatRole(widget.getAccessibleRole());
-        const existing = roles.get(roleName);
-
-        if (existing) {
-            existing.push(widget);
-        } else {
-            roles.set(roleName, [widget]);
-        }
-    }
-
-    return roles;
-};
+const getRoles = (container: Container): Map<string, Gtk.Widget[]> => groupByRole(traverse(container));
 
 const formatAccessiblePreview = (accessible: Gtk.Accessible): string => {
     const name = getWidgetAccessibleName(accessible);
@@ -80,15 +77,8 @@ const formatAccessiblePreview = (accessible: Gtk.Accessible): string => {
     return `${nameDisplay}: <${tagName} role="${roleAttr}">${name ?? ""}</${tagName}>`;
 };
 
-/**
- * Formats the accessible roles in a container's tree as a readable string,
- * listing each role together with its widgets and their accessible names.
- * Widgets that are not mapped are left out.
- *
- * @param container The scope to inspect.
- */
-const prettyRoles = (container: Container): string => {
-    const roles = getRoles(container);
+const formatAccessibleRoles = (accessibles: Iterable<Gtk.Accessible>): string => {
+    const roles = groupByRole(accessibles);
 
     if (roles.size === 0) {
         return "No accessible roles found in the widget tree.";
@@ -97,11 +87,11 @@ const prettyRoles = (container: Container): string => {
     const lines: string[] = [];
     const sortedRoles = sortStringsBy([...roles], ([roleName]) => roleName);
 
-    for (const [roleName, widgets] of sortedRoles) {
+    for (const [roleName, members] of sortedRoles) {
         lines.push(`${roleName}:`);
 
-        for (const widget of widgets) {
-            lines.push(`  ${formatAccessiblePreview(widget)}`);
+        for (const member of members) {
+            lines.push(`  ${formatAccessiblePreview(member)}`);
         }
 
         lines.push("");
@@ -109,6 +99,15 @@ const prettyRoles = (container: Container): string => {
 
     return lines.join("\n").trimEnd();
 };
+
+/**
+ * Formats the accessible roles in a container's tree as a readable string,
+ * listing each role together with its widgets and their accessible names.
+ * Widgets that are not mapped are left out.
+ *
+ * @param container The scope to inspect.
+ */
+const prettyRoles = (container: Container): string => formatAccessibleRoles(traverse(container));
 
 /**
  * Prints the accessible roles in a container's tree to the console using
@@ -128,4 +127,14 @@ const logRoles = (container: Container): void => {
  */
 const computeHeadingLevel = (widget: Gtk.Accessible): number | undefined => getWidgetLevel(widget) ?? undefined;
 
-export { computeHeadingLevel, formatAccessiblePreview, formatRole, formatRoleList, getRoles, prettyRoles, logRoles };
+export {
+    computeHeadingLevel,
+    formatAccessiblePreview,
+    formatAccessibleRoles,
+    formatRole,
+    formatRoleList,
+    getRoles,
+    logRoles,
+    prettyRoles,
+    roleCandidates,
+};

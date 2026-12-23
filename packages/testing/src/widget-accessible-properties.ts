@@ -176,12 +176,18 @@ const collectLabels = (widget: Gtk.Accessible): string[] => {
     return labels;
 };
 
+const getShownText = (widget: Gtk.Widget): string | null =>
+    widget instanceof Gtk.Inscription ? widget.getText() : namingLabelText(widget);
+
+const isPlaceholderLabel = (widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Label && widget.getParent() instanceof Gtk.Text;
+
 const getWidgetLabelText = (widget: Gtk.Widget): string | null => {
     if (!(widget instanceof Gtk.Label) && widget.getAccessibleRole() !== Gtk.AccessibleRole.LABEL) {
         return null;
     }
 
-    return namingLabelText(widget) ?? readAccessibleTextContents(widget);
+    return isPlaceholderLabel(widget) ? null : (getShownText(widget) ?? readAccessibleTextContents(widget));
 };
 
 const textContentParts = (widget: Gtk.Widget): string[] => {
@@ -491,13 +497,13 @@ const getWidgetDescription = (widget: Gtk.Accessible): string | null =>
     readAccessibleString(widget, Gtk.AccessibleProperty.DESCRIPTION);
 
 const getWidgetValueNow = (widget: Gtk.Accessible): number | null =>
-    readAccessibleNumber(widget, Gtk.AccessibleProperty.VALUE_NOW);
+    widget instanceof Gtk.AccessibleRange ? readAccessibleNumber(widget, Gtk.AccessibleProperty.VALUE_NOW) : null;
 
 const getWidgetValueText = (widget: Gtk.Accessible): string | null =>
     readAccessibleString(widget, Gtk.AccessibleProperty.VALUE_TEXT);
 
 const isWidgetValueMatch = (widget: Gtk.Accessible, field: WidgetValueField, expected: number): boolean =>
-    isAccessibleNumberMatch(widget, VALUE_PROPERTIES[field], expected);
+    widget instanceof Gtk.AccessibleRange && isAccessibleNumberMatch(widget, VALUE_PROPERTIES[field], expected);
 
 const getWidgetOwnLabel = (widget: Gtk.Widget): string | null =>
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL);
@@ -764,7 +770,7 @@ const isInaccessible = (target: Gtk.Accessible): boolean => buildInaccessibility
 
 export {
     buildInaccessibilityCheck,
-    namingLabelText,
+    getShownText,
     getWidgetText,
     getWidgetTextContent,
     getWidgetLabelText,

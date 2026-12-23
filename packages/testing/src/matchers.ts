@@ -221,6 +221,8 @@ type MatcherImplementations = {
      * Asserts a widget's numeric value, or its display value when a string is given.
      *
      * Numeric values come from GTK's accessibility tree, which ignores updates smaller than 0.001.
+     * Only a widget that implements `Gtk.AccessibleRange`, such as `Gtk.Scale`, has one that
+     * assistive technologies can read, and the matcher throws for any other.
      * Comparisons use that tolerance, matching `ByRole`'s `value` option and
      * `toHaveAccessibleProperty`. For paged widgets such as scrollbars, the accessible maximum is
      * the adjustment's upper bound minus its page size.

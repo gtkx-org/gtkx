@@ -74,7 +74,9 @@ type MatcherOptions<T extends Gtk.Accessible = Gtk.Accessible> = {
 
 /**
  * Constraints on a widget's numeric range value used by role queries. The numbers come from the
- * accessibility tree and match within 0.001, the resolution GTK keeps them to.
+ * accessibility tree and match within 0.001, the resolution GTK keeps them to. Only a widget that
+ * implements `Gtk.AccessibleRange`, such as `Gtk.Scale`, matches a number: assistive technologies
+ * can read the numbers of no other.
  */
 type ByRoleValue<T extends Gtk.Accessible = Gtk.Accessible> = {
     /** The current value. */

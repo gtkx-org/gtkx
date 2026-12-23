@@ -1,6 +1,5 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getClassType, typeIsA } from "@gtkx/runtime";
 import type {
     ByRoleOptions,
     ByRoleValue,
@@ -9,14 +8,15 @@ import type {
     NormalizerFn,
     QueryFamilies,
     WaitForOptions,
-    WidgetType,
 } from "./types.js";
 import { buildQueries, type BuiltQueries, type QueryAllBy } from "./build-queries.js";
 import { multipleFoundError, notFoundError } from "./errors.js";
 import { getDefaultNormalizer } from "./normalize.js";
-import { type Container, findAll, traverse, traverseAccessibles } from "./traversal.js";
+import { roleCandidates } from "./role-helpers.js";
+import { type Container, findAll, traverse } from "./traversal.js";
 import {
     buildInaccessibilityCheck,
+    getShownText,
     getWidgetAccessibleName,
     getWidgetBusyState,
     getWidgetDescription,
@@ -33,7 +33,6 @@ import {
     getWidgetValueText,
     isWidgetChecked,
     isWidgetValueMatch,
-    namingLabelText,
     type WidgetValueField,
 } from "./widget-accessible-properties.js";
 
@@ -356,12 +355,6 @@ const isMatchingWidgetType = <T extends Gtk.Accessible>(
     options?: MatcherOptions<T>,
 ): widget is T => options?.as === undefined || widget instanceof options.as;
 
-const isWidgetClass = (type: WidgetType | undefined): boolean =>
-    type === undefined || typeIsA(getClassType(type), getClassType(Gtk.Widget));
-
-const roleCandidates = (container: Container, type: WidgetType | undefined): IteratorObject<Gtk.Accessible> =>
-    isWidgetClass(type) ? traverse(container) : traverseAccessibles(container);
-
 const hasMatchingAccessibleOptions = <T extends Gtk.Accessible>(widget: T, options?: ByRoleOptions<T>): boolean => {
     if (!options) {
         return true;
@@ -455,7 +448,7 @@ const collectMnemonicMatch = (
         return null;
     }
 
-    const labelText = namingLabelText(widget);
+    const labelText = widget.getText();
 
     if (!labelText || !isTextMatch(labelText, text, widget, options)) {
         return null;
@@ -466,7 +459,7 @@ const collectMnemonicMatch = (
 
 const labellingText = (widget: Gtk.Widget): string | null => {
     const ownLabel = getWidgetOwnLabel(widget);
-    const isOwnText = widget.getAccessibleRole() === Gtk.AccessibleRole.LABEL && ownLabel === namingLabelText(widget);
+    const isOwnText = widget.getAccessibleRole() === Gtk.AccessibleRole.LABEL && ownLabel === getShownText(widget);
 
     return (isOwnText ? null : ownLabel) ?? getWidgetExternalLabelText(widget);
 };
@@ -518,7 +511,8 @@ function queryAllByLabelText<T extends Gtk.Accessible = Gtk.Widget>(
 }
 
 /**
- * Finds every widget whose rendered text content matches. Widgets that are not mapped are never matched.
+ * Finds every widget whose rendered text content matches. Widgets that are not mapped are never matched, and an
+ * entry's placeholder is matched only by the `ByPlaceholderText` queries.
  * @param container Widget subtree to search.
  * @param text Matcher for the widget text.
  * @param options Text matching options.
