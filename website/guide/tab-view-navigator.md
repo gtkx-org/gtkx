@@ -99,7 +99,7 @@ A tab dragged into another window moves to that navigator with its params, and i
 
 A screen lives as long as the window that opened it. When that window closes, the screens of the tabs that moved out of it mount again where they are, so keep state that must outlast it in params or an external store.
 
-The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.8.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
+The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.9.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
 
 ## Tabs without the navigator
 
