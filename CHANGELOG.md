@@ -1,3 +1,23 @@
+## 2.9.0 (2026-12-23)
+
+### 🚀 Features
+
+- A tab view navigator's tab keeps its screen mounted when it moves to another window, without asking `usePreventRemove`. It goes back when nothing there renders its screen, and a new window's navigator reports the tabs it adopts to its parent and `onStateChange`. ([#2963](https://github.com/gtkx-org/gtkx/pull/2963))
+
+### 🩹 Fixes
+
+- GTK paints an animated `style`, and an animated component that re-renders, in the frame that computes the value rather than the next one. A transition that adds elements with a `style` prop restyles the window once, when React commits it. ([#2962](https://github.com/gtkx-org/gtkx/pull/2962))
+- `userEvent.dragAndDrop` now drags items out of lists with rubber-band selection, handles shown on hover, content in windows wider than the display and popovers of windows that grew after they opened. `drag` measures each offset from where the widget is by then, so a widget that follows the pointer falls behind it. ([#2958](https://github.com/gtkx-org/gtkx/pull/2958))
+- Packing and unpacking a `GLib.Variant` takes a fraction of the CPU time it took, and so does exporting several D-Bus objects or creating several proxies from the same introspection XML. ([#2960](https://github.com/gtkx-org/gtkx/pull/2960))
+- A settings schema that only an unused file imports no longer stops codegen, `gtkx dev`, `gtkx build` or Vitest when it is malformed or declares the ID of another schema. The error for a schema that your app loads now names the file that imports it. ([#2969](https://github.com/gtkx-org/gtkx/pull/2969))
+- `GtkTextTag` children stay on their own text when lines are added or removed before them or an emoji is split between two text children, and a nested tag wins over the one around it from the first render. Typing in a buffer with thousands of tags, and dropping its first lines, is faster. ([#2970](https://github.com/gtkx-org/gtkx/pull/2970))
+- A widget, a layout manager, an action group's prefix or the name of a toggle, navigation page or stack page can move from one element to another in one render. Another element can also take a widget given to a prop such as `startChild` once its element unmounts. ([#2956](https://github.com/gtkx-org/gtkx/pull/2956))
+- The native addon is built against Glitter 50.8, on which a highlighted `GtkSourceView` draws its text again under `v3UseGlitter`. ([#2973](https://github.com/gtkx-org/gtkx/pull/2973))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.8.0 (2026-12-23)
 
 ### 🚀 Features

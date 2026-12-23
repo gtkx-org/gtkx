@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/utils",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "description": "Shared Node.js utilities used by GTKX packages.",
     "keywords": [
         "gtkx",
