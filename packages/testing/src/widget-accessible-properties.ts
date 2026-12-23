@@ -14,7 +14,7 @@ import {
     readAccessibleState,
     readAccessibleString,
 } from "./accessible-native.js";
-import { EDITABLE_ROLES, isEditable, readEditableText } from "./editable.js";
+import { EDITABLE_ROLES, type EditableTarget, isEditable, readEditableText } from "./editable.js";
 import { isNameFromAuthor, isNameFromContent, isNameProhibited } from "./role-naming.js";
 import {
     accessibleChildren,
@@ -336,8 +336,11 @@ const comboBoxDisplayValue = (widget: Gtk.Widget): string | null => {
         : (getWidgetValueText(widget) ?? dropDownFaceText(widget));
 };
 
+const hasEditableValue = (widget: Gtk.Widget): widget is EditableTarget & Gtk.Widget =>
+    widget instanceof Gtk.EditableLabel || (EDITABLE_ROLES.has(widget.getAccessibleRole()) && isEditable(widget));
+
 const getWidgetDisplayValue = (widget: Gtk.Widget): string | null => {
-    if (EDITABLE_ROLES.has(widget.getAccessibleRole()) && isEditable(widget)) {
+    if (hasEditableValue(widget)) {
         return readEditableText(widget);
     }
 
@@ -348,11 +351,8 @@ const getWidgetDisplayValue = (widget: Gtk.Widget): string | null => {
     return null;
 };
 
-const hasDisplayValue = (widget: Gtk.Widget): boolean => {
-    const role = widget.getAccessibleRole();
-
-    return (EDITABLE_ROLES.has(role) && isEditable(widget)) || role === Gtk.AccessibleRole.COMBO_BOX;
-};
+const hasDisplayValue = (widget: Gtk.Widget): boolean =>
+    hasEditableValue(widget) || widget.getAccessibleRole() === Gtk.AccessibleRole.COMBO_BOX;
 
 const isWidgetDisabled = (widget: Gtk.Widget): boolean => !widget.isSensitive();
 

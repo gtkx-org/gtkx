@@ -17,6 +17,7 @@ import {
     GtkCheckButton,
     GtkColorDialogButton,
     GtkDropDown,
+    GtkEditableLabel,
     GtkEntry,
     GtkExpander,
     GtkLabel,
@@ -29,7 +30,7 @@ import {
     GtkToggleButton,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { render, screen, waitFor, within } from "@gtkx/testing";
+import { render, screen, type TextExpectation, userEvent, waitFor, within } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -44,6 +45,10 @@ import {
     VBox,
     withStolenActivation,
 } from "./widget-fixtures.js";
+
+const containing = (text: string): TextExpectation => expect.stringContaining(text) as TextExpectation;
+const lacking = (text: string): TextExpectation => expect.not.stringContaining(text) as TextExpectation;
+const matching = (pattern: RegExp): TextExpectation => expect.stringMatching(pattern) as TextExpectation;
 
 const InvalidField = (): ReactNode => {
     const [reason, setReason] = useState<Gtk.Label | null>(null);
@@ -190,6 +195,53 @@ describe("text and value matchers", () => {
         expect(slider).not.toHaveValue(43);
     });
 
+    it("match text through asymmetric matchers", async () => {
+        await render(<GtkEntry name="typed" text="hello world" accessibleDescription="December: 2 h listened" />);
+        const entry = screen.getByName("typed", { as: Gtk.Entry });
+        entry.selectRegion(0, 5);
+        expect(entry).toHaveDisplayValue(containing("world"));
+        expect(entry).not.toHaveDisplayValue(containing("absent"));
+        expect(entry).toHaveSelection(matching(/^hel/));
+        expect(entry).not.toHaveSelection(containing("world"));
+        expect(entry).toHaveAccessibleDescription(containing("December"));
+        expect(entry).toHaveAccessibleDescription(lacking("January"));
+        expect(entry).not.toHaveAccessibleDescription(containing("January"));
+        const button = await renderButton("Save draft");
+        expect(button).toHaveAccessibleName(containing("draft"));
+        expect(button).toHaveTextContent(matching(/^Save/));
+        await render(<InvalidField />);
+        expect(screen.getByName("field")).toHaveAccessibleErrorMessage(containing("required"));
+
+        expect(() => {
+            expect(entry).not.toHaveAccessibleDescription(containing("December"));
+        }).toThrow();
+    });
+
+    it("take a missing accessible name or description as an empty one", async () => {
+        const unnamed = await renderEntry("unnamed");
+        expect(unnamed).toHaveAccessibleName("");
+        expect(unnamed).toHaveAccessibleName(/^$/);
+        expect(unnamed).not.toHaveAccessibleName();
+        expect(unnamed).not.toHaveAccessibleName("Search");
+        expect(unnamed).toHaveAccessibleDescription("");
+        expect(unnamed).toHaveAccessibleDescription(lacking("December"));
+        expect(unnamed).not.toHaveAccessibleDescription();
+        expect(await renderButton("Save")).not.toHaveAccessibleName("");
+    });
+
+    it("read the text of an editable label, edited or not", async () => {
+        await render(<GtkEditableLabel name="budget" defaultText="200" />);
+        const label = screen.getByName("budget", { as: Gtk.EditableLabel });
+        expect(label).toHaveDisplayValue("200");
+        await userEvent.type(label, "5");
+        expect(label).toHaveDisplayValue("2005");
+        label.startEditing();
+        expect(label).toHaveValue("2005");
+        await userEvent.clear(label);
+        expect(label).toHaveDisplayValue("");
+        expect(label).not.toHaveDisplayValue();
+    });
+
     it("throw for a widget or a value that exposes neither", async () => {
         const label = await renderLabel("Plain");
 
@@ -246,6 +298,24 @@ describe("state matchers", () => {
         await rerender(<Collapsible isRevealed={false} />);
 
         expect(details).not.toBeVisible();
+    });
+
+    it("treats a widget outside every window as hidden", async () => {
+        const Dismissible = ({ isShown }: { isShown: boolean }) => (
+            <GtkBox>{isShown ? <GtkLabel>Connection not secure</GtkLabel> : null}</GtkBox>
+        );
+        const { rerender } = await render(<Dismissible isShown />);
+        const warning = screen.getByText("Connection not secure");
+        expect(warning).toBeVisible();
+
+        await rerender(<Dismissible isShown={false} />);
+
+        expect(warning).not.toBeVisible();
+        await render(<GtkWindow title="Preferences" />);
+        const preferences = screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Preferences", as: Gtk.Window });
+        expect(preferences).toBeVisible();
+        preferences.destroy();
+        expect(preferences).not.toBeVisible();
     });
 
     it("read emptiness, validity and containment", async () => {
@@ -375,8 +445,20 @@ describe("toHaveClass", () => {
         expect(button).not.toHaveClass("pill", { exact: true });
     });
 
+    it("matches a class through an asymmetric matcher", async () => {
+        const button = await renderStyledButton(["suggested-action", "pill"]);
+        expect(button).toHaveClass(containing("suggested"));
+        expect(button).toHaveClass("pill", matching(/action$/));
+        expect(button).not.toHaveClass(containing("destructive"));
+        expect(button).not.toHaveClass("pill", containing("destructive"));
+    });
+
     it("throws when a pattern is combined with the exact option", async () => {
         const button = await renderStyledButton(["pill"]);
+
+        expect(() => {
+            expect(button).toHaveClass(containing("pill"), { exact: true });
+        }).toThrow();
 
         expect(() => {
             expect(button).toHaveClass(/pill/, { exact: true });
