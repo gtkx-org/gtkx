@@ -51,7 +51,7 @@ gh release edit vX.Y.Z --notes-file notes.md
 
 Publish takes no inputs; its dispatched ref identifies the release. Validation requires a tag matching the package version and a matching draft release. When you dispatch Publish manually, you must select a reviewed release commit with successful CI.
 
-Both native binaries and their generated JavaScript and type declarations are built on Ubuntu 26.04 runners and uploaded with SHA-256 checksums. After dependency installation, `pnpm release --from-artifacts` selects the `release-artifacts` Nx configuration throughout the release dependency graph. The publication build verifies and restores the staged native bindings without recompiling. Publication requires both architectures to produce identical shared JavaScript and declarations.
+Both native binaries and their generated JavaScript and type declarations are built on Ubuntu 26.04 runners with [`@gtkx/native:build-portable`](/contributing/testing#portable-addon) and uploaded with SHA-256 checksums. After dependency installation, `pnpm release --from-artifacts` selects the `release-artifacts` Nx configuration throughout the release dependency graph. The publication build verifies and restores the staged native bindings without recompiling. Publication requires both architectures to produce identical shared JavaScript and declarations.
 
 Every Publish run shares a single queue, including different versions and retries. Each package is published directly to its stable or prerelease channel with `pnpm publish --tag`, and its exact version and channel tag must become visible before publication continues. The channel can only move forward. npm cannot publish multiple packages atomically, so channel tags advance package by package.
 

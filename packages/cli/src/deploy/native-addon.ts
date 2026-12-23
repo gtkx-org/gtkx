@@ -1,9 +1,9 @@
+import { cacheDir, downloadFile, readCachedDigest, writeAtomically } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DeployArchName, DeploySettings } from "./types.js";
 import { resolveBinding, resolveNativeManifest } from "../internal/native-binding.js";
 import { runCliTool } from "../internal/run-cli-tool.js";
-import { cacheDir, downloadFile, readCachedDigest, writeAtomically } from "./download.js";
 import { DEFAULT_REGISTRY, publishedTarball, type Tarball } from "./npm-registry.js";
 import { isHostArch } from "./settings/arch.js";
 

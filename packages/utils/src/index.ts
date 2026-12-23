@@ -1,5 +1,15 @@
 export { indexBeforeOrEnd, remove, sortStrings, sortStringsBy, uniqBy } from "./array/index.ts";
+export { cacheRoot } from "./cache-root.ts";
 export { type AnyClass, getParentClass, walkClassChain } from "./class/index.ts";
+export {
+    cachedDigest,
+    cacheDir,
+    type DigestRequest,
+    downloadFile,
+    publishedDigest,
+    readCachedDigest,
+    writeAtomically,
+} from "./download.ts";
 export {
     APPLICATION_ID_IN_USE,
     CONSTRUCT_ONLY_PROP_CHANGE,
@@ -9,6 +19,7 @@ export {
     normalizeError,
 } from "./error/index.ts";
 export { type ElfInfo, glibcMinimumForFiles, readElfInfo, readOptionalElfInfo } from "./elf.ts";
+export { GLITTER_VERSION, resolveGlitter, resolveGlitterGir } from "./glitter.ts";
 export { getIndent, indentOf } from "./json/index.ts";
 export { createLogger, error, info, logger, Logger, warn } from "./log/index.ts";
 export { type DistributedOmit, omit, pickBy } from "./object/index.ts";
