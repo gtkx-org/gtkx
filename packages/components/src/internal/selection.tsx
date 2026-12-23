@@ -11,6 +11,8 @@ import { PlaceKeeper } from "./place-keeper.js";
 
 type SelectionOptions = {
     collection: Collection;
+    /** Another object each time the expansion is applied: GTK deselects the rows that a collapse hides. */
+    expansion: object;
     view: ItemView | null;
     selectedIds?: readonly string[] | null | undefined;
     defaultSelectedIds?: readonly string[] | undefined;
@@ -20,7 +22,10 @@ type SelectionOptions = {
 
 type LastSelection = {
     selection: Gtk.SelectionModel | null;
+    /** The ids the app holds: those it passed last, or those reported to it since. */
     key: string | null;
+    /** The ids the app passed last. */
+    requested: readonly string[];
 };
 
 type ApplyState = {
@@ -161,6 +166,13 @@ function reportSelection(context: SelectionContext, ids: string[]): void {
 }
 
 function settleSelection(context: SelectionContext, ids: string[], selectedIds: readonly string[]): void {
+    const { last } = context;
+
+    if (!hasSameIds(selectedIds, last.requested)) {
+        last.requested = selectedIds;
+        last.key = joinParts(selectedIds);
+    }
+
     if (hasSameIds(ids, selectedIds)) {
         rememberSelection(context, ids);
     } else {
@@ -259,7 +271,7 @@ function observeSelection(
 }
 
 function newLastSelection(): LastSelection {
-    return { selection: null, key: null };
+    return { selection: null, key: null, requested: [] };
 }
 
 function newApplyState(): ApplyState {
@@ -267,7 +279,7 @@ function newApplyState(): ApplyState {
 }
 
 function useSelection(options: SelectionOptions): ReactElement {
-    const { collection, view, selectionMode } = options;
+    const { collection, expansion, view, selectionMode } = options;
     const { value: selectedIds, onChange: onSelectionChanged } = useHeldIds({
         value: options.selectedIds,
         defaultValue: options.defaultSelectedIds,
@@ -279,9 +291,9 @@ function useSelection(options: SelectionOptions): ReactElement {
     const [state] = useState<ApplyState>(newApplyState);
     const context: SelectionContext = { selection, collection, last, state, onSelectionChanged };
 
-    const markDrift = useControlledSync({
+    const { markDrift } = useControlledSync({
         value: selectedIds,
-        source: collection,
+        source: expansion,
         target: selection,
         apply: (value) => {
             applyControlledSelection(context, value);

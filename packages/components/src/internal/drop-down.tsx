@@ -265,16 +265,23 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
     const { widget, collection } = options;
     const { selectedId } = options.props;
     const known = useRef<string | null>(null);
+    const lastRequestedId = useRef<string | undefined>(undefined);
     const applyState = useRef<ApplyState>(newApplyState());
 
     const syncKnownSelection = (position: number, requestedId: string | undefined): void => {
         const effectiveId = idAt(collection.state, position);
         const { onSelectionChanged } = options.props;
+
+        if (requestedId !== undefined && requestedId !== lastRequestedId.current && effectiveId !== null) {
+            known.current = requestedId;
+        }
+
+        lastRequestedId.current = requestedId;
         updateKnownSelection({ known, onSelectionChanged }, effectiveId, requestedId);
         applyState.current.isReady = true;
     };
 
-    const markDrift = useControlledSync({
+    const { markDrift } = useControlledSync({
         value: selectedId,
         source: collection,
         target: widget,

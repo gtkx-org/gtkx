@@ -45,7 +45,7 @@ function useCollectionData(options: CollectionDataOptions): Collection {
 function useCollection(options: CollectionOptions): CollectionResult {
     const collection = useCollectionData(options);
 
-    useExpansion({
+    const expansion = useExpansion({
         collection,
         expandedIds: options.expandedIds,
         defaultExpandedIds: options.defaultExpandedIds,
@@ -54,6 +54,7 @@ function useCollection(options: CollectionOptions): CollectionResult {
 
     const selection = useSelection({
         collection,
+        expansion,
         view: options.view,
         selectedIds: options.selectedIds,
         defaultSelectedIds: options.defaultSelectedIds,

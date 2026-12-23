@@ -40,6 +40,8 @@ Both cost about the same for each row on screen. [Large lists](#large-lists) des
 
 Nesting [`ListItem.children`](/reference/@gtkx/components/type-aliases/ListItem#children) turns the same component into an acyclic tree, with `expandedIds`, `defaultExpandedIds` and `onExpandedChange` driving expansion the same way. A row marked [`isExpandable`](/reference/@gtkx/components/type-aliases/ListItem#isexpandable) shows its expander before you load its children.
 
+Collapsing a row deselects the rows inside it, as GTK does, and `onSelectionChanged` reports the selection that is left. Under [`future.v3KeptExpandedIds`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptexpandedids), `expandedIds` keeps the rows inside a collapsed row, so that they expand again with it, and the rows that have not loaded yet.
+
 IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. Rows also keep their state when a list turns into a tree, when the list hides, and when it goes to another parent, as in a split view that collapses. With [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), state stays with the GTK list item instead. [Large lists](#large-lists) describes what a reorder of many rows keeps.
 
 To scroll to an item, pass the view from the component's `ref` and the item's ID to [`findPosition`](/reference/@gtkx/components/functions/findPosition), and give the position it returns to the view's `scrollTo`.

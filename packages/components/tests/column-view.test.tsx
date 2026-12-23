@@ -146,6 +146,31 @@ const drawSections = (ref: RefObject<Gtk.ColumnView | null>, groups: ListSection
     </ScrollWrapper>
 );
 
+/**
+ * Counts the reads of the cells that show an item of the selection model, and those of the model it wraps. Other
+ * views do not count: one that an earlier test unmounted unbinds its cells whenever it is garbage collected.
+ */
+const countReads = (selection: Gtk.NoSelection) => {
+    const reads = { cellItems: 0, cellPositions: 0 };
+    const model = selection.getModel();
+    const isShown = ({ item, position }: Gtk.ColumnViewCell): boolean =>
+        item !== null && selection.getItem(position) === item;
+
+    vi.spyOn(Gtk.ColumnViewCell.prototype, "getItem").mockImplementation(function (this: Gtk.ColumnViewCell) {
+        reads.cellItems += isShown(this) ? 1 : 0;
+
+        return this.item;
+    });
+    vi.spyOn(Gtk.ColumnViewCell.prototype, "getPosition").mockImplementation(function (this: Gtk.ColumnViewCell) {
+        reads.cellPositions += isShown(this) ? 1 : 0;
+
+        return this.position;
+    });
+    const modelSpy = vi.spyOn(Gtk.FlattenListModel.prototype, "getItem");
+
+    return () => ({ ...reads, modelItems: modelSpy.mock.contexts.filter((context) => context === model).length });
+};
+
 describe("ColumnView", () => {
     it("draws a cell per column and follows insertions, removals and value changes", async () => {
         const { ref, rerender } = await renderColumnView(personRows(null), { columns: personColumns });
@@ -235,25 +260,27 @@ describe("ColumnView bound cells", () => {
         );
         const { rerender } = await render(draw(10_000));
         const view = ref.current;
+        const selection = view?.getModel();
 
-        if (view === null) {
-            throw new TypeError("Expected the column view to render");
+        if (view === null || !(selection instanceof Gtk.NoSelection)) {
+            throw new TypeError("Expected the column view to render without a selection");
         }
 
         await settle(view, () => renders.count);
 
-        const reads = [
-            vi.spyOn(Gtk.ColumnViewCell.prototype, "getItem"),
-            vi.spyOn(Gtk.ColumnViewCell.prototype, "getPosition"),
-            vi.spyOn(Gtk.FlattenListModel.prototype, "getItem"),
-        ];
+        const readCounts = countReads(selection);
         renders.count = 0;
         await rerender(draw(10_001));
         await frames(view, 5);
-        const counts = reads.map((read) => read.mock.calls.length);
+        const reads = readCounts();
         vi.restoreAllMocks();
 
-        expect({ renders: renders.count, reads: counts }).toEqual({ renders: 0, reads: [0, 0, 0] });
+        expect({ renders: renders.count, ...reads }).toEqual({
+            renders: 0,
+            cellItems: 0,
+            cellPositions: 0,
+            modelItems: 0,
+        });
     });
 });
 

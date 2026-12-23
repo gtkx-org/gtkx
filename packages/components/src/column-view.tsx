@@ -142,7 +142,7 @@ const useColumnSorting = (
     const columnSorter = sorter instanceof Gtk.ColumnViewSorter ? sorter : null;
     const { sortColumn, sortOrder } = sort;
     const request = useMemo<SortRequest>(() => ({ sortColumn, sortOrder }), [sortColumn, sortOrder]);
-    const markDrift = useControlledSync({
+    const { markDrift } = useControlledSync({
         value: request,
         source: columns,
         target: view,

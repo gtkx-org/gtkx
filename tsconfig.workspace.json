@@ -15,6 +15,7 @@
         "packages/e2e/gtkx.style-manager-element-errors.config.ts",
         "packages/e2e/gtkx.child-placement-errors.config.ts",
         "packages/components/gtkx.controlled-restore.config.ts",
+        "packages/components/gtkx.kept-expanded-ids.config.ts",
         "packages/components/gtkx.toast-show-errors.config.ts",
         "packages/navigation/gtkx.kept-split-view-content.config.ts",
         "packages/testing/gtkx.pointer-crossings.config.ts",

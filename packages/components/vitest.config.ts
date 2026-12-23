@@ -25,6 +25,11 @@ export default defineConfig({
                 ["tests/selection-defaults.test.tsx", "tests/list-arrow-keys.test.tsx"],
                 "gtkx.controlled-restore.config.ts",
             ),
+            project(
+                "components-kept-expanded-ids",
+                ["tests/tree-rows.test.tsx", "tests/list-view-tree.test.tsx"],
+                "gtkx.kept-expanded-ids.config.ts",
+            ),
         ],
     },
 });

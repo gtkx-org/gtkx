@@ -1,6 +1,6 @@
 import { useLatestRef } from "@gtkx/react/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
-import { startTransition, useLayoutEffect, useState } from "react";
+import { startTransition, useLayoutEffect, useMemo, useState } from "react";
 import { future } from "virtual:gtkx-config";
 
 type ControlledSyncOptions<T> = {
@@ -8,6 +8,12 @@ type ControlledSyncOptions<T> = {
     source?: object | null | undefined;
     target?: object | null | undefined;
     apply: (value: T) => void;
+};
+
+type ControlledSync = {
+    /** Another object each time the value is applied, for a sync that depends on the outcome to take as its source. */
+    applied: object;
+    markDrift: () => void;
 };
 
 type HeldIdsOptions = {
@@ -75,7 +81,7 @@ function hasSameIds(reported: readonly string[], requested: readonly string[]): 
     return actual.size === wanted.size && actual.isSubsetOf(wanted);
 }
 
-function useControlledSync<T>(options: ControlledSyncOptions<T>): () => void {
+function useControlledSync<T>(options: ControlledSyncOptions<T>): ControlledSync {
     const { value, source, target } = options;
     const [drift, setDrift] = useState(0);
 
@@ -86,12 +92,13 @@ function useControlledSync<T>(options: ControlledSyncOptions<T>): () => void {
     };
 
     const applyRef = useLatestRef(options.apply);
+    const applied = useMemo(() => ({ value, source, target, drift }), [value, source, target, drift]);
 
     useLayoutEffect(() => {
-        applyRef.current(value);
-    }, [applyRef, target, source, value, drift]);
+        applyRef.current(applied.value);
+    }, [applyRef, applied]);
 
-    return markDrift;
+    return { applied, markDrift };
 }
 
 export { hasSameIds, useControlledSync, useHeldIds };
