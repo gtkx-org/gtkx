@@ -183,7 +183,8 @@ function buildParentInvoker(klass: AnyClass, methodName: string): Invoker {
  * @param methodName Overridden method, such as `vfuncMeasure`.
  * @param instance Instance passed to the override.
  * @param inputs Arguments passed to the override.
- * @throws If `klass` is unregistered, inherits no matching slot, or has an empty parent slot.
+ * @throws If `klass` is unregistered, inherits no matching slot, or has an empty parent slot, or if an argument the
+ * slot requires is `null`.
  */
 function callParent(klass: AnyClass, methodName: string, instance: object, ...inputs: unknown[]): unknown {
     const invoker = cachedInvoker(parentInvokers, klass, methodName, () => buildParentInvoker(klass, methodName));
@@ -238,7 +239,7 @@ function resolveVtableOwner(key: string, instance: object, slot: ResolvedSlot): 
  * @param instance Instance to invoke the slot on.
  * @param inputs Arguments passed to the slot.
  * @throws If the owner declares no matching slot, the instance has no wrapper ancestor,
- * or the resolved vtable slot is empty.
+ * the resolved vtable slot is empty, or an argument the slot requires is `null`.
  */
 function callVfunc(owner: AnyClass, key: string, instance: object, inputs: unknown[]): unknown {
     const slot = resolveOwnerSlot(owner, key);

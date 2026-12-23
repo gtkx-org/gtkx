@@ -495,6 +495,44 @@ it("computes expansion through an overridden compute_expand that chains up", () 
     expect(expansion()).toEqual([true, true]);
 });
 
+const ChainingLabel = registerClass(
+    class extends Gtk.Label {
+        clearFocusChild(): void {
+            super.vfuncSetFocusChild(null);
+        }
+
+        drawNowhere(): void {
+            // @ts-expect-error a snapshot is required
+            super.vfuncSnapshot(null);
+        }
+    },
+    { typeName: "GtkxChainingLabel" },
+);
+
+it("refuses null where a parent virtual function requires a value, and passes it where one is optional", () => {
+    const label = new ChainingLabel();
+    const store = new Gtk.ListStore();
+    const actions = new Gio.SimpleActionGroup();
+    const activated: (GLib.Variant | null)[] = [];
+    const action = new Gio.SimpleAction({ name: "run" });
+    action.on("activate", (parameter) => activated.push(parameter));
+    actions.addAction(action);
+
+    expect(() => {
+        label.drawNowhere();
+    }).toThrow(TypeError);
+    // @ts-expect-error an iterator is required
+    expect(() => store.vfuncGetPath(null)).toThrow(TypeError);
+    expect(() => {
+        // @ts-expect-error a name is required
+        actions.vfuncActivateAction(null, null);
+    }).toThrow(TypeError);
+
+    label.clearFocusChild();
+    actions.vfuncActivateAction("run", null);
+    expect(activated).toEqual([null]);
+});
+
 const UNDECLARED_MODE: number = 99;
 
 const UndeclaredModeWidget = registerClass(
