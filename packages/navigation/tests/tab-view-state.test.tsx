@@ -1,14 +1,24 @@
 import type { NavigationState, PartialState } from "@react-navigation/core";
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
-import type { TabViewNavigationState } from "@gtkx/navigation";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import {
+    createNavigationContainerRef,
+    createStackNavigator,
+    type InitialState,
+    NavigationContainer,
+    type NavigationContainerRefWithCurrent,
+    type TabViewNavigationState,
+    useRootNavigationState,
+} from "@gtkx/navigation";
 import { act, render, screen } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import {
     clickButton,
     type DocumentParams,
+    Documents,
+    DocumentScreen,
     DocumentsApp,
     focusedTitle,
     pageTitles,
@@ -26,7 +36,75 @@ const restoredState: PartialState<TabViewNavigationState<DocumentParams>> = {
     parents: { child: "parent" },
 };
 
+type WindowParams = { Files: undefined };
+
+const Window = createStackNavigator<WindowParams>();
+
+const Files = (): ReactNode => (
+    <Documents.Navigator>
+        <Documents.Screen
+            name="Document"
+            component={DocumentScreen}
+            options={({ route }) => ({ title: route.params.title })}
+        />
+    </Documents.Navigator>
+);
+
+const filesState = (title: string): InitialState => ({
+    routes: [
+        {
+            name: "Files",
+            state: {
+                routes: [
+                    { name: "Document", params: { title: "Loose" } },
+                    { key: title, name: "Document", params: { title } },
+                    { key: "child", name: "Document", params: { title: "Child" } },
+                ],
+                pinnedKeys: [title],
+                parents: { child: title },
+            },
+        },
+    ],
+});
+
+const PinnedKeys = ({
+    navigationRef,
+}: {
+    navigationRef: NavigationContainerRefWithCurrent<WindowParams>;
+}): ReactNode => {
+    const pinned = useRootNavigationState(navigationRef, (state) => state.routes[0]?.state?.pinnedKeys);
+
+    return <GtkLabel label={`Pinned: ${pinned?.join() ?? "none"}`} />;
+};
+
 describe("tab view navigator state", () => {
+    it("starts with pinned tabs and reads them inside the state of the container", async () => {
+        const ref = createNavigationContainerRef<WindowParams>();
+        const saved: (string[] | undefined)[] = [];
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <PinnedKeys navigationRef={ref} />
+                <NavigationContainer
+                    ref={ref}
+                    initialState={filesState("Kept")}
+                    onStateChange={(state) => saved.push(state?.routes[0]?.state?.pinnedKeys)}
+                >
+                    <Window.Navigator>
+                        <Window.Screen name="Files" component={Files} />
+                    </Window.Navigator>
+                </NavigationContainer>
+            </GtkBox>,
+        );
+        await screen.findByText("Pinned: Kept");
+        expect(pageTitles(getTabView("Loose content"))).toEqual(["Kept", "Loose", "Child"]);
+        expect(ref.getRootState()?.routes[0]?.state?.parents).toEqual({ child: "Kept" });
+
+        await act(() => ref.resetRoot(filesState("Reset")));
+        await screen.findByText("Pinned: Reset");
+        expect(pageTitles(getTabView("Loose content"))).toEqual(["Reset", "Loose", "Child"]);
+        expect(saved.at(-1)).toEqual(["Reset"]);
+    });
+
     it("restores pinned tabs, parents and the selection from an initial state", async () => {
         const states: (NavigationState | undefined)[] = [];
         await render(<DocumentsApp initialState={restoredState} onStateChange={(state) => states.push(state)} />);

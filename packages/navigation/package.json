@@ -53,6 +53,7 @@
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@react-navigation/core": "^7.22",
         "@types/react": "^19.3",
         "react": "^19.3"
@@ -60,6 +61,7 @@
     "devDependencies": {
         "@gtkx/config": "workspace:*",
         "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@react-navigation/core": "^7.25.2",

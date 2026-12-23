@@ -3,6 +3,7 @@
     "compilerOptions": {
         "exactOptionalPropertyTypes": false
     },
+    "exclude": ["tests/exact-navigation-types"],
     "references": [
         {
             "path": "./tsconfig.lib.json"
@@ -12,6 +13,9 @@
         },
         {
             "path": "../react/tsconfig.lib.json"
+        },
+        {
+            "path": "../runtime/tsconfig.lib.json"
         },
         {
             "path": "../testing/tsconfig.lib.json"

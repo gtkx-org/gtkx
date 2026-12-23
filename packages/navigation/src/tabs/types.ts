@@ -9,7 +9,8 @@ import type {
     TabNavigationState,
     TabRouterOptions,
 } from "@react-navigation/core";
-import type { ReactNode } from "react";
+import type { FutureTypes } from "@gtkx/runtime";
+import type { ReactElement, ReactNode } from "react";
 import type { HeaderOptions } from "../shared/types.js";
 
 /** Events the tab navigator emits on top of React Navigation's core events. */
@@ -95,8 +96,11 @@ type TabHeaderProps = {
     navigation: TabNavigationProp<ParamListBase>;
     /** Resolved options of the focused route. */
     options: TabNavigationOptions;
-    /** The view switcher to place in the header when `tabBarPosition` is `"top"`. */
-    viewSwitcher: ReactNode;
+    /**
+     * The view switcher to place in the header when `tabBarPosition` is `"top"`; `undefined` otherwise. Under
+     * `future.v3ExactNavigationTypes` it fits the `titleWidget` of an `AdwHeaderBar`.
+     */
+    viewSwitcher: "v3ExactNavigationTypes" extends keyof FutureTypes ? ReactElement | undefined : ReactNode;
 };
 
 /** Navigation helpers of the tab navigator itself. */
