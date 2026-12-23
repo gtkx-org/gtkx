@@ -136,6 +136,11 @@ jobs:
           - name: End-to-end
             args: -t test-asan,e2e
             user: root
+          - name: Test on Glitter
+            args: -t test -c glitter --exclude=gtkx,create-gtkx,storybook-example,@gtkx/cli,@gtkx/codegen,@gtkx/config,@gtkx/mcp,@gtkx/runtime,@gtkx/utils,@gtkx/vitest
+          - name: End-to-end on Glitter
+            args: -t e2e -c glitter
+            user: root
           - name: Bun and Deno
             args: -t smoke-bun-deno
           - name: Portable addon
@@ -237,6 +242,16 @@ jobs:
             pnpm exec nx run-many "${args[@]}"
           else
             pnpm exec nx affected "${args[@]}"
+          fi
+
+      - name: Check that the tests ran on Glitter
+        if: ${{ endsWith(matrix.name, 'on Glitter') && !cancelled() }}
+        run: |
+          [[ -f build/loaded-gtk.txt ]] || exit 0
+          sort build/loaded-gtk.txt | uniq -c
+          if grep -v '/gtkx/glitter/' build/loaded-gtk.txt; then
+            echo '::error::A test file loaded GTK or libadwaita from outside Glitter.'
+            exit 1
           fi
 
       - name: Check current Rust advisories

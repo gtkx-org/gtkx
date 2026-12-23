@@ -137,6 +137,9 @@
         },
         "bindings": {
             "command": "node packages/codegen/dist/cli.js --config gtkx.config.base.ts",
+            "configurations": {
+                "glitter": {}
+            },
             "cache": true,
             "dependsOn": ["@gtkx/codegen:build"],
             "outputs": ["{workspaceRoot}/node_modules/.gtkx"],

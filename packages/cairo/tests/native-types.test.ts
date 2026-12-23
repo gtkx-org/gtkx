@@ -1,7 +1,7 @@
 import * as cairo from "@gtkx/cairo";
 import * as GObject from "@gtkx/gi/gobject";
 import { type ExternalObject, type Handle, resolveType, t, wrapHandle } from "@gtkx/runtime/internal";
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const getEnumClass = t.bind("libgobject-2.0.so.0", "g_type_class_get", [t.gtype], t.struct("borrowed", { size: 32 }));
 
@@ -34,15 +34,15 @@ describe("native Cairo enum values", () => {
         const nativeType = resolveType("libcairo-gobject.so.2", `cairo_gobject_${symbol}_get_type`);
         const nativeClass = wrapHandle(getEnumClass(nativeType) as ExternalObject<Handle>, GObject.EnumClass);
 
-        const values = Object.fromEntries(
-            nativeClass.values
-                .filter((value) => value.valueNick !== "last-status")
-                .map(({ valueNick, value }) => {
-                    assert(valueNick !== null);
+        const values: Record<string, number> = {};
 
-                    return [valueNick.toUpperCase().replaceAll("-", "_"), value];
-                }),
-        );
+        for (let value = nativeClass.minimum; value <= nativeClass.maximum; value++) {
+            const nick = GObject.enumGetValue(nativeClass, value)?.valueNick;
+
+            if (nick && nick !== "last-status") {
+                values[nick.toUpperCase().replaceAll("-", "_")] = value;
+            }
+        }
 
         expect(cairo[name as keyof typeof enums]).toEqual(expect.objectContaining(values));
     });
