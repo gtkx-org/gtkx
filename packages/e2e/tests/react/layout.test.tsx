@@ -1042,6 +1042,50 @@ describe("render - GtkOverlayLayoutChild", () => {
     });
 });
 
+describe("render - GtkOverlay child alignment", () => {
+    const getTop = (label: string): number => {
+        const child = screen.getByText(label);
+        const [, bounds] = child.computeBounds(child.getAncestor(Gtk.Overlay) ?? child);
+
+        return bounds.getY();
+    };
+
+    it("moves an overlay child whose valign changes", async () => {
+        const view = (valign: Gtk.Align) => (
+            <GtkOverlay heightRequest={300} overlay={<GtkLabel label="badge" valign={valign} />}>
+                <GtkLabel label="content" />
+            </GtkOverlay>
+        );
+        const { rerender } = await render(view(Gtk.Align.START));
+        await waitFor(() => {
+            expect(screen.getByText("badge").getHeight()).toBeGreaterThan(0);
+        });
+        expect(getTop("badge")).toBe(0);
+        await rerender(view(Gtk.Align.END));
+        await waitFor(() => {
+            expect(getTop("badge")).toBeGreaterThan(200);
+        });
+    });
+
+    it("moves an overlay child whose halign is set on the widget", async () => {
+        await render(
+            <GtkOverlay widthRequest={400} overlay={<GtkLabel label="badge" halign={Gtk.Align.START} />}>
+                <GtkLabel label="content" />
+            </GtkOverlay>,
+        );
+        const badge = await screen.findByText("badge");
+        const getLeft = (): number => badge.computeBounds(badge.getAncestor(Gtk.Overlay) ?? badge)[1].getX();
+        await waitFor(() => {
+            expect(badge.getWidth()).toBeGreaterThan(0);
+        });
+        expect(getLeft()).toBe(0);
+        badge.halign = Gtk.Align.END;
+        await waitFor(() => {
+            expect(getLeft()).toBeGreaterThan(200);
+        });
+    });
+});
+
 describe("render - layoutManager prop wiring", () => {
     it("attaches a GtkBoxLayout to the host widget", async () => {
         const layout = await renderLayoutManager(<GtkBoxLayout orientation={Gtk.Orientation.VERTICAL} spacing={12} />);

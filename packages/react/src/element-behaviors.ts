@@ -816,12 +816,31 @@ const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     },
 };
 
+const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
+
+const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
+    overlayAllocators.getOrInsertComputed(overlay, () => () => {
+        overlay.queueAllocate();
+    });
+
+/**
+ * A slot for the overlay children of an overlay.
+ *
+ * TODO: GTK 4.22 allocates only the child when its alignment changes, while the overlay places the child by that
+ * alignment, so the child stays where it was. Remove the handlers once a GTK release allocates the overlay too and
+ * GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2576
+ */
 const overlaySlot = (name: string) =>
     slot<Gtk.Overlay, Gtk.Widget>(name, Gtk.Widget, {
         attach: (overlay, child) => {
+            const allocate = overlayAllocator(overlay);
             overlay.addOverlay(child);
+            child.on("notify::halign", allocate).on("notify::valign", allocate);
         },
         detach: (overlay, child) => {
+            const allocate = overlayAllocator(overlay);
+            child.off("notify::halign", allocate).off("notify::valign", allocate);
             overlay.removeOverlay(child);
         },
     });
