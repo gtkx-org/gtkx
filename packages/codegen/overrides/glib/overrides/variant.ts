@@ -1,6 +1,6 @@
 import type { FutureTypes } from "@gtkx/runtime";
-import { t } from "@gtkx/runtime/internal";
-import { Bytes, Variant as GeneratedVariant, VariantType } from "../glib.js";
+import { type Descriptor, t } from "@gtkx/runtime/internal";
+import { Bytes, Variant as GeneratedVariant, VariantBuilder, VariantType } from "../glib.js";
 
 /** JavaScript type every GVariant basic type code unpacks to, with a nested variant held as `Nested`. */
 type BasicValueMap<Nested> = {
@@ -215,16 +215,70 @@ type VariantConstructor = VariantStatics & {
     new <S extends string>(typeString: S, value: PackedInput<S>): Variant<S>;
 };
 
-type VariantTypeNode =
-    | { kind: "basic"; code: BasicCode }
-    | { kind: "array"; elementTypeString: string; element: VariantTypeNode }
-    | { kind: "dict"; entryTypeString: string; key: VariantTypeNode; value: VariantTypeNode }
-    | { kind: "entry"; key: VariantTypeNode; value: VariantTypeNode }
-    | { kind: "tuple"; items: VariantTypeNode[] }
-    | { kind: "maybe"; elementTypeString: string; element: VariantTypeNode };
+/** A format string of GLib's variadic functions, and the C arguments that stand for one value of its type. */
+type VariantFormat = { format: string; types: Descriptor[] };
+/** The formats that pack and unpack a value of a type as part of the value that holds it. */
+type NodeFormats = { packed: VariantFormat; unpacked: VariantFormat };
+type BasicNode = NodeFormats & { kind: "basic"; code: BasicCode };
+type MaybeNode = NodeFormats & { kind: "maybe"; elementType: VariantType; element: VariantTypeNode };
+/** A tuple or a dictionary entry, whose items one call packs or unpacks. */
+type TupleNode = NodeFormats & {
+    kind: "tuple";
+    items: VariantTypeNode[];
+    create: (values: unknown[]) => unknown;
+    read: (variant: Variant) => unknown[];
+};
+type ElementCalls = {
+    type: VariantType;
+    add: (values: unknown[], builder: VariantBuilder) => unknown;
+    readElement: (variant: Variant, index: number) => unknown[];
+};
+type ArrayNode = NodeFormats & ElementCalls & { kind: "array"; element: VariantTypeNode };
+type DictNode = NodeFormats & ElementCalls & { kind: "dict"; key: BasicNode; element: TupleNode };
+type VariantTypeNode = BasicNode | MaybeNode | TupleNode | ArrayNode | DictNode;
+type CallArg = { type: Descriptor; isRequired?: boolean };
 
-const BASIC_CODES = "bynqiuxthdsogv";
-const STRING_KEY_CODES: Set<string> = new Set(["s", "o", "g"]);
+const LIBRARY = "libgobject-2.0.so.0,libglib-2.0.so.0";
+const STRING_CODES = "sog";
+/** Codes of the integers narrower than the `int` that C passes them as in a variadic call. */
+const NARROW_CODES = "ynq";
+
+const variantDescriptor = (ownership: "borrowed" | "full"): Descriptor =>
+    t.fundamental(LIBRARY, "g_variant_ref_sink", "g_variant_unref", {
+        ownership,
+        typeName: "GVariant",
+        fallbackClass: () => GeneratedVariant,
+    });
+
+const BORROWED_VARIANT = variantDescriptor("borrowed");
+const OWNED_VARIANT = variantDescriptor("full");
+const FORMAT_ARG: CallArg = { type: t.string("borrowed") };
+const VARIANT_ARG: CallArg = { type: BORROWED_VARIANT, isRequired: true };
+const BUILDER_ARG: CallArg = {
+    type: t.boxed("GVariantBuilder", {
+        sharedLibrary: LIBRARY,
+        getTypeFnName: "g_variant_builder_get_type",
+        isRefCounted: true,
+    }),
+    isRequired: true,
+};
+
+const BASIC_TYPES: Record<BasicCode, Descriptor> = {
+    b: t.boolean,
+    y: t.uint8,
+    n: t.int16,
+    q: t.uint16,
+    i: t.int32,
+    u: t.uint32,
+    h: t.int32,
+    d: t.float64,
+    x: t.bigint64,
+    t: t.biguint64,
+    s: t.string("borrowed"),
+    o: t.string("borrowed"),
+    g: t.string("borrowed"),
+    v: OWNED_VARIANT,
+};
 
 const CONTAINER_PARSERS: Record<string, (source: string, start: number) => [VariantTypeNode, number]> = {
     a: parseArrayNode,
@@ -234,7 +288,6 @@ const CONTAINER_PARSERS: Record<string, (source: string, start: number) => [Vari
 };
 
 const parsedTypes: Map<string, VariantTypeNode> = new Map();
-const BYTE_ARRAY_TYPE_STRING = "ay";
 
 const unpackBasic: Record<BasicCode, (variant: Variant) => unknown> = {
     b: (variant) => variant.getBoolean(),
@@ -265,16 +318,89 @@ const packBasic: Record<BasicCode, (value: unknown) => Variant> = {
     x: (value) => Variant.newInt64(value as bigint),
     t: (value) => Variant.newUint64(value as bigint),
     s: (value) => Variant.newString(value as string),
-    o: packObjectPath,
-    g: packSignature,
+    o: (value) => Variant.newObjectPath(value as string),
+    g: (value) => Variant.newSignature(value as string),
     v: (value) => Variant.newVariant(value as Variant),
 };
 
-const isBasicCode = (code: string): code is BasicCode => BASIC_CODES.includes(code);
-const isStringKeyed = (key: VariantTypeNode): boolean => key.kind === "basic" && STRING_KEY_CODES.has(key.code);
+const isBasicCode = (code: string): code is BasicCode => code in BASIC_TYPES;
 const invalidType = (source: string): Error => new Error(`Invalid GVariant type string "${source}"`);
 
-const parsePair = (source: string, start: number): [VariantTypeNode, VariantTypeNode, number] => {
+/** Binds a GLib function that takes the arguments `target`, a format string, and the values the format describes. */
+const bindPacker = (
+    symbol: string,
+    target: CallArg[],
+    returns: Descriptor,
+    { format, types }: VariantFormat,
+): ((values: unknown[], ...inputs: unknown[]) => unknown) => {
+    const pack = t.fn(LIBRARY, symbol, () => ({
+        args: [...target, FORMAT_ARG, ...types.map((type) => ({ type, isRequired: true, name: "value" }))],
+        returns,
+        fixedArgCount: target.length + 1,
+    }));
+
+    return (values, ...inputs) => pack(...inputs, format, ...values);
+};
+
+/** Binds a GLib function that takes the arguments `target` and a format string, and writes the values it describes. */
+const bindUnpacker = (
+    symbol: string,
+    target: CallArg[],
+    { format, types }: VariantFormat,
+): ((...inputs: unknown[]) => unknown[]) => {
+    const unpack = t.fn(LIBRARY, symbol, () => ({
+        args: [...target, FORMAT_ARG, ...types.map((type) => ({ type, direction: "out" as const }))],
+        returns: t.void,
+        fixedArgCount: target.length + 1,
+    }));
+
+    return (...inputs) => {
+        const values = unpack(...inputs, format);
+
+        return types.length === 1 ? [values] : (values as unknown[]);
+    };
+};
+
+const elementCalls = (typeString: string, { packed, unpacked }: VariantTypeNode): ElementCalls => ({
+    type: VariantType.new(typeString),
+    add: bindPacker("g_variant_builder_add", [BUILDER_ARG], t.void, packed),
+    readElement: bindUnpacker("g_variant_get_child", [VARIANT_ARG, { type: t.uint64 }], unpacked),
+});
+
+/** The formats that pass a value inside a container as a variant of its own. */
+const variantFormats = (typeString: string): NodeFormats => ({
+    packed: { format: `@${typeString}`, types: [BORROWED_VARIANT] },
+    unpacked: { format: `@${typeString}`, types: [OWNED_VARIANT] },
+});
+
+const parseBasicNode = (code: BasicCode): BasicNode => ({
+    kind: "basic",
+    code,
+    packed: NARROW_CODES.includes(code)
+        ? variantFormats(code).packed
+        : { format: code, types: [code === "v" ? BORROWED_VARIANT : BASIC_TYPES[code]] },
+    unpacked: { format: STRING_CODES.includes(code) ? `&${code}` : code, types: [BASIC_TYPES[code]] },
+});
+
+const tupleNode = (items: VariantTypeNode[], open: string, close: string): TupleNode => {
+    const join = (formats: VariantFormat[]): VariantFormat => ({
+        format: `${open}${formats.map(({ format }) => format).join("")}${close}`,
+        types: formats.flatMap(({ types }) => types),
+    });
+    const packed = join(items.map((item) => item.packed));
+    const unpacked = join(items.map((item) => item.unpacked));
+
+    return {
+        kind: "tuple",
+        packed,
+        unpacked,
+        items,
+        create: bindPacker("g_variant_new", [], BORROWED_VARIANT, packed),
+        read: bindUnpacker("g_variant_get", [VARIANT_ARG], unpacked),
+    };
+};
+
+const parsePair = (source: string, start: number): [BasicNode, VariantTypeNode, number] => {
     const [key, keyEnd] = parseNode(source, start);
 
     if (key.kind !== "basic" || key.code === "v") {
@@ -293,19 +419,26 @@ const parsePair = (source: string, start: number): [VariantTypeNode, VariantType
 function parseArrayNode(source: string, start: number): [VariantTypeNode, number] {
     if (source[start] === "{") {
         const [key, value, end] = parsePair(source, start + 1);
+        const typeString = source.slice(start - 1, end);
+        const element = tupleNode([key, value], "{", "}");
 
-        return [{ kind: "dict", entryTypeString: source.slice(start, end), key, value }, end];
+        return [
+            { kind: "dict", key, element, ...variantFormats(typeString), ...elementCalls(typeString, element) },
+            end,
+        ];
     }
 
     const [element, end] = parseNode(source, start);
+    const typeString = source.slice(start - 1, end);
 
-    return [{ kind: "array", elementTypeString: source.slice(start, end), element }, end];
+    return [{ kind: "array", element, ...variantFormats(typeString), ...elementCalls(typeString, element) }, end];
 }
 
 function parseMaybeNode(source: string, start: number): [VariantTypeNode, number] {
     const [element, end] = parseNode(source, start);
+    const elementType = VariantType.new(source.slice(start, end));
 
-    return [{ kind: "maybe", elementTypeString: source.slice(start, end), element }, end];
+    return [{ kind: "maybe", elementType, element, ...variantFormats(source.slice(start - 1, end)) }, end];
 }
 
 function parseTupleNode(source: string, start: number): [VariantTypeNode, number] {
@@ -322,13 +455,13 @@ function parseTupleNode(source: string, start: number): [VariantTypeNode, number
         position = end;
     }
 
-    return [{ kind: "tuple", items }, position + 1];
+    return [tupleNode(items, "(", ")"), position + 1];
 }
 
 function parseEntryNode(source: string, start: number): [VariantTypeNode, number] {
     const [key, value, end] = parsePair(source, start);
 
-    return [{ kind: "entry", key, value }, end];
+    return [tupleNode([key, value], "{", "}"), end];
 }
 
 const parseNode = (source: string, start: number): [VariantTypeNode, number] => {
@@ -345,7 +478,7 @@ const parseNode = (source: string, start: number): [VariantTypeNode, number] => 
     }
 
     if (isBasicCode(code)) {
-        return [{ kind: "basic", code }, start + 1];
+        return [parseBasicNode(code), start + 1];
     }
 
     throw invalidType(source);
@@ -369,118 +502,116 @@ const parseVariantType = (typeString: string): VariantTypeNode => {
     return node;
 };
 
-const isByteArray = (node: VariantTypeNode): boolean =>
-    node.kind === "array" && node.element.kind === "basic" && node.element.code === "y";
+const isByteArray = (node: ArrayNode): boolean => node.element.kind === "basic" && node.element.code === "y";
 
-type UnpackDepth = "shallow" | "deep" | "recursive";
+const unpackChildren = (variant: Variant): Variant[] =>
+    Array.from({ length: variant.nChildren() }, (_, index) => variant.getChildValue(index));
 
-const unpackChildren = <Value>(variant: Variant, unpackChild: (child: Variant) => Value): Value[] => {
-    const children: Value[] = [];
-    const count = variant.nChildren();
+const unpackElements = (node: ArrayNode | DictNode, variant: Variant, isRecursive: boolean): unknown[] =>
+    Array.from({ length: variant.nChildren() }, (_, index) =>
+        fromArguments(node.element, node.readElement(variant, index), isRecursive),
+    );
 
-    for (let index = 0; index < count; index += 1) {
-        children.push(unpackChild(variant.getChildValue(index)));
+const unpackNested = (variant: Variant): unknown =>
+    unpackNode(parseVariantType(variant.getTypeString()), variant, true);
+
+/** Builds the value of a type from the C arguments a format wrote, taking them off the front of `values`. */
+const fromArguments = (node: VariantTypeNode, values: unknown[], isRecursive: boolean): unknown => {
+    if (node.kind === "tuple") {
+        return node.items.map((item) => fromArguments(item, values, isRecursive));
     }
 
-    return children;
+    const value = values.shift();
+
+    if (node.kind !== "basic") {
+        return unpackNode(node, value as Variant, isRecursive);
+    }
+
+    return node.code === "v" && isRecursive ? unpackNested(value as Variant) : value;
 };
 
-const unpackPair = (
-    key: VariantTypeNode,
-    value: VariantTypeNode,
-    entry: Variant,
-    depth: UnpackDepth,
-): [unknown, unknown] => [
-    unpackChild(key, entry.getChildValue(0), depth),
-    unpackChild(value, entry.getChildValue(1), depth),
-];
-
-const unpackDict = (
-    node: { key: VariantTypeNode; value: VariantTypeNode },
-    variant: Variant,
-    depth: UnpackDepth,
-): Record<string, unknown> => {
-    const entries = unpackChildren(variant, (entry): [string, unknown] => [
-        String(unpackNode(node.key, entry.getChildValue(0), depth)),
-        unpackChild(node.value, entry.getChildValue(1), depth),
-    ]);
-
-    return Object.fromEntries(entries);
-};
-
-const unpackMaybe = (element: VariantTypeNode, variant: Variant, depth: UnpackDepth): unknown => {
-    const child = variant.getMaybe();
-
-    return child === null ? null : unpackChild(element, child, depth);
-};
-
-const unpackNested = (variant: Variant, depth: UnpackDepth): unknown => {
-    const held = variant.getVariant();
-
-    return depth === "recursive" ? unpackNode(parseVariantType(held.getTypeString()), held, depth) : held;
-};
-
-const unpackChild = (node: VariantTypeNode, variant: Variant, depth: UnpackDepth): unknown =>
-    depth === "shallow" ? variant : unpackNode(node, variant, depth);
-
-const unpackNode = (node: VariantTypeNode, variant: Variant, depth: UnpackDepth): unknown => {
+const unpackNode = (node: VariantTypeNode, variant: Variant, isRecursive: boolean): unknown => {
     switch (node.kind) {
         case "basic": {
-            return node.code === "v" ? unpackNested(variant, depth) : unpackBasic[node.code](variant);
+            return fromArguments(node, [unpackBasic[node.code](variant)], isRecursive);
         }
         case "array": {
             return isByteArray(node)
                 ? variant.getDataAsBytes().unrefToArray()
-                : unpackChildren(variant, (child) => unpackChild(node.element, child, depth));
+                : unpackElements(node, variant, isRecursive);
         }
         case "dict": {
-            return unpackDict(node, variant, depth);
-        }
-        case "entry": {
-            return unpackPair(node.key, node.value, variant, depth);
+            const entries = unpackElements(node, variant, isRecursive) as [unknown, unknown][];
+
+            return Object.fromEntries(entries.map(([key, value]) => [String(key), value]));
         }
         case "tuple": {
-            return node.items.map((item, index) => unpackChild(item, variant.getChildValue(index), depth));
+            return fromArguments(node, node.read(variant), isRecursive);
         }
         case "maybe": {
-            return unpackMaybe(node.element, variant, depth);
+            const child = variant.getMaybe();
+
+            return child === null ? null : unpackNode(node.element, child, isRecursive);
         }
     }
 };
 
-const packValidatedString = (
-    value: unknown,
-    isValid: (value: string) => boolean,
-    description: string,
-    construct: (value: string) => Variant,
-): Variant => {
+const unpackShallow = (node: VariantTypeNode, variant: Variant): unknown => {
+    if (node.kind === "maybe") {
+        return variant.getMaybe();
+    }
+
+    if (node.kind === "dict") {
+        return Object.fromEntries(
+            unpackChildren(variant).map((entry) => [
+                String(unpackBasic[node.key.code](entry.getChildValue(0))),
+                entry.getChildValue(1),
+            ]),
+        );
+    }
+
+    return node.kind === "basic" || (node.kind === "array" && isByteArray(node))
+        ? unpackNode(node, variant, false)
+        : unpackChildren(variant);
+};
+
+const checkString = (value: unknown, isValid: (value: string) => boolean, description: string): unknown => {
     if (typeof value !== "string" || !isValid(value)) {
         throw new Error(`"${String(value)}" is not a valid GVariant ${description}`);
     }
 
-    return construct(value);
+    return value;
 };
 
-function packObjectPath(value: unknown): Variant {
-    return packValidatedString(
-        value,
-        (path) => Variant.isObjectPath(path),
-        "object path",
-        (path) => Variant.newObjectPath(path),
-    );
-}
+const toExactInteger = (value: unknown): unknown => {
+    if (typeof value !== "number") {
+        return value;
+    }
 
-function packSignature(value: unknown): Variant {
-    return packValidatedString(
-        value,
-        (signature) => Variant.isSignature(signature),
-        "type signature",
-        (signature) => Variant.newSignature(signature),
-    );
-}
+    if (!Number.isSafeInteger(value)) {
+        throw new RangeError("64-bit variant numbers must be safe integers; use bigint for larger values");
+    }
 
-const packEntry = (key: VariantTypeNode, value: VariantTypeNode, pair: [unknown, unknown]): Variant =>
-    Variant.newDictEntry(packNode(key, pair[0]), packNode(value, pair[1]));
+    return BigInt(value);
+};
+
+const toBasicArgument = (code: BasicCode, value: unknown): unknown => {
+    switch (code) {
+        case "o": {
+            return checkString(value, (path) => Variant.isObjectPath(path), "object path");
+        }
+        case "g": {
+            return checkString(value, (signature) => Variant.isSignature(signature), "type signature");
+        }
+        case "x":
+        case "t": {
+            return toExactInteger(value);
+        }
+        default: {
+            return value;
+        }
+    }
+};
 
 const dictEntries = (value: unknown): [string, unknown][] => {
     if (value === null || typeof value !== "object") {
@@ -496,16 +627,16 @@ const dictEntries = (value: unknown): [string, unknown][] => {
     return Object.entries(value);
 };
 
-const dictionaryKey = (node: VariantTypeNode, key: string): unknown => {
-    if (node.kind !== "basic" || isStringKeyed(node)) {
+const dictionaryKey = ({ code }: BasicNode, key: string): unknown => {
+    if (STRING_CODES.includes(code)) {
         return key;
     }
 
-    if (node.code === "x" || node.code === "t") {
+    if (code === "x" || code === "t") {
         return BigInt(key);
     }
 
-    if (node.code === "b") {
+    if (code === "b") {
         if (key !== "true" && key !== "false") {
             throw new TypeError("Boolean dictionary keys must be true or false");
         }
@@ -516,21 +647,17 @@ const dictionaryKey = (node: VariantTypeNode, key: string): unknown => {
     return Number(key);
 };
 
-const packDict = (
-    node: { entryTypeString: string; key: VariantTypeNode; value: VariantTypeNode },
-    value: unknown,
-): Variant =>
-    Variant.newArray(
-        VariantType.new(node.entryTypeString),
-        dictEntries(value).map(([key, entry]) =>
-            packEntry(node.key, node.value, [dictionaryKey(node.key, key), entry]),
-        ),
-    );
+const packElements = (node: ArrayNode | DictNode, elements: unknown[]): Variant => {
+    const builder = VariantBuilder.new(node.type);
 
-const packMaybe = (node: { elementTypeString: string; element: VariantTypeNode }, value: unknown): Variant =>
-    Variant.newMaybe(VariantType.new(node.elementTypeString), value === null ? null : packNode(node.element, value));
+    for (const element of elements) {
+        node.add(toArguments(node.element, element), builder);
+    }
 
-const packByteArray = (value: unknown): Variant => {
+    return builder.end();
+};
+
+const packByteArray = (node: ArrayNode, value: unknown): Variant => {
     if (typeof value === "string") {
         value = new TextEncoder().encode(`${value}\0`);
     }
@@ -539,65 +666,59 @@ const packByteArray = (value: unknown): Variant => {
         throw new TypeError("Expected a string, Uint8Array, or array of byte values for a byte array (ay)");
     }
 
-    return Variant.newFromBytes(VariantType.new(BYTE_ARRAY_TYPE_STRING), Bytes.new(value));
+    return Variant.newFromBytes(node.type, Bytes.new(value));
+};
+
+/** Converts a value to the C arguments that stand for it where its type is part of a format string. */
+const toArguments = (node: VariantTypeNode, value: unknown): unknown[] => {
+    if (node.kind === "tuple") {
+        if (!Array.isArray(value) || value.length !== node.items.length) {
+            throw new TypeError(`Expected ${node.items.length} values for a variant tuple or dictionary entry`);
+        }
+
+        const values: unknown[] = value;
+
+        return node.items.flatMap((item, index) => toArguments(item, values[index]));
+    }
+
+    return node.kind === "basic" && !NARROW_CODES.includes(node.code)
+        ? [toBasicArgument(node.code, value)]
+        : [packNode(node, value)];
 };
 
 const packNode = (node: VariantTypeNode, value: unknown): Variant => {
     switch (node.kind) {
         case "basic": {
-            if ((node.code === "x" || node.code === "t") && typeof value === "number") {
-                if (!Number.isSafeInteger(value)) {
-                    throw new RangeError("64-bit variant numbers must be safe integers; use bigint for larger values");
-                }
-
-                value = BigInt(value);
-            }
-
-            return packBasic[node.code](value);
+            return packBasic[node.code](toBasicArgument(node.code, value));
         }
         case "array": {
             if (isByteArray(node)) {
-                return packByteArray(value);
+                return packByteArray(node, value);
             }
 
             if (!Array.isArray(value)) {
                 throw new TypeError("Expected an array of values for a variant array");
             }
 
-            return Variant.newArray(
-                VariantType.new(node.elementTypeString),
-                value.map((item: unknown) => packNode(node.element, item)),
-            );
+            return packElements(node, value);
         }
         case "dict": {
-            return packDict(node, value);
-        }
-        case "entry": {
-            if (!Array.isArray(value) || value.length !== 2) {
-                throw new TypeError("Expected two values for a variant dictionary entry");
-            }
-
-            return packEntry(node.key, node.value, [value[0], value[1]]);
+            return packElements(
+                node,
+                dictEntries(value).map(([key, entry]) => [dictionaryKey(node.key, key), entry]),
+            );
         }
         case "tuple": {
-            if (!Array.isArray(value) || value.length !== node.items.length) {
-                throw new TypeError(`Expected ${node.items.length} values for a variant tuple`);
-            }
-
-            const values = value;
-
-            return Variant.newTuple(node.items.map((item, index) => packNode(item, values[index])));
+            return node.create(toArguments(node, value)) as Variant;
         }
         case "maybe": {
-            return packMaybe(node, value);
+            return Variant.newMaybe(node.elementType, value === null ? null : packNode(node.element, value));
         }
     }
 };
 
 const createVariant = <S extends string>(typeString: S, value: PackedInput<S>): Variant<S> =>
     packNode(parseVariantType(typeString), value);
-
-const LIBRARY = "libgobject-2.0.so.0,libglib-2.0.so.0";
 
 const variantParse = t.fn(LIBRARY, "g_variant_parse", () => ({
     args: [
@@ -612,11 +733,7 @@ const variantParse = t.fn(LIBRARY, "g_variant_parse", () => ({
         { type: t.string("borrowed") },
         { type: t.string("borrowed") },
     ],
-    returns: t.fundamental(LIBRARY, "g_variant_ref_sink", "g_variant_unref", {
-        ownership: "full",
-        typeName: "GVariant",
-        fallbackClass: () => GeneratedVariant,
-    }),
+    returns: OWNED_VARIANT,
     canThrow: true,
 }));
 
@@ -671,18 +788,18 @@ declare module "../glib.js" {
 }
 
 GeneratedVariant.prototype.unpack = function <S extends string = string>(): ShallowVariantValue<S> {
-    return unpackNode(parseVariantType(this.getTypeString()), this, "shallow") as ShallowVariantValue<S>;
+    return unpackShallow(parseVariantType(this.getTypeString()), this) as ShallowVariantValue<S>;
 };
 
 const deepUnpack = function <S extends string = string>(this: GeneratedVariant): VariantValue<S> {
-    return unpackNode(parseVariantType(this.getTypeString()), this, "deep") as VariantValue<S>;
+    return unpackNode(parseVariantType(this.getTypeString()), this, false) as VariantValue<S>;
 };
 
 GeneratedVariant.prototype.deepUnpack = deepUnpack;
 GeneratedVariant.prototype.deep_unpack = deepUnpack;
 
 GeneratedVariant.prototype.recursiveUnpack = function <S extends string = string>(): RecursiveVariantValue<S> {
-    return unpackNode(parseVariantType(this.getTypeString()), this, "recursive") as RecursiveVariantValue<S>;
+    return unpackNested(this) as RecursiveVariantValue<S>;
 };
 
 export {

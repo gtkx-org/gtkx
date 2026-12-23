@@ -648,6 +648,25 @@ describe("exportDBusObject and createDBusProxy", () => {
         expect(() => exportCounter(service)).toThrow(GLib.Error);
     });
 
+    it("exports several objects and interfaces of the same XML", async () => {
+        const service = await connect();
+        const client = await connect();
+        const xml = `<node>
+            <interface name="com.example.Named"><property name="Name" type="s" access="read"/></interface>
+            <interface name="com.example.Sized"><property name="Size" type="u" access="read"/></interface>
+        </node>`;
+        const nameAt = async (path: string) =>
+            (await Gio.createDBusProxy(client, service.getUniqueName(), path, xml, "com.example.Named")).Name;
+        disposeAfterTest(Gio.exportDBusObject(service, "/a", xml, "com.example.Sized", { Size: 5 }));
+        disposeAfterTest(Gio.exportDBusObject(service, "/a", xml, "com.example.Named", { Name: "first" }));
+        const second = Gio.exportDBusObject(service, "/b", xml, "com.example.Named", { Name: "second" });
+        const sized = await Gio.createDBusProxy(client, service.getUniqueName(), "/a", xml, "com.example.Sized");
+
+        expect([await nameAt("/a"), await nameAt("/b"), sized.Size]).toEqual(["first", "second", 5]);
+        second[Symbol.dispose]();
+        expect([await nameAt("/a"), await nameAt("/b")]).toEqual(["first", null]);
+    });
+
     it("rejects malformed XML, a missing interface, an invalid path and an incomplete implementation", async () => {
         const service = await connect();
         const xml: string = COUNTER_XML;

@@ -314,7 +314,7 @@ const toArguments = (args: DBusArgInfo[] | null): Arguments => {
     return { signature: list.map((arg) => parsed(arg.signature, "argument signature")).join(""), count: list.length };
 };
 
-const introspect = (xml: string, interfaceName: string): Introspected => {
+const readInterface = (xml: string, interfaceName: string): Introspected => {
     const info = DBusNodeInfo.newForXml(xml).lookupInterface(interfaceName);
 
     if (info === null) {
@@ -339,6 +339,29 @@ const introspect = (xml: string, interfaceName: string): Introspected => {
             flags: property.flags,
         })),
     };
+};
+
+/** What each interface in use declares, by its name and the XML it was read from. */
+const introspections: Map<string, WeakRef<Introspected>> = new Map();
+const finalizers = new FinalizationRegistry<string>((key) => {
+    if (introspections.get(key)?.deref() === undefined) {
+        introspections.delete(key);
+    }
+});
+
+const introspect = (xml: string, interfaceName: string): Introspected => {
+    const key = `${interfaceName} ${xml}`;
+    const known = introspections.get(key)?.deref();
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    const iface = readInterface(xml, interfaceName);
+    introspections.set(key, new WeakRef(iface));
+    finalizers.register(iface, key);
+
+    return iface;
 };
 
 const checkObjectPath = (objectPath: string): void => {
