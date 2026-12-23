@@ -11,9 +11,9 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { createIdResolver, type Environment } from "vite";
 import type { SourceImport } from "../internal/source-imports.js";
 import { I18N_TYPES_FILENAME, i18nTypesPath } from "../i18n/types.js";
-import { DEFAULT_ENTRY_BASE } from "../internal/entry-arg.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import {
     PROJECT_FILE_EXCLUDES,
@@ -23,6 +23,7 @@ import {
 } from "../internal/source-imports.js";
 import { type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { isBareRelativeAsset, parseIconSpecifier, parseResourceSpecifier } from "../vite-plugins/asset-specifier.js";
+import { stripQuery } from "../vite-plugins/strip-query.js";
 import { COMPILED_SCHEMAS_FILENAME, compileSchemas } from "./compile.js";
 import { installedSchemaSpecifier, readInstalledSchema } from "./installed.js";
 import { createSchemaResolver, type ParsedSchemaFile, parseSchemaFile, type RawSchemaFile } from "./parser.js";
@@ -44,7 +45,6 @@ type SchemaEnv = {
 };
 
 const SCHEMA_SUFFIX = ".gschema.xml";
-const MODULE_ENDING_RE = /(?:\/index)?(?:\.[cm]?[jt]sx?)?$/;
 const SCHEMA_TYPES_SUFFIX = ".gschema.d.xml.ts";
 const RESOURCE_QUERY = "?resource=";
 const ICON_QUERY = "?icon=";
@@ -122,18 +122,41 @@ const projectSchemaFiles = (root: string, imports: SourceImport[]): string[] => 
     return [...new Set(files)].filter(existsSync);
 };
 
-const moduleName = (path: string): string => path.replace(MODULE_ENDING_RE, "");
+const hasSeveralSchemas = (imports: SourceImport[]): boolean => {
+    const schemas = imports.filter(({ source }) => source.endsWith(SCHEMA_SUFFIX));
 
-/** Lists the existing schema files that the module at `entry` reaches through relative imports. */
-const entrySchemaFiles = (imports: SourceImport[], entry: string): string[] => {
-    const importsByModule = Map.groupBy(imports, ({ importer }) => moduleName(importer));
-    const reached = new Set([moduleName(entry)]);
+    return new Set(schemas.map(({ importer, source }) => resolve(dirname(importer), source))).size > 1;
+};
 
-    for (const name of reached) {
-        for (const { importer, source } of importsByModule.get(name) ?? []) {
-            if (isRelativeImport(source)) {
-                reached.add(moduleName(resolve(dirname(importer), source)));
-            }
+/**
+ * Lists the existing schema files that the module at `entry` reaches, or none if `imports` name fewer than two, whose
+ * order does not matter. It resolves each import as Vite does in `environment`, and skips one that does not resolve:
+ * loading its module reports that.
+ */
+const entrySchemaFiles = async (
+    environment: Environment,
+    entry: string,
+    imports: SourceImport[],
+): Promise<string[]> => {
+    if (!hasSeveralSchemas(imports)) {
+        return [];
+    }
+
+    const importsByModule = Map.groupBy(imports, ({ importer }) => importer);
+    const resolveId = createIdResolver(environment.getTopLevelConfig());
+    const resolveImport = async (source: string, importer?: string): Promise<string[]> => {
+        const id = await resolveId(environment, source, importer).catch(() => undefined);
+
+        return id === undefined ? [] : [stripQuery(id)];
+    };
+    const reached = new Set(await resolveImport(entry));
+
+    for (const path of reached) {
+        const sources = importsByModule.get(path) ?? [];
+        const resolved = await Promise.all(sources.map(({ source, importer }) => resolveImport(source, importer)));
+
+        for (const target of resolved.flat()) {
+            reached.add(target);
         }
     }
 
@@ -141,15 +164,11 @@ const entrySchemaFiles = (imports: SourceImport[], entry: string): string[] => {
 };
 
 /**
- * Lists the files of {@link projectSchemaFiles} to compile together: the first of each file name, after those that the
- * application's `entry` reaches.
+ * Lists the files to compile together: the first of each file name in `entrySchemas`, which {@link entrySchemaFiles}
+ * lists, and then in {@link projectSchemaFiles}.
  */
-const stagedSchemaFiles = (
-    root: string,
-    imports: SourceImport[],
-    entry: string = join(root, DEFAULT_ENTRY_BASE),
-): string[] =>
-    uniqBy([...entrySchemaFiles(imports, entry), ...projectSchemaFiles(root, imports)], (path) => basename(path));
+const stagedSchemaFiles = (root: string, imports: SourceImport[], entrySchemas: string[] = []): string[] =>
+    uniqBy([...entrySchemas, ...projectSchemaFiles(root, imports)], (path) => basename(path));
 
 const blockedAssetSpecifier = (source: string): string | null => {
     if (!isBareRelativeAsset(source)) {
@@ -252,8 +271,10 @@ const uniqueSchemaFiles = (schemaFiles: string[]): string[] => {
  * Throws unless the schema at `filePath` is the one {@link stagedSchemaFiles} lists under its file name, or an
  * identical copy of it.
  */
-const requireStagedSchema = (root: string, imports: SourceImport[], filePath: string): void => {
-    const staged = stagedSchemaFiles(root, imports).filter((path) => basename(path) === basename(filePath));
+const requireStagedSchema = (root: string, imports: SourceImport[], entrySchemas: string[], filePath: string): void => {
+    const staged = stagedSchemaFiles(root, imports, entrySchemas).filter(
+        (path) => basename(path) === basename(filePath),
+    );
 
     uniqueSchemaFiles([...staged, filePath]);
 };
@@ -318,9 +339,9 @@ const compileSchemaFiles = (target: string, schemaFiles: string[], loaded: Impor
 const stageAndCompileProjectSchemas = (
     root: string,
     staging: RetainedStagingDir,
-    { dirs, entry }: { dirs?: readonly string[]; entry?: string },
+    dirs?: readonly string[],
 ): string | null => {
-    const schemaFiles = stagedSchemaFiles(root, scanProjectImports(root, dirs).getImports(), entry);
+    const schemaFiles = stagedSchemaFiles(root, scanProjectImports(root, dirs).getImports());
 
     if (schemaFiles.length === 0) {
         return null;
@@ -344,9 +365,14 @@ const parseSchemaOrNull = (path: string): RawSchemaFile | null => {
     }
 };
 
-const readProjectSchema = (root: string, imports: SourceImport[], filePath: string): ParsedSchemaFile => {
+const readProjectSchema = (
+    root: string,
+    imports: SourceImport[],
+    entrySchemas: string[],
+    filePath: string,
+): ParsedSchemaFile => {
     const file = parseSchema(filePath);
-    const dependencies = stagedSchemaFiles(root, imports)
+    const dependencies = stagedSchemaFiles(root, imports, entrySchemas)
         .filter((path) => basename(path) !== file.fileName)
         .map(parseSchemaOrNull)
         .filter((dependency) => dependency !== null);
@@ -461,6 +487,7 @@ const createSchemaEnv = (rootDir: string, settingsSchemas: readonly string[]): S
 };
 
 export {
+    type ImportedSchemas,
     SCHEMA_SUFFIX,
     prependSchemaDir,
     schemaError,
@@ -474,6 +501,7 @@ export {
     importedSchemas,
     sourceSchemas,
     projectSchemaFiles,
+    entrySchemaFiles,
     stagedSchemaFiles,
     requireStagedSchema,
     type SchemaEnv,

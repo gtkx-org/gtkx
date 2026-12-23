@@ -37,12 +37,12 @@ const main = async (): Promise<void> => {
         defaultApplicationId: storybookConfig === undefined ? undefined : LIBRARY_APPLICATION_ID,
     });
     const { config, root, translationDomain } = await loadConfig.load(cwd);
-    const entryPath = resolve(cwd, entryArg);
     const staging = createProjectStaging();
     const localeDir = await prepareDevLocaleDir(root, translationDomain);
-    prepareDevSchemaDir(root, staging.schemas, entryPath);
+    prepareDevSchemaDir(root, staging.schemas);
     prepareDevIconDir(root, config.applicationId, config.applicationIcon);
     prepareDevFontDir(root, staging.fonts);
+    const entryPath = resolve(cwd, entryArg);
     ensureStoreLinks(root);
     const linkDirs = storeLinkDirs(root);
     const generation = storeGeneration(linkDirs);

@@ -1,13 +1,14 @@
 import type { ConfigLoader } from "@gtkx/config";
-import type { ModuleNode, Plugin, ResolvedConfig, Rolldown, Rollup, ViteDevServer } from "vite";
+import type { Environment, ModuleNode, Plugin, ResolvedConfig, Rolldown, Rollup, ViteDevServer } from "vite";
 import { error, errorMessage, info, sortStringsBy } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { outputRootUrlExpression, prependBanner } from "../internal/banner.js";
+import { DEFAULT_ENTRY_BASE } from "../internal/entry-arg.js";
 import { SOURCE_ID_RE } from "../internal/source-imports.js";
-import { createRetainedStagingDir, type RetainedStagingDir } from "../internal/staging-dir.js";
+import type { RetainedStagingDir } from "../internal/staging-dir.js";
 import { COMPILED_SCHEMAS_FILENAME } from "../settings/compile.js";
 import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
 import type { ParsedSchemaFile } from "../settings/parser.js";
@@ -15,6 +16,8 @@ import { renderRuntimeModule, renderSchemaSourceModule } from "../settings/rende
 import {
     compileSchemaFiles,
     createSchemaEnv,
+    entrySchemaFiles,
+    type ImportedSchemas,
     importedSchemas,
     prependSchemaDir,
     projectRelativeSchemaPath,
@@ -31,9 +34,17 @@ import {
 import { stripQuery } from "./strip-query.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
+type SettingsPluginOptions = {
+    buildManifest: BuildManifestCollector | undefined;
+    entryPath: string | undefined;
+    schemaDir: RetainedStagingDir;
+};
+
 type PluginState = {
     schemaDir: RetainedStagingDir;
     rootDir: string;
+    entryPath: string | undefined;
+    entrySchemas: Promise<string[]> | null;
     settingsSchemas: readonly string[];
     isSchemaSourceOnly: boolean;
     isBuild: boolean;
@@ -44,13 +55,13 @@ type PluginState = {
     compiledReferenceId: string | null;
 };
 
+type SchemaLoadContext = Pick<Rolldown.PluginContext, "emitFile"> & { environment: Environment };
 type SchemaResolveContext = Parameters<typeof resolveToVirtual>[0];
 type SchemaResolveRequest = Parameters<typeof resolveToVirtual>[1];
 
 const VIRTUAL_PREFIX = "\0gtkx-settings:";
 const VIRTUAL_SOURCE = "\0gtkx-settings-source";
 const VIRTUAL_INSTALLED_PREFIX = "\0gtkx-settings-installed:";
-const SCHEMA_STAGING_PREFIX = "schemas";
 const SOURCE_MODULE_RE = /\.(?:[jt]sx?|m[jt]s)$/;
 const SCHEMA_ID_RE = /\.gschema\.xml$/;
 const SCHEMA_ENV_DEBOUNCE_MS = 50;
@@ -72,6 +83,16 @@ const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string =>
 
 const ensureSchemaEnv = (state: PluginState): SchemaEnv =>
     (state.schemaEnv ??= createSchemaEnv(state.rootDir, state.settingsSchemas));
+
+const didUpdateImports = (state: PluginState, path: string): boolean => {
+    const didChange = ensureSchemaEnv(state).scan.update(path);
+
+    if (didChange) {
+        state.entrySchemas = null;
+    }
+
+    return didChange;
+};
 
 const syncSchemaEnv = (state: PluginState): void => {
     try {
@@ -115,11 +136,38 @@ const applyResolvedConfig = async (
 const schemaImporter = (state: PluginState, filePath: string): string | undefined =>
     state.schemaImporters.get(filePath) ?? importedSchemas(ensureSchemaEnv(state).scan.getImports()).get(filePath);
 
+/** Lists the schemas that the application's entry reaches, following its imports again only after one changed. */
+const getEntrySchemas = (state: PluginState, environment: Environment): Promise<string[]> =>
+    (state.entrySchemas ??= entrySchemaFiles(
+        environment,
+        state.entryPath ?? join(state.rootDir, DEFAULT_ENTRY_BASE),
+        ensureSchemaEnv(state).scan.getImports(),
+    ));
+
+const compileProjectSchemas = (state: PluginState, schemaFiles: string[], loaded: ImportedSchemas): void => {
+    const dir = state.schemaDir.retain();
+    compileSchemaFiles(dir, schemaFiles, loaded);
+    process.env.GSETTINGS_SCHEMA_DIR = prependSchemaDir(dir, process.env.GSETTINGS_SCHEMA_DIR);
+};
+
+/**
+ * Compiles the schemas that the application's entry reaches before the others, so that GLib finds them even when it
+ * reads the compiled schemas before a module loads one.
+ */
+const compileEntrySchemas = async (state: PluginState, environment: Environment): Promise<void> => {
+    const entrySchemas = await getEntrySchemas(state, environment);
+
+    if (entrySchemas.length > 0) {
+        const imports = ensureSchemaEnv(state).scan.getImports();
+        compileProjectSchemas(state, stagedSchemaFiles(state.rootDir, imports, entrySchemas), new Map());
+    }
+};
+
 /**
  * Compiles the schema that a module loads with those loaded before it. It replaces an unused schema that declares its
  * ID, except when only modules outside the source directories import it, such as tests, and the sources the other one.
  */
-const compileLoadedSchema = (state: PluginState, filePath: string): void => {
+const compileLoadedSchema = (state: PluginState, entrySchemas: string[], filePath: string): void => {
     const imports = ensureSchemaEnv(state).scan.getImports();
     const isSameName = (path: string): boolean => basename(path) === basename(filePath);
     const loaded = [...state.loadedSchemas];
@@ -127,15 +175,13 @@ const compileLoadedSchema = (state: PluginState, filePath: string): void => {
     const schemaFiles = [
         ...loaded.filter((path) => !isSameName(path)),
         ...(isPreferred ? [filePath] : []),
-        ...stagedSchemaFiles(state.rootDir, imports).map((path) => (isSameName(path) ? filePath : path)),
+        ...stagedSchemaFiles(state.rootDir, imports, entrySchemas).map((path) => (isSameName(path) ? filePath : path)),
         filePath,
     ];
-    const dir = state.schemaDir.retain();
-    compileSchemaFiles(dir, schemaFiles, new Map([[filePath, schemaImporter(state, filePath)]]));
-    process.env.GSETTINGS_SCHEMA_DIR = prependSchemaDir(dir, process.env.GSETTINGS_SCHEMA_DIR);
+    compileProjectSchemas(state, schemaFiles, new Map([[filePath, schemaImporter(state, filePath)]]));
 };
 
-const registerSchemaForMode = (state: PluginState, filePath: string): void => {
+const registerSchemaForMode = (state: PluginState, entrySchemas: string[], filePath: string): void => {
     const fileName = basename(filePath);
 
     if (state.isBuild) {
@@ -145,15 +191,15 @@ const registerSchemaForMode = (state: PluginState, filePath: string): void => {
         return;
     }
 
-    requireStagedSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
-    compileLoadedSchema(state, filePath);
+    requireStagedSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), entrySchemas, filePath);
+    compileLoadedSchema(state, entrySchemas, filePath);
     state.loadedSchemas.add(filePath);
     info(`Compiled GSettings schema: ${fileName}`);
 };
 
-const readLoadedSchema = (state: PluginState, filePath: string): ParsedSchemaFile => {
+const readLoadedSchema = (state: PluginState, entrySchemas: string[], filePath: string): ParsedSchemaFile => {
     try {
-        return readProjectSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
+        return readProjectSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), entrySchemas, filePath);
     } catch (error_) {
         throw schemaError(filePath, schemaImporter(state, filePath), error_);
     }
@@ -165,11 +211,11 @@ const loadSchemaSourceModule = (ctx: Pick<Rolldown.PluginContext, "emitFile">, s
     return renderSchemaSourceModule(state.compiledReferenceId);
 };
 
-const loadSchemaModule = (
-    ctx: Pick<Rolldown.PluginContext, "emitFile">,
+const loadSchemaModule = async (
+    ctx: SchemaLoadContext,
     state: PluginState,
     id: string,
-): string | undefined => {
+): Promise<string | undefined> => {
     if (id === VIRTUAL_SOURCE) {
         return loadSchemaSourceModule(ctx, state);
     }
@@ -183,9 +229,13 @@ const loadSchemaModule = (
     }
 
     const filePath = fromVirtualId(id);
-    registerSchemaForMode(state, filePath);
+    const entrySchemas = await getEntrySchemas(state, ctx.environment);
+    registerSchemaForMode(state, entrySchemas, filePath);
 
-    return renderRuntimeModule(readLoadedSchema(state, filePath), state.isBuild ? VIRTUAL_SOURCE : undefined);
+    return renderRuntimeModule(
+        readLoadedSchema(state, entrySchemas, filePath),
+        state.isBuild ? VIRTUAL_SOURCE : undefined,
+    );
 };
 
 const rejectLegacySchemaSpecifier = (source: string): void => {
@@ -279,12 +329,16 @@ const fillCompiledSchemas = (
     info(`Compiled ${String(schemaFiles.length)} GSettings schema(s)`);
 };
 
-const handleSchemaHotUpdate = (state: PluginState, file: string, server: ViteDevServer): ModuleNode[] | undefined => {
+const handleSchemaHotUpdate = async (
+    state: PluginState,
+    file: string,
+    server: ViteDevServer,
+): Promise<ModuleNode[] | undefined> => {
     if (!state.loadedSchemas.has(file)) {
         return;
     }
 
-    compileLoadedSchema(state, file);
+    compileLoadedSchema(state, await getEntrySchemas(state, server.environments.ssr), file);
     info(`Recompiled GSettings schema: ${basename(file)}`);
     const mod = server.moduleGraph.getModuleById(toVirtualId(file));
 
@@ -308,7 +362,7 @@ const watchSchemaFiles = (state: PluginState, server: ViteDevServer): void => {
 
     const refreshSchemaTypes = (file: string): void => {
         if (file.endsWith(SCHEMA_SUFFIX) || SOURCE_MODULE_RE.test(file)) {
-            ensureSchemaEnv(state).scan.update(file);
+            didUpdateImports(state, file);
             scheduleSchemaEnvSync(state);
         }
     };
@@ -320,12 +374,13 @@ const watchSchemaFiles = (state: PluginState, server: ViteDevServer): void => {
 
 function gtkxSettings(
     loadConfig: ConfigLoader,
-    buildManifest?: BuildManifestCollector,
-    schemaDir: RetainedStagingDir = createRetainedStagingDir(SCHEMA_STAGING_PREFIX),
+    { buildManifest, entryPath, schemaDir }: SettingsPluginOptions,
 ): Plugin {
     const state: PluginState = {
         schemaDir,
         rootDir: process.cwd(),
+        entryPath,
+        entrySchemas: null,
         settingsSchemas: [],
         isSchemaSourceOnly: false,
         isBuild: false,
@@ -344,8 +399,9 @@ function gtkxSettings(
             return applyResolvedConfig(state, config, loadConfig);
         },
 
-        configureServer(server) {
+        async configureServer(server) {
             watchSchemaFiles(state, server);
+            await compileEntrySchemas(state, server.environments.ssr);
         },
 
         outputOptions(options) {
@@ -376,7 +432,7 @@ function gtkxSettings(
             filter: { id: SOURCE_ID_RE },
 
             handler(_code, id) {
-                if (!state.isBuild && ensureSchemaEnv(state).scan.update(stripQuery(id))) {
+                if (!state.isBuild && didUpdateImports(state, stripQuery(id))) {
                     scheduleSchemaEnvSync(state);
                 }
             },

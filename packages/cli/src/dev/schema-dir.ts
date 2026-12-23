@@ -1,8 +1,8 @@
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
 import { prependSchemaDir, stageAndCompileProjectSchemas } from "../settings/schema.js";
 
-const prepareDevSchemaDir = (root: string, staging: RetainedStagingDir, entry: string): string | null => {
-    const dir = stageAndCompileProjectSchemas(root, staging, { entry });
+const prepareDevSchemaDir = (root: string, staging: RetainedStagingDir): string | null => {
+    const dir = stageAndCompileProjectSchemas(root, staging);
 
     if (dir === null) {
         return null;

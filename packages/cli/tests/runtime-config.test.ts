@@ -23,7 +23,7 @@ const exampleSchema = (id: string, content: string): string =>
 
 const withSchemaServer = async (
     root: string,
-    run: (server: ViteDevServer, value: () => string) => Promise<void>,
+    run: (server: ViteDevServer, value: () => string) => void | Promise<void>,
 ): Promise<void> => {
     const server = await createServer({
         configFile: false,
@@ -418,6 +418,58 @@ describe("runtime configuration", () => {
             await expect(server.ssrLoadModule(join(project.root, "src/index.ts"))).rejects.toThrow();
         });
     });
+
+    it.each([
+        { reach: "a path alias", specifier: "#app", modules: "src/app" },
+        { reach: "a workspace package", specifier: "@studio/ui", modules: "../../packages/ui/src" },
+    ])(
+        "compiles the schema that the entry reaches through $reach before an unused one",
+        async ({ specifier, modules }) => {
+            using project = createProject();
+            const root = join(project.root, "apps/recipes");
+            project.write(
+                "apps/recipes/package.json",
+                JSON.stringify({
+                    name: "recipes",
+                    type: "module",
+                    imports: { "#app": "./src/app/index.ts" },
+                    dependencies: { "@studio/ui": "*" },
+                }),
+            );
+            project.write(
+                "apps/recipes/gtkx.config.ts",
+                'export default { applicationId: "org.gtkx.example", codegen: false };',
+            );
+            project.write(
+                "packages/ui/package.json",
+                JSON.stringify({
+                    name: "@studio/ui",
+                    type: "module",
+                    exports: "./src/index.ts",
+                    peerDependencies: { "@gtkx/react": "*" },
+                }),
+            );
+            mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
+            symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+            project.write(
+                "apps/recipes/src/index.ts",
+                `import type {} from "@studio/missing";\nimport "${specifier}";`,
+            );
+            project.write(
+                "apps/recipes/src/a.gschema.xml",
+                exampleSchema("org.gtkx.example", "<default>'unused'</default>"),
+            );
+            project.write("apps/recipes/src/unused.ts", 'import "./a.gschema.xml";');
+            project.write(join("apps/recipes", modules, "index.ts"), 'import "./app.gschema.xml";');
+            project.write(
+                join("apps/recipes", modules, "app.gschema.xml"),
+                exampleSchema("org.gtkx.example", "<default>'app'</default>"),
+            );
+            await withSchemaServer(root, (_server, value) => {
+                expect(value()).toBe("'app'");
+            });
+        },
+    );
 
     it("refuses to load a schema again once it declares the ID of another loaded one", async () => {
         using project = createProject();
