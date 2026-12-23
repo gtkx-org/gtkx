@@ -1147,6 +1147,36 @@ describe("render - AdwMultiLayoutView", () => {
         await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} />);
         expect(screen.queryByText("Side")).toBeNull();
     });
+
+    it.each([
+        ["its layout shows it", "wide", "wide"],
+        ["another layout is shown", "mainOnly", "mainOnly"],
+        ["the layout changes with it", "wide", "mainOnly"],
+    ])("keeps a slot child away that is removed while %s", async (_when, before, after) => {
+        const view = (layoutName: string, sidebar: ReactNode) => (
+            <AdwMultiLayoutView
+                layoutName={layoutName}
+                layouts={
+                    <>
+                        {LAYOUTS}
+                        <AdwLayout name="mainOnly">
+                            <AdwLayoutSlot id="content" />
+                        </AdwLayout>
+                    </>
+                }
+                sidebarSlot={sidebar}
+                contentSlot={<GtkLabel>Main</GtkLabel>}
+            />
+        );
+        const { rerender } = await render(view(before, <GtkLabel>Side</GtkLabel>));
+        await rerender(view(after, null));
+        await rerender(view("mainOnly", null));
+        await rerender(view("narrow", null));
+        expect(screen.queryByText("Side")).toBeNull();
+        expect(screen.getByText("Main")).toBeRooted();
+        await rerender(view("narrow", <GtkLabel>Side again</GtkLabel>));
+        expect(screen.getByText("Side again")).toBeRooted();
+    });
 });
 
 describe("render - SizeGroup widgets", () => {

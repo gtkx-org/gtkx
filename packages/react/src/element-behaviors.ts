@@ -784,6 +784,13 @@ const scrollableChildProp: ElementBehavior = {
     },
 };
 
+/**
+ * The slots of a multi-layout view, named by the prop that fills them.
+ *
+ * TODO: libadwaita 1.9 can replace the child of a slot but not remove it, so an empty widget takes the place of a
+ * removed child. Remove the child itself once a libadwaita release that GTKX requires can do that.
+ * https://github.com/gtkx-org/gtkx/issues/2914
+ */
 const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     attach: (view, child, info) => {
         const id = getSlotId(info.slot);
@@ -804,7 +811,7 @@ const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
         }
 
         if (view.getChild(id) === child) {
-            child.unparent();
+            view.setChild(id, new Adw.Bin());
         }
     },
 };
