@@ -2,7 +2,6 @@ import type * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { applyHeaderClick } from "./column-header-click.js";
-import { applyEditableLabelClick, isEditableLabelText } from "./editable-label-click.js";
 import { applyRowClick } from "./list-row-click.js";
 import { applyTabClick, isNotebookTab } from "./notebook-tab-click.js";
 import { applyTabViewClick, isTabViewTab } from "./tab-view-click.js";
@@ -46,10 +45,6 @@ const nativeClickFor = (widget: Gtk.Widget, isClicked: boolean): NativeClick | n
         return toggleExpander;
     }
 
-    if (isClicked && isEditableLabelText(widget)) {
-        return applyEditableLabelClick;
-    }
-
     if (isColumnHeader(widget)) {
         return applyHeaderClick;
     }
@@ -65,4 +60,4 @@ const nativeClickFor = (widget: Gtk.Widget, isClicked: boolean): NativeClick | n
     return isFactoryRow(widget) ? applyRowClick : null;
 };
 
-export { isClickTransparent, type NativeClick, nativeClickFor };
+export { isClickTransparent, isColumnHeader, type NativeClick, nativeClickFor };

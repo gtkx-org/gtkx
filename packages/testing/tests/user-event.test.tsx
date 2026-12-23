@@ -1,5 +1,5 @@
 /// <reference types="@gtkx/react/env" />
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
@@ -24,8 +24,9 @@ import {
     AdwTabView,
     AdwWindowTitle,
 } from "@gtkx/jsx/adw";
-import { GSimpleAction } from "@gtkx/jsx/gio";
+import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
 import {
+    GtkAdjustment,
     GtkBox,
     GtkButton,
     GtkCallbackAction,
@@ -39,6 +40,7 @@ import {
     GtkEntry,
     GtkEventControllerKey,
     GtkEventControllerMotion,
+    GtkExpander,
     GtkFixed,
     GtkFixedLayoutChild,
     GtkFlowBox,
@@ -57,6 +59,7 @@ import {
     GtkMenuButton,
     GtkMultiSelection,
     GtkPopover,
+    GtkPopoverMenuBar,
     GtkScrolledWindow,
     GtkSearchEntry,
     GtkShortcut,
@@ -85,6 +88,7 @@ import {
     within,
 } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -124,6 +128,9 @@ const approximately = (...values: unknown[]): unknown[] =>
     values.map((value): unknown => (typeof value === "number" ? expect.closeTo(value) : value));
 
 const WAYLAND_SUBPIXEL = 1 / 256;
+
+/** How long GTK waits in milliseconds before a menu item under a pointer that rests takes the focus. */
+const MENU_ITEM_HOVER_DELAY = 80;
 
 const withinSubpixel = (...values: unknown[]): unknown[] =>
     values.map((value): unknown =>
@@ -181,6 +188,54 @@ const renderScoped = async (element: ReactNode): Promise<BoundQueries> => {
     const { container } = await render(element);
 
     return within(container);
+};
+
+const POINTER_CLICKS = [
+    ["click", (widget: Gtk.Widget) => userEvent.click(widget)],
+    ["pointer", (widget: Gtk.Widget) => userEvent.pointer(widget, "[MouseLeft]")],
+] as const;
+
+const spinButtonPart = (part: "up" | "down"): Gtk.Widget => {
+    const spinButton = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON);
+    let child = spinButton.getFirstChild();
+
+    while (child !== null && !child.hasCssClass(part)) {
+        child = child.getNextSibling();
+    }
+
+    if (child === null) {
+        throw new Error(`The spin button has no "${part}" button`);
+    }
+
+    return child;
+};
+
+const renderMenuApp = async (log: string[], renderMenu: (menu: ReactElement) => ReactNode): Promise<void> => {
+    const menu = (
+        <GMenu
+            items={[
+                {
+                    section: [
+                        { label: "Archive", action: "win.archive" },
+                        { label: "Rename", action: "win.rename" },
+                    ],
+                },
+            ]}
+        />
+    );
+
+    await render(
+        <AdwApplication>
+            <AdwApplicationWindow
+                actions={["archive", "rename"].map((name) => (
+                    <GSimpleAction key={name} name={name} onActivate={() => log.push(name)} />
+                ))}
+            >
+                {renderMenu(menu)}
+            </AdwApplicationWindow>
+        </AdwApplication>,
+        { container: rootElement },
+    );
 };
 
 const renderColumn = (children: ReactNode): Promise<BoundQueries> =>
@@ -554,6 +609,166 @@ describe("userEvent.click", () => {
         expect(await findByRole(Gtk.AccessibleRole.CHECKBOX)).toBeChecked();
         expect(await findByRole(Gtk.AccessibleRole.SWITCH)).toBeChecked();
         expect(await findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).toBePressed();
+    });
+
+    it.each(POINTER_CLICKS)("activates no spin button or expander it lands inside, with %s", async (_name, press) => {
+        const log: string[] = [];
+        await renderColumn(
+            <>
+                <GtkSpinButton
+                    adjustment={<GtkAdjustment upper={50} stepIncrement={1} />}
+                    onActivate={() => log.push("spin button")}
+                />
+                <GtkExpander label="More" expanded onActivate={() => log.push("expander")}>
+                    <GtkLabel label="Details" heightRequest={80} />
+                </GtkExpander>
+            </>,
+        );
+        const expander = screen.getByRole(Gtk.AccessibleRole.BUTTON, { as: Gtk.Expander });
+
+        await press(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON));
+        await press(expander);
+        await press(screen.getByText("Details"));
+        expect(log).toEqual([]);
+        expect(expander.getExpanded()).toBe(true);
+
+        await press(screen.getByText("More"));
+        expect(log).toEqual(["expander"]);
+        expect(expander.getExpanded()).toBe(false);
+    });
+
+    it.each(POINTER_CLICKS)(
+        "steps a spin button without reaching the gestures around it, with %s",
+        async (_name, press) => {
+            const log: string[] = [];
+            await render(
+                <GtkBox
+                    controllers={
+                        <GtkGestureClick
+                            onPressed={() => log.push("pressed")}
+                            onReleased={() => log.push("released")}
+                            onCancel={() => log.push("cancel")}
+                        />
+                    }
+                >
+                    <GtkSpinButton adjustment={<GtkAdjustment value={5} upper={50} stepIncrement={2} />} />
+                </GtkBox>,
+            );
+            const spinButton = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { as: Gtk.SpinButton });
+
+            await press(spinButtonPart("up"));
+            expect(spinButton.getValue()).toBe(7);
+            await press(spinButtonPart("down"));
+            expect(spinButton.getValue()).toBe(5);
+            expect(log).toEqual([]);
+        },
+    );
+
+    it.each(POINTER_CLICKS)("toggles a switch through onStateSet and not activate, with %s", async (_name, press) => {
+        const log: string[] = [];
+        await render(
+            <GtkSwitch
+                halign={Gtk.Align.START}
+                onActivate={() => log.push("activate")}
+                onStateSet={(state) => {
+                    log.push(`set ${String(state)}`);
+
+                    return false;
+                }}
+            />,
+        );
+        const toggle = screen.getByRole(Gtk.AccessibleRole.SWITCH);
+
+        await press(toggle);
+        expect(toggle).toBeChecked();
+        await press(toggle);
+        expect(toggle).not.toBeChecked();
+        expect(log).toEqual(["set true", "set false"]);
+    });
+
+    it.each(POINTER_CLICKS)("chooses an item from a menu bar's menu, with %s", async (_name, press) => {
+        const log: string[] = [];
+        await renderMenuApp(log, () => (
+            <GtkPopoverMenuBar
+                menuModel={<GMenu items={[{ label: "File", submenu: [{ label: "Rename", action: "win.rename" }] }]} />}
+            />
+        ));
+
+        await press(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
+        await press(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Rename" }));
+
+        expect(log).toEqual(["rename"]);
+        expect(screen.queryByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Rename" })).toBeNull();
+    });
+
+    it.each(["click", "hover and click"])("leaves the focus out of a menu closed with %s", async (how) => {
+        const log: string[] = [];
+        await renderMenuApp(log, (menu) => <GtkMenuButton label="Menu" menuModel={menu} />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        const item = await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Archive" });
+
+        if (how === "hover and click") {
+            await userEvent.hover(item);
+        }
+
+        await userEvent.click(item);
+        expect(log).toEqual(["archive"]);
+        await delay(MENU_ITEM_HOVER_DELAY * 2);
+        expect(item).not.toHaveFocus();
+    });
+
+    it.each(POINTER_CLICKS)("only closes the open popovers it lands outside, with %s", async (_name, press) => {
+        const log: string[] = [];
+        await render(
+            <GtkBox>
+                <GtkMenuButton label="Sort">
+                    <GtkPopover onClosed={() => log.push("sort closed")}>
+                        <GtkBox>
+                            <GtkMenuButton label="Order">
+                                <GtkPopover onClosed={() => log.push("order closed")}>
+                                    <GtkLabel label="Ascending" />
+                                </GtkPopover>
+                            </GtkMenuButton>
+                            <GtkButton label="Reset" onClicked={() => log.push("reset")} />
+                        </GtkBox>
+                    </GtkPopover>
+                </GtkMenuButton>
+                <GtkButton label="Delete" onClicked={() => log.push("delete")} />
+            </GtkBox>,
+        );
+        const button = (name: string) => screen.findByRole(Gtk.AccessibleRole.BUTTON, { name });
+
+        await press(await button("Sort"));
+        await press(await button("Order"));
+        await screen.findByText("Ascending");
+        await press(await button("Reset"));
+        expect(log).toEqual(["order closed"]);
+        await press(await button("Reset"));
+        expect(log).toEqual(["order closed", "reset"]);
+        await press(await button("Delete"));
+        expect(log).toEqual(["order closed", "reset", "sort closed"]);
+        await press(await button("Delete"));
+        expect(log).toEqual(["order closed", "reset", "sort closed", "delete"]);
+    });
+
+    it("closes a popover with the first press of a double click and clicks with the second", async () => {
+        const log: string[] = [];
+        await render(
+            <GtkBox>
+                <GtkMenuButton label="Sort">
+                    <GtkPopover onClosed={() => log.push("closed")}>
+                        <GtkLabel label="Ascending" />
+                    </GtkPopover>
+                </GtkMenuButton>
+                <GtkButton label="Delete" onClicked={() => log.push("delete")} />
+            </GtkBox>,
+        );
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Sort" }));
+        await screen.findByText("Ascending");
+
+        await userEvent.dblClick(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Delete" }));
+
+        expect(log).toEqual(["closed", "delete"]);
     });
 
     it("repeats the emission for a double and a triple click", async () => {
@@ -2097,6 +2312,42 @@ describe("userEvent gestures", () => {
         ]);
     });
 
+    it.each(PRESS_CASES)(
+        "long-presses %s for the gestures around it as far as GTK's own let it",
+        async (_name, child, find, _dragged, held) => {
+            const log: string[] = [];
+            await render(
+                <GtkBox
+                    halign={Gtk.Align.START}
+                    controllers={
+                        <GtkGestureLongPress onPressed={() => log.push("held")} onCancel={() => log.push("cancel")} />
+                    }
+                >
+                    {child}
+                </GtkBox>,
+            );
+
+            await userEvent.longPress(find());
+
+            expect(log).toEqual(held);
+        },
+    );
+
+    it("swipes over an entry without reaching the swipe gesture around it", async () => {
+        const swipes = callCounter();
+        await renderColumn(
+            <GtkBox controllers={<GtkGestureSwipe onSwipe={swipes.callback} />}>
+                <GtkEntry text="Name" />
+                <GtkLabel label="Plain" />
+            </GtkBox>,
+        );
+
+        await userEvent.swipe(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX), 200, 0);
+        expect(swipes.count).toBe(0);
+        await userEvent.swipe(screen.getByText("Plain"), 200, 0);
+        expect(swipes.count).toBe(1);
+    });
+
     it("throws when the widget carries no matching gesture controller", async () => {
         await render(<GtkLabel name="no-gesture">No gesture</GtkLabel>);
         const label = await screen.findByName("no-gesture");
@@ -2105,7 +2356,90 @@ describe("userEvent gestures", () => {
     });
 });
 
+type PressCase = [name: string, child: ReactNode, find: () => Gtk.Widget, dragged: string[], held: string[]];
+
+const PRESS_CASES: PressCase[] = [
+    ["an entry", <GtkEntry text="Name" />, () => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX), [], []],
+    ["a selectable label", <GtkLabel label="Selectable" selectable />, () => screen.getByText("Selectable"), [], []],
+    ["an editable label", <GtkEditableLabel text="Draft" />, () => screen.getByText("Draft"), [], []],
+    [
+        "a spin button's button",
+        <GtkSpinButton adjustment={<GtkAdjustment upper={50} stepIncrement={1} />} />,
+        () => spinButtonPart("up"),
+        [],
+        [],
+    ],
+    [
+        "a button",
+        <GtkButton label="Open" />,
+        () => screen.getByRole(Gtk.AccessibleRole.BUTTON),
+        ["begin", "cancel", "end"],
+        ["held", "cancel"],
+    ],
+    [
+        "a list box row",
+        <GtkListBox>
+            <GtkListBoxRow>
+                <GtkLabel label="Row" />
+            </GtkListBoxRow>
+        </GtkListBox>,
+        () => screen.getByText("Row"),
+        ["begin", "end"],
+        ["held"],
+    ],
+    ["a label", <GtkLabel label="Plain" />, () => screen.getByText("Plain"), ["begin", "end"], ["held"]],
+];
+
 describe("userEvent.drag", () => {
+    it.each(PRESS_CASES)(
+        "gives the gestures around %s what GTK's own leaves them",
+        async (_name, child, find, dragged) => {
+            const log: string[] = [];
+            await render(
+                <GtkBox
+                    halign={Gtk.Align.START}
+                    controllers={
+                        <GtkGestureDrag
+                            onDragBegin={() => log.push("begin")}
+                            onCancel={() => log.push("cancel")}
+                            onDragEnd={() => log.push("end")}
+                        />
+                    }
+                >
+                    {child}
+                </GtkBox>,
+            );
+
+            await userEvent.drag(find(), 40, 0);
+
+            expect(log).toEqual(dragged);
+        },
+    );
+
+    it("neither clicks a button it leaves nor activates a list box row it crosses", async () => {
+        const log: string[] = [];
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL} controllers={<GtkGestureDrag />}>
+                <GtkButton label="Open" onClicked={() => log.push("clicked")} />
+                <GtkListBox onRowActivated={() => log.push("activated")}>
+                    <GtkListBoxRow>
+                        <GtkLabel label="First" />
+                    </GtkListBoxRow>
+                    <GtkListBoxRow>
+                        <GtkLabel label="Second" />
+                    </GtkListBoxRow>
+                </GtkListBox>
+            </GtkBox>,
+        );
+        const row = screen.getByText("First");
+
+        await userEvent.drag(screen.getByRole(Gtk.AccessibleRole.BUTTON), 0, 200);
+        await userEvent.drag(row, 0, row.getHeight());
+        await userEvent.drag(row, 12, 0);
+
+        expect(log).toEqual([]);
+    });
+
     it("emits drag-begin, one drag-update per step and drag-end, interpolating the offsets", async () => {
         const events: string[] = [];
         const recorded = await renderGesturedLabel("dragged", "Drag me", <GtkGestureDrag {...record(events)} />);

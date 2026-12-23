@@ -47,9 +47,10 @@ type UserEvent = {
     /**
      * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can
      * be targeted, as GTK picks it. Gestures on the widget get the point exactly as given. The click reaches GTK's own
-     * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, text fields, label links, rows
-     * and tabs, and activates the widget instead when the press would reach none of it. A click on a color swatch or a
-     * completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
+     * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, switches, spin buttons, text
+     * fields, label links, menu items, rows and tabs. Where a user's click does nothing, neither does this one: an
+     * expander toggles only from its title, so click the text of its label. A click outside an open autohide popover,
+     * such as a menu, closes it and reaches no widget. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
      * proposal with the arrow keys and `{Enter}`. A click on a column view header replaces the sort with that column,
      * where a real click keeps the columns sorted before as tie-breakers, because GTK offers no public way to add a
      * column to the sort. As in Testing Library, a click that nothing handles is not an error. Under
@@ -135,19 +136,23 @@ type UserEvent = {
     zoom: (widget: Gtk.Accessible, scale: number) => Promise<void>;
     /**
      * Presses the pointer at the widget's center, moves it as far as the velocity carries it in 100 ms, and releases
-     * it. Swipe gestures report the given velocity at the release. Rejects when neither the widget nor an ancestor
-     * has a swipe gesture.
+     * it. Swipe gestures report the given velocity at the release, unless GTK's own gestures take the press as for
+     * {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a swipe gesture.
      */
     swipe: (widget: Gtk.Accessible, velocityX: number, velocityY: number) => Promise<void>;
     /**
      * Presses the pointer at the given point, holds it until long-press gestures emit `pressed` there, and releases
-     * it. Rejects when neither the widget nor an ancestor has a long-press gesture.
+     * it. GTK's own gestures can take the press as for {@link UserEvent.drag}. Rejects when neither the widget nor an
+     * ancestor has a long-press gesture.
      */
     longPress: (widget: Gtk.Accessible, x?: number, y?: number) => Promise<void>;
     /**
      * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
      * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
-     * pressed button run. As the press grabs the pointer, the motion controllers of the widget it lands on and of its
+     * pressed button run. GTK's own click gestures take a primary press as they do for a user: an entry, a selectable
+     * label or a spin button's button claims it at once, so the gestures around it receive nothing, and a button claims
+     * the release, so they emit `cancel` before `drag-end`. A drag that starts outside an open autohide popover only
+     * closes it. The drags of GTK's own widgets, such as a text selection or a pane's handle, do not run. As the press grabs the pointer, the motion controllers of the widget it lands on and of its
      * ancestors receive `motion` at each offset, even past the widget's edge, and those of other widgets receive
      * nothing. No widget receives `enter` or `leave`, so hover the start point first when a handler needs the pointer
      * inside the widget. Under `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover`
@@ -158,7 +163,7 @@ type UserEvent = {
     /**
      * Draws a stroke with a pen, or the given tool, on a widget: the tool touches it at the first sample, moves through
      * the others and lifts at the last, so a single sample taps. The press, each motion and the release reach the
-     * gestures of the widget and its ancestors as a mouse's do, and stylus gestures emit `down`, `motion` and `up` at
+     * gestures of the widget and its ancestors as a mouse's do in {@link UserEvent.drag}, and stylus gestures emit `down`, `motion` and `up` at
      * each sample's point. In their handlers, `getAxis` reads the sample's axes: an axis the sample omits keeps its
      * earlier value, and one no sample gives reads 0. `getDeviceTool()` returns the tool, whose `getAxes()` names the
      * axes the samples give. Each sample is an event of its own, so `getBacklog()` reports no backlog. The tool

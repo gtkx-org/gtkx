@@ -9,6 +9,7 @@ import { runInAct } from "../act.js";
 import { getConfig } from "../config.js";
 import { delay, now } from "../timers.js";
 import { ancestors } from "../traversal.js";
+import { createHeldSequence } from "./click.js";
 import { type ControllerConstructor, findControllerOwner, queryAllControllers, runsFor } from "./controller.js";
 import {
     type DisplayPointer,
@@ -23,7 +24,6 @@ import {
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     approachPress,
-    createPointerSequence,
     crossingSteps,
     emitToHandlers,
     holdPointer,
@@ -242,8 +242,7 @@ const runPointerSequence = (
 
 /** Swipes a widget's gestures. */
 const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
-    const sequence = createPointerSequence(state, widget, {
-        modifiers: state.modifierState,
+    const sequence = createHeldSequence(state, widget, {
         velocity: { x: velocityX, y: velocityY },
     });
 
@@ -256,7 +255,7 @@ const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, vel
 
 /** Long-presses a widget. */
 const longPress = (state: UserEventState, widget: Gtk.Widget, x = 0, y = 0): Promise<void> => {
-    const sequence = createPointerSequence(state, widget, { modifiers: state.modifierState, point: { x, y } });
+    const sequence = createHeldSequence(state, widget, { point: { x, y } });
 
     return runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
         () => {
@@ -298,9 +297,8 @@ const drag = async (
         );
     }
 
-    const sequence = createPointerSequence(state, widget, {
+    const sequence = createHeldSequence(state, widget, {
         button: options.button,
-        modifiers: state.modifierState,
         point: { x: options.startX ?? 0, y: options.startY ?? 0 },
     });
 
@@ -351,8 +349,7 @@ const stylus = async (
         throw usageError(new TypeError("A stylus stroke needs at least one sample"));
     }
 
-    const sequence = createPointerSequence(state, widget, {
-        modifiers: state.modifierState,
+    const sequence = createHeldSequence(state, widget, {
         point: first,
         tool: createStrokeTool(samples, options),
     });
