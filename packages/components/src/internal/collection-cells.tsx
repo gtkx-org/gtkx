@@ -18,7 +18,7 @@ import {
     createCellFactory,
     isListItem,
     ItemCells,
-    refreshPositions,
+    touch,
     trackExpanded,
     trackPosition,
 } from "../item-factory.js";
@@ -53,8 +53,8 @@ type CollectionCellsOptions = {
     isRow?: boolean | undefined;
     rowProps?: ListRowPropsResolver<never> | null | undefined;
     /**
-     * Renders again, after each change of the data, the cells that read `index`: a filtered view, such as a drop-down's
-     * popup, moves an item's index without moving its row.
+     * Renders the cells again whose `index` a change of the data moves: a filtered view, such as a drop-down's popup,
+     * moves an item's index without moving its row.
      */
     isFiltered?: boolean | undefined;
 };
@@ -95,8 +95,9 @@ function renderArgs<H extends RowHost>(
     const item = object.value.value;
     const readIndex = (): number => {
         trackPosition(store, record);
+        record.index = indexOf(state, object, record.host.getPosition());
 
-        return indexOf(state, object, record.host.getPosition());
+        return record.index;
     };
 
     if (row === null) {
@@ -186,6 +187,17 @@ function useToggleRow(state: CollectionState, hasExpander: boolean): ToggleRow |
     return hasExpander ? toggle : undefined;
 }
 
+/** Renders the cells again whose items have another index than the one their render read. */
+function refreshIndexes(store: CellStore<Gtk.ListItem>, state: CollectionState): void {
+    for (const record of store.records.values()) {
+        const object = record.bound === null ? null : getItemObject(record.bound);
+
+        if (record.index !== null && object !== null && record.index !== indexOf(state, object, record.index)) {
+            touch(store, record);
+        }
+    }
+}
+
 /** Resolves the props of a row, whose expander, when it draws one, takes the keyboard focus by default. */
 function useRowResolver<H extends RowHost>(
     { store, state, onToggle }: CellContext<H>,
@@ -255,7 +267,7 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
         }
 
         return state.subscribe(() => {
-            refreshPositions(store);
+            refreshIndexes(store, state);
         });
     }, [state, store, isFiltered]);
 
