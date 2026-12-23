@@ -61,6 +61,7 @@ import { focusWithin, watchHiddenFocus } from "./reconciler/focus.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
+import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
@@ -2017,7 +2018,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     AdwNavigationView: {
         behaviors: [
-            methodSlot<Adw.NavigationView, Adw.NavigationPage>("children", Adw.NavigationPage, "add", "remove"),
+            slot<Adw.NavigationView, Adw.NavigationPage>("children", Adw.NavigationPage, {
+                attach: addNavigationPage,
+                detach: removeNavigationPage,
+            }),
         ],
     },
     AdwViewStack: {

@@ -14,7 +14,7 @@ import {
     queueCommittedHooks,
     unsupportedPropError,
     writeNamedChild,
-    yieldName,
+    yieldNames,
 } from "./apply-props.js";
 import {
     appendsChildren,
@@ -1015,30 +1015,9 @@ const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): numb
     return index === -1 ? entries.length : index;
 };
 
-/**
- * Clears the name of `node`, which React inserts in a parent that stays, until the end of the commit when one of
- * `siblings` has it: the parent refuses a child with the name of another, and that other may go later in the commit.
- */
-const yieldTakenNames = (node: PlaceableNode, siblings: readonly PlacedChild[]): void => {
-    if (node.kind === LAZY_KIND) {
-        return;
-    }
-
-    for (const name of typeInfoFor(node.typeName).siblingNameProps) {
-        const given: unknown = Reflect.get(node.object, name);
-
-        if (
-            given !== null &&
-            siblings.some((sibling) => sibling.node !== node && Reflect.get(sibling.object, name) === given)
-        ) {
-            yieldName(node, name);
-        }
-    }
-};
-
 const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[], index: number): void => {
-    if (!isUncommitted(parent)) {
-        yieldTakenNames(entry.node, entries);
+    if (entry.node.kind === ELEMENT_KIND && !isUncommitted(parent)) {
+        yieldNames(entry.node);
     }
 
     const isAttached = attachEntry(parent, entry, index);

@@ -27,7 +27,9 @@ import {
     flushPlacedPositions,
     hasControlledChanges,
     refuseUnknownLazyProps,
-    releaseWidgets,
+    leaveHeldValues,
+    releaseHandovers,
+    restorePageNames,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
@@ -231,6 +233,7 @@ const hostConfig = {
         treeMutation.isRunning = false;
         settleCommit(containerInfo, () => {
             flushGroups();
+            releaseHandovers();
 
             for (const node of flushObjectProps()) {
                 runCommitWork(node, readoptLayoutChildren);
@@ -238,7 +241,12 @@ const hostConfig = {
 
             flushReattaches();
             flushSlotClears();
-            flushHandovers();
+
+            for (const node of flushHandovers()) {
+                runCommitWork(node, readoptLayoutChildren);
+            }
+
+            restorePageNames();
             flushLayoutChildren();
             flushAncestorChecks();
             countCommit();
@@ -452,7 +460,7 @@ const detachElement = (instance: ElementNode): void => {
     }
 
     teardownPlacements(instance, true);
-    releaseWidgets(instance);
+    leaveHeldValues(instance);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
     instance.content = instance.content.filter((child) => instance.externalChildren.has(child));
 

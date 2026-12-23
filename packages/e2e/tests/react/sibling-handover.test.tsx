@@ -2,14 +2,31 @@ import type * as Adw from "@gtkx/gi/adw";
 import type * as Gio from "@gtkx/gi/gio";
 import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwNavigationPage, AdwNavigationView, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
+import {
+    AdwNavigationPage,
+    AdwNavigationView,
+    AdwToggle,
+    AdwToggleGroup,
+    AdwViewStack,
+    AdwViewStackPage,
+} from "@gtkx/jsx/adw";
 import { GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
-import { GtkBox, GtkButton, GtkLabel, GtkPaned, type GtkWidgetProps } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkButton,
+    GtkGridLayoutChild,
+    GtkLabel,
+    GtkPaned,
+    GtkStack,
+    GtkStackPage,
+    type GtkWidgetProps,
+} from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render, screen } from "@gtkx/testing";
 import { createRef, type Ref } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 const label = (text: string): Gtk.Label => new Gtk.Label({ label: text });
 
@@ -22,6 +39,11 @@ class FrameWidgetBase extends Gtk.Widget {
             this.getFirstChild()?.unparent();
             this.content?.setParent(this);
         });
+    }
+
+    override vfuncUnroot(): void {
+        this.getFirstChild()?.unparent();
+        super.vfuncUnroot();
     }
 }
 
@@ -95,8 +117,36 @@ describe("a widget given to a widget prop", () => {
         const ui = (isShown: boolean) => <GtkBox>{isShown && <GtkPaned startChild={held} />}</GtkBox>;
         const { rerender } = await render(ui(true));
         await rerender(ui(false));
-        expect(held.getParent()).toBeNull();
         await rerender(ui(true));
+        expect(held.getRoot()).not.toBeNull();
+    });
+
+    it("stays in a removed page that is still on screen until another element takes it", async () => {
+        const view = createRef<Adw.NavigationView>();
+        const held = label("held");
+        const ui = (isOpen: boolean, content: Gtk.Label | null) => (
+            <GtkBox>
+                <AdwNavigationView ref={view}>
+                    <AdwNavigationPage tag="home" title="home">
+                        <GtkLabel />
+                    </AdwNavigationPage>
+                    {isOpen && (
+                        <AdwNavigationPage tag="open" title="open">
+                            <GtkPaned startChild={held} />
+                        </AdwNavigationPage>
+                    )}
+                </AdwNavigationView>
+                <GtkPaned startChild={content} />
+            </GtkBox>
+        );
+        const { rerender } = await render(ui(true, null));
+        const parent = held.getParent();
+        view.current?.pushByTag("open");
+        await rerender(ui(false, null));
+        expect(view.current?.visiblePage?.title).toBe("open");
+        expect(held.getParent()).toBe(parent);
+        await rerender(ui(false, held));
+        expect(held.getParent()).not.toBe(parent);
         expect(held.getRoot()).not.toBeNull();
     });
 
@@ -127,6 +177,54 @@ describe("a widget given to a widget prop", () => {
         const parent = entry.getParent();
         await rerender(ui(false));
         expect(entry.getParent()).toBe(parent);
+    });
+});
+
+describe("a layout manager given to a widget", () => {
+    it("swaps with that of a sibling, and each widget keeps its props and layout children", async () => {
+        const [first, second] = [createRef<Gtk.Box>(), createRef<Gtk.Box>()];
+        const child = createRef<Gtk.GridLayoutChild>();
+        const [a, b] = [new Gtk.GridLayout(), new Gtk.GridLayout()];
+        const ui = (x: Gtk.LayoutManager, y: Gtk.LayoutManager) => (
+            <GtkBox>
+                <GtkBox ref={first} layoutManager={x}>
+                    <GtkGridLayoutChild ref={child} column={2}>
+                        <GtkLabel />
+                    </GtkGridLayoutChild>
+                </GtkBox>
+                <GtkBox ref={second} layoutManager={y} />
+            </GtkBox>
+        );
+        const { rerender } = await render(ui(a, b));
+        await rerender(ui(b, a));
+        expect(first.current?.getLayoutManager()).toBe(b);
+        expect(second.current?.getLayoutManager()).toBe(a);
+        expect(child.current?.getLayoutManager()).toBe(b);
+        expect(child.current?.getColumn()).toBe(2);
+    });
+
+    it("swaps while the widgets change the props that it holds", async () => {
+        const [first, second] = [createRef<Gtk.Box>(), createRef<Gtk.Box>()];
+        const [a, b] = [new Gtk.BoxLayout(), new Gtk.BoxLayout()];
+        const ui = (x: Gtk.LayoutManager, y: Gtk.LayoutManager, orientation: Gtk.Orientation) => (
+            <GtkBox>
+                <GtkBox ref={first} layoutManager={x} orientation={orientation} spacing={4} />
+                <GtkBox ref={second} layoutManager={y} orientation={orientation} spacing={8} />
+            </GtkBox>
+        );
+        const { rerender } = await render(ui(a, b, Gtk.Orientation.HORIZONTAL));
+        await rerender(ui(b, a, Gtk.Orientation.VERTICAL));
+        expect([first.current?.getLayoutManager(), second.current?.getLayoutManager()]).toEqual([b, a]);
+        expect([b.getOrientation(), b.getSpacing()]).toEqual([Gtk.Orientation.VERTICAL, 4]);
+        expect([a.getOrientation(), a.getSpacing()]).toEqual([Gtk.Orientation.VERTICAL, 8]);
+    });
+
+    it("goes to the element that replaces the one that held it", async () => {
+        const box = createRef<Gtk.Box>();
+        const manager = new Gtk.BoxLayout();
+        const { rerender } = await render(<GtkBox key="a" ref={box} layoutManager={manager} />);
+        await rerender(<GtkBox key="b" ref={box} layoutManager={manager} />);
+        expect(box.current?.getLayoutManager()).toBe(manager);
     });
 });
 
@@ -301,5 +399,79 @@ describe("a name that is unique among siblings", () => {
         const { rerender } = await render(ui("b"));
         await rerender(ui("a"));
         expect(view.current?.findPage("open")?.title).toBe("a");
+    });
+
+    it("goes to the page that replaces the visible one", async () => {
+        const view = createRef<Adw.NavigationView>();
+        const ui = (key: string) => (
+            <AdwNavigationView ref={view}>
+                <AdwNavigationPage key={key} tag="home" title={key}>
+                    <GtkLabel />
+                </AdwNavigationPage>
+            </AdwNavigationView>
+        );
+        const { rerender } = await render(ui("a"));
+        await rerender(ui("b"));
+        expect(view.current?.findPage("home")?.title).toBe("b");
+        expect(view.current?.visiblePage?.title).toBe("b");
+    });
+
+    it("goes to the pages that replace those of the navigation stack", async () => {
+        const view = createRef<Adw.NavigationView>();
+        const ui = (key: string) => (
+            <AdwNavigationView ref={view}>
+                {["home", "detail"].map((tag) => (
+                    <AdwNavigationPage key={key + tag} tag={tag} title={key + tag}>
+                        <GtkLabel />
+                    </AdwNavigationPage>
+                ))}
+            </AdwNavigationView>
+        );
+        const { rerender } = await render(ui("old "));
+        view.current?.pushByTag("detail");
+        await rerender(ui("new "));
+        expect(view.current?.visiblePage?.title).toBe("new detail");
+        view.current?.pop();
+        expect(view.current?.visiblePage?.title).toBe("new home");
+        expect(view.current?.findPage("detail")?.title).toBe("new detail");
+    });
+
+    it.each([
+        ["AdwViewStack", AdwViewStack, AdwViewStackPage],
+        ["GtkStack", GtkStack, GtkStackPage],
+    ] as const)("moves between the pages of %s without a warning", async (_, Stack, Page) => {
+        const stack = createRef<Adw.ViewStack & Gtk.Stack>();
+        const ui = (names: string[], visible: string) => (
+            <Stack ref={stack} visibleChildName={visible}>
+                {names.map((name, index) => (
+                    <Page key={PLACES[index]} name={name}>
+                        <GtkLabel label={PLACES[index]} />
+                    </Page>
+                ))}
+                <GtkLabel label="unnamed" />
+            </Stack>
+        );
+        const { rerender } = await render(ui(["board", "list"], "board"));
+        const criticals = await collectCriticals(() => rerender(ui(["list", "board"], "list")));
+        expect(criticals).toEqual([]);
+        expect(stack.current?.getChildByName("list")).toBe(screen.getByText("first"));
+        expect(stack.current?.getVisibleChild()).toBe(screen.getByText("first"));
+    });
+
+    it("reports the name of the visible page once pages have traded theirs", async () => {
+        const onNotifyVisibleChildName = vi.fn<(name: string | null) => void>();
+        const ui = (names: string[]) => (
+            <GtkStack onNotifyVisibleChildName={onNotifyVisibleChildName}>
+                {names.map((name, index) => (
+                    <GtkStackPage key={PLACES[index]} name={name}>
+                        <GtkLabel />
+                    </GtkStackPage>
+                ))}
+            </GtkStack>
+        );
+        const { rerender } = await render(ui(["board", "list"]));
+        onNotifyVisibleChildName.mockClear();
+        await rerender(ui(["list", "board"]));
+        expect(onNotifyVisibleChildName.mock.calls.map(([name]) => name)).toEqual(["list"]);
     });
 });

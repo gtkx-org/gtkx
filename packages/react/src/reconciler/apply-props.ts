@@ -1,6 +1,7 @@
 import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
 import type * as Gio from "@gtkx/gi/gio";
+import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -64,6 +65,7 @@ import {
     takeActivityHidden,
     whileRevealing,
 } from "./on-screen.js";
+import { replaceRemovedPage } from "./removed-pages.js";
 import {
     applyMutation,
     applyPlacement,
@@ -88,6 +90,10 @@ import {
 } from "./text.js";
 
 type PropDelta = { name: string; value: unknown; prevValue: unknown };
+/** What waits for the end of the commit: `take` writes a prop, after the value it had, `replaced`, has left its place. */
+type Handover = { replaced?: unknown; take: () => void };
+type LeftHolder = { holder: WeakRef<GObject.Object>; name: string };
+type StackPage = Gtk.StackPage | Adw.ViewStackPage;
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
 type PropChange = { prev: Props; next: Props };
 
@@ -100,6 +106,8 @@ const HANDLER_NAME = /^on[A-Z]/;
 const VISIBLE_PROP = "visible";
 const GROUP_PROP = "group";
 const TITLEBAR_PROP = "titlebar";
+const LAYOUT_MANAGER_PROP = "layoutManager";
+const PAGE_NAME_PROP = "name";
 
 /**
  * A write of `true` to an anchored prop waiting for the widget to be on screen: written unseen by any handler when a
@@ -124,8 +132,10 @@ const placedPositions: Map<ElementNode, Set<string>> = new Map();
 const changedElements: Set<ElementNode> = new Set();
 const groupedButtons: Set<ElementNode> = new Set();
 const changedGroups: Map<unknown, ElementNode> = new Map();
-const widgetPropsHeld: WeakMap<ElementNode, Set<string>> = new WeakMap();
-const pendingHandovers: Map<ElementNode, Map<string, () => void>> = new Map();
+const heldProps: WeakMap<ElementNode, Set<string>> = new WeakMap();
+const leftHolders: WeakMap<Gtk.Widget | Gtk.LayoutManager, LeftHolder[]> = new WeakMap();
+const pendingHandovers: Map<ElementNode, Map<string, Handover>> = new Map();
+const takenPageNames: Map<StackPage, { name: string; interim: string }> = new Map();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -658,23 +668,56 @@ const flushGroups = (): void => {
     }
 };
 
-/** Queues `take`, which writes to `name` of `node` what another element lets go of during the commit. */
-const queueHandover = (node: ElementNode, name: string, take: () => void): void => {
-    pendingHandovers.getOrInsertComputed(node, () => new Map()).set(name, take);
+/** Whether `value` is a widget or a layout manager in a place of its own, of which it has one at a time. */
+const isHeld = (value: unknown): value is Gtk.Widget | Gtk.LayoutManager =>
+    (value instanceof Gtk.Widget && value.getParent() !== null) ||
+    (value instanceof Gtk.LayoutManager && value.getWidget() !== null);
+
+const queueHandover = (node: ElementNode, name: string, handover: Handover): void => {
+    pendingHandovers.getOrInsertComputed(node, () => new Map()).set(name, handover);
 };
 
 /**
- * Gives the elements in place the widgets and names that others held when React updated them, now that the commit has
- * updated and removed those others.
+ * Takes the widgets and layout managers that the commit replaces on the elements in place out of them, once React has
+ * updated and removed every element, so {@link flushObjectProps} and {@link flushHandovers} can place them elsewhere.
+ * A prop that refers to a widget placed elsewhere, such as `mnemonicWidget`, leaves it there.
  */
-const flushHandovers = (): void => {
-    for (const [node, takes] of pendingHandovers) {
-        pendingHandovers.delete(node);
-
-        for (const take of takes.values()) {
-            runCommitWork(node, take);
+const releaseHandovers = (): void => {
+    for (const [node, handovers] of pendingHandovers) {
+        for (const [name, { replaced }] of handovers) {
+            if (isHeld(replaced) && heldProps.get(node)?.delete(name)) {
+                runCommitWork(node, () => {
+                    placeDependingProps(node, () => {
+                        applyPlacement(node, () => {
+                            writeValue(node.object, name, null);
+                        });
+                    });
+                });
+            }
         }
     }
+};
+
+/**
+ * Gives the elements in place the widgets, layout managers and names that others had when React updated them, and
+ * returns the elements among them it gave a layout manager.
+ */
+const flushHandovers = (): ElementNode[] => {
+    const managed: ElementNode[] = [];
+
+    for (const [node, handovers] of pendingHandovers) {
+        pendingHandovers.delete(node);
+
+        for (const { take } of handovers.values()) {
+            runCommitWork(node, take);
+        }
+
+        if (handovers.has(LAYOUT_MANAGER_PROP)) {
+            managed.push(node);
+        }
+    }
+
+    return managed;
 };
 
 /**
@@ -682,68 +725,95 @@ const flushHandovers = (): void => {
  * sibling that React updates or removes later in the commit may still have it.
  */
 const yieldName = (node: ElementNode, name: string): void => {
+    const { object } = node;
+
     applyPlacement(node, () => {
-        writeValue(node.object, name, null);
+        writeValue(object, name, null);
     });
-    queueHandover(node, name, () => {
-        applyPlacement(node, () => {
-            setOrReset(node.object, typeInfoFor(node.typeName), name, node.props[name]);
-        });
+    queueHandover(node, name, {
+        take: () => {
+            const value = node.props[name];
+
+            applyPlacement(node, () => {
+                if (object instanceof Adw.NavigationPage && typeof value === "string") {
+                    replaceRemovedPage(object, value);
+                }
+
+                setOrReset(object, typeInfoFor(node.typeName), name, value);
+            });
+        },
     });
 };
 
-/**
- * Takes `value` out of `node` if it is a widget that `name` placed there, so another element can take it. A prop that
- * refers to a widget placed elsewhere, such as `mnemonicWidget`, keeps it.
- */
-const releaseWidget = (node: ElementNode, name: string, value: unknown): void => {
-    if (value instanceof Gtk.Widget && value.getParent() !== null && widgetPropsHeld.get(node)?.delete(name)) {
-        applyPlacement(node, () => {
-            writeValue(node.object, name, null);
-        });
+/** Clears the names of `node`, which React inserts in a parent that stays, as {@link yieldName} does. */
+const yieldNames = (node: ElementNode): void => {
+    for (const name of typeInfoFor(node.typeName).siblingNameProps) {
+        if (typeof node.props[name] === "string") {
+            yieldName(node, name);
+        }
     }
 };
 
 /**
- * Takes the widgets that the props of `node`, which React removes, placed there out of it. A window keeps its titlebar,
- * which GTK takes off a realized window only with a warning, until it is destroyed.
+ * Records the widgets and layout managers that the props of `node`, which React removes, hold. They stay there, since
+ * a removed element such as a visible navigation page can remain on screen, until another element takes them. A window
+ * keeps its titlebar, which GTK takes off a realized window only with a warning.
  */
-const releaseWidgets = (node: ElementNode): void => {
-    applyMutation(() => {
-        for (const [name, value] of Object.entries(node.props)) {
-            if (name !== TITLEBAR_PROP || !(node.object instanceof Gtk.Window)) {
-                releaseWidget(node, name, value);
-            }
+const leaveHeldValues = (node: ElementNode): void => {
+    for (const name of heldProps.get(node) ?? []) {
+        const value = node.props[name];
+
+        if (isHeld(value) && !(name === TITLEBAR_PROP && node.object instanceof Gtk.Window)) {
+            leftHolders.getOrInsertComputed(value, () => []).push({ holder: new WeakRef(node.object), name });
         }
-    });
+    }
+};
+
+/** Takes `value` out of the removed elements that {@link leaveHeldValues} recorded for it. */
+const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
+    for (const { holder, name } of leftHolders.get(value) ?? []) {
+        const object = holder.deref();
+
+        if (object !== undefined) {
+            applyMutation(() => {
+                writeValue(object, name, null);
+            });
+        }
+    }
+
+    leftHolders.delete(value);
 };
 
 /**
  * Places the native object that `node` passes as a prop. On an element React has not committed yet, the write waits
  * for the end of the commit that inserts it, so a render React abandons leaves the object free for the render React
- * tries next. A widget that has a parent waits for {@link flushHandovers}, once the element that holds it has let go of
- * it, and the element lets go of its previous widget meanwhile. The end of the commit also regroups a button whose
- * `group` changed, as {@link flushGroups} says.
+ * tries next. So does the write of a widget or a layout manager that another element may still have, as
+ * {@link releaseHandovers} says. The end of the commit also regroups a button whose `group` changed, as
+ * {@link flushGroups} says.
  */
 const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevValue }: PropDelta): void => {
+    const isGroup = name === GROUP_PROP && isGroupedButton(node.object);
+
     const place = (): void => {
-        if (value instanceof Gtk.Widget && value.getParent() === null) {
-            widgetPropsHeld.getOrInsertComputed(node, () => new Set()).add(name);
+        if (isHeld(value)) {
+            takeLeftValue(value);
+        }
+
+        if ((value instanceof Gtk.Widget || value instanceof Gtk.LayoutManager) && !isHeld(value)) {
+            heldProps.getOrInsertComputed(node, () => new Set()).add(name);
         }
 
         applyPlacement(node, () => setOrReset(node.object, info, name, value));
     };
 
-    const isGroup = name === GROUP_PROP && isGroupedButton(node.object);
-
     if (isUncommitted(node)) {
         uncommittedPlacements.getOrInsertComputed(node, () => new Map()).set(name, place);
-    } else if (!isGroup && value instanceof Gtk.Widget && value.getParent() !== null) {
-        placeDependingProps(node, () => {
-            releaseWidget(node, name, prevValue);
-        });
-        queueHandover(node, name, () => {
-            placeDependingProps(node, place);
+    } else if (!isGroup && isHeld(value)) {
+        queueHandover(node, name, {
+            replaced: prevValue,
+            take: () => {
+                placeDependingProps(node, place);
+            },
         });
     } else {
         placeDependingProps(node, place);
@@ -1144,6 +1214,44 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
  * Applies `next` to the object a lazy node adopted, connecting the handlers before the writes on an update and after
  * them when `isAdopting`, as {@link applyElementProps} does for an element.
  */
+const isStackPage = (object: GObject.Object): object is StackPage =>
+    object instanceof Gtk.StackPage || object instanceof Adw.ViewStackPage;
+
+/**
+ * Renames the other page of the stack of `page` that has `name`, which React may rename later in the commit. The name in
+ * between is unique because `GtkStack` also warns about two pages without one.
+ */
+const takePageName = (page: StackPage, name: unknown): void => {
+    const child = page.getChild();
+    const stack = child.getParent();
+
+    if (typeof name !== "string" || !(stack instanceof Gtk.Stack || stack instanceof Adw.ViewStack)) {
+        return;
+    }
+
+    const named = stack.getChildByName(name);
+
+    if (named !== null && named !== child) {
+        const interim = crypto.randomUUID();
+        const other = stack.getPage(named);
+        takenPageNames.set(other, { name, interim });
+        writeValue(other, PAGE_NAME_PROP, interim);
+    }
+};
+
+/** Gives the pages that {@link takePageName} renamed and React did not their names again. */
+const restorePageNames = (): void => {
+    for (const [page, { name, interim }] of takenPageNames) {
+        takenPageNames.delete(page);
+
+        if (page.name === interim) {
+            applyMutation(() => {
+                writeValue(page, PAGE_NAME_PROP, name);
+            });
+        }
+    }
+};
+
 const applyAdoptedProps = (
     node: LazyNode,
     object: GObject.Object,
@@ -1167,7 +1275,12 @@ const applyAdoptedProps = (
 
         assertKnownProp(target, info, { name, value: next[name] }, consumed);
 
-        if (next[name] !== undefined || node.propertyHost === null || !isRoutedSlot(node.propertyHost, name)) {
+        if (name === PAGE_NAME_PROP && isStackPage(object)) {
+            applyPlacement(target, () => {
+                takePageName(object, next[name]);
+                setOrReset(object, info, name, next[name]);
+            });
+        } else if (next[name] !== undefined || node.propertyHost === null || !isRoutedSlot(node.propertyHost, name)) {
             setOrReset(object, info, name, next[name]);
         }
     });
@@ -1281,7 +1394,7 @@ const flushObjectProps = (): ElementNode[] => {
             runCommitWork(node, place);
         }
 
-        if (placements.has("layoutManager")) {
+        if (placements.has(LAYOUT_MANAGER_PROP)) {
             managed.push(node);
         }
     }
@@ -1701,9 +1814,11 @@ export {
     hasControlledChanges,
     restoreControlledProps,
     placeDependingProps,
-    releaseWidgets,
+    releaseHandovers,
+    restorePageNames,
+    leaveHeldValues,
     writeNamedChild,
-    yieldName,
+    yieldNames,
     applyElementProps,
     applyAdoptedProps,
     assertPropsCanChange,
