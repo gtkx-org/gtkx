@@ -190,6 +190,19 @@ describe.each([
             expect(onSelectionChanged.mock.calls).toEqual([[[]]]);
         });
 
+        it("is reported as cleared when selectedIds names it while another row or none was selected", async () => {
+            const onSelectionChanged = vi.fn();
+            const tree = (ids: string[]) => (
+                <Tree items={items} selectedIds={ids} onSelectionChanged={onSelectionChanged} expandedIds={[]} />
+            );
+            const { rerender } = await render(tree([]));
+            await rerender(tree(selectedIds));
+            expect(onSelectionChanged.mock.calls).toEqual([[[]]]);
+            await rerender(tree(["mail"]));
+            await rerender(tree(selectedIds));
+            expect(onSelectionChanged.mock.calls).toEqual([[[]], [[]]]);
+        });
+
         it("leaves the other selected rows when the user collapses the row, and stays cleared", async () => {
             const onSelectionChanged = vi.fn();
             await render(

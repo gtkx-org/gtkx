@@ -22,7 +22,10 @@ type SelectionOptions = {
 
 type LastSelection = {
     selection: Gtk.SelectionModel | null;
+    /** The ids the app holds: those it passed last, or those reported to it since. */
     key: string | null;
+    /** The ids the app passed last. */
+    requested: readonly string[];
 };
 
 type ApplyState = {
@@ -163,6 +166,13 @@ function reportSelection(context: SelectionContext, ids: string[]): void {
 }
 
 function settleSelection(context: SelectionContext, ids: string[], selectedIds: readonly string[]): void {
+    const { last } = context;
+
+    if (!hasSameIds(selectedIds, last.requested)) {
+        last.requested = selectedIds;
+        last.key = joinParts(selectedIds);
+    }
+
     if (hasSameIds(ids, selectedIds)) {
         rememberSelection(context, ids);
     } else {
@@ -261,7 +271,7 @@ function observeSelection(
 }
 
 function newLastSelection(): LastSelection {
-    return { selection: null, key: null };
+    return { selection: null, key: null, requested: [] };
 }
 
 function newApplyState(): ApplyState {

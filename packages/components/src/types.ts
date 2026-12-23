@@ -313,8 +313,8 @@ type SelectionProps<I extends string = string> = {
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
      * `selectedIds` names is not in the collection or is inside a collapsed row. When a row collapses, GTK deselects
-     * the rows inside it, and this reports the selection that is left. A `selectedIds` change is not reported back,
-     * and an empty collection, still loading or filtered to nothing, reports nothing.
+     * the rows inside it, and this reports the selection that is left. Any other `selectedIds` change is not reported
+     * back, and an empty collection, still loading or filtered to nothing, reports nothing.
      */
     onSelectionChanged?: ((ids: I[]) => void) | null | undefined;
     /**
@@ -359,7 +359,8 @@ type ExpansionProps<I extends string = string> = {
     /**
      * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or when
      * `expandedIds` names a row that does not show expanded, because it cannot expand, a collapsed row hides it, or it
-     * has not loaded yet. An `expandedIds` change is not reported back.
+     * has not loaded yet. Any other `expandedIds` change is not reported back, and neither is one that leaves the same
+     * rows expanded.
      *
      * Under `future.v3KeptExpandedIds` it is called only when a row expands or collapses, with the ids so far plus or
      * minus the id of that row. The ids of removed items stay among them until you leave them out.
