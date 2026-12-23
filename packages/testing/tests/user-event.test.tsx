@@ -58,7 +58,9 @@ import {
     GtkListView,
     GtkMenuButton,
     GtkMultiSelection,
+    GtkPasswordEntry,
     GtkPopover,
+    GtkPopoverBin,
     GtkPopoverMenuBar,
     GtkScrolledWindow,
     GtkSearchEntry,
@@ -1087,6 +1089,42 @@ describe("userEvent.click", () => {
         expect(menuButton.getActive()).toBe(true);
     });
 
+    it("waits for a list box row that was just added to be laid out before clicking it", async () => {
+        const listBoxRef = createRef<Gtk.ListBox>();
+        await render(
+            <GtkListBox ref={listBoxRef}>
+                <GtkListBoxRow>
+                    <GtkLabel label="First" />
+                </GtkListBoxRow>
+            </GtkListBox>,
+        );
+        const row = new Gtk.ListBoxRow({ child: new Gtk.Label({ label: "Second" }) });
+        const gesture = new Gtk.GestureClick();
+        const points: number[][] = [];
+        gesture.on("pressed", (_nPress, x, y) => points.push([x, y]));
+        row.addController(gesture);
+        listBoxRef.current?.append(row);
+
+        await userEvent.click(row);
+
+        expect(points).toEqual([approximately(row.getWidth() / 2, row.getHeight() / 2)]);
+        expect(listBoxRef.current?.getSelectedRow()).toBe(row);
+    });
+
+    it("clicks a widget that is nothing but its padding", async () => {
+        const activations = callCounter();
+        await render(
+            <GtkListBox halign={Gtk.Align.CENTER} onRowActivated={activations.callback}>
+                <GtkListBoxRow name="empty" marginStart={6} />
+            </GtkListBox>,
+        );
+        expect(screen.getByName("empty").getWidth()).toBe(0);
+
+        await userEvent.click(screen.getByName("empty"));
+
+        expect(activations.count).toBe(1);
+    });
+
     it("rejects a pointer input it does not know", async () => {
         const { button } = await renderClickButton();
         const input: string = "[MouseBack]";
@@ -1383,6 +1421,46 @@ describe("userEvent.click", () => {
         expect(opened).toEqual(["https://example.org/plain", "https://example.org/selectable"]);
     });
 
+    it("drops the selection of a label a click lands in, so the next click activates the link there", async () => {
+        const opened: string[] = [];
+        await render(
+            <GtkLabel
+                useMarkup
+                selectable
+                label={'<a href="https://example.org/docs">Read the docs</a>'}
+                onActivateLink={(uri) => {
+                    opened.push(uri);
+
+                    return true;
+                }}
+            />,
+        );
+        const label = screen.getByText("Read the docs", { as: Gtk.Label });
+        label.selectRegion(0, -1);
+
+        await userEvent.click(label);
+        expect(label.getSelectionBounds()[0]).toBe(false);
+        expect(opened).toEqual([]);
+        await userEvent.click(label);
+        expect(opened).toEqual(["https://example.org/docs"]);
+    });
+
+    it("keeps a label's selection when it is dragged, and drops it when the pointer barely moves", async () => {
+        await render(
+            <GtkBox controllers={<GtkGestureDrag />}>
+                <GtkLabel selectable label="Some selected text" />
+            </GtkBox>,
+        );
+        const label = screen.getByText("Some selected text", { as: Gtk.Label });
+        const center = { startX: label.getWidth() / 2, startY: label.getHeight() / 2 };
+        label.selectRegion(0, -1);
+
+        await userEvent.drag(label, 30, 0, center);
+        expect(label.getSelectionBounds()).toEqual([true, 0, 18]);
+        await userEvent.drag(label, 2, 0, center);
+        expect(label.getSelectionBounds()[0]).toBe(false);
+    });
+
     it("emits a click gesture's stopped after the last release, as GTK does once the double-click time runs out", async () => {
         const events: string[] = [];
         await render(
@@ -1528,6 +1606,172 @@ describe("userEvent.click", () => {
         expect(events).toEqual(["row selected row", "rows changed", "children changed"]);
     });
 
+    it.each([
+        [
+            false,
+            [
+                ["row focused", "pressed 1", "selected 1", "released 1"],
+                ["activated 1"],
+                ["pressed 2", "released 2", "stopped"],
+            ],
+        ],
+        [
+            true,
+            [
+                ["row focused", "pressed 1", "selected 1", "cancel", "stopped", "activated 1"],
+                ["pressed 1", "released 1"],
+                ["pressed 2", "released 2", "stopped"],
+            ],
+        ],
+    ])(
+        "focuses, selects and activates a list row as each press of a triple click arrives, activating on a single click: %s",
+        async (singleClickActivate, clicks) => {
+            const events: string[] = [];
+            await render(
+                <GtkBox
+                    controllers={
+                        <GtkGestureClick
+                            onPressed={(nPress) => events.push(`pressed ${nPress}`)}
+                            onReleased={(nPress) => events.push(`released ${nPress}`)}
+                            onCancel={() => events.push("cancel")}
+                            onStopped={() => events.push("stopped")}
+                        />
+                    }
+                >
+                    <GtkListView
+                        singleClickActivate={singleClickActivate}
+                        onActivate={(position) => events.push(`activated ${position}`)}
+                        model={
+                            <GtkSingleSelection
+                                onNotifySelected={(position) => events.push(`selected ${position}`)}
+                                model={<GtkStringList strings={["Alpha", "Beta"]} />}
+                            />
+                        }
+                        factory={<GtkSignalListItemFactory onSetup={setupStringRow} onBind={bindStringRow} />}
+                    />
+                </GtkBox>,
+            );
+            const [, row] = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+
+            if (row === undefined) {
+                throw new Error("expected a row for Beta");
+            }
+
+            row.connect("notify::has-focus", () => events.push("row focused"));
+            events.length = 0;
+            await userEvent.tripleClick(row);
+
+            expect(events).toEqual(clicks.flat());
+        },
+    );
+
+    it("leaves the focus where the app moves it on the second press of a double click on a list row", async () => {
+        const RenamableList = () => {
+            const [isRenaming, setIsRenaming] = useState(false);
+
+            return (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkListView
+                        model={<GtkSingleSelection model={<GtkStringList strings={["Alpha"]} />} />}
+                        factory={<GtkSignalListItemFactory onSetup={setupStringRow} onBind={bindStringRow} />}
+                        controllers={
+                            <GtkGestureClick
+                                propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                                onPressed={(nPress) => setIsRenaming(nPress === 2)}
+                            />
+                        }
+                    />
+                    {isRenaming && <GtkEntry accessibleLabel="Name" ref={(entry) => void entry?.grabFocus()} />}
+                </GtkBox>
+            );
+        };
+
+        await render(<RenamableList />);
+        await userEvent.dblClick(await screen.findByText("Alpha"));
+        expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" })).toHaveFocus();
+    });
+
+    it.each([true, false])(
+        "focuses the list box row or flow box child it clicks, activating on a single click: %s",
+        async (activateOnSingleClick) => {
+            await render(
+                <GtkBox>
+                    <GtkButton label="First" />
+                    <GtkListBox activateOnSingleClick={activateOnSingleClick}>
+                        <GtkListBoxRow name="row">
+                            <GtkLabel label="Row" />
+                        </GtkListBoxRow>
+                        <GtkListBoxRow focusOnClick={false}>
+                            <GtkLabel label="Unfocused" />
+                        </GtkListBoxRow>
+                        <GtkListBoxRow>
+                            <GtkBox>
+                                <GtkLabel label="Field" />
+                                <GtkEntry accessibleLabel="Name" />
+                            </GtkBox>
+                        </GtkListBoxRow>
+                    </GtkListBox>
+                    <GtkFlowBox activateOnSingleClick={activateOnSingleClick}>
+                        <GtkFlowBoxChild name="child">
+                            <GtkLabel label="Child" />
+                        </GtkFlowBoxChild>
+                    </GtkFlowBox>
+                </GtkBox>,
+            );
+            const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" });
+
+            await userEvent.click(screen.getByText("Row"));
+            expect(screen.getByName("row")).toHaveFocus();
+            await userEvent.click(screen.getByText("Child"));
+            expect(screen.getByName("child")).toHaveFocus();
+            await userEvent.click(screen.getByText("Unfocused"));
+            expect(screen.getByName("child")).toHaveFocus();
+            await userEvent.click(entry);
+            await userEvent.click(screen.getByText("Field"));
+            expect(entry).toHaveFocus();
+        },
+    );
+
+    it("activates a list box row from inside a popover bin that opens its menu on a secondary press", async () => {
+        const activations = callCounter();
+        await render(
+            <GtkListBox onRowActivated={activations.callback}>
+                <GtkListBoxRow>
+                    <GtkPopoverBin
+                        handleInput
+                        menuModel={<GMenu items={[{ label: "Rename", action: "app.rename" }]} />}
+                    >
+                        <GtkLabel label="Alpha" />
+                    </GtkPopoverBin>
+                </GtkListBoxRow>
+            </GtkListBox>,
+        );
+
+        await userEvent.click(screen.getByText("Alpha"));
+        expect(activations.count).toBe(1);
+    });
+
+    it.each([
+        ["entry", <GtkEntry key="field" name="field" />],
+        ["search entry", <GtkSearchEntry key="field" name="field" />],
+        ["password entry", <GtkPasswordEntry key="field" name="field" />],
+        ["spin button", <GtkSpinButton key="field" name="field" />],
+        ["entry row", <AdwEntryRow key="field" name="field" title="Name" />],
+    ])("focuses the %s it clicks while it is scrolled out of view", async (_name, field) => {
+        await render(
+            <GtkScrolledWindow heightRequest={100}>
+                <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={1000}>
+                    <GtkButton label="Top" />
+                    {field}
+                </GtkBox>
+            </GtkScrolledWindow>,
+        );
+
+        const target = screen.getByName("field");
+        await userEvent.click(target);
+        expect(target).toContainElement(target.getRoot()?.getFocus() ?? null);
+    });
+
     it("counts presses again from one on a click gesture that a claim below it cancelled, as GTK does", async () => {
         const events: string[] = [];
         await render(
@@ -1548,6 +1792,7 @@ describe("userEvent.click", () => {
                 <GtkEntry accessibleLabel="Entry" text={words} xalign={0.5} />
                 <GtkTextView
                     accessibleLabel="Notes"
+                    heightRequest={60}
                     justification={Gtk.Justification.CENTER}
                     buffer={<GtkTextBuffer>{`first line\n${words}\nthird line`}</GtkTextBuffer>}
                 />

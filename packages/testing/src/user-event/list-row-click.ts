@@ -3,10 +3,11 @@ import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { ancestors } from "../traversal.js";
 import { callBooleanGetter, hasWidgetMethod } from "../widget-getters.js";
+import type { NativeGesture } from "./pointer-sequence.js";
 
 const SELECT_ACTION = "listitem.select";
 const SINGLE_CLICK_ACTIVATE_GETTER = "getSingleClickActivate";
-const DOUBLE_CLICK_PRESS = 2;
+const ACTIVATABLE_CLASS = "activatable";
 
 const viewFor = (row: Gtk.Widget): Gtk.Widget | null => {
     for (const ancestor of ancestors(row)) {
@@ -36,25 +37,34 @@ const selectRow = (row: Gtk.Widget, modifiers: Gdk.ModifierType): void => {
     );
 };
 
-const isRowActivatedByPress = (row: Gtk.Widget, press: number): boolean =>
-    press === DOUBLE_CLICK_PRESS || isViewSingleClickActivating(row);
+/**
+ * GTK's own click gesture of a list, grid or column view row, whose press handler needs no real event. A press focuses
+ * the row, after a second press claimed the sequence and activated the row when the view does not activate rows on a
+ * single click. A release selects the row and, after a single click, claims the sequence and activates the row when the
+ * view does.
+ */
+const listRowClickGesture = (row: Gtk.Widget, gesture: Gtk.GestureClick): NativeGesture => {
+    const isActivatedBy = (isSingleClick: boolean): boolean =>
+        row.hasCssClass(ACTIVATABLE_CLASS) && isViewSingleClickActivating(row) === isSingleClick;
 
-const applyRowPress = (row: Gtk.Widget, press: number, modifiers: Gdk.ModifierType): void => {
-    if (row.getFocusOnClick()) {
-        row.grabFocus();
-    }
+    return {
+        gesture,
+        pressed: (nPress, x, y) => {
+            if (nPress === 2 && isActivatedBy(false)) {
+                gesture.setState(Gtk.EventSequenceState.CLAIMED);
+            }
 
-    selectRow(row, modifiers);
+            gesture.emit("pressed", nPress, x, y);
+        },
+        released: (nPress) => {
+            selectRow(row, gesture.getCurrentEventState());
 
-    if (isRowActivatedByPress(row, press)) {
-        Gtk.Widget.prototype.activate.call(row);
-    }
+            if (nPress === 1 && isActivatedBy(true)) {
+                gesture.setState(Gtk.EventSequenceState.CLAIMED);
+                Gtk.Widget.prototype.activate.call(row);
+            }
+        },
+    };
 };
 
-const applyRowClick = (row: Gtk.Widget, nPress: number, modifiers: Gdk.ModifierType): void => {
-    for (let press = 1; press <= nPress; press++) {
-        applyRowPress(row, press, modifiers);
-    }
-};
-
-export { applyRowClick };
+export { listRowClickGesture };

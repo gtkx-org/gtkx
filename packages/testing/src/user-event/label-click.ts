@@ -2,7 +2,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { hasSignalListener } from "@gtkx/runtime/internal";
 import { queryAllControllers } from "./controller.js";
-import type { NativeGesture } from "./pointer-sequence.js";
+import type { NativeGesture, Point } from "./pointer-sequence.js";
 
 const UTF8 = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
@@ -26,11 +26,17 @@ const hoverLabel = (label: Gtk.Label, x: number, y: number): void => {
     }
 };
 
+/** Places the cursor of a selectable label at a point, which drops its selection. */
+const placeLabelCursor = (label: Gtk.Label, x: number, y: number): void => {
+    const offset = labelOffsetAt(label, x, y);
+    label.selectRegion(offset, offset);
+};
+
 /**
  * Focuses a selectable label and places its cursor at a point, as a press does, unless the point is inside its
- * selection, and returns the link at the cursor when no text was selected.
+ * selection, and returns whether it is.
  */
-const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): string | null => {
+const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): boolean => {
     const [hasSelection, start, end] = label.getSelectionBounds();
     const offset = labelOffsetAt(label, x, y);
     const isInSelection = hasSelection && Math.min(start, end) <= offset && offset <= Math.max(start, end);
@@ -42,11 +48,15 @@ const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): string | 
     if (isInSelection) {
         label.selectRegion(start, end);
     } else {
-        label.selectRegion(offset, offset);
+        placeLabelCursor(label, x, y);
     }
 
-    return hasSelection ? null : label.getCurrentUri();
+    return isInSelection;
 };
+
+/** Whether a pointer that moved between the points drags what it pressed, by GTK's drag threshold. */
+const isDragged = (label: Gtk.Label, from: Point, to: Point): boolean =>
+    label.dragCheckThreshold(Math.trunc(from.x), Math.trunc(from.y), Math.trunc(to.x), Math.trunc(to.y));
 
 /** Selects the word at a point of a selectable label, from the word start before it to the word end after it. */
 const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
@@ -60,11 +70,13 @@ const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
 /**
  * GTK's own click gesture of a label with links or selectable text. A press claims the sequence, and one elsewhere
  * than on a link of a label that cannot be selected denies it; a single click on a link activates the link at the
- * release, unless the pointer has left it. A press on a selectable label focuses it and places the cursor at the
- * pressed point, a second press selects the word there and a third the whole text.
+ * release, unless the pointer has left it or the label had selected text. A press on a selectable label focuses it and
+ * places the cursor at the pressed point, or keeps the selection it lands in until a release near it, as moving away
+ * drags the selected text. A second press selects the word there and a third the whole text.
  */
 const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeGesture => {
     let pressedLink: string | null = null;
+    let selectionPress: Point | null = null;
 
     return {
         gesture,
@@ -78,18 +90,26 @@ const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeG
                 if (pressedLink === null) {
                     gesture.setState(Gtk.EventSequenceState.DENIED);
                 }
-            } else {
-                pressedLink = nPress === 1 ? pressSelectableLabel(label, x, y) : null;
-
-                if (nPress === 2) {
-                    selectLabelWord(label, x, y);
-                } else if (nPress === 3) {
-                    label.selectRegion(0, -1);
-                }
+            } else if (nPress === 1) {
+                const [hadSelection] = label.getSelectionBounds();
+                selectionPress = pressSelectableLabel(label, x, y) ? { x, y } : null;
+                pressedLink = hadSelection ? null : label.getCurrentUri();
+            } else if (nPress === 2) {
+                selectLabelWord(label, x, y);
+            } else if (nPress === 3) {
+                label.selectRegion(0, -1);
             }
         },
-        released: (nPress) => {
-            if (nPress === 1 && pressedLink !== null && label.getCurrentUri() === pressedLink) {
+        released: (nPress, x, y) => {
+            if (nPress !== 1) {
+                return;
+            }
+
+            if (selectionPress !== null) {
+                if (!isDragged(label, selectionPress, { x, y })) {
+                    placeLabelCursor(label, x, y);
+                }
+            } else if (pressedLink !== null && label.getCurrentUri() === pressedLink) {
                 label.emit("activate-link", pressedLink);
             }
         },

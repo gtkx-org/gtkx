@@ -2,7 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
-import { createClickSequence, finishClick } from "./click.js";
+import { createClickSequence } from "./click.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     approachPress,
@@ -75,9 +75,6 @@ const releaseSteps = (state: UserEventState, sequence: PointerSequence, button: 
         state.heldButtons.delete(button);
         sequence.modifiers = state.modifierState;
         releasePointer(sequence);
-    },
-    () => {
-        finishClick(sequence);
     },
     () => {
         restPointer(sequence);

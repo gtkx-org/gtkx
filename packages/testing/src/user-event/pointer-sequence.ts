@@ -45,7 +45,7 @@ type NativeGesture = {
 
 /**
  * What GTK keeps for a gesture during a press: its point, the state of the sequence, whether it is recognized and, for
- * a click gesture, the presses it counted since it last stopped.
+ * a click gesture, the presses it counted since it last stopped, which it keeps through a press that never reaches it.
  */
 type TrackedGesture = {
     gesture: PointerGesture;
@@ -64,14 +64,14 @@ type TrackedGesture = {
 /**
  * GTK's own response to a primary click at a widget of the propagation path, as `@gtkx/testing` models it: the click
  * gestures GTK added to the widget, which the press and the release reach in their phase as they reach an app's, the
- * widget where the press stops, and the outcome GTK gives the completed click.
+ * widget where the press stops, and the outcome GTK gives the click at the release.
  */
 type NativeStop = {
     widget: Gtk.Widget;
     gestures: NativeGesture[];
     claimsAt: Gtk.Widget | null;
     isHandling: boolean;
-    applyOutcome: (nPress: number, modifiers: Gdk.ModifierType) => void;
+    applyOutcome: () => void;
 };
 
 /** Options for a pointer sequence. */
@@ -110,8 +110,6 @@ type PointerSequence = {
     stopsFor: (target: Gtk.Widget) => NativeStop[];
     tool: Gdk.DeviceTool | null;
     axes: Map<Gdk.AxisUse, number>;
-    nPress: number;
-    counted: Map<Gtk.Gesture, number>;
     at: Point;
     offset: Point;
     stops: NativeStop[];
@@ -143,8 +141,6 @@ const createPointerSequence = (
     stopsFor: options.stopsFor ?? (() => []),
     tool: options.tool ?? null,
     axes: new Map(),
-    nPress: 0,
-    counted: new Map(),
     at: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
     stops: [],
@@ -486,7 +482,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
         gesture,
         owner,
         native: findNativeGesture(sequence, gesture),
-        nPress: (sequence.counted.get(gesture) ?? 0) + 1,
+        nPress: (sequence.tracked.get(gesture)?.nPress ?? 0) + 1,
         state: Gtk.EventSequenceState.NONE,
         hasPoint: true,
         isRecognized: false,
@@ -639,14 +635,13 @@ const toSurfacePoint = (native: Gtk.Native & Gtk.Widget, { x, y }: Point): Point
 const getHeldPoint = ({ at, offset }: PointerSequence): Point => ({ x: at.x + offset.x, y: at.y + offset.y });
 
 const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: SequenceEvent): boolean => {
-    const isPress = event === "press";
-    const reached = isPress ? sequence.pressed : sequence.released;
-    const visited = sequence.stops.filter(
-        (stop) => stop.widget === widget && event !== "motion" && (isPress || sequence.pressed.has(stop)),
-    );
-
-    for (const stop of visited) {
-        reached.add(stop);
+    for (const stop of sequence.stops.filter((candidate) => candidate.widget === widget)) {
+        if (event === "press") {
+            sequence.pressed.add(stop);
+        } else if (event === "release" && sequence.pressed.has(stop)) {
+            sequence.released.add(stop);
+            stop.applyOutcome();
+        }
     }
 
     return sequence.stops.some((stop) => stop.claimsAt === widget);
@@ -728,7 +723,8 @@ type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gt
 
 /**
  * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native,
- * and the target GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
+ * and the target GTK picks there, the deepest widget that can be targeted. When that is outside the widget, as when the
+ * widget is scrolled out of view or covered, the target is the deepest one the widget has at the point.
  */
 const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation | null => {
     const native = getNativeWidget(widget);
@@ -741,8 +737,9 @@ const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation
     const [, origin] = widget.computePoint(native, new Graphene.Point(point));
     const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
     const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
+    const target = isInside ? picked : (widget.pick(point.x, point.y, Gtk.PickFlags.DEFAULT) ?? widget);
 
-    return { widget, point, native, target: isInside ? picked : widget };
+    return { widget, point, native, target };
 };
 
 /** The widget a press at a point of the widget, or at its center, lands on. */
@@ -1207,19 +1204,21 @@ const pressPointer = (sequence: PointerSequence): void => {
         return;
     }
 
-    sequence.nPress += 1;
     sequence.at = location.point;
     sequence.offset = { x: 0, y: 0 };
     sequence.target = location.target;
     sequence.stops = sequence.stopsFor(location.target);
     sequence.pressed.clear();
     sequence.released.clear();
-    sequence.counted = new Map(
-        [...sequence.tracked.values()]
-            .filter((tracked) => tracked.isCounting)
-            .map((tracked) => [tracked.gesture, tracked.nPress]),
-    );
-    sequence.tracked.clear();
+
+    for (const tracked of sequence.tracked.values()) {
+        tracked.hasPoint = false;
+
+        if (!tracked.isCounting) {
+            sequence.tracked.delete(tracked.gesture);
+        }
+    }
+
     runStep(sequence, () => {
         deliver(sequence, "press");
     });
