@@ -1574,6 +1574,39 @@ describe("render - TextBuffer tag ranges", () => {
         expect(taggedText(buffer)).toBe("bold......othe..........");
     });
 
+    it.each([
+        ["two texts", ["a\ud83d", "\ude42b"], "cd", "a🙂bcde", "...cd."],
+        ["the text before the tag and the text in it", ["a\ud83d"], "\ude42cd", "a🙂cde", "..cd."],
+        ["two texts with an empty one between them", ["a\ud83d", "", "\ude42b"], "cd", "a🙂bcde", "...cd."],
+    ])("keeps a tag on its text when an emoji is split between %s", async (_, before, tagged, text, expected) => {
+        const { buffer, rerender } = await renderTextBuffer(before, (texts: string[]) => (
+            <>
+                {...texts}
+                <GtkTextTag weight={Pango.Weight.BOLD}>{tagged}</GtkTextTag>e
+            </>
+        ));
+        expect(getBufferText(buffer)).toBe(text);
+        expect(taggedText(buffer)).toBe(expected);
+        await rerender(["x", ...before]);
+        expect(getBufferText(buffer)).toBe(`x${text}`);
+        expect(taggedText(buffer)).toBe(`.${expected}`);
+    });
+
+    it("holds half an emoji on its own as a replacement character, and writes it once", async () => {
+        const { buffer, rerender } = await renderTextBuffer("\ude42ab", (text: string) => (
+            <>
+                {text}
+                <GtkTextTag weight={Pango.Weight.BOLD}>{"\ude42cd"}</GtkTextTag>
+            </>
+        ));
+        const onChanged = vi.fn();
+        buffer.connect("changed", onChanged);
+        await rerender("\ud83dab");
+        expect(onChanged).not.toHaveBeenCalled();
+        expect(getBufferText(buffer)).toBe("\ufffdab\ufffdcd");
+        expect(taggedText(buffer)).toBe("...\ufffdcd");
+    });
+
     it("lets a nested tag win over the one around it, whether they mount together or not", async () => {
         const { buffer, rerender } = await renderTextBuffer(true, buildSizedTags);
         const mountedTogether = firstLineHeight(buffer);

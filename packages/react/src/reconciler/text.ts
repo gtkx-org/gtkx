@@ -508,6 +508,15 @@ const addObject = (layout: BufferLayout, object: InlineObject): void => {
     layout.offset += 1;
 };
 
+/** Lays out `text`. The half of a surrogate pair it starts with adds no character when the text before holds the other. */
+const addText = (layout: BufferLayout, text: string): void => {
+    const { run } = layout;
+    const completesPair =
+        isLowSurrogate(text.charCodeAt(0)) && isHighSurrogate(run.text.charCodeAt(run.text.length - 1));
+    run.text += text;
+    layout.offset += charLength(text) - (completesPair ? 1 : 0);
+};
+
 /** Lays out the tag element `node`, before the tags in it: GTK ranks a tag above those its table already holds. */
 const layOutTag = (layout: BufferLayout, node: ElementNode, tag: Gtk.TextTag): void => {
     const laidOut = { node, tag, start: layout.offset, end: layout.offset };
@@ -551,8 +560,7 @@ const layOutAnchor = (layout: BufferLayout, node: ElementNode): void => {
 const layOutContent = (layout: BufferLayout, nodes: ContentChild[]): void => {
     for (const child of nodes) {
         if (child.kind === TEXT_KIND) {
-            layout.run.text += child.text;
-            layout.offset += charLength(child.text);
+            addText(layout, child.text);
         } else if (child.object instanceof Gtk.TextTag) {
             layOutTag(layout, child, child.object);
         } else if (child.contentKind === "anchor") {
@@ -713,9 +721,11 @@ const sharedLines = (span: Span): SharedLine[] => {
 
 /**
  * Returns the edits, in the order they appear in the buffer, that make the characters of `buffer` from `start` to `end`
- * hold `content`: one for each stretch that differs between the lines both hold, as {@link sharedLines} finds them.
+ * hold `written`: one for each stretch that differs between the lines both hold, as {@link sharedLines} finds them. Half
+ * of a surrogate pair on its own becomes a replacement character, as GTK holds only valid Unicode.
  */
-const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, content: InlineText): ContentEdit[] => {
+const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, written: InlineText): ContentEdit[] => {
+    const content = { ...written, text: written.text.toWellFormed() };
     const held = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
     const span = trimSpan(buffer, {
         start,
