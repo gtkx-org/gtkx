@@ -320,7 +320,7 @@ type DeployNodeOptions = {
      * Expected Node.js version: the version a download fetches, and the version a `host` or `path` runtime must
      * have when set.
      *
-     * @defaultValue `"26.13.1"` for a downloaded runtime
+     * @defaultValue `"26.15.1"` for a downloaded runtime
      */
     version?: string | undefined;
     /**
@@ -1180,7 +1180,7 @@ type DeployOptions = {
     /**
      * Node.js runtime bundled with prebuilt packages and launcher compile-cache settings.
      *
-     * @defaultValue `{}`: a downloaded Node.js `26.13.1`, stripped, with the compile cache on
+     * @defaultValue `{}`: a downloaded Node.js `26.15.1`, stripped, with the compile cache on
      */
     node?: DeployNodeOptions | undefined;
     /**
