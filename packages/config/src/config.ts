@@ -581,8 +581,9 @@ type FutureOptions = {
     /**
      * Whether the project uses [Glitter](https://github.com/gtkx-org/glitter), GTKX's own build of GTK and libadwaita,
      * instead of the system's. Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`,
-     * `gtkx storybook` and Vitest load its libraries into the app and into the Node.js processes it forks. An app
-     * that `gtkx build` or `gtkx deploy` makes still loads the system's GTK and libadwaita.
+     * `gtkx storybook` and Vitest load its libraries into the app and into the Node.js processes it forks.
+     * `gtkx build` copies them into the `glitter` directory beside the bundle, where the built app and its processes
+     * find them.
      *
      * GTKX downloads the release that `glitter.version` names into `gtkx/glitter` in the user's cache directory, once
      * for all projects.

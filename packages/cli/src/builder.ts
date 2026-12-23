@@ -1,4 +1,6 @@
 import { loadConfig } from "@gtkx/config";
+import { resolveGlitterDirs } from "@gtkx/config/internal";
+import { warn } from "@gtkx/utils";
 import { join, posix, relative, resolve } from "node:path";
 import { type InlineConfig, mergeConfig, build as viteBuild } from "vite";
 import { configDigest, createBuildManifestCollector } from "./internal/build-manifest.js";
@@ -47,6 +49,15 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
     const chunkFileNames = posix.join(assetsDir, CHUNK_STEM + ESM_EXTENSION);
     const loadedConfig = await loadConfig(root, { mode: BUILD_MODE, configFile: options.configFile });
     const shouldEmitSourceMaps = loadedConfig.config.sourceMaps === true;
+    const glitterDirs = await resolveGlitterDirs(loadedConfig.config);
+
+    if (glitterDirs.length === 0) {
+        warn(
+            "The built app loads the system's GTK and libadwaita. GTKX 3 will build it with its own copies of them; " +
+                "set future.v3UseGlitter to do so now.",
+        );
+    }
+
     const buildConfigIdentity = {
         configFile: projectRelative(root, loadedConfig.configFile),
         configDigest: configDigest(loadedConfig.config),
@@ -67,7 +78,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
                 configFile: options.configFile,
             }),
             gtkxWorker(root),
-            gtkxNative(root),
+            gtkxNative(root, glitterDirs),
             gtkxBuildManifest(buildManifest, buildConfigIdentity),
             gtkxBundleLoader(resolve(root, entry), shouldEmitSourceMaps),
             gtkxReactDirectives(),

@@ -1,12 +1,19 @@
 import type { Plugin, Rollup } from "vite";
-import { readFileSync } from "node:fs";
+import { GLITTER_LOADER_FILENAME } from "@gtkx/config/internal";
+import { cpSync, readFileSync } from "node:fs";
 import { arch, platform } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { BINDING_FILENAME } from "../deploy/native-addon.js";
 import { resolveBinding, resolveNativeManifest } from "../internal/native-binding.js";
 import { isInstalled, packageForModule } from "./build-manifest.js";
 import { stripQuery } from "./strip-query.js";
 
+type AddonReferences = {
+    glitter: string[];
+    binding: string;
+};
+
+const GLITTER_DIRNAME = "glitter";
 const ADDON_EXTENSION = ".node";
 const ADDON_GUIDE_URL = "https://gtkx.dev/v2/guide/advanced-packaging#additional-native-addons";
 
@@ -32,7 +39,10 @@ function resolvePlatformBinary(root: string): Buffer {
     return readFileSync(binary);
 }
 
-function rewriteLoader(code: string, bindingReferenceId: string): string {
+const requireAddon = (referenceId: string): string =>
+    `__gtkxCreateRequire(import.meta.url)(import.meta.ROLLUP_FILE_URL_${referenceId})`;
+
+function rewriteLoader(code: string, addons: AddonReferences): string {
     const idents: string[] = [];
 
     for (const match of code.matchAll(/export\s*\{\s*([A-Za-z0-9_$]+)\s*\}/g)) {
@@ -47,7 +57,8 @@ function rewriteLoader(code: string, bindingReferenceId: string): string {
 
     return [
         'import { createRequire as __gtkxCreateRequire } from "node:module";',
-        `const __gtkxNative = __gtkxCreateRequire(import.meta.url)(import.meta.ROLLUP_FILE_URL_${bindingReferenceId});`,
+        ...addons.glitter.map((referenceId) => `${requireAddon(referenceId)};`),
+        `const __gtkxNative = ${requireAddon(addons.binding)};`,
         `const { ${bindings} } = __gtkxNative;`,
         `export { ${bindings} };`,
     ].join("\n");
@@ -57,17 +68,17 @@ const transformLoader = (
     code: string,
     id: string,
     loaderPath: string,
-    bindingReferenceId: string | null,
+    addons: AddonReferences | null,
 ): Rollup.SourceDescription | null => {
     if (stripQuery(id) !== loaderPath) {
         return null;
     }
 
-    if (bindingReferenceId === null) {
+    if (addons === null) {
         throw new Error("Cannot render the native loader before its binary has been emitted");
     }
 
-    return { code: rewriteLoader(code, bindingReferenceId), map: { mappings: "" } };
+    return { code: rewriteLoader(code, addons), map: { mappings: "" } };
 };
 
 const isBundledAddon = (id: string): boolean => id.startsWith("/") && !id.includes("?") && id.endsWith(ADDON_EXTENSION);
@@ -98,9 +109,9 @@ const bundledAddonMessage = (root: string, addon: string, importers: readonly st
     'with createRequire; see "Additional native addons" in the Advanced Packaging guide: ' +
     `${ADDON_GUIDE_URL}`;
 
-function gtkxNative(root: string): Plugin {
+function gtkxNative(root: string, glitterDirs: string[]): Plugin {
     let cachedLoaderPath: string | undefined;
-    let bindingReferenceId: string | null = null;
+    let addons: AddonReferences | null = null;
     const bundledAddons: Set<string> = new Set();
 
     const loaderPath = (): string => {
@@ -116,11 +127,20 @@ function gtkxNative(root: string): Plugin {
 
         buildStart() {
             bundledAddons.clear();
-            bindingReferenceId = this.emitFile({
-                type: "asset",
-                fileName: BINDING_FILENAME,
-                source: resolvePlatformBinary(root),
-            });
+            addons = {
+                glitter: glitterDirs.map((dir) =>
+                    this.emitFile({
+                        type: "asset",
+                        fileName: `${GLITTER_DIRNAME}/${GLITTER_LOADER_FILENAME}`,
+                        source: readFileSync(join(dir, GLITTER_LOADER_FILENAME)),
+                    }),
+                ),
+                binding: this.emitFile({
+                    type: "asset",
+                    fileName: BINDING_FILENAME,
+                    source: resolvePlatformBinary(root),
+                }),
+            };
         },
 
         load(id) {
@@ -142,15 +162,23 @@ function gtkxNative(root: string): Plugin {
         },
 
         transform(code, id) {
-            return transformLoader(code, id, loaderPath(), bindingReferenceId);
+            return transformLoader(code, id, loaderPath(), addons);
         },
 
         resolveFileUrl({ referenceId, relativePath }) {
-            if (referenceId !== bindingReferenceId) {
+            if (addons === null || ![...addons.glitter, addons.binding].includes(referenceId)) {
                 return null;
             }
 
             return JSON.stringify(relativePath.startsWith("../") ? relativePath : `./${relativePath}`);
+        },
+
+        writeBundle() {
+            const outDir = resolve(root, this.environment.config.build.outDir);
+
+            for (const dir of glitterDirs) {
+                cpSync(dir, join(outDir, GLITTER_DIRNAME), { recursive: true });
+            }
         },
     };
 }
