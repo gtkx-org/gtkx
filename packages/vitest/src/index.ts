@@ -85,9 +85,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
- * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned
- * display helpers and stale `gtkx-xdg-*` runtime directories that earlier runs left
- * in its temporary directory, which `gtkx cleanup` also does on demand. A run that is still going
+ * runtime, such as GTK's sandboxed image loaders. Creating the plugin does the same for the
+ * displays that killed workers of earlier runs left in its temporary directory as `gtkx-xdg-*`,
+ * which `gtkx cleanup` also does on demand. A run that is still going
  * keeps its displays, even in another container that shares that directory. Workers create
  * their runtime directories there too, even when `test.env` gives them another `TMPDIR`.
  * When that directory's path leaves too little room for the display's sockets, `/tmp`
