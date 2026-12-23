@@ -75,6 +75,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * Each worker's session bus has a notifications service. It shows the notifications the app sends, which
  * `findNotification` from `@gtkx/testing` reads, and gives way to a notification daemon that requests
  * `org.freedesktop.Notifications` with the replace flag, taking the name back when that daemon leaves.
+ * The bus has the limits that `dbus-daemon` sets for a desktop's session bus.
+ *
+ * A worker's standard input is `/dev/null`, so code that reads it gets its end instead of waiting.
  *
  * The processes and threads that a test starts, and those they start in turn, inherit
  * the worker's display and session bus. With `future.v3UseGlitter` on in the project's
@@ -82,9 +85,10 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
- * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned
- * display helpers and stale `gtkx-xdg-*` runtime directories that earlier runs left
- * in its temporary directory, which `gtkx cleanup` also does on demand. Workers create
+ * runtime, such as GTK's sandboxed image loaders. Creating the plugin does the same for the
+ * displays that killed workers of earlier runs left in its temporary directory as `gtkx-xdg-*`,
+ * which `gtkx cleanup` also does on demand. A run that is still going
+ * keeps its displays, even in another container that shares that directory. Workers create
  * their runtime directories there too, even when `test.env` gives them another `TMPDIR`.
  * When that directory's path leaves too little room for the display's sockets, `/tmp`
  * takes its place.

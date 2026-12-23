@@ -7,10 +7,11 @@ import {
     readProcessIdentity,
     tryResolveExecutable,
 } from "@gtkx/utils";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import {
     chmodSync,
     closeSync,
+    constants,
     existsSync,
     mkdtempSync,
     openSync,
@@ -26,6 +27,7 @@ import {
     createHeadlessRuntimeMarker,
     createSwayConfig,
     HEADLESS_HELPER_ENV,
+    HEADLESS_OWNER_FIFO,
     HEADLESS_RUNTIME_MARKER,
     headlessRuntimeRoot,
 } from "./headless-config.ts";
@@ -495,6 +497,7 @@ const makeRemoveRuntime =
     (): void => {
         restoreEnv(env);
         stopHeadlessRuntime(runtime);
+        closeSync(runtime.ownerFifo);
     };
 
 const startBus = (executable: string, runtimeDir: string, busSocketPath: string): ChildProcess => {
@@ -520,8 +523,11 @@ const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
         const markerPath = join(runtimeDir, HEADLESS_RUNTIME_MARKER);
         writeFileSync(markerPath, createHeadlessRuntimeMarker(runtimeDir, owner), { flag: "wx", mode: 0o600 });
         chmodSync(markerPath, 0o600);
+        const fifoPath = join(runtimeDir, HEADLESS_OWNER_FIFO);
+        execFileSync("mkfifo", ["-m", "600", fifoPath]);
+        const ownerFifo = openSync(fifoPath, constants.O_RDONLY | constants.O_NONBLOCK);
 
-        return { cleanupDirectory, owner, helpers: [] };
+        return { cleanupDirectory, owner, ownerFifo, helpers: [] };
     } catch (error) {
         rmSync(runtimeDir, { recursive: true, force: true });
         throw error;

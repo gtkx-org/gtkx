@@ -319,6 +319,14 @@ describe("exportDBusObject and createDBusProxy", () => {
         expectTypeOf(proxy).toExtend<Gio.DBusProxy>();
     });
 
+    it("lets a client wait for as many replies as on a desktop's session bus", async () => {
+        const { service } = await exportShapes();
+        const proxy = await shapesProxy(service);
+        const delays = Array.from({ length: 1000 }, () => 0);
+
+        await expect(Promise.all(delays.map((delay) => proxy.Later(delay)))).resolves.toEqual(delays);
+    });
+
     it("replies with the exact signature the XML declares", async () => {
         const { service } = await exportShapes();
         const client = await connect();

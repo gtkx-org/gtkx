@@ -7,6 +7,7 @@ const BUS_CONFIG_DOCTYPE =
     '"https://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">';
 
 const HEADLESS_RUNTIME_MARKER = ".gtkx-headless-runtime";
+const HEADLESS_OWNER_FIFO = ".gtkx-headless-owner";
 const HEADLESS_HELPER_ENV = "GTKX_HEADLESS_RUNTIME";
 const SOCKET_PATH_LIMIT = 107;
 const SHORT_RUNTIME_ROOT = "/tmp";
@@ -33,6 +34,24 @@ const swayConfigLines = (resolution: string): string[] => [
 
 const createSwayConfig = (width: string, height: string): string => swayConfigLines(`${width}x${height}`).join("\n");
 
+const DESKTOP_BUS_LIMITS = {
+    max_incoming_bytes: 1_000_000_000,
+    max_incoming_unix_fds: 250_000_000,
+    max_outgoing_bytes: 1_000_000_000,
+    max_outgoing_unix_fds: 250_000_000,
+    max_message_size: 1_000_000_000,
+    service_start_timeout: 120_000,
+    auth_timeout: 240_000,
+    pending_fd_timeout: 150_000,
+    max_completed_connections: 100_000,
+    max_incomplete_connections: 10_000,
+    max_connections_per_user: 100_000,
+    max_pending_service_starts: 10_000,
+    max_names_per_connection: 50_000,
+    max_match_rules_per_connection: 50_000,
+    max_replies_per_connection: 50_000,
+};
+
 const createBusConfig = (busSocketPath: string): string =>
     [
         BUS_CONFIG_DOCTYPE,
@@ -45,6 +64,9 @@ const createBusConfig = (busSocketPath: string): string =>
         '    <allow eavesdrop="true"/>',
         '    <allow own="*"/>',
         "  </policy>",
+        ...Object.entries(DESKTOP_BUS_LIMITS).map(
+            ([name, value]) => `  <limit name="${name}">${String(value)}</limit>`,
+        ),
         "</busconfig>",
     ].join("\n");
 
@@ -97,6 +119,7 @@ export {
     createHeadlessRuntimeMarker,
     createSwayConfig,
     HEADLESS_HELPER_ENV,
+    HEADLESS_OWNER_FIFO,
     HEADLESS_RUNTIME_MARKER,
     headlessRuntimeRoot,
     isSwayConfig,

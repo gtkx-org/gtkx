@@ -225,17 +225,15 @@ it("starts a display and recovers it after its owner is killed when the temporar
             const runtimeDir = ${JSON.stringify(display.runtimeDir)};
             const earlier = new Date(Date.now() - 10_000);
             utimesSync(runtimeDir, earlier, earlier);
-            const candidates = findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === runtimeDir);
-            process.stdout.write(JSON.stringify(reapStaleHeadlessDisplays(candidates)));
+            reapStaleHeadlessDisplays(findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === runtimeDir));
         `;
         const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
             env: { ...process.env, TMPDIR: longTemp },
-            encoding: "utf8",
             timeout: 5000,
             killSignal: "SIGKILL",
         });
         expect(result.status).toBe(0);
-        expect(result.stdout).toBe(JSON.stringify([display.runtimeDir]));
+        await expect.poll(() => existsSync(display.runtimeDir)).toBe(false);
         await expect.poll(() => display.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(false);
     } finally {
         await removeDisplay(display);
@@ -308,6 +306,45 @@ it.each(["intact", "damaged"])(
         }
     },
 );
+
+it("recovers a display whose owner has another PID in this namespace only once the owner is gone", async () => {
+    const display = await startOwner();
+    try {
+        const marker = join(display.runtimeDir, ".gtkx-headless-runtime");
+        writeFileSync(marker, readFileSync(marker, "utf8").replace(/^owner=.*$/m, "owner=4194304:1"));
+        ageRuntime(display.runtimeDir);
+        const candidates = () => findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === display.runtimeDir);
+        expect(candidates()).toEqual([]);
+        await killOwner(display);
+        expect(candidates()).toHaveLength(1);
+        expect(reapStaleHeadlessDisplays(candidates())).toEqual([display.runtimeDir]);
+        expect(display.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(false);
+        expect(existsSync(display.runtimeDir)).toBe(false);
+    } finally {
+        await removeDisplay(display);
+    }
+});
+
+it("stops the processes that a killed owner left on its display", async () => {
+    const display = await startOwner();
+    const left = spawn(process.execPath, ["--eval", "setInterval(() => {}, 1000);"], {
+        stdio: "ignore",
+        env: { ...process.env, XDG_RUNTIME_DIR: display.runtimeDir },
+    });
+    try {
+        await once(left, "spawn");
+        await killOwner(display);
+        ageRuntime(display.runtimeDir);
+        const candidates = findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === display.runtimeDir);
+        expect(candidates).toHaveLength(1);
+        expect(reapStaleHeadlessDisplays(candidates)).toEqual([display.runtimeDir]);
+        expect(isProcessAlive(left.pid)).toBe(false);
+        expect(existsSync(display.runtimeDir)).toBe(false);
+    } finally {
+        left.kill("SIGKILL");
+        await removeDisplay(display);
+    }
+});
 
 it.each(["missing", "corrupt"])("stops owned helpers and descendants with a %s runtime marker", async (markerState) => {
     await withUnreadableDescendant(async (display, descendant) => {
