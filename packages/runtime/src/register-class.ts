@@ -46,7 +46,7 @@ import {
     type VfuncDescriptor,
     wrapHandle,
 } from "./registry.js";
-import { adaptCallback, compileDescriptors } from "./scalar-plan.js";
+import { callbackAdapter, compileDescriptors } from "./scalar-plan.js";
 import {
     classSignalMember,
     declaredSignalMember,
@@ -1172,7 +1172,7 @@ const toNativeVfunc = (klass: AnyClass, descriptor: DiscoveredVfunc): NativeRegi
                 ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
             },
         ),
-        fn: adaptCallback({ ...descriptor, name }, descriptor.fn as (...args: unknown[]) => unknown, plans),
+        fn: callbackAdapter({ ...descriptor, name }, plans)(descriptor.fn as (...args: unknown[]) => unknown),
     };
 };
 

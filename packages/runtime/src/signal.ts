@@ -61,16 +61,13 @@ import {
 /** Function invoked when a connected GObject signal is emitted. */
 type SignalHandler = (...args: unknown[]) => unknown;
 type SignalHandlerId = bigint;
-type SignalHandlerReference = { id: SignalHandlerId };
+/** What a connection's closure holds: enough to find the connection, without keeping its emitter or handler alive. */
+type SignalHandlerReference = { id: SignalHandlerId; receiver: WeakRef<object> };
 type TrackedSignalConnection = {
     signal: string;
     handler: SignalHandler;
     reference: SignalHandlerReference;
     listener?: SignalHandler;
-};
-type SignalConnections = {
-    bySignal: Map<string, Set<SignalHandlerId>>;
-    byId: Map<SignalHandlerId, TrackedSignalConnection>;
 };
 
 /** Shape every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
@@ -168,7 +165,14 @@ type EmitArg = Arg & {
     value?: unknown;
 };
 
-const connectionTable: WeakMap<object, SignalConnections> = new WeakMap();
+const connectionTable: WeakMap<object, Map<SignalHandlerId, TrackedSignalConnection>> = new WeakMap();
+const dispatcherRegistry: FinalizationRegistry<SignalHandlerReference> = new FinalizationRegistry((reference) => {
+    const instance = reference.receiver.deref();
+
+    if (instance !== undefined) {
+        untrackConnection(instance, reference.id, reference);
+    }
+});
 const signalDispatchTable: Map<number, SignalDispatch> = new Map();
 const pendingSignalDispatches: Map<string, PendingSignalDispatch[]> = new Map();
 const gQuarkFromString = bind(LIB, "g_quark_from_string", [stringT("borrowed")], uint32T);
@@ -256,53 +260,19 @@ const trackConnection = (
     handler: SignalHandler,
     reference: SignalHandlerReference,
 ): void => {
-    untrackConnection(instance, reference.id);
-    const connections = connectionTable.getOrInsertComputed(instance, () => ({
-        bySignal: new Map(),
-        byId: new Map(),
-    }));
-    connections.bySignal.getOrInsertComputed(canonicalSignalName(signal), () => new Set()).add(reference.id);
-    connections.byId.set(reference.id, { signal: canonicalDetailedSignalName(signal), handler, reference });
+    connectionTable.getOrInsertComputed(instance, () => new Map()).set(reference.id, { signal, handler, reference });
 };
 
 const untrackConnection = (instance: object, handlerId: SignalHandlerId, reference?: SignalHandlerReference): void => {
     const connections = connectionTable.get(instance);
-    const connection = connections?.byId.get(handlerId);
 
-    if (
-        connections === undefined ||
-        connection === undefined ||
-        (reference !== undefined && connection.reference !== reference)
-    ) {
-        return;
-    }
-
-    connections.byId.delete(handlerId);
-    const signal = canonicalSignalName(connection.signal);
-    const handlerIds = connections.bySignal.get(signal);
-    handlerIds?.delete(handlerId);
-
-    if (handlerIds?.size === 0) {
-        connections.bySignal.delete(signal);
-    }
-
-    if (connections.byId.size === 0) {
-        connectionTable.delete(instance);
+    if (reference === undefined || connections?.get(handlerId)?.reference === reference) {
+        connections?.delete(handlerId);
     }
 };
 
-const releaseConnection =
-    (receiver: WeakRef<object>, reference: SignalHandlerReference): (() => void) =>
-    () => {
-        const instance = receiver.deref();
-
-        if (instance !== undefined) {
-            untrackConnection(instance, reference.id, reference);
-        }
-    };
-
 const trackSignalListener = (instance: object, handlerId: SignalHandlerId, handler: SignalHandler): void => {
-    const connection = connectionTable.get(instance)?.byId.get(handlerId);
+    const connection = connectionTable.get(instance)?.get(handlerId);
 
     if (connection !== undefined) {
         connection.listener = handler;
@@ -310,15 +280,11 @@ const trackSignalListener = (instance: object, handlerId: SignalHandlerId, handl
 };
 
 const findSignalListener = (instance: object, signal: string, handler: SignalHandler): SignalHandlerId | undefined => {
-    const connections = connectionTable.get(instance);
-    const handlerIds = connections?.bySignal.get(canonicalSignalName(signal));
     const detailedSignal = canonicalDetailedSignalName(signal);
     let found: SignalHandlerId | undefined;
 
-    for (const handlerId of handlerIds ?? []) {
-        const connection = connections?.byId.get(handlerId);
-
-        if (connection?.signal === detailedSignal && connection.listener === handler) {
+    for (const [handlerId, connection] of connectionTable.get(instance) ?? []) {
+        if (connection.listener === handler && canonicalDetailedSignalName(connection.signal) === detailedSignal) {
             found = handlerId;
         }
     }
@@ -326,24 +292,24 @@ const findSignalListener = (instance: object, signal: string, handler: SignalHan
     return found;
 };
 
-const handlerFor = (receiver: WeakRef<object>, reference: SignalHandlerReference): SignalHandler | undefined => {
-    const instance = receiver.deref();
-    const connection = instance === undefined ? undefined : connectionTable.get(instance)?.byId.get(reference.id);
+const handlerFor = (reference: SignalHandlerReference): SignalHandler | undefined => {
+    const instance = reference.receiver.deref();
+    const connection = instance === undefined ? undefined : connectionTable.get(instance)?.get(reference.id);
 
     return connection?.reference === reference ? connection.handler : undefined;
 };
 
-const createSignalDispatcher = (receiver: WeakRef<object>, reference: SignalHandlerReference): SignalHandler =>
+const createSignalDispatcher = (reference: SignalHandlerReference): SignalHandler =>
     function (this: unknown, ...args): unknown {
-        const handler = handlerFor(receiver, reference);
+        const handler = handlerFor(reference);
 
         return handler === undefined ? undefined : Reflect.apply(handler, this, args);
     };
 
 const createClosureDispatcher =
-    (receiver: WeakRef<object>, reference: SignalHandlerReference): SignalHandler =>
+    (reference: SignalHandlerReference): SignalHandler =>
     (...args): unknown => {
-        const handler = handlerFor(receiver, reference);
+        const handler = handlerFor(reference);
 
         return handler === undefined ? undefined : Reflect.apply(handler, null, args.slice(1));
     };
@@ -363,34 +329,18 @@ const disconnectSignal = (instance: object, handlerId: SignalHandlerId | number)
     }
 };
 
-const hasLiveConnection = (instance: object, handlerIds: Set<SignalHandlerId>): boolean => {
-    let isLive = false;
+function hasSignalListener(instance: object, signals?: string[]): boolean {
+    const names = signals?.map(canonicalSignalName);
 
-    for (const handlerId of handlerIds) {
-        if (isSignalHandlerConnected(instance, handlerId)) {
-            isLive = true;
-        } else {
-            untrackConnection(instance, handlerId);
+    for (const [handlerId, { signal }] of connectionTable.get(instance) ?? []) {
+        const isIncluded = names === undefined || names.includes(canonicalSignalName(signal));
+
+        if (isIncluded && isSignalHandlerConnected(instance, handlerId)) {
+            return true;
         }
     }
 
-    return isLive;
-};
-
-function hasSignalListener(instance: object, signals?: string[]): boolean {
-    const bySignal = connectionTable.get(instance)?.bySignal;
-
-    if (!bySignal) {
-        return false;
-    }
-
-    const names = signals === undefined ? bySignal.keys().toArray() : signals.map(canonicalSignalName);
-
-    return names.some((name) => {
-        const handlerIds = bySignal.get(name);
-
-        return handlerIds !== undefined && hasLiveConnection(instance, handlerIds);
-    });
+    return false;
 }
 
 /**
@@ -453,18 +403,11 @@ const handlerLabel = (signal: string): string => `The handler for signal '${cano
  */
 function connectSignal(instance: object, signal: string, spec: SignalConnectSpec): SignalHandlerId {
     const { callback, handler, isAfter, hasUnpackedArguments } = spec;
-    const receiver = new WeakRef(instance);
-    const reference: SignalHandlerReference = { id: 0n };
+    const reference: SignalHandlerReference = { id: 0n, receiver: new WeakRef(instance) };
+    const dispatcher = createSignalDispatcher(reference);
     const kind = hasUnpackedArguments === true ? "unpacked-signal" : "signal";
-    const wrapped = wrapCallback(createSignalDispatcher(receiver, reference), callback, kind);
-    const type: bigint = (instance as TypedClass).__type__;
-    const key = `${String(type)}\0${getSignalBaseName(signal)}`;
-    const closure = newCCallbackClosure(
-        key,
-        { ...callback, name: handlerLabel(signal) },
-        wrapped,
-        releaseConnection(receiver, reference),
-    );
+    const closure = newCCallbackClosure(callback, wrapCallback(dispatcher, callback, kind), handlerLabel(signal));
+    dispatcherRegistry.register(dispatcher, reference);
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
     addWrapperHandler(getHandle(instance), handlerId);
@@ -504,13 +447,13 @@ function overrideSignalClassClosure(
                   signalTypes(signalId).staticScopes,
               )
             : newCCallbackClosure(
-                  `${String(gtype)}\0${signal}`,
-                  { ...callback, name: handlerLabel(signal) },
+                  callback,
                   wrapCallback(
                       handler,
                       callback,
                       dispatch?.hasUnpackedArguments === true ? "unpacked-signal-class" : "signal-class",
                   ),
+                  handlerLabel(signal),
               );
     gSignalOverrideClassClosure(signalId, gtype, closure);
 }
@@ -521,14 +464,14 @@ function connectClosureSignal(
     handler: SignalHandler,
     isAfter: boolean,
 ): SignalHandlerId {
-    const receiver = new WeakRef(instance);
-    const reference: SignalHandlerReference = { id: 0n };
+    const reference: SignalHandlerReference = { id: 0n, receiver: new WeakRef(instance) };
+    const dispatcher = createClosureDispatcher(reference);
     const closure = newSignalClosure(
-        createClosureDispatcher(receiver, reference),
+        dispatcher,
         handlerLabel(signal),
         signalTypes(getSignalId(instance, signal)).staticScopes,
-        releaseConnection(receiver, reference),
     );
+    dispatcherRegistry.register(dispatcher, reference);
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
     addWrapperHandler(getHandle(instance), handlerId);
@@ -772,11 +715,16 @@ const createSignalDispatch = (spec: SignalDispatchSpec): SignalDispatch => {
         return spec;
     }
 
+    const callbacks: Map<string, CallbackDescriptor> = new Map();
+    const callback: SignalCallback = (signal) =>
+        callbacks.getOrInsertComputed(canonicalSignalName(signal), (name) => spec.callback(name));
+
     return {
         ...spec,
+        callback,
         connect(instance, signal, handler, isAfter): SignalHandlerId {
             return connectSignal(instance, signal, {
-                callback: spec.callback(signal),
+                callback: callback(signal),
                 handler,
                 isAfter: isAfter ?? false,
                 hasUnpackedArguments: spec.hasUnpackedArguments === true,
