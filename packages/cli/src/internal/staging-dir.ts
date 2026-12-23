@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cleanUpByExit } from "./exit-cleanup.js";
 
 type RetainedStagingDir = {
     getPath: () => string | null;
@@ -25,26 +26,12 @@ const withStagingDir = <T>(prefix: string, produce: (dir: string) => T): T => {
     }
 };
 
-const retainedDirs: Set<string> = new Set();
-
-const removeRetainedDirs = (): void => {
-    for (const dir of retainedDirs) {
-        removeTempDir(dir);
-    }
-};
-
 const createRetainedStagingDir = (prefix: string): RetainedStagingDir => {
     let path: string | null = null;
+    let remove = (): void => undefined;
 
     const release = (): void => {
-        if (path !== null && retainedDirs.delete(path)) {
-            removeTempDir(path);
-
-            if (retainedDirs.size === 0) {
-                process.removeListener("exit", removeRetainedDirs);
-            }
-        }
-
+        remove();
         path = null;
     };
 
@@ -53,14 +40,11 @@ const createRetainedStagingDir = (prefix: string): RetainedStagingDir => {
             return path;
         }
 
-        if (retainedDirs.size === 0) {
-            process.once("exit", removeRetainedDirs);
-        }
+        const dir = createStagingDir(prefix);
+        remove = cleanUpByExit(() => removeTempDir(dir));
+        path = dir;
 
-        path = createStagingDir(prefix);
-        retainedDirs.add(path);
-
-        return path;
+        return dir;
     };
 
     const adopt = (dir: string): string => {

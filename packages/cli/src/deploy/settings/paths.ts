@@ -83,7 +83,7 @@ const resolveOutDir = ({ root, deploy, outDirOverride }: PathsRequest): string =
 };
 
 const prepareDeployOutDir = (root: string, outDir: string): OutputDirectoryTransaction => {
-    const transaction = prepareOutputDirectory(root, outDir);
+    const transaction = prepareOutputDirectory(root, outDir, { marker: DEPLOY_MARKER_FILENAME });
 
     try {
         writeFileSync(join(outDir, DEPLOY_MARKER_FILENAME), DEPLOY_MARKER, { flag: "wx" });

@@ -8,7 +8,7 @@ import { bundleStylesheet } from "../vite-plugins/css.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
 import { listFilesRecursive } from "./list-files.js";
 import { createStagingDirectory } from "./output-directory.js";
-import { runCliTool } from "./run-cli-tool.js";
+import { runLongCliTool } from "./run-cli-tool.js";
 import {
     DECLARATION_FILE_RE,
     declarationImportsIn,
@@ -62,7 +62,7 @@ const libraryModules = async (root: string): Promise<string[]> => {
     );
 };
 
-const compileModules = (root: string, modules: string[], outDir: string): void => {
+const compileModules = async (root: string, modules: string[], outDir: string): Promise<void> => {
     using staging = createStagingDirectory(root, "library-");
     const project = join(staging.path, "tsconfig.json");
     const sourceDir = join(root, SOURCE_DIR);
@@ -74,7 +74,7 @@ const compileModules = (root: string, modules: string[], outDir: string): void =
             include: [...modules, join(sourceDir, "**/*.d.ts")],
         }),
     );
-    runCliTool({ tool: typescriptCompiler(root), args: ["--project", project], options: { cwd: root } });
+    await runLongCliTool({ tool: typescriptCompiler(root), args: ["--project", project], options: { cwd: root } });
 };
 
 const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
@@ -162,7 +162,7 @@ const copyReferencedDeclarations = (root: string, outDir: string): void => {
  * Imports stay as written.
  */
 const buildLibrary = async (root: string, outDir: string): Promise<void> => {
-    compileModules(root, await libraryModules(root), outDir);
+    await compileModules(root, await libraryModules(root), outDir);
     copyImportedAssets(root, outDir);
     copyReferencedDeclarations(root, outDir);
 };

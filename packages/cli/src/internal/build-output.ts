@@ -144,6 +144,7 @@ const resolveBuildOutDir = (
 
 const prepareBuildOutDir = (root: string, outDir: string) => {
     return prepareOutputDirectory(root, outDir, {
+        marker: BUILD_MANIFEST_FILENAME,
         preservedEntries: PRESERVED_BUILD_ENTRIES,
     });
 };

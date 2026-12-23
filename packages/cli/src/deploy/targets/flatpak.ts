@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
-import { runCliTool } from "../../internal/run-cli-tool.js";
+import { runCliTool, runLongCliTool } from "../../internal/run-cli-tool.js";
 import { APPSTREAMCLI, DESKTOP_FILE_VALIDATE, FLATPAK, FLATPAK_BUILDER } from "../tools.js";
 import { branchFor, renderFlatpakManifest } from "./flatpak-manifest.js";
 import { detectPackageManager, generateNodeSources, pnpmPinFor, yarnPinFor } from "./flatpak-sources.js";
@@ -26,7 +26,7 @@ const flatpakTarget: DeployTarget = {
     isHostOnly: true,
     tools: [FLATPAK, FLATPAK_BUILDER, DESKTOP_FILE_VALIDATE, APPSTREAMCLI],
     render: renderManifests,
-    pack: (payload) => Promise.try(() => packFlatpak(payload)),
+    pack: packFlatpak,
 };
 
 const flatpakDir = (settings: DeploySettings): string => join(settings.paths.targets, TARGET_DIR);
@@ -51,7 +51,7 @@ async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]
         const manager = detectPackageManager(settings);
         const pnpmPin = pnpmPinFor(settings, manager);
         yarnPinFor(settings, manager);
-        generateNodeSources(settings, manager, pnpmPin);
+        await generateNodeSources(settings, manager, pnpmPin);
     }
 
     return [
@@ -88,13 +88,13 @@ const builderArgsFor = (settings: DeploySettings, dir: string): string[] => [
     manifestPathFor(settings),
 ];
 
-const buildFlatpak = (settings: DeploySettings): void => {
+const buildFlatpak = async (settings: DeploySettings): Promise<void> => {
     const dir = flatpakDir(settings);
     const builder = resolveBuilder();
     info("flatpak: running flatpak-builder, this can take several minutes");
 
     try {
-        runCliTool({
+        await runLongCliTool({
             tool: builder.tool,
             args: [...builder.prefix, ...builderArgsFor(settings, dir)],
             target: "the flatpak",
@@ -155,12 +155,16 @@ const bundleArgsFor = (settings: DeploySettings, target: string): string[] => {
     ];
 };
 
-const bundleFlatpak = (settings: DeploySettings): DeployArtifact => {
+const bundleFlatpak = async (settings: DeploySettings): Promise<DeployArtifact> => {
     const output = settings.paths.output;
     mkdirSync(output, { recursive: true });
     const version = settings.versions.packageVersion;
     const target = join(output, `${settings.applicationId}-${version}-${settings.arch.flatpak}.flatpak`);
-    runCliTool({ tool: FLATPAK.command, args: bundleArgsFor(settings, target), target: "the flatpak bundle" });
+    await runLongCliTool({
+        tool: FLATPAK.command,
+        args: bundleArgsFor(settings, target),
+        target: "the flatpak bundle",
+    });
 
     if (!existsSync(target)) {
         throw new Error(`flatpak build-bundle reported success but wrote no bundle at ${target}`);
@@ -169,8 +173,8 @@ const bundleFlatpak = (settings: DeploySettings): DeployArtifact => {
     return { path: target, size: statSync(target).size };
 };
 
-const installFlatpak = (settings: DeploySettings): void => {
-    runCliTool({
+const installFlatpak = async (settings: DeploySettings): Promise<void> => {
+    await runLongCliTool({
         tool: FLATPAK.command,
         args: [
             "install",
@@ -185,15 +189,15 @@ const installFlatpak = (settings: DeploySettings): void => {
     });
 };
 
-const packFlatpak = (payload: DeployPayload): DeployArtifact[] => {
+async function packFlatpak(payload: DeployPayload): Promise<DeployArtifact[]> {
     const settings = payload.settings;
-    buildFlatpak(settings);
+    await buildFlatpak(settings);
 
     if (settings.deploy.flatpak?.shouldInstall === true) {
-        installFlatpak(settings);
+        await installFlatpak(settings);
     }
 
-    return settings.deploy.flatpak?.shouldEmitBundle === false ? [] : [bundleFlatpak(settings)];
-};
+    return settings.deploy.flatpak?.shouldEmitBundle === false ? [] : [await bundleFlatpak(settings)];
+}
 
 export { flatpakTarget };

@@ -63,6 +63,7 @@ describe("gtkx build", () => {
 
         await invoke(["build", "--cwd", project.root]);
         project.write("vite.config.ts", inspectRoot(""));
+        await invoke(["build", "--cwd", project.root]);
         const entries = readdirSync(project.root).toSorted();
 
         await invoke(["build", "--cwd", project.root]);

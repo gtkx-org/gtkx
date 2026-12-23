@@ -37,6 +37,7 @@ type DevRunnerDepsOptions = {
     headless?: boolean | undefined;
     staging: ProjectStaging;
     localeDir?: string | null | undefined;
+    startupSignals: Disposable;
     hasStoreChanged: () => boolean;
 };
 
@@ -303,6 +304,7 @@ const createDevRunnerDeps = (
     getApplicationRegistrationState: currentApplicationRegistrationState,
     hasStoreChanged: options.hasStoreChanged,
     installShutdownHandlers: (onSignal) => {
+        options.startupSignals[Symbol.dispose]();
         installGracefulShutdown({ onSignal });
     },
     quitDefaultApplication: () => {

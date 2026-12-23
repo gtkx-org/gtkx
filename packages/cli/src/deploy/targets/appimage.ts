@@ -8,7 +8,7 @@ import type {
     DeployTarget,
     StagedFile,
 } from "../types.js";
-import { runCliTool } from "../../internal/run-cli-tool.js";
+import { runLongCliTool } from "../../internal/run-cli-tool.js";
 import { copyInto, copyTree, EXECUTABLE_MODE, writeInto } from "../payload/copy-tree.js";
 import { type ApplicationIconVariant, classifyApplicationIcon } from "../payload/icons.js";
 import { FILE_TOOL } from "../tools.js";
@@ -144,7 +144,7 @@ async function packAppImage(payload: DeployPayload): Promise<DeployArtifact[]> {
     mkdirSync(output, { recursive: true });
     const target = join(output, artifactNameFor(settings));
 
-    runCliTool({
+    await runLongCliTool({
         tool: tooling.tool,
         args: toolArgsFor(settings, tooling.runtime, appDir, target),
         target: "the AppImage",

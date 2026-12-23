@@ -1,6 +1,7 @@
 import { ensureStoreLinks } from "@gtkx/codegen/internal";
 import { createConfigLoader, LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { resolve } from "node:path";
+import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createProjectStaging } from "../internal/project-staging.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
 import { storybookApplicationId } from "../storybook/entry.js";
@@ -19,6 +20,7 @@ const main = async (): Promise<void> => {
         });
     }
 
+    const startupSignals = exitOnSignal();
     const cwd = process.cwd();
     const {
         entryPath: entryArg,
@@ -60,6 +62,7 @@ const main = async (): Promise<void> => {
             headless,
             staging,
             localeDir,
+            startupSignals,
             hasStoreChanged: () => storeGeneration(linkDirs) !== generation,
         }),
         { storybookConfig },

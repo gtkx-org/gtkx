@@ -1,23 +1,23 @@
 import { formatChildProcessError, resolveExecutable } from "@gtkx/utils";
-import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
+import { execFileSync, type ExecFileSyncOptions, spawn } from "node:child_process";
+import { once } from "node:events";
+import { text } from "node:stream/consumers";
+import { stopBeforeExit } from "./exit-on-signal.js";
 
-type CliToolInvocation = {
+type ToolInvocation = {
     tool: string;
     args: string[];
     target?: string;
-    shouldStream?: boolean;
+};
+
+type CliToolInvocation = ToolInvocation & {
     options?: ExecFileSyncOptions;
 };
 
-const streamingOptions = (options: ExecFileSyncOptions | undefined): ExecFileSyncOptions => ({
-    ...options,
-    stdio: "inherit",
-});
-
-const optionsFor = (
-    shouldStream: boolean | undefined,
-    options: ExecFileSyncOptions | undefined,
-): ExecFileSyncOptions | undefined => (shouldStream === true ? streamingOptions(options) : options);
+type LongCliToolInvocation = ToolInvocation & {
+    shouldStream?: boolean;
+    options?: { cwd?: string; env?: NodeJS.ProcessEnv };
+};
 
 const failureMessage = (tool: string, target: string | undefined, error: unknown): string => {
     const details = formatChildProcessError(error);
@@ -27,14 +27,45 @@ const failureMessage = (tool: string, target: string | undefined, error: unknown
     return `${tool} failed${subject}${suffix}`;
 };
 
-const runCliTool = ({ tool, args, target, shouldStream, options }: CliToolInvocation): void => {
+const runCliTool = ({ tool, args, target, options }: CliToolInvocation): void => {
     const executable = resolveExecutable(tool);
 
     try {
-        execFileSync(executable, args, optionsFor(shouldStream, options));
+        execFileSync(executable, args, options);
     } catch (error) {
         throw new Error(failureMessage(tool, target, error), { cause: error });
     }
 };
 
-export { runCliTool };
+/**
+ * Runs a tool that can take long without blocking the process, so that a signal can stop both. The promise stays
+ * pending when a signal stops the tool.
+ */
+const runLongCliTool = async ({ tool, args, target, shouldStream, options }: LongCliToolInvocation): Promise<void> => {
+    const child = spawn(resolveExecutable(tool), args, {
+        ...options,
+        stdio: shouldStream === true ? "inherit" : ["ignore", "pipe", "pipe"],
+    });
+    const release = stopBeforeExit((signal) => {
+        child.removeAllListeners("close");
+        child.kill(signal);
+
+        return once(child, "close");
+    });
+
+    try {
+        const [stdout, stderr] = await Promise.all([
+            child.stdout === null ? "" : text(child.stdout),
+            child.stderr === null ? "" : text(child.stderr),
+            once(child, "close"),
+        ]);
+
+        if (child.exitCode !== 0) {
+            throw new Error(failureMessage(tool, target, { stdout, stderr }));
+        }
+    } finally {
+        release();
+    }
+};
+
+export { runCliTool, runLongCliTool };
