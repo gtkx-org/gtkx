@@ -16,6 +16,38 @@ const frenchEnvironment = { ...process.env, LANG: "fr_FR.UTF-8", LC_ALL: "fr_FR.
 const chineseEnvironment = { ...process.env, LANG: "zh_CN.UTF-8", LC_ALL: "zh_CN.UTF-8", LANGUAGE: "zh_CN" };
 const unsupportedLocaleEnvironment = { ...process.env, LANG: "xx_YY.UTF-8", LC_ALL: "xx_YY.UTF-8", LANGUAGE: "fr" };
 
+const exampleSchema = (id: string, content: string): string =>
+    `<schemalist><schema id="${id}" path="/${id.replaceAll(".", "/")}/">
+        <key name="value" type="s">${content}</key>
+    </schema></schemalist>`;
+
+const withSchemaServer = async (
+    root: string,
+    run: (server: ViteDevServer, value: () => string) => Promise<void>,
+): Promise<void> => {
+    const server = await createServer({
+        configFile: false,
+        root,
+        plugins: gtkx(),
+        server: { middlewareMode: true, ws: false },
+        appType: "custom",
+    });
+    const value = () =>
+        execFileSync("gsettings", ["get", "org.gtkx.example", "value"], {
+            encoding: "utf8",
+            env: {
+                ...process.env,
+                GSETTINGS_SCHEMA_DIR: server.config.test?.env?.GSETTINGS_SCHEMA_DIR,
+                GSETTINGS_BACKEND: "memory",
+            },
+        }).trim();
+    try {
+        await run(server, value);
+    } finally {
+        await server.close();
+    }
+};
+
 describe("runtime configuration", () => {
     it("keeps the preloaded configuration when it changes before Vite starts", async () => {
         using project = createProject();
@@ -336,6 +368,70 @@ describe("runtime configuration", () => {
         } finally {
             await server.close();
         }
+    });
+
+    it("compiles the app's schema beside unusable ones that only unused modules import, but refuses to load those", async () => {
+        using project = createProject();
+        const unusable = {
+            backup: exampleSchema("org.gtkx.example", "<default>'backup'</default>"),
+            malformed: "<schemalist><schema",
+            rejected: exampleSchema("org.gtkx.rejected", ""),
+            "same/org.gtkx.example": exampleSchema("org.gtkx.example", "<default>'same'</default>"),
+            "same/rejected": exampleSchema("org.gtkx.rejected", ""),
+        };
+        for (const [name, content] of Object.entries(unusable)) {
+            project.write(`data/copies/${name}.gschema.xml`, content);
+            project.write(
+                `src/unused/${name}.ts`,
+                `import "${name.includes("/") ? "../" : ""}../../data/copies/${name}.gschema.xml";`,
+            );
+        }
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            exampleSchema("org.gtkx.example", "<default>'app'</default>"),
+        );
+        project.write("src/app.ts", 'import "../data/org.gtkx.example.gschema.xml";');
+        project.write("src/index.ts", 'import "./app.js";');
+        await withSchemaServer(project.root, async (server, value) => {
+            expect(value()).toBe("'app'");
+            await server.ssrLoadModule(join(project.root, "src/index.ts"));
+            for (const name of Object.keys(unusable)) {
+                await expect(server.ssrLoadModule(join(project.root, `src/unused/${name}.ts`))).rejects.toThrow();
+                expect(value()).toBe("'app'");
+            }
+        });
+    });
+
+    it("compiles the schema a module loads in place of an unused one that declares its ID", async () => {
+        using project = createProject();
+        for (const name of ["loaded", "app"]) {
+            project.write(
+                `data/${name}.gschema.xml`,
+                exampleSchema("org.gtkx.example", `<default>'${name}'</default>`),
+            );
+        }
+        project.write("src/index.ts", 'import "../data/app.gschema.xml";');
+        project.write("src/loaded.ts", 'import "../data/loaded.gschema.xml";');
+        await withSchemaServer(project.root, async (server, value) => {
+            await server.ssrLoadModule(join(project.root, "src/loaded.ts"));
+            expect(value()).toBe("'loaded'");
+            await expect(server.ssrLoadModule(join(project.root, "src/index.ts"))).rejects.toThrow();
+        });
+    });
+
+    it("refuses to load a schema again once it declares the ID of another loaded one", async () => {
+        using project = createProject();
+        const entry = join(project.root, "src/index.ts");
+        project.write("data/first.gschema.xml", exampleSchema("org.gtkx.first", "<default>'first'</default>"));
+        project.write("data/second.gschema.xml", exampleSchema("org.gtkx.example", "<default>'second'</default>"));
+        project.write("src/index.ts", 'import "../data/first.gschema.xml";\nimport "../data/second.gschema.xml";');
+        await withSchemaServer(project.root, async (server, value) => {
+            await server.ssrLoadModule(entry);
+            project.write("data/first.gschema.xml", exampleSchema("org.gtkx.example", "<default>'first'</default>"));
+            server.moduleGraph.invalidateAll();
+            await expect(server.ssrLoadModule(entry)).rejects.toThrow();
+            expect(value()).toBe("'second'");
+        });
     });
 
     it("updates the import declarations for modules added, changed and removed while another does not parse", async () => {

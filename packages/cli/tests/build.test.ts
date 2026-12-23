@@ -1766,6 +1766,35 @@ describe("gtkx build", () => {
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
+    it("generates and builds beside unusable GSettings schemas that only unused modules import, but not once they are used", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const schema = (key: string) =>
+            `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">${key}</schema></schemalist>`;
+        const app = schema('<key name="value" type="b"><default>true</default></key>');
+        const entry = 'export { default } from "../data/org.gtkx.example.gschema.xml";';
+        const unusable = {
+            copy: app,
+            malformed: "<schemalist><schema",
+            rejected: schema('<key name="value" type="b"/>').replaceAll("example", "rejected"),
+        };
+        project.write("data/org.gtkx.example.gschema.xml", app);
+        project.write("src/index.ts", entry);
+        for (const [name, content] of Object.entries(unusable)) {
+            project.write(`data/${name}.gschema.xml`, content);
+            project.write(`src/${name}.ts`, `export { default as ${name} } from "../data/${name}.gschema.xml";`);
+        }
+
+        await invoke(["codegen", "--cwd", project.root]);
+        expect(existsSync(join(project.root, "data/org.gtkx.example.gschema.d.xml.ts"))).toBe(true);
+        await invoke(["build", "--cwd", project.root]);
+
+        for (const name of Object.keys(unusable)) {
+            project.write("src/index.ts", `${entry}\nexport * from "./${name}.js";`);
+            await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        }
+    });
+
     it("bundles stylesheets imported with ?resource, warning about unbundled url() targets, while a slower Vite plugin resolves another import", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

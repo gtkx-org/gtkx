@@ -83,4 +83,4 @@ const resolveGivenEntry = (cwd: string, entry: string, command: EntryCommand): s
 const resolveEntry = (cwd: string, entry: string | undefined, command: EntryCommand): string =>
     entry ? resolveGivenEntry(cwd, entry, command) : resolveDefaultEntry(cwd);
 
-export { configArg, cwdArg, type EntryCommand, entryArg, resolveCwd, resolveEntry };
+export { configArg, cwdArg, DEFAULT_ENTRY_BASE, type EntryCommand, entryArg, resolveCwd, resolveEntry };

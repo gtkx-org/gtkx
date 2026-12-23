@@ -201,7 +201,7 @@ describe("gtkx dev sessions", () => {
         });
     });
 
-    it("restarts for a saved schema beside an unused module that does not parse, but not while the schema is missing", async () => {
+    it("restarts for a saved schema beside unused modules that do not parse or import unusable ones, but not while the schema is missing", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const schemaPath = "data/org.gtkx.example.gschema.xml";
@@ -215,9 +215,18 @@ describe("gtkx dev sessions", () => {
         vi.stubEnv("GSETTINGS_BACKEND", "memory");
         project.write(schemaPath, schema("first"));
         project.write("src/broken.ts", "function broken( {");
+        project.write("data/malformed.gschema.xml", "<schemalist><schema");
+        project.write("data/org.gtkx.backup.gschema.xml", schema("backup"));
+        project.write(
+            "src/unused.ts",
+            'import "../data/malformed.gschema.xml";\nimport "../data/org.gtkx.backup.gschema.xml";',
+        );
         project.write(
             "src/launch.ts",
-            `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(launchesPath)}, ".");`,
+            `import { SettingsSchemaSource } from "@gtkx/gi/gio";
+            import { appendFileSync } from "node:fs";
+            SettingsSchemaSource.getDefault();
+            appendFileSync(${JSON.stringify(launchesPath)}, ".");`,
         );
         project.write(
             "src/index.ts",
