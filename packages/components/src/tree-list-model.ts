@@ -148,4 +148,4 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     return model;
 }
 
-export { createLevel, createTree, syncChildren, useTreeListModel, type Tree };
+export { createTree, syncChildren, useTreeListModel, type Tree };

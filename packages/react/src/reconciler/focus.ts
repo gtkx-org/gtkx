@@ -23,6 +23,7 @@ const focusWithin = (widget: Gtk.Widget): Gtk.Widget | null => {
     return focus !== null && holdsFocus(widget, focus) ? focus : null;
 };
 
+/** Gives the focus back to a widget, without selecting the text of a text widget as grabbing the focus would. */
 const regrabFocus = (focus: Gtk.Widget): void => {
     if (focus instanceof Gtk.Text) {
         focus.grabFocusWithoutSelecting();
@@ -124,4 +125,4 @@ const watchHiddenFocus = (widget: Gtk.Widget): void => {
     });
 };
 
-export { focusWithin, keepingFocus, releaseFocus, watchHiddenFocus };
+export { focusWithin, keepingFocus, regrabFocus, releaseFocus, watchHiddenFocus };

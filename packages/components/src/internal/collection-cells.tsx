@@ -16,6 +16,8 @@ import {
     type CellRecord,
     type CellStore,
     createCellFactory,
+    getPosition,
+    handOverCells,
     isListItem,
     ItemCells,
     touch,
@@ -95,7 +97,7 @@ function renderArgs<H extends RowHost>(
     const item = object.value.value;
     const readIndex = (): number => {
         trackPosition(store, record);
-        record.index = indexOf(state, object, record.host.getPosition());
+        record.index = indexOf(state, object, getPosition(record));
 
         return record.index;
     };
@@ -150,33 +152,6 @@ function expanderDescription(
     }
 
     return isExpanded ? descriptions.collapse : descriptions.expand;
-}
-
-/**
- * Wraps a tree row's content in its expander. The cell follows its row's expansion and tells the collection, which
- * sees no change of its own when a row with no children expands.
- */
-function expanderCell(
-    context: CellContext<Gtk.ListItem>,
-    record: CellRecord<Gtk.ListItem>,
-    row: Gtk.TreeListRow,
-    item: ListItem,
-    content: ReactNode,
-    description: string | undefined,
-): ReactNode {
-    trackExpanded(context.store, record, context.onToggle);
-
-    return (
-        <GtkTreeExpander
-            listRow={row}
-            hideExpander={item.shouldHideExpander ?? false}
-            indentForDepth={item.shouldIndentForDepth ?? true}
-            indentForIcon={item.shouldIndentForIcon ?? true}
-            accessibleDescription={description}
-        >
-            {content}
-        </GtkTreeExpander>
-    );
 }
 
 function useToggleRow(state: CollectionState, hasExpander: boolean): ToggleRow | undefined {
@@ -239,46 +214,66 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
             const object = getItemObject(bound);
 
-            if (object === null) {
+            return object === null
+                ? null
+                : (render as ListItemRenderer<unknown>)(
+                      renderArgs({ store, state, onToggle }, record, object, bound.row),
+                  );
+        },
+        [store, state, onToggle, render],
+    );
+
+    /** The cell follows its row's expansion and tells the collection, which sees no change when an empty row expands. */
+    const renderExpander = useCallback(
+        (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
+            const object = getItemObject(bound);
+
+            if (object === null || bound.row === null) {
                 return null;
             }
 
-            const context = { store, state, onToggle };
-            const args = renderArgs(context, record, object, bound.row);
-            const content = (render as ListItemRenderer<unknown>)(args);
+            trackExpanded(store, record, onToggle);
+            const item = object.value;
+            const args = renderArgs({ store, state, onToggle }, record, object, bound.row);
 
-            return hasExpander && bound.row !== null
-                ? expanderCell(
-                      context,
-                      record,
-                      bound.row,
-                      object.value,
-                      content,
-                      expanderDescription(args, expanderDescriptions),
-                  )
-                : content;
+            return (
+                <GtkTreeExpander
+                    listRow={bound.row}
+                    hideExpander={item.shouldHideExpander ?? false}
+                    indentForDepth={item.shouldIndentForDepth ?? true}
+                    indentForIcon={item.shouldIndentForIcon ?? true}
+                    accessibleDescription={expanderDescription(args, expanderDescriptions)}
+                />
+            );
         },
-        [store, state, onToggle, render, hasExpander, expanderDescriptions],
+        [store, state, onToggle, expanderDescriptions],
     );
 
-    useLayoutEffect(() => {
-        if (!isFiltered) {
-            return undefined;
-        }
+    useLayoutEffect(
+        () =>
+            state.subscribe(() => {
+                handOverCells(store);
 
-        return state.subscribe(() => {
-            refreshIndexes(store, state);
-        });
-    }, [state, store, isFiltered]);
+                if (isFiltered) {
+                    refreshIndexes(store, state);
+                }
+            }),
+        [state, store, isFiltered],
+    );
 
     const cells = useMemo(
         () => (
             <>
-                <ItemCells store={store} render={renderCell} shouldRecycle={shouldRecycle} />
+                <ItemCells
+                    store={store}
+                    render={renderCell}
+                    renderExpander={hasExpander ? renderExpander : undefined}
+                    shouldRecycle={shouldRecycle}
+                />
                 {hasRowProps && <RowProps store={store} resolve={resolveRow} />}
             </>
         ),
-        [store, renderCell, shouldRecycle, hasRowProps, resolveRow],
+        [store, renderCell, hasExpander, renderExpander, shouldRecycle, hasRowProps, resolveRow],
     );
 
     return [factory, cells];

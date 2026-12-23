@@ -1,8 +1,10 @@
+import type * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalHandlerId } from "@gtkx/runtime";
 import { reportDroppedInstanceClass } from "@gtkx/runtime/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createPortal, flushSync } from "@gtkx/react";
+import { keepingFocus } from "@gtkx/react/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
 import {
     memo,
@@ -16,6 +18,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
+import { findItemView, isInert, type ItemView } from "./internal/item-view.js";
 import { onNotify } from "./internal/notify.js";
 import { type ItemObject, ItemObjectClass, sectionFor, subscribeItemValues } from "./list-model.js";
 
@@ -31,10 +34,43 @@ type BoundItem = {
     section: ItemObject | null;
 };
 
+/** The widgets that React renders for a cell, which move from host to host with the item. */
+type CellContent = {
+    /** What React renders the cell's content into: a list item of no view, whose child the host shows. */
+    holder: Gtk.ListItem;
+    /** The child of the holder. */
+    widget: Gtk.Widget | null;
+    /** The expander around the content of a tree row, which a list component draws. */
+    expander: Gtk.TreeExpander | null;
+    /** What the cell last put into its host: the expander, or else the content. */
+    shown: Gtk.Widget | null;
+    /** The view whose row shows the content. */
+    view: ItemView | null;
+};
+
+type ModelChange = {
+    model: Gio.ListModel;
+    position: number;
+    removed: number;
+    added: number;
+};
+
+/** What a host showed until GTK unbound it. */
+type Unbound = {
+    bound: BoundItem;
+    position: number;
+};
+
+/** A cell, which stays with its item: GTK shows an item through one host after another. */
 type CellRecord<H extends CellHost> = {
     key: string;
     host: H;
+    /** `null` in a column view row, which holds no content. */
+    content: CellContent | null;
     bound: BoundItem | null;
+    unbound: Unbound | null;
+    /** The position of the item while the cell is set aside. */
+    position: number | null;
     keyedObject: GObject.Object | null;
     itemKey: string;
     /** The index that the cell's render last read, in a list component. */
@@ -60,6 +96,13 @@ type CellStoreOptions<H extends CellHost> = {
 type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     handlers: CellHandlers;
     records: Map<H, CellRecord<H>>;
+    /**
+     * The cells whose host GTK took from their item, by item. The next host bound to the item takes the cell. Until
+     * then a cell stays mounted only while its view is inert, since that view has no hosts at all.
+     */
+    aside: Map<GObject.Object, CellRecord<H>>;
+    /** Stops following the model of each inert view that cells are set aside for. */
+    watches: Map<ItemView, () => void>;
     version: number;
     listeners: Set<() => void>;
     outlets: number;
@@ -77,12 +120,20 @@ type CellRender<H extends CellHost> = (record: CellRecord<H>, bound: BoundItem) 
 type ItemCellsProps<H extends CellHost> = {
     store: CellStore<H>;
     render: CellRender<H>;
+    /** Renders the `GtkTreeExpander` around the content of a tree row, or `null` for a cell that has none. */
+    renderExpander?: CellRender<H> | undefined;
     shouldRecycle: boolean;
 };
 
-type CellProps<H extends CellHost> = Omit<ItemCellsProps<H>, "store"> & {
+type CellProps<H extends CellHost> = ItemCellsProps<H> & {
     record: CellRecord<H>;
     version: number;
+};
+
+type CellExpanderProps<H extends CellHost> = {
+    store: CellStore<H>;
+    record: CellRecord<H>;
+    children: ReactNode;
 };
 
 type CellFactory<H extends CellHost> = {
@@ -97,6 +148,7 @@ const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
 /** Whether cells have changed since the last layout of a window that shows some. */
 const frame = { hasChangedCells: false };
 const watchedRoots: WeakSet<Gtk.Root> = new WeakSet();
+const watchedWidgets: WeakSet<Gtk.Widget> = new WeakSet();
 
 const nextVersion = (version: number): number => version + 1;
 const isListItem = (object: GObject.Object): object is Gtk.ListItem => object instanceof Gtk.ListItem;
@@ -181,14 +233,25 @@ function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
     });
 }
 
-function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
-    store.setup?.(host);
-    store.prepare?.(host);
+/** Creates a list item that no view shows, and calls `onChild` when React renders another widget into it. */
+function createHolder(onChild: (child: Gtk.Widget | null) => void): Gtk.ListItem {
+    const holder = new Gtk.ListItem();
+    onNotify(holder, "child", () => {
+        onChild(holder.getChild());
+    });
+
+    return holder;
+}
+
+function createRecord<H extends CellHost>(store: CellStore<H>, host: H): CellRecord<H> {
     store.serial += 1;
     const record: CellRecord<H> = {
         key: `gtkx-cell-${String(store.serial)}`,
         host,
+        content: null,
         bound: null,
+        unbound: null,
+        position: null,
         keyedObject: null,
         itemKey: "",
         index: null,
@@ -196,52 +259,111 @@ function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
         positionHandler: null,
         expandedHandler: null,
     };
-    store.records.set(host, record);
 
     if (hasContent(host)) {
-        onNotify(host, "child", () => {
-            watchChild(store, host);
-        });
-        watchChild(store, host);
+        const content: CellContent = {
+            holder: createHolder((widget) => {
+                content.widget = widget;
+                showContent(store, record);
+            }),
+            widget: null,
+            expander: null,
+            shown: null,
+            view: null,
+        };
+        record.content = content;
     }
 
+    return record;
+}
+
+function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
+    store.setup?.(host);
+    store.prepare?.(host);
+    store.records.set(host, createRecord(store, host));
     checkOutlet(store);
     changed(store);
 }
 
-/**
- * Follows the widget a cell renders into its host to the window that shows it, and tears the cell down when the widget
- * leaves that window while still its host's child. GTK releases a row by taking it out of its view, but tears the row's
- * list item down only once nothing holds the row's widget, and JavaScript can hold it until the garbage collector runs,
- * as after a test query. A row that GTK binds to another item stays in its view, and a view that leaves its window or
- * hides tears its list items down first.
- */
-function watchChild<H extends CellHost>(store: CellStore<H>, host: ContentHost): void {
-    const widget = host.getChild();
+/** Takes a cell's content out of its host, unless the host already shows another cell's. */
+function leaveHost(host: ContentHost, content: CellContent): void {
+    if (content.shown !== null && host.getChild() === content.shown) {
+        host.setChild(null);
+    }
 
-    if (widget === null) {
+    content.shown = null;
+}
+
+/** Puts a cell's content into the expander of its row, if it has one, and that into the host that shows its item. */
+function showContent<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const { host, content } = record;
+
+    if (content === null || !hasContent(host)) {
         return;
     }
 
-    const root = widget.getRoot();
+    const shown = content.expander ?? content.widget;
+    const isNew = content.shown !== shown;
+
+    if (store.records.get(host) !== record) {
+        if (isNew) {
+            leaveHost(host, content);
+        }
+    } else if (isNew) {
+        host.setChild(shown);
+        content.shown = shown;
+    }
+
+    content.expander?.setChild(content.widget);
+
+    if (isNew && content.shown !== null) {
+        watchShown(store, record, content, content.shown);
+    }
+}
+
+function enterView(content: CellContent, shown: Gtk.Widget): void {
+    const root = shown.getRoot();
 
     if (root !== null) {
+        content.view ??= findItemView(shown);
         commitWithinFrames(root);
     }
+}
 
-    onNotify(widget, "root", () => {
-        const newRoot = widget.getRoot();
+/**
+ * Follows the widget a cell shows to the window that shows it, and sets the cell aside when the widget leaves that
+ * window while still its host's child. GTK releases a row by taking it out of its view, but tears the row's list item
+ * down only once nothing holds the row's widget, and JavaScript can hold it until the garbage collector runs, as after a
+ * test query. A row that GTK binds to another item stays in its view, and a view that leaves its window or hides unbinds
+ * and tears its list items down first.
+ */
+function watchShown<H extends CellHost>(
+    store: CellStore<H>,
+    record: CellRecord<H>,
+    content: CellContent,
+    shown: Gtk.Widget,
+): void {
+    enterView(content, shown);
 
-        if (newRoot !== null) {
-            commitWithinFrames(newRoot);
-        } else if (host.getChild() === widget) {
-            withRecord(store, host, teardownCell);
+    if (record.host instanceof Gtk.ListItem) {
+        cellItems.set(shown, record.host);
+    }
+
+    if (watchedWidgets.has(shown)) {
+        return;
+    }
+
+    watchedWidgets.add(shown);
+    onNotify(shown, "root", () => {
+        const { host } = record;
+
+        if (shown.getRoot() !== null) {
+            enterView(content, shown);
+        } else if (record.bound !== null && hasContent(host) && host.getChild() === shown) {
+            content.view = null;
+            setAside(store, record);
         }
     });
-
-    if (host instanceof Gtk.ListItem) {
-        cellItems.set(widget, host);
-    }
 }
 
 /**
@@ -268,52 +390,293 @@ function releaseRow(record: CellRecord<CellHost>): void {
     }
 }
 
-function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
-    const item = record.host.getItem();
+function releaseHost(record: CellRecord<CellHost>): void {
+    releaseRow(record);
+
+    if (record.positionHandler !== null) {
+        record.host.disconnect(record.positionHandler);
+        record.positionHandler = null;
+    }
+}
+
+function toBoundItem(item: GObject.Object, host: CellHost): BoundItem {
+    const row = item instanceof Gtk.TreeListRow ? item : null;
+    const object = row?.getItem() ?? item;
+
+    return { object, row, section: host instanceof Gtk.ListHeader ? sectionFor(object) : null };
+}
+
+/** The object whose content and state a cell keeps. */
+const keyFor = ({ object, section }: BoundItem): GObject.Object => section ?? object;
+
+/**
+ * Takes a cell from its host, and keeps what React has rendered for the next host that GTK binds to its item. A column
+ * view also binds the cells of rows it has released while JavaScript still holds them. Such a cell is in no view, and
+ * leaves the place to the cell of the row that shows the item.
+ */
+function setAside<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const { content, unbound } = record;
+    store.records.delete(record.host);
+    releaseHost(record);
+
+    if (content === null) {
+        return;
+    }
+
+    if (unbound !== null) {
+        record.bound = unbound.bound;
+        record.position = unbound.position;
+        record.unbound = null;
+    }
+
+    const object = record.bound === null ? null : keyFor(record.bound);
+
+    if (object !== null && content.widget !== null && (content.view !== null || !store.aside.has(object))) {
+        store.aside.set(object, record);
+    }
+
+    changed(store);
+}
+
+/** Moves a cell that was set aside into the host that GTK has bound to its item. */
+function takeCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>, host: H): void {
+    const { host: previous, content } = record;
+
+    if (content === null || !hasContent(previous)) {
+        return;
+    }
+
+    keepingFocus(content.shown === null ? [] : [content.shown], () => {
+        leaveHost(previous, content);
+        content.view = null;
+        record.host = host;
+        store.records.set(host, record);
+        showContent(store, record);
+    });
+}
+
+/**
+ * Binds a cell to the item that its host shows from now on. A row that is no longer in a tree gives up its expander
+ * here, before React removes the expander with everything in it, the keyboard focus included.
+ */
+function bindRecord<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>, host: H, bound: BoundItem): void {
+    const object = keyFor(bound);
+    releaseRow(record);
+
+    if (object !== record.keyedObject) {
+        store.serial += 1;
+        record.keyedObject = object;
+        record.itemKey = String(store.serial);
+    }
+
+    record.bound = bound;
+    record.unbound = null;
+    record.position = null;
+
+    if (bound.row === null) {
+        setExpander(store, record, null);
+    }
+
+    if (store.aside.get(object) === record) {
+        store.aside.delete(object);
+        takeCell(store, record, host);
+    }
+
+    store.prepare?.(host);
+    touch(store, record);
+}
+
+/**
+ * Finds the cell for the item a host shows from now on: the one set aside for the item, or else the host's own. When a
+ * list turns into a tree or back, GTK can bind a host to another item while the item it showed goes to another host, so
+ * its cell is set aside for that one.
+ */
+function cellFor<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>, bound: BoundItem): CellRecord<H> {
+    const object = keyFor(bound);
+
+    if (own.keyedObject === object) {
+        return own;
+    }
+
+    const kept = store.aside.get(object);
+    const isRearranged = own.unbound !== null && (own.unbound.bound.row === null) !== (bound.row === null);
+
+    if (kept !== undefined || isRearranged) {
+        setAside(store, own);
+    }
+
+    if (kept !== undefined || !isRearranged) {
+        return kept ?? own;
+    }
+
+    const record = createRecord(store, own.host);
+    store.records.set(own.host, record);
+
+    return record;
+}
+
+function bindCell<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>): void {
+    const item = own.host.getItem();
 
     if (item === null) {
         return;
     }
 
-    releaseRow(record);
-
-    const row = item instanceof Gtk.TreeListRow ? item : null;
-    const object = row?.getItem() ?? item;
-    reportDroppedInstanceClass(object);
-    const section = record.host instanceof Gtk.ListHeader ? sectionFor(object) : null;
-    const keyedObject = section ?? object;
-
-    if (keyedObject !== record.keyedObject) {
-        store.serial += 1;
-        record.keyedObject = keyedObject;
-        record.itemKey = String(store.serial);
-    }
-
-    record.bound = { object, row, section };
-    store.prepare?.(record.host);
-    touch(store, record);
+    const bound = toBoundItem(item, own.host);
+    reportDroppedInstanceClass(bound.object);
+    bindRecord(store, cellFor(store, own, bound), own.host, bound);
 }
 
 function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const { host, bound } = record;
     releaseRow(record);
     record.bound = null;
 
-    if (hasContent(record.host)) {
+    if (bound !== null && record.content !== null) {
+        record.unbound = { bound, position: host instanceof Gtk.ListHeader ? host.getStart() : host.getPosition() };
         touch(store, record);
     }
 }
 
+/** GTK tears down the host of a row that left its view, and every host of a view that hides or leaves its window. */
 function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
-    store.records.delete(record.host);
-    releaseRow(record);
+    const { content } = record;
+    setAside(store, record);
 
-    if (record.positionHandler !== null) {
-        record.host.disconnect(record.positionHandler);
+    if (content !== null && content.widget !== null && content.view !== null) {
+        followModel(store, content.view);
+    }
+}
+
+/**
+ * Gives the cells set aside to the hosts that already show their items. When a change of the model replaces a row, GTK
+ * can bind the new one before it releases the old one, whose cell the new row's host then could not take yet.
+ */
+function handOverCells<H extends CellHost>(store: CellStore<H>): void {
+    for (const own of [...store.records.values()]) {
+        const { bound, content } = own;
+        const kept = bound === null ? undefined : store.aside.get(keyFor(bound));
+
+        if (bound !== null && kept !== undefined && content?.widget === null) {
+            releaseHost(own);
+            bindRecord(store, kept, own.host, bound);
+        }
+    }
+}
+
+/** Whether a cell without a host stays mounted: its view has torn down every host and still holds the item. */
+function isKept({ content }: CellRecord<CellHost>): boolean {
+    return content !== null && content.view !== null && isInert(content.view);
+}
+
+/** Forgets the cells set aside that no host has taken by the time React has unmounted them. */
+function dropCells<H extends CellHost>(store: CellStore<H>): void {
+    for (const [object, record] of store.aside) {
+        if (!isKept(record)) {
+            store.aside.delete(object);
+        }
     }
 
-    if (hasContent(record.host)) {
-        changed(store);
+    for (const [view, stop] of store.watches) {
+        if (!isInert(view)) {
+            stop();
+            store.watches.delete(view);
+        }
     }
+}
+
+function dropView<H extends CellHost>(store: CellStore<H>, view: ItemView): void {
+    for (const [object, { content }] of store.aside) {
+        if (content?.view === view) {
+            store.aside.delete(object);
+        }
+    }
+
+    store.watches.get(view)?.();
+    store.watches.delete(view);
+    changed(store);
+}
+
+/** Forgets every cell set aside, once the component that renders the cells unmounts. */
+function closeStore<H extends CellHost>(store: CellStore<H>): void {
+    store.aside.clear();
+
+    for (const stop of store.watches.values()) {
+        stop();
+    }
+
+    store.watches.clear();
+}
+
+/**
+ * Drops the cells set aside for an inert view whose items leave its model, since GTK binds and unbinds none of that
+ * view's list items. As in a view on screen, an item keeps its cell when the change that removes it also adds it again,
+ * and a header, whose position is that of its section's first item, when the item that follows is of the same section.
+ */
+function followModel<H extends CellHost>(store: CellStore<H>, view: ItemView): void {
+    const model = view.getModel();
+
+    if (model === null || store.watches.has(view)) {
+        return;
+    }
+
+    const itemsHandler = model.connect("items-changed", (position, removed, added) => {
+        followItems(store, view, { model, position, removed, added });
+    });
+    const modelHandler = view.connect("notify::model", () => {
+        dropView(store, view);
+    });
+
+    store.watches.set(view, () => {
+        model.disconnect(itemsHandler);
+        view.disconnect(modelHandler);
+    });
+}
+
+function followItems<H extends CellHost>(
+    store: CellStore<H>,
+    view: ItemView,
+    { model, position, removed, added }: ModelChange,
+): void {
+    const lost: Set<CellRecord<H>> = new Set();
+
+    for (const record of store.aside.values()) {
+        if (record.content?.view !== view || record.position === null || record.position < position) {
+            continue;
+        }
+
+        if (record.position < position + removed) {
+            lost.add(record);
+        } else {
+            record.position += added - removed;
+        }
+    }
+
+    const [sample] = lost;
+
+    if (sample === undefined) {
+        return;
+    }
+
+    for (let index = position; lost.size > 0 && index <= position + added; index++) {
+        const item = model.getItem(index);
+        const bound = item === null ? null : toBoundItem(item, sample.host);
+        const record = bound === null ? undefined : store.aside.get(keyFor(bound));
+
+        if (record !== undefined && lost.delete(record)) {
+            record.bound = bound;
+            record.position = index;
+            touch(store, record);
+        }
+    }
+
+    for (const { bound } of lost) {
+        if (bound !== null) {
+            store.aside.delete(keyFor(bound));
+        }
+    }
+
+    changed(store);
 }
 
 function withRecord<H extends CellHost>(
@@ -335,7 +698,7 @@ function isBoundTo({ bound }: CellRecord<CellHost>, objects: ReadonlySet<GObject
 function refreshValues<H extends CellHost>(store: CellStore<H>, objects: ReadonlySet<GObject.Object>): void {
     let isChanged = false;
 
-    for (const record of store.records.values()) {
+    for (const record of [...store.records.values(), ...store.aside.values()]) {
         if (isBoundTo(record, objects)) {
             record.version += 1;
             isChanged = true;
@@ -365,6 +728,11 @@ function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
             store.closeValues = null;
         }
     };
+}
+
+/** The position of a cell's item in its view. */
+function getPosition({ host, position }: CellRecord<PositionedHost>): number {
+    return position ?? host.getPosition();
 }
 
 /** Subscribes the cell to its host's position, so that a cell whose render reads the position follows it. */
@@ -418,6 +786,8 @@ function createCellStore<H extends CellHost>(
             },
         },
         records: new Map(),
+        aside: new Map(),
+        watches: new Map(),
         version: 0,
         listeners: new Set(),
         outlets: 0,
@@ -465,28 +835,97 @@ function useCellRecords<H extends CellHost>(store: CellStore<H>): CellRecord<H>[
     return store.records.values().toArray();
 }
 
-/**
- * Portals a cell's content into its list item or header, inside a `Suspense` boundary of its own. GTK tears down the
- * cells of a list view it hides, so content that suspended to a boundary above the list would be set up and suspend
- * again each time that boundary revealed the list.
- */
-function CellImpl<H extends CellHost>({ record, render, shouldRecycle }: CellProps<H>): ReactNode {
-    const content = record.bound === null ? null : render(record, record.bound);
+function setExpander<H extends CellHost>(
+    store: CellStore<H>,
+    record: CellRecord<H>,
+    expander: Gtk.TreeExpander | null,
+): void {
+    const { content } = record;
 
-    return createPortal(
-        <Suspense key={shouldRecycle ? undefined : record.itemKey}>{content}</Suspense>,
-        record.host,
-        record.key,
+    if (content !== null && content.expander !== expander) {
+        keepingFocus(content.widget === null ? [] : [content.widget], () => {
+            content.expander?.setChild(null);
+            content.expander = expander;
+            showContent(store, record);
+        });
+    }
+}
+
+/**
+ * Renders the expander of a tree row on its own and puts the cell's content into it, so that the content keeps its
+ * state when a list turns into a tree or back.
+ */
+function CellExpander<H extends CellHost>({ store, record, children }: CellExpanderProps<H>): ReactNode {
+    const [holder] = useState(() =>
+        createHolder((expander) => {
+            setExpander(store, record, expander instanceof Gtk.TreeExpander ? expander : null);
+        }),
+    );
+
+    return createPortal(children, holder);
+}
+
+/**
+ * Portals a cell's content into its holder, inside a `Suspense` boundary of its own, so that content that suspends
+ * hides neither the list nor its other cells. The expander comes first, for React to place it before the content.
+ */
+function CellImpl<H extends CellHost>(props: CellProps<H>): ReactNode {
+    const { store, record, render, renderExpander, shouldRecycle } = props;
+    const { bound, content } = record;
+
+    if (content === null) {
+        return null;
+    }
+
+    const expander = bound === null ? null : renderExpander?.(record, bound);
+
+    return (
+        <>
+            {expander != null && (
+                <CellExpander store={store} record={record}>
+                    {expander}
+                </CellExpander>
+            )}
+            {createPortal(
+                <Suspense key={shouldRecycle ? undefined : record.itemKey}>
+                    {bound === null ? null : render(record, bound)}
+                </Suspense>,
+                content.holder,
+                record.key,
+            )}
+        </>
     );
 }
 
 /**
- * Renders the store's cells. In development React keeps the stack that created each element, and a stack keeps the
- * array whose `map` it runs in, so `records.map` would keep every cell of that render alive, removed ones included.
+ * Renders the store's cells, those of an inert view included. In development React keeps the stack that created each
+ * element, and a stack keeps the array whose `map` it runs in, so `records.map` would keep every cell of that render
+ * alive, removed ones included.
  */
-function ItemCells<H extends CellHost>({ store, render, shouldRecycle }: ItemCellsProps<H>): ReactNode {
-    return Array.from(useCellRecords(store), (record) => (
-        <Cell key={record.key} record={record} version={record.version} render={render} shouldRecycle={shouldRecycle} />
+function ItemCells<H extends CellHost>({ store, render, renderExpander, shouldRecycle }: ItemCellsProps<H>): ReactNode {
+    const records = [...useCellRecords(store), ...store.aside.values().filter(isKept)];
+
+    useInsertionEffect(
+        () => () => {
+            closeStore(store);
+        },
+        [store],
+    );
+
+    useLayoutEffect(() => {
+        dropCells(store);
+    });
+
+    return Array.from(records, (record) => (
+        <Cell
+            key={record.key}
+            store={store}
+            record={record}
+            version={record.version}
+            render={render}
+            renderExpander={renderExpander}
+            shouldRecycle={shouldRecycle}
+        />
     ));
 }
 
@@ -519,7 +958,7 @@ function itemArgs<T>(
         get position() {
             trackPosition(store, record);
 
-            return listItem.getPosition();
+            return getPosition(record);
         },
     };
 }
@@ -541,9 +980,13 @@ function itemArgs<T>(
  * in place; state that belongs to the item must then live outside the cell. A cell renders again when its list item
  * is bound to another item, when its `ItemObject` gets a new value, and, if its render read `position`, when its row
  * moves. Cells that GTK binds within a frame commit before that frame is painted, together with the other updates that
- * are pending in it. A cell unmounts when its row leaves the list, even while JavaScript still holds the row, as after a test
- * query. A cell whose content renders no widget unmounts only when GTK tears its list item down, which for a held row
- * waits for the garbage collector.
+ * are pending in it.
+ *
+ * A cell unmounts when its row leaves the list, even while JavaScript still holds the row, as after a test query. A cell
+ * whose content renders no widget unmounts only when GTK tears its list item down, which for a held row waits for the
+ * garbage collector. GTK tears down every list item of a view that hides or goes to another parent. The cells stay
+ * mounted then, with their state and widgets, until their items leave the model, and GTK's new list items show them;
+ * only a cell that renders no widget mounts again.
  *
  * `render` is called inside a cell component GTKX owns, so it must not call hooks: put them in a component that
  * `render` returns. Each cell has its own `Suspense` boundary, and an error in a cell reaches the error boundary
@@ -616,6 +1059,8 @@ export {
     createCellFactory,
     createCellStore,
     findRowPosition,
+    getPosition,
+    handOverCells,
     isListItem,
     ItemCells,
     requireItem,

@@ -11,6 +11,7 @@ import {
     type CellRecord,
     type CellStore,
     createCellStore,
+    getPosition,
     isListItem,
     ItemCells,
     requireItem,
@@ -23,14 +24,12 @@ function listItemArgs<T extends GObject.Object>(
     { object, row }: BoundItem,
     itemClass: (abstract new (...args: never[]) => T) | undefined,
 ): ListItemRenderArgs<T> {
-    const listItem = record.host;
-
     return {
         item: requireItem("ListItemFactory", row ?? object, itemClass),
         get index() {
             trackPosition(store, record);
 
-            return listItem.getPosition();
+            return getPosition(record);
         },
     };
 }

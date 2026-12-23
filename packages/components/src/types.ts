@@ -23,12 +23,11 @@ type ListItem<T = unknown, I extends string = string> = {
     /**
      * Stable identifier that names the item in selection and expansion, so keep it unique across the collection.
      * A row keeps its component state, selection and keyboard focus while its id stays among the same siblings, also
-     * when it moves in a flat list, grid, table or section. A tree row that moves among its siblings remounts and
-     * loses its keyboard focus instead, because GTK rebuilds its tree node; the view selects and expands it again by
-     * its id. A reorder whose moves span more than 4,096 rows is applied in blocks of that many rows, and a row that
-     * moves out of its block remounts and loses its keyboard focus. When the row that holds the focus leaves, as when
-     * its id changes, the focus moves to the row that takes its place, and the view keeps its scroll position. An id
-     * repeated among siblings pairs rows by their order.
+     * when it moves, when the first item gets children or the last nested item goes, and when the view goes to another
+     * parent. A view that hides keeps the state of its rows too. A reorder whose moves span more than 4,096 rows is
+     * applied in blocks of that many rows, and a row that moves out of its block remounts and loses its keyboard focus.
+     * When the row that holds the focus leaves, as when its id changes, the focus moves to the row that takes its
+     * place, and the view keeps its scroll position. An id repeated among siblings pairs rows by their order.
      */
     id: I;
     /** Payload handed to the cell renderer as `ListItemRenderArgs.item`. */
@@ -184,7 +183,10 @@ type ItemFactoryRenderArgs<T> = {
      * object otherwise. The item of a tree row is unwrapped from its `Gtk.TreeListRow`.
      */
     item: T;
-    /** The `Gtk.ListItem` that holds the cell. A column view cell is a `Gtk.ColumnViewCell`, which is one too. */
+    /**
+     * The `Gtk.ListItem` that holds the cell. A column view cell is a `Gtk.ColumnViewCell`, which is one too. The cell
+     * renders again with another list item when GTK shows its item through that one, as after its view was hidden.
+     */
     listItem: Gtk.ListItem;
     /** The `Gtk.TreeListRow` of the item when the model is a `Gtk.TreeListModel`, for `GtkTreeExpander`; otherwise `null`. */
     row: Gtk.TreeListRow | null;
