@@ -1,7 +1,7 @@
-import type { Config } from "@gtkx/config";
+import type { Config, FutureOptions } from "@gtkx/config";
 import { resolveGlitterGirPath } from "@gtkx/config/internal";
 import { formatChildProcessError, resolveExecutable } from "@gtkx/utils";
-import { execFileSync } from "node:child_process";
+import { execFileSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -17,7 +17,14 @@ const SYSTEM_TYPELIB_PATHS = ["/usr/lib64/girepository-1.0", "/usr/lib/gireposit
  *
  * @throws If pkg-config is installed but fails while being queried.
  */
-const resolveGirPath = (configGirPath: string[] | undefined, root: string = process.cwd()): string[] => {
+const resolveGirPath = (configGirPath: string[] | undefined, root: string = process.cwd()): string[] =>
+    resolveGirDirs(configGirPath, root, undefined);
+
+const resolveGirDirs = (
+    configGirPath: string[] | undefined,
+    root: string,
+    future: FutureOptions | undefined,
+): string[] => {
     const paths: string[] = [];
 
     if (configGirPath) {
@@ -30,7 +37,7 @@ const resolveGirPath = (configGirPath: string[] | undefined, root: string = proc
         paths.push(...envPath.split(":").filter((path) => path.length > 0));
     }
 
-    const systemPaths = [SYSTEM_GIR_PATH, ...queryPkgConfigGirDirs()];
+    const systemPaths = [SYSTEM_GIR_PATH, ...queryPkgConfigGirDirs(future)];
     paths.push(...systemPaths.filter(existsSync));
 
     return [...new Set(paths)];
@@ -38,13 +45,15 @@ const resolveGirPath = (configGirPath: string[] | undefined, root: string = proc
 
 /**
  * The directories to search for the `.gir` files of a project, in precedence order: that of its Glitter, whose GTK the
- * project loads whatever its `girPath` holds, then those of {@link resolveGirPath}.
+ * project loads whatever its `girPath` holds, then those of {@link resolveGirPath}. With Glitter, the directories that
+ * pkg-config reports are left out when GObject Introspection's development files are not installed.
  *
- * @throws If the project's release of Glitter cannot be downloaded.
+ * @throws If the project's release of Glitter cannot be downloaded, or if pkg-config is installed but fails while being
+ * queried.
  */
 const resolveProjectGirPath = async (config: Config, root: string): Promise<string[]> => [
     ...(await resolveGlitterGirPath(config)),
-    ...resolveGirPath(config.girPath, root),
+    ...resolveGirDirs(config.girPath, root, config.future),
 ];
 
 const pkgConfigError = (variable: string, error: unknown): Error => {
@@ -62,7 +71,11 @@ const resolvePkgConfig = (): string | undefined => {
     }
 };
 
-const queryPkgConfigVariable = (pkgConfig: string, variable: string): string | undefined => {
+const queryPkgConfigVariable = (
+    pkgConfig: string,
+    variable: string,
+    future: FutureOptions | undefined,
+): string | undefined => {
     try {
         const output = execFileSync(pkgConfig, [`--variable=${variable}`, "gobject-introspection-1.0"], {
             encoding: "utf8",
@@ -73,7 +86,10 @@ const queryPkgConfigVariable = (pkgConfig: string, variable: string): string | u
 
         return trimmed.length > 0 ? trimmed : undefined;
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        const { code, status } = error as NodeJS.ErrnoException & Partial<SpawnSyncReturns<string>>;
+        const isPackageUnknown = typeof status === "number";
+
+        if (code === "ENOENT" || (isPackageUnknown && future?.v3UseGlitter === true)) {
             return;
         }
 
@@ -81,15 +97,15 @@ const queryPkgConfigVariable = (pkgConfig: string, variable: string): string | u
     }
 };
 
-const queryPkgConfigGirDirs = (): string[] => {
+const queryPkgConfigGirDirs = (future: FutureOptions | undefined): string[] => {
     const pkgConfig = resolvePkgConfig();
 
     if (pkgConfig === undefined) {
         return [];
     }
 
-    const girDir = queryPkgConfigVariable(pkgConfig, "girdir");
-    const libDir = queryPkgConfigVariable(pkgConfig, "libdir");
+    const girDir = queryPkgConfigVariable(pkgConfig, "girdir", future);
+    const libDir = queryPkgConfigVariable(pkgConfig, "libdir", future);
 
     return [girDir, libDir === undefined ? undefined : join(libDir, "gir-1.0")].filter(
         (path): path is string => path !== undefined,
@@ -99,14 +115,15 @@ const queryPkgConfigGirDirs = (): string[] => {
 /**
  * The system directories to search for typelibs, in precedence order: `GI_TYPELIB_PATH`, which GObject Introspection
  * searches first, then the typelibdir pkg-config reports for gobject-introspection-1.0, then
- * `/usr/lib64/girepository-1.0` and `/usr/lib/girepository-1.0`. Duplicates are dropped.
+ * `/usr/lib64/girepository-1.0` and `/usr/lib/girepository-1.0`. Duplicates are dropped. With `future.v3UseGlitter` on,
+ * the typelibdir is left out when GObject Introspection's development files are not installed.
  *
  * @throws If pkg-config is installed but fails while being queried.
  */
-const resolveTypelibPath = (): string[] => {
+const resolveTypelibPath = (future: FutureOptions | undefined): string[] => {
     const envPath = (process.env.GI_TYPELIB_PATH ?? "").split(":").filter((path) => path.length > 0);
     const pkgConfig = resolvePkgConfig();
-    const typelibDir = pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir");
+    const typelibDir = pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", future);
 
     return [...new Set([...envPath, ...(typelibDir === undefined ? [] : [typelibDir]), ...SYSTEM_TYPELIB_PATHS])];
 };

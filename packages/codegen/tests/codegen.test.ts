@@ -8347,6 +8347,33 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, source)).not.toEqual([]);
     });
 
+    it("needs a pkg-config that knows GObject Introspection only without future.v3UseGlitter", async () => {
+        using directory = createProject();
+        const version = "50.99";
+        const cache = join(directory.path, "cache");
+        const packages = join(directory.path, "pkgconfig");
+        const girPath = resolveGirPath(undefined, directory.path);
+        mkdirSync(join(cache, "gtkx/glitter", version, `glitter-${version}-linux-${process.arch}-gir`), {
+            recursive: true,
+        });
+        mkdirSync(packages);
+        vi.stubEnv("XDG_CACHE_HOME", cache);
+        vi.stubEnv("PKG_CONFIG_LIBDIR", packages);
+        vi.stubEnv("PKG_CONFIG_PATH", "");
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+        const generate = (v3UseGlitter: boolean) =>
+            generateBindings({
+                cwd: directory.path,
+                config: { girPath, glitter: { version }, future: { v3UseGlitter } },
+            });
+
+        await expect(generate(true)).resolves.toMatchObject({ isRegenerated: true });
+        await expect(generate(true)).resolves.toMatchObject({ isRegenerated: false });
+        await expect(generate(false)).rejects.toThrow();
+    });
+
     it("points relative documentation links at the library's manual and drops those of an unknown manual", async () => {
         using directory = createProject();
         writeFileSync(

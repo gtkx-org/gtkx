@@ -26,21 +26,20 @@ If Node.js reports that `libatomic.so.1` is missing, install `libatomic` on Fedo
 ::: code-group
 
 ```bash [Fedora]
-sudo dnf install gtk4 glib2-devel gobject-introspection-devel
+sudo dnf install gtk4 glib2-devel
 ```
 
 ```bash [Debian and Ubuntu]
-sudo apt install libgtk-4-1 libglib2.0-dev-bin \
-    gobject-introspection xz-utils
+sudo apt install libgtk-4-1 libglib2.0-dev-bin xz-utils
 ```
 
 ```bash [Arch Linux]
-sudo pacman -S --needed gtk4 glib2 gobject-introspection
+sudo pacman -S --needed gtk4 glib2
 ```
 
 :::
 
-The distribution's GTK package is in each command for the graphics, font and printing libraries it brings along, which a desktop installation already has. Your app still loads GTK from Glitter. On another distribution, install its GTK 4 package, GObject Introspection's development files and the package that has `glib-compile-resources`.
+The distribution's GTK package is in each command for the graphics, font and printing libraries it brings along, which a desktop installation already has. Your app still loads GTK from Glitter. On another distribution, install its GTK 4 package and the package that has `glib-compile-resources`.
 
 ::: tip Projects without Glitter
 A project whose `gtkx.config.ts` does not turn on `future.v3UseGlitter` runs on the system's GTK and needs [its development packages](/guide/configuration-and-codegen#gtk-from-the-system).

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { cacheRoot } from "./cache-root.ts";
 import { cachedDigest, cacheDir, type DigestRequest, downloadFile, publishedDigest } from "./download.ts";
-import { resolveExecutable } from "./process/index.ts";
+import { type ExternalTool, missingToolLines, resolveExecutable, tryResolveExecutable } from "./process/index.ts";
 
 /** One archive of a Glitter release, for a build that has no network access and must be given it. */
 type GlitterArchive = {
@@ -30,6 +30,11 @@ const GLITTER_DIGESTS: Record<string, string> = {
 };
 
 const RELEASES_URL = "https://github.com/gtkx-org/glitter/releases/download";
+
+const UNPACK_TOOLS: ExternalTool[] = [
+    { command: "tar", purpose: "unpacks the archive" },
+    { command: "xz", purpose: "decompresses the archive" },
+];
 
 const pinnedDigestFor = (platform: string): string => {
     const digest = GLITTER_DIGESTS[platform];
@@ -82,6 +87,16 @@ const downloadArchive = async (version: string, platform: string, dest: string):
     });
 };
 
+const assertUnpackTools = (): void => {
+    const missing = UNPACK_TOOLS.filter(({ command }) => tryResolveExecutable(command) === undefined);
+
+    if (missing.length > 0) {
+        throw new Error(
+            ["GTKX cannot unpack Glitter without these tools:", "", ...missingToolLines(missing)].join("\n"),
+        );
+    }
+};
+
 const unpackArchive = (archive: string, dest: string): void => {
     const staging = mkdtempSync(`${dest}-`);
 
@@ -103,6 +118,7 @@ const resolveArchive = async (version: string, platform: string): Promise<string
     const unpacked = unpackedPath(version, platform);
 
     if (!existsSync(unpacked)) {
+        assertUnpackTools();
         unpackArchive(await downloadArchive(version, platform, `${unpacked}.tar.xz`), unpacked);
     }
 
@@ -117,7 +133,8 @@ const resolveArchive = async (version: string, platform: string): Promise<string
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
  * @returns The folder that holds `glitter.node`, `depends.json` and the libraries in `lib`.
- * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture.
+ * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
+ * `xz` is not installed.
  */
 const resolveGlitter = (version: string, arch: string): Promise<string> => resolveArchive(version, `linux-${arch}`);
 
@@ -127,7 +144,8 @@ const resolveGlitter = (version: string, arch: string): Promise<string> => resol
  *
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @returns The folder that holds the GIR files.
- * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture.
+ * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
+ * `xz` is not installed.
  */
 const resolveGlitterGir = (version: string): Promise<string> => resolveArchive(version, `linux-${process.arch}-gir`);
 
