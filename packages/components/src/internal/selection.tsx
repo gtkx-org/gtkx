@@ -12,8 +12,8 @@ import { PlaceKeeper } from "./place-keeper.js";
 type SelectionOptions = {
     collection: Collection;
     view: ItemView | null;
-    selectedIds?: string[] | null | undefined;
-    defaultSelectedIds?: string[] | undefined;
+    selectedIds?: readonly string[] | null | undefined;
+    defaultSelectedIds?: readonly string[] | undefined;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
     selectionMode?: Gtk.SelectionMode | null | undefined;
 };
@@ -79,7 +79,7 @@ function selectedPositions(selection: Gtk.SelectionModel): number[] {
     return positions;
 }
 
-function plannedSelection(context: SelectionContext, ids: string[]): MatchedRows | null {
+function plannedSelection(context: SelectionContext, ids: readonly string[]): MatchedRows | null {
     const { selection, collection } = context;
 
     if (selection === null || selection instanceof Gtk.NoSelection) {
@@ -160,7 +160,7 @@ function reportSelection(context: SelectionContext, ids: string[]): void {
     }
 }
 
-function settleSelection(context: SelectionContext, ids: string[], selectedIds: string[]): void {
+function settleSelection(context: SelectionContext, ids: string[], selectedIds: readonly string[]): void {
     if (hasSameIds(ids, selectedIds)) {
         rememberSelection(context, ids);
     } else {
@@ -179,7 +179,7 @@ function hasSelectionDrifted(actual: number[], planned: number[]): boolean {
  */
 function shownMode(
     mode: Gtk.SelectionMode | null | undefined,
-    selectedIds: string[] | null | undefined,
+    selectedIds: readonly string[] | null | undefined,
     onSelectionChanged: ((ids: string[]) => void) | null | undefined,
 ): Gtk.SelectionMode | null | undefined {
     return selectedIds === undefined && onSelectionChanged == null ? Gtk.SelectionMode.NONE : mode;
@@ -210,7 +210,7 @@ function didApplyPlanned(context: SelectionContext, selection: Gtk.SelectionMode
     }
 }
 
-function applyControlledSelection(context: SelectionContext, selectedIds: string[] | null | undefined): void {
+function applyControlledSelection(context: SelectionContext, selectedIds: readonly string[] | null | undefined): void {
     const { selection, collection } = context;
 
     if (selection === null || selection.getNItems() === 0) {
@@ -231,7 +231,7 @@ function applyControlledSelection(context: SelectionContext, selectedIds: string
 
 function reportDrift(
     context: SelectionContext,
-    selectedIds: string[] | null | undefined,
+    selectedIds: readonly string[] | null | undefined,
     positions: number[],
     onDrift: () => void,
 ): void {
@@ -244,7 +244,7 @@ function reportDrift(
 
 function observeSelection(
     context: SelectionContext,
-    selectedIds: string[] | null | undefined,
+    selectedIds: readonly string[] | null | undefined,
     onDrift: () => void,
 ): void {
     const { selection, collection, state } = context;

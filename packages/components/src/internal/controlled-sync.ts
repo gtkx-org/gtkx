@@ -11,8 +11,8 @@ type ControlledSyncOptions<T> = {
 };
 
 type HeldIdsOptions = {
-    value: string[] | null | undefined;
-    defaultValue: string[] | undefined;
+    value: readonly string[] | null | undefined;
+    defaultValue: readonly string[] | undefined;
     onChange: ((ids: string[]) => void) | null | undefined;
     /** The names of the value, default and handler props, for the development warning. */
     names: [value: string, defaultValue: string, onChange: string];
@@ -68,7 +68,7 @@ function useHeldIds(options: HeldIdsOptions): HeldIds {
     };
 }
 
-function hasSameIds(reported: string[], requested: string[]): boolean {
+function hasSameIds(reported: readonly string[], requested: readonly string[]): boolean {
     const wanted = new Set(requested);
     const actual = new Set(reported);
 

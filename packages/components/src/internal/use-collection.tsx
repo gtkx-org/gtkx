@@ -7,8 +7,10 @@ import type { ItemView } from "./item-view.js";
 import { useSelection } from "./selection.js";
 
 type CollectionDataOptions = {
-    items?: ListItem[] | undefined;
-    sections?: ListSection[] | undefined;
+    /** The name of the component, for the development warning. */
+    componentName: string;
+    items?: readonly ListItem[] | undefined;
+    sections?: readonly ListSection[] | undefined;
     isFlat?: boolean | undefined;
 };
 
@@ -29,9 +31,9 @@ type CollectionResult = {
  * model starts empty, so a column view holds its columns before it holds rows.
  */
 function useCollectionData(options: CollectionDataOptions): Collection {
-    const { items, sections, isFlat } = options;
+    const { componentName, items, sections, isFlat } = options;
     const source = useMemo(() => ({ items, sections, isFlat: isFlat === true }), [items, sections, isFlat]);
-    const [state] = useState(createCollectionState);
+    const [state] = useState(() => createCollectionState(componentName));
 
     useLayoutEffect(() => {
         syncCollection(state, source);

@@ -7,7 +7,7 @@ import { afterLayout, whenMapped } from "./layout.js";
 type SectionedWidget = Gtk.ListView | Gtk.ColumnView | Gtk.DropDown | Adw.ComboRow;
 
 type HeaderProps = {
-    sections?: ListSection[] | undefined;
+    sections?: readonly ListSection[] | undefined;
     renderHeader?: ListSectionRenderer<never> | null | undefined;
 };
 

@@ -6,8 +6,8 @@ import { joinParts } from "./keys.js";
 
 type ExpansionOptions = {
     collection: Collection;
-    expandedIds?: string[] | null | undefined;
-    defaultExpandedIds?: string[] | undefined;
+    expandedIds?: readonly string[] | null | undefined;
+    defaultExpandedIds?: readonly string[] | undefined;
     onExpandedChange?: ((ids: string[]) => void) | null | undefined;
 };
 
@@ -33,7 +33,7 @@ function reportExpansion(context: ExpansionContext, ids: string[]): void {
     }
 }
 
-function applyControlledExpansion(context: ExpansionContext, requested: string[] | null | undefined): void {
+function applyControlledExpansion(context: ExpansionContext, requested: readonly string[] | null | undefined): void {
     const { state } = context.collection;
 
     if (!state.isTree) {
