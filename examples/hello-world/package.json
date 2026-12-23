@@ -11,7 +11,9 @@
         "start": "node dist/bundle.mjs"
     },
     "dependencies": {
+        "@gtkx/cairo": "workspace:*",
         "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "react": "catalog:"
     },
     "devDependencies": {

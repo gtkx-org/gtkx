@@ -440,9 +440,15 @@ importers:
 
   examples/hello-world:
     dependencies:
+      '@gtkx/cairo':
+        specifier: workspace:*
+        version: link:../../packages/cairo
       '@gtkx/react':
         specifier: workspace:*
         version: link:../../packages/react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       react:
         specifier: 'catalog:'
         version: 19.3.1

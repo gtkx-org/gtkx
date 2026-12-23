@@ -146,6 +146,12 @@ jobs:
           - name: Portable addon
             args: -t smoke-portable
             user: root
+          - name: Packages on Glitter
+            args: -t smoke-packages
+            user: root
+          - name: Flatpak on Glitter
+            args: -t smoke-flatpak
+            user: root
     env:
       SWC_NATIVE_BINDING_CACHE: /tmp/swc-native-cache
     container:
