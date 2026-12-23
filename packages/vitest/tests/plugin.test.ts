@@ -6,6 +6,7 @@ import {
     resolveGlitter,
 } from "@gtkx/utils";
 import { execFile, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
     existsSync,
     mkdirSync,
@@ -642,6 +643,17 @@ describe("headless Vitest integration", () => {
         expect(result.status).toBe(0);
         expect(result.stdout).toMatch(/gtkx-xdg-/);
         expect(existsSync(result.stdout)).toBe(false);
+    });
+
+    it("ends a read of a worker's standard input", async () => {
+        const preload = new URL("../dist/worker-preload.js", import.meta.url).href;
+        const worker = spawn(
+            process.execPath,
+            ["--import", preload, "--eval", "process.exitCode = require('node:fs').readFileSync(0).length"],
+            { stdio: ["pipe", "ignore", "inherit"], timeout: 60_000, killSignal: "SIGKILL" },
+        );
+        await once(worker, "exit");
+        expect(worker.exitCode).toBe(0);
     });
 
     it("resolves its configuration without sway but fails to create the runner", async () => {

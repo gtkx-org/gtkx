@@ -25,6 +25,7 @@ import {
     createBusConfig,
     createHeadlessRuntimeMarker,
     HEADLESS_HELPER_ENV,
+    HEADLESS_OWNER_FIFO,
     HEADLESS_RUNTIME_MARKER,
     headlessRuntimeRoot,
     isSwayConfig,
@@ -40,6 +41,7 @@ type StaleHeadlessDisplay = {
 type HeadlessRuntime = {
     cleanupDirectory: CleanupDirectoryIdentity;
     owner: ProcessIdentity;
+    ownerFifo: number;
     helpers: ProcessIdentity[];
 };
 
@@ -114,16 +116,6 @@ const readOwnedFile = (path: string, runtimeDir: string, userId: number, require
     }
 };
 
-const hasOnlyBusConfig = (runtimeDir: string): boolean => {
-    try {
-        const entries = readdirSync(runtimeDir);
-
-        return entries.length === 1 && entries[0] === "session.conf";
-    } catch {
-        return false;
-    }
-};
-
 const hasGeneratedRuntimeFiles = (runtimeDir: string, userId: number): boolean => {
     const marker = readOwnedFile(join(runtimeDir, HEADLESS_RUNTIME_MARKER), runtimeDir, userId, 0o600);
     if (readHeadlessRuntimeState(runtimeDir, marker) !== undefined) return true;
@@ -134,11 +126,7 @@ const hasGeneratedRuntimeFiles = (runtimeDir: string, userId: number): boolean =
     }
 
     const sway = readOwnedFile(join(runtimeDir, "sway.conf"), runtimeDir, userId);
-    return (
-        marker === ["gtkx-headless-runtime-v1", `runtime=${runtimeDir}`, ""].join("\n") ||
-        (sway !== undefined && isSwayConfig(sway)) ||
-        hasOnlyBusConfig(runtimeDir)
-    );
+    return sway !== undefined && isSwayConfig(sway);
 };
 
 const readProcessArguments = (pid: number): string[] | undefined => {
@@ -272,6 +260,20 @@ const runtimeState = (runtimeDir: string, userId: number) =>
 const isCurrentOwner = (owner: ProcessIdentity): boolean =>
     readProcessIdentity(owner.pid)?.startTime === owner.startTime;
 
+const isOwnerFifoOpen = (runtimeDir: string): boolean => {
+    try {
+        // CodeQL requires a private creation mode even for opens that create nothing.
+        closeSync(openSync(join(runtimeDir, HEADLESS_OWNER_FIFO), constants.O_WRONLY | constants.O_NONBLOCK, 0o600));
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const hasOwner = (runtimeDir: string, owner: ProcessIdentity): boolean =>
+    isCurrentOwner(owner) || isOwnerFifoOpen(runtimeDir);
+
 const classifyRuntimeDirectory = (name: string, userId: number, live: ReadonlySet<string>): StaleHeadlessDisplay[] => {
     const runtimeDir = join(RUNTIME_ROOT, name);
     if (!isPrivateRuntimeDirectory(runtimeDir, userId)) return [];
@@ -280,7 +282,7 @@ const classifyRuntimeDirectory = (name: string, userId: number, live: ReadonlySe
     const owner = runtimeState(runtimeDir, userId)?.owner;
 
     if (
-        (owner === undefined ? live.has(runtimeDir) : isCurrentOwner(owner)) ||
+        (owner === undefined ? live.has(runtimeDir) : hasOwner(runtimeDir, owner)) ||
         !hasGeneratedRuntimeFiles(runtimeDir, userId)
     ) {
         return [];
@@ -319,7 +321,7 @@ const isReapable = (candidate: StaleHeadlessDisplay, userId: number, live: Reado
             ? candidate.owner === undefined && !live.has(candidate.runtimeDir)
             : owner.pid === candidate.owner?.pid &&
               owner.startTime === candidate.owner.startTime &&
-              !isCurrentOwner(owner);
+              !hasOwner(candidate.runtimeDir, owner);
     return ownershipMatches && hasGeneratedRuntimeFiles(candidate.runtimeDir, userId);
 };
 

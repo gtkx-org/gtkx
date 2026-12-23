@@ -309,6 +309,24 @@ it.each(["intact", "damaged"])(
     },
 );
 
+it("recovers a display whose owner has another PID in this namespace only once the owner is gone", async () => {
+    const display = await startOwner();
+    try {
+        const marker = join(display.runtimeDir, ".gtkx-headless-runtime");
+        writeFileSync(marker, readFileSync(marker, "utf8").replace(/^owner=.*$/m, "owner=4194304:1"));
+        ageRuntime(display.runtimeDir);
+        const candidates = () => findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === display.runtimeDir);
+        expect(candidates()).toEqual([]);
+        await killOwner(display);
+        expect(candidates()).toHaveLength(1);
+        expect(reapStaleHeadlessDisplays(candidates())).toEqual([display.runtimeDir]);
+        expect(display.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(false);
+        expect(existsSync(display.runtimeDir)).toBe(false);
+    } finally {
+        await removeDisplay(display);
+    }
+});
+
 it.each(["missing", "corrupt"])("stops owned helpers and descendants with a %s runtime marker", async (markerState) => {
     await withUnreadableDescendant(async (display, descendant) => {
         const marker = join(display.runtimeDir, ".gtkx-headless-runtime");
