@@ -89,6 +89,23 @@ export default defineConfig({
 
 [`FutureOptions`](/reference/@gtkx/config/index/type-aliases/FutureOptions) lists every flag, and [Controlled Props](/guide/controlled-props) describes `v3ControlledRestore`.
 
+### GTK from Glitter
+
+[Glitter](https://github.com/gtkx-org/glitter) is GTKX's own build of GTK and libadwaita, with fixes that their releases do not have yet. The [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag makes a project use it instead of the system's copies:
+
+```ts
+export default defineConfig({
+    applicationId: "com.example.Tasks",
+    future: { v3UseGlitter: true },
+});
+```
+
+Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`, `gtkx storybook` and Vitest load its libraries into the app. Every other library in `libraries` still comes from the system. An app that `gtkx build` or `gtkx deploy` makes still loads the system's GTK and libadwaita.
+
+GTKX downloads Glitter from GitHub when a command first needs it and keeps it in `~/.cache/gtkx/glitter`, where every project finds it. After that, no command needs the network. Cache that directory in CI. On a machine without network access, the error names the archive to download elsewhere and the path to place it at.
+
+Each version of GTKX pins one release of Glitter. To use a security release that came out later, name it in [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version).
+
 ## Generated bindings
 
 <span id="what-codegen-emits"></span>Run generation after installing dependencies or changing the configured libraries:

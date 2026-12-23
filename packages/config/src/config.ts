@@ -1,3 +1,4 @@
+import { GLITTER_VERSION } from "@gtkx/utils";
 import { createDefineConfig, type DefineConfig } from "c12";
 import { defu } from "defu";
 import { resolve } from "node:path";
@@ -55,7 +56,7 @@ type Config = {
     libraries?: string[] | undefined;
     /**
      * Additional GIR search directories, searched before the system ones. Relative paths are resolved from the
-     * project root.
+     * project root. With `future.v3UseGlitter` on, the GIR files of Glitter come first.
      *
      * Bindings load a library's functions from the shared library its GIR names in the `shared-library` attribute.
      * When the GIR has no such attribute, codegen takes the name from the library's typelib, as GJS does. It looks for
@@ -67,6 +68,12 @@ type Config = {
      * `gobject-introspection-1.0`
      */
     girPath?: string[] | undefined;
+    /**
+     * The release of Glitter, GTKX's build of GTK and libadwaita, that a project with `future.v3UseGlitter` on uses.
+     *
+     * @defaultValue `{}`: the release that this version of GTKX pins
+     */
+    glitter?: GlitterOptions | undefined;
     /**
      * Ids of GSettings schemas installed on the system, such as `org.gnome.desktop.interface`, to type for import as
      * `gsettings:<id>`. Codegen reads each from the first schema directory GLib searches that declares it, and fails for
@@ -325,6 +332,23 @@ type McpOptions = {
     readOnly?: boolean | undefined;
 };
 
+/** The `glitter` options: which release of GTKX's build of GTK and libadwaita the project uses. */
+type GlitterOptions = {
+    /**
+     * A release of the Glitter major version that GTKX pins, such as a security release that came out after this
+     * version of GTKX. GTKX checks the download against the digest that the release publishes.
+     *
+     * Projects that share their bindings, such as the apps of a pnpm workspace, must name the same release.
+     *
+     * @defaultValue The release that this version of GTKX pins
+     * @example
+     * ```ts
+     * glitter: { version: "50.1" },
+     * ```
+     */
+    version?: string | undefined;
+};
+
 /** The `deprecations` options: which deprecation warnings stay silent. */
 type DeprecationsOptions = {
     /**
@@ -554,6 +578,26 @@ type FutureOptions = {
      * getter returns, as `Gtk.AlertDialog.getMessage` does
      */
     v3NullableGetters?: boolean | undefined;
+    /**
+     * Whether the project uses [Glitter](https://github.com/gtkx-org/glitter), GTKX's own build of GTK and libadwaita,
+     * instead of the system's. Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`,
+     * `gtkx storybook` and Vitest load its libraries into the app and into the Node.js processes it forks. An app
+     * that `gtkx build` or `gtkx deploy` makes still loads the system's GTK and libadwaita.
+     *
+     * GTKX downloads the release that `glitter.version` names into `gtkx/glitter` in the user's cache directory, once
+     * for all projects.
+     *
+     * Glitter's GIR files also replace those of the libraries GTK depends on, so the bindings offer the API of
+     * GLib 2.84 even where the system has a later one. Other libraries, such as GtkSourceView, still come from the
+     * system.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
+     * must set it alike.
+     *
+     * @defaultValue `false`: the bindings are generated from the system's GIR files, and the app loads the system's
+     * GTK and libadwaita
+     */
+    v3UseGlitter?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -590,6 +634,7 @@ type ResolvedConfig = {
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
         v3NullableGetters: boolean;
+        v3UseGlitter: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -728,6 +773,16 @@ const mcpSchema = z.strictObject({
     readOnly: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<McpOptions>;
 
+const GLITTER_MAJOR = GLITTER_VERSION.slice(0, GLITTER_VERSION.indexOf("."));
+const GLITTER_VERSION_ERROR = `must be a release of Glitter ${GLITTER_MAJOR}, such as "${GLITTER_VERSION}"`;
+
+const glitterSchema = z.strictObject({
+    version: z
+        .string({ error: GLITTER_VERSION_ERROR })
+        .regex(new RegExp(String.raw`^${GLITTER_MAJOR}\.\d+$`), { error: GLITTER_VERSION_ERROR })
+        .optional(),
+}) satisfies z.ZodType<GlitterOptions>;
+
 const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
@@ -743,6 +798,7 @@ const futureSchema = z.strictObject({
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullableGetters: z.boolean({ error: "must be a boolean" }).optional(),
+    v3UseGlitter: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -770,6 +826,7 @@ const deprecationsSchema = z.strictObject({
 const configSchema = z.strictObject({
     libraries: librariesSchema.optional(),
     girPath: z.array(z.string(), { error: "must be an array of strings if provided" }).optional(),
+    glitter: glitterSchema.optional(),
     settingsSchemas: textList("schema id", "must be an array of schema ids if provided").optional(),
     applicationId: applicationIdSchema.optional(),
     reactCompiler: reactCompilerSchema.optional(),
@@ -914,6 +971,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
         v3NullableGetters: config.future?.v3NullableGetters === true,
+        v3UseGlitter: config.future?.v3UseGlitter === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
@@ -945,6 +1003,7 @@ export {
     type DeprecationsOptions,
     type ElementsOptions,
     type FutureOptions,
+    type GlitterOptions,
     type McpOptions,
     type McpSettings,
     type ReactCompilerOptions,

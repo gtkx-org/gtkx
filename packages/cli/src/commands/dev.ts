@@ -1,3 +1,4 @@
+import { resolveGlitterArgs } from "@gtkx/config/internal";
 import { once } from "@gtkx/utils";
 import { reapStaleHeadlessDisplaysAtStartup } from "@gtkx/vitest/headless";
 import { defineCommand } from "citty";
@@ -54,6 +55,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                 { mode: DEV_MODE, configFile },
                 configDependencies,
             );
+            const execArgv = await resolveGlitterArgs(config);
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;
             const releaseCheck = new AbortController();
@@ -63,6 +65,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                     entryPath,
                     cwd,
                     configFile,
+                    execArgv,
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
                     headless: args.headless,

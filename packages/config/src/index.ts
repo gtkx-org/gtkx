@@ -13,6 +13,7 @@ export {
     type ElementPropsExport,
     type ElementsOptions,
     type FutureOptions,
+    type GlitterOptions,
     type McpOptions,
     mergeConfig,
     type ModuleExport,

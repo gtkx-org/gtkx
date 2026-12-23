@@ -1,3 +1,5 @@
+import type { Config } from "@gtkx/config";
+import { resolveGlitterGirPath } from "@gtkx/config/internal";
 import { formatChildProcessError, resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -33,6 +35,17 @@ const resolveGirPath = (configGirPath: string[] | undefined, root: string = proc
 
     return [...new Set(paths)];
 };
+
+/**
+ * The directories to search for the `.gir` files of a project, in precedence order: that of its Glitter, whose GTK the
+ * project loads whatever its `girPath` holds, then those of {@link resolveGirPath}.
+ *
+ * @throws If the project's release of Glitter cannot be downloaded.
+ */
+const resolveProjectGirPath = async (config: Config, root: string): Promise<string[]> => [
+    ...(await resolveGlitterGirPath(config)),
+    ...resolveGirPath(config.girPath, root),
+];
 
 const pkgConfigError = (variable: string, error: unknown): Error => {
     const details = formatChildProcessError(error);
@@ -98,4 +111,4 @@ const resolveTypelibPath = (): string[] => {
     return [...new Set([...envPath, ...(typelibDir === undefined ? [] : [typelibDir]), ...SYSTEM_TYPELIB_PATHS])];
 };
 
-export { resolveGirPath, resolveTypelibPath };
+export { resolveGirPath, resolveProjectGirPath, resolveTypelibPath };

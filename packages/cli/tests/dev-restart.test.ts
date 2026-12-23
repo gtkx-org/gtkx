@@ -1,3 +1,4 @@
+import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
 import {
     existsSync,
     mkdirSync,
@@ -12,7 +13,7 @@ import {
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke, withSession } from "./invoke.js";
 
 describe("gtkx dev restarts", () => {
@@ -127,6 +128,47 @@ describe("gtkx dev restarts", () => {
         project.write("gir/Probe-1.0.gir", gir(["user_name", "host_name", "real_name"]));
         expect(await invoke(["build", "--cwd", project.root])).toContain("generated bindings out of date");
     }, 600_000);
+
+    it("loads Glitter into the app and its forked children only while future.v3UseGlitter is on", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.json");
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        const glitter = realpathSync(await resolveGlitter(GLITTER_VERSION, process.arch));
+        const glitterLibraries = [join(glitter, "lib/libadwaita-1.so.0"), join(glitter, "lib/libgtk-4.so.1")];
+        project.write(
+            "src/libraries.ts",
+            `import * as Adw from "@gtkx/gi/adw";
+            import { readFileSync } from "node:fs";
+            Adw.getMajorVersion();
+            const maps = readFileSync("/proc/self/maps", "utf8");
+            export const libraries = [...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1)\\.so\\S*/g))].sort();`,
+        );
+        project.write("src/child.ts", 'import { libraries } from "./libraries.js";\nprocess.send?.(libraries);');
+        project.write(
+            "src/index.ts",
+            `import { fork } from "node:child_process";
+            import { once } from "node:events";
+            import { writeFileSync } from "node:fs";
+            import { libraries } from "./libraries.ts";
+            const [child] = await once(fork(new URL("./child.js", import.meta.url)), "message");
+            writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({ app: libraries, child }));`,
+        );
+        const report = () => JSON.parse(readFileSync(readyPath, "utf8")) as { app: string[]; child: string[] };
+
+        await withSession("dev", project.root, readyPath, async () => {
+            const system = report();
+            expect(system.app).toHaveLength(2);
+            expect(system.child).toEqual(system.app);
+            expect(system.app).not.toEqual(glitterLibraries);
+
+            project.write("gtkx.config.ts", config.replace("{", '{"future":{"v3UseGlitter":true},'));
+            await expect.poll(report).toEqual({ app: glitterLibraries, child: glitterLibraries });
+
+            project.write("gtkx.config.ts", config);
+            await expect.poll(report).toEqual(system);
+        });
+    });
 
     it("restarts with the reinstalled dependency when the lockfile changes", async () => {
         using project = createProject({ codegen: true });

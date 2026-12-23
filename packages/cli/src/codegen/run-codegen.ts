@@ -1,15 +1,17 @@
 import { resolveStore } from "@gtkx/codegen";
 import {
-    type CodegenInputs,
     generateBindings,
     getShadowingStorePaths,
-    isCodegenStale,
     readGiStoreInputFiles,
-    resolveCodegenInputs,
     sweepProjectStaging,
 } from "@gtkx/codegen/internal";
 import type { Config, LoadConfigOptions } from "@gtkx/config";
-import { createConfigReloader, isAgentReferenceEnabled, isAgentRulesEnabled } from "@gtkx/config/internal";
+import {
+    createConfigReloader,
+    isAgentReferenceEnabled,
+    isAgentRulesEnabled,
+    resolveGlitterArgs,
+} from "@gtkx/config/internal";
 import { info } from "@gtkx/utils";
 import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -29,9 +31,8 @@ type RunCodegenOptions = {
     resolved: LoadedConfig;
     isForced?: boolean;
     lockTimeoutMs?: number | undefined;
-    inputs?: CodegenInputs;
     shouldPreserveI18nMetadata?: boolean | undefined;
-    onRegenerate?: (() => void) | undefined;
+    onRegenerate?: ((isMissing: boolean) => void) | undefined;
 };
 
 type LoadedConfig = Pick<CodegenContext, "config" | "configFile" | "isApplication" | "translationDomain">;
@@ -96,7 +97,6 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     const result = await generateBindings({
         cwd,
         config,
-        ...(options.inputs !== undefined && { inputs: options.inputs }),
         isForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,
         onRegenerate: options.onRegenerate,
@@ -146,48 +146,16 @@ const syncI18n = async (root: string, domain: string, shouldPreserveMetadataMess
     await emitI18nTypes(root);
 };
 
-const resolveInputsOrNull = (cwd: string, config: Config): CodegenInputs | null => {
-    try {
-        return resolveCodegenInputs(cwd, config);
-    } catch {
-        return null;
-    }
-};
-
-const regenerationAnnouncement = (
-    shouldAnnounce: boolean | undefined,
-    inputs: CodegenInputs | null,
-): (() => void) | undefined => {
-    if (!shouldAnnounce) {
-        return undefined;
-    }
-
-    const state = inputs === null || isCodegenStale(inputs) ? "missing" : "out of date";
-
-    return () => info(`generated bindings ${state}; running codegen...`);
-};
+const announceRegeneration = (isMissing: boolean): void =>
+    info(`generated bindings ${isMissing ? "missing" : "out of date"}; running codegen...`);
 
 const generate = async (context: CodegenContext, options: EnsureGeneratedOptions): Promise<boolean> => {
-    if (context.config.codegen === false) {
-        const result = await runCodegen({
-            cwd: context.root,
-            lockTimeoutMs: options.lockTimeoutMs,
-            resolved: context,
-            shouldPreserveI18nMetadata: options.shouldPreserveI18nMetadata,
-        });
-
-        return result.isRegenerated;
-    }
-
-    const inputs = resolveInputsOrNull(context.root, context.config);
-
     const result = await runCodegen({
         cwd: context.root,
         lockTimeoutMs: options.lockTimeoutMs,
         resolved: context,
         shouldPreserveI18nMetadata: options.shouldPreserveI18nMetadata,
-        onRegenerate: regenerationAnnouncement(options.shouldAnnounce, inputs),
-        ...(inputs !== null && { inputs }),
+        onRegenerate: options.shouldAnnounce ? announceRegeneration : undefined,
     });
 
     return result.isRegenerated;
@@ -225,7 +193,7 @@ const resolveConfigWatch = async (
     inputs: string[];
     resolvePaths: () => string[];
     resolveInputs: () => string[];
-    regenerate: () => Promise<string[]>;
+    regenerate: () => Promise<{ paths: string[]; execArgv: string[] }>;
 }> => {
     const { reload, resolvePaths } = await createConfigReloader(cwd, options, initialDependencies);
     const resolveInputs = (): string[] => [
@@ -240,9 +208,10 @@ const resolveConfigWatch = async (
         resolveInputs,
         regenerate: async () => {
             const loaded = await reload();
+            const execArgv = await resolveGlitterArgs(loaded.config);
             await runCodegen({ cwd, resolved: loaded, onRegenerate: () => info("regenerating bindings...") });
 
-            return resolvePaths();
+            return { paths: resolvePaths(), execArgv };
         },
     };
 };

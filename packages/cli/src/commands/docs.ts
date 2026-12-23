@@ -1,5 +1,5 @@
-import { mergeOmittedProps, resolveGirPath, resolveLibraries } from "@gtkx/codegen";
-import { readBuiltinElementsForDocs, writeDocs } from "@gtkx/codegen/internal";
+import { mergeOmittedProps, resolveLibraries } from "@gtkx/codegen";
+import { readBuiltinElementsForDocs, resolveProjectGirPath, writeDocs } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
 import { mergeControlledProps } from "@gtkx/config/elements";
 import {
@@ -54,7 +54,7 @@ const docs = defineCommand({
             );
         }
 
-        const girPath = resolveGirPath(config.girPath, cwd);
+        const girPath = await resolveProjectGirPath(config, cwd);
 
         if (girPath.length === 0) {
             throw new Error(

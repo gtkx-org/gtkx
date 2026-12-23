@@ -1,4 +1,10 @@
-import { type ProcessIdentity, readProcessIdentity, resolveExecutable } from "@gtkx/utils";
+import {
+    GLITTER_VERSION,
+    type ProcessIdentity,
+    readProcessIdentity,
+    resolveExecutable,
+    resolveGlitter,
+} from "@gtkx/utils";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
@@ -6,6 +12,7 @@ import {
     mkdtempDisposableSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     utimesSync,
@@ -269,6 +276,62 @@ describe("headless Vitest integration", () => {
         const report = JSON.parse(readFileSync(join(directory.path, "env.json"), "utf8")) as Record<string, unknown>;
         expect(report).toMatchObject({ GSK_RENDERER: "gl", GDK_DEBUG: "portals", display: true, bus: true });
         expect(report["XDG_RUNTIME_DIR"]).toMatch(/[/]gtkx-xdg-[A-Za-z0-9]{6}$/);
+    });
+
+    it("loads Glitter into the workers and forked children of a package under future.v3UseGlitter", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-glitter-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            "export default { codegen: false, future: { v3UseGlitter: true } };",
+        );
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { include: ["*.test.mjs"] } };`,
+        );
+        writeFileSync(
+            join(directory.path, "libraries.mjs"),
+            `import { readFileSync } from "node:fs";
+            const maps = readFileSync("/proc/self/maps", "utf8");
+            export const libraries = [...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1)\\.so\\S*/g))].sort();`,
+        );
+        writeFileSync(
+            join(directory.path, "child.mjs"),
+            'import { libraries } from "./libraries.mjs"; process.send(libraries);',
+        );
+        writeFileSync(
+            join(directory.path, "libraries.test.mjs"),
+            `import { test } from "vitest";
+            import { fork } from "node:child_process";
+            import { once } from "node:events";
+            import { writeFileSync } from "node:fs";
+            import { libraries } from "./libraries.mjs";
+            test("reports its libraries", async () => {
+                const [child] = await once(fork(new URL("./child.mjs", import.meta.url)), "message");
+                writeFileSync(new URL("./libraries.json", import.meta.url), JSON.stringify({ worker: libraries, child }));
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        const glitter = realpathSync(await resolveGlitter(GLITTER_VERSION, process.arch));
+        const libraries = [join(glitter, "lib/libadwaita-1.so.0"), join(glitter, "lib/libgtk-4.so.1")];
+        expect(JSON.parse(readFileSync(join(directory.path, "libraries.json"), "utf8"))).toEqual({
+            worker: libraries,
+            child: libraries,
+        });
     });
 
     it("lets workers cancelled by bail exit through their exit handlers", async () => {

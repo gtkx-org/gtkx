@@ -3,6 +3,8 @@ import {
     assertSupportedNodeVersion,
     configCandidatePaths,
     createConfigLoader,
+    LIBRARY_APPLICATION_ID,
+    resolveGlitterArgs,
     viteProjectRoot,
 } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
@@ -75,7 +77,8 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * `org.freedesktop.Notifications` with the replace flag, taking the name back when that daemon leaves.
  *
  * The processes and threads that a test starts, and those they start in turn, inherit
- * the worker's display and session bus.
+ * the worker's display and session bus. With `future.v3UseGlitter` on in the project's
+ * configuration, the workers and the Node.js processes they fork load GTK and libadwaita from Glitter.
  *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
@@ -106,13 +109,15 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
     assertSupportedNodeVersion();
     reapStaleHeadlessDisplaysAtStartup();
     const { configFile, localeDir, ...headlessOptions } = options;
-    const loadConfig = createConfigLoader({ configFile });
+    const loadConfig = createConfigLoader({ configFile, defaultApplicationId: LIBRARY_APPLICATION_ID });
 
     const configPlugin = createConfigPlugin({
         name: "gtkx:vitest",
         loadConfig,
         localeDir,
-        config(config) {
+        async config(config) {
+            const root = viteProjectRoot(config);
+            const { config: projectConfig } = await loadConfig.load(root);
             const env = config.test?.env ?? {};
 
             for (const name of PRIVATE_DISPLAY_ENV) {
@@ -122,8 +127,12 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
             return {
                 test: {
                     globals: true,
-                    execArgv: ["--disable-sigusr1", `--import=${headlessPreloadSpecifier(headlessOptions)}`],
-                    setupFiles: hasConfigFile(viteProjectRoot(config), configFile) ? [ELEMENTS_SETUP_PATH] : [],
+                    execArgv: [
+                        "--disable-sigusr1",
+                        ...(await resolveGlitterArgs(projectConfig)),
+                        `--import=${headlessPreloadSpecifier(headlessOptions)}`,
+                    ],
+                    setupFiles: hasConfigFile(root, configFile) ? [ELEMENTS_SETUP_PATH] : [],
                     testTimeout: config.test?.testTimeout ?? DEFAULT_TIMEOUT,
                     hookTimeout: config.test?.hookTimeout ?? DEFAULT_TIMEOUT,
                     pool: "forks",
