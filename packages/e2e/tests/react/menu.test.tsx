@@ -201,6 +201,13 @@ const buildMenu = (items: { label: string; action: string }[]): Gio.Menu => {
     return menu;
 };
 
+const MarkupMenu = ({ useMarkup }: { useMarkup: boolean }) => (
+    <GtkMenuButton
+        label="Menu"
+        menuModel={<GMenu items={[{ label: "<b>Open</b>", useMarkup, action: "win.open" }]} />}
+    />
+);
+
 const callbackAction = () => <GtkCallbackAction callback={() => true} />;
 
 const ItemMenu = ({ label }: { label: string }) => (
@@ -350,6 +357,34 @@ describe("render - Menu items", () => {
     it("reflects a reordered items array", async () => {
         const model = await renderItemListTransition(["A", "B", "C"], ["C", "A", "B"]);
         expect([itemLabel(model, 0), itemLabel(model, 1), itemLabel(model, 2)]).toEqual(["C", "A", "B"]);
+    });
+});
+
+describe("render - Menu item markup", () => {
+    it("renders the markup of a menu item", async () => {
+        await render(
+            <GtkPopoverMenuBar
+                menuModel={
+                    <GMenu
+                        items={[
+                            { label: "File", submenu: [{ label: "<b>Open</b>", useMarkup: true, action: "app.open" }] },
+                        ]}
+                    />
+                }
+            />,
+        );
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
+        expect(screen.getByText("Open")).toBeVisible();
+    });
+
+    it("shows the tags as text again when useMarkup becomes false", async () => {
+        const { rerender } = await render(<MarkupMenu useMarkup={true} />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        expect(screen.getByText("Open")).toBeVisible();
+
+        await rerender(<MarkupMenu useMarkup={false} />);
+        expect(screen.getByText("<b>Open</b>")).toBeVisible();
+        expect(screen.queryByText("Open")).toBeNull();
     });
 });
 
@@ -763,7 +798,7 @@ describe("render - Menu custom children", () => {
         expect(itemString(model, 1, "hidden-when")).toBe("action-disabled");
         expect(itemString(model, 1, "accel")).toBe("F11");
         expect(itemString(model, 1, "icon")).toBe("view-fullscreen-symbolic");
-        expect(model.getItemAttributeValue(1, "use-markup", null)?.getBoolean()).toBe(true);
+        expect(itemString(model, 1, "use-markup")).toBe("true");
         expect(itemString(model, 2, "display-hint")).toBe("circular-buttons");
         expect(itemString(requireLink(sectionAt(model, 2)), 0, "verb-icon")).toBe("zoom-in-symbolic");
     });

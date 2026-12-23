@@ -863,13 +863,8 @@ const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.
     },
 });
 
-const menuAttributeValue = (value: string | boolean | null): GLib.Variant | null => {
-    if (value === null) {
-        return null;
-    }
-
-    return typeof value === "boolean" ? GLib.Variant.newBoolean(value) : GLib.Variant.newString(value);
-};
+const menuAttributeValue = (value: string | boolean | null): GLib.Variant | null =>
+    value === null || value === false ? null : GLib.Variant.newString(String(value));
 
 const menuItemAttributes = Object.entries(MENU_ITEM_ATTRIBUTES).map(([prop, attribute]) =>
     value<Gio.MenuItem, string | boolean | null>(prop, (item, next) => {
