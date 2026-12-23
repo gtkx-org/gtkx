@@ -52,6 +52,7 @@ import { HIDDEN_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBraced } from "../../writer/emit.js";
 import { handlerSpec, THROWS_TEXT } from "./doc-spec.js";
+import { isRequiredParameter } from "./method.js";
 import { computeRecordFieldSlots } from "./record-layout.js";
 
 type VtableKind = "class" | "interface";
@@ -714,6 +715,12 @@ const isVtableSlotEligible = (context: ModuleContext, callback: GirCallback): bo
     );
 };
 
+/** The positions of the arguments, besides the instance, that a call through the slot refuses `null` for. */
+const requiredArgIndices = (context: ModuleContext, slot: VtableSlot, parameters: GirParameter[]): number[] =>
+    parameters.flatMap((parameter, index) =>
+        (index > 0 || !slot.hasInstanceArg) && isRequiredParameter(context, parameter) ? [index] : [],
+    );
+
 const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot: VtableSlot): string => {
     const { key, field, callback, byteOffset } = slot;
     const plan = slotParamPlan(context, callback);
@@ -738,6 +745,12 @@ const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot
     }
 
     lines.push(`argDescriptors: [${argDescriptors}],`, `returnDescriptor: ${returnDescriptor},`);
+
+    const requiredArgs = requiredArgIndices(context, slot, plan.parameters);
+
+    if (requiredArgs.length > 0) {
+        lines.push(`requiredArgs: [${requiredArgs.join(", ")}],`);
+    }
 
     if (!slot.hasInstanceArg) {
         lines.push("hasInstanceArg: false,");

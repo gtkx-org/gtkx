@@ -660,6 +660,37 @@ test("construction refuses a class that only a subclass implementing its virtual
     });
 });
 
+test("construction refuses a class its library's functions initialize, but not a registered subclass", async () => {
+    const typeName = `GtkxSocketSubclass${String(process.pid)}`;
+    const Subclass = registerClass(class extends Gio.Socket {}, { typeName });
+    // @ts-expect-error Socket is abstract
+    const Socket: new () => object = Gio.Socket;
+
+    expect(() => new Socket()).toThrow(Error);
+
+    await expectReleased(() => {
+        const socket = new Subclass({
+            family: Gio.SocketFamily.IPV4,
+            type: Gio.SocketType.DATAGRAM,
+            protocol: Gio.SocketProtocol.DEFAULT,
+        });
+
+        expect(socket.init(null)).toBe(true);
+        expect([socket.getFamily(), socket.getSocketType()]).toEqual([Gio.SocketFamily.IPV4, Gio.SocketType.DATAGRAM]);
+
+        return [socket];
+    });
+});
+
+test("construction of a registered subclass refuses a missing property an initialized class needs", () => {
+    const typeName = `GtkxObjectManagerClientSubclass${String(process.pid)}`;
+    const Subclass = registerClass(class extends Gio.DBusObjectManagerClient {}, { typeName });
+
+    // @ts-expect-error the object path is required
+    expect(() => new Subclass()).toThrow(TypeError);
+    expect(new Subclass({ objectPath: "/org/gtkx/Client" }).objectPath).toBe("/org/gtkx/Client");
+});
+
 test("PropertiesAccessorsObject accessor methods round trip scalar properties", () => {
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
     ao.setBoolean(true);

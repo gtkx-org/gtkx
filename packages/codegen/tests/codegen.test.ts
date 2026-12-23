@@ -8403,6 +8403,19 @@ describe("generated bindings", () => {
         expect(page("Gio.FileEnumerator")).not.toContain("runs `constructor`");
     });
 
+    it("names a factory an app can call on the page of a class whose new throws", () => {
+        const reference = loadApiReference({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, workspace),
+            resolveFrom: workspace,
+        });
+
+        for (const name of ["Gio.DBusProxy", "Gio.DBusConnection", "Gio.DBusObjectManagerClient"]) {
+            const result = reference.lookup(`${name}.constructor`);
+            expect(result.outcome === "page" ? result.markdown : "").toContain(`use ${name}.new(`);
+        }
+    });
+
     it("documents the members and types the bindings add with the text the reference gives them", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0"];

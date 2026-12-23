@@ -14,9 +14,10 @@ import { CONSTRUCT_NULLABILITY_OVERRIDES } from "../../gir/nullability-overrides
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
-import { type Callables, staticMembers } from "./callables.js";
+import { type Callables, matchStaticFinishFunction, staticMembers } from "./callables.js";
 import { parentCompanionRef } from "./companion.js";
 import { getDoc } from "./doc-spec.js";
+import { isAsyncReadyCallback } from "./method.js";
 import { isNullablePropertyWrite } from "./property-accessor.js";
 
 type ClassConstructorSpec = {
@@ -183,23 +184,32 @@ const isSelfReturning = (context: ModuleContext, klass: GirClass, callable: GirF
     return name?.namespaceName === context.namespace.name && name.typeName === klass.name;
 };
 
+/** The call that creates an instance of the class: a function returning one, or a promise of one. */
 const constructionHint = (context: ModuleContext, klass: GirClass, callables: Callables): string | undefined => {
-    const candidates = staticMembers(context, callables).filter(({ callable }) =>
-        isSelfReturning(context, klass, callable),
+    const siblings = [...callables.constructors, ...callables.functions];
+    const finishFunctionFor = new Map(
+        siblings.map((callable) => [callable, matchStaticFinishFunction(context, callable, siblings)]),
+    );
+    const finishFunctions = new Set(finishFunctionFor.values());
+    const candidates = staticMembers(context, callables).filter(
+        ({ callable }) =>
+            !finishFunctions.has(callable) &&
+            isSelfReturning(context, klass, finishFunctionFor.get(callable) ?? callable),
     );
 
     const candidate =
         candidates.find(({ name }) => name === "newFull") ??
         candidates.find(({ name }) => name === "new") ??
+        candidates.find(({ callable }) => finishFunctionFor.get(callable) !== undefined) ??
         candidates[0];
 
     if (candidate === undefined) {
         return undefined;
     }
 
-    const args = inputParameters(context.library, candidate.callable).map(({ parameter, index }) =>
-        parameterIdentifier(parameter, index),
-    );
+    const args = inputParameters(context.library, candidate.callable)
+        .filter(({ parameter }) => !isAsyncReadyCallback(context, parameter))
+        .map(({ parameter, index }) => parameterIdentifier(parameter, index));
 
     return `${candidate.name}(${args.join(", ")})`;
 };
@@ -208,26 +218,50 @@ const SINGLETON_ACTIONS: Set<string> = new Set(["Gtk.ActivateAction", "Gtk.Mnemo
 
 const INITIALIZATION_INTERFACES: Set<string> = new Set(["AsyncInitable", "Initable"]);
 const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
+    "Atspi.EventListener",
     "Atspi.Relation",
+    "Flatpak.TransactionOperation",
     "Gck.Enumerator",
     "Gdk.DmabufTexture",
     "Gdk.GLTexture",
     "Gdk.MemoryTexture",
+    "GdkPixbuf.PixbufSimpleAnimIter",
     "GdkWayland.WaylandMonitor",
     "GdkWayland.WaylandSeat",
     "GdkWayland.WaylandSurface",
     "GdkX11.X11DeviceManagerXI2",
     "GdkX11.X11Display",
+    "GdkX11.X11Screen",
     "GdkX11.X11Surface",
     "Gio.DBusMenuModel",
     "Gio.InetAddress",
+    "Gio.NativeSocketAddress",
+    "Gly.EncodedImage",
+    "Gly.Frame",
+    "Gly.Image",
     "GstGL.GLUpload",
     "GstVulkan.VulkanFullScreenQuad",
     "Gtk.CallbackAction",
+    "Gtk.PrintContext",
     "Gtk.StackPage",
     "GUPnP.Service",
+    "Manette.Device",
+    "NM.AccessPoint",
+    "NM.ActiveConnection",
+    "NM.Checkpoint",
+    "NM.RemoteConnection",
+    "NM.WifiP2PPeer",
+    "NM.WimaxNsp",
+    "Pango.Layout",
     "PangoXft.Renderer",
+    "Poppler.Annot",
+    "Poppler.FormField",
+    "Poppler.Layer",
+    "Poppler.Page",
+    "Poppler.StructureElement",
     "WebKit.AuthenticationRequest",
+    "WebKit.BackForwardList",
+    "WebKit.BackForwardListItem",
     "WebKit.CookieManager",
     "WebKit.DeviceInfoPermissionRequest",
     "WebKit.FileChooserRequest",
@@ -235,39 +269,47 @@ const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
     "WebKit.GeolocationManager",
     "WebKit.GeolocationPermissionRequest",
     "WebKit.MediaKeySystemPermissionRequest",
+    "WebKit.Notification",
     "WebKit.NotificationPermissionRequest",
+    "WebKit.ResponsePolicyDecision",
+    "WebKit.URISchemeRequest",
     "WebKit.UserMediaPermissionRequest",
     "WebKit.WebInspector",
+    "WebKitWebProcessExtension.Frame",
+    "WebKitWebProcessExtension.WebPage",
     "Wp.ImplNode",
     "Xdp.Session",
 ]);
-const SUBCLASS_ONLY_CLASSES: Set<string> = new Set(["Gio.FileEnumerator", "Gio.FileIOStream", "WebKit.WebViewBase"]);
+const SUBCLASS_ONLY_CLASSES: Set<string> = new Set([
+    "GdkPixbuf.PixbufAnimation",
+    "Gio.FileEnumerator",
+    "Gio.FileIOStream",
+    "WebKit.WebViewBase",
+]);
 
 const isSubclassOnly = (klass: GirClass, namespaceName: string): boolean =>
     SUBCLASS_ONLY_CLASSES.has(`${namespaceName}.${klass.name}`);
+
+/** Whether only a factory function creates working instances of the class, so `new` on it and its subclasses throws. */
+const isFactoryInitialized = (context: ModuleContext, klass: GirClass, namespaceName: string): boolean =>
+    ancestorChain(context.library, klass, namespaceName).some((ancestor) =>
+        FACTORY_INITIALIZED_CLASSES.has(`${ancestor.namespaceName}.${ancestor.klass.name}`),
+    );
+
+/** Whether the class's instances need the initialization of `Gio.Initable` or `Gio.AsyncInitable` after construction. */
+const isInitable = (context: ModuleContext, klass: GirClass, namespaceName: string): boolean =>
+    ancestorChain(context.library, klass, namespaceName).some((ancestor) =>
+        resolveInterfaces(context.library, ancestor.namespaceName, ancestor.klass.implements).some(
+            (entry) => entry.namespaceName === "Gio" && INITIALIZATION_INTERFACES.has(entry.klass.name),
+        ),
+    );
 
 /** Whether a factory function has to create the class's instances, so `new` on the class throws. */
 const requiresFactoryInitialization = (
     context: ModuleContext,
     klass: GirClass,
     namespaceName: string = context.namespace.name,
-): boolean => {
-    for (const ancestor of ancestorChain(context.library, klass, namespaceName)) {
-        if (FACTORY_INITIALIZED_CLASSES.has(`${ancestor.namespaceName}.${ancestor.klass.name}`)) {
-            return true;
-        }
-
-        const interfaces = resolveInterfaces(context.library, ancestor.namespaceName, ancestor.klass.implements);
-
-        if (
-            interfaces.some((entry) => entry.namespaceName === "Gio" && INITIALIZATION_INTERFACES.has(entry.klass.name))
-        ) {
-            return true;
-        }
-    }
-
-    return false;
-};
+): boolean => isFactoryInitialized(context, klass, namespaceName) || isInitable(context, klass, namespaceName);
 
 const isAbstractClass = (
     context: ModuleContext,
@@ -279,13 +321,23 @@ const isAbstractClass = (
     isFundamentalClass(context, klass, namespaceName) ||
     requiresFactoryInitialization(context, klass, namespaceName);
 
-const initializationMessage = (qualified: string, hint: string | undefined): string => {
-    const reason = `Cannot construct ${qualified} with new: it must be initialized by a factory`;
+const FACTORY_REASON = "it must be initialized by a factory";
+const SUBCLASS_REASON = "only its subclasses can be constructed";
+const INITABLE_SUBCLASS_NOTE =
+    " An object of a subclass passed to `registerClass` needs a call to its `init` or `initAsync` method before you " +
+    "use it.";
 
-    return hint === undefined ? `${reason}.` : `${reason}; use ${qualified}.${hint} instead.`;
+/** The message of the error `new` on the class throws, which names the factory to call instead when it has one. */
+const constructionMessage = (context: ModuleContext, spec: ClassConstructorSpec, reason: string): string => {
+    const qualified = `${context.namespace.name}.${spec.className}`;
+    const hint = constructionHint(context, spec.klass, spec.callables);
+    const refusal = `Cannot construct ${qualified} with new: ${reason}`;
+
+    return hint === undefined ? `${refusal}.` : `${refusal}; use ${qualified}.${hint} instead.`;
 };
 
-const renderConstructionGuard = (context: ModuleContext, spec: ClassConstructorSpec, message: string): string => {
+const renderFactoryGuard = (context: ModuleContext, spec: ClassConstructorSpec): string => {
+    const message = constructionMessage(context, spec, FACTORY_REASON);
     const doc = renderRejectingConstructorDoc(context, spec.className, message);
     const rejection = `throw new globalThis.Error(${sourceStringLiteral(message)});`;
 
@@ -298,11 +350,24 @@ const renderConstructionGuard = (context: ModuleContext, spec: ClassConstructorS
     return `${doc}${renderBlock("constructor()", `${renderBlock("if (new.target)", rejection)}\nsuper();`)}`;
 };
 
-const renderInitializationGuard = (context: ModuleContext, spec: ClassConstructorSpec): string => {
-    const qualified = `${context.namespace.name}.${spec.className}`;
-    const hint = constructionHint(context, spec.klass, spec.callables);
+/** Whether `new` throws for the class itself, while its subclasses can be constructed. */
+const rejectsOnlyItself = (context: ModuleContext, klass: GirClass): boolean =>
+    isSubclassOnly(klass, context.namespace.name) || isInitable(context, klass, context.namespace.name);
 
-    return renderConstructionGuard(context, spec, initializationMessage(qualified, hint));
+/** A constructor taking the class's `props` that throws for the class itself and constructs its subclasses. */
+const renderSubclassConstructor = (context: ModuleContext, spec: ClassConstructorSpec, header: string): string => {
+    const { klass, className } = spec;
+    const isConstructedByFactory = !klass.isAbstract && !isSubclassOnly(klass, context.namespace.name);
+    const message = constructionMessage(context, spec, isConstructedByFactory ? FACTORY_REASON : SUBCLASS_REASON);
+    const note = isInitable(context, klass, context.namespace.name) ? INITABLE_SUBCLASS_NOTE : "";
+    const guard = renderBlock(
+        `if (new.target === ${privateName(className)})`,
+        `throw new globalThis.Error(${sourceStringLiteral(message)});`,
+    );
+
+    const doc = renderRejectingConstructorDoc(context, className, `${message}${note}`);
+
+    return `${doc}${renderBlock(header, `${guard}\nsuper(props);`)}`;
 };
 
 /**
@@ -333,8 +398,8 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
         return undefined;
     }
 
-    if (requiresFactoryInitialization(context, klass)) {
-        return renderInitializationGuard(context, spec);
+    if (isFactoryInitialized(context, klass, context.namespace.name)) {
+        return renderFactoryGuard(context, spec);
     }
 
     if (SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
@@ -351,7 +416,7 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
 
     const props = collectConstructableProps(context, klass);
 
-    if (props.length === 0 && !isSubclassOnly(klass, context.namespace.name)) {
+    if (props.length === 0 && !rejectsOnlyItself(context, klass)) {
         return undefined;
     }
 
@@ -456,14 +521,8 @@ const renderTranslatingConstructor = (
     const propsType = `${constructorPropsRef(context, className)}${renderAlternativesType(context, alternatives)}`;
     const header = `constructor(props: ${propsType}${defaultProps})`;
 
-    if (isSubclassOnly(klass, context.namespace.name)) {
-        const message = `Cannot construct ${context.namespace.name}.${className} with new: only its subclasses can be constructed.`;
-        const guard = renderBlock(
-            `if (new.target === ${privateName(className)})`,
-            `throw new globalThis.Error(${sourceStringLiteral(message)});`,
-        );
-
-        return `${renderRejectingConstructorDoc(context, className, message)}${renderBlock(header, `${guard}\nsuper(props);`)}`;
+    if (rejectsOnlyItself(context, klass)) {
+        return renderSubclassConstructor(context, spec, header);
     }
 
     const doc = renderPropsConstructorDoc(context, className, "properties", required, alternatives);

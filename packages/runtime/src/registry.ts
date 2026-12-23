@@ -88,6 +88,11 @@ type VfuncDescriptor = {
     hasInstanceArg?: boolean;
     /** Descriptor for each argument the slot receives. */
     argDescriptors: Descriptor[];
+    /**
+     * Positions in `VfuncDescriptor.argDescriptors` of the arguments, besides the instance, that a
+     * call through the slot refuses `null` and `undefined` for instead of passing `NULL` to C.
+     */
+    requiredArgs?: number[];
     /** Descriptor for the value the slot returns. */
     returnDescriptor: Descriptor;
     /**
