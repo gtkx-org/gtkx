@@ -449,7 +449,12 @@ type ColumnViewProps<T = unknown, S = unknown, I extends string = string> = Omit
 type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & {
     /** Id of the currently selected item, making the selection controlled. */
     selectedId?: I | undefined;
-    /** Called with the selected id, or `null` when the model becomes empty. */
+    /**
+     * Called with the selected id when the user or the widget changes the selection, or when `selectedId` names an
+     * item that is not in the collection. The widget then shows another item, and this reports the id of that one.
+     * Called with `null` when the collection becomes empty. Any other `selectedId` change is not reported back, and a
+     * collection that is still empty reports nothing.
+     */
     onSelectionChanged?: ((id: I | null) => void) | null | undefined;
     /**
      * Returns the text of an item. The search of the popup matches it, a `ComboRow` with `useSubtitle` shows it as its
