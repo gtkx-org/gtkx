@@ -43,10 +43,18 @@ const mappedToplevels = (): Gtk.Window[] =>
         .filter(isWindow)
         .filter((window) => window.getMapped());
 
-const isAllocated = (widget: Gtk.Widget): boolean => {
-    const [isComputed, allocation] = widget.computeBounds(widget);
+/** Whether a widget asks for no width beyond its padding, border and margins, so that a layout leaves its content empty. */
+const isContentless = (widget: Gtk.Widget): boolean => {
+    const [, naturalWidth] = widget.measure(Gtk.Orientation.HORIZONTAL, -1);
 
-    return isComputed && allocation.getWidth() > 0;
+    return naturalWidth <= widget.getAllocatedWidth() + widget.getMarginStart() + widget.getMarginEnd();
+};
+
+/** Whether a widget has been given a size. Its bounds alone do not tell, as they include its padding from the start. */
+const isAllocated = (widget: Gtk.Widget): boolean => {
+    const [isComputed, bounds] = widget.computeBounds(widget);
+
+    return isComputed && bounds.getWidth() > 0 && (widget.getWidth() > 0 || isContentless(widget));
 };
 
 const activeToplevel = (): Gtk.Window | null => mappedToplevels().find((toplevel) => toplevel.isActive()) ?? null;

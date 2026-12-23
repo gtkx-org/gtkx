@@ -8,7 +8,8 @@ import { editableLabelClickGesture, isEditableLabelText } from "./editable-label
 import { wrapPointerEvent } from "./event-wrapper.js";
 import { selectContainerChild, unselectOtherChildren } from "./indexed-children.js";
 import { labelClickGesture } from "./label-click.js";
-import { isClickTransparent, isColumnHeader, type NativeClick, nativeClickFor } from "./native-click.js";
+import { listRowClickGesture } from "./list-row-click.js";
+import { isClickTransparent, isColumnHeader, isFactoryRow, type NativeClick, nativeClickFor } from "./native-click.js";
 import {
     approachPress,
     createPointerSequence,
@@ -197,27 +198,22 @@ const headerPressGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
 
 type RowInListBox = { row: Gtk.ListBoxRow; listBox: Gtk.ListBox };
 
-/** Activates a list box row as a click does: its action when it has one, or the list box's `row-activated`. */
-const activateListBoxRow = ({ row, listBox }: RowInListBox): void => {
-    if (!row.getActivatable()) {
-        return;
-    }
+/** Focuses a list box row as a click does in GTK, unless a widget inside it has the focus or a click never focuses it. */
+const focusListBoxRow = (row: Gtk.ListBoxRow): void => {
+    const focused = row.getRoot()?.getFocus();
 
-    const action = row.getActionName();
-
-    if (action === null) {
-        listBox.emit("row-activated", row);
-    } else {
-        row.activateAction(action, row.getActionTargetValue());
+    if (row.getFocusOnClick() && focused?.isAncestor(row) !== true) {
+        row.grabFocus();
     }
 };
 
 /**
- * Replaces a list box's selection with the row as a click does in GTK, which reports the selection even when the row
- * was already selected.
+ * Focuses the row and replaces the list box's selection with it as a click does in GTK, which reports the selection
+ * even when the row was already selected.
  */
 const updateListBoxSelection = ({ row, listBox }: RowInListBox): void => {
     const wasSelected = row.isSelected();
+    focusListBoxRow(row);
     replaceContainerSelection(listBox, row);
 
     if (wasSelected) {
@@ -228,35 +224,26 @@ const updateListBoxSelection = ({ row, listBox }: RowInListBox): void => {
 
 /**
  * GTK's own click gesture of a list box, whose handlers never claim the sequence, so the press and the release go on to
- * the list box's ancestors. A release on the pressed row selects and activates it after a single click when the list
- * box activates rows on a single click, and replaces the selection with it otherwise; a second press activates it when
- * the list box does not. A press that moves or holds too long to be a click does neither.
+ * the list box's ancestors. A release on the pressed row selects, focuses and activates it after a single click when the
+ * list box activates rows on a single click, and otherwise focuses it and replaces the selection with it, for which
+ * GTK's handler reads the modifiers of a real event; a second press activates it when the list box does not. A press
+ * that moves or holds too long to be a click does neither.
  */
 const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick): NativeGesture => {
-    let rowAtPress: Gtk.ListBoxRow | null = null;
     let isActive = true;
 
     return {
         gesture,
-        pressed: (nPress, _x, y) => {
-            rowAtPress = pressed.listBox.getRowAtY(Math.trunc(y));
-
-            if (nPress === 2 && !pressed.listBox.getActivateOnSingleClick()) {
-                activateListBoxRow(pressed);
-            }
+        pressed: (nPress, x, y) => {
+            gesture.emit("pressed", nPress, x, y);
         },
         stopped: () => {
             isActive = false;
         },
-        released: (nPress, _x, y) => {
-            if (!isActive || pressed.listBox.getRowAtY(Math.trunc(y)) !== rowAtPress) {
-                return;
-            }
-
+        released: (nPress, x, y) => {
             if (nPress === 1 && pressed.listBox.getActivateOnSingleClick()) {
-                pressed.listBox.selectRow(pressed.row);
-                activateListBoxRow(pressed);
-            } else {
+                gesture.emit("released", nPress, x, y);
+            } else if (isActive && pressed.listBox.getRowAtY(Math.trunc(y)) === pressed.row) {
                 updateListBoxSelection(pressed);
             }
         },
@@ -273,11 +260,12 @@ const listBoxRowFor = (widget: Gtk.Widget): RowInListBox | null => {
 type ChildInFlowBox = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
 
 /**
- * Replaces a flow box's selection with the child as a click does in GTK, which reports the selection even when the
- * child was already selected.
+ * Focuses the child and replaces the flow box's selection with it as a click does in GTK, which reports the selection
+ * even when the child was already selected.
  */
 const updateFlowBoxSelection = ({ child, flowBox }: ChildInFlowBox): void => {
     const wasSelected = child.isSelected();
+    child.grabFocus();
     replaceContainerSelection(flowBox, child);
 
     if (wasSelected) {
@@ -286,38 +274,35 @@ const updateFlowBoxSelection = ({ child, flowBox }: ChildInFlowBox): void => {
 };
 
 /**
- * GTK's own click gesture of a flow box. A release on the pressed child claims the sequence, then selects and
- * activates the child when the flow box activates children on a single click, and replaces the selection with it
- * otherwise; a second press claims the sequence and activates the child when the flow box does not. A press that moves
- * or holds too long to be a click does neither.
+ * GTK's own click gesture of a flow box. A release on the pressed child claims the sequence, then selects, focuses and
+ * activates the child when the flow box activates children on a single click, and otherwise focuses it and replaces the
+ * selection with it, for which GTK's handler reads the modifiers of a real event; a second press claims the sequence
+ * and activates the child when the flow box does not. A press that moves or holds too long to be a click does neither.
  */
 const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick): NativeGesture => {
-    let childAtPress: Gtk.FlowBoxChild | null = null;
     let isActive = true;
 
     return {
         gesture,
         pressed: (nPress, x, y) => {
-            childAtPress = pressed.flowBox.getChildAtPos(Math.trunc(x), Math.trunc(y));
-
             if (nPress === 2 && !pressed.flowBox.getActivateOnSingleClick()) {
                 gesture.setState(Gtk.EventSequenceState.CLAIMED);
-                pressed.flowBox.emit("child-activated", pressed.child);
             }
+
+            gesture.emit("pressed", nPress, x, y);
         },
         stopped: () => {
             isActive = false;
         },
-        released: (_nPress, x, y) => {
-            if (!isActive || pressed.flowBox.getChildAtPos(Math.trunc(x), Math.trunc(y)) !== childAtPress) {
+        released: (nPress, x, y) => {
+            if (!isActive || pressed.flowBox.getChildAtPos(Math.trunc(x), Math.trunc(y)) !== pressed.child) {
                 return;
             }
 
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
 
             if (pressed.flowBox.getActivateOnSingleClick()) {
-                pressed.flowBox.selectChild(pressed.child);
-                pressed.flowBox.emit("child-activated", pressed.child);
+                gesture.emit("released", nPress, x, y);
             } else {
                 updateFlowBoxSelection(pressed);
             }
@@ -388,6 +373,10 @@ const knownGestureFor = (widget: Gtk.Widget): GestureModel | null => {
 
     if (widget instanceof Gtk.Switch) {
         return (gesture) => switchClickGesture(widget, gesture);
+    }
+
+    if (isFactoryRow(widget)) {
+        return (gesture) => listRowClickGesture(widget, gesture);
     }
 
     return textGestureFor(widget) ?? itemGestureFor(widget);
@@ -524,17 +513,13 @@ const collectHeldTargets = (target: Gtk.Widget): ClickTarget[] =>
             ),
         );
 
-const applyClickOutcome = (target: ClickTarget, nPress: number, modifiers: Gdk.ModifierType): void => {
-    target.native?.(target.widget, nPress, modifiers);
-};
-
 const toNativeStop = (target: ClickTarget): NativeStop => ({
     widget: target.widget,
     gestures: target.gestures,
     claimsAt: target.isClaiming ? target.widget : null,
     isHandling: target.isHandling,
-    applyOutcome: (nPress, modifiers) => {
-        applyClickOutcome(target, nPress, modifiers);
+    applyOutcome: () => {
+        target.native?.(target.widget);
     },
 });
 
@@ -577,13 +562,6 @@ const createHeldSequence = (
                 : undefined,
     });
 
-/** Applies the outcome GTK's own widgets give the clicks the sequence completed, such as selecting a row. */
-const finishClick = (sequence: PointerSequence): void => {
-    for (const stop of sequence.released) {
-        stop.applyOutcome(sequence.nPress, sequence.modifiers);
-    }
-};
-
 const deliverClick = async (
     state: UserEventState,
     widget: Gtk.Widget,
@@ -607,9 +585,6 @@ const deliverClick = async (
         }),
         ...presses.flat(),
         () => {
-            finishClick(sequence);
-        },
-        () => {
             restPointer(sequence);
         },
     );
@@ -628,4 +603,4 @@ const dblClick = (state: UserEventState, widget: Gtk.Widget, options: PointerOpt
 const tripleClick = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
     deliverClick(state, widget, 3, options);
 
-export { createClickSequence, createHeldSequence, finishClick, click, dblClick, tripleClick };
+export { createClickSequence, createHeldSequence, click, dblClick, tripleClick };

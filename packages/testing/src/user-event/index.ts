@@ -45,17 +45,18 @@ type UserEvent = {
      */
     setup: (options?: UserEventOptions) => UserEvent;
     /**
-     * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can
-     * be targeted, as GTK picks it. Gestures on the widget get the point exactly as given. The click reaches GTK's own
-     * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, switches, spin buttons, text
-     * fields, label links, menu items, rows and tabs. Where a user's click does nothing, neither does this one: an
-     * expander toggles only from its title, so click the text of its label. A click outside an open autohide popover,
-     * such as a menu, closes it and reaches no widget. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
-     * proposal with the arrow keys and `{Enter}`. A click on a column view header replaces the sort with that column,
-     * where a real click keeps the columns sorted before as tie-breakers, because GTK offers no public way to add a
-     * column to the sort. As in Testing Library, a click that nothing handles is not an error. Under
-     * `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless it is there
-     * already, and stays there.
+     * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can be
+     * targeted, as GTK picks it. A widget that is scrolled out of view or covered takes the click as if it were in
+     * view. Gestures on the widget get the point exactly as given. The click reaches GTK's own pointer handling only
+     * where `@gtkx/testing` knows its outcome, as for buttons, switches, spin buttons, text fields, label links, menu
+     * items, rows and tabs. Where a user's click does nothing, neither does this one: an expander toggles only from its
+     * title, so click the text of its label. A click outside an open autohide popover, such as a menu, closes it and
+     * reaches no widget. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or
+     * `{Enter}` on a swatch with `keyboard`, and choose a proposal with the arrow keys and `{Enter}`. A click on a
+     * column view header replaces the sort with that column, where a real click keeps the columns sorted before as
+     * tie-breakers, because GTK offers no public way to add a column to the sort. As in Testing Library, a click that
+     * nothing handles is not an error. Under `future.v3PointerCrossings`, the pointer first moves onto the point as
+     * `hover` moves it, unless it is there already, and stays there.
      */
     click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**

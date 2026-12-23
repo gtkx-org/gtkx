@@ -60,15 +60,11 @@ const nextSortDirection = (view: Gtk.ColumnView, column: Gtk.ColumnViewColumn): 
     return invertedSortDirection(sorter.getPrimarySortOrder());
 };
 
-const applyHeaderClick = (header: Gtk.Widget, nPress: number): void => {
+const applyHeaderClick = (header: Gtk.Widget): void => {
     const view = ancestorFor(header, Gtk.ColumnView);
     const column = view === null ? null : sortableColumnFor(header, view);
 
-    if (view === null || column === null) {
-        return;
-    }
-
-    for (let press = 1; press <= nPress; press++) {
+    if (view !== null && column !== null) {
         view.sortByColumn(column, nextSortDirection(view, column));
     }
 };
