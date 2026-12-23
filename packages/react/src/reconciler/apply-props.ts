@@ -99,6 +99,7 @@ const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const VISIBLE_PROP = "visible";
 const GROUP_PROP = "group";
+const TITLEBAR_PROP = "titlebar";
 
 /**
  * A write of `true` to an anchored prop waiting for the widget to be on screen: written unseen by any handler when a
@@ -123,6 +124,8 @@ const placedPositions: Map<ElementNode, Set<string>> = new Map();
 const changedElements: Set<ElementNode> = new Set();
 const groupedButtons: Set<ElementNode> = new Set();
 const changedGroups: Map<unknown, ElementNode> = new Map();
+const widgetPropsHeld: WeakMap<ElementNode, Set<string>> = new WeakMap();
+const pendingHandovers: Map<ElementNode, Map<string, () => void>> = new Map();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -588,6 +591,12 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
         return;
     }
 
+    if (info.siblingNameProps.has(name) && !isUncommitted(node)) {
+        yieldName(node, name);
+
+        return;
+    }
+
     assertKnownProp(node, info, delta, consumed);
 
     if ((value === null && prevValue === undefined) || (value === undefined && isRoutedSlot(node, name))) {
@@ -595,7 +604,7 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
     }
 
     if (value instanceof GObject.Object || prevValue instanceof GObject.Object) {
-        placeObjectProp(node, info, name, value);
+        placeObjectProp(node, info, delta);
 
         return;
     }
@@ -649,22 +658,97 @@ const flushGroups = (): void => {
     }
 };
 
+/** Queues `take`, which writes to `name` of `node` what another element lets go of during the commit. */
+const queueHandover = (node: ElementNode, name: string, take: () => void): void => {
+    pendingHandovers.getOrInsertComputed(node, () => new Map()).set(name, take);
+};
+
 /**
- * Places the native object that `node` passes as `name`. On an element React has not committed yet, the write waits
- * for the end of the commit that inserts it, so a render React abandons leaves the object free for the render React
- * tries next. The end of the commit also regroups a button whose `group` changed, as {@link flushGroups} says.
+ * Gives the elements in place the widgets and names that others held when React updated them, now that the commit has
+ * updated and removed those others.
  */
-const placeObjectProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
+const flushHandovers = (): void => {
+    for (const [node, takes] of pendingHandovers) {
+        pendingHandovers.delete(node);
+
+        for (const take of takes.values()) {
+            runCommitWork(node, take);
+        }
+    }
+};
+
+/**
+ * Clears `name`, which names `node` among its siblings, and leaves the rendered name to {@link flushHandovers}: a
+ * sibling that React updates or removes later in the commit may still have it.
+ */
+const yieldName = (node: ElementNode, name: string): void => {
+    applyPlacement(node, () => {
+        writeValue(node.object, name, null);
+    });
+    queueHandover(node, name, () => {
+        applyPlacement(node, () => {
+            setOrReset(node.object, typeInfoFor(node.typeName), name, node.props[name]);
+        });
+    });
+};
+
+/**
+ * Takes `value` out of `node` if it is a widget that `name` placed there, so another element can take it. A prop that
+ * refers to a widget placed elsewhere, such as `mnemonicWidget`, keeps it.
+ */
+const releaseWidget = (node: ElementNode, name: string, value: unknown): void => {
+    if (value instanceof Gtk.Widget && value.getParent() !== null && widgetPropsHeld.get(node)?.delete(name)) {
+        applyPlacement(node, () => {
+            writeValue(node.object, name, null);
+        });
+    }
+};
+
+/**
+ * Takes the widgets that the props of `node`, which React removes, placed there out of it. A window keeps its titlebar,
+ * which GTK takes off a realized window only with a warning, until it is destroyed.
+ */
+const releaseWidgets = (node: ElementNode): void => {
+    applyMutation(() => {
+        for (const [name, value] of Object.entries(node.props)) {
+            if (name !== TITLEBAR_PROP || !(node.object instanceof Gtk.Window)) {
+                releaseWidget(node, name, value);
+            }
+        }
+    });
+};
+
+/**
+ * Places the native object that `node` passes as a prop. On an element React has not committed yet, the write waits
+ * for the end of the commit that inserts it, so a render React abandons leaves the object free for the render React
+ * tries next. A widget that has a parent waits for {@link flushHandovers}, once the element that holds it has let go of
+ * it, and the element lets go of its previous widget meanwhile. The end of the commit also regroups a button whose
+ * `group` changed, as {@link flushGroups} says.
+ */
+const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevValue }: PropDelta): void => {
     const place = (): void => {
+        if (value instanceof Gtk.Widget && value.getParent() === null) {
+            widgetPropsHeld.getOrInsertComputed(node, () => new Set()).add(name);
+        }
+
         applyPlacement(node, () => setOrReset(node.object, info, name, value));
     };
 
+    const isGroup = name === GROUP_PROP && isGroupedButton(node.object);
+
     if (isUncommitted(node)) {
         uncommittedPlacements.getOrInsertComputed(node, () => new Map()).set(name, place);
+    } else if (!isGroup && value instanceof Gtk.Widget && value.getParent() !== null) {
+        placeDependingProps(node, () => {
+            releaseWidget(node, name, prevValue);
+        });
+        queueHandover(node, name, () => {
+            placeDependingProps(node, place);
+        });
     } else {
         placeDependingProps(node, place);
 
-        if (name === GROUP_PROP && isGroupedButton(node.object) && value !== node.object) {
+        if (isGroup && value !== node.object) {
             changedGroups.set(node.object, node);
         }
     }
@@ -1610,13 +1694,16 @@ export {
     flushDefaultProps,
     flushDependentProps,
     flushGroups,
+    flushHandovers,
     flushObjectProps,
     flushCommittedHooks,
     queueCommittedHooks,
     hasControlledChanges,
     restoreControlledProps,
     placeDependingProps,
+    releaseWidgets,
     writeNamedChild,
+    yieldName,
     applyElementProps,
     applyAdoptedProps,
     assertPropsCanChange,

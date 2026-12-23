@@ -22,10 +22,12 @@ import {
     flushDefaultProps,
     flushDependentProps,
     flushGroups,
+    flushHandovers,
     flushObjectProps,
     flushPlacedPositions,
     hasControlledChanges,
     refuseUnknownLazyProps,
+    releaseWidgets,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
@@ -236,6 +238,7 @@ const hostConfig = {
 
             flushReattaches();
             flushSlotClears();
+            flushHandovers();
             flushLayoutChildren();
             flushAncestorChecks();
             countCommit();
@@ -449,6 +452,7 @@ const detachElement = (instance: ElementNode): void => {
     }
 
     teardownPlacements(instance, true);
+    releaseWidgets(instance);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
     instance.content = instance.content.filter((child) => instance.externalChildren.has(child));
 

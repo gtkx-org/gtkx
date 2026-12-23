@@ -1212,8 +1212,18 @@ const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
 };
 
 const actionGroupWidgets: WeakMap<Gio.ActionGroup, Gtk.Widget> = new WeakMap();
+const heldActionGroups: WeakMap<Gtk.Widget, Map<Gio.ActionGroup, string>> = new WeakMap();
 
 const actionGroupPrefix = (props: Props): string => (props[ACTION_GROUP_PREFIX_PROP] as string | null) ?? "";
+
+const actionGroupsFor = (widget: Gtk.Widget): Map<Gio.ActionGroup, string> =>
+    heldActionGroups.getOrInsertComputed(widget, () => new Map());
+
+/** Gives `prefix` of `widget` the last action group the widget holds under it, or none when no group has it. */
+const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
+    const holding = [...actionGroupsFor(widget)].findLast(([, held]) => held === prefix);
+    widget.insertActionGroup(prefix, holding?.[0] ?? null);
+};
 
 /** Moves an action group that a widget holds from its previous prefix to its new one. */
 const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
@@ -1221,8 +1231,9 @@ const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
         const widget = actionGroupWidgets.get(group);
 
         if (widget !== undefined && actionGroupPrefix(prev) !== actionGroupPrefix(next)) {
-            widget.insertActionGroup(actionGroupPrefix(prev), null);
-            widget.insertActionGroup(actionGroupPrefix(next), group);
+            actionGroupsFor(widget).set(group, actionGroupPrefix(next));
+            insertHeldActionGroup(widget, actionGroupPrefix(prev));
+            insertHeldActionGroup(widget, actionGroupPrefix(next));
         }
 
         return [ACTION_GROUP_PREFIX_PROP];
@@ -1359,11 +1370,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             setterSlot<Gtk.Widget, Gtk.LayoutManager>("layoutManager", Gtk.LayoutManager, "setLayoutManager"),
             slot<Gtk.Widget, Gio.ActionGroup>("actionGroups", Gio.ActionGroup, {
                 attach: (widget, group, info) => {
-                    widget.insertActionGroup(actionGroupPrefix(info.props), group);
+                    actionGroupsFor(widget).set(group, actionGroupPrefix(info.props));
+                    insertHeldActionGroup(widget, actionGroupPrefix(info.props));
                     actionGroupWidgets.set(group, widget);
                 },
                 detach: (widget, group, info) => {
-                    widget.insertActionGroup(actionGroupPrefix(info.props), null);
+                    actionGroupsFor(widget).delete(group);
+                    insertHeldActionGroup(widget, actionGroupPrefix(info.props));
                     actionGroupWidgets.delete(group);
                 },
             }),
@@ -1495,8 +1508,15 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 attach: (map, action) => {
                     map.addAction(action);
                 },
-                detach: (map, _action, info) => {
-                    map.removeAction((info.props.name as string | null) ?? "");
+                detach: (map, action, info) => {
+                    const name = action.getName();
+                    const other = info.remaining.findLast((held) => held.getName() === name);
+
+                    if (other === undefined) {
+                        map.removeAction(name);
+                    } else {
+                        map.addAction(other);
+                    }
                 },
             }),
         ],
