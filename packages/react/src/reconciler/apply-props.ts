@@ -26,6 +26,7 @@ import {
     upperFirst,
 } from "@gtkx/utils";
 import { closestMatch } from "leven";
+import { Fragment, isValidElement, type ReactElement } from "react";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
@@ -1005,8 +1006,12 @@ const applyHandlers = (target: SignalTarget, info: TypeInfo, prev: Props, next: 
 const isWrittenName = (info: TypeInfo, name: string): boolean =>
     !UNWRITTEN_PROPS.has(name) && !((isHandlerName(name) || isAccessibleProp(name)) && !hasProperty(info, name));
 
+const isFragment = (value: unknown): value is ReactElement<Props> =>
+    isValidElement<Props>(value) && value.type === Fragment;
+
 const isSameChildren = (prev: unknown, next: unknown): boolean =>
     Object.is(prev, next) ||
+    (isFragment(prev) && isFragment(next) && isSameChildren(prev.props.children, next.props.children)) ||
     (Array.isArray(prev) &&
         Array.isArray(next) &&
         prev.length === next.length &&

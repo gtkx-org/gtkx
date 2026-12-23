@@ -29,7 +29,7 @@ import {
 } from "@gtkx/config/elements";
 import { controlledProps, future, userEventSignals } from "virtual:gtkx-config";
 import type { ContentKind } from "./node.js";
-import { type ElementBehavior, ELEMENTS } from "./registry.js";
+import { type ElementBehavior, ELEMENTS, type ModuleExport } from "./registry.js";
 
 type TypeInfo = {
     typeName: string;
@@ -126,6 +126,16 @@ const buildAncestry = (name: string): string[] => {
 };
 
 const ancestryFor = (name: string): string[] => ancestryCache.getOrInsertComputed(name, buildAncestry);
+
+/**
+ * The `component` that generated JSX gives the type `name`: its own, or that of its nearest ancestor whose `component`
+ * subtypes inherit.
+ */
+const findComponent = (name: string): ModuleExport | undefined =>
+    buildAncestry(name)
+        .filter((ancestor) => ancestor === name || ELEMENTS[ancestor]?.props?.composition !== "factory")
+        .map((ancestor) => ELEMENTS[ancestor]?.component)
+        .find((component) => component !== undefined);
 
 const addAll = <T>(target: Set<T>, source: Iterable<T> | undefined): void => {
     const items = source ?? [];
@@ -360,6 +370,7 @@ export {
     isReadableProperty,
     isReadOnlyProperty,
     propertyNameFor,
+    findComponent,
     typeInfoFor,
     type TypeInfo,
 };

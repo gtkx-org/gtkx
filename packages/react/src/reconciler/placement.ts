@@ -595,8 +595,8 @@ const takesAnyWidget = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "
 const refusePresentedChild = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "object" | "typeName">): void => {
     if (typeInfoFor(entry.typeName).isPresented && takesAnyWidget(parent, entry)) {
         const reason =
-            "its library shows it only when it presents it, never inside another widget. Render the component of " +
-            "the same name from @gtkx/jsx, which presents it";
+            "its library shows it only when it presents it, never inside another widget. Render its component from " +
+            "@gtkx/jsx, or the one createElementComponent creates for a registered class, which presents it";
 
         throw placementError(parent, entry, entry.typeName, reason);
     }

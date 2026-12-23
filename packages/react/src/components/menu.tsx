@@ -44,7 +44,7 @@ const createMenuComponent = (Component: ElementType): ((props: MenuProps) => Rea
                         section={submenu === undefined && section !== undefined ? <Menu items={section} /> : undefined}
                     />
                 ))}
-                {children}
+                <>{children}</>
             </Component>
         );
     };
@@ -59,7 +59,7 @@ const createCustomChildrenComponent =
             {Object.entries(customChildren ?? {}).map(([id, child]) =>
                 createElement(Prop, { propName: customChildSlot(id), key: id }, child),
             )}
-            {children}
+            <>{children}</>
         </Component>
     );
 

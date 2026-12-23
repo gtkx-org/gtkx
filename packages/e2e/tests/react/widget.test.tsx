@@ -8,9 +8,9 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
-import { AdwActionRow } from "@gtkx/jsx/adw";
+import { AdwActionRow, AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GdkCursor } from "@gtkx/jsx/gdk";
-import { GBytesIcon, GEmblem, GEmblemedIcon, GFileIcon, GThemedIcon } from "@gtkx/jsx/gio";
+import { GBytesIcon, GEmblem, GEmblemedIcon, GFileIcon, GMenu, GMenuItem, GThemedIcon } from "@gtkx/jsx/gio";
 import {
     GtkBox,
     type GtkBoxProps,
@@ -25,8 +25,8 @@ import {
 import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
-import { createRef } from "react";
-import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
+import { createRef, type ReactNode, useEffect } from "react";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
 it("updates native props on the same widget and restores omitted defaults", async () => {
@@ -292,6 +292,57 @@ it("remounts with new constructor values when its key changes", async () => {
     await rerender(<GtkBox key="second" ref={ref} cssName="changed-name" />);
     expect(ref.current).not.toBe(first);
     expect(ref.current).toHaveObjectProperty("cssName", "changed-name");
+});
+
+it.each([
+    {
+        parent: "a box",
+        child: <GtkLabel label="Editor" />,
+        one: (child: ReactNode) => <GtkBox>{child}</GtkBox>,
+        several: (child: ReactNode) => (
+            <GtkBox>
+                {child}
+                <GtkLabel label="Preview" />
+            </GtkBox>
+        ),
+    },
+    {
+        parent: "a preferences group whose header suffix changes too",
+        child: <AdwActionRow title="Editor" />,
+        one: (child: ReactNode) => <AdwPreferencesGroup>{child}</AdwPreferencesGroup>,
+        several: (child: ReactNode) => (
+            <AdwPreferencesGroup headerSuffix={<GtkButton label="Reset" />}>
+                {child}
+                <AdwActionRow title="Preview" />
+            </AdwPreferencesGroup>
+        ),
+    },
+    {
+        parent: "a menu",
+        child: <GMenuItem label="Editor" />,
+        one: (child: ReactNode) => createPortal(<GMenu>{child}</GMenu>, rootElement),
+        several: (child: ReactNode) =>
+            createPortal(
+                <GMenu>
+                    {child}
+                    <GMenuItem label="Preview" />
+                </GMenu>,
+                rootElement,
+            ),
+    },
+])("keeps the first child of $parent mounted when a second one comes and goes", async ({ child, one, several }) => {
+    const mounted = vi.fn();
+    const Session = () => {
+        useEffect(() => {
+            mounted();
+        }, []);
+
+        return child;
+    };
+    const { rerender } = await render(one(<Session />));
+    await rerender(several(<Session />));
+    await rerender(one(<Session />));
+    expect(mounted).toHaveBeenCalledOnce();
 });
 
 it("builds a new cursor when its props change and moves its ref to it", async () => {
