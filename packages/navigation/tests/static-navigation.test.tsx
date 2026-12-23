@@ -1,4 +1,4 @@
-import type { NavigationState } from "@gtkx/navigation";
+import type { NavigationState, StaticParamList } from "@gtkx/navigation";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import {
@@ -129,6 +129,16 @@ describe("static - navigation", () => {
             index: 1,
             routes: [{ name: "Home" }, { name: "Details", params: { id: "5" } }],
         });
+    });
+});
+
+describe("static - ref", () => {
+    it("takes a ref typed with the params of its own tree", async () => {
+        const ref = createNavigationContainerRef<StaticParamList<typeof TypedStack>>();
+        await render(<TypedApp ref={ref} />);
+        await screen.findByText("Home Content");
+        await act(() => ref.navigate("Details", { id: "6" }));
+        expect(await screen.findByText("Details 6")).toBeVisible();
     });
 });
 

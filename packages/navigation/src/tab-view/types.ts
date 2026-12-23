@@ -1,6 +1,7 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type * as Gio from "@gtkx/gi/gio";
 import type { AdwTabDropProps } from "@gtkx/react/internal";
+import type { FutureTypes } from "@gtkx/runtime";
 import type {
     DefaultNavigatorOptions,
     Descriptor,
@@ -26,28 +27,27 @@ type TabViewNavigationState<ParamList extends ParamListBase> = NavigationState<P
 
 /** Options accepted when opening a tab. */
 type TabViewOpenOptions = {
+    /**
+     * Route key of the new tab, such as the key a closed tab had; defaults to a new key. When a tab with this key is
+     * open, that tab is selected instead. The screen's `getId` is asked only without a `key`.
+     */
+    key?: string;
     /** Key of the tab the new one is opened from; the new tab follows that tab and its descendants, which are selected again when it closes. */
     parent?: string;
     /** Whether the new tab is selected; defaults to `true`. */
     select?: boolean;
-    /** Position among the unpinned tabs; defaults to the end. */
+    /**
+     * Position among all tabs, kept within the pinned tabs for a pinned tab and after them for any other; defaults to
+     * the last place there.
+     */
     position?: number;
+    /** Whether the new tab is pinned; defaults to `false`. */
+    pinned?: boolean;
 };
 
 /** Actions specific to the tab view router. */
 type TabViewActionType =
-    | {
-          type: "OPEN_TAB";
-          payload: {
-              name: string;
-              params?: object;
-              key?: string;
-              parent?: string;
-              select?: boolean;
-              position?: number;
-              pinned?: boolean;
-          };
-      }
+    | { type: "OPEN_TAB"; payload: TabViewOpenOptions & { name: string; params?: object } }
     | { type: "CLOSE_TAB"; payload: { key?: string } }
     | { type: "CLOSE_OTHER_TABS"; payload: { key?: string } }
     | { type: "CLOSE_TABS_BEFORE"; payload: { key?: string } }
@@ -132,16 +132,33 @@ type TabViewNavigationOptions = HeaderOptions & {
     lazy?: boolean;
 };
 
-/** The screen a new tab opens, as returned by the overview's `onCreateTab`. */
-type TabViewTarget = {
-    /** Name of the screen to open. */
-    name: string;
-    /** Params of the new tab. */
-    params?: object;
-};
+/** The route of a tab, with the params of the screen it shows. */
+type TabViewRoute<ParamList extends ParamListBase> = {
+    [RouteName in keyof ParamList]: RouteProp<ParamList, RouteName>;
+}[keyof ParamList];
+
+/**
+ * The screen a new tab opens, as returned by the overview's `onCreateTab`. Under `future.v3ExactNavigationTypes` it is
+ * one of the navigator's screens, with the params of that screen.
+ */
+type TabViewTarget<ParamList extends ParamListBase = ParamListBase> = "v3ExactNavigationTypes" extends keyof FutureTypes
+    ? {
+          [RouteName in keyof ParamList]: {
+              /** Name of the screen to open. */
+              name: Extract<RouteName, string>;
+              /** Params of the new tab. */
+              params?: ParamList[RouteName];
+          };
+      }[keyof ParamList]
+    : {
+          /** Name of the screen to open. */
+          name: string;
+          /** Params of the new tab. */
+          params?: object;
+      };
 
 /** Settings of the `AdwTabOverview` rendered around the view. */
-type TabViewOverviewConfig = {
+type TabViewOverviewConfig<ParamList extends ParamListBase = ParamListBase> = {
     /**
      * Whether the overview is open. When given, the overview follows it: the user opening or closing the overview
      * calls `onOpenChange`, and a value the app does not update is restored. Leave it out to let the overview open
@@ -155,14 +172,14 @@ type TabViewOverviewConfig = {
     /** Whether the overview offers search; defaults to `true`. */
     enableSearch?: boolean;
     /** Returns the screen the new tab button opens. */
-    onCreateTab?: () => TabViewTarget;
+    onCreateTab?: () => TabViewTarget<ParamList>;
 };
 
 /** Additional drop target of the tab bar and overview. */
 type TabViewExtraDropTarget = NonNullable<AdwTabDropProps["extraDropTarget"]>;
 
 /** Props of the tab view navigator beyond the options every navigator shares. */
-type TabViewNavigationConfig = {
+type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = {
     /** A view created before the navigator renders, such as one returned from a `create-window` handler. */
     view?: Adw.TabView;
     /** Whether the tab bar renders; defaults to `true`. */
@@ -174,7 +191,7 @@ type TabViewNavigationConfig = {
     /** Whether close buttons sit at the start of tabs; defaults to `false`. */
     tabBarInverted?: boolean;
     /** Renders an `AdwTabOverview` around the view. */
-    overview?: TabViewOverviewConfig;
+    overview?: TabViewOverviewConfig<ParamList>;
     /** An existing menu model to use as the tabs' context menu. Use `renderMenu` to declare the menu in JSX instead. */
     menuModel?: Gio.MenuModel | null;
     /**
@@ -190,13 +207,13 @@ type TabViewNavigationConfig = {
      * `GObject.Value`, or what the value holds under `future.v3SignalHandlerArguments`.
      */
     onExtraDragDrop?: (
-        route: RouteProp<ParamListBase>,
+        route: TabViewRoute<ParamList>,
         value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1],
     ) => boolean;
     /** Returns the view of a new window when a tab is dragged out of this one. */
     onCreateWindow?: () => Adw.TabView | null;
     /** Called with the tab whose context menu opens, or `null` when it closes, after the chosen menu action has run. */
-    onSetupMenu?: (route: RouteProp<ParamListBase> | null) => void;
+    onSetupMenu?: (route: TabViewRoute<ParamList> | null) => void;
     /** Keyboard shortcuts the view handles. */
     shortcuts?: Adw.TabViewShortcuts;
     /** Icon of tabs without an `icon` option. */
@@ -270,16 +287,16 @@ type TabViewDescriptor = Descriptor<
 type TabViewDescriptorMap = Record<string, TabViewDescriptor>;
 
 /** Props of the tab view `Navigator` component. */
-type TabViewNavigatorProps = DefaultNavigatorOptions<
-    ParamListBase,
+type TabViewNavigatorProps<ParamList extends ParamListBase = ParamListBase> = DefaultNavigatorOptions<
+    ParamList,
     string | undefined,
-    TabViewNavigationState<ParamListBase>,
+    TabViewNavigationState<ParamList>,
     TabViewNavigationOptions,
     TabViewNavigationEventMap,
-    TabViewNavigationProp<ParamListBase>
+    TabViewNavigationProp<ParamList>
 > &
     TabViewRouterOptions &
-    TabViewNavigationConfig;
+    TabViewNavigationConfig<ParamList>;
 
 export type {
     TabViewActionHelpers,
@@ -299,6 +316,7 @@ export type {
     TabViewNavigatorProps,
     TabViewOpenOptions,
     TabViewOverviewConfig,
+    TabViewRoute,
     TabViewRouterOptions,
     TabViewScreenProps,
     TabViewTarget,

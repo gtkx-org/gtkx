@@ -5,7 +5,7 @@ import type {
     StaticScreenFactory,
     TypedNavigator,
 } from "@react-navigation/core";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import { createNavigatorFactory, createScreenFactory, useNavigationBuilder } from "@react-navigation/core";
 import { useState } from "react";
@@ -43,7 +43,7 @@ type TabViewTypeBag<
         [RouteName in keyof ParamList]: TabViewNavigationProp<ParamList, RouteName, NavigatorID>;
     };
     /** The navigator component. */
-    Navigator: typeof TabViewNavigator;
+    Navigator: ComponentType<TabViewNavigatorProps<ParamList>>;
 };
 
 /** Declares a typed screen of a tab view navigator for the static configuration API. */

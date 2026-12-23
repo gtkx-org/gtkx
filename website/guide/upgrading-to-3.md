@@ -43,8 +43,9 @@ export default defineConfig({
 | `v3WiderPropTypes`            | The arrays in the types of props, `ListItem`, `ListSection`, constructor properties, callback results, `GLib.VariantInput` and `Gio.DBusImplementation` are `readonly`, and a JSX prop for a GType also takes a class or an enumeration. Copy an array you read out of such a type before changing it, or type it as `readonly`.  |
 | `v3NullableReturns`           | The type of a result includes `null` when its library documents that it can be `NULL`, as `Gio.SimpleActionGroup.lookup` does for a missing action, and a constructor that returns `NULL` returns `null` instead of throwing. Handle the `null`, or report a result that is never `NULL`.                                         |
 | `v3KeptExpandedIds`           | A tree `ListView` or `ColumnView` keeps the `expandedIds` of rows that a collapsed row hides or that have not loaded yet, and expands them once they show. `onExpandedChange` runs only when a row expands or collapses, and adds or removes only its id. Leave out the ids of removed items yourself where they matter.          |
+| `v3ExactNavigationTypes`      | The `onCreateTab` of a tab view navigator returns the name of one of its screens and the params of that screen, and the `viewSwitcher` that a custom `header` of a tab navigator receives is an element or `undefined`. Correct the names and params that `tsc` reports. Added in 2.10.                                           |
 
-The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, `v3WiderPropTypes` and `v3NullableReturns` change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, `v3WiderPropTypes`, `v3NullableReturns` and `v3ExactNavigationTypes` change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
 
 ### Replace deprecated APIs
 

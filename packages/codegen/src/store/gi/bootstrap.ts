@@ -104,17 +104,23 @@ const renderBootstrapModule = (context: ModuleContext): string => {
 
 const renderStringArray = (values: string[]): string => `[${values.map(sourceStringLiteral).join(", ")}]`;
 
-/** Declares the flag that types of GTKX's packages follow, since those packages are compiled before a project sets it. */
-const renderFutureTypes = (future: BindingFlags): string[] =>
-    future.v3WiderPropTypes
-        ? [
+/** The `future` flags that types of GTKX's packages follow. */
+const PACKAGE_TYPE_FLAGS = ["v3WiderPropTypes", "v3ExactNavigationTypes"] as const;
+
+/** Declares the flags that types of GTKX's packages follow, since those packages are compiled before a project sets them. */
+const renderFutureTypes = (future: BindingFlags): string[] => {
+    const flags = PACKAGE_TYPE_FLAGS.filter((flag) => future[flag]);
+
+    return flags.length === 0
+        ? []
+        : [
               renderBlock(
                   'declare module "@gtkx/runtime"',
-                  renderBlock("interface FutureTypes", "v3WiderPropTypes: true;"),
+                  renderBlock("interface FutureTypes", flags.map((flag) => `${flag}: true;`).join("\n")),
               ),
               "export {};",
-          ]
-        : [];
+          ];
+};
 
 /**
  * The store's own bootstrap, which every namespace bootstrap imports first. It registers the store's namespaces and

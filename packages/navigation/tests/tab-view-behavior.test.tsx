@@ -3,9 +3,14 @@ import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { type TabViewScreenProps, usePreventRemove } from "@gtkx/navigation";
-import { act, render, screen } from "@gtkx/testing";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import {
+    createTabViewNavigator,
+    NavigationContainer,
+    type TabViewScreenProps,
+    usePreventRemove,
+} from "@gtkx/navigation";
+import { act, render, screen, userEvent } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -25,7 +30,63 @@ const GuardedDocument = ({ route }: TabViewScreenProps<DocumentParams, "Document
     return <GtkLabel>{`${route.params.title} content`}</GtkLabel>;
 };
 
+const ReopeningDocument = ({ route, navigation }: TabViewScreenProps<DocumentParams, "Document">): ReactNode => (
+    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+        <GtkLabel>{`${route.params.title} content`}</GtkLabel>
+        <GtkButton
+            label={`Reopen from ${route.params.title}`}
+            onClicked={() => {
+                navigation.openTab("Document", { title: "Notes" }, { key: "notes", position: 0, pinned: true });
+            }}
+        />
+    </GtkBox>
+);
+
+type MixedParams = DocumentParams & { Settings: undefined };
+
+const Mixed = createTabViewNavigator<MixedParams>();
+
+const Settings = (): ReactNode => <GtkLabel label="Settings content" />;
+
 describe("tab view navigator behavior", () => {
+    it("opens a pinned tab under the key it is given, once", async () => {
+        const states: (NavigationState | undefined)[] = [];
+        await render(<DocumentsApp screen={ReopeningDocument} onStateChange={(state) => states.push(state)} />);
+        await clickButton("Reopen from First");
+        await screen.findByText("Notes content");
+        const view = getTabView("Notes content");
+        expect(pageTitles(view)).toEqual(["Notes", "First"]);
+        expect(view.getNthPage(0).getPinned()).toBe(true);
+        expect(states.at(-1)?.routes[0]?.key).toBe("notes");
+
+        await clickButton("Reopen from Notes");
+        expect(pageTitles(view)).toEqual(["Notes", "First"]);
+    });
+
+    it("hands the tab whose menu opens over with the params of its screen", async () => {
+        const opened: (string | undefined)[] = [];
+        const menu = new Gio.Menu();
+        menu.append("Close", "win.close");
+        await render(
+            <NavigationContainer>
+                <Mixed.Navigator
+                    tabBarAutohide={false}
+                    menuModel={menu}
+                    screenOptions={{ headerShown: false }}
+                    onSetupMenu={(route) => opened.push(route?.name === "Document" ? route.params.title : route?.name)}
+                    onExtraDragDrop={(route) => route.name === "Document" && route.params.title === "Draft"}
+                >
+                    <Mixed.Screen name="Document" component={ReopeningDocument} initialParams={{ title: "Draft" }} />
+                    <Mixed.Screen name="Settings" component={Settings} />
+                </Mixed.Navigator>
+            </NavigationContainer>,
+        );
+        const tab = await screen.findByRole(Gtk.AccessibleRole.TAB);
+        await act(() => tab.grabFocus());
+        await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+        expect(opened[0]).toBe("Draft");
+    });
+
     it("keeps a tab whose screen prevents removal", async () => {
         await render(<DocumentsApp screen={GuardedDocument} />);
         await screen.findByText("First content");

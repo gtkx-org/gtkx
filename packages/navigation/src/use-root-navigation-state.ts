@@ -1,5 +1,6 @@
-import type { NavigationContainerRefWithCurrent, NavigationState, ParamListBase } from "@react-navigation/core";
+import type { ParamListBase } from "@react-navigation/core";
 import { useCallback, useSyncExternalStore } from "react";
+import type { NavigationContainerRefWithCurrent, NavigationState } from "./navigation-container.js";
 import { readRootState, subscribeToRootState } from "./shared/root-state-store.js";
 
 /**

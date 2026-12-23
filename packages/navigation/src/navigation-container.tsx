@@ -1,19 +1,67 @@
 import type {
     NavigationContainerProps as CoreContainerProps,
-    NavigationContainerRef,
+    NavigationContainerRef as CoreContainerRef,
+    NavigationState as CoreNavigationState,
     ParamListBase,
+    PartialState,
+    Route,
 } from "@react-navigation/core";
 import type { ReactNode, Ref } from "react";
-import { BaseNavigationContainer } from "@react-navigation/core";
+import {
+    BaseNavigationContainer,
+    createNavigationContainerRef as createCoreContainerRef,
+    useNavigationContainerRef as useCoreContainerRef,
+} from "@react-navigation/core";
 import { useEffect } from "react";
+import type { TabViewNavigationState } from "./tab-view/types.js";
 import { publishRootState } from "./shared/root-state-store.js";
 import { useAdwaitaTheme } from "./theme.js";
+
+/** State of a navigator in the tree of a {@link NavigationContainer}. Only a tab view navigator sets `pinnedKeys` and `parents`. */
+type NavigationState<ParamList extends ParamListBase = ParamListBase> = Omit<CoreNavigationState<ParamList>, "routes"> &
+    Readonly<
+        Partial<Pick<TabViewNavigationState<ParamList>, "pinnedKeys" | "parents">> & {
+            /** List of rendered routes. */
+            routes: (Route<Extract<keyof ParamList, string>, ParamList[keyof ParamList]> & {
+                state?: NavigationState | PartialState<NavigationState>;
+            })[];
+        }
+    >;
+
+/**
+ * State a {@link NavigationContainer} starts from. Give a route a `key` to name it in the `pinnedKeys` and `parents` of
+ * a tab view navigator.
+ */
+type InitialState = Readonly<
+    Partial<Omit<NavigationState, "stale" | "routes">> & {
+        /** Routes to render, each with the state of the navigator inside it. */
+        routes: (Omit<Route<string>, "key"> & { key?: string; state?: InitialState })[];
+    }
+>;
+
+/** Imperative navigation API of a {@link NavigationContainer}. */
+type NavigationContainerRef<ParamList extends object> = {
+    /** Replaces the state of the root navigator. */
+    resetRoot(state: InitialState): void;
+    /** Returns the state of the navigation tree, or `undefined` before a navigator renders. */
+    getRootState(): NavigationState | undefined;
+} & CoreContainerRef<ParamList>;
+
+/** The ref {@link createNavigationContainerRef} and {@link useNavigationContainerRef} return. */
+type NavigationContainerRefWithCurrent<ParamList extends object> = NavigationContainerRef<ParamList> & {
+    /** The API of the container that holds the ref, or `null` while none does. */
+    current: NavigationContainerRef<ParamList> | null;
+};
 
 /** Props of {@link NavigationContainer}. */
 type NavigationContainerProps<ParamList extends object = ReactNavigation.RootParamList> = Omit<
     CoreContainerProps,
-    "navigationInChildEnabled" | "theme"
+    "initialState" | "navigationInChildEnabled" | "onStateChange" | "theme"
 > & {
+    /** Initial state of the navigation tree. */
+    initialState?: InitialState;
+    /** Called with the latest navigation state when it changes. */
+    onStateChange?: (state: NavigationState | undefined) => void;
     /**
      * Theme handed to `useTheme` and option callbacks; defaults to the live Adwaita style state. It does not change
      * the native color scheme.
@@ -27,6 +75,16 @@ type NavigationContainerProps<ParamList extends object = ReactNavigation.RootPar
 type NavigationContainerComponent = <ParamList extends object = ReactNavigation.RootParamList>(
     props: NavigationContainerProps<ParamList>,
 ) => ReactNode;
+
+/** Creates a ref to pass to {@link NavigationContainer}, for navigating from outside React. */
+const createNavigationContainerRef: <
+    ParamList extends object = ReactNavigation.RootParamList,
+>() => NavigationContainerRefWithCurrent<ParamList> = createCoreContainerRef;
+
+/** Returns a ref to pass to {@link NavigationContainer}, which stays the same while the component is mounted. */
+const useNavigationContainerRef: <
+    ParamList extends object = ReactNavigation.RootParamList,
+>() => NavigationContainerRefWithCurrent<ParamList> = useCoreContainerRef;
 
 /** Hosts the navigation tree: render it once at the root, around the navigators. */
 const NavigationContainer: NavigationContainerComponent = NavigationContainerInner as NavigationContainerComponent;
@@ -78,4 +136,14 @@ function NavigationContainerInner({
     );
 }
 
-export { NavigationContainer, type NavigationContainerComponent, type NavigationContainerProps };
+export {
+    createNavigationContainerRef,
+    type InitialState,
+    NavigationContainer,
+    type NavigationContainerComponent,
+    type NavigationContainerProps,
+    type NavigationContainerRef,
+    type NavigationContainerRefWithCurrent,
+    type NavigationState,
+    useNavigationContainerRef,
+};

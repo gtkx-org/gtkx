@@ -659,6 +659,18 @@ type FutureOptions = {
      * others, and GTKX logs a warning in development when that leaves an id out
      */
     v3KeptExpandedIds?: boolean | undefined;
+    /**
+     * Whether the types of `@gtkx/navigation` name exactly what its navigators take and pass. The `onCreateTab` that a
+     * tab view navigator takes in `overview` then returns the name of one of its screens and the params of that screen,
+     * as `openTab` takes them. The `viewSwitcher` that a tab navigator passes to a custom `header` is an element or
+     * `undefined`, so it fits the `titleWidget` of an `AdwHeaderBar`.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: `onCreateTab` returns any name and params, and `viewSwitcher` is a `ReactNode`
+     */
+    v3ExactNavigationTypes?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -700,6 +712,7 @@ type ResolvedConfig = {
         v3WiderPropTypes: boolean;
         v3NullableReturns: boolean;
         v3KeptExpandedIds: boolean;
+        v3ExactNavigationTypes: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -868,6 +881,7 @@ const futureSchema = z.strictObject({
     v3WiderPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullableReturns: z.boolean({ error: "must be a boolean" }).optional(),
     v3KeptExpandedIds: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ExactNavigationTypes: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1045,6 +1059,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3WiderPropTypes: config.future?.v3WiderPropTypes === true,
         v3NullableReturns: config.future?.v3NullableReturns === true,
         v3KeptExpandedIds: config.future?.v3KeptExpandedIds === true,
+        v3ExactNavigationTypes: config.future?.v3ExactNavigationTypes === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

@@ -19,9 +19,15 @@ export type {
     DrawerScreenProps,
 } from "./drawer/types.js";
 export {
+    createNavigationContainerRef,
+    type InitialState,
     NavigationContainer,
     type NavigationContainerComponent,
     type NavigationContainerProps,
+    type NavigationContainerRef,
+    type NavigationContainerRefWithCurrent,
+    type NavigationState,
+    useNavigationContainerRef,
 } from "./navigation-container.js";
 export type { HeaderOptions } from "./shared/types.js";
 export {
@@ -62,7 +68,12 @@ export type {
     StackScreenProps,
     StackTransitionData,
 } from "./stack/types.js";
-export { createStaticNavigation, type StaticNavigationProps, type StaticNavigationTree } from "./static-navigation.js";
+export {
+    createStaticNavigation,
+    type StaticNavigationComponent,
+    type StaticNavigationProps,
+    type StaticNavigationTree,
+} from "./static-navigation.js";
 export { createTabNavigator, createTabScreen, TabNavigator, type TabTypeBag } from "./tabs/create-tab-navigator.js";
 export type {
     TabDescriptor,
@@ -101,6 +112,7 @@ export type {
     TabViewNavigatorProps,
     TabViewOpenOptions,
     TabViewOverviewConfig,
+    TabViewRoute,
     TabViewRouterOptions,
     TabViewScreenProps,
     TabViewTarget,

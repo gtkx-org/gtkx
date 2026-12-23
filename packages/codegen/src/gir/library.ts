@@ -49,6 +49,7 @@ const BINDING_FLAGS = [
     "v3UseGlitter",
     "v3WiderPropTypes",
     "v3NullableReturns",
+    "v3ExactNavigationTypes",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -63,6 +64,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3UseGlitter: future?.v3UseGlitter === true,
     v3WiderPropTypes: future?.v3WiderPropTypes === true,
     v3NullableReturns: future?.v3NullableReturns === true,
+    v3ExactNavigationTypes: future?.v3ExactNavigationTypes === true,
 });
 
 const INTERNAL_NS_ID = 0;

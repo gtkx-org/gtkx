@@ -1130,6 +1130,9 @@ importers:
       '@gtkx/react':
         specifier: workspace:*
         version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing

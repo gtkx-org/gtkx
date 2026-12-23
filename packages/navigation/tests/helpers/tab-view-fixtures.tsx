@@ -128,4 +128,14 @@ const getTabView = (text: string): Adw.TabView => getAncestor(screen.getByText(t
 const pageTitles = (view: Adw.TabView): string[] =>
     Array.from({ length: view.getNPages() }, (_, index) => view.getNthPage(index).getTitle());
 
-export { clickButton, type DocumentParams, DocumentsApp, focusedTitle, pageTitles, routeTitle, getTabView };
+export {
+    clickButton,
+    type DocumentParams,
+    Documents,
+    DocumentScreen,
+    DocumentsApp,
+    focusedTitle,
+    pageTitles,
+    routeTitle,
+    getTabView,
+};
