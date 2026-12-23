@@ -4,25 +4,32 @@ import { existsSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { posix, relative } from "node:path";
 
-type BindingKind = "factory" | "module" | "require";
+type BindingKind = "factory" | "require";
 
 type Scope = NodePath["scope"];
 
 type ResolvedBinding = NonNullable<ReturnType<Scope["getBinding"]>>;
-
-type Scan = {
-    sources: string[];
-};
 
 type Chunk = {
     fileName: string;
     code: string;
 };
 
-const REQUIRE_FACTORY = "createRequire";
-const REQUIRE_BINDING = "require";
+type ImportRequest = {
+    specifier: string;
+    importer: string | undefined;
+};
+
+type ResolutionScan = {
+    requireNames: string[];
+    specifiers: string[];
+};
+
+const RUNTIME_RESOLUTION = String.raw`createRequire|import\.meta\W+resolve`;
+const REQUIRE_FACTORY = /^createRequire(?:\$\d+)?$/;
+const COMMONJS_REQUIRE = /^__require(?:\$\d+)?$/;
+const COMMONJS_RESOLUTION = /__require(?:\$\d+)?\W+resolve/;
 const RESOLVE_PROPERTY = "resolve";
-const MODULE_BUILTINS = new Set(["module", "node:module"]);
 const OUTPUT_DIRECTORY = ".";
 const RELATIVE_SPECIFIER = /^\.\.?(?:\/|$)/;
 const FILE_LOCATIONS = new Set(["url", "filename"]);
@@ -31,30 +38,7 @@ const URL_TO_PATH = "fileURLToPath";
 const PATH_JOINS = new Set(["join", "resolve"]);
 const URL_CONSTRUCTOR = "URL";
 const MODULE_LOCATION_MARKER = "import.meta";
-
-const importedName = (path: NodePath): string | null => {
-    if (!path.isImportSpecifier()) {
-        return null;
-    }
-
-    const { imported } = path.node;
-
-    return imported.type === "Identifier" ? imported.name : imported.value;
-};
-
-const importKind = (path: NodePath): BindingKind | null => {
-    const declaration = path.parentPath;
-
-    if (!declaration?.isImportDeclaration() || !MODULE_BUILTINS.has(declaration.node.source.value)) {
-        return null;
-    }
-
-    if (importedName(path) === REQUIRE_FACTORY) {
-        return "factory";
-    }
-
-    return path.isImportNamespaceSpecifier() || path.isImportDefaultSpecifier() ? "module" : null;
-};
+const UNRESOLVED_IMPORT = "UNRESOLVED_IMPORT";
 
 const memberName = (path: NodePath): string | null => {
     if (!path.isMemberExpression()) {
@@ -78,112 +62,45 @@ const bindingKind = (binding: ResolvedBinding, seen: Set<ResolvedBinding>): Bind
         return null;
     }
 
-    const next = new Set(seen).add(binding);
-    const imported = importKind(binding.path);
+    const initializer = binding.path.isVariableDeclarator() ? binding.path.get("init") : null;
 
-    if (imported !== null) {
-        return imported;
-    }
-
-    if (!binding.path.isVariableDeclarator()) {
-        return null;
-    }
-
-    const initializer = binding.path.get("init");
-
-    return initializer.isExpression() ? expressionKind(initializer, next) : null;
+    return initializer?.isExpression() ? expressionKind(initializer, new Set(seen).add(binding)) : null;
 };
 
-const nameKind = (scope: Scope, name: string, seen: Set<ResolvedBinding>): BindingKind | null => {
-    const binding = scope.getBinding(name);
+const expressionKind = (path: NodePath, seen: Set<ResolvedBinding> = new Set()): BindingKind | null => {
+    const name = calleeName(path);
 
-    if (binding !== undefined) {
-        return bindingKind(binding, seen);
-    }
-
-    if (name === REQUIRE_FACTORY) {
+    if (name !== null && REQUIRE_FACTORY.test(name)) {
         return "factory";
     }
 
-    return name === REQUIRE_BINDING ? "require" : null;
+    if (path.isCallExpression()) {
+        return expressionKind(path.get("callee"), seen) === "factory" ? "require" : null;
+    }
+
+    const binding = path.isIdentifier() ? path.scope.getBinding(path.node.name) : undefined;
+
+    return binding === undefined ? null : bindingKind(binding, seen);
 };
 
-const isModuleExpression = (path: NodePath, seen: Set<ResolvedBinding>): boolean => {
-    if (path.isIdentifier()) {
-        return nameKind(path.scope, path.node.name, seen) === "module";
-    }
+const resolveTarget = (callee: NodePath): NodePath | null =>
+    callee.isMemberExpression() && memberName(callee) === RESOLVE_PROPERTY ? callee.get("object") : null;
 
-    if (!path.isCallExpression()) {
-        return false;
-    }
+const isResolvingCallee = (callee: NodePath): boolean => {
+    const target = resolveTarget(callee);
 
-    const [source] = path.get("arguments");
-    const callee = path.get("callee");
-    const sourceName = source === undefined ? null : literalString(source);
-
-    return sourceName !== null && MODULE_BUILTINS.has(sourceName) && isRequireExpression(callee, seen);
+    return expressionKind(target ?? callee) === "require" || (target !== null && isImportMeta(target));
 };
 
-const isFactoryExpression = (path: NodePath, seen: Set<ResolvedBinding>): boolean => {
-    if (path.isIdentifier()) {
-        return nameKind(path.scope, path.node.name, seen) === "factory";
-    }
+const isCommonJsRequire = (path: NodePath): boolean =>
+    path.isCallExpression()
+        ? path.node.arguments.length === 0 && isCommonJsRequire(path.get("callee"))
+        : COMMONJS_REQUIRE.test(calleeName(path) ?? "");
 
-    if (!path.isMemberExpression() || memberName(path) !== REQUIRE_FACTORY) {
-        return false;
-    }
+const isCommonJsResolution = (callee: NodePath): boolean => {
+    const target = resolveTarget(callee);
 
-    return isModuleExpression(path.get("object"), seen);
-};
-
-const isRequireFactoryCall = (path: NodePath, seen: Set<ResolvedBinding>): boolean => {
-    if (!path.isCallExpression()) {
-        return false;
-    }
-
-    const callee = path.get("callee");
-
-    return isFactoryExpression(callee, seen);
-};
-
-const expressionKind = (path: NodePath, seen: Set<ResolvedBinding>): BindingKind | null => {
-    if (path.isIdentifier()) {
-        return nameKind(path.scope, path.node.name, seen);
-    }
-
-    if (isFactoryExpression(path, seen)) {
-        return "factory";
-    }
-
-    if (isModuleExpression(path, seen)) {
-        return "module";
-    }
-
-    return isRequireFactoryCall(path, seen) ? "require" : null;
-};
-
-const isRequireExpression = (path: NodePath, seen: Set<ResolvedBinding> = new Set()): boolean =>
-    isRequireFactoryCall(path, seen) ||
-    (path.isIdentifier() && nameKind(path.scope, path.node.name, seen) === "require");
-
-const isResolveMember = (path: NodePath): boolean => {
-    if (!path.isMemberExpression() || memberName(path) !== RESOLVE_PROPERTY) {
-        return false;
-    }
-
-    const object = path.get("object");
-
-    return isImportMeta(object) || isRequireExpression(object);
-};
-
-const isResolvingCall = (path: NodePath): boolean => {
-    if (!path.isCallExpression()) {
-        return false;
-    }
-
-    const callee = path.get("callee");
-
-    return isRequireExpression(callee) || isResolveMember(callee);
+    return target !== null && isCommonJsRequire(target);
 };
 
 const literalString = (path: NodePath): string | null => {
@@ -198,21 +115,11 @@ const literalString = (path: NodePath): string | null => {
     return path.node.quasis[0]?.value.cooked ?? null;
 };
 
-const collectSource = (scan: Scan, source: string | null): void => {
-    if (source !== null) {
-        scan.sources.push(source);
-    }
-};
-
-const collectCallSources = (scan: Scan, path: NodePath): void => {
-    if (!isResolvingCall(path) || !path.isCallExpression()) {
-        return;
-    }
-
-    for (const argument of path.get("arguments")) {
-        collectSource(scan, literalString(argument));
-    }
-};
+const literalArguments = (path: NodePath<types.CallExpression>): string[] =>
+    path
+        .get("arguments")
+        .map(literalString)
+        .filter((argument) => argument !== null);
 
 const parseChunk = (chunk: Chunk): ParseResult => {
     const ast = parseSync(chunk.code, {
@@ -220,7 +127,6 @@ const parseChunk = (chunk: Chunk): ParseResult => {
         babelrc: false,
         configFile: false,
         filename: chunk.fileName,
-        parserOpts: { createImportExpressions: true },
         sourceType: "module",
     });
 
@@ -231,38 +137,108 @@ const parseChunk = (chunk: Chunk): ParseResult => {
     return ast;
 };
 
-const scanChunk = (chunk: Chunk): Scan => {
-    const scan: Scan = { sources: [] };
+const scanResolutions = (chunk: Chunk): ResolutionScan => {
+    const scan: ResolutionScan = { requireNames: [], specifiers: [] };
 
     traverse(parseChunk(chunk), {
         CallExpression: (path) => {
-            collectCallSources(scan, path);
+            if (isResolvingCallee(path.get("callee"))) {
+                scan.specifiers.push(...literalArguments(path));
+            }
         },
-        ExportAllDeclaration: (path) => {
-            collectSource(scan, path.node.source.value);
-        },
-        ExportNamedDeclaration: (path) => {
-            collectSource(scan, path.node.source?.value ?? null);
-        },
-        ImportDeclaration: (path) => {
-            collectSource(scan, path.node.source.value);
-        },
-        ImportExpression: (path) => {
-            collectSource(scan, literalString(path.get("source")));
+        Program: (path) => {
+            scan.requireNames = Object.entries(path.scope.bindings)
+                .filter(([, binding]) => bindingKind(binding, new Set()) !== null)
+                .map(([name]) => name);
         },
     });
 
     return scan;
 };
 
+/** Lists the literal specifiers that the modules of `chunk` resolve through `createRequire` or `import.meta.resolve`. */
+const resolvedSpecifiers = (chunk: Rollup.OutputChunk, requireNames: string[] = []): string[] => {
+    const mentions = requireNames.map((name) => String.raw`(?<![\w$])${RegExp.escape(name)}(?![\w$])`);
+    const canResolve = new RegExp([RUNTIME_RESOLUTION, ...mentions].join("|"));
+    const code = Object.values(chunk.modules)
+        .map((module) => module.code ?? "")
+        .filter((moduleCode) => canResolve.test(moduleCode))
+        .join("\n");
+    const scan = scanResolutions({ fileName: chunk.fileName, code });
+
+    return scan.requireNames.length > requireNames.length
+        ? resolvedSpecifiers(chunk, scan.requireNames)
+        : scan.specifiers;
+};
+
 const isEmitted = (target: string, emitted: Set<string>): boolean => target === OUTPUT_DIRECTORY || emitted.has(target);
 
-const isReachable = (specifier: string, directory: string, emitted: Set<string>): boolean => {
-    if (isBuiltin(specifier)) {
-        return true;
+const isReachable = (specifier: string, directory: string, emitted: Set<string>): boolean =>
+    isBuiltin(specifier) ||
+    (RELATIVE_SPECIFIER.test(specifier) && isEmitted(posix.join(directory, specifier), emitted));
+
+const unresolvedImport = (root: string, importer: string, specifier: string): Error =>
+    new Error(
+        `${relative(root, importer)} imports ${specifier}, which cannot be resolved. Install the package that provides it or correct the import.`,
+    );
+
+const importerFor = (ctx: Rollup.PluginContext, chunk: Rollup.OutputChunk, specifier: string): string | undefined =>
+    chunk.moduleIds.find((id) => {
+        const info = ctx.getModuleInfo(id);
+
+        return info?.importedIds.includes(specifier) || info?.dynamicallyImportedIds.includes(specifier);
+    });
+
+const commonJsResolutions = (importer: string, code: string): ImportRequest[] => {
+    const requests: ImportRequest[] = [];
+
+    traverse(parseChunk({ fileName: importer, code }), {
+        CallExpression: (path) => {
+            if (isCommonJsResolution(path.get("callee"))) {
+                requests.push(...literalArguments(path).map((specifier) => ({ specifier, importer })));
+            }
+        },
+    });
+
+    return requests;
+};
+
+const importRequests = (ctx: Rollup.PluginContext, chunk: Rollup.OutputChunk): ImportRequest[] => [
+    ...[...chunk.imports, ...chunk.dynamicImports].map((specifier) => ({
+        specifier,
+        importer: importerFor(ctx, chunk, specifier),
+    })),
+    ...Object.entries(chunk.modules).flatMap(([id, { code }]) =>
+        code !== null && COMMONJS_RESOLUTION.test(code) ? commonJsResolutions(id, code) : [],
+    ),
+];
+
+/**
+ * Lists the modules that `chunk` imports, or that its CommonJS modules require or resolve, and the build does not
+ * bundle. A missing module that is not imported dynamically is left out: the bundler logs it unless a `try` handles it.
+ */
+const unbundledImports = async (
+    ctx: Rollup.PluginContext,
+    root: string,
+    chunk: Rollup.OutputChunk,
+    emitted: Set<string>,
+): Promise<string[]> => {
+    const directory = posix.dirname(chunk.fileName);
+    const unbundled: string[] = [];
+
+    for (const { specifier, importer } of importRequests(ctx, chunk)) {
+        if (emitted.has(specifier) || isReachable(specifier, directory, emitted)) {
+            continue;
+        }
+
+        if (importer === undefined || (await ctx.resolve(specifier, importer)) !== null) {
+            unbundled.push(specifier);
+        } else if (chunk.dynamicImports.includes(specifier)) {
+            throw unresolvedImport(root, importer, specifier);
+        }
     }
 
-    return RELATIVE_SPECIFIER.test(specifier) && isEmitted(posix.join(directory, specifier), emitted);
+    return unbundled;
 };
 
 const calleeName = (path: NodePath): string | null => {
@@ -387,63 +363,23 @@ const locatedFiles = (module: Chunk): string[] => {
     return located;
 };
 
-const unreachableSpecifiers = (chunk: Chunk, emitted: Set<string>): string[] => {
-    const directory = posix.dirname(chunk.fileName);
-
-    return new Set(scanChunk(chunk).sources)
-        .values()
-        .filter((specifier) => !isReachable(specifier, directory, emitted))
-        .toArray()
-        .toSorted((left, right) => left.localeCompare(right));
-};
-
-type UnresolvedImport = {
-    importer: string;
-    specifier: string;
-};
-
-const findUnresolvedImport = async (
-    ctx: Rollup.PluginContext,
-    moduleIds: string[],
-    specifiers: string[],
-): Promise<UnresolvedImport | null> => {
-    for (const importer of moduleIds) {
-        const info = ctx.getModuleInfo(importer);
-        const imported = [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])];
-
-        for (const specifier of imported.filter((id) => specifiers.includes(id))) {
-            if ((await ctx.resolve(specifier, importer)) === null) {
-                return { importer, specifier };
-            }
-        }
-    }
-
-    return null;
-};
-
 const assertSelfContained = async (
     ctx: Rollup.PluginContext,
     root: string,
     chunk: Rollup.OutputChunk,
     emitted: Set<string>,
 ): Promise<void> => {
-    const specifiers = unreachableSpecifiers(chunk, emitted);
+    const directory = posix.dirname(chunk.fileName);
+    const unreachable = resolvedSpecifiers(chunk).filter((specifier) => !isReachable(specifier, directory, emitted));
+    const specifiers = new Set([...(await unbundledImports(ctx, root, chunk, emitted)), ...unreachable]);
 
-    if (specifiers.length === 0) {
+    if (specifiers.size === 0) {
         return;
-    }
-
-    const unresolved = await findUnresolvedImport(ctx, chunk.moduleIds, specifiers);
-
-    if (unresolved !== null) {
-        throw new Error(
-            `${relative(root, unresolved.importer)} imports ${unresolved.specifier}, which cannot be resolved. Install the package that provides it or correct the import.`,
-        );
     }
 
     throw new Error(
         [
-            `${chunk.fileName} resolves ${specifiers.join(", ")} at runtime,`,
+            `${chunk.fileName} resolves ${[...specifiers].toSorted().join(", ")} at runtime,`,
             "so the built app only starts where that resolution succeeds from wherever it was installed.",
             "The artifact may resolve node: builtins and the files the build emits beside it, nothing else:",
             "bundle the module, emit the file, or read the data at build time.",
@@ -483,6 +419,12 @@ function gtkxSelfContained(root: string): Plugin {
     return {
         name: "gtkx:self-contained",
         apply: "build",
+
+        onLog(_level, log) {
+            if (log.code === UNRESOLVED_IMPORT && log.id !== undefined && log.exporter !== undefined) {
+                throw unresolvedImport(root, log.id, log.exporter);
+            }
+        },
 
         async generateBundle(_options, bundle) {
             const emitted = new Set(Object.keys(bundle));
