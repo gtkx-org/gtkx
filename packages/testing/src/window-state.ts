@@ -74,14 +74,47 @@ const isTransientDescendant = (window: Gtk.Window, ancestor: Gtk.Window): boolea
     return false;
 };
 
-const isModalGrabHeldOver = (modal: Gtk.Window, window: Gtk.Window): boolean =>
-    modal.getModal() &&
-    modal !== window &&
-    modal.getGroup() === window.getGroup() &&
-    !isTransientDescendant(window, modal);
+/** The mapped windows, in the order they were last shown or made modal, which is when GTK gives a modal one the grab. */
+const shownWindows: Set<Gtk.Window> = new Set();
 
-const isWindowBlockedByModal = (window: Gtk.Window): boolean =>
-    mappedToplevels().some((toplevel) => isModalGrabHeldOver(toplevel, window));
+const recordShown = (window: Gtk.Window): void => {
+    shownWindows.delete(window);
+
+    if (window.getMapped()) {
+        shownWindows.add(window);
+    }
+};
+
+const watchShown = (window: Gtk.Window): void => {
+    const record = (): void => {
+        recordShown(window);
+    };
+
+    window.on("map", record).on("unmap", record).on("notify::modal", record);
+    record();
+};
+
+const toplevels = Gtk.Window.getToplevels();
+
+const watchAdded = (position: number, _removed: number, added: number): void => {
+    for (let index = position; index < position + added; index++) {
+        const toplevel = toplevels.getItem(index);
+
+        if (toplevel instanceof Gtk.Window) {
+            watchShown(toplevel);
+        }
+    }
+};
+
+toplevels.on("items-changed", watchAdded);
+watchAdded(0, 0, toplevels.getNItems());
+
+/** Whether a modal window keeps input from a window: of a group's modals, only the one shown last holds GTK's grab. */
+const isWindowBlockedByModal = (window: Gtk.Window): boolean => {
+    const modal = [...shownWindows].findLast((shown) => shown.getModal() && shown.getGroup() === window.getGroup());
+
+    return modal !== undefined && modal !== window && !isTransientDescendant(window, modal);
+};
 
 const findPresentedWindowFailure = (window: Gtk.Window): string | null => {
     if (!isAllocated(window)) {

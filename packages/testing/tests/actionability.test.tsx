@@ -508,6 +508,35 @@ describe("userEvent actionability - modal toplevels", () => {
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Confirm" }));
         expect(confirmations.count).toBe(1);
     });
+
+    it("drives only the last shown of two modal toplevels with the same parent", async () => {
+        const saves = callCounter();
+        const deletions = callCounter();
+        const { dialog } = await renderModalDialog(<GtkButton label="Save" onClicked={saves.callback} />);
+        const sibling = new Gtk.Window({ title: "Sibling", modal: true, transientFor: dialog.getTransientFor() });
+        const deleteButton = new Gtk.Button({ label: "Delete" });
+        deleteButton.connect("clicked", deletions.callback);
+        sibling.setChild(deleteButton);
+        onTestFinished(() => {
+            sibling.destroy();
+        });
+        const saveButton = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
+
+        await act(() => {
+            sibling.present();
+        });
+        await userEvent.click(deleteButton);
+        await expect(userEvent.click(saveButton)).rejects.toThrow();
+        expect([saves.count, deletions.count]).toEqual([0, 1]);
+
+        await act(() => {
+            dialog.setVisible(false);
+            dialog.setVisible(true);
+        });
+        await userEvent.click(saveButton);
+        await expect(userEvent.click(deleteButton)).rejects.toThrow();
+        expect([saves.count, deletions.count]).toEqual([1, 1]);
+    });
 });
 
 const DialogOverMain = ({ onBump }: { onBump: () => void }): ReactNode => {
@@ -577,7 +606,7 @@ describe("userEvent actionability - pointer input", () => {
         });
     });
 
-    it("refuses pointer helpers on a widget that gets no size", async () => {
+    it("presses a widget that its layout gives no size", async () => {
         const presses = callCounter();
 
         await render(
@@ -586,8 +615,8 @@ describe("userEvent actionability - pointer input", () => {
             </GtkBox>,
         );
 
-        await expect(userEvent.click(screen.getByName("empty"))).rejects.toThrow();
-        expect(presses.count).toBe(0);
+        await userEvent.click(screen.getByName("empty"));
+        expect(presses.count).toBe(1);
     });
 
     it("clicks inside a popover whose parent cannot be targeted, as GTK picks from the popover", async () => {

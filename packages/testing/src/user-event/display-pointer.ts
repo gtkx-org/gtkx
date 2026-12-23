@@ -1,7 +1,8 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
-import { connectWayland, type WaylandClient } from "@gtkx/utils";
+import { connectWayland, readWaylandString, type WaylandClient } from "@gtkx/utils";
+import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import { getConfig } from "../config.js";
 import { scheduleNextFrames } from "../frame-sync.js";
@@ -10,14 +11,18 @@ import { usageError } from "../usage-error.js";
 import type { Point } from "./pointer-sequence.js";
 
 /** A mouse added to the compositor GTK draws on, whose input reaches the app as a user's does, and its button. */
-type DisplayPointer = { client: WaylandClient; device: number; isPressed: boolean };
+type DisplayPointer = { client: WaylandClient; seat: number; device: number; isPressed: boolean };
 
 const POINTER_MANAGER_INTERFACE = "zwlr_virtual_pointer_manager_v1";
+const TOPLEVEL_MANAGER_INTERFACE = "zwlr_foreign_toplevel_manager_v1";
 const SEAT_INTERFACE = "wl_seat";
 const CREATE_VIRTUAL_POINTER = 0;
 const MOTION_ABSOLUTE = 1;
 const BUTTON = 2;
 const FRAME = 4;
+const TOPLEVEL = 0;
+const TITLE = 0;
+const ACTIVATE = 4;
 const BTN_LEFT = 0x110;
 const SUBPIXELS = 256;
 const NO_HEADLESS_DISPLAY =
@@ -52,7 +57,7 @@ const openDisplayPointer = async (): Promise<DisplayPointer> => {
         client.request(manager, CREATE_VIRTUAL_POINTER, [seat, device]);
         await client.roundtrip();
 
-        return { client, device, isPressed: false };
+        return { client, seat, device, isPressed: false };
     } catch (error) {
         client.close();
         throw noHeadlessDisplay(error);
@@ -217,6 +222,46 @@ const requirePointerTarget = (widget: Gtk.Widget, point: Point): void => {
     }
 };
 
+/** The compositor's handles for the windows on the display, by title. */
+const listWindowHandles = async ({ client }: DisplayPointer): Promise<Map<string, number>> => {
+    const handles: Map<string, number> = new Map();
+
+    const listHandle = (handle: number): void => {
+        client.listen(handle, (opcode, args) => {
+            if (opcode === TITLE) {
+                handles.set(readWaylandString(args, 0), handle);
+            }
+        });
+    };
+
+    client.listen(client.bind(TOPLEVEL_MANAGER_INTERFACE, 1), (opcode, args) => {
+        if (opcode === TOPLEVEL) {
+            listHandle(args.readUInt32LE());
+        }
+    });
+
+    await client.roundtrip();
+
+    return handles;
+};
+
+/**
+ * Raises a window over the others and activates it, as a task bar does. The compositor tells windows apart only by
+ * title, so the window's surface has a unique one while its handle is looked up.
+ */
+const raise = async (pointer: DisplayPointer, toplevel: Gdk.Toplevel): Promise<void> => {
+    const { title } = toplevel;
+    const uniqueTitle = randomUUID();
+    toplevel.setTitle(uniqueTitle);
+    toplevel.getDisplay().sync();
+    const handle = (await listWindowHandles(pointer)).get(uniqueTitle);
+    toplevel.setTitle(title ?? "");
+
+    if (handle !== undefined) {
+        pointer.client.request(handle, ACTIVATE, [pointer.seat]);
+    }
+};
+
 const isOnPoint = (reported: number, expected: number): boolean => Math.abs(reported - expected) < 0.5 / SUBPIXELS;
 
 /** Where a point of a widget probably is on the display, before the pointer has gone there. */
@@ -234,8 +279,9 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
  * widget's coordinates. It goes where the point probably is, and then where GDK's report of the surface and point it
  * landed on puts it, which any surface of the widget's window does, as its popovers and the window share a toplevel.
  * While it misses the window, as when the window grew after Sway placed it, it goes in turn to the middle of the
- * monitor, which a window that grew still covers, and to where the point probably is. While a drag is in progress, GDK
- * reports where the drag is. Rejects when the pointer does not land on the point within `actionabilityTimeout`.
+ * monitor, which a window that grew still covers, and to where the point probably is. When it lands on another window
+ * of the app, it raises the widget's window. While a drag is in progress, GDK reports where the drag is. Rejects when
+ * the pointer does not land on the point within `actionabilityTimeout`.
  */
 const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
     requirePointerTarget(widget, point);
@@ -267,6 +313,10 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
         if (landed?.surface === goal.surface) {
             at = { x: at.x + goal.point.x - landed.point.x, y: at.y + goal.point.y - landed.point.y };
         } else {
+            if (landed !== null && goal.surface instanceof Gdk.Toplevel) {
+                await raise(pointer, goal.surface);
+            }
+
             at = at === estimate ? middle : estimate;
         }
     }

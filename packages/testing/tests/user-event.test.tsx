@@ -77,6 +77,7 @@ import {
     GtkTextTag,
     GtkTextView,
     GtkToggleButton,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import {
@@ -3655,7 +3656,7 @@ describe("userEvent.drop", () => {
         expect(drops.count).toBe(0);
     });
 
-    it("drops in and drags out of another window, and rejects a point another window covers", async () => {
+    it("drops in and drags out of another window, and raises a window that another one covers", async () => {
         const handleDrop = dropHandler((value) => value.getString());
         const dropTarget = (
             <GtkDropTarget types={[GObject.TYPE_STRING]} actions={Gdk.DragAction.COPY} onDrop={handleDrop.onDrop} />
@@ -3689,14 +3690,52 @@ describe("userEvent.drop", () => {
             );
             const hostZone = await hosted.findByName("host-zone");
             await userEvent.drop(hostZone, "dropped");
-            await expect(userEvent.drop(covered, "covered")).rejects.toThrow();
+            await userEvent.drop(covered, "covered");
             await userEvent.dragAndDrop(hostZone, covered, undefined, { x: 5, y: 5 });
         });
-        expect(handleDrop.calls.map(([value]) => value)).toEqual(["dropped", "dragged"]);
+        expect(handleDrop.calls.map(([value]) => value)).toEqual(["dropped", "covered", "dragged"]);
     });
 });
 
 describe("userEvent.dragAndDrop", () => {
+    it("drags onto a window that the source's window covers", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        await render(
+            <>
+                <GtkWindow title="Notes" defaultWidth={200} defaultHeight={150}>
+                    <GtkLabel
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={handleDrop.onDrop}
+                            />
+                        }
+                    >
+                        Drop here
+                    </GtkLabel>
+                </GtkWindow>
+                <GtkWindow title="Notes" defaultWidth={600} defaultHeight={400}>
+                    <GtkLabel
+                        controllers={
+                            <GtkDragSource
+                                actions={Gdk.DragAction.COPY}
+                                onPrepare={() => Gdk.ContentProvider.newForValue("note")}
+                            />
+                        }
+                    >
+                        Drag me
+                    </GtkLabel>
+                </GtkWindow>
+            </>,
+            { container: rootElement },
+        );
+
+        await userEvent.dragAndDrop(screen.getByText("Drag me"), screen.getByText("Drop here"));
+
+        expect(handleDrop.calls.map(([value]) => value)).toEqual(["note"]);
+    });
+
     it("runs the drop targets' enter and motion before drop and leave after it, in GTK's order", async () => {
         const events: string[] = [];
         const dropTarget = (name: string, motionAction: Gdk.DragAction): ReactNode => (

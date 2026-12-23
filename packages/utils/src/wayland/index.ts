@@ -1,1 +1,1 @@
-export { connectWayland, type WaylandClient } from "./wayland-client.ts";
+export { connectWayland, readWaylandString, type WaylandClient } from "./wayland-client.ts";
