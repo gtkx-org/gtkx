@@ -228,7 +228,7 @@ const warnUnusedMinimums = (settings: DeploySettings): void => {
     }
 
     warn(
-        `\`deploy.minimumLibraryVersions\` names ${unused.join(", ")}, which this project generates no bindings for, ` +
+        `\`deploy.minimumLibraryVersions\` names ${unused.join(", ")}, which the app does not load from the system, ` +
             "so those minimums change nothing.",
     );
 };
@@ -378,7 +378,6 @@ const preflight = ({ plan, settings, shouldPrintManifests, shouldSkipBuild }: Pr
 
     warnMissingOptional(report);
     warnFlatpakPermissions(targets, settings);
-    warnLibraryMinimums(targets, settings);
 };
 
 const hostOnlyNames = (targets: DeployTarget[]): string[] =>
@@ -437,7 +436,7 @@ const loadDeployConfig = async (options: DeployOptions): Promise<LoadedDeployCon
     return { config, configFile, root, translationDomain, deploy: config.deploy };
 };
 
-const settingsFor = (plan: DeployPlan, options: DeployOptions, arch: DeployArchName): DeploySettings =>
+const settingsFor = (plan: DeployPlan, options: DeployOptions, arch: DeployArchName): Promise<DeploySettings> =>
     resolveDeploySettings({
         root: plan.loaded.root,
         config: plan.loaded.config,
@@ -588,7 +587,7 @@ const announce = (settings: DeploySettings, plan: DeployPlan): void => {
 
 const deployArch = async (request: ArchRunRequest): Promise<DeployArtifact[]> => {
     const { options, plan, arch, metadata } = request;
-    const settings = settingsFor(plan, options, arch);
+    const settings = await settingsFor(plan, options, arch);
     const payload = await buildArchPayload({ options, plan, settings, metadata });
     const rendered = await renderTargetManifests(plan.targets, payload);
 
@@ -628,17 +627,19 @@ const finish = (options: DeployOptions, settings: DeploySettings, artifacts: Dep
 const runDeploy = async (options: DeployOptions): Promise<void> => {
     const planned = await planDeploy(options);
     assertCrossBuild(planned);
-    announce(settingsFor(planned, options, planned.arches[0]), planned);
+    const plannedSettings = await settingsFor(planned, options, planned.arches[0]);
+    announce(plannedSettings, planned);
 
     preflight({
         plan: planned,
-        settings: settingsFor(planned, options, planned.arches[0]),
+        settings: plannedSettings,
         shouldPrintManifests: options.shouldPrintManifests,
         shouldSkipBuild: options.shouldSkipBuild,
     });
 
     const plan = await regenerate(options, planned);
-    const settings = settingsFor(plan, options, plan.arches[0]);
+    const settings = await settingsFor(plan, options, plan.arches[0]);
+    warnLibraryMinimums(plan.targets, settings);
     warnUncoveredLibraries(plan.targets, settings, "deb");
     warnUncoveredLibraries(plan.targets, settings, "rpm");
     warnUnwrittenMinimums(plan.targets, settings, "deb");

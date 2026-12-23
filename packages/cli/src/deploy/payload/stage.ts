@@ -9,6 +9,7 @@ import { listFilesRecursive } from "../../internal/list-files.js";
 import { COMPILED_SCHEMAS_FILENAME } from "../../settings/compile.js";
 import { SCHEMA_SUFFIX } from "../../settings/schema.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
+import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { renderCopyright } from "../freedesktop/copyright.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
 import { BINDING_FILENAME } from "../native-addon.js";
@@ -87,6 +88,18 @@ const stageBuiltSchemas = (settings: DeploySettings, root: string): StagedFile[]
 
 const stageAddon = (settings: DeploySettings, root: string, addon: string | null): StagedFile[] =>
     addon === null ? [] : [copyInto(root, join(libDirFor(settings), BINDING_FILENAME), addon)];
+
+const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] =>
+    settings.glitter.flatMap(({ dir }) =>
+        listFilesRecursive(dir).map((file) =>
+            copyInto(
+                root,
+                join(libDirFor(settings), GLITTER_DIRNAME, file.rel),
+                file.absPath,
+                executableModeFor(file.absPath),
+            ),
+        ),
+    );
 
 const architectureMismatch = (settings: DeploySettings, file: StagedFile): Error =>
     new Error(
@@ -199,6 +212,7 @@ const stagePayload = ({ settings, node, addon, metadata }: StageRequest): Staged
         ...stageNodeBinary(settings, root, node),
         ...stageRuntimeFiles(settings, root),
         ...stageAddon(settings, root, addon),
+        ...stageGlitter(settings, root),
         ...stageCatalogs(settings, root),
         ...stageExtraFiles(settings, root, metadata),
         ...stageMetadata(settings, root, metadata),

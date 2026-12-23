@@ -183,4 +183,4 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
     };
 }
 
-export { gtkxNative };
+export { GLITTER_DIRNAME, gtkxNative };

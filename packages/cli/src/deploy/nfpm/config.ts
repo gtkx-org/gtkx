@@ -1,6 +1,6 @@
 import { glibcMinimumForFiles } from "@gtkx/utils";
 import type { DeployPayload, DeploySettings, StagedFile } from "../types.js";
-import { resolveDepends } from "../depends.js";
+import { resolveDepends, resolveRecommends } from "../depends.js";
 import { groupForCategories, sectionForCategories } from "../settings/categories.js";
 import { nfpmContents } from "./contents.js";
 import { debDescription, rpmDescription } from "./description.js";
@@ -37,9 +37,10 @@ const scriptsFor = (settings: DeploySettings): NfpmConfig | undefined => {
 
 const relationsFor = (settings: DeploySettings, packager: NfpmPackager): NfpmConfig => {
     const relations = settings.deploy.relations ?? {};
+    const recommends = resolveRecommends(settings, packager);
 
     return {
-        ...optional("recommends", relations.recommends?.[packager]),
+        ...when(recommends.length > 0, { recommends }),
         ...optional("suggests", relations.suggests?.[packager]),
         ...optional("provides", relations.provides?.[packager]),
         ...optional("conflicts", relations.conflicts?.[packager]),

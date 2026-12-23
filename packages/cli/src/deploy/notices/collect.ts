@@ -3,6 +3,7 @@ import type { DeploySettings, DeployTargetName, NodeRuntime, NoticeSection } fro
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { bundledNotices } from "./bundled.js";
+import { glitterNotices } from "./glitter.js";
 import { libraryNotices } from "./libraries.js";
 import { nodeNotices, sdkNodeNotices } from "./node-runtime.js";
 
@@ -20,14 +21,14 @@ const collectNotices = ({
     shouldIncludeNode,
 }: NoticeRequest): Record<DeployTargetName, NoticeSection[]> => {
     const lib = `lib/${settings.binaryName}`;
-    const platform = libraryNotices(settings);
-    const common = [...bundledNotices(`${lib}/${BUNDLE_FILENAME}`, `${lib}/${BINDING_FILENAME}`, packages), platform];
+    const native = [...glitterNotices(settings), ...libraryNotices(settings)];
+    const common = [...bundledNotices(`${lib}/${BUNDLE_FILENAME}`, `${lib}/${BINDING_FILENAME}`, packages), ...native];
     const bundled = shouldIncludeNode ? [nodeNotices(settings, node), ...common] : common;
 
     return {
         appimage: bundled,
         deb: bundled,
-        flatpak: settings.deploy.flatpak?.mode === "source" ? [sdkNodeNotices(settings), platform] : bundled,
+        flatpak: settings.deploy.flatpak?.mode === "source" ? [sdkNodeNotices(settings), ...native] : bundled,
         rpm: bundled,
     };
 };

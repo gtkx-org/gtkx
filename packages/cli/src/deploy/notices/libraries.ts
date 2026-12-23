@@ -61,15 +61,15 @@ const otherSummary = (settings: DeploySettings): string[] => {
     return [`This application also declares ${others.join(", ")}, resolved from the platform the same way.`];
 };
 
-const libraryNotices = (settings: DeploySettings): NoticeSection => {
+const libraryNotices = (settings: DeploySettings): NoticeSection[] => {
+    const glib = settings.glitter.length === 0 ? [GLIB] : [];
     const libraries = sortStringsBy(knownLibraries(settings), (library) => library.subject);
+    const others = otherSummary(settings);
+    const notices = [...glib, ...libraries].map(noticeFor);
 
-    return {
-        title: TITLE,
-        files: [],
-        summary: [...SUMMARY, ...otherSummary(settings)],
-        notices: [GLIB, ...libraries].map(noticeFor),
-    };
+    return notices.length === 0 && others.length === 0
+        ? []
+        : [{ title: TITLE, files: [], summary: [...SUMMARY, ...others], notices }];
 };
 
 export { libraryNotices };

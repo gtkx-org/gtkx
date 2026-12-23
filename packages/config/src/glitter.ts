@@ -9,15 +9,16 @@ const resolveGlitterVersion = (config: Config): string | null =>
     config.future?.v3UseGlitter === true ? (config.glitter?.version ?? GLITTER_VERSION) : null;
 
 /**
- * The directory that holds a project's Glitter for this machine's architecture, as a list. It is empty for a project
- * that uses the system's libraries.
+ * The directory that holds a project's Glitter for one architecture, as a list. It is empty for a project that uses the
+ * system's libraries.
  *
- * @throws If the release of Glitter cannot be downloaded or has no build for this architecture.
+ * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
+ * @throws If the release of Glitter cannot be downloaded or has no build for the architecture.
  */
-const resolveGlitterDirs = async (config: Config): Promise<string[]> => {
+const resolveGlitterDirs = async (config: Config, arch: string): Promise<string[]> => {
     const version = resolveGlitterVersion(config);
 
-    return version === null ? [] : [await resolveGlitter(version, process.arch)];
+    return version === null ? [] : [await resolveGlitter(version, arch)];
 };
 
 /**
@@ -27,7 +28,7 @@ const resolveGlitterDirs = async (config: Config): Promise<string[]> => {
  * @throws If the release of Glitter cannot be downloaded or has no build for this architecture.
  */
 const resolveGlitterArgs = async (config: Config): Promise<string[]> => {
-    const dirs = await resolveGlitterDirs(config);
+    const dirs = await resolveGlitterDirs(config, process.arch);
 
     return dirs.flatMap((dir) => ["--require", join(dir, GLITTER_LOADER_FILENAME)]);
 };

@@ -19,7 +19,14 @@ export {
     normalizeError,
 } from "./error/index.ts";
 export { type ElfInfo, glibcMinimumForFiles, readElfInfo, readOptionalElfInfo } from "./elf.ts";
-export { GLITTER_VERSION, resolveGlitter, resolveGlitterGir } from "./glitter.ts";
+export {
+    GLITTER_VERSION,
+    type GlitterArchive,
+    glitterSourcesUrl,
+    resolveGlitter,
+    resolveGlitterArchives,
+    resolveGlitterGir,
+} from "./glitter.ts";
 export { getIndent, indentOf } from "./json/index.ts";
 export { createLogger, error, info, logger, Logger, warn } from "./log/index.ts";
 export { type DistributedOmit, omit, pickBy } from "./object/index.ts";
