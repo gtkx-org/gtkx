@@ -91,7 +91,7 @@ export default defineConfig({
 
 ### GTK from Glitter
 
-[Glitter](https://github.com/gtkx-org/glitter) is GTKX's own build of GTK and libadwaita, with fixes that their releases do not have yet. The [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag makes a project use it instead of the system's copies:
+[Glitter](https://github.com/gtkx-org/glitter) is GTKX's own build of GTK 4.22 and libadwaita 1.9, with fixes that their releases do not have yet. The [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag, which a new project turns on, makes a project use it instead of the system's copies:
 
 ```ts
 export default defineConfig({
@@ -100,11 +100,49 @@ export default defineConfig({
 });
 ```
 
-Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`, `gtkx storybook` and Vitest load its libraries into the app. `gtkx build` copies the libraries into `dist/glitter`, and the built app loads them from there, so keep that directory beside the bundle. Every other library in `libraries` still comes from the system.
+Codegen then generates the bindings from Glitter's GIR files, which offer the API of GLib 2.84 even where the system has a later one. `gtkx dev`, `gtkx storybook` and Vitest load Glitter's libraries into the app. `gtkx build` copies them into `dist/glitter`, and the built app loads them from there, so keep that directory beside the bundle. [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages carry.
 
-GTKX downloads Glitter from GitHub when a command first needs it and keeps it in `~/.cache/gtkx/glitter`, where every project finds it. After that, no command needs the network. Cache that directory in CI. On a machine without network access, the error names the archive to download elsewhere and the path to place it at.
+In a project that turns the flag on later, remove GTK and libadwaita from `deploy.depends` and `deploy.minimumLibraryVersions`, since packages carry both. In tests, look for a menu item that shows a boolean state by the role `MENU_ITEM_CHECKBOX` instead of `MENU_ITEM`.
+
+Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and every other library in `libraries` still comes from there. So does GStreamer: `GtkVideo` and `GtkMediaFile` play files only where the system has GStreamer 1.24 or later.
+
+GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it, and keeps it in `~/.cache/gtkx/glitter`, where every project finds it. Cache that directory in CI. On a machine without network access, the command stops with an error that names the archive to download elsewhere and the path to place it at.
 
 Each version of GTKX pins one release of Glitter. To use a security release that came out later, name it in [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version).
+
+### GTK from the system
+
+Without the flag, codegen reads the system's GIR files, and the app loads the system's GTK and libadwaita. They must be GTK 4.20 or later and libadwaita 1.8 or later. Install their development packages:
+
+::: code-group
+
+```bash [Fedora 44]
+sudo dnf install gtk4-devel libadwaita-devel glib2-devel \
+    gobject-introspection-devel pkgconf-pkg-config
+```
+
+```bash [Ubuntu 26.04]
+sudo apt install libgtk-4-dev libadwaita-1-dev libglib2.0-dev \
+    libgirepository1.0-dev pkgconf
+```
+
+```bash [Arch Linux]
+sudo pacman -S --needed gtk4 libadwaita glib2 gobject-introspection pkgconf
+```
+
+:::
+
+Check the installed versions:
+
+```bash
+pkg-config --modversion gtk4 libadwaita-1 glib-2.0
+```
+
+Other distributions need equivalent development packages; [GTK's Linux installation guide](https://www.gtk.org/docs/installations/linux) lists their names. A runtime-only package is insufficient for code generation.
+
+::: tip Older distributions
+Debian 13 and Ubuntu 24.04 ship GTK and libadwaita releases older than the minimums. Turn on `v3UseGlitter`, or run the Fedora command inside a [Toolbx](https://containertoolbx.org/) or [Distrobox](https://distrobox.it/) container, which shares your desktop session with the app.
+:::
 
 ## Generated bindings
 

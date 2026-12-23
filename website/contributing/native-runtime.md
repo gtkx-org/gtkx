@@ -91,6 +91,16 @@ Promise wrappers for GIO-style operations remain a separate layer. [`promisify.t
 
 [`runtime/src/register-class.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/runtime/src/register-class.ts) owns signal rules, interface ordering, property overrides, class flags, and CSS naming. The runtime's `vfunc` modules supply the callback conventions; [`native/src/api/register_class.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/api/register_class.rs) retains class allocation and callback lifetime mechanics. A JavaScript class hierarchy alone does not register a GType. The [Subclassing guide](/guide/subclassing) describes the application API.
 
+## Glitter
+
+With `future.v3UseGlitter` on, a process loads GTK and libadwaita from [Glitter](https://github.com/gtkx-org/glitter) through its addon, `glitter.node`, which takes each library they need from the system when that copy is new enough and from Glitter otherwise. The process must require `glitter.node` before `@gtkx/native`: the addon and the bindings open libraries by soname and get the copies that are already loaded.
+
+- `gtkx dev`, `gtkx storybook` and the Vitest plugin start Node.js with `--require <directory>/glitter.node`, which forked processes inherit.
+- [`gtkx build`](https://github.com/gtkx-org/gtkx/blob/main/packages/cli/src/vite-plugins/native.ts) copies Glitter into the output and requires it just before the addon.
+- [`gtkx deploy`](https://github.com/gtkx-org/gtkx/blob/main/packages/cli/src/deploy/glitter.ts) stages the copy for each target architecture and reads the package's dependencies from its `depends.json`.
+
+[`config/src/glitter.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/config/src/glitter.ts) finds a project's Glitter, and [`utils/src/glitter.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/utils/src/glitter.ts) pins the default release with its digests and downloads it.
+
 ## GLib inside Node's event loop
 
 Importing the runtime initializes the native addon through [`runtime/src/native.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/runtime/src/native.ts) before runtime modules create bindings. Importing the addon alone does not acquire a GLib context. [`runloop.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/runloop.rs) acquires GLib's default main context on that Node thread and connects it to the thread's libuv loop.

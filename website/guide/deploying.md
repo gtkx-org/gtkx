@@ -21,7 +21,6 @@ export default defineConfig({
     deploy: {
         summary: "Manage your tasks and to-dos",
         categories: ["Office"],
-        minimumLibraryVersions: { "Gtk-4.0": "4.20", "Adw-1": "1.8" },
     },
 });
 ```
@@ -137,11 +136,23 @@ matching Node.js runtime and native addon.
 
 For prebuilt deployments, GTKX bundles Node.js with the application. See [DeployNodeOptions](/reference/@gtkx/config/index/type-aliases/DeployNodeOptions).
 
-GTK, libadwaita, and other native libraries come from the host system or the Flatpak runtime. Generated GTKX
-bindings call those libraries directly; the installed app does not need GIR files. An AppImage still needs
-compatible native libraries on the host.
+With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, every package also carries Glitter in
+`lib/<binaryName>/glitter`, and the app always runs on that GTK and libadwaita. Glitter adds about 45 MB to the
+installed application and between 15 and 20 MB to a Debian package, an RPM or an AppImage. Without the flag, GTK and
+libadwaita come from the host system or the Flatpak runtime.
 
-Debian and RPM dependencies include GTK, libadwaita, and runtime requirements detected from staged binaries.
+Other native libraries, such as GtkSourceView, come from the host system or the Flatpak runtime either way. Generated
+GTKX bindings call the libraries directly; the installed app does not need GIR files.
+
+An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update GTKX or set
+[`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version), then publish new packages.
+
+### Debian and RPM dependencies
+
+GTKX writes the dependencies of Debian and RPM packages, with the runtime requirements that it detects in the staged
+binaries. With Glitter, they name the system libraries that Glitter needs, and glibc 2.28 or later. Without it, they
+name the distribution's GTK and libadwaita.
+
 RPM packages also require the shared library of every other library in `libraries`, such as
 `libgtksourceview-5.so.0()(64bit)` for `GtkSource-5`, which RPM resolves to the right package on any distribution.
 That includes a library named by a path in a system library directory, which codegen records by its soname, as
@@ -149,20 +160,45 @@ That includes a library named by a path in a system library directory, which cod
 list the packages that ship those libraries in `deploy.depends.deb`, for example `["libgtksourceview-5-0"]`, or the
 package installs on a system without them and the app fails to start. GTKX requires nothing for a library named by any
 other path, such as one outside the system library directories or one missing on the build machine, so list its
-package in `deploy.depends.rpm` as well. While
-`deploy.depends.deb` or `deploy.depends.rpm` is empty, a deployment of that package warns and names the shared
-libraries it must cover. Declare other system packages through `deploy.depends` as well.
+package in `deploy.depends.rpm` as well. While `deploy.depends.deb` or `deploy.depends.rpm` is empty, a deployment of
+that package warns and names the shared libraries it must cover. Declare other system packages through
+`deploy.depends` as well.
 
-The opening example sets the GTKX baseline in `deploy.minimumLibraryVersions`. GTKX writes the minimums of GTK and
-libadwaita into Debian and RPM package dependencies but does not infer them from your code, so raise them when your
-app uses newer APIs, for example `{ "Gtk-4.0": "4.22", "Adw-1": "1.8" }`. Publish the same requirements alongside
-an AppImage, and check prebuilt Flatpaks against the selected GNOME runtime.
+### Minimum library versions
+
+Without Glitter, set the oldest GTK and libadwaita that your app supports in `deploy.minimumLibraryVersions`:
+
+```ts
+minimumLibraryVersions: { "Gtk-4.0": "4.20", "Adw-1": "1.8" },
+```
+
+GTKX writes both minimums into Debian and RPM package dependencies but does not infer them from your code, so raise
+them when your app uses newer APIs. Publish the same requirements alongside an AppImage, and check prebuilt Flatpaks
+against the selected GNOME runtime. With Glitter, these minimums change nothing, and a deployment warns about them.
 
 GTKX knows the package names of GTK and libadwaita only. A minimum for any other library, such as
 `{ "GtkSource-5": "5.14" }`, reaches no package: while `deploy.depends.deb` or `deploy.depends.rpm` is empty, a
 deployment of that package warns and names the minimum. Add the distribution's package with that version yourself,
 for example `"libgtksourceview-5-0 (>= 5.14)"` in `deploy.depends.deb` and `"gtksourceview5 >= 5.14"` in
 `deploy.depends.rpm`.
+
+### Libraries an AppImage needs
+
+An AppImage cannot declare dependencies, so publish what it needs from the host alongside it: every library in
+`libraries` beyond GTK and libadwaita and, without Glitter, GTK and libadwaita as well. An AppImage with Glitter also
+needs the libraries below, which desktop installations have. A host without a desktop needs their packages, named here
+as on Debian:
+
+| Purpose          | Packages                                                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js          | `libatomic1`, `libgcc-s1`, `libstdc++6`                                                                                                                                     |
+| Graphics         | `libepoxy0`, `libvulkan1`, `libegl1`, `libgles2`                                                                                                                            |
+| X11 and input    | `libx11-6`, `libxi6`, `libxext6`, `libxcursor1`, `libxdamage1`, `libxfixes3`, `libxrandr2`, `libxinerama1`, `libxrender1`, `libxcb-render0`, `libxcb-shm0`, `libxkbcommon0` |
+| Images and fonts | `libgdk-pixbuf-2.0-0`, `libpng16-16`, `libfontconfig1`, `fontconfig-config`, `shared-mime-info`                                                                             |
+| Printing, system | `libcups2`, `libmount1`, `libselinux1`, `zlib1g`                                                                                                                            |
+| Icons, settings  | `hicolor-icon-theme`, `adwaita-icon-theme`, `gsettings-desktop-schemas`                                                                                                     |
+
+Playing video also needs GStreamer 1.24 or later on the host.
 
 ### Settings schemas
 
@@ -174,8 +210,10 @@ name must start with the application ID.
 
 Packages contain the application bundle, Node.js, GTKX's native addon and the imported resources, schemas,
 fonts and translations, with license notices that cover bundled Node.js, GTKX and bundled JavaScript
-dependencies and identify the platform libraries the application uses. Debian packages install the notices at
-`/usr/share/doc/<binaryName>/copyright`, and other targets at
+dependencies and identify the platform libraries the application uses. With Glitter, the notices also name each
+library it carries and link to its sources, and `lib/<binaryName>/glitter/licenses` holds the license texts.
+
+Debian packages install the notices at `/usr/share/doc/<binaryName>/copyright`, and other targets at
 `share/licenses/<binaryName>/THIRD-PARTY-NOTICES` under their installation prefix: `/app` for Flatpak, `/usr`
 for RPM, and the AppImage's embedded `usr` directory.
 
@@ -230,12 +268,14 @@ project needs a generator with `--pnpm-store-version`. Explicit pnpm pins suppor
 A Yarn 2 or later project, recognized by its `yarn.lock` format, installs with the release its `packageManager`
 field names instead of the SDK's Yarn 1, so that field is required.
 
-Keep the generated Flatpak manifest and `generated-sources.json` together, and regenerate them after dependency
-changes. When the pinned commit is in the local checkout, `generated-sources.json` comes from the lockfile
-committed there, so commit dependency changes before regenerating. Deployment stops with an error, including
-previews, when that commit has no lockfile.
+With Glitter, the manifest lists its archives among the sources, with their digests, so the build finds them offline.
 
-Native npm dependencies still use their packaged binaries, so review them against
+Keep the generated Flatpak manifest and `generated-sources.json` together, and regenerate them after dependency
+changes, such as an update of GTKX, or after a change to `glitter.version`. When the pinned commit is in the
+local checkout, `generated-sources.json` comes from the lockfile committed there, so commit dependency changes
+before regenerating. Deployment stops with an error, including previews, when that commit has no lockfile.
+
+Native npm dependencies and Glitter still use their packaged binaries, so review them against
 [Flathub's source-build requirements](https://docs.flathub.org/docs/for-app-authors/requirements#building-from-source)
 and test the final manifest before submission; a successful preview does not validate the source build. The
 [Flatpak tutorial](/tutorial/flatpak) walks through the rest of the GTKX workflow.

@@ -9,7 +9,7 @@ description: "Build a Markdown notes app for Linux with React and Adwaita, then 
 
 Build **Notes**, a Markdown notes app that keeps each note as a plain file in a folder, from an empty directory, then test, translate, and package it as a Flatpak, deb, rpm, and AppImage.
 
-The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). You need Linux, the native development libraries, and Node.js 26.7 or later; [Getting Started](/guide/getting-started) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
+The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). You need Linux, Node.js 26.7 or later and a few system packages; [Getting Started](/guide/getting-started#what-you-need) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
 
 This tutorial uses GTKX 2.7. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
 

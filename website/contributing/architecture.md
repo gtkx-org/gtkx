@@ -89,7 +89,7 @@ During generation, `@gtkx/codegen` reads the configured GIR libraries and their 
 
 During execution, Node imports the generated ESM classes and methods. Their descriptors tell `@gtkx/runtime` and the native bridge how to resolve and call functions in the installed shared libraries through libffi. Native type lookup and GObject property access happen at runtime. GIR analysis belongs to code generation; `@gtkx/runtime` receives call descriptors from its consumers and does not load libgirepository.
 
-The project's library selection and GIR versions define the generated API. Changing a GIR search path changes generated declarations; it does not install a native library that implements those declarations. See [Configuration and Codegen](/guide/configuration-and-codegen) for the application-facing configuration.
+The project's library selection and GIR versions define the generated API. Changing a GIR search path changes generated declarations; it does not install a native library that implements those declarations. With `future.v3UseGlitter` on, the GIR files and the GTK and libadwaita that the app loads both come from one release of [Glitter](https://github.com/gtkx-org/glitter), as [Glitter](/contributing/native-runtime#glitter) describes. See [Configuration and Codegen](/guide/configuration-and-codegen) for the application-facing configuration.
 
 The entry points for this boundary are the [codegen runner](https://github.com/gtkx-org/gtkx/blob/main/packages/codegen/src/runner.ts), the [runtime callable adapter](https://github.com/gtkx-org/gtkx/blob/main/packages/runtime/src/fn.ts), and the [native binding API](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/api/bind.rs).
 
