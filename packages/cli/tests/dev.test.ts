@@ -158,6 +158,39 @@ const expectLegendWidths = async (root: string, readyPath: string, expected: num
     }
 };
 
+/** An app that renders a `cli-sheet` label in a module that starts with `header`. Returns a reader of its process and size. */
+const writeSheetApp = (project: ReturnType<typeof createProject>, header: string) => {
+    const probePath = join(project.root, "probe.json");
+    writeWidgetApp(
+        project,
+        join(project.root, "ready.txt"),
+        `import * as Gtk from "@gtkx/gi/gtk";
+        import { GtkLabel } from "@gtkx/jsx/gtk";
+        import { renameSync, writeFileSync } from "node:fs";
+        import { useEffect, useRef } from "react";
+        ${header}
+        const size = (label: Gtk.Label | null, orientation: Gtk.Orientation) => label?.measure(orientation, -1)[0];
+        export const Content = () => {
+            const label = useRef<Gtk.Label | null>(null);
+            useEffect(() => {
+                const timer = setInterval(() => {
+                    const observed = {
+                        pid: process.pid,
+                        width: size(label.current, Gtk.Orientation.HORIZONTAL),
+                        height: size(label.current, Gtk.Orientation.VERTICAL),
+                    };
+                    writeFileSync(${JSON.stringify(probePath)} + ".tmp", JSON.stringify(observed));
+                    renameSync(${JSON.stringify(probePath)} + ".tmp", ${JSON.stringify(probePath)});
+                }, 100);
+                return () => clearInterval(timer);
+            }, []);
+            return <GtkLabel ref={label} label="Probe" cssClasses={["cli-sheet"]} />;
+        };`,
+    );
+
+    return () => JSON.parse(readFileSync(probePath, "utf8")) as { pid: number; width: number; height: number };
+};
+
 afterEach(() => {
     vi.unstubAllEnvs();
 });
@@ -1924,6 +1957,85 @@ describe("gtkx dev", () => {
             await expect.poll(() => observation().sheet).toBeLessThan(237);
             expect(observation()).toMatchObject({ pid, token, version: 3 });
         });
+    });
+
+    it("applies every save of a stylesheet after one that fails to load, and names the line of a rejected declaration once", async () => {
+        using project = createProject();
+        const probe = writeSheetApp(
+            project,
+            'import "./sheet.css"; import "./note.css"; import look from "./look.scss?raw"; console.log(look);',
+        );
+        project.write("src/look.scss", "$accent: red;");
+        const writeBase = (height: number, end = "}") => {
+            project.write("src/base.css", `.cli-sheet { min-height: ${String(height)}px; ${end}`);
+        };
+        const writeSheet = (width: number, end = "}") => {
+            project.write("src/sheet.css", `@import "./base.css";\n.cli-sheet { min-width: ${String(width)}px; ${end}`);
+        };
+        writeBase(47);
+        writeSheet(231, "");
+        project.write(
+            "src/note.css",
+            `@import "./base.css";
+            .cli-note {
+                & label { color: red; }
+                gtkx-unknown: 1px;
+            }`,
+        );
+
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("Waiting for a change");
+        writeSheet(233);
+        await expect.poll(probe).toMatchObject({ width: 233, height: 47 });
+        const { pid } = probe();
+
+        writeBase(53);
+        await expect.poll(probe).toMatchObject({ width: 233, height: 53 });
+        writeSheet(237);
+        await expect.poll(probe).toMatchObject({ width: 237, height: 53 });
+
+        const failures = () => session.output().match(/Hot reload failed: .*/g);
+        writeSheet(239, "");
+        await expect.poll(failures).toEqual([expect.stringContaining(`${join(project.root, "src/sheet.css")}:2:1`)]);
+        writeSheet(241);
+        await expect.poll(probe).toMatchObject({ width: 241, height: 53 });
+
+        writeBase(59, "");
+        await expect.poll(failures).toHaveLength(2);
+        writeSheet(243);
+        await expect.poll(failures).toHaveLength(3);
+        writeBase(61);
+        await expect.poll(probe).toEqual({ pid, width: 241, height: 61 });
+        await session.stop();
+
+        expect(session.output()).toContain("$accent: red;");
+        expect(
+            session
+                .output()
+                .split("\n")
+                .filter((line) => line.includes("gtkx-unknown")),
+        ).toEqual([expect.stringContaining(`${join(project.root, "src/note.css")}:4:17: `)]);
+    });
+
+    it("restarts for an @import added to a stylesheet, whose own rules win, also when its file comes later", async () => {
+        using project = createProject();
+        const probe = writeSheetApp(project, 'import "./sheet.css";');
+        const rule = ".cli-sheet { min-width: 241px; }";
+        project.write("src/sheet.css", rule);
+        project.write("src/extra.css", ".cli-sheet { min-width: 251px; min-height: 47px; }");
+        const session = startDevSession(project.root);
+        await expect.poll(probe).toMatchObject({ width: 241 });
+        await expect.poll(session.output).toContain("HMR enabled");
+
+        project.write("src/sheet.css", `@import "./extra.css";\n${rule}`);
+        await expect.poll(probe).toMatchObject({ width: 241, height: 47 });
+        await expect.poll(() => session.output().match(/HMR enabled/g)).toHaveLength(2);
+
+        project.write("src/sheet.css", `@import "./extra.css";\n@import "./later.css";\n${rule}`);
+        await expect.poll(session.output).toContain("Waiting for a change");
+        project.write("src/later.css", ".cli-sheet { min-height: 53px; }");
+        await expect.poll(probe).toMatchObject({ width: 241, height: 53 });
+        await session.stop();
     });
 
     it("connects React DevTools only under gtkx dev --devtools, whichever side starts first, until the app quits", async () => {

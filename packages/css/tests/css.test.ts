@@ -1,7 +1,7 @@
 import { css, cx, injectGlobal } from "@gtkx/css";
 import { injectGlobalFor } from "@gtkx/css/internal";
 import * as Gtk from "@gtkx/gi/gtk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { probeColor, probeMinWidth, probeStyle } from "./helpers/probe.js";
 
 const RED = [1, 0, 0];
@@ -28,6 +28,32 @@ describe("css", () => {
         expect(other).not.toBe(first);
         expect(await probeColor([first])).toEqual(BLUE);
         expect(await probeColor([other])).toEqual(GREEN);
+    });
+});
+
+describe("rejected declarations", () => {
+    it("are reported once however often rules are added, and again when an owner injects them anew", async () => {
+        const owner = "gtkx-css-rejected";
+        const rejected = ".gtkx-rejected { gtkx-unknown: 1px; }";
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+
+        injectGlobalFor(owner)(rejected);
+        css({ gtkxUnknown: "2px" });
+        await probeMinWidth([]);
+        expect(stderr).toHaveBeenCalledTimes(2);
+
+        expect(await probeMinWidth([css({ minWidth: "173px" })])).toBe(173);
+        expect(await probeMinWidth([css({ minWidth: "175px" })])).toBe(175);
+        expect(stderr).toHaveBeenCalledTimes(2);
+
+        injectGlobalFor(owner)(".gtkx-rejected { min-width: 177px; }");
+        expect(await probeMinWidth(["gtkx-rejected"])).toBe(177);
+        injectGlobalFor(owner)(rejected);
+        await probeMinWidth([]);
+        expect(stderr).toHaveBeenCalledTimes(3);
     });
 });
 

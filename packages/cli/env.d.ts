@@ -92,7 +92,7 @@ declare module "*?inline" {
 }
 
 /**
- * Installs a stylesheet's rules globally for the app's lifetime.
+ * Installs a plain stylesheet's rules globally for the app's lifetime. A CSS module (`.module.css`) is rejected.
  *
  * @module
  */

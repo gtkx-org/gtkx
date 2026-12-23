@@ -1885,6 +1885,19 @@ describe("gtkx build", () => {
         expect(await invoke(["build", "--cwd", project.root])).not.toContain("node_modules/@studio/hash/index.js");
     });
 
+    it.each(["look.pcss", "card.module.css"])("fails a build that installs %s, but gives its text", async (name) => {
+        using project = createProject();
+        project.write(`src/${name}`, ".look { color: red; }");
+        project.write("src/index.ts", `import text from "./${name}?raw";\nprocess.stdout.write(text);`);
+        await invoke(["build", "--cwd", project.root]);
+
+        project.write("src/index.ts", `import "./${name}";`);
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        project.write("src/index.ts", 'import "./theme.css";');
+        project.write("src/theme.css", `@import "./${name}";`);
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+    });
+
     it("warns about the module-level directives a build drops, except React's", async () => {
         using project = createProject();
         for (const [name, directive] of [

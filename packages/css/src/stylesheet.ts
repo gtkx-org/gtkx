@@ -1,6 +1,5 @@
-import type * as Gtk from "@gtkx/gi/gtk";
 import { createLogger } from "@gtkx/utils";
-import { attachParsingErrorLogger, registerProviderForDefaultDisplay } from "./provider.js";
+import { createRuleLoader, type RuleLoader } from "./provider.js";
 
 const log = createLogger("css");
 
@@ -9,23 +8,11 @@ class StyleSheet {
     private readonly sections: string[][] = [];
     private readonly ownedSections: Map<string, string[]> = new Map();
     private sharedSection: string[] | null = null;
-    private provider: Gtk.CssProvider | null = null;
+    private load: RuleLoader | null = null;
     private updateScheduled = false;
 
     constructor(priority: number) {
         this.priority = priority;
-    }
-
-    private ensureProvider(): Gtk.CssProvider {
-        if (this.provider) {
-            return this.provider;
-        }
-
-        const provider = registerProviderForDefaultDisplay({ priority: this.priority });
-        this.provider = provider;
-        attachParsingErrorLogger(provider, log, "CSS");
-
-        return provider;
     }
 
     private scheduleUpdate(): void {
@@ -37,7 +24,8 @@ class StyleSheet {
 
         queueMicrotask(() => {
             this.updateScheduled = false;
-            this.ensureProvider().loadFromString(this.sections.flat().join("\n"));
+            this.load ??= createRuleLoader(log, "CSS", { priority: this.priority });
+            this.load(this.sections.flat());
         });
     }
 

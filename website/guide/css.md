@@ -80,7 +80,7 @@ Global rules suit styles that stay the same while the app runs. To switch a valu
 
 ### Import a stylesheet
 
-A plain `.css` import also works: the GTKX CLI turns it into an `injectGlobal` call. Global rules remain installed for the application's lifetime.
+A plain `.css` import also works: the GTKX CLI turns it into an `injectGlobal` call. Global rules remain installed for the application's lifetime. The rules can nest, but `gtkx dev`, `gtkx build` and Vitest reject preprocessor files such as `.scss` and `.pcss`, and CSS modules (`.module.css`).
 
 Relative references in the file are bundled with the app. A relative `url()`, such as `background-image: url("../data/paper.png")`, becomes a [`?resource`](/guide/assets#resources) file, and a relative `@import` loads that stylesheet before the file's own rules.
 
