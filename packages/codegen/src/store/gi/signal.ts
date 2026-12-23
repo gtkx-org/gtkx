@@ -31,6 +31,7 @@ import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { canEmitSignal, isEmittableSignal } from "../../analysis/signal-admission.js";
 import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import { resolveInterfaces } from "../../gir/ancestry.js";
+import { DISPOSAL_SIGNALS } from "../../gir/disposal-signals.js";
 import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
@@ -154,7 +155,7 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
     context.addRuntimeInternalImport("canonicalSignalName");
     context.addRuntimeInternalImport("installSignalDispatch");
     context.addRuntimeInternalImport("t");
-    const callbackCases = signals.map((signal) => renderCallbackCase(context, signal));
+    const callbackCases = signals.map((signal) => renderCallbackCase(context, klass, signal));
     const emitCases = signals
         .filter((signal) => canEmitSignal(context.library, signal))
         .map((signal) => renderEmitCase(context, signal));
@@ -414,8 +415,8 @@ const renderSignalEmitEntry = (context: ModuleContext, signal: GirCallable): str
 const nonVarargParameters = (signal: GirCallable): GirParameter[] =>
     signal.parameters.filter((parameter) => !parameter.isVarargs);
 
-const renderCallbackCase = (context: ModuleContext, signal: GirCallable): string => {
-    const callback = renderCallback(context, signal);
+const renderCallbackCase = (context: ModuleContext, klass: GirClass, signal: GirCallable): string => {
+    const callback = renderCallback(context, klass, signal);
 
     return renderBlock(`case ${sourceStringLiteral(signal.name)}:`, `return ${callback};`);
 };
@@ -507,7 +508,15 @@ const receivedSignalParameter = (context: ModuleContext, parameter: GirParameter
     return isProduced ? parameter : { ...parameter, transferOwnership: "none" };
 };
 
-const renderCallback = (context: ModuleContext, signal: GirCallable): string => {
+const renderEmitterDescriptor = (klass: GirClass, signal: GirCallable): string => {
+    const emitter = tObject("borrowed");
+
+    return DISPOSAL_SIGNALS.has(`${String(klass.cType)}::${signal.name}`)
+        ? `{ ...${emitter}, isCallScoped: true }`
+        : emitter;
+};
+
+const renderCallback = (context: ModuleContext, klass: GirClass, signal: GirCallable): string => {
     const params = nonVarargParameters(signal);
 
     const callbackParamDescriptors = params.map((parameter) =>
@@ -517,7 +526,7 @@ const renderCallback = (context: ModuleContext, signal: GirCallable): string => 
         }),
     );
 
-    const callbackArgs = [tObject("borrowed"), ...callbackParamDescriptors, tVoid];
+    const callbackArgs = [renderEmitterDescriptor(klass, signal), ...callbackParamDescriptors, tVoid];
     const userDataIndex = String(params.length + 1);
 
     return tCallback({

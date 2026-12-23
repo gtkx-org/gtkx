@@ -142,11 +142,13 @@ export { classSignalMember, naturalSignalMember, signalEmitMapOverride, signalMa
 export { emitSignalByName, signalConnect, signalEmit };
 export { hasSignalListener } from "./signal.js";
 export {
+    borrowsEmitter,
     canonicalSignalName,
     connectSignal,
     connectSignalByName,
     emitSignal,
     installSignalDispatch,
+    overrideSignalClassClosure,
     signalReturnsValue,
     type RegisteredSignalName,
     type SignalEmitArguments,

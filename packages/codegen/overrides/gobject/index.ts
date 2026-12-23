@@ -1,10 +1,19 @@
-import { type ClosureCallback, disconnectSignal, type NativeInstance } from "@gtkx/runtime";
-import { addWrapperHandler, getHandle } from "@gtkx/runtime/internal";
+import {
+    type AnyClass,
+    type ClosureCallback,
+    disconnectSignal,
+    type NativeInstance,
+    type TypedClass,
+    type TypedEnum,
+} from "@gtkx/runtime";
+import { addWrapperHandler, borrowsEmitter, getHandle, overrideSignalClassClosure } from "@gtkx/runtime/internal";
 import {
     type Closure,
     type Object as GObjectObject,
     signalConnectClosure as connectClosure,
     signalConnectClosureById as connectClosureById,
+    signalOverrideClassClosure as overrideClassClosure,
+    type Type,
 } from "./gobject.js";
 
 export {
@@ -100,4 +109,30 @@ export function signalConnectClosureById(
     after: boolean,
 ): bigint {
     return trackFunction(instance, closure, connectClosureById(instance, signalId, detail, closure, after));
+}
+
+/**
+ * Overrides the default handler of a signal for the instances of `instanceType`. For `Gtk.Widget`'s `destroy`, which
+ * GTK emits as it disposes the widget, a function receives a widget that JavaScript does not reference only for the
+ * length of the call.
+ *
+ * @param signalId The signal's id.
+ * @param instanceType The type to override the handler for, which derives from the type that has the signal.
+ * @param classClosure The closure that becomes the default handler, or a function that receives the emitter and the
+ * signal's arguments.
+ */
+export function signalOverrideClassClosure(
+    signalId: number,
+    instanceType: Type | AnyClass<TypedClass> | TypedEnum,
+    classClosure: Closure | ClosureCallback,
+): void {
+    if (typeof classClosure !== "function" || !borrowsEmitter(signalId)) {
+        overrideClassClosure(signalId, instanceType, classClosure);
+
+        return;
+    }
+
+    overrideSignalClassClosure(instanceType, signalId, function (this: unknown, ...args: unknown[]) {
+        return Reflect.apply(classClosure, undefined, [this, ...args]);
+    });
 }

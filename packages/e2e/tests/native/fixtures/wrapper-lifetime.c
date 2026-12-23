@@ -20,6 +20,7 @@ enum { PROP_0, PROP_COUNT, N_PROPERTIES };
 static GParamSpec *properties[N_PROPERTIES];
 static guint disposing_signal;
 static guint measuring_signal;
+static guint ending_signal;
 static guint next_id;
 static GHashTable *disposals;
 static GHashTable *defaults;
@@ -98,6 +99,7 @@ static void gtkx_lifetime_probe_dispose(GObject *object)
         emit_disposing_on_thread(self);
     } else {
         g_signal_emit(self, disposing_signal, 0);
+        g_signal_emit(self, ending_signal, 0);
     }
     g_hash_table_insert(measures, key, GINT_TO_POINTER(gtkx_lifetime_probe_measure(self)));
     g_hash_table_insert(probes, key, GINT_TO_POINTER(gtkx_lifetime_probe_call(self)));
@@ -148,6 +150,8 @@ static void gtkx_lifetime_probe_class_init(GtkxLifetimeProbeClass *klass)
     measuring_signal =
         g_signal_new_class_handler("measuring", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
                                    G_CALLBACK(gtkx_lifetime_probe_real_measuring), NULL, NULL, NULL, G_TYPE_INT, 0);
+    ending_signal = g_signal_new("ending", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                 G_TYPE_NONE, 0);
 }
 
 static void gtkx_lifetime_probe_init(GtkxLifetimeProbe *self)
@@ -158,6 +162,15 @@ static void gtkx_lifetime_probe_init(GtkxLifetimeProbe *self)
 GtkxLifetimeProbe *gtkx_lifetime_probe_new(void)
 {
     return g_object_new(gtkx_lifetime_probe_get_type(), NULL);
+}
+
+guint gtkx_lifetime_probe_create_and_drop(GType type)
+{
+    GtkxLifetimeProbe *self = g_object_new(type, NULL);
+    guint id = self->id;
+
+    g_object_unref(self);
+    return id;
 }
 
 guint gtkx_lifetime_probe_id(GtkxLifetimeProbe *self)

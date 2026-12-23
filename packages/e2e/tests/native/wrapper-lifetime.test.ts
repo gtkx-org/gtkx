@@ -1,8 +1,9 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { onSignal, registerClass } from "@gtkx/runtime";
+import { getClassType, onSignal, registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
 import {
     callProbe,
+    createAndDropNatively,
     defaults,
     disposals,
     disposedMeasure,
@@ -55,6 +56,28 @@ GObject.signalOverrideClassClosure(GObject.signalLookup("disposing", ClosureProb
     overrideRuns.push(getId(emitter as LifetimeProbe));
 });
 GObject.signalOverrideClassClosure(GObject.signalLookup("measuring", ClosureProbe), ClosureProbe, () => 7);
+
+const endingInstances: LifetimeProbe[] = [];
+
+class EndingProbe extends LifetimeProbe {
+    onEnding(): void {
+        endingInstances.push(this);
+        overrideRuns.push(getId(this));
+    }
+}
+
+class EndingClosureProbe extends LifetimeProbe {}
+
+registerClass(EndingProbe, { typeName: `GtkxEndingProbe${String(process.pid)}` });
+registerClass(EndingClosureProbe, { typeName: `GtkxEndingClosureProbe${String(process.pid)}` });
+GObject.signalOverrideClassClosure(
+    GObject.signalLookup("ending", EndingClosureProbe),
+    EndingClosureProbe,
+    (emitter) => {
+        endingInstances.push(emitter as LifetimeProbe);
+        overrideRuns.push(getId(emitter as LifetimeProbe));
+    },
+);
 
 const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
 
@@ -162,6 +185,37 @@ test.each([
     expect(await isFinalized(id)).toBe(true);
     expect(calls).toBe(1);
     expect(disposals(id)).toBe(1);
+});
+
+test.each([
+    ["a registered class", EndingProbe],
+    ["a class given a closure", EndingClosureProbe],
+])(
+    "a default handler of %s borrows an instance that JavaScript never held and that is being disposed",
+    async (_name, Probe) => {
+        endingInstances.length = 0;
+        const id = createAndDropNatively(getClassType(Probe));
+
+        expect(countOverrideRuns(id)).toBe(1);
+        expect(await isFinalized(id)).toBe(true);
+        expect(disposals(id)).toBe(1);
+        expect(countOverrideRuns(id)).toBe(1);
+        expect(endingInstances).toHaveLength(1);
+        expect(() => endingInstances.map(getId)).toThrow();
+    },
+);
+
+test.each([
+    ["a registered class", EndingProbe],
+    ["a class given a closure", EndingClosureProbe],
+])("a default handler of %s that borrows its emitter receives the object JavaScript references", (_name, Probe) => {
+    endingInstances.length = 0;
+    const probe = new Probe();
+    probe.runDispose();
+
+    expect(endingInstances).toHaveLength(1);
+    expect(endingInstances[0]).toBe(probe);
+    expect(countOverrideRuns(getId(probe))).toBe(1);
 });
 
 test("an emission hook does not run for an instance whose wrapper was collected and stays installed", async () => {

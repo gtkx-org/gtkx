@@ -19,6 +19,18 @@ class HandlingBox extends Gtk.Box {
 
 registerClass(HandlingBox, { typeName: "GtkxHandlingBox" });
 
+const destroyedLabels: Gtk.Label[] = [];
+const destroyedTexts: string[] = [];
+
+class HandlingLabel extends Gtk.Label {
+    onDestroy(): void {
+        destroyedLabels.push(this);
+        destroyedTexts.push(this.getLabel());
+    }
+}
+
+registerClass(HandlingLabel, { typeName: "GtkxHandlingLabel" });
+
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 const collect = async (): Promise<void> => {
@@ -84,6 +96,20 @@ it("finalizes a removed widget without its destroy override once its wrapper is 
     await gcUntil(() => !isNativeHandleAlive(witness));
     expect(isNativeHandleAlive(witness)).toBe(false);
     expect(onDestroy).not.toHaveBeenCalled();
+});
+
+it("lends a widget that JavaScript never referenced to its destroy override", async () => {
+    (() => {
+        const builder = new Gtk.Builder();
+        builder.addFromString(
+            '<interface><object class="GtkxHandlingLabel"><property name="label">Built by GTK</property></object></interface>',
+            -1,
+        );
+    })();
+
+    await gcUntil(() => destroyedLabels.length > 0);
+    expect(destroyedTexts).toEqual(["Built by GTK"]);
+    expect(() => destroyedLabels.map((label) => label.getLabel())).toThrow();
 });
 
 it("runs the destroy override of a widget disposed while JavaScript references it", () => {

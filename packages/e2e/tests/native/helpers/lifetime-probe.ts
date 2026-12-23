@@ -57,6 +57,16 @@ installSignalDispatch(LifetimeProbe, ["disposing"], {
         }),
     emit: () => undefined,
 });
+installSignalDispatch(LifetimeProbe, ["ending"], {
+    callback: () =>
+        t.callback([{ ...t.object("borrowed"), isCallScoped: true }, t.void], t.void, {
+            hasDestroy: true,
+            destroyKind: "closureNotify",
+            hasUserData: true,
+            userDataIndex: 1,
+        }),
+    emit: () => undefined,
+});
 
 class ProbeImpl extends LifetimeProbe {
     value = 7;
@@ -72,6 +82,7 @@ const newProbe = t.fn(library, "gtkx_lifetime_probe_new", {
     args: [],
     returns: t.object("full"),
 }) as () => LifetimeProbe;
+const createAndDrop = t.bind(library, "gtkx_lifetime_probe_create_and_drop", [t.gtype], t.uint32);
 const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
 const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
 const probeEmit = t.bind(library, "gtkx_lifetime_probe_emit", [t.object()], t.void);
@@ -113,6 +124,8 @@ const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFi
 const emitHeldDisposing = (index: number): void => {
     emitHeld(index);
 };
+/** Creates an instance in native code and drops it there, so JavaScript never holds it, and returns its id. */
+const createAndDropNatively = (type: bigint): number => createAndDrop(type) as number;
 const holdNatively = (object: GObject.Object): void => {
     hold(getHandle(object));
 };
@@ -120,6 +133,7 @@ const holdNatively = (object: GObject.Object): void => {
 export {
     bump,
     callProbe,
+    createAndDropNatively,
     getCount,
     defaults,
     disposals,

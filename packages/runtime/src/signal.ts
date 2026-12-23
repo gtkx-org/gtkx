@@ -29,10 +29,18 @@ import {
 } from "./descriptors.js";
 import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
-import { getClassType, getHandle, getInstanceType } from "./registry.js";
+import { coerceGType, getClassType, getHandle, getInstanceType } from "./registry.js";
 import type { declaredSignalMember } from "./signal-brand.js";
 import { packTupleResult } from "./tuple.js";
-import { TYPE_INVALID, TYPE_NONE, type TypedClass, typeInterfaces, typeName, typeParent } from "./type.js";
+import {
+    TYPE_INVALID,
+    TYPE_NONE,
+    type TypedClass,
+    type TypedEnum,
+    typeInterfaces,
+    typeName,
+    typeParent,
+} from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
 import {
     fromValue,
@@ -465,8 +473,27 @@ function connectSignal(instance: object, signal: string, spec: SignalConnectSpec
     return handlerId;
 }
 
-function overrideSignalClassClosure(type: bigint, signalId: number, handler: SignalHandler): void {
+/** Whether a default handler of a signal borrows an emitter that has no wrapper, as that of a disposal signal does. */
+const borrowsEmitter = (signalId: number): boolean => {
     const signal = gSignalName(signalId) as string;
+    const emitter = signalDispatchForId(signalId, signal)?.callback?.(signal).argDescriptors[0];
+
+    return emitter?.kind === "object" && emitter.isCallScoped === true;
+};
+
+/**
+ * Makes a function the default handler of a signal for the instances of `type`.
+ * @param type Type or class to override the handler for.
+ * @param signalId Id of the signal.
+ * @param handler Function that receives the emitter as `this` and the signal's arguments.
+ */
+function overrideSignalClassClosure(
+    type: bigint | AnyClass<TypedClass> | TypedEnum,
+    signalId: number,
+    handler: SignalHandler,
+): void {
+    const signal = gSignalName(signalId) as string;
+    const gtype = coerceGType(type);
     const dispatch = signalDispatchForId(signalId, signal);
     const callback = dispatch?.callback?.(signal);
     const closure =
@@ -477,7 +504,7 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
                   signalTypes(signalId).staticScopes,
               )
             : newCCallbackClosure(
-                  `${String(type)}\0${signal}`,
+                  `${String(gtype)}\0${signal}`,
                   { ...callback, name: handlerLabel(signal) },
                   wrapCallback(
                       handler,
@@ -485,7 +512,7 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
                       dispatch?.hasUnpackedArguments === true ? "unpacked-signal-class" : "signal-class",
                   ),
               );
-    gSignalOverrideClassClosure(signalId, type, closure);
+    gSignalOverrideClassClosure(signalId, gtype, closure);
 }
 
 function connectClosureSignal(
@@ -877,6 +904,7 @@ const signalEmit: <T extends object, K extends SignalEmitName<NoInfer<T>>>(
 ) => SignalEmitResult<NoInfer<T>, K> = (instance, signal, ...args) => emitSignalByName(instance, signal, args);
 
 export {
+    borrowsEmitter,
     canonicalSignalName,
     signalForHandlerName,
     getSignalBaseName,
