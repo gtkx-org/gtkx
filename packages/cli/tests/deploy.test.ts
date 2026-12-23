@@ -3,6 +3,7 @@ import {
     chmodSync,
     copyFileSync,
     existsSync,
+    globSync,
     mkdirSync,
     mkdtempDisposableSync,
     readFileSync,
@@ -305,6 +306,51 @@ describe("gtkx deploy", () => {
         await preview(project.root, "--out", "packages");
         await preview(configured.root, "--out", "packages");
     });
+
+    it.skipIf(process.getuid?.() === 0)(
+        "deploys again into an output directory that a failed deployment could not remove",
+        async () => {
+            using project = createProject({
+                applicationIcon: "icon.svg",
+                deploy: {
+                    name: "CLI Example",
+                    summary: "Exercises the deployment command",
+                    categories: ["Utility"],
+                    description: ["An example application used to exercise real deployment output."],
+                    developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                    homepage: "https://gtkx.dev",
+                    license: "MIT",
+                    node: { source: "host", shouldStrip: false },
+                    tools: { nfpm: "tools/nfpm.mjs" },
+                },
+            });
+            const locked = join(project.root, "build", "locked");
+            const writeTool = (source: string): void => {
+                project.write("tools/nfpm.mjs", `#!${process.execPath}\nimport * as fs from "node:fs";\n${source}`);
+                chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
+            };
+            const deploy = (): Promise<string> => invoke(["deploy", "--cwd", project.root, "--target", "deb"]);
+            project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+            project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+            writeTool(
+                `fs.mkdirSync(${JSON.stringify(locked)});
+                fs.writeFileSync(${JSON.stringify(join(locked, "file"))}, "");
+                fs.chmodSync(${JSON.stringify(locked)}, 0o555);
+                process.exit(1);`,
+            );
+
+            await expect(deploy()).rejects.toThrow();
+            expect(existsSync(locked)).toBe(true);
+            expect(globSync(".gtkx/output-*", { cwd: project.root })).toEqual([]);
+
+            chmodSync(locked, 0o755);
+            writeTool('fs.writeFileSync(process.argv[process.argv.indexOf("--target") + 1], "package");');
+            await deploy();
+
+            expect(existsSync(locked)).toBe(false);
+            expect(readdirSync(join(project.root, "build/out"))).toHaveLength(1);
+        },
+    );
 
     it("requires the shared libraries of configured GIR libraries in system packages", async () => {
         const deploy = {

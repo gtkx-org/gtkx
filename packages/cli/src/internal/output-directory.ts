@@ -2,37 +2,43 @@ import {
     closeSync,
     constants,
     cpSync,
+    existsSync,
     fstatSync,
     lstatSync,
     mkdirSync,
     mkdtempDisposableSync,
     openSync,
+    readdirSync,
     readFileSync,
     renameSync,
     rmSync,
 } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
+import { cleanUpByExit } from "./exit-cleanup.js";
 
 const STAGING_DIR = ".gtkx";
 
 const outputStagingDir = (root: string): string => join(root, STAGING_DIR);
 
 type OutputDirectoryOptions = {
+    marker: string;
     preservedEntries?: readonly string[];
 };
 
 type DisposableDirectory = ReturnType<typeof mkdtempDisposableSync>;
+
+type StagingDirectory = Disposable & {
+    path: string;
+};
 
 type OutputDirectoryTransaction = Disposable & {
     commit: () => void;
     path: string;
 };
 
-type OutputDirectoryTransactionRequest = {
-    hasPrevious: boolean;
+type PreviousOutput = {
     path: string;
-    previous: string;
-    temporary: DisposableDirectory;
+    staging: DisposableDirectory;
 };
 
 const hasSymlinkComponent = (root: string, target: string): boolean => {
@@ -73,71 +79,7 @@ const copyPreservedEntries = (previous: string, path: string, preservedEntries: 
     }
 };
 
-const capturePreviousOutput = (path: string, previous: string, hasPrevious: boolean): void => {
-    mkdirSync(dirname(path), { recursive: true });
-
-    if (hasPrevious) {
-        renameSync(path, previous);
-    }
-};
-
-const createFreshOutput = (
-    path: string,
-    previous: string,
-    hasPrevious: boolean,
-    preservedEntries: readonly string[],
-): void => {
-    mkdirSync(path);
-
-    if (hasPrevious) {
-        copyPreservedEntries(previous, path, preservedEntries);
-    }
-};
-
-const restoreOutputDirectory = (
-    path: string,
-    previous: string,
-    hasPrevious: boolean,
-    temporary: DisposableDirectory,
-): void => {
-    try {
-        rmSync(path, { recursive: true, force: true });
-
-        if (hasPrevious) {
-            renameSync(previous, path);
-        }
-    } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        const kept = hasPrevious ? ` Its previous contents are kept in ${previous}.` : "";
-
-        throw new Error(`Could not restore ${path} after the failure: ${reason}.${kept}`, { cause: error });
-    }
-
-    temporary.remove();
-};
-
-const createOutputDirectoryTransaction = (request: OutputDirectoryTransactionRequest): OutputDirectoryTransaction => {
-    const { hasPrevious, path, previous, temporary } = request;
-    let isFinished = false;
-
-    return {
-        path,
-        commit: () => {
-            isFinished = true;
-            temporary.remove();
-        },
-        [Symbol.dispose]: () => {
-            if (isFinished) {
-                return;
-            }
-
-            isFinished = true;
-            restoreOutputDirectory(path, previous, hasPrevious, temporary);
-        },
-    };
-};
-
-const createStagingDirectory = (root: string, prefix: string): DisposableDirectory => {
+const makeStagingDirectory = (root: string, prefix: string): DisposableDirectory => {
     const staging = outputStagingDir(root);
 
     if (hasSymlinkComponent(root, staging)) {
@@ -149,36 +91,93 @@ const createStagingDirectory = (root: string, prefix: string): DisposableDirecto
     return mkdtempDisposableSync(join(staging, prefix));
 };
 
+const createStagingDirectory = (root: string, prefix: string): StagingDirectory => {
+    const directory = makeStagingDirectory(root, prefix);
+
+    return { path: directory.path, [Symbol.dispose]: cleanUpByExit(() => directory.remove()) };
+};
+
+const capturePreviousOutput = (root: string, path: string): PreviousOutput | null => {
+    if (lstatSync(path, { throwIfNoEntry: false }) === undefined) {
+        return null;
+    }
+
+    const staging = makeStagingDirectory(root, "output-");
+    const previous = join(staging.path, "previous");
+
+    try {
+        renameSync(path, previous);
+    } catch (error) {
+        staging.remove();
+        throw error;
+    }
+
+    return { path: previous, staging };
+};
+
+/** Removes the marker last, so that a later command still recognizes a directory that could not be removed. */
+const removeOutput = (path: string, marker: string): void => {
+    const entries = existsSync(path) ? readdirSync(path) : [];
+
+    for (const name of entries.filter((entry) => entry !== marker)) {
+        rmSync(join(path, name), { recursive: true, force: true });
+    }
+
+    rmSync(path, { recursive: true, force: true });
+};
+
+const restoreOutputDirectory = (path: string, previous: PreviousOutput | null, marker: string): void => {
+    try {
+        removeOutput(path, marker);
+
+        if (previous !== null) {
+            renameSync(previous.path, path);
+        }
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        const kept = previous === null ? "" : ` Its previous contents are kept in ${previous.path}.`;
+
+        throw new Error(`Could not restore ${path}: ${reason}.${kept}`, { cause: error });
+    }
+
+    previous?.staging.remove();
+};
+
 const prepareOutputDirectory = (
     root: string,
     path: string,
-    options: OutputDirectoryOptions = {},
+    { marker, preservedEntries = [] }: OutputDirectoryOptions,
 ): OutputDirectoryTransaction => {
-    const temporary = createStagingDirectory(root, "output-");
-    const previous = join(temporary.path, "previous");
-    const hasPrevious = lstatSync(path, { throwIfNoEntry: false }) !== undefined;
-    const preservedEntries = options.preservedEntries ?? [];
+    const previous = capturePreviousOutput(root, path);
+    let isCommitted = false;
 
-    try {
-        capturePreviousOutput(path, previous, hasPrevious);
-    } catch (error) {
-        temporary.remove();
-        throw error;
-    }
-
-    try {
-        createFreshOutput(path, previous, hasPrevious, preservedEntries);
-    } catch (error) {
-        restoreOutputDirectory(path, previous, hasPrevious, temporary);
-        throw error;
-    }
-
-    return createOutputDirectoryTransaction({
-        path,
-        previous,
-        hasPrevious,
-        temporary,
+    const finish = cleanUpByExit(() => {
+        if (isCommitted) {
+            previous?.staging.remove();
+        } else {
+            restoreOutputDirectory(path, previous, marker);
+        }
     });
+
+    try {
+        mkdirSync(path, { recursive: true });
+
+        if (previous !== null) {
+            copyPreservedEntries(previous.path, path, preservedEntries);
+        }
+    } catch (error) {
+        finish();
+        throw error;
+    }
+
+    return {
+        path,
+        commit: () => {
+            isCommitted = true;
+            finish();
+        },
+        [Symbol.dispose]: finish,
+    };
 };
 
 export {

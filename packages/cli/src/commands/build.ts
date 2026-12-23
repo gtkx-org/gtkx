@@ -7,6 +7,7 @@ import { resolveCodegenContext } from "../codegen/store-resolver.js";
 import { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
 import { deployOutDirFor } from "../internal/deploy-out-dir.js";
 import { configArg, entryArg, resolveCwd, resolveEntry } from "../internal/entry-arg.js";
+import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { buildLibrary, isLibraryBuildDirectory } from "../internal/library-build.js";
 
 const BUILD_MODE = "production";
@@ -30,6 +31,7 @@ const build = defineCommand({
         },
     },
     async run({ args }) {
+        using _signals = exitOnSignal();
         const cwd = resolveCwd(args);
         const context = await resolveCodegenContext(cwd, {
             mode: BUILD_MODE,

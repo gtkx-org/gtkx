@@ -1,7 +1,18 @@
 import { isProcessAlive, type ProcessIdentity, readProcessIdentity } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, fork, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+    chmodSync,
+    existsSync,
+    globSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
@@ -695,6 +706,166 @@ describe("built application shutdown", () => {
             const failing = await start("error");
             expect(await failing.waitForExit()).toEqual({ code: 1, signal: null });
             expect(cleanups()).toEqual(["root cleanup", "content cleanup"]);
+        } finally {
+            stopDisplay();
+        }
+    });
+});
+
+const blockingPluginSource = (hook: string, readyPath: string): string =>
+    `import { writeFileSync } from "node:fs";
+    export default {
+        plugins: [{
+            name: "block",
+            ${hook}() {
+                writeFileSync(${JSON.stringify(readyPath)}, "ready");
+                return new Promise(() => setInterval(() => undefined, 60_000));
+            },
+        }],
+    };`;
+
+const DEPLOY_CONFIG = {
+    applicationIcon: "icon.svg",
+    deploy: {
+        name: "Interrupted Example",
+        summary: "Exercises an interrupted deployment",
+        categories: ["Utility"],
+        description: ["An application used to exercise a deployment that a signal interrupts while it is running."],
+        developer: { name: "GTKX", email: "hello@gtkx.dev" },
+        license: "MIT",
+        homepage: "https://gtkx.dev",
+        node: { source: "host", shouldStrip: false },
+        tools: { nfpm: "tools/nfpm.mjs" },
+    },
+};
+
+const createDeployProject = () => {
+    const project = createProject(DEPLOY_CONFIG);
+    project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+    project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+    const writeTool = (source: string): void => {
+        project.write("tools/nfpm.mjs", `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\n${source}`);
+        chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
+    };
+    writeTool('writeFileSync(process.argv[process.argv.indexOf("--target") + 1], "package");');
+
+    return { ...project, writeTool };
+};
+
+const outputFiles = (directory: string): Record<string, string> =>
+    Object.fromEntries(
+        readdirSync(directory, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => join(entry.parentPath, entry.name))
+            .map((path) => [path, createHash("sha256").update(readFileSync(path)).digest("hex")]),
+    );
+
+const stagedOutputs = (root: string): string[] => globSync(".gtkx/output-*", { cwd: root });
+
+const startCommand = (root: string, command: string, ...args: string[]) =>
+    observeChild(spawn(process.execPath, [cliBin(root), command, "--cwd", root, ...args], { stdio: "pipe" }));
+
+describe("interrupted commands", () => {
+    it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("restores the previous build on %s", async (signal) => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        await invoke(["build", "--cwd", project.root]);
+        const previous = outputFiles(join(project.root, "dist"));
+        project.write("vite.config.ts", blockingPluginSource("generateBundle", readyPath));
+
+        const running = startCommand(project.root, "build");
+        await running.waitForFile(readyPath);
+        running.child.kill(signal);
+
+        expect(await running.waitForExit()).toEqual({ code: null, signal });
+        expect(outputFiles(join(project.root, "dist"))).toEqual(previous);
+        expect(stagedOutputs(project.root)).toEqual([]);
+    });
+
+    it("restores the previous build when a signal arrives while the bundler writes files", async () => {
+        using project = createProject();
+        await invoke(["build", "--cwd", project.root]);
+        const previous = outputFiles(join(project.root, "dist"));
+        project.write(
+            "vite.config.ts",
+            `export default {
+                plugins: [{
+                    name: "emit-many",
+                    generateBundle() {
+                        for (let index = 0; index < 4000; index++) {
+                            this.emitFile({ type: "asset", fileName: "many/" + index + ".txt", source: String(index) });
+                        }
+                    },
+                }],
+            };`,
+        );
+
+        const running = startCommand(project.root, "build");
+        await expect.poll(() => existsSync(join(project.root, "dist/many")), { interval: 1 }).toBe(true);
+        running.child.kill("SIGINT");
+
+        expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
+        expect(outputFiles(join(project.root, "dist"))).toEqual(previous);
+        expect(stagedOutputs(project.root)).toEqual([]);
+    });
+
+    it("restores the previous build and deployment when a deployment is interrupted while it builds", async () => {
+        using project = createDeployProject();
+        const readyPath = join(project.root, "ready.txt");
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb"]);
+        const previousBuild = outputFiles(join(project.root, "dist"));
+        const previousDeployment = outputFiles(join(project.root, "build"));
+        project.write("vite.config.ts", blockingPluginSource("generateBundle", readyPath));
+
+        const running = startCommand(project.root, "deploy", "--target", "deb");
+        await running.waitForFile(readyPath);
+        running.child.kill("SIGINT");
+
+        expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
+        expect(outputFiles(join(project.root, "dist"))).toEqual(previousBuild);
+        expect(outputFiles(join(project.root, "build"))).toEqual(previousDeployment);
+        expect(stagedOutputs(project.root)).toEqual([]);
+    });
+
+    it("stops the packaging tool before it restores an interrupted deployment", async () => {
+        using project = createDeployProject();
+        const readyPath = join(project.root, "ready.txt");
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb"]);
+        const previous = outputFiles(join(project.root, "build"));
+        project.writeTool(
+            `writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));\nsetInterval(() => undefined, 60_000);`,
+        );
+
+        const running = startCommand(project.root, "deploy", "--target", "deb");
+        await running.waitForFile(readyPath);
+        running.child.kill("SIGTERM");
+
+        expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGTERM" });
+        expect(isProcessAlive(Number(readFileSync(readyPath, "utf8")))).toBe(false);
+        expect(outputFiles(join(project.root, "build"))).toEqual(previous);
+        expect(stagedOutputs(project.root)).toEqual([]);
+    });
+
+    it("removes the staging folders of an application process interrupted while it starts", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        const temporary = join(project.root, "tmp");
+        mkdirSync(temporary);
+        project.write("vite.config.ts", blockingPluginSource("configureServer", readyPath));
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], {
+                    stdio: "pipe",
+                    env: { ...process.env, TMPDIR: temporary },
+                }),
+            );
+            await running.waitForFile(readyPath);
+            expect(readdirSync(temporary)).not.toEqual([]);
+            running.child.kill("SIGINT");
+            await running.waitForExit();
+            expect(readdirSync(temporary)).toEqual([]);
         } finally {
             stopDisplay();
         }

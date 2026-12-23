@@ -5,6 +5,7 @@ import { configDigest, createBuildManifestCollector } from "./internal/build-man
 import { gtkxBuildManifest } from "./vite-plugins/build-manifest.js";
 import { gtkxBundleLoader } from "./vite-plugins/bundle-loader.js";
 import { BUNDLE_FILENAME, ESM_EXTENSION } from "./vite-plugins/esm-extension.js";
+import { gtkxFinishWrites } from "./vite-plugins/finish-writes.js";
 import { gtkxVitePlugins } from "./vite-plugins/index.js";
 import { gtkxNative } from "./vite-plugins/native.js";
 import { gtkxReactDirectives } from "./vite-plugins/react-directives.js";
@@ -71,6 +72,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             gtkxBundleLoader(resolve(root, entry), shouldEmitSourceMaps),
             gtkxReactDirectives(),
             gtkxSelfContained(root),
+            gtkxFinishWrites(),
         ],
         build: {
             ssr: entry,

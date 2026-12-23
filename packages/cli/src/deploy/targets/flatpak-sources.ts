@@ -1,8 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { DeploySettings } from "../types.js";
-import { runCliTool } from "../../internal/run-cli-tool.js";
-import { withStagingDir } from "../../internal/staging-dir.js";
+import { runLongCliTool } from "../../internal/run-cli-tool.js";
+import { createRetainedStagingDir } from "../../internal/staging-dir.js";
 import { gitRemoteUrl, runGit } from "../git.js";
 import { memberWorkspaceRoot } from "../../upgrade/workspace.js";
 import { optional } from "../nfpm/optional.js";
@@ -225,20 +225,28 @@ const stageLockfile = (settings: DeploySettings, lockfile: string, dir: string):
 const storeVersionArgs = (pin: PnpmPin | null): string[] =>
     pin === null ? [] : [GENERATOR_PNPM_OPTION, pnpmStoreVersionFor(pin)];
 
-const generateNodeSources = (settings: DeploySettings, manager: PackageManager, pin: PnpmPin | null): void => {
+const generateNodeSources = async (
+    settings: DeploySettings,
+    manager: PackageManager,
+    pin: PnpmPin | null,
+): Promise<void> => {
     const lockfile = lockfileFor(settings, manager);
     const output = generatedSourcesPath(settings);
     mkdirSync(dirname(output), { recursive: true });
 
-    withStagingDir("lockfile", (dir) => {
-        const staged = stageLockfile(settings, lockfile, dir);
-        runCliTool({
+    const staging = createRetainedStagingDir("lockfile");
+
+    try {
+        const staged = stageLockfile(settings, lockfile, staging.retain());
+        await runLongCliTool({
             tool: FLATPAK_NODE_GENERATOR.command,
             args: [manager, staged, ...storeVersionArgs(pin), "-o", output],
             target: "the offline dependency sources",
             shouldStream: true,
         });
-    });
+    } finally {
+        staging.release();
+    }
 };
 
 export {
