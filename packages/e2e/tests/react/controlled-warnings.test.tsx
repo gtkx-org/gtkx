@@ -6,7 +6,10 @@ import {
     AdwExpanderRow,
     AdwLayout,
     AdwMultiLayoutView,
+    AdwPreferencesDialog,
     AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwPreferencesWindow,
     AdwTabOverview,
     AdwTabPage,
     AdwTabView,
@@ -50,6 +53,30 @@ const ignoreChange = (): void => undefined;
 const pending = new Promise<never>(() => undefined);
 
 const NAMED_CHILD_CASES: [string, (name: string) => ReactNode][] = [
+    [
+        "AdwPreferencesDialog",
+        (name) => (
+            <AdwPreferencesDialog visiblePageName={name} onNotifyVisiblePageName={ignoreChange}>
+                <AdwPreferencesPage name="known" title="Known" />
+            </AdwPreferencesDialog>
+        ),
+    ],
+    [
+        "AdwPreferencesDialog given a default",
+        (name) => (
+            <AdwPreferencesDialog defaultVisiblePageName={name}>
+                <AdwPreferencesPage name="known" title="Known" />
+            </AdwPreferencesDialog>
+        ),
+    ],
+    [
+        "AdwPreferencesWindow",
+        (name) => (
+            <AdwPreferencesWindow visiblePageName={name} onNotifyVisiblePageName={ignoreChange}>
+                <AdwPreferencesPage name="known" title="Known" />
+            </AdwPreferencesWindow>
+        ),
+    ],
     [
         "GtkStack",
         (name) => (
@@ -422,6 +449,20 @@ describe("a prop that names a child", () => {
         expect(stderr).toHaveBeenCalled();
         await rerender(pages(["list", "details"]));
         expect(stack.current?.getVisibleChildName()).toBe("details");
+    });
+
+    it("warns when the page a preferences dialog names is removed", async () => {
+        const dialog = (names: string[]) => (
+            <AdwPreferencesDialog visiblePageName="details" onNotifyVisiblePageName={ignoreChange}>
+                {names.map((name) => (
+                    <AdwPreferencesPage key={name} name={name} title={name} />
+                ))}
+            </AdwPreferencesDialog>
+        );
+        const { rerender } = await render(dialog(["list", "details"]));
+        const stderr = observeStderr();
+        await rerender(dialog(["list"]));
+        expect(stderr).toHaveBeenCalled();
     });
 
     it("does not warn about an open tab overview that has no page to show yet", async () => {

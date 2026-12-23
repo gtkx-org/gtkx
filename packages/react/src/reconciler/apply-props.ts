@@ -28,7 +28,7 @@ import {
 import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
-import { describeElement, warnDismissal } from "../utils/dismissal.js";
+import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork } from "./commit-errors.js";
 import { watchHiddenFocus } from "./focus.js";
@@ -355,7 +355,8 @@ const placedChildName = ({ adopted, object }: PlacedChild): unknown => Reflect.g
 
 /**
  * Whether `value`, given to `name`, names a child `node` does not hold, for a prop that names one of its children,
- * such as a preferences dialog's `visiblePageName`. The widget warns when such a value is written.
+ * such as a preferences dialog's `visiblePageName`. The widget warns when such a value is written, so GTKX leaves it
+ * unwritten and gives its own warning when the commit ends.
  */
 const namesMissingChild = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
     info.childNamingProps.has(name) &&
@@ -912,21 +913,42 @@ const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, n
 };
 
 /**
- * Queues `node`, which the commit changed, for {@link flushCommittedHooks} when a behavior of its type has `committed`.
+ * Queues `node`, which the commit changed, for {@link flushCommittedHooks} when a behavior of its type has `committed`
+ * or a prop of its type names a child.
  */
 const queueCommittedHooks = (node: ElementNode, info: TypeInfo): void => {
-    if (info.hasCommittedHook && !isUncommitted(node)) {
+    if ((info.hasCommittedHook || info.childNamingProps.size > 0) && !isUncommitted(node)) {
         changedElements.add(node);
     }
 };
 
-const runCommittedHooks = (node: ElementNode): void => {
-    for (const behavior of typeInfoFor(node.typeName).behaviors) {
-        behavior.committed?.(node.object, node.props);
+const warnMissingChildren = (node: ElementNode, info: TypeInfo): void => {
+    for (const name of info.childNamingProps) {
+        const value = referencedValue(node, name);
+
+        if (namesMissingChild(node, info, name, value)) {
+            const given = isWaitingDefault(node, name) ? defaultPropName(name) : name;
+            warnMissingChild(node.object, node.props, given, value, "child");
+        }
     }
 };
 
-/** Runs the `committed` hooks of the elements the commit changed, once each, after the rest of the commit's work. */
+const runCommittedHooks = (node: ElementNode): void => {
+    const info = typeInfoFor(node.typeName);
+
+    for (const behavior of info.behaviors) {
+        behavior.committed?.(node.object, node.props);
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        warnMissingChildren(node, info);
+    }
+};
+
+/**
+ * Runs the `committed` hooks of the elements the commit changed, once each, after the rest of the commit's work. In
+ * development, it then warns about the props of each that name a child the element does not hold.
+ */
 const flushCommittedHooks = (): void => {
     drain(changedElements, (node) => {
         runCommitWork(node, runCommittedHooks);

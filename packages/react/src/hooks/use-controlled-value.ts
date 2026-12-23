@@ -4,7 +4,7 @@ import { offSignal, onSignal } from "@gtkx/runtime";
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import { reconciler } from "../reconciler/host-config.js";
 import { applyWrite, isApplyingWrite, settleQueuedNotifies } from "../reconciler/signals.js";
-import { describeElement, getTypeName, warnDismissal } from "../utils/dismissal.js";
+import { describeElement, getTypeName, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
 type ControlledValue<P extends GObject.Object, V> = {
@@ -15,16 +15,6 @@ type ControlledValue<P extends GObject.Object, V> = {
     /** The element type of the children the value names; in development, a name that none of them has then warns. */
     namedChildType?: string;
     observe?: (object: P) => Gio.ListModel | null;
-};
-
-const warnUnknownName = (object: GObject.Object, prop: string, value: unknown, childType: string): void => {
-    const name = String(value);
-
-    warnDismissal(
-        `${getTypeName(object)}:${prop}:${name}`,
-        `${describeElement(object, {})} is given ${prop}="${name}", but has no <${childType} name="${name}">. ` +
-            `GTKX applies ${prop} once one is added.`,
-    );
 };
 
 const applyControlledValue = <P extends GObject.Object, V>(
@@ -45,7 +35,7 @@ const applyControlledValue = <P extends GObject.Object, V>(
 
     if (operations.canApply !== undefined && !operations.canApply(object, value)) {
         if (process.env.NODE_ENV !== "production" && operations.namedChildType !== undefined) {
-            warnUnknownName(object, prop, value, operations.namedChildType);
+            warnMissingChild(object, {}, prop, value, `<${operations.namedChildType}>`);
         }
 
         return false;

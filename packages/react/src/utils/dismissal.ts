@@ -41,6 +41,17 @@ const describeElement = (object: GObject.Object, props: Props): string => {
         : `<${getTypeName(object)}>`;
 };
 
+/** Warns, once per name, that `prop` holds `value`, the name of a `child` that `object` does not have. */
+const warnMissingChild = (object: GObject.Object, props: Props, prop: string, value: unknown, child: string): void => {
+    const name = String(value);
+
+    warnDismissal(
+        `${getTypeName(object)}:${prop}:${name}`,
+        `${describeElement(object, props)} is given ${prop}="${name}", but has no ${child} with that name. GTKX ` +
+            `applies ${prop} once one is added.`,
+    );
+};
+
 /**
  * Warns in development, once per key, when a native dismissal the toolkit reports through `signal` leaves the
  * app still rendering the element open. The check runs after the app's own handlers and the commit they cause;
@@ -75,4 +86,12 @@ const watchDismissal = (
     };
 };
 
-export { appHandlerNameFor, describeElement, getTypeName, warnDismissal, watchDismissal, withAppHandlerName };
+export {
+    appHandlerNameFor,
+    describeElement,
+    getTypeName,
+    warnDismissal,
+    warnMissingChild,
+    watchDismissal,
+    withAppHandlerName,
+};
