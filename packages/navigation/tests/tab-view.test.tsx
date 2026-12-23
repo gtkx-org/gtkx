@@ -5,7 +5,7 @@ import * as Gio from "@gtkx/gi/gio";
 import { GMenu } from "@gtkx/jsx/gio";
 import { GtkBox } from "@gtkx/jsx/gtk";
 import { act, render, screen, waitFor } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clickButton, DocumentsApp, focusedTitle, pageTitles, getTabView } from "./helpers/tab-view-fixtures.js";
 import { getAncestor } from "./helpers/widget-ancestors.js";
 
@@ -100,6 +100,29 @@ describe("tab view navigator", () => {
         expect(pageTitles(view)).toEqual(["First"]);
         expect(view.getSelectedPage()?.getTitle()).toBe("First");
         expect(unhandled).toEqual([]);
+    });
+
+    it("names onOpenChange when it restores an overview the app keeps open", async () => {
+        await render(
+            <DocumentsApp
+                navigator={{
+                    overview: {
+                        open: true,
+                        enableNewTab: true,
+                        onCreateTab: () => ({ name: "Document", params: { title: "Created" } }),
+                    },
+                }}
+            />,
+        );
+        await screen.findByText("First content");
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        await clickButton("New Tab");
+        const output = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");
+        expect(output).toContain("onOpenChange");
+        expect(output).not.toContain("onNotifyOpen");
     });
 
     it("creates a tab from the overview's new tab button", async () => {

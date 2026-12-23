@@ -6,11 +6,14 @@ import type { Props } from "../reconciler/registry.js";
 import { type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { appHandlerNameFor } from "../utils/dismissal.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 
 type ControlOptions<P extends GObject.Object, V> = ControlledValue<P, V> & {
     parse?: (value: unknown) => V | undefined;
     adoptedChildType?: string;
+    /** The handler prop that reports the user's change; restoring a value the user dismissed then warns. */
+    dismissedThrough?: string;
 };
 
 const createControlledComponent = <P extends GObject.Object, V>(
@@ -18,13 +21,19 @@ const createControlledComponent = <P extends GObject.Object, V>(
     prop: string,
     operations: ControlOptions<P, V>,
 ): ((props: object) => ReactNode) => {
+    const { dismissedThrough } = operations;
+
     const ControlledElement = (props: object): ReactNode => {
         const nativeProps: Props = { ...props };
         const ref = useRef<P | null>(null);
         const mergedRef = useMergedRef(nativeProps.ref as Ref<P> | undefined, ref);
         const value =
             operations.parse === undefined ? (nativeProps[prop] as V | undefined) : operations.parse(nativeProps[prop]);
-        const notify = useControlledValue(ref, value, prop, operations);
+        const handlerName =
+            dismissedThrough === undefined
+                ? undefined
+                : (appHandlerNameFor(nativeProps[dismissedThrough]) ?? dismissedThrough);
+        const notify = useControlledValue(ref, value, prop, operations, handlerName);
         const context = useMemo(
             () =>
                 operations.adoptedChildType === undefined ? null : { typeName: operations.adoptedChildType, notify },

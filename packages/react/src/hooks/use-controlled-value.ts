@@ -15,8 +15,6 @@ type ControlledValue<P extends GObject.Object, V> = {
     /** The element type of the children the value names; in development, a name that none of them has then warns. */
     namedChildType?: string;
     observe?: (object: P) => Gio.ListModel | null;
-    /** The handler prop that reports the user's change; restoring a value the user dismissed then warns. */
-    dismissedThrough?: string;
 };
 
 const warnUnknownName = (object: GObject.Object, prop: string, value: unknown, childType: string): void => {
@@ -62,18 +60,23 @@ const applyControlledValue = <P extends GObject.Object, V>(
 
 const warnRestored = (object: GObject.Object, prop: string, value: unknown, handler: string): void => {
     warnDismissal(
-        `${getTypeName(object)}:${prop}`,
+        `${getTypeName(object)}:${prop}:${handler}`,
         `The user changed ${prop} on ${describeElement(object, {})} to ${String(!value)}, but the app still ` +
             `renders ${prop}={${String(value)}}, so GTKX restored it. Update the value from ${handler}, or leave ` +
             `${prop} out to let the widget manage it.`,
     );
 };
 
+/**
+ * Keeps `prop` of the object at `value`, and returns a function that schedules another check. In development,
+ * restoring a value the user dismissed warns with `dismissedThrough`, the app's prop that reports the change.
+ */
 const useControlledValue = <P extends GObject.Object, V>(
     objectRef: RefObject<P | null>,
     value: V | undefined,
     prop: string,
     operations: ControlledValue<P, V>,
+    dismissedThrough: string | undefined,
 ): (() => void) => {
     const valueRef = useLatestRef(value);
     const scheduled = useRef(false);
@@ -91,11 +94,11 @@ const useControlledValue = <P extends GObject.Object, V>(
             isApplied &&
             isRestore &&
             object !== null &&
-            operations.dismissedThrough !== undefined
+            dismissedThrough !== undefined
         ) {
-            warnRestored(object, prop, valueRef.current, operations.dismissedThrough);
+            warnRestored(object, prop, valueRef.current, dismissedThrough);
         }
-    }, [objectRef, valueRef, prop, operations]);
+    }, [objectRef, valueRef, prop, operations, dismissedThrough]);
     const schedule = useCallback(() => {
         if (scheduled.current) {
             return;
