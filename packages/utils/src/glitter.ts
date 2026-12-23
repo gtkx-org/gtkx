@@ -20,13 +20,13 @@ type GlitterArchive = {
 };
 
 /** The release of Glitter that GTKX pins. */
-const GLITTER_VERSION = "50.6";
+const GLITTER_VERSION = "50.7";
 
 const GLITTER_DIGESTS: Record<string, string> = {
-    "linux-arm64": "eab9fd9118c8f207578c6c52f07d5586ce73567940bec2a55c3403864bb29049",
-    "linux-arm64-gir": "5474869f5157e138a639d55f2c842b4fd0efdf5edcb6e1195ad20a9e06221e89",
-    "linux-x64": "47aa31b43f683be768d7c30e211dc2c8a780ef738644bc6129936189746d348b",
-    "linux-x64-gir": "4560df4f5c42c81e3e71531ee73f853a28a2c340e269fbf2dd1b11f2791800a3",
+    "linux-arm64": "acae739a344f68f54c3b09856fc01ca3129dfe9d054991d873152d5f85f87158",
+    "linux-arm64-gir": "d870cf993179edc374a465e1b8ec8c999eaf0872302403fbac337d82b85862ef",
+    "linux-x64": "4b50fb1cd61268de5e32daea963b664f34a5647931c731bcf6af95edb5ef290e",
+    "linux-x64-gir": "4230a640d77a3b533ce669d15a05976fd4c20a022e5fabb1d6e6ba3c465391a1",
 };
 
 const RELEASES_URL = "https://github.com/gtkx-org/glitter/releases/download";
