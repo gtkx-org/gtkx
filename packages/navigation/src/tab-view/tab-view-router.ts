@@ -11,10 +11,11 @@ import type { TabViewActionType, TabViewNavigationState, TabViewOpenOptions, Tab
 
 type State = TabViewNavigationState<ParamListBase>;
 type Route = State["routes"][number];
-type Action = TabViewActionType | CommonNavigationAction;
+type DropLeftTabsAction = { type: "DROP_LEFT_TABS" };
+type Action = TabViewActionType | DropLeftTabsAction | CommonNavigationAction;
 type Result = State | PartialState<State> | null;
 type OpenTabAction = Extract<TabViewActionType, { type: "OPEN_TAB" }>;
-type OpenPayload = OpenTabAction["payload"];
+type OpenPayload = OpenTabAction["payload"] & Pick<Route, "state">;
 type Placement = Pick<State, "routes" | "index" | "pinnedKeys" | "parents">;
 
 /** A page already in the native view when the navigator mounts. */
@@ -23,6 +24,14 @@ type ExistingTab = {
     pinned: boolean;
     parent?: string;
     selected: boolean;
+};
+
+/** What the router asks about the native view of its navigator. */
+type NativeTabs = {
+    /** Returns the pages already in the view when the navigator mounts, in view order. */
+    readExistingTabs: () => readonly ExistingTab[];
+    /** Returns whether the tab of a route moved to another navigator. */
+    hasLeft: (key: string) => boolean;
 };
 
 type CloseRange = "CLOSE_OTHER_TABS" | "CLOSE_TABS_BEFORE" | "CLOSE_TABS_AFTER";
@@ -149,6 +158,16 @@ const replaceRoutes = (state: State, route: Route): State => ({
     parents: {},
 });
 
+const removeRoute = (state: State, key: string, focused: string | undefined): State => {
+    const routes = state.routes.filter((route) => route.key !== key);
+
+    return {
+        ...withRoutes(state, routes, focused),
+        pinnedKeys: state.pinnedKeys.filter((pinned) => pinned !== key),
+        parents: pruneParents(routes, state.parents),
+    };
+};
+
 const closeOne = (state: State, key: string, replacement?: Route): State | null => {
     const position = indexOfKey(state.routes, key);
 
@@ -160,14 +179,11 @@ const closeOne = (state: State, key: string, replacement?: Route): State | null 
         return replacement === undefined ? null : replaceRoutes(state, replacement);
     }
 
-    const focused = focusedKey(state) === key ? selectAfterClose(state, position)?.key : focusedKey(state);
-    const routes = state.routes.filter((route) => route.key !== key);
-
-    return {
-        ...withRoutes(state, routes, focused),
-        pinnedKeys: state.pinnedKeys.filter((pinned) => pinned !== key),
-        parents: pruneParents(routes, state.parents),
-    };
+    return removeRoute(
+        state,
+        key,
+        focusedKey(state) === key ? selectAfterClose(state, position)?.key : focusedKey(state),
+    );
 };
 
 const closeMany = (state: State, keys: readonly string[]): State | null => {
@@ -242,6 +258,7 @@ const openTab = (state: State, payload: OpenPayload, config: RouterConfigOptions
         key: key ?? createRouteKey(name),
         name,
         params,
+        ...(payload.state === undefined ? {} : { state: payload.state }),
     };
     const parent =
         payload.parent !== undefined && indexOfKey(state.routes, payload.parent) !== -1 ? payload.parent : undefined;
@@ -396,6 +413,11 @@ const existingPlacement = (tabs: readonly ExistingTab[], { routeParamList }: Rou
     ),
 });
 
+// React Navigation asks the screen of every route an action removes, and keeps a navigator's first state from its
+// parent. It does neither for the state a router returns when the route names change, which it checks on each render,
+// so a state without route names goes through `getStateForRouteNamesChange` in the next one.
+const UNSETTLED_ROUTE_NAMES: string[] = [];
+
 const freshState = (placement: Placement, routeNames: string[]): State => ({
     stale: false,
     type: "tabview",
@@ -404,13 +426,17 @@ const freshState = (placement: Placement, routeNames: string[]): State => ({
     ...placement,
 });
 
-/**
- * Creates the router factory of a tab view navigator.
- *
- * @param readExistingTabs Returns the pages already in the view when the navigator mounts, in view order.
- */
+const replacementTab = (options: TabViewRouterOptions, config: RouterConfigOptions): Route | undefined =>
+    options.replaceLastTab === true ? initialRoute(options, config) : undefined;
+
+const withoutLeftTabs = (state: State, hasLeft: NativeTabs["hasLeft"], replacement: Route | undefined): State =>
+    state.routes
+        .filter((route) => hasLeft(route.key))
+        .reduce((next, { key }) => closeOne(next, key, replacement) ?? next, state);
+
+/** Creates the router factory of a tab view navigator. */
 const createTabViewRouter =
-    (readExistingTabs: () => readonly ExistingTab[]): TabViewRouterFactory =>
+    ({ readExistingTabs, hasLeft }: NativeTabs): TabViewRouterFactory =>
     (options) => ({
         ...BaseRouter,
         type: "tabview",
@@ -418,10 +444,9 @@ const createTabViewRouter =
         getInitialState(config) {
             const existing = readExistingTabs().filter((tab) => config.routeNames.includes(tab.route.name));
 
-            return freshState(
-                existing.length === 0 ? initialPlacement(options, config) : existingPlacement(existing, config),
-                config.routeNames,
-            );
+            return existing.length === 0
+                ? freshState(initialPlacement(options, config), config.routeNames)
+                : freshState(existingPlacement(existing, config), UNSETTLED_ROUTE_NAMES);
         },
 
         getRehydratedState(partialState, config) {
@@ -460,7 +485,8 @@ const createTabViewRouter =
 
         getStateForRouteNamesChange(state, config) {
             const { routeNames, routeKeyChanges } = config;
-            const routes = state.routes.filter(
+            const present = withoutLeftTabs(state, hasLeft, replacementTab(options, config));
+            const routes = present.routes.filter(
                 (route) => routeNames.includes(route.name) && !routeKeyChanges.includes(route.name),
             );
 
@@ -471,10 +497,10 @@ const createTabViewRouter =
             const keys = new Set(routes.map((route) => route.key));
 
             return {
-                ...withRoutes(state, routes, focusedKey(state)),
+                ...withRoutes(present, routes, focusedKey(present)),
                 routeNames,
-                pinnedKeys: state.pinnedKeys.filter((key) => keys.has(key)),
-                parents: pruneParents(routes, state.parents),
+                pinnedKeys: present.pinnedKeys.filter((key) => keys.has(key)),
+                parents: pruneParents(routes, present.parents),
             };
         },
 
@@ -484,13 +510,19 @@ const createTabViewRouter =
 
         getStateForAction(state, action, config) {
             switch (action.type) {
-                case "OPEN_TAB":
-                    return openTab(state, action.payload, config);
+                case "OPEN_TAB": {
+                    const { key } = action.payload;
+                    const present =
+                        key === undefined || !hasLeft(key) ? state : removeRoute(state, key, focusedKey(state));
+
+                    return openTab(present, action.payload, config);
+                }
                 case "CLOSE_TAB": {
                     const key = action.payload.key ?? focusedKey(state);
-                    const replacement = options.replaceLastTab === true ? initialRoute(options, config) : undefined;
+                    const replacement = replacementTab(options, config);
+                    const isLeft = replacement === undefined && state.routes.every((route) => hasLeft(route.key));
 
-                    return key === undefined ? null : closeOne(state, key, replacement);
+                    return key === undefined || isLeft ? null : closeOne(state, key, replacement);
                 }
                 case "CLOSE_OTHER_TABS":
                 case "CLOSE_TABS_BEFORE":
@@ -507,6 +539,8 @@ const createTabViewRouter =
                     return reorderTab(state, action.payload.key, action.payload.position);
                 case "PIN_TAB":
                     return pinTab(state, action.payload.key, action.payload.pinned);
+                case "DROP_LEFT_TABS":
+                    return { ...state, routeNames: UNSETTLED_ROUTE_NAMES };
                 case "NAVIGATE":
                     return navigate(state, action.payload, config);
                 default:

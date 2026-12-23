@@ -195,6 +195,9 @@ catalogs:
     ejs:
       specifier: ^7.0.2
       version: 7.0.2
+    its-fine:
+      specifier: ^2.1.1
+      version: 2.1.1
     react:
       specifier: ^19.3.1
       version: 19.3.1
@@ -1114,6 +1117,9 @@ importers:
       '@react-navigation/routers':
         specifier: ^7.6.6
         version: 7.6.6
+      its-fine:
+        specifier: 'catalog:'
+        version: 2.1.1(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: ^19.3
         version: 19.3.1
@@ -1353,7 +1359,7 @@ importers:
         specifier: ^1.54.0
         version: 1.54.0
       its-fine:
-        specifier: ^2.1.1
+        specifier: 'catalog:'
         version: 2.1.1(@types/react@19.3.4)(react@19.3.1)
       mdast-util-from-markdown:
         specifier: ^2.1.0
