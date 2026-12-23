@@ -12,7 +12,11 @@ const CONTROLLED_RESTORE_TESTS = [
     "tests/react/parent-owned.test.tsx",
 ];
 
-const COLLECT_WRAPPERS_TESTS = ["tests/react/tab-lifecycle.test.tsx", "tests/react/wrapper-collection.test.tsx"];
+const COLLECT_WRAPPERS_TESTS = [
+    "tests/react/sidebar-rows.test.tsx",
+    "tests/react/tab-lifecycle.test.tsx",
+    "tests/react/wrapper-collection.test.tsx",
+];
 
 const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
 
