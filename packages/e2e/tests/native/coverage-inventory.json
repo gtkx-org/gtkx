@@ -82,6 +82,7 @@
         "value-transforms.test.ts",
         "variant-from-bytes.test.ts",
         "variant-type-strings.test.ts",
+        "variant-values.test.ts",
         "vfuncs-interfaces.test.ts",
         "view-lifetime.test.ts",
         "vtable-handles.test.ts",
