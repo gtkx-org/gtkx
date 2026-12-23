@@ -21,6 +21,7 @@ import {
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
+    flushGroups,
     flushObjectProps,
     flushPlacedPositions,
     hasControlledChanges,
@@ -227,6 +228,8 @@ const hostConfig = {
     resetAfterCommit: (containerInfo: HostContainer): void => {
         treeMutation.isRunning = false;
         settleCommit(containerInfo, () => {
+            flushGroups();
+
             for (const node of flushObjectProps()) {
                 runCommitWork(node, readoptLayoutChildren);
             }
