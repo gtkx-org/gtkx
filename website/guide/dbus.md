@@ -104,6 +104,8 @@ Open() {
 },
 ```
 
+Return a new list from each call. Under [`future.v3ClosedReplyDescriptors`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3closedreplydescriptors) the service closes its descriptors once the reply is sent, so a client that closes its copy releases the lock that a descriptor stands for. Without the flag they stay open until the list is garbage collected.
+
 ## Consuming a service
 
 `Gio.createDBusProxy(connection, busName, objectPath, xml, interfaceName, options)` resolves with a `Gio.DBusProxy` that has a method for each D-Bus method and a property for each readable D-Bus property. A method takes the `in` arguments and resolves with the `out` arguments, as an implementation returns them. A property reads the proxy's cached value, which `g-properties-changed` reports when it changes, and `setRemoteProperty` writes one. Each D-Bus signal arrives as the detailed signal `g-signal::<name>`, and its parameters unpack with the signal's signature in parentheses:
