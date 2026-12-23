@@ -1,11 +1,16 @@
+/// <reference types="@gtkx/react/env" />
+import { createNavigationContainerRef } from "@gtkx/navigation";
 import { screen, waitFor } from "@gtkx/testing";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
+import { collectCriticals } from "../../testing/tests/criticals.js";
 import {
     clickButton,
     createEventLog,
     createPreventLog,
     expectHidden,
     expectVisible,
+    type Params,
     pressKeys,
     renderSplit,
 } from "./helpers/split-view-fixtures.js";
@@ -56,6 +61,28 @@ describe("split view - events", () => {
         expect(eventLog.events).toContainEqual({ type: "transitionStart", route: "Task", isClosing: true });
     });
 
+    it("opens the screen a usePreventRemove callback navigates to when the user goes back", async () => {
+        const ref = createNavigationContainerRef<Params>();
+        await renderSplit({
+            container: { ref },
+            callbacks: {
+                onPrevent: () => {
+                    ref.navigate("Task", { id: "7" });
+                },
+            },
+        });
+        await clickButton("Open personal");
+        await clickButton("Open draft");
+        await screen.findByText("Draft Content");
+        const criticals = await collectCriticals(async () => {
+            await clickButton("Back");
+            await screen.findByText("Task 7");
+        });
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe.skipIf(future.v3KeptSplitViewContent)("split view - prevented removal in collapsed panes", () => {
     it("keeps the content page when usePreventRemove prevents a collapsed Back press", async () => {
         const preventLog = createPreventLog();
         await renderSplit({ navigator: { collapsed: true }, callbacks: { onPrevent: preventLog.record } });

@@ -13,9 +13,8 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { GtkEventControllerKey } from "@gtkx/jsx/gtk";
-import { useProperty } from "@gtkx/react";
-import { NavigationProvider, StackActions } from "@react-navigation/core";
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { CommonActions, NavigationProvider, StackActions } from "@react-navigation/core";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type {
     SplitViewDescriptor,
     SplitViewDescriptorMap,
@@ -25,9 +24,13 @@ import type {
 import { HeaderBar } from "../shared/header-bar.js";
 import { requireDescriptor } from "../shared/routes.js";
 import { StackView } from "../stack/stack-view.js";
+import { isContentKept } from "./kept-content.js";
 import { SplitViewCollapsedContext } from "./split-view-collapsed.js";
 
 type SplitViewProps = SplitViewNavigationConfig & {
+    view: Adw.NavigationSplitView | null;
+    onView: (view: Adw.NavigationSplitView | null) => void;
+    isCollapsed: boolean;
     state: StackNavigationState<ParamListBase>;
     navigation: SplitViewNavigationHelpers;
     descriptors: SplitViewDescriptorMap;
@@ -39,11 +42,12 @@ const CONTENT_TITLE = "Content";
 const ESCAPE_KEYVAL = Gdk.KEY_Escape;
 
 const hasContent = (state: { routes: readonly unknown[] }): boolean => state.routes.length > 1;
+const isContentFocused = (state: { index: number }): boolean => state.index > 0;
 
 const contentTitle = (state: StackNavigationState<ParamListBase>, descriptors: SplitViewDescriptorMap): string => {
-    const route = state.routes[state.index];
+    const route = state.routes.slice(1).at(-1);
 
-    if (route === undefined || state.index === 0) {
+    if (route === undefined) {
         return state.routeNames[1] ?? CONTENT_TITLE;
     }
 
@@ -53,6 +57,12 @@ const contentTitle = (state: StackNavigationState<ParamListBase>, descriptors: S
 const popContent = (navigation: SplitViewNavigationHelpers): void => {
     const state = navigation.getState();
     navigation.dispatch({ ...StackActions.pop(state.routes.length - 1), target: state.key });
+};
+
+const focusPane = (navigation: SplitViewNavigationHelpers, isContent: boolean): void => {
+    const state = navigation.getState();
+    const index = isContent ? state.routes.length - 1 : 0;
+    navigation.dispatch({ ...CommonActions.reset({ ...state, index }), target: state.key });
 };
 
 const collapsedValue = (): GObject.Value => {
@@ -96,18 +106,36 @@ const useContentSync = (
 ): ((isShown: boolean | null) => void) =>
     useCallback(
         (isShown: boolean | null) => {
-            if (isShown === null || isShown === hasContent(navigation.getState())) {
+            const state = navigation.getState();
+
+            if (isShown === null || isShown === isContentFocused(state)) {
                 return;
             }
 
-            if (!isShown) {
+            if (hasContent(state) && isContentKept(view?.getCollapsed() === true)) {
+                focusPane(navigation, isShown);
+            } else if (!isShown) {
                 popContent(navigation);
             }
 
-            settleShowContent(view, isShown, hasContent(navigation.getState()));
+            settleShowContent(view, isShown, isContentFocused(navigation.getState()));
         },
         [view, navigation],
     );
+
+const useWidenedFocus = (
+    state: StackNavigationState<ParamListBase>,
+    navigation: SplitViewNavigationHelpers,
+    isCollapsed: boolean,
+): void => {
+    const isUnfocused = !isCollapsed && hasContent(state) && !isContentFocused(state);
+
+    useEffect(() => {
+        if (isUnfocused) {
+            focusPane(navigation, true);
+        }
+    }, [isUnfocused, navigation]);
+};
 
 const EscapeGuard = (): ReactNode => (
     <GtkEventControllerKey
@@ -119,19 +147,16 @@ const EscapeGuard = (): ReactNode => (
 const SidebarPage = ({ descriptor }: { descriptor: SplitViewDescriptor }): ReactNode => {
     const { route, options, navigation } = descriptor;
 
-    if (options.headerShown === false) {
-        return <AdwNavigationPage title={options.title ?? route.name}>{descriptor.render()}</AdwNavigationPage>;
-    }
-
-    const topBar = (
-        <NavigationProvider route={route} navigation={navigation}>
-            {options.header === undefined ? (
-                <HeaderBar options={options} showBackButton={false} />
-            ) : (
-                options.header({ route, navigation, options, back: undefined })
-            )}
-        </NavigationProvider>
-    );
+    const topBar =
+        options.headerShown === false ? null : (
+            <NavigationProvider route={route} navigation={navigation}>
+                {options.header === undefined ? (
+                    <HeaderBar options={options} showBackButton={false} />
+                ) : (
+                    options.header({ route, navigation, options, back: undefined })
+                )}
+            </NavigationProvider>
+        );
 
     return (
         <AdwNavigationPage title={options.title ?? route.name}>
@@ -141,23 +166,23 @@ const SidebarPage = ({ descriptor }: { descriptor: SplitViewDescriptor }): React
 };
 
 const SplitView = (props: SplitViewProps): ReactNode => {
-    const { state, navigation, descriptors, describe, contentPlaceholder, collapseCondition } = props;
+    const { view, isCollapsed, state, navigation, descriptors, describe, contentPlaceholder, collapseCondition } =
+        props;
     const { sidebarPosition = "start", minSidebarWidth, maxSidebarWidth } = props;
-    const [view, setView] = useState<Adw.NavigationSplitView | null>(null);
     const onShowContentChanged = useContentSync(view, navigation);
     const collapseBreakpoint = useCollapseBreakpoint(view, collapseCondition);
     const sidebar = requireDescriptor(descriptors, state.routes[0]?.key ?? "");
     const collapsed = collapseCondition === undefined ? (props.collapsed ?? false) : undefined;
-    const isCollapsed = useProperty(view, "collapsed") ?? collapsed ?? false;
+    useWidenedFocus(state, navigation, isCollapsed);
 
     // AdwBreakpointBin warns without a size request; the window's size request sets the smallest supported size.
     return (
         <SplitViewCollapsedContext value={isCollapsed}>
             <AdwBreakpointBin widthRequest={1} heightRequest={1} breakpoints={collapseBreakpoint}>
                 <AdwNavigationSplitView
-                    ref={setView}
+                    ref={props.onView}
                     collapsed={collapsed}
-                    showContent={hasContent(state)}
+                    showContent={isContentFocused(state)}
                     sidebarPosition={PACK_TYPES[sidebarPosition]}
                     minSidebarWidth={minSidebarWidth}
                     maxSidebarWidth={maxSidebarWidth}

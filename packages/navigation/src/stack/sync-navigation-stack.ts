@@ -1,6 +1,6 @@
+import type { NavigationState } from "@react-navigation/core";
 import * as Adw from "@gtkx/gi/adw";
-import { StackActions } from "@react-navigation/core";
-import type { StackNavigationHelpers, StackNavigationOptions } from "./types.js";
+import type { StackNavigationOptions } from "./types.js";
 
 type OptionsByKey = Readonly<Record<string, StackNavigationOptions | undefined>>;
 
@@ -86,32 +86,12 @@ const syncNavigationStack = (
     view.setAnimateTransitions(isAnimated(options, desired.at(-1)));
 };
 
-const routeKeys = (state: { routes: readonly { key: string }[] }, offset: number): string[] =>
-    state.routes.slice(offset).map((route) => route.key);
-
-const popToActualStack = (
-    navigation: StackNavigationHelpers,
-    actual: readonly string[],
-    desired: readonly string[],
-): void => {
-    const state = navigation.getState();
-    navigation.dispatch({ ...StackActions.pop(desired.length - actual.length), target: state.key });
-};
-
-const reconcilePoppedStack = (
-    view: Adw.NavigationView,
-    navigation: StackNavigationHelpers,
-    options: OptionsByKey,
-    offset: number,
-): void => {
+/** Counts the routes from `offset` whose pages the user has popped from the native stack. */
+const countPoppedRoutes = (view: Adw.NavigationView, { routes }: NavigationState, offset: number): number => {
     const actual = readNavigationStack(view);
-    const desired = routeKeys(navigation.getState(), offset);
+    const desired = routes.slice(offset).map((route) => route.key);
 
-    if (isStrictPrefix(actual, desired)) {
-        popToActualStack(navigation, actual, desired);
-    }
-
-    syncNavigationStack(view, routeKeys(navigation.getState(), offset), options, false);
+    return isStrictPrefix(actual, desired) ? desired.length - actual.length : 0;
 };
 
-export { type OptionsByKey, reconcilePoppedStack, syncNavigationStack };
+export { countPoppedRoutes, type OptionsByKey, syncNavigationStack };

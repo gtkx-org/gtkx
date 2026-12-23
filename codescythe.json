@@ -41,6 +41,7 @@
         "packages/e2e/gtkx.child-placement-errors.config.ts",
         "packages/components/gtkx.controlled-restore.config.ts",
         "packages/components/gtkx.toast-show-errors.config.ts",
+        "packages/navigation/gtkx.kept-split-view-content.config.ts",
         "packages/testing/gtkx.pointer-crossings.config.ts",
         "packages/testing/gtkx.real-key-events.config.ts",
         "packages/testing/gtkx.spoken-names.config.ts",

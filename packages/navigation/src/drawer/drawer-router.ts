@@ -89,4 +89,4 @@ const createDrawerRouter =
     (options) =>
         withShownSidebar(DrawerRouter(options), isCollapsed);
 
-export { createDrawerRouter, type DrawerRouterFactory };
+export { createDrawerRouter };

@@ -5,6 +5,7 @@ import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import {
     createStackNavigator,
     createTabNavigator,
+    type NavigationAction,
     NavigationContainer,
     type NavigationState,
     type ParamListBase,
@@ -35,6 +36,7 @@ type TabsAppProps = {
     renderers?: Partial<Record<TabName, TabRenderer>>;
     names?: TabName[];
     onStateChange?: (state: NavigationState | undefined) => void;
+    onUnhandledAction?: (action: NavigationAction) => void;
 };
 
 type TabScreenConfig = {
@@ -120,8 +122,8 @@ const tabScreen = ({ name, options, listeners, renderer }: TabScreenConfig): Rea
     );
 };
 
-const TabsApp = ({ navigator, options, listeners, renderers, names, onStateChange }: TabsAppProps): ReactNode => (
-    <NavigationContainer onStateChange={onStateChange}>
+const TabsApp = ({ navigator, options, listeners, renderers, names, ...container }: TabsAppProps): ReactNode => (
+    <NavigationContainer {...container}>
         <Tabs.Navigator {...navigator}>
             {(names ?? TAB_NAMES).map((name) =>
                 tabScreen({

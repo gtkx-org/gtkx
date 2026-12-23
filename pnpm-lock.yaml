@@ -1099,6 +1099,9 @@ importers:
 
   packages/navigation:
     dependencies:
+      '@gtkx/utils':
+        specifier: workspace:*
+        version: link:../utils
       '@react-navigation/routers':
         specifier: ^7.6.6
         version: 7.6.6

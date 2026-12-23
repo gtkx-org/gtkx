@@ -1,3 +1,4 @@
+import type * as Adw from "@gtkx/gi/adw";
 import type {
     NavigatorTypeBagBase,
     ParamListBase,
@@ -9,14 +10,17 @@ import type {
     TypedNavigator,
 } from "@react-navigation/core";
 import type { ReactNode } from "react";
+import { useProperty } from "@gtkx/react";
 import { createNavigatorFactory, createScreenFactory, useNavigationBuilder } from "@react-navigation/core";
+import { useState } from "react";
 import type {
     SplitViewNavigationEventMap,
     SplitViewNavigationOptions,
     SplitViewNavigationProp,
     SplitViewNavigatorProps,
 } from "./types.js";
-import { splitViewRouter } from "./split-view-router.js";
+import { useCollapsibleRouter } from "../shared/use-collapsible-router.js";
+import { createSplitViewRouter } from "./split-view-router.js";
 import { SplitView } from "./split-view.js";
 
 /** Type bag describing the split view navigator to React Navigation's typed APIs. */
@@ -57,16 +61,23 @@ function SplitViewNavigator({
     popOnEscape,
     ...options
 }: SplitViewNavigatorProps): ReactNode {
+    const [view, setView] = useState<Adw.NavigationSplitView | null>(null);
+    const isCollapsed = useProperty(view, "collapsed") ?? (collapseCondition === undefined && collapsed === true);
+    const createRouter = useCollapsibleRouter(createSplitViewRouter, isCollapsed);
+
     const { state, describe, descriptors, navigation, render } = useNavigationBuilder<
         StackNavigationState<ParamListBase>,
         StackRouterOptions,
         StackActionHelpers<ParamListBase>,
         SplitViewNavigationOptions,
         SplitViewNavigationEventMap
-    >(splitViewRouter, options);
+    >(createRouter, options);
 
     return render(
         <SplitView
+            view={view}
+            onView={setView}
+            isCollapsed={isCollapsed}
             state={state}
             navigation={navigation}
             descriptors={descriptors}

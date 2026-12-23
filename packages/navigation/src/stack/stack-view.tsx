@@ -3,8 +3,8 @@ import type { ParamListBase, StackNavigationState } from "@react-navigation/core
 import type { ReactNode, RefObject } from "react";
 import { AdwNavigationPage, AdwNavigationView, AdwToolbarView } from "@gtkx/jsx/adw";
 import { useLatestRef } from "@gtkx/react/internal";
-import { NavigationProvider } from "@react-navigation/core";
-import { useCallback, useEffect, useRef } from "react";
+import { NavigationProvider, StackActions } from "@react-navigation/core";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { Describe } from "./stack-pages.js";
 import type { OptionsByKey } from "./sync-navigation-stack.js";
 import type {
@@ -16,7 +16,7 @@ import type {
 } from "./types.js";
 import { HeaderBar } from "../shared/header-bar.js";
 import { useStackPages } from "./stack-pages.js";
-import { reconcilePoppedStack, syncNavigationStack } from "./sync-navigation-stack.js";
+import { countPoppedRoutes, syncNavigationStack } from "./sync-navigation-stack.js";
 
 type ViewRef = RefObject<Adw.NavigationView | null>;
 
@@ -54,6 +54,7 @@ const useStackSync = (
     state: StackNavigationState<ParamListBase>,
     options: RefObject<OptionsByKey>,
     offset: number,
+    syncRequest: number,
 ): void => {
     const isInitialRef = useRef(true);
 
@@ -67,14 +68,14 @@ const useStackSync = (
         const desired = state.routes.slice(offset).map((route) => route.key);
         syncNavigationStack(view, desired, options.current, isInitialRef.current);
         isInitialRef.current = false;
-    }, [viewRef, state, options, offset]);
+    }, [viewRef, state, options, offset, syncRequest]);
 };
 
 const usePoppedHandler = (
     viewRef: ViewRef,
     navigation: StackNavigationHelpers,
-    options: RefObject<OptionsByKey>,
     offset: number,
+    requestSync: () => void,
 ): (() => void) => {
     const navigationRef = useLatestRef(navigation);
     const isScheduledRef = useRef(false);
@@ -89,32 +90,32 @@ const usePoppedHandler = (
         queueMicrotask(() => {
             isScheduledRef.current = false;
             const view = viewRef.current;
+            const state = navigationRef.current.getState();
+            const count = view === null ? 0 : countPoppedRoutes(view, state, offset);
 
-            if (view !== null) {
-                reconcilePoppedStack(view, navigationRef.current, options.current, offset);
+            if (count > 0) {
+                navigationRef.current.dispatch({ ...StackActions.pop(count), target: state.key });
+                requestSync();
             }
         });
-    }, [viewRef, navigationRef, options, offset]);
+    }, [viewRef, navigationRef, offset, requestSync]);
 };
 
 const StackPageContent = ({ descriptor, previous }: Omit<StackPageProps, "navigation" | "onHidden">): ReactNode => {
     const { route, options, navigation } = descriptor;
 
-    if (options.headerShown === false) {
-        return descriptor.render();
-    }
-
     const back = previous === undefined ? undefined : { title: previous.options.title ?? previous.route.name };
 
-    const topBar = (
-        <NavigationProvider route={route} navigation={navigation}>
-            {options.header === undefined ? (
-                <HeaderBar options={options} showBackButton={options.headerBackVisible ?? true} />
-            ) : (
-                options.header({ route, navigation, options, back })
-            )}
-        </NavigationProvider>
-    );
+    const topBar =
+        options.headerShown === false ? null : (
+            <NavigationProvider route={route} navigation={navigation}>
+                {options.header === undefined ? (
+                    <HeaderBar options={options} showBackButton={options.headerBackVisible ?? true} />
+                ) : (
+                    options.header({ route, navigation, options, back })
+                )}
+            </NavigationProvider>
+        );
 
     return <AdwToolbarView top={topBar}>{descriptor.render()}</AdwToolbarView>;
 };
@@ -165,8 +166,9 @@ const StackView = (props: StackViewProps): ReactNode => {
     const viewRef = useRef<Adw.NavigationView | null>(null);
     const { pages, release } = useStackPages(state, descriptors, describe, offset);
     const options = useLatestRef<OptionsByKey>(Object.fromEntries(pages.map((page) => [page.route.key, page.options])));
-    const onPopped = usePoppedHandler(viewRef, navigation, options, offset);
-    useStackSync(viewRef, state, options, offset);
+    const [syncRequest, requestSync] = useReducer((count: number) => count + 1, 0);
+    const onPopped = usePoppedHandler(viewRef, navigation, offset, requestSync);
+    useStackSync(viewRef, state, options, offset, syncRequest);
 
     return (
         <AdwNavigationView ref={viewRef} popOnEscape={popOnEscape ?? true} onPopped={onPopped}>

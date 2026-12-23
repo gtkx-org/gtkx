@@ -89,6 +89,16 @@ export const App = () => (
 );
 ```
 
+Going back from the content to the sidebar of collapsed panes removes the content screens. Turn on the [`v3KeptSplitViewContent`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptsplitviewcontent) future flag to keep them, as libadwaita does, so the content is as the user left it when they open it again or widen the window. The content routes then stay in the navigator's state, whose `index` is `0` while the sidebar shows. A sidebar that selects the open item should read it at `index`:
+
+```tsx
+const openFolder = useNavigationState<MailParams, string | null>((state) => {
+    const params = state.routes[state.index]?.params;
+
+    return params && "folder" in params ? params.folder : null;
+});
+```
+
 `useSplitViewCollapsed()` tells the navigator's screens whether the panes are collapsed, whether `collapsed` or `collapseCondition` collapsed them. libadwaita's [`AdwSidebar`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.Sidebar.html) switches to page mode with the breakpoint that collapses its split view, so a sidebar screen should read the hook instead of repeating the condition in a window breakpoint:
 
 ```tsx

@@ -1,5 +1,7 @@
+import { createNavigationContainerRef } from "@gtkx/navigation";
 import { screen, waitFor } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
+import { collectCriticals } from "../../testing/tests/criticals.js";
 import {
     clickButton,
     createEventLog,
@@ -8,6 +10,7 @@ import {
     expectVisible,
     pressKeys,
     renderStack,
+    type RootParams,
 } from "./helpers/stack-fixtures.js";
 
 describe("stack - events", () => {
@@ -113,6 +116,28 @@ describe("stack - events", () => {
 
         expectHidden("Home Content");
         expect(preventLog.actions).toHaveLength(1);
+    });
+
+    it.each(["Back", "Escape"])("opens the screen a usePreventRemove callback navigates to on %s", async (way) => {
+        const ref = createNavigationContainerRef<RootParams>();
+        await renderStack({
+            container: { ref },
+            callbacks: {
+                onPrevent: () => {
+                    ref.navigate("Settings");
+                },
+            },
+        });
+        await clickButton("Go to compose");
+        await screen.findByText("Compose Content");
+        const criticals = await collectCriticals(async () => {
+            await (way === "Back" ? clickButton("Back") : pressKeys("Compose Content", "{Escape}"));
+            await screen.findByText("Settings Content");
+        });
+        expect(criticals).toEqual([]);
+        await clickButton("Back");
+        await screen.findByText("Compose Content");
+        expectHidden("Home Content");
     });
 
     it("pops once the prevented action is dispatched again", async () => {

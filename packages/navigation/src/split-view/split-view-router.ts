@@ -1,5 +1,6 @@
 import type { ParamListBase, RouterConfigOptions, StackNavigationState } from "@react-navigation/core";
 import { StackRouter } from "@react-navigation/routers";
+import { isContentKept } from "./kept-content.js";
 
 type StackState = StackNavigationState<ParamListBase>;
 type StackRoute = StackState["routes"][number];
@@ -7,6 +8,9 @@ type StackRouterFactory = typeof StackRouter;
 type StackRouterInstance = ReturnType<StackRouterFactory>;
 type SidebarSlot = { route: StackRoute | undefined; serial: number };
 type RouterAction = Parameters<StackRouterInstance["getStateForAction"]>[1];
+type StateResult = ReturnType<StackRouterInstance["getStateForAction"]>;
+
+const CONTENT_ACTIONS = new Set(["POP_TO", "POP_TO_TOP", "REPLACE"]);
 
 const sidebarName = (config: RouterConfigOptions): string | undefined => config.routeNames[0];
 
@@ -50,24 +54,36 @@ const asSelection = (action: RouterAction): RouterAction => {
     return { ...action, payload: { ...action.payload, pop: true } };
 };
 
-const pinActionResult = (
-    slot: SidebarSlot,
-    result: ReturnType<StackRouterInstance["getStateForAction"]>,
-    config: RouterConfigOptions,
-): ReturnType<StackRouterInstance["getStateForAction"]> =>
+const refocusContent = (state: StackState, action: RouterAction): StackState =>
+    CONTENT_ACTIONS.has(action.type) ? { ...state, index: state.routes.length - 1 } : state;
+
+const pinActionResult = (slot: SidebarSlot, result: StateResult, config: RouterConfigOptions): StateResult =>
     result?.stale === false ? pinSidebar(slot, result, config) : result;
 
-const withPinnedSidebar = (router: StackRouterInstance, slot: SidebarSlot): StackRouterInstance => ({
+const withPinnedSidebar = (
+    router: StackRouterInstance,
+    slot: SidebarSlot,
+    isCollapsed: () => boolean,
+): StackRouterInstance => ({
     ...router,
     getInitialState: (config) => pinSidebar(slot, router.getInitialState(config), config),
     getRehydratedState: (state, config) => pinSidebar(slot, router.getRehydratedState(state, config), config),
     getStateForRouteNamesChange: (state, config) =>
         pinSidebar(slot, router.getStateForRouteNamesChange(state, config), config),
-    getStateForAction: (state, action, config) =>
-        pinActionResult(slot, router.getStateForAction(state, asSelection(action), config), config),
+    getStateForAction: (state, action, config) => {
+        if (action.type === "GO_BACK" && state.index === 1 && isContentKept(isCollapsed())) {
+            return { ...state, index: 0 };
+        }
+
+        const result = router.getStateForAction(refocusContent(state, action), asSelection(action), config);
+
+        return pinActionResult(slot, result, config);
+    },
 });
 
-const splitViewRouter: StackRouterFactory = (options) =>
-    withPinnedSidebar(StackRouter(options), { route: undefined, serial: 0 });
+const createSplitViewRouter =
+    (isCollapsed: () => boolean): StackRouterFactory =>
+    (options) =>
+        withPinnedSidebar(StackRouter(options), { route: undefined, serial: 0 }, isCollapsed);
 
-export { splitViewRouter };
+export { createSplitViewRouter };

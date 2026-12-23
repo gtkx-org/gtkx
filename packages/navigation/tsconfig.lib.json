@@ -5,6 +5,9 @@
     },
     "references": [
         {
+            "path": "../utils/tsconfig.lib.json"
+        },
+        {
             "path": "../runtime/tsconfig.lib.json"
         },
         {
