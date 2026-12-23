@@ -1525,14 +1525,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 attach: (menu, item, info) => {
                     menu.insertItem(info.index, item);
                 },
-                reorder: (menu, _item, info) => {
-                    menu.removeAll();
-
-                    for (const item of info.children) {
-                        if (item instanceof Gio.MenuItem) {
-                            menu.appendItem(item);
-                        }
-                    }
+                reorder: (menu, item, info) => {
+                    menu.remove(info.previousIndex);
+                    menu.insertItem(info.index, item);
                 },
                 detach: (menu, _item, info) => {
                     menu.remove(info.index);

@@ -362,7 +362,10 @@ type ActionMapProps = {
 
 /** Props of a `Gio.Menu` element. */
 type MenuProps = {
-    /** Entries the menu is rebuilt from whenever they change. */
+    /**
+     * Entries of the menu. A change replaces only the entries that differ, and a change inside a `submenu` or
+     * `section` keeps the entry that holds it, so an open menu stays open.
+     */
     items?: ArrayProp<MenuItem> | null | undefined;
 } & ChildrenProps;
 

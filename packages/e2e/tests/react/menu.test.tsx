@@ -164,6 +164,16 @@ const DeepMenuApp = ({ menuRef, quitLabel }: { menuRef: MenuRef; quitLabel: stri
     <GtkPopoverMenu ref={menuRef} menuModel={<GMenu items={buildDeepItems(quitLabel)} />} />
 );
 
+const recordItemsChanged = (model: Gio.MenuModel): number[][] => {
+    const changes: number[][] = [];
+
+    model.connect("items-changed", (position, removed, added) => {
+        changes.push([position, removed, added]);
+    });
+
+    return changes;
+};
+
 const observeItemsChanged = (model: Gio.MenuModel): { count: number } => {
     const observed = { count: 0 };
 
@@ -190,6 +200,14 @@ const GrowingSubmenuApp = ({ menuRef, hasExtraItem }: { menuRef: MenuRef; hasExt
 
     return <SingleEntryApp menuRef={menuRef} entry={{ label: "Edit", submenu }} />;
 };
+
+const fileMenuItems = (items: MenuItem[], recent: MenuItem[]): MenuItem[] => [
+    { label: "File", submenu: [{ label: "Open" }, { section: recent }, ...items] },
+];
+
+const FileMenuBar = ({ items = [], recent = [] }: { items?: MenuItem[]; recent?: MenuItem[] }) => (
+    <GtkPopoverMenuBar menuModel={<GMenu items={fileMenuItems(items, recent)} />} />
+);
 
 const buildMenu = (items: { label: string; action: string }[]): Gio.Menu => {
     const menu = Gio.Menu.new();
@@ -456,11 +474,7 @@ describe("render - Menu change notification", () => {
         const ref = createRef<Gtk.PopoverMenu>();
         const { rerender } = await render(<ItemListApp menuRef={ref} items={["Open", "Save", "Quit"]} />);
         const model = requireModel(ref.current);
-        const changes: number[][] = [];
-        model.connect("items-changed", (position, removed, added) => {
-            changes.push([position, removed, added]);
-        });
-
+        const changes = recordItemsChanged(model);
         await rerender(<ItemListApp menuRef={ref} items={["Open", "Save As", "Quit"]} />);
         expect(changes).toEqual([
             [1, 1, 0],
@@ -469,14 +483,61 @@ describe("render - Menu change notification", () => {
         expect(itemLabel(model, 1)).toBe("Save As");
     });
 
+    it.each([
+        { change: "adds an entry before", from: ["Open", "Quit"], to: ["New", "Open", "Quit"], changes: [[0, 0, 1]] },
+        {
+            change: "removes an entry before",
+            from: ["New", "Open", "Quit"],
+            to: ["Open", "Quit"],
+            changes: [[0, 1, 0]],
+        },
+        {
+            change: "adds a repeated entry to",
+            from: ["Open", "Quit"],
+            to: ["Open", "Quit", "Open"],
+            changes: [[2, 0, 1]],
+        },
+        {
+            change: "moves an entry past",
+            from: ["Open", "Save", "Quit"],
+            to: ["Save", "Open", "Quit"],
+            changes: [
+                [0, 1, 0],
+                [1, 0, 1],
+            ],
+        },
+    ])("$change the others without reinserting them", async ({ from, to, changes }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const { rerender } = await render(<ItemListApp menuRef={ref} items={from} />);
+        const model = requireModel(ref.current);
+        const recorded = recordItemsChanged(model);
+        await rerender(<ItemListApp menuRef={ref} items={to} />);
+        expect(recorded).toEqual(changes);
+        expect(to.map((_, index) => itemLabel(model, index))).toEqual(to);
+    });
+
+    it.each([
+        { place: "submenu", grown: { items: [{ label: "New" }] } },
+        { place: "section", grown: { recent: [{ label: "New" }] } },
+    ])("keeps an open menu open when its $place gains an entry", async ({ grown }) => {
+        const { rerender } = await render(<FileMenuBar />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
+        const entry = screen.getByText("Open");
+        expect(entry).toBeVisible();
+
+        await rerender(<FileMenuBar {...grown} />);
+        expect(screen.getByText("Open")).toBe(entry);
+        expect(entry).toBeVisible();
+        expect(await screen.findByText("New")).toBeVisible();
+    });
+
     it("applies and notifies a change arriving after an unchanged rerender", async () => {
         const { ref, rerender } = await setupDeepMenu();
         await rerender(<DeepMenuApp menuRef={ref} quitLabel="Quit" />);
-        const model = requireModel(ref.current);
-        const notifications = observeItemsChanged(model);
+        const section = requireLink(sectionAt(requireModel(ref.current), 2));
+        const notifications = observeItemsChanged(section);
         await rerender(<DeepMenuApp menuRef={ref} quitLabel="Exit" />);
         expect(notifications.count).toBeGreaterThan(0);
-        const section = requireLink(sectionAt(model, 2));
         expect(itemLabel(section, 0)).toBe("Exit");
     });
 });
