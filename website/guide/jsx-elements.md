@@ -211,6 +211,20 @@ A `GtkTextBuffer` takes its text as children. Wrap a range of that text in a `Gt
     <figcaption>Captured from the <a href="#text-tags">text tag sample</a> above.</figcaption>
 </figure>
 
+When a text has many ranges of a few styles, as highlighted code does, give each style's elements the same `name`. Elements with the same name in a buffer share one native tag, which has the props of the last of them, so a new color for a style changes one tag:
+
+```tsx
+<GtkTextBuffer>
+    {tokens.map(({ start, kind, text }) => (
+        <GtkTextTag key={start} name={kind} foreground={colors[kind]}>
+            {text}
+        </GtkTextTag>
+    ))}
+</GtkTextBuffer>
+```
+
+GTK ranks a tag once for the whole buffer. GTKX ranks a tag inside another above it, so its style wins there.
+
 In an editable view, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types. A handler can also format the text: the buffer keeps its cursor and selection, as it does for a `text` prop, but the first text you give an empty buffer leaves the cursor after it. Pass `true` to `getText` so that it also returns text that an `invisible` tag hides, as this buffer does from `foldStart` on. Otherwise, the next keystroke deletes that text:
 
 ```tsx
@@ -219,6 +233,34 @@ In an editable view, keep the text in state from the buffer's `onChanged` handle
     <GtkTextTag invisible>{text.slice(foldStart)}</GtkTextTag>
 </GtkTextBuffer>
 ```
+
+### Widgets over text
+
+A `GtkTextChildAnchor` element holds a widget between two characters of a buffer, and adds a character to its text. To show widgets over the text and leave the buffer as it is, pass them as the `overlay` of the `GtkTextView`. Wrap each one in a `GtkTextViewOverlayChild`, whose `position` returns its place in buffer coordinates:
+
+```tsx
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkCheckButton, GtkTextBuffer, GtkTextView } from "@gtkx/jsx/gtk";
+import { GtkTextViewOverlayChild } from "@gtkx/react";
+
+const startOfLine = (view: Gtk.TextView, line: number) =>
+    view.getIterLocation(view.getBuffer().getIterAtLine(line)[1]);
+
+const Note = ({ text, tasks }: { text: string; tasks: { line: number; title: string }[] }) => (
+    <GtkTextView
+        leftMargin={30}
+        overlay={tasks.map(({ line, title }) => (
+            <GtkTextViewOverlayChild key={title} position={(view) => ({ x: 0, y: startOfLine(view, line).y })}>
+                <GtkCheckButton accessibleLabel={title} />
+            </GtkTextViewOverlayChild>
+        ))}
+    >
+        <GtkTextBuffer>{text}</GtkTextBuffer>
+    </GtkTextView>
+);
+```
+
+The widgets scroll with the text. GTKX calls `position` for each frame, so they also follow their line when text above it changes.
 
 ## Member names
 

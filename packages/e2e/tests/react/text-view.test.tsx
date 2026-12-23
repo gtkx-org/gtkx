@@ -8,12 +8,14 @@ import {
     GtkEntry,
     GtkEntryBuffer,
     GtkLabel,
+    GtkScrolledWindow,
     GtkTextBuffer,
     GtkTextChildAnchor,
     GtkTextMark,
     GtkTextTag,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
+import { GtkTextViewOverlayChild } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { closeDisplayPointer, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
@@ -1710,6 +1712,372 @@ describe("render - TextBuffer tag ranges", () => {
         expect(mountedTogether).toBeLessThan(firstLineHeight(buffer));
         await rerender(true);
         expect(firstLineHeight(buffer)).toBe(mountedTogether);
+    });
+});
+
+type Token = { key?: string; name?: string; text: string; weight?: number; underline?: Pango.Underline };
+
+const buildTokens = (tokens: Token[]) =>
+    tokens.map(({ key, text, ...props }, index) => (
+        <GtkTextTag key={key ?? String(index)} {...props}>
+            {text}
+        </GtkTextTag>
+    ));
+
+const lookupTag = (buffer: Gtk.TextBuffer, name: string): Gtk.TextTag => {
+    const tag = buffer.getTagTable().lookup(name);
+
+    if (tag === null) {
+        throw new Error(`Expected the buffer to have a tag named ${name}`);
+    }
+
+    return tag;
+};
+
+/** The text of `buffer`, with a dot for each character that the tag called `name` does not cover. */
+const textTagged = (buffer: Gtk.TextBuffer, name: string): string =>
+    [...getBufferText(buffer)].map((char, offset) => (hasTagAtOffset(buffer, name, offset) ? char : ".")).join("");
+
+const tagNamesByPriority = (buffer: Gtk.TextBuffer): (string | null)[] => {
+    const tags: Gtk.TextTag[] = [];
+    buffer.getTagTable().foreach((tag) => {
+        tags.push(tag);
+    });
+
+    return tags.sort((a, b) => a.getPriority() - b.getPriority()).map((tag) => tag.name);
+};
+
+describe("render - TextBuffer tags with the same name", () => {
+    it("covers the text of each element with one tag", async () => {
+        const refs = [createRef<Gtk.TextTag>(), createRef<Gtk.TextTag>()];
+        const { buffer } = await renderTextBuffer(undefined, () => (
+            <>
+                <GtkTextTag ref={refs[0]} name="keyword">
+                    const
+                </GtkTextTag>
+                {" a; "}
+                <GtkTextTag ref={refs[1]} name="keyword">
+                    let
+                </GtkTextTag>
+                {" b;"}
+            </>
+        ));
+        expect(textTagged(buffer, "keyword")).toBe("const....let...");
+        expect(buffer.getTagTable().getSize()).toBe(1);
+        expect(refs.map((ref) => ref.current)).toEqual(Array(2).fill(lookupTag(buffer, "keyword")));
+    });
+
+    it("keeps each tag on the text of its elements as they come, go and change", async () => {
+        const { buffer, rerender } = await renderTextBuffer([], buildTokens);
+        const names = ["a", "b"];
+
+        for (const words of [
+            ["a:one", "b:two", "a:three", "b:four"],
+            ["b:two", "a:three", "b:four"],
+            ["b:two", "a:three", "a:five", "b:four"],
+            ["a:three", "b:two", "a:longer five"],
+            ["a:one", "a:e", "b:two"],
+            ["b:one", "b:e", "a:two"],
+            ["b:one"],
+            [],
+            ["a:one", "b:one"],
+        ]) {
+            const tokens = words.map((word) => ({ key: word, name: word.slice(0, 1), text: word.slice(2) }));
+            await rerender(tokens);
+            expect(getBufferText(buffer)).toBe(tokens.map(({ text }) => text).join(""));
+
+            for (const name of names) {
+                expect(textTagged(buffer, name)).toBe(
+                    tokens.map((token) => (token.name === name ? token.text : ".".repeat(token.text.length))).join(""),
+                );
+            }
+
+            expect(buffer.getTagTable().getSize()).toBe(new Set(tokens.map(({ name }) => name)).size);
+        }
+    });
+
+    it("keeps the tag on the outer element when a nested one with the same name goes", async () => {
+        const { buffer, rerender } = await renderTextBuffer(true, (hasInner: boolean) => (
+            <>
+                <GtkTextTag name="a">one{hasInner ? <GtkTextTag name="a">two</GtkTextTag> : "two"}</GtkTextTag>three
+            </>
+        ));
+        expect(textTagged(buffer, "a")).toBe("onetwo.....");
+        await rerender(false);
+        expect(textTagged(buffer, "a")).toBe("onetwo.....");
+    });
+
+    it("gives the tag the props of the last element", async () => {
+        const { buffer, rerender } = await renderTextBuffer(
+            [
+                { name: "a", text: "one", weight: Pango.Weight.BOLD, underline: Pango.Underline.SINGLE },
+                { name: "a", text: "two", weight: Pango.Weight.LIGHT },
+            ],
+            buildTokens,
+        );
+        const tag = lookupTag(buffer, "a");
+        const style = () => [tag.weight, tag.underline];
+        expect(style()).toEqual([Pango.Weight.LIGHT, Pango.Underline.NONE]);
+        await rerender([
+            { name: "a", text: "one", weight: Pango.Weight.HEAVY, underline: Pango.Underline.DOUBLE },
+            { name: "a", text: "two", weight: Pango.Weight.LIGHT },
+        ]);
+        expect(style()).toEqual([Pango.Weight.LIGHT, Pango.Underline.NONE]);
+        await rerender([
+            { name: "a", text: "one", weight: Pango.Weight.HEAVY, underline: Pango.Underline.DOUBLE },
+            { name: "a", text: "two", weight: Pango.Weight.THIN },
+        ]);
+        expect(style()).toEqual([Pango.Weight.THIN, Pango.Underline.NONE]);
+        await rerender([{ name: "a", text: "one", weight: Pango.Weight.HEAVY, underline: Pango.Underline.DOUBLE }]);
+        expect(style()).toEqual([Pango.Weight.HEAVY, Pango.Underline.DOUBLE]);
+        await rerender([{ name: "a", text: "one" }]);
+        expect(style()).toEqual([Pango.Weight.NORMAL, Pango.Underline.NONE]);
+        expect(lookupTag(buffer, "a")).toBe(tag);
+    });
+
+    it("ranks each tag above the ones around it", async () => {
+        const { buffer, rerender } = await renderTextBuffer(false, (hasStrong: boolean) => (
+            <>
+                <GtkTextTag name="em">
+                    one<GtkTextTag name="code">two</GtkTextTag>
+                </GtkTextTag>
+                {hasStrong && (
+                    <GtkTextTag name="strong">
+                        three<GtkTextTag name="em">four</GtkTextTag>
+                    </GtkTextTag>
+                )}
+            </>
+        ));
+        expect(tagNamesByPriority(buffer)).toEqual(["em", "code"]);
+        await rerender(true);
+        expect(tagNamesByPriority(buffer)).toEqual(["strong", "em", "code"]);
+    });
+
+    it("calls the handlers of every element that shares the tag", async () => {
+        const onFirst = vi.fn();
+        const onLast = vi.fn();
+        const { buffer } = await renderTextBuffer(undefined, () => (
+            <>
+                <GtkTextTag name="a" onNotifyWeight={onFirst}>
+                    one
+                </GtkTextTag>
+                <GtkTextTag name="a" onNotifyWeight={onLast}>
+                    two
+                </GtkTextTag>
+            </>
+        ));
+        await act(() => {
+            lookupTag(buffer, "a").weight = Pango.Weight.BOLD;
+        });
+        expect(onFirst).toHaveBeenCalledTimes(1);
+        expect(onLast).toHaveBeenCalledTimes(1);
+    });
+
+    it("shares the tag between buffers with the same tag table", async () => {
+        const table = new Gtk.TextTagTable();
+        const refs = [createRef<Gtk.TextBuffer>(), createRef<Gtk.TextBuffer>()] as const;
+        const buildViews = (isTagged: boolean[]) => (
+            <GtkBox>
+                {refs.map((ref, index) => (
+                    <GtkTextView key={String(index)}>
+                        <GtkTextBuffer ref={ref} tagTable={table}>
+                            {isTagged[index] === true ? <GtkTextTag name="a">text</GtkTextTag> : "text"}
+                        </GtkTextBuffer>
+                    </GtkTextView>
+                ))}
+            </GtkBox>
+        );
+        const tagged = () => refs.map((ref) => ref.current && textTagged(ref.current, "a"));
+        const { rerender } = await render(buildViews([true, true]));
+        expect(tagged()).toEqual(["text", "text"]);
+        await rerender(buildViews([false, true]));
+        expect(tagged()).toEqual(["....", "text"]);
+        await rerender(buildViews([false, false]));
+        expect(tagged()).toEqual(["....", "...."]);
+        expect(table.getSize()).toBe(0);
+    });
+});
+
+type Note = { lines: string[]; leftMargin?: number };
+
+const NOTE_LINES = Array.from({ length: 60 }, (_line, index) => `line ${String(index)}`);
+
+const locateText = (view: Gtk.TextView, text: string): Gdk.Rectangle => {
+    const buffer = view.getBuffer();
+    const [, start] = buffer.getStartIter().forwardSearch(text, Gtk.TextSearchFlags.TEXT_ONLY, null);
+
+    return view.getIterLocation(start);
+};
+
+/** A scrolled text view with a button over the start of each of `marks`. */
+const buildNote =
+    (marks: string[]) =>
+    ({ lines, leftMargin = 0 }: Note): ReactElement => (
+        <GtkScrolledWindow heightRequest={200}>
+            <GtkTextView
+                leftMargin={leftMargin}
+                overlay={marks.map((mark) => (
+                    <GtkTextViewOverlayChild key={mark} position={(view) => locateText(view, mark)}>
+                        <GtkButton label={mark} />
+                    </GtkTextViewOverlayChild>
+                ))}
+            >
+                <GtkTextBuffer>{lines.join("\n")}</GtkTextBuffer>
+            </GtkTextView>
+        </GtkScrolledWindow>
+    );
+
+const getNoteView = (): Gtk.TextView => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { as: Gtk.TextView });
+
+const getMarks = (): Gtk.Widget[] => screen.queryAllByRole(Gtk.AccessibleRole.BUTTON);
+
+const originIn = (view: Gtk.TextView, widget: Gtk.Widget): [number, number] => {
+    const [, bounds] = widget.computeBounds(view);
+
+    return [bounds.getX(), bounds.getY()];
+};
+
+/** Waits until the button over each of `marks` is on its text. */
+const expectOverText = (marks: string[]): Promise<void> =>
+    waitFor(() => {
+        const view = getNoteView();
+        const places = marks.map((mark) => {
+            const { x, y } = locateText(view, mark);
+
+            return view.bufferToWindowCoords(Gtk.TextWindowType.WIDGET, x, y);
+        });
+        expect(getMarks().map((button) => originIn(view, button))).toEqual(places);
+    });
+
+describe("render - TextView overlay", () => {
+    it("shows each widget at its place over the text, which scrolls with it", async () => {
+        await render(buildNote(["line 2", "line 40"])({ lines: NOTE_LINES }));
+        await expectOverText(["line 2", "line 40"]);
+        const view = getNoteView();
+        const [, top] = originIn(view, screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "line 2" }));
+        await act(() => {
+            view.getVadjustment()?.setValue(100);
+        });
+        await expectOverText(["line 2", "line 40"]);
+        expect(originIn(view, screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "line 2" }))[1]).toBe(top - 100);
+    });
+
+    it.each<[string, Note]>([
+        ["lines are added above", { lines: ["first", "second", ...NOTE_LINES] }],
+        ["text is added before it on its line", { lines: NOTE_LINES.map((line) => `- ${line}`) }],
+        ["the margin of the view changes", { lines: NOTE_LINES, leftMargin: 30 }],
+    ])("moves a widget with its text when %s", async (_, note) => {
+        const { rerender } = await render(buildNote(["line 2"])({ lines: NOTE_LINES }));
+        await expectOverText(["line 2"]);
+        const before = getMarks().map((button) => originIn(getNoteView(), button));
+        await rerender(buildNote(["line 2"])(note));
+        await expectOverText(["line 2"]);
+        expect(getMarks().map((button) => originIn(getNoteView(), button))).not.toEqual(before);
+    });
+
+    it("moves a widget with its text when the user types and when the text wraps at another width", async () => {
+        const wrapped = `${"word ".repeat(30)}end`;
+        const buildEditor = (width: number) => (
+            <GtkBox>
+                <GtkTextView
+                    accessibleLabel="Editor"
+                    wrapMode={Gtk.WrapMode.WORD}
+                    widthRequest={width}
+                    overlay={
+                        <GtkTextViewOverlayChild position={(view) => locateText(view, "end")}>
+                            <GtkButton label="end" />
+                        </GtkTextViewOverlayChild>
+                    }
+                >
+                    <GtkTextBuffer defaultText={wrapped} />
+                </GtkTextView>
+            </GtkBox>
+        );
+        const { rerender } = await render(buildEditor(200));
+        await expectOverText(["end"]);
+        const view = getNoteView();
+        const [narrow] = getMarks().map((button) => originIn(view, button));
+        await rerender(buildEditor(500));
+        await expectOverText(["end"]);
+        expect(getMarks().map((button) => originIn(view, button))).not.toEqual([narrow]);
+        await act(() => {
+            view.getBuffer().placeCursor(view.getBuffer().getStartIter());
+        });
+        await userEvent.type(view, "a", { shouldFocus: false });
+        await expectOverText(["end"]);
+    });
+
+    it("moves a widget when it is given another position", async () => {
+        const buildAt = (x: number, y: number) => (
+            <GtkTextView
+                overlay={
+                    <GtkTextViewOverlayChild position={() => ({ x, y })}>
+                        <GtkButton label="over" />
+                    </GtkTextViewOverlayChild>
+                }
+            />
+        );
+        const { rerender } = await render(buildAt(10, 20));
+        const origin = () => originIn(getNoteView(), screen.getByRole(Gtk.AccessibleRole.BUTTON));
+        await waitFor(() => {
+            expect(origin()).toEqual([10, 20]);
+        });
+        await rerender(buildAt(35.5, 5));
+        await waitFor(() => {
+            expect(origin()).toEqual([35.5, 5]);
+        });
+    });
+
+    it("adds, reorders and removes widgets", async () => {
+        const labels = () => getMarks().map((button) => (button as Gtk.Button).getLabel());
+        const { rerender } = await render(buildNote(["line 1", "line 3"])({ lines: NOTE_LINES }));
+        expect(labels()).toEqual(["line 1", "line 3"]);
+
+        for (const marks of [["line 3", "line 2", "line 1"], ["line 2"], [], ["line 4", "line 2"]]) {
+            await rerender(buildNote(marks)({ lines: NOTE_LINES }));
+            expect(labels()).toEqual(marks);
+            await expectOverText(marks);
+        }
+    });
+
+    it("shows a widget without a position at the start of the text", async () => {
+        await render(
+            <GtkTextView overlay={<GtkButton label="over" />}>
+                <GtkTextBuffer>text</GtkTextBuffer>
+            </GtkTextView>,
+        );
+        await waitFor(() => {
+            expect(getMarks().map((button) => originIn(getNoteView(), button))).toEqual([[0, 0]]);
+        });
+    });
+
+    it("needs no more room for a widget far from the start of the text", async () => {
+        await render(
+            <GtkTextView
+                overlay={
+                    <GtkTextViewOverlayChild position={() => ({ x: 5000, y: 5000 })}>
+                        <GtkButton label="over" />
+                    </GtkTextViewOverlayChild>
+                }
+            />,
+        );
+        const view = getNoteView();
+        await waitFor(() => {
+            expect(getMarks().map((button) => originIn(view, button))).toEqual([[5000, 5000]]);
+        });
+        expect(view.measure(Gtk.Orientation.HORIZONTAL, -1)[0]).toBeLessThan(5000);
+        expect(view.measure(Gtk.Orientation.VERTICAL, -1)[0]).toBeLessThan(5000);
+    });
+
+    it("clicks a widget over the text", async () => {
+        const onClicked = vi.fn();
+        await render(
+            <GtkTextView overlay={<GtkButton label="over" onClicked={onClicked} />}>
+                <GtkTextBuffer>text</GtkTextBuffer>
+            </GtkTextView>,
+        );
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "over" }));
+        expect(onClicked).toHaveBeenCalledTimes(1);
     });
 });
 

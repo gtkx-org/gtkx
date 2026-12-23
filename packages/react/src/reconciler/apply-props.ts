@@ -84,6 +84,7 @@ import {
     isContentPaintableProp,
     keepingBufferSelection,
     keepingEditableSelection,
+    deferTagProps,
     markTextDirty,
     replaceBufferText,
     TEXT_PROP,
@@ -970,6 +971,11 @@ const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange
     });
 };
 
+/** Writes the props of `node` to its object, which has those in `prev`. */
+const rewriteProps = (node: ElementNode, prev: Props): void => {
+    applyValueEntries(node, typeInfoFor(node.typeName), { prev, next: node.props }, node.behaviorProps);
+};
+
 const restoreActionableSensitivity = (node: ElementNode, prev: Props, next: Props): void => {
     if (prev.actionName === undefined || next.actionName !== undefined) {
         return;
@@ -1221,7 +1227,10 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
         }
     }
 
-    applyValueEntries(node, info, { prev, next }, consumed);
+    if (!deferTagProps(node)) {
+        applyValueEntries(node, info, { prev, next }, consumed);
+    }
+
     restoreActionableSensitivity(node, prev, next);
 
     if (initialized !== undefined) {
@@ -1851,6 +1860,7 @@ export {
     writeNamedChild,
     yieldNames,
     applyElementProps,
+    rewriteProps,
     applyAdoptedProps,
     assertPropsCanChange,
     isSameNativeValue,

@@ -343,7 +343,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("ChildrenProps"),
     },
     GtkTextTag: {
-        props: internal("ChildrenProps"),
+        props: internal("GtkTextTagProps"),
     },
     GtkTextChildAnchor: {
         props: { ...internal("GtkTextChildAnchorProps"), constructOnly: ["replacement"] },
@@ -414,7 +414,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     GtkTextView: {
         acceptedChildTypes: ["GtkTextBuffer", "GtkWidget"],
-        props: internal("ChildrenProps"),
+        props: internal("GtkTextViewProps"),
     },
     GActionMap: {
         props: internal("ActionMapProps"),

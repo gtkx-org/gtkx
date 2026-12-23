@@ -56,6 +56,8 @@ export type {
     GtkShortcutTriggerElementProps,
     GtkMediaFileElementProps,
     GtkOverlayProps,
+    GtkTextViewProps,
+    GtkTextTagProps,
     GtkTextChildAnchorProps,
     GtkConstraintLayoutProps,
     GtkHeaderBarProps,
