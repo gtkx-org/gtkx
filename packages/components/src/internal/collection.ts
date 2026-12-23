@@ -12,7 +12,7 @@ import {
     notifyValues,
     toPositions,
 } from "../list-model.js";
-import { createLevel, createTree, syncChildren, type Tree } from "../tree-list-model.js";
+import { createTree, syncChildren, type Tree } from "../tree-list-model.js";
 import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
 import { joinParts } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
@@ -27,7 +27,9 @@ type CollectionSource = {
 type Group = {
     section: ItemObject<ListSection> | null;
     root: ListModelStore<ListItem>;
+    rootPlace: SectionPlace;
     tree: Tree<ListItem> | null;
+    /** The place of the model whose rows the view shows: the tree's, or else the root's. */
     place: SectionPlace;
     expanded: Set<Gtk.TreeListRow>;
 };
@@ -160,17 +162,30 @@ function groupSize(group: Group): number {
 
 function createGroup({ key, section, items }: GroupSource, isTree: boolean): Group {
     const object = section === null ? null : new ItemObjectClass(key, section);
-    const root = isTree ? createLevel(items, keyFor) : createListModel(items, keyFor);
+    const root = createListModel(items, keyFor);
     root.section = object;
     root.isSameValue = isSameItem;
-    const tree = isTree ? createTree(root, TREE_OPTIONS) : null;
 
-    return { section: object, root, tree, place: placeSection(tree?.model ?? root), expanded: new Set() };
+    const rootPlace = placeSection(root);
+
+    return arrangeRows({ section: object, root, rootPlace }, isTree);
+}
+
+/** Shows the items of a group as a flat list or as a tree, whose rows hold the same item objects. */
+function arrangeRows(group: Pick<Group, "section" | "root" | "rootPlace">, isTree: boolean): Group {
+    const { section, root, rootPlace } = group;
+    root.shouldSplitMoves = isTree;
+    rootPlace.hasNext = false;
+    const tree = isTree ? createTree(root, TREE_OPTIONS) : null;
+    const place = tree === null ? rootPlace : placeSection(tree.model);
+
+    return { section, root, rootPlace, tree, place, expanded: new Set() };
 }
 
 function updateGroup(
     state: CollectionState,
     { key, section, items }: GroupSource,
+    isTree: boolean,
     renamed: Set<GObject.Object>,
 ): Group | undefined {
     const position = state.positions.get(key);
@@ -190,6 +205,10 @@ function updateGroup(
 
     applyItems(group.root, items, keyFor);
 
+    if (isTree !== state.isTree) {
+        return arrangeRows(group, isTree);
+    }
+
     if (group.tree !== null) {
         syncChildren(group.tree.state, group.root);
     }
@@ -197,16 +216,17 @@ function updateGroup(
     return group;
 }
 
-function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boolean, isReplaced: boolean): void {
+function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boolean, isRegrouped: boolean): void {
     const renamed: Set<GObject.Object> = new Set();
     const groups = sources.map(
-        (source) => (isReplaced ? undefined : updateGroup(state, source, renamed)) ?? createGroup(source, isTree),
+        (source) =>
+            (isRegrouped ? undefined : updateGroup(state, source, isTree, renamed)) ?? createGroup(source, isTree),
     );
     const keys = sources.map(({ key }) => key);
     const positions = toPositions(keys);
 
     keepingListFocus(() => {
-        if (isReplaced) {
+        if (isRegrouped || isTree !== state.isTree) {
             state.store.splice(0, state.groups.length, groups.map(groupModel));
         } else {
             const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
@@ -228,29 +248,33 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 }
 
 /**
- * Gives the collection new data, splicing each group by key. A change between items and sections, or between a flat
- * list and a tree, replaces every group. Selection and expansion changes GTK makes meanwhile are not reported.
+ * Gives the collection new data, splicing each group by key. A change between items and sections replaces every group.
+ * A change between a flat list and a tree replaces every row, whose item keeps its object, and with it the cells that
+ * the listeners hand over to the new rows. Selection and expansion changes GTK makes meanwhile are not reported.
  */
 function syncCollection(state: CollectionState, source: CollectionSource): void {
     const previous = state.source;
     const isTree = isTreeSource(source);
     const sources = groupSources(source);
-    const isReplaced = isTree !== state.isTree || (source.sections === undefined) !== (previous.sections === undefined);
-    state.isSyncing = true;
+    const isRegrouped = (source.sections === undefined) !== (previous.sections === undefined);
 
-    try {
-        applyGroups(state, sources, isTree, isReplaced);
-    } finally {
-        state.isSyncing = false;
-    }
+    keepingListFocus(() => {
+        state.isSyncing = true;
 
-    state.source = source;
-    state.isTree = isTree;
-    state.version += 1;
+        try {
+            applyGroups(state, sources, isTree, isRegrouped);
+        } finally {
+            state.isSyncing = false;
+        }
 
-    for (const listener of state.listeners) {
-        listener();
-    }
+        state.source = source;
+        state.isTree = isTree;
+        state.version += 1;
+
+        for (const listener of state.listeners) {
+            listener();
+        }
+    });
 }
 
 function createCollectionState(): CollectionState {

@@ -107,7 +107,7 @@ describe.each<Shape>(["list", "grid", "columns", "sections", "tree", "column tre
     });
 });
 
-describe.each<Shape>(["list", "grid", "columns", "sections"])("%s rows that move", (shape) => {
+describe.each<Shape>(["list", "grid", "columns", "sections", "tree", "column tree"])("%s rows that move", (shape) => {
     it("keep their state", async () => {
         const rows = await renderRows(shape, ["a", "b", "c", "d"]);
         await rows.texts(["a", "b", "c", "d"]);

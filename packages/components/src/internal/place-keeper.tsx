@@ -1,14 +1,12 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { Component, type ReactElement, type ReactNode } from "react";
 import { findRowPosition } from "../item-factory.js";
+import type { ItemView } from "./item-view.js";
 import { afterLayout, whenMapped } from "./layout.js";
 import { findFocusedRow } from "./list-focus.js";
 
-/** A view whose place a {@link PlaceKeeper} keeps. */
-type PlacedView = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
-
 type PlaceKeeperProps = {
-    view: PlacedView | null;
+    view: ItemView | null;
     /** The element of the view's selection model, which the keeper renders. */
     selection: ReactElement;
 };
@@ -20,7 +18,7 @@ type Place = {
     focus: number | null;
 };
 
-function getPlace(view: PlacedView): Place {
+function getPlace(view: ItemView): Place {
     const row = findFocusedRow(view);
 
     return {
@@ -35,7 +33,7 @@ function getPlace(view: PlacedView): Place {
  * `scrollTo` moves the record, but from GTK 4.25 on moves the focus only while the window's focus is inside the view,
  * and the row the new model took away still holds it; focusing the view then focuses the recorded row.
  */
-function focusRow(view: PlacedView, position: number): void {
+function focusRow(view: ItemView, position: number): void {
     const scroll = new Gtk.ScrollInfo();
     scroll.setEnableHorizontal(false);
     scroll.setEnableVertical(false);
@@ -54,7 +52,7 @@ function focusRow(view: PlacedView, position: number): void {
  * laid out the rows of the new model, within the same frame, so the view never shows its first rows. A hidden view
  * gets its place back when it is shown again.
  */
-function restorePlace(view: PlacedView, place: Place): void {
+function restorePlace(view: ItemView, place: Place): void {
     whenMapped(view, () => {
         if (place.focus !== null) {
             focusRow(view, place.focus);
@@ -93,4 +91,4 @@ class PlaceKeeper extends Component<PlaceKeeperProps> {
     }
 }
 
-export { PlaceKeeper, type PlacedView };
+export { PlaceKeeper };

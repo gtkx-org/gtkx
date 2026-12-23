@@ -425,22 +425,22 @@ describe("useItemFactory", () => {
         expect(mounted).toEqual(new Set(["one"]));
     });
 
-    it("renders the cells again when their rows come back with their view", async () => {
+    it("keeps the cells of a view that leaves its window and comes back", async () => {
         const mounted = new Set<string>();
         await render(<StringWords model={Gtk.StringList.new(["one", "two"])} mounted={mounted} />);
-        const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+        const one = await screen.findByText("one");
         const parent = screen.getByName("parent", { as: Gtk.Box });
         const view = screen.getByName("words", { as: Gtk.ListView });
 
         await act(() => {
             parent.remove(view);
         });
-        expect(mounted).toEqual(new Set());
+        expect(mounted).toEqual(new Set(["one", "two"]));
 
         await act(() => {
             parent.append(view);
         });
-        expect(rows.filter((row) => row.getParent() !== view)).toEqual([]);
+        expect(screen.getByText("one")).toBe(one);
         expect(mounted).toEqual(new Set(["one", "two"]));
     });
 });

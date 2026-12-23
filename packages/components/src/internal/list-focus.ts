@@ -1,4 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { regrabFocus } from "@gtkx/react/internal";
 
 type ListFocus = {
     focus: Gtk.Widget;
@@ -42,7 +43,9 @@ function findFocusedRow(view: Gtk.Widget): Gtk.Widget | null {
 
 /**
  * Runs `change`, which changes models that list views show, and moves the keyboard focus that a removed row held to
- * the row that takes its place, such as the item that replaced it.
+ * the row that takes its place, such as the item that replaced it. A focused widget that went to another row, with the
+ * content of its cell, takes the focus back: GTK moves the focus off a widget that left the window even for a moment.
+ * A list view that holds the focus itself keeps it, since grabbing it would focus and scroll to a row.
  *
  * TODO: GTK 4.22 moves the focus out of a removed row only once the frame is painted, forward from the window
  * (`maybe_unset_focus_and_default()` in `gtk/gtkwindow.c`), so the list view takes it at its first row and scrolls
@@ -63,6 +66,8 @@ function keepingListFocus(change: () => void): void {
         for (const { focus, lists } of focused) {
             if (focus.getRoot() === null) {
                 lists.find((list) => list.getRoot() !== null)?.grabFocus();
+            } else if (!(focus instanceof Gtk.ListBase)) {
+                regrabFocus(focus);
             }
         }
     } finally {

@@ -6,11 +6,12 @@ import type { Collection, MatchedRows } from "./collection.js";
 import { idsAt, isIdle, rowsFor } from "./collection.js";
 import { hasSameIds, useControlledSync, useHeldIds } from "./controlled-sync.js";
 import { joinParts } from "./keys.js";
-import { PlaceKeeper, type PlacedView } from "./place-keeper.js";
+import type { ItemView } from "./item-view.js";
+import { PlaceKeeper } from "./place-keeper.js";
 
 type SelectionOptions = {
     collection: Collection;
-    view: PlacedView | null;
+    view: ItemView | null;
     selectedIds?: string[] | null | undefined;
     defaultSelectedIds?: string[] | undefined;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;

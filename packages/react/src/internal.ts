@@ -89,6 +89,7 @@ export type {
 } from "./prop-types.js";
 /** @internal */
 export type { InspectionConfig } from "./reconciler/host-config.js";
+export { keepingFocus, regrabFocus } from "./reconciler/focus.js";
 export { isRootElement } from "./reconciler/root-element.js";
 export { applyWrite } from "./reconciler/signals.js";
 export { applyStyle } from "./reconciler/style.js";
