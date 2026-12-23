@@ -1,5 +1,4 @@
-import type { Root, RootElement } from "@gtkx/react";
-import type { ActionAccel, MainOption } from "@gtkx/react/internal";
+import type { ActionAccel, MainOption, Root, RootElement } from "@gtkx/react";
 import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";

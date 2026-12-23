@@ -8,7 +8,7 @@ type SettingsSchemaKeys = Record<string, string>;
 /** Value type a key kind stands for: `number` for `enum` and `flags`, otherwise the unpacked GVariant. */
 type SettingKindValue<S extends string> = S extends "enum" | "flags" ? number : VariantValue<S>;
 /** Value type a write of a key kind takes: `number` for `enum` and `flags`, otherwise what a GVariant packs from. */
-type SettingKindInput<S extends string> = S extends "enum" | "flags" ? number : VariantInput<S>;
+type SettingKindInput<S extends string> = S extends "enum" | "flags" ? number : VariantInput<S, "v3WiderPropTypes">;
 /** `T`, narrowed to the nicks or choices that `V` declares for key `P` of schema `K`. */
 type DeclaredValue<
     K extends SettingsSchemaKeys,
@@ -37,7 +37,11 @@ type SettingInput<
 
 type SettingsSchemaValues = Record<string, Readonly<Record<string, number>> | readonly string[]>;
 
-type WithChoices<T, C extends string> = T extends string ? C : T extends (infer Item)[] ? WithChoices<Item, C>[] : T;
+type WithChoices<T, C extends string> = T extends string
+    ? C
+    : T extends readonly unknown[]
+      ? { [Index in keyof T]: WithChoices<T[Index], C> }
+      : T;
 
 /**
  * A GSettings schema object that `useSetting` and `useBindSetting` read keys through.

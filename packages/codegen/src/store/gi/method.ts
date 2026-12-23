@@ -222,6 +222,7 @@ const parameterAnnotation = (
                   isValueWidened: isValueRead(parameter),
                   isBytesWidened: isBytesRead(parameter),
                   isClosureWidened: parameter.closureSignature === undefined,
+                  isTextWidened: true,
                   canAcceptTypedArrayViews: parameter.transferOwnership === "none",
               })
             : renderReceivedTsType(context, parameter.type, {
@@ -319,6 +320,7 @@ const renderReturnedTsType = (
               isNullable,
               isValueWidened: false,
               isClosureWidened: true,
+              canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
               canAcceptTypedArrayViews: transferOwnership === "none",
           })
         : renderReceivedTsType(context, ref, { isNullable, isReadonly });
@@ -339,6 +341,7 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
             isNullable: parameter.nullable,
             isValueWidened: false,
             isClosureWidened: true,
+            canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
             canAcceptTypedArrayViews: parameter.transferOwnership === "none",
         });
     }

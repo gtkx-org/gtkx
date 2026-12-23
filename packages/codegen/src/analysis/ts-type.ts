@@ -27,20 +27,20 @@ type ReferenceName = {
 type TsTypeTarget = {
     containerStyle: "map" | "record";
     callbackType: string;
-    byteArrayType: string;
     isInput: boolean;
+    canAcceptReadonlyArrays: boolean;
     canAcceptTypedArrayViews: boolean;
     renderNamed: (resolved: GirType | undefined, name: ReferenceName) => string;
     renderGtype: () => string;
 };
 
 type ModuleTypeOptions = {
-    byteArrayType: string;
     isValueWidened: boolean;
     isBytesWidened: boolean;
     isClosureWidened: boolean;
     isGtypeWidened: boolean;
     isInput: boolean;
+    canAcceptReadonlyArrays: boolean;
     canAcceptTypedArrayViews: boolean;
 };
 
@@ -49,19 +49,22 @@ type ParameterTsTypeOptions = {
     isValueWidened?: boolean;
     isBytesWidened?: boolean;
     isClosureWidened?: boolean;
+    isTextWidened?: boolean;
+    canAcceptReadonlyArrays?: boolean;
     canAcceptTypedArrayViews?: boolean;
 };
 
 type RecordTypeTargetOptions = {
     isInput?: boolean;
+    canAcceptReadonlyArrays?: boolean;
     canAcceptTypedArrayViews?: boolean;
 };
 
 const BYTE_ARRAY_TYPE = "Uint8Array<ArrayBuffer>";
-const BYTE_ARRAY_INPUT_TYPE = "Uint8Array | Uint8ClampedArray | number[]";
+const BYTE_VIEW_INPUT_TYPE = "Uint8Array | Uint8ClampedArray";
 const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
     int8: "Int8Array",
-    uint8: "Uint8Array | Uint8ClampedArray",
+    uint8: BYTE_VIEW_INPUT_TYPE,
     int16: "Int16Array",
     uint16: "Uint16Array",
     int32: "Int32Array",
@@ -164,10 +167,23 @@ const renderContainerType = (
     return renderSequenceType(library, target, type);
 };
 
-const parenthesizeUnion = (rendered: string): string => (rendered.includes(" | ") ? `(${rendered})` : rendered);
+const renderArrayType = (target: TsTypeTarget, element: string): string => {
+    const item = element.includes(" | ") || element.startsWith("readonly ") ? `(${element})` : element;
 
-const renderByteSequenceType = (target: TsTypeTarget, type: CArrayType | ListType): string =>
-    target.isInput && type.kind === "carray" && !target.canAcceptTypedArrayViews ? "number[]" : target.byteArrayType;
+    return target.canAcceptReadonlyArrays ? `readonly ${item}[]` : `${item}[]`;
+};
+
+const renderByteSequenceType = (target: TsTypeTarget, type: CArrayType | ListType): string => {
+    if (!target.isInput) {
+        return BYTE_ARRAY_TYPE;
+    }
+
+    const arrayType = renderArrayType(target, "number");
+
+    return type.kind === "carray" && !target.canAcceptTypedArrayViews
+        ? arrayType
+        : `${BYTE_VIEW_INPUT_TYPE} | ${arrayType}`;
+};
 
 const directTypedArrayInputType = (type: GirType): string | undefined => {
     if (type.kind === "enum") {
@@ -192,7 +208,7 @@ const typedArrayInputType = (library: Library, ref: TypeId): string | undefined 
 };
 
 const renderTypedSequenceType = (library: Library, target: TsTypeTarget, type: CArrayType | ListType): string => {
-    const arrayType = `${parenthesizeUnion(renderBaseType(library, target, type.element))}[]`;
+    const arrayType = renderArrayType(target, renderBaseType(library, target, type.element));
 
     if (type.kind !== "carray" || !target.canAcceptTypedArrayViews) {
         return arrayType;
@@ -279,8 +295,8 @@ const renderNamedModuleType = (
 const moduleTarget = (context: ModuleContext, options: ModuleTypeOptions): TsTypeTarget => ({
     containerStyle: "map",
     callbackType: "((...args: any[]) => any)",
-    byteArrayType: options.byteArrayType,
     isInput: options.isInput,
+    canAcceptReadonlyArrays: options.canAcceptReadonlyArrays,
     canAcceptTypedArrayViews: options.canAcceptTypedArrayViews,
     renderNamed: (resolved, name) => renderNamedModuleType(context, resolved, name, options),
     renderGtype: () => (options.isGtypeWidened ? gtypeParamTsType(context) : gtypeTsType(context)),
@@ -299,12 +315,12 @@ const renderModuleType = (
 
 const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullable = false): string =>
     renderModuleType(context, ref, isNullable, {
-        byteArrayType: BYTE_ARRAY_TYPE,
         isValueWidened: false,
         isBytesWidened: false,
         isClosureWidened: false,
         isGtypeWidened: false,
         isInput: false,
+        canAcceptReadonlyArrays: false,
         canAcceptTypedArrayViews: false,
     });
 
@@ -341,6 +357,12 @@ const renderAliasTargetTsType = (context: ModuleContext, alias: GirAlias): strin
         : renderTsType(context, alias.target);
 };
 
+const isByteSequenceRef = (library: Library, ref: TypeId | undefined): boolean => {
+    const type = ref === undefined ? undefined : library.typeFor(ref);
+
+    return (type?.kind === "carray" || type?.kind === "list") && isByteSequence(library, type);
+};
+
 const renderParameterTsType = (
     context: ModuleContext,
     ref: TypeId | undefined,
@@ -351,18 +373,22 @@ const renderParameterTsType = (
         isValueWidened = true,
         isBytesWidened = false,
         isClosureWidened = false,
+        isTextWidened = false,
+        canAcceptReadonlyArrays = true,
         canAcceptTypedArrayViews = true,
     } = options;
 
-    return renderModuleType(context, ref, isNullable, {
-        byteArrayType: BYTE_ARRAY_INPUT_TYPE,
+    const type = renderModuleType(context, ref, isNullable, {
         isValueWidened,
         isBytesWidened,
         isClosureWidened,
         isGtypeWidened: true,
         isInput: true,
+        canAcceptReadonlyArrays,
         canAcceptTypedArrayViews,
     });
+
+    return isTextWidened && isByteSequenceRef(context.library, ref) ? `string | ${type}` : type;
 };
 
 const recordTypeTarget = (
@@ -371,12 +397,12 @@ const recordTypeTarget = (
     renderGtype: () => string,
     options: RecordTypeTargetOptions = {},
 ): TsTypeTarget => {
-    const { isInput = false, canAcceptTypedArrayViews = true } = options;
+    const { isInput = false, canAcceptReadonlyArrays = false, canAcceptTypedArrayViews = true } = options;
     const target: TsTypeTarget = {
         containerStyle: "record",
         callbackType: "((...args: unknown[]) => unknown)",
-        byteArrayType: isInput ? BYTE_ARRAY_INPUT_TYPE : BYTE_ARRAY_TYPE,
         isInput,
+        canAcceptReadonlyArrays,
         canAcceptTypedArrayViews,
         renderNamed: (resolved, name) => {
             if (resolved?.kind === "alias") {

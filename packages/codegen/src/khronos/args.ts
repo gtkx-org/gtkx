@@ -98,7 +98,7 @@ const paramIndexByName = (command: GlCommand, name: string): number => {
 const arrayInTsType = (scalar: GlScalar, group: string | undefined): string => {
     const element = scalarAliasOrGroup(scalar, group);
 
-    return scalar.viewType === undefined ? `${element}[]` : `${element}[] | ${scalar.viewType}`;
+    return scalar.viewType === undefined ? `readonly ${element}[]` : `readonly ${element}[] | ${scalar.viewType}`;
 };
 
 const inArg = (name: string, tsType: string, descriptor: string): InArg => ({
@@ -130,7 +130,7 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
             return inArg(name, "string", tString("borrowed"));
         }
         case "string-array-in": {
-            return inArg(name, "string[]", tArray(tString("borrowed"), undefined, NUMERIC_LAYOUT));
+            return inArg(name, "readonly string[]", tArray(tString("borrowed"), undefined, NUMERIC_LAYOUT));
         }
         case "array-in": {
             track(scalarAliasOrGroup(plan.scalar, param.group));
@@ -149,7 +149,7 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
             return inArg(name, track("GLintptr"), tUint64);
         }
         case "byte-offset-array": {
-            return inArg(name, `${track("GLintptr")}[]`, tArray(tUint64, undefined, NUMERIC_LAYOUT));
+            return inArg(name, `readonly ${track("GLintptr")}[]`, tArray(tUint64, undefined, NUMERIC_LAYOUT));
         }
         case "ref-array-out":
         case "ref-fixed-out":

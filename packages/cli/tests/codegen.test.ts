@@ -416,7 +416,7 @@ describe("gtkx codegen", () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
         await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
         expect(readFileSync(join(project.root, "reference/gio/application.md"), "utf8")).toContain(
-            "runAsync(argv: string[] | null): Promise<number>\n",
+            "runAsync(argv: readonly string[] | null): Promise<number>\n",
         );
     });
 

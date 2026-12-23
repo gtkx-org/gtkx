@@ -58,6 +58,7 @@ export { coerceObjectProperty, getWrapperClass, installMixins, trimFinish, value
 export { CallbackMarshalError } from "./callback.js";
 export { type ClosureCallback, ClosureMarshalError } from "./closure.js";
 export { createErrorDomain, type ErrorDomain } from "./error.js";
+export type { ArrayProp, FutureTypes } from "./future-types.js";
 export { onExit, quit } from "./lifecycle.js";
 export { keepAlive } from "./keep-alive.js";
 export { offSignal, once, type OnceOptions, onceSignal, onSignal, type SignalArguments } from "./listeners.js";

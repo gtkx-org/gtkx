@@ -1197,6 +1197,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3NullArrayReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3NullableGetters: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3UseGlitter: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3WiderPropTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -1762,6 +1763,103 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({ text: "hello", digest: 32 });
+    });
+
+    it("encodes a string given for a byte array as UTF-8, as GJS does", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { MemoryOutputStream } from "@gtkx/gi/gio";
+            import { base64Encode, Bytes, Variant } from "@gtkx/gi/glib";
+            const stream = MemoryOutputStream.newResizable();
+            const written = stream.write("héllo", null);
+            stream.close(null);
+            const asynchronous = await MemoryOutputStream.newResizable().writeAllAsync("né", 0);
+            console.log(JSON.stringify({
+                written,
+                asynchronous,
+                stream: new TextDecoder().decode(stream.stealAsBytes().getData() ?? new Uint8Array()),
+                empty: Bytes.new("").getSize(),
+                nullable: base64Encode("é"),
+                terminated: Variant.newBytestring("né").deepUnpack<"ay">().length,
+                transferred: Bytes.newTake("né").getSize(),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            written: 6,
+            asynchronous: 3,
+            stream: "héllo",
+            empty: 0,
+            nullable: "w6k=",
+            terminated: 4,
+            transferred: 3,
+        });
+    });
+
+    it("takes readonly arrays and tuples wherever a call or a variant only reads them", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import {
+                createDBusProxy,
+                type DBusConnection,
+                exportDBusObject,
+                ThemedIcon,
+                type UnixFDList,
+            } from "@gtkx/gi/gio";
+            import { Bytes, Variant } from "@gtkx/gi/glib";
+            const XML = \`<node><interface name="org.example.Item">
+                <property name="ToolTip" type="(si)" access="read"/>
+                <property name="Names" type="as" access="readwrite"/>
+                <method name="Add"><arg type="s" direction="in"/><arg type="as" direction="out"/></method>
+                <method name="Open"><arg type="as" direction="in"/><arg type="h" direction="out"/></method>
+                <signal name="Changed"><arg type="as"/><arg type="ay"/></signal>
+            </interface></node>\`;
+            const names: readonly string[] = Object.freeze(["a", "b"]);
+            const bytes: readonly number[] = Object.freeze([1, 2]);
+            const pair = Object.freeze(["a", names] as const);
+            const count = names.length;
+            export const useBus = async (connection: DBusConnection, files: UnixFDList): Promise<void> => {
+                const item = exportDBusObject(connection, "/org/example/Item", XML, "org.example.Item", {
+                    get ToolTip() {
+                        return ["a", count] as const;
+                    },
+                    Names: ["a"],
+                    Add(name) {
+                        this.Names.push(name);
+                        return names;
+                    },
+                    Open: () => [0, files] as const,
+                });
+                item.emitSignal("Changed", names, bytes);
+                const proxy = await createDBusProxy(connection, "org.example", "/org/example/Item", XML, "org.example.Item");
+                await proxy.Open(names);
+                await proxy.setRemoteProperty("Names", names);
+                proxy.Names?.push("c");
+            };
+            const icon = ThemedIcon.newFromNames(names);
+            icon.getNames()?.push("c");
+            const [first, rest] = new Variant("(sas)", pair).deepUnpack();
+            rest.push("c");
+            console.log(JSON.stringify({
+                icon: icon.getNames()?.slice(0, count),
+                unpacked: [first, rest],
+                bytes: [...(Bytes.new(bytes).getData() ?? [])],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ icon: ["a", "b"], unpacked: ["a", ["a", "b", "c"]], bytes: [1, 2] });
     });
 
     it("takes a Map for a hash table argument", async () => {
@@ -7698,6 +7796,77 @@ describe("generated bindings", () => {
             ],
             { cwd: directory.path, stdio: "pipe", timeout: 20_000 },
         );
+    });
+
+    it.each([
+        { mode: "that code can read back as mutable by default", v3WiderPropTypes: false },
+        { mode: "naming every value GTKX takes under future.v3WiderPropTypes", v3WiderPropTypes: true },
+    ])("types props, callback results and input types $mode", async ({ v3WiderPropTypes }) => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            future: { v3WiderPropTypes },
+        });
+        const reads = [
+            "export const cssClasses = (props: GtkLabelProps): string[] => props.cssClasses ?? [];",
+            "export const labels = (props: GtkLabelProps) => props.accessibleLabelledBy?.reverse();",
+            "export const marks = (props: GtkScaleProps) => props.marks?.reverse();",
+            "export const submenus = (props: GMenuProps) => props.items?.[0]?.submenu?.reverse();",
+            "export const types = (props: GtkDropTargetProps) => props.types?.reverse();",
+            "export const itemType = (props: GListStoreProps): bigint | undefined => props.itemType;",
+            "export const buttons = (props: AlertDialogConstructorProps): string[] => props.buttons ?? [];",
+            "export const nodes = (enumerate: DBusSubtreeEnumerateFunc): string[] | null => enumerate(bus, '', '');",
+            "export const names = (value: VariantInput<'(sas)'>): string[] => value[1];",
+            "export const added = (item: DBusImplementation<typeof XML, 'a.B'>) => item.Names.reverse();",
+        ];
+        const widerInputs = [
+            "export const label = createElement(GtkLabel, { cssClasses: frozen });",
+            "export const labelled = createElement(GtkLabel, { accessibleLabelledBy: labelWidgets });",
+            "export const scale = createElement(GtkScale, { marks: scaleMarks });",
+            "export const menu = createElement(GMenu, { items });",
+            "export const target = createElement(GtkDropTarget, { types: classes });",
+            "export const store = createElement(GListStore, { itemType: FileFilter });",
+            "export const enumeration = createElement(AdwEnumListModel, { enumType: License });",
+            "export const dialog = new AlertDialog({ message: '', buttons: frozen });",
+            "export const input: VariantInput<'as'> = frozen;",
+            "export const implementation: DBusImplementation<typeof XML, 'a.B'> = { Names: frozen };",
+        ];
+        const expected = (lines: string[], isAccepted: boolean): string[] =>
+            isAccepted ? lines : lines.flatMap((line) => ["// @ts-expect-error", line]);
+        const consumer = `import { createElement } from "react";
+            import { type DBusConnection, type DBusImplementation, type DBusSubtreeEnumerateFunc } from "@gtkx/gi/gio";
+            import { Variant, type VariantInput } from "@gtkx/gi/glib";
+            import {
+                AlertDialog, type AlertDialogConstructorProps, FileFilter, Label, License, PositionType,
+            } from "@gtkx/gi/gtk";
+            import { AdwEnumListModel } from "@gtkx/jsx/adw";
+            import { GListStore, type GListStoreProps, GMenu, type GMenuProps } from "@gtkx/jsx/gio";
+            import {
+                GtkDropTarget, type GtkDropTargetProps, GtkLabel, type GtkLabelProps, GtkScale, type GtkScaleProps,
+            } from "@gtkx/jsx/gtk";
+            declare const bus: DBusConnection;
+            const XML = \`<node><interface name="a.B"><property name="Names" type="as" access="readwrite"/></interface></node>\`;
+            const frozen: readonly string[] = Object.freeze(["a"]);
+            const scaleMarks = [{ value: 1, position: PositionType.TOP }] as const;
+            const items = [{ label: "File", submenu: [{ label: "Quit", action: "app.quit" }] }] as const;
+            const classes = [FileFilter] as const;
+            const labelWidgets = [new Label()] as const;
+            export const pack = <S extends string>(type: S, value: VariantInput<S>) => new Variant(type, value);
+            export const packed = new Variant("as", frozen);
+            new Label().setCssClasses(frozen);
+            export const typed = createElement(GListStore, {
+                itemType: FileFilter.prototype.__type__,
+                onNotifyItemType: (type: bigint) => type.toString(),
+            });
+            // @ts-expect-error
+            export const named = createElement(GListStore, { itemType: "GtkFileFilter" });
+            ${[...expected(reads, !v3WiderPropTypes), ...expected(widerInputs, v3WiderPropTypes)].join("\n")}`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("types read-only properties holding a parent-owned object as elements of its class", async () => {

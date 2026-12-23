@@ -27,6 +27,23 @@ export {
     type Root,
     type RootOptions,
 } from "./reconciler/root.js";
+export type {
+    AboutDialogLegalSection,
+    AboutDialogLink,
+    AboutDialogOtherApp,
+    AboutDialogSection,
+    ActionAccel,
+    AlertDialogResponse,
+    CreditSection,
+    DragSourceIcon,
+    LevelBarOffset,
+    MainOption,
+    MenuItem,
+    ScaleMark,
+    Style,
+    TabExtraDropTarget,
+    VflConstraints,
+} from "./prop-types.js";
 export type { AccessibleProps } from "./utils/accessible-props.js";
 export {
     lookupSettingsSchema,

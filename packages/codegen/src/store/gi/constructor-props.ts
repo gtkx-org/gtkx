@@ -152,6 +152,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
             isNullable: isNullableConstructorProp(context, klass, property, required),
             isValueWidened: false,
             isClosureWidened: true,
+            canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });
 
@@ -471,6 +472,7 @@ const renderAlternativesType = (context: ModuleContext, alternatives: GirPropert
                     isNullable: false,
                     isValueWidened: false,
                     isClosureWidened: true,
+                    canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
                     canAcceptTypedArrayViews: property.transferOwnership === "none",
                 });
 

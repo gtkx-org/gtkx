@@ -273,7 +273,7 @@ onTerminationSignal(() => Promise.all([...activeApplications].map(quitActiveAppl
 const startedApplications: WeakSet<Application> = new WeakSet();
 const shutDownApplications: WeakSet<Application> = new WeakSet();
 
-const startApplication = (application: ManagedApplication, argv: string[]): number => {
+const startApplication = (application: ManagedApplication, argv: readonly string[]): number => {
     startedApplications.add(application);
 
     application.on("activate", () => {
@@ -287,7 +287,7 @@ const startApplication = (application: ManagedApplication, argv: string[]): numb
         requestApplicationQuit(application);
     });
 
-    return application.runLocalCommandLine(argv)[2];
+    return application.runLocalCommandLine([...argv])[2];
 };
 
 const restartApplication = (application: Application): number => {
@@ -302,7 +302,7 @@ const restartApplication = (application: Application): number => {
     return 0;
 };
 
-const initializeApplication = (application: ManagedApplication, argv: string[]): ApplicationStartup => {
+const initializeApplication = (application: ManagedApplication, argv: readonly string[]): ApplicationStartup => {
     Application.prototype.setDefault.call(application);
 
     const exitStatus = startedApplications.has(application)
@@ -425,11 +425,11 @@ declare module "../gio.js" {
          * @param argv Command-line arguments, starting with the program name, or `null` for no arguments.
          * @returns GLib's command-line exit status after completion.
          */
-        runAsync(argv: string[] | null): Promise<number>;
+        runAsync(argv: readonly string[] | null): Promise<number>;
     }
 }
 
-Application.prototype.runAsync = function (argv: string[] | null): Promise<number> {
+Application.prototype.runAsync = function (argv: readonly string[] | null): Promise<number> {
     if (!isDerivedApplication(this)) {
         return Promise.reject(new Error("Application.runAsync requires an application constructed by its namespace"));
     }

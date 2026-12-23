@@ -379,6 +379,7 @@ const renderResultType = (context: ModuleContext, signal: GirCallable, options: 
                       isNullable: nullable,
                       isValueWidened: false,
                       isClosureWidened: true,
+                      canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
                       canAcceptTypedArrayViews: transfer === "none",
                   })
                 : renderTsType(context, ref, nullable),

@@ -497,6 +497,7 @@ const reactTarget = (
     isInput: boolean,
     canAcceptTypedArrayViews: boolean,
 ): TsTypeTarget => {
+    const isWidened = isInput && context.library.future.v3WiderPropTypes;
     const target = recordTypeTarget(
         context.library,
         (name) => {
@@ -506,10 +507,13 @@ const reactTarget = (
         },
         () => {
             context.imports.set("GObject", giNamespaceAlias("GObject"));
+            const gtype = `${giNamespaceAlias("GObject")}.Type`;
 
-            return `${giNamespaceAlias("GObject")}.Type`;
+            return isWidened
+                ? `${gtype} | import("@gtkx/runtime").AnyClass<import("@gtkx/runtime").TypedClass> | import("@gtkx/runtime").TypedEnum`
+                : gtype;
         },
-        { isInput, canAcceptTypedArrayViews },
+        { isInput, canAcceptReadonlyArrays: isWidened, canAcceptTypedArrayViews },
     );
 
     return {

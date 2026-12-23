@@ -1,3 +1,4 @@
+import type { ArrayProp } from "@gtkx/runtime";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { Props } from "../reconciler/registry.js";
 
@@ -77,19 +78,19 @@ type AccessibleProps = {
     /** Number of columns the cell spans. */
     accessibleColSpan?: number | null | undefined;
     /** Widgets whose content or presence this widget controls. */
-    accessibleControls?: Gtk.Accessible[] | null | undefined;
+    accessibleControls?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** Widgets that describe this one. */
-    accessibleDescribedBy?: Gtk.Accessible[] | null | undefined;
+    accessibleDescribedBy?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** Widgets holding extended detail about this one. */
-    accessibleDetails?: Gtk.Accessible[] | null | undefined;
+    accessibleDetails?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** Widgets holding the message that explains why the value is invalid. */
-    accessibleErrorMessage?: Gtk.Accessible[] | null | undefined;
+    accessibleErrorMessage?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** Widgets to read next, overriding the default reading order. */
-    accessibleFlowTo?: Gtk.Accessible[] | null | undefined;
+    accessibleFlowTo?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** Widgets that label this one. */
-    accessibleLabelledBy?: Gtk.Accessible[] | null | undefined;
+    accessibleLabelledBy?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** Widgets this one owns that the widget hierarchy does not already imply. */
-    accessibleOwns?: Gtk.Accessible[] | null | undefined;
+    accessibleOwns?: ArrayProp<Gtk.Accessible> | null | undefined;
     /** One-based position of the widget within its set. */
     accessiblePosInSet?: number | null | undefined;
     /** Total number of rows in the table, including any that are not rendered. */

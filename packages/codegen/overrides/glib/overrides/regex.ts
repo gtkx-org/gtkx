@@ -22,9 +22,13 @@ declare module "../glib.js" {
          * @since 2.14
          */
         matchFull(string: string, startPosition: number, matchOptions: RegexMatchFlags): [boolean, MatchInfo];
-        matchFull(string: string[], startPosition: number, matchOptions: RegexMatchFlags): [boolean, MatchInfo];
         matchFull(
-            string: Uint8Array | number[],
+            string: readonly string[],
+            startPosition: number,
+            matchOptions: RegexMatchFlags,
+        ): [boolean, MatchInfo];
+        matchFull(
+            string: Uint8Array | readonly number[],
             startPosition: number,
             matchOptions: RegexMatchFlags,
         ): [boolean, MatchInfo];
@@ -46,9 +50,13 @@ declare module "../glib.js" {
          * @since 2.14
          */
         matchAllFull(string: string, startPosition: number, matchOptions: RegexMatchFlags): [boolean, MatchInfo];
-        matchAllFull(string: string[], startPosition: number, matchOptions: RegexMatchFlags): [boolean, MatchInfo];
         matchAllFull(
-            string: Uint8Array | number[],
+            string: readonly string[],
+            startPosition: number,
+            matchOptions: RegexMatchFlags,
+        ): [boolean, MatchInfo];
+        matchAllFull(
+            string: Uint8Array | readonly number[],
             startPosition: number,
             matchOptions: RegexMatchFlags,
         ): [boolean, MatchInfo];
@@ -59,13 +67,13 @@ declare module "../glib.js" {
             eval_: RegexEvalCallback,
         ): string;
         replaceEval(
-            string: string[],
+            string: readonly string[],
             startPosition: number,
             matchOptions: RegexMatchFlags,
             eval_: RegexEvalCallback,
         ): string;
         replaceEval(
-            string: Uint8Array | number[],
+            string: Uint8Array | readonly number[],
             startPosition: number,
             matchOptions: RegexMatchFlags,
             eval_: RegexEvalCallback,
@@ -87,7 +95,7 @@ Regex.prototype.matchAll = function (
 
 Regex.prototype.matchFull = function (
     this: Regex,
-    subject: string | string[] | Uint8Array | number[],
+    subject: string | readonly string[] | Uint8Array | readonly number[],
     startPosition: number,
     matchOptions: RegexMatchFlags,
 ): [boolean, MatchInfo] {
@@ -96,7 +104,7 @@ Regex.prototype.matchFull = function (
 
 Regex.prototype.matchAllFull = function (
     this: Regex,
-    subject: string | string[] | Uint8Array | number[],
+    subject: string | readonly string[] | Uint8Array | readonly number[],
     startPosition: number,
     matchOptions: RegexMatchFlags,
 ): [boolean, MatchInfo] {
@@ -105,7 +113,7 @@ Regex.prototype.matchAllFull = function (
 
 Regex.prototype.replaceEval = function (
     this: Regex,
-    subject: string | string[] | Uint8Array | number[],
+    subject: string | readonly string[] | Uint8Array | readonly number[],
     startPosition: number,
     matchOptions: RegexMatchFlags,
     shouldStop: RegexEvalCallback,

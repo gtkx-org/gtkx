@@ -1,3 +1,4 @@
+import type { FutureTypes } from "@gtkx/runtime";
 import { Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
 import {
     type Cancellable,
@@ -136,12 +137,18 @@ type Described<Xml extends string, Name extends string> = Interfaces<Xml>[Name &
     ? Description
     : never;
 
-type Tuple<Value> = Value extends unknown[] ? Value : unknown[];
+type Tuple<Value> = Value extends readonly unknown[] ? Value : unknown[];
 type Unpacked<Signature extends string> = Tuple<VariantValue<`(${Signature})`>>;
-type Packed<Signature extends string> = Tuple<VariantInput<`(${Signature})`>>;
-type Single<Values extends unknown[]> = Values extends [] ? void : Values extends [infer Only] ? Only : Values;
-type WithFileDescriptors<Signature extends string, Value> = Signature extends `${string}h${string}`
-    ? [value: Value, fdList: UnixFDList | null]
+type Packed<Signature extends string, Flags = "v3WiderPropTypes"> = Tuple<VariantInput<`(${Signature})`, Flags>>;
+type Single<Values extends readonly unknown[]> = Values extends readonly []
+    ? void
+    : Values extends readonly [infer Only]
+      ? Only
+      : Values;
+type WithFileDescriptors<Signature extends string, Value, Flags = never> = Signature extends `${string}h${string}`
+    ? "v3WiderPropTypes" extends Flags
+        ? readonly [value: Value, fdList: UnixFDList | null]
+        : [value: Value, fdList: UnixFDList | null]
     : Value;
 
 type Readable<Description extends InterfaceDescription> = {
@@ -153,19 +160,22 @@ type Writable<Description extends InterfaceDescription> = {
 }[keyof Description["properties"]] &
     string;
 
-type MethodResult<Out extends string> = WithFileDescriptors<Out, Single<Packed<Out>>>;
+type MethodResult<Out extends string, Flags> = WithFileDescriptors<Out, Single<Packed<Out, Flags>>, Flags>;
 
-type Implementation<Description extends InterfaceDescription> = {
+type ImplementationMembers<Description extends InterfaceDescription, Flags> = {
     [Name in keyof Description["methods"]]: (
         ...args: [...Unpacked<Description["methods"][Name]["in"]>, invocation: DBusMethodInvocation]
     ) =>
-        | MethodResult<Description["methods"][Name]["out"]>
-        | PromiseLike<MethodResult<Description["methods"][Name]["out"]>>;
+        | MethodResult<Description["methods"][Name]["out"], Flags>
+        | PromiseLike<MethodResult<Description["methods"][Name]["out"], Flags>>;
 } & {
-    readonly [Name in Readable<Description>]: VariantInput<Description["properties"][Name]["type"]>;
+    readonly [Name in Readable<Description>]: VariantInput<Description["properties"][Name]["type"], Flags>;
 } & {
-    [Name in Writable<Description>]: VariantInput<Description["properties"][Name]["type"]>;
+    [Name in Writable<Description>]: VariantInput<Description["properties"][Name]["type"], Flags>;
 };
+
+type Implementation<Description extends InterfaceDescription, Flags> = ImplementationMembers<Description, Flags> &
+    ThisType<ImplementationMembers<Description, never>>;
 
 /**
  * An object implementing interface `Name` of D-Bus introspection XML `Xml` for {@link exportDBusObject}, typed from the
@@ -175,11 +185,15 @@ type Implementation<Description extends InterfaceDescription> = {
  * `Gio.DBusMethodInvocation`, which gives the sender and the message with its file descriptors. It returns its `out`
  * arguments, or a promise of them: nothing, the one value, or an array of them. When they carry file descriptors
  * (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. Each readable property is read from
- * the object, and each writable one is assigned its unpacked value.
+ * the object, and each writable one is assigned its unpacked value. The arrays it returns or holds are `readonly` when
+ * `Flags`, the project's `future` flags unless given, includes `v3WiderPropTypes`; {@link exportDBusObject} takes them
+ * `readonly` either way.
  */
-type DBusImplementation<Xml extends string = string, Name extends string = string> = string extends Xml
-    ? object
-    : Implementation<Described<Xml, Name>>;
+type DBusImplementation<
+    Xml extends string = string,
+    Name extends string = string,
+    Flags = keyof FutureTypes,
+> = string extends Xml ? object : Implementation<Described<Xml, Name>, Flags>;
 
 type Exported<Description extends InterfaceDescription> = {
     /**
@@ -247,7 +261,7 @@ type RemoteProperties<Description extends InterfaceDescription> = {
      */
     setRemoteProperty<Property extends Writable<Description>>(
         name: Property,
-        value: VariantInput<Description["properties"][Property]["type"]>,
+        value: VariantInput<Description["properties"][Property]["type"], "v3WiderPropTypes">,
         options?: DBusCallOptions,
     ): Promise<void>;
 };
@@ -474,7 +488,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
     objectPath: string,
     xml: Xml,
     interfaceName: Name,
-    implementation: DBusImplementation<Xml, Name>,
+    implementation: DBusImplementation<Xml, Name> | DBusImplementation<Xml, Name, "v3WiderPropTypes">,
 ): DBusExportedObject<Xml, Name> {
     checkObjectPath(objectPath);
     checkInterfaceName(interfaceName);

@@ -1,5 +1,5 @@
 import type { GtkScrolledWindowProps } from "@gtkx/jsx/gtk";
-import type { ScaleMark } from "@gtkx/react/internal";
+import type { ScaleMark } from "@gtkx/react";
 import type { ComponentProps, ReactNode, Ref, RefObject } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import {

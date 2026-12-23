@@ -88,13 +88,23 @@ const isDerivedType = (checker: ts.TypeChecker, node: ts.Node): boolean =>
         ((checker.getSymbolAtLocation(node.typeName)?.flags ?? 0) & ts.SymbolFlags.TypeParameter) !== 0) ||
     ts.forEachChild(node, (child) => isDerivedType(checker, child) || undefined) === true;
 
+/** `node` with each `ArrayProp<T>` spelled as `T[]`, which every project can pass, whatever its `future` flags. */
+const spellOutArrayProps = (node: ts.Node): ts.Node => {
+    const visited = ts.visitEachChild(node, spellOutArrayProps, undefined);
+    const [element] = ts.isTypeReferenceNode(visited) ? (visited.typeArguments ?? []) : [];
+
+    return element !== undefined && ts.isTypeReferenceNode(node) && node.typeName.getText() === "ArrayProp"
+        ? ts.factory.createArrayTypeNode(element)
+        : visited;
+};
+
 const propertyTypeText = (context: ExportContext, property: ts.Symbol, type: ts.Type): string => {
     const declaration = property.valueDeclaration;
     const node = declaration !== undefined && ts.isPropertySignature(declaration) ? declaration.type : undefined;
 
     return node === undefined || isDerivedType(context.checker, node)
         ? formatType(context, type)
-        : COMMENT_FREE_PRINTER.printNode(ts.EmitHint.Unspecified, node, node.getSourceFile())
+        : COMMENT_FREE_PRINTER.printNode(ts.EmitHint.Unspecified, spellOutArrayProps(node), node.getSourceFile())
               .replaceAll(WHITESPACE_RUN, " ")
               .trim();
 };
