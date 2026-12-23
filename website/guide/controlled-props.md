@@ -38,4 +38,4 @@ export default defineConfig({
 });
 ```
 
-The prop then works as a built-in one: subtypes inherit it, codegen gives the element its `default*` prop, here `defaultValue`, and the flag restores its rendered value. An entry for a prop that GTKX already covers replaces the built-in one. Codegen fails when the type has no property by that name that can be written after construction. [`ControlledProp`](/reference/@gtkx/config/index/type-aliases/ControlledProp) describes the other fields, such as `reportedBy` for further signals that report the same change.
+The prop then works as a built-in one: subtypes inherit it, codegen gives the element its `default*` prop, here `defaultValue`, and the flag restores its rendered value. An entry for a prop that GTKX already covers replaces the built-in one. Codegen fails when the type has no property by that name that can be written after construction, or lacks a signal the entry names. [`ControlledProp`](/reference/@gtkx/config/index/type-aliases/ControlledProp) describes the other fields, such as `reportedBy` for further signals that report the same change.

@@ -110,25 +110,52 @@ const setControlledProps = (table: Record<string, Record<string, ControlledProp>
     }
 };
 
+/** Whether the type whose chain is `classes` emits `signal`, which may carry a detail such as `notify::value`. */
+const hasSignal = (classes: GirClass[], signal: string): boolean => {
+    const [name = "", detail] = signal.split("::");
+
+    if (name === "notify") {
+        return (
+            detail === undefined ||
+            classes.some(({ properties }) => properties.some((property) => property.name === detail))
+        );
+    }
+
+    const spelling = name.replaceAll("_", "-");
+
+    return classes.some(({ signals }) => signals.some((candidate) => candidate.name.replaceAll("_", "-") === spelling));
+};
+
 /**
- * Throws unless every entry of `table` names a property that its type declares or inherits and that can be written
- * after construction.
+ * Throws unless every entry of `table` is keyed by the name of a type of `library`, names a property that the type
+ * declares or inherits and that can be written after construction, and names only signals the type has.
  */
 const validateControlledProps = (library: Library, table: Record<string, Record<string, ControlledProp>>): void => {
     const context = buildGirIndex(library);
 
     for (const [glibName, props] of Object.entries(table)) {
         const entry = context.index.get(glibName);
-        const properties = entry === undefined ? [] : getChain(context, entry).flatMap((klass) => klass.properties);
 
-        for (const jsName of Object.keys(props)) {
+        if (entry === undefined) {
+            throw new Error(`elements.config.${glibName} must name a type of the project's libraries`);
+        }
+
+        const classes = getChain(context, entry);
+        const properties = classes.flatMap((klass) => klass.properties);
+
+        for (const [jsName, { signal, reportedBy = [], refusedSignal }] of Object.entries(props)) {
+            const path = `elements.config.${glibName}.controlledProps.${jsName}`;
             const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
 
             if (property === undefined || !property.writable || property.constructOnly) {
-                throw new Error(
-                    `elements.config.${glibName}.controlledProps.${jsName} must name a property of ${glibName} ` +
-                        "that can be written after construction",
-                );
+                throw new Error(`${path} must name a property of ${glibName} that can be written after construction`);
+            }
+
+            const signals = [signal, ...reportedBy, ...(refusedSignal === undefined ? [] : [refusedSignal])];
+            const unknownSignal = signals.find((name) => !hasSignal(classes, name));
+
+            if (unknownSignal !== undefined) {
+                throw new Error(`${path} names '${unknownSignal}', which is not a signal of ${glibName}`);
             }
         }
     }

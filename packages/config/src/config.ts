@@ -260,7 +260,7 @@ type ElementConfigOptions = {
      * change. They work as the built-in controlled props of GTK and Adwaita widgets do: each gets its `default*` prop,
      * and under `future.v3ControlledRestore` returns to its rendered value after a change the user makes. Subtypes and
      * implementers inherit them, and an entry replaces the built-in one for the same prop. Codegen fails when the type
-     * has no property by that name that can be written after construction.
+     * has no property by that name that can be written after construction, or lacks a signal the entry names.
      *
      * @defaultValue `{}`: only the built-in controlled props
      * @example

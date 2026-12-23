@@ -8278,6 +8278,29 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
+    it("refuses a configured controlled prop whose type or signals do not exist", async () => {
+        using directory = createProject();
+        const generate = (typeName: string, value: ControlledProp) =>
+            generateBindings({
+                cwd: directory.path,
+                config: {
+                    applicationId: "org.gtkx.ControlledSignals",
+                    elements: { config: { [typeName]: { controlledProps: { value } } } },
+                },
+            });
+        await generate("GtkScaleButton", {
+            signal: "notify::value",
+            reportedBy: ["value_changed", "popdown", "notify"],
+        });
+        await expect(generate("GtkScaleButon", { signal: "value-changed" })).rejects.toThrow();
+        await expect(generate("GtkScaleButton", { signal: "value-change" })).rejects.toThrow();
+        await expect(generate("GtkScaleButton", { signal: "notify::valu" })).rejects.toThrow();
+        await expect(generate("GtkScaleButton", { signal: "value-changed", reportedBy: ["popdwn"] })).rejects.toThrow();
+        await expect(
+            generate("GtkScaleButton", { signal: "value-changed", refusedSignal: "close-request" }),
+        ).rejects.toThrow();
+    });
+
     it("types configured element props from a module relative to the project root", async () => {
         using directory = createProject();
         mkdirSync(join(directory.path, "src"));

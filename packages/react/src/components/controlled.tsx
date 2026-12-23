@@ -85,6 +85,7 @@ const createStackComponent = (Component: ElementType): ((props: object) => React
             stack.setVisibleChildName(name);
         },
         canApply: (stack, name) => stack.getChildByName(name) !== null,
+        namedChildType: "GtkStackPage",
         observe: (stack) => stack.getPages(),
     });
 
@@ -96,6 +97,7 @@ const createViewStackComponent = (Component: ElementType): ((props: object) => R
             stack.setVisibleChildName(name);
         },
         canApply: (stack, name) => stack.getChildByName(name) !== null,
+        namedChildType: "AdwViewStackPage",
         observe: (stack) => stack.getPages(),
     });
 
@@ -107,6 +109,7 @@ const createMultiLayoutViewComponent = (Component: ElementType): ((props: object
             view.setLayoutName(name);
         },
         canApply: (view, name) => view.getLayoutByName(name) !== null,
+        namedChildType: "AdwLayout",
         adoptedChildType: "AdwLayout",
     });
 
@@ -121,6 +124,7 @@ const createToggleGroupComponent = (Component: ElementType): ((props: object) =>
                 group.setActiveName(name);
             },
             canApply: (group, name) => name === null || group.getToggleByName(name) !== null,
+            namedChildType: "AdwToggle",
             observe: (group) => group.getToggles(),
         },
     );

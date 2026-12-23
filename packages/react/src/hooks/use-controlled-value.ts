@@ -2,7 +2,8 @@ import type * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import { offSignal, onSignal } from "@gtkx/runtime";
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
-import { applyWrite, settleQueuedNotifies } from "../reconciler/signals.js";
+import { reconciler } from "../reconciler/host-config.js";
+import { applyWrite, isApplyingWrite, settleQueuedNotifies } from "../reconciler/signals.js";
 import { describeElement, getTypeName, warnDismissal } from "../utils/dismissal.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
@@ -11,9 +12,21 @@ type ControlledValue<P extends GObject.Object, V> = {
     read: (object: P) => unknown;
     write: (object: P, value: V) => void;
     canApply?: (object: P, value: V) => boolean;
+    /** The element type of the children the value names; in development, a name that none of them has then warns. */
+    namedChildType?: string;
     observe?: (object: P) => Gio.ListModel | null;
     /** The handler prop that reports the user's change; restoring a value the user dismissed then warns. */
     dismissedThrough?: string;
+};
+
+const warnUnknownName = (object: GObject.Object, prop: string, value: unknown, childType: string): void => {
+    const name = String(value);
+
+    warnDismissal(
+        `${getTypeName(object)}:${prop}:${name}`,
+        `${describeElement(object, {})} is given ${prop}="${name}", but has no <${childType} name="${name}">. ` +
+            `GTKX applies ${prop} once one is added.`,
+    );
 };
 
 const applyControlledValue = <P extends GObject.Object, V>(
@@ -33,6 +46,10 @@ const applyControlledValue = <P extends GObject.Object, V>(
     }
 
     if (operations.canApply !== undefined && !operations.canApply(object, value)) {
+        if (process.env.NODE_ENV !== "production" && operations.namedChildType !== undefined) {
+            warnUnknownName(object, prop, value, operations.namedChildType);
+        }
+
         return false;
     }
 
@@ -64,7 +81,20 @@ const useControlledValue = <P extends GObject.Object, V>(
     const isUserChange = useRef(false);
     const isControlled = value !== undefined;
     const settle = useCallback(() => {
-        applyControlledValue(objectRef.current, valueRef.current, prop, operations);
+        const object = objectRef.current;
+        const isRestore = isUserChange.current;
+        isUserChange.current = false;
+        const isApplied = applyControlledValue(object, valueRef.current, prop, operations);
+
+        if (
+            process.env.NODE_ENV !== "production" &&
+            isApplied &&
+            isRestore &&
+            object !== null &&
+            operations.dismissedThrough !== undefined
+        ) {
+            warnRestored(object, prop, valueRef.current, operations.dismissedThrough);
+        }
     }, [objectRef, valueRef, prop, operations]);
     const schedule = useCallback(() => {
         if (scheduled.current) {
@@ -73,25 +103,13 @@ const useControlledValue = <P extends GObject.Object, V>(
 
         scheduled.current = true;
         queueMicrotask(() => {
-            const object = objectRef.current;
-            const isRestore = isUserChange.current;
             scheduled.current = false;
-            isUserChange.current = false;
-            const isApplied = applyControlledValue(object, valueRef.current, prop, operations);
-
-            if (
-                process.env.NODE_ENV !== "production" &&
-                isApplied &&
-                isRestore &&
-                object !== null &&
-                operations.dismissedThrough !== undefined
-            ) {
-                warnRestored(object, prop, valueRef.current, operations.dismissedThrough);
-            }
+            reconciler.flushSyncWork();
+            settle();
         });
-    }, [objectRef, valueRef, prop, operations]);
+    }, [settle]);
     const onChange = useCallback(() => {
-        if (process.env.NODE_ENV !== "production") {
+        if (process.env.NODE_ENV !== "production" && !isApplyingWrite()) {
             isUserChange.current = true;
         }
 
