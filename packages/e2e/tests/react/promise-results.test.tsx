@@ -3,12 +3,13 @@ import { getHandle, t } from "@gtkx/runtime/internal";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterAll, describe, expect, test } from "vitest";
 
 type Finish<T> = (result: Gio.AsyncResult) => T;
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-promise-results-"));
+/** References from JavaScript to the results, so that none ends because JavaScript collected it. */
+const heldResults: Gio.AsyncResult[] = [];
 const notifyFinalized = t.bind(
     "libgobject-2.0.so.0",
     "g_object_weak_ref",
@@ -28,19 +29,22 @@ afterAll(() => {
     rmSync(directory, { recursive: true });
 });
 
-/** Runs an operation whose finish function `watch` replaces, and returns whether its result has ended by then. */
+/**
+ * Runs an operation whose finish function `watch` replaces, and returns true once its result has ended. The GLib thread
+ * that ran the operation may give up its reference to the result only after the promise settles.
+ */
 const endsResult = async (run: (watch: <T>(finish: Finish<T>) => Finish<T>) => Promise<unknown>): Promise<boolean> => {
-    let hasEnded = false;
+    const ended = Promise.withResolvers<boolean>();
     await run((finish) => (result) => {
+        heldResults.push(result);
         notifyFinalized(getHandle(result), () => {
-            hasEnded = true;
+            ended.resolve(true);
         });
 
         return finish(result);
     });
-    await nextTurn();
 
-    return hasEnded;
+    return ended.promise;
 };
 
 const createFile = (name: string, contents: string): Gio.File => {
