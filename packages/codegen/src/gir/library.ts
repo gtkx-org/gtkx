@@ -48,6 +48,7 @@ const BINDING_FLAGS = [
     "v3NullableGetters",
     "v3UseGlitter",
     "v3WiderPropTypes",
+    "v3NullableReturns",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -61,6 +62,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3NullableGetters: future?.v3NullableGetters === true,
     v3UseGlitter: future?.v3UseGlitter === true,
     v3WiderPropTypes: future?.v3WiderPropTypes === true,
+    v3NullableReturns: future?.v3NullableReturns === true,
 });
 
 const INTERNAL_NS_ID = 0;
@@ -230,6 +232,7 @@ class Library {
     private parseContext(nsId: number): ParseContext {
         const context: ParseContext = {
             nsId,
+            hasNullableReturns: this.futureValue.v3NullableReturns,
             findType: (name) => this.findTypeByName(nsId, name),
             addPrimitive: (category) => this.addPrimitive(category),
             addVarargs: () => this.addVarargs(),

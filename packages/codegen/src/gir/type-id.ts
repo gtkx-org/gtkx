@@ -43,6 +43,8 @@ type StructuralType = PrimitiveType | VarargsType | CArrayType | ListType | Hash
 
 type ParseContext = {
     nsId: number;
+    /** Whether `future.v3NullableReturns` is on. */
+    hasNullableReturns: boolean;
     findType(name: string): TypeId;
     addPrimitive(category: PrimitiveCategory): TypeId;
     addVarargs(): TypeId;

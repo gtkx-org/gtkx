@@ -355,12 +355,14 @@ const recordInheritedPropertyType = (
     });
 };
 
+/** A subclass's property without a getter of its own is read by the getter of the property it redeclares. */
 const redeclaredReadType = (
     jsName: string,
     inherited: DeclaredReadType | undefined,
     own: DeclaredReadType | undefined,
+    hasOwnGetter: boolean,
 ): DeclaredReadType | undefined => {
-    if (inherited === undefined || own === undefined || inherited.holdsNull || !own.holdsNull) {
+    if (inherited === undefined || own === undefined || inherited.holdsNull || !own.holdsNull || !hasOwnGetter) {
         return inherited;
     }
 
@@ -386,7 +388,7 @@ const recordRedeclaredPropertyType = (
     }
 
     types.set(jsName, {
-        read: redeclaredReadType(jsName, inherited.read, own.read),
+        read: redeclaredReadType(jsName, inherited.read, own.read, property.isGetterNullable !== undefined),
         write: own.write ?? inherited.write,
     });
 };

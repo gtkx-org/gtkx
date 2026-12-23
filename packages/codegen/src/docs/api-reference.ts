@@ -68,8 +68,8 @@ type ApiReferenceOptions = {
     controlledProps?: Record<string, Record<string, ControlledProp>>;
     /**
      * The project's `future` flags. Those that change the generated bindings apply to the pages:
-     * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters` and
-     * `v3WiderPropTypes`.
+     * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters`,
+     * `v3WiderPropTypes` and `v3NullableReturns`.
      */
     future?: FutureOptions | undefined;
 };

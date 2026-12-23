@@ -1198,6 +1198,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3NullableGetters: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3UseGlitter: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3WiderPropTypes: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3NullableReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -6794,7 +6795,13 @@ describe("generated bindings", () => {
             reads: `dialog.getMessage() satisfies string;
                 password.getDescription() satisfies string;
                 // @ts-expect-error the property can hold NULL
-                buffer.tagTable satisfies TextTagTable;`,
+                buffer.tagTable satisfies TextTagTable;
+                // @ts-expect-error the property can hold NULL
+                color.rgba satisfies RGBA;
+                // @ts-expect-error the property can hold NULL
+                stream.inputStream satisfies InputStream;
+                // @ts-expect-error the property can hold NULL
+                saver.encoding satisfies Encoding;`,
         },
         {
             mode: "as their properties read under future.v3NullableGetters",
@@ -6803,20 +6810,53 @@ describe("generated bindings", () => {
                 dialog.getMessage() satisfies string;
                 // @ts-expect-error a new password has no description
                 password.getDescription() satisfies string;
-                buffer.tagTable satisfies TextTagTable;`,
+                buffer.tagTable satisfies TextTagTable;
+                color.rgba satisfies RGBA;
+                stream.inputStream satisfies InputStream;
+                saver.encoding satisfies Encoding;`,
         },
     ])("types property getters $mode", async ({ v3NullableGetters, reads }) => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
-        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, future: { v3NullableGetters } });
-        const consumer = `import { TlsPassword } from "@gtkx/gi/gio";
-            import type { AlertDialog, TextBuffer, TextTagTable } from "@gtkx/gi/gtk";
-            export const read = (dialog: AlertDialog, buffer: TextBuffer, password: TlsPassword): void => {
+        await runCodegen({ libraries: ["Adw-1", "GtkSource-5"], girPath, gi, future: { v3NullableGetters } });
+        const consumer = `import type { ApplicationWindow, Sidebar, SidebarSection, Window } from "@gtkx/gi/adw";
+            import type { RGBA } from "@gtkx/gi/gdk";
+            import { type InputStream, type ListModel, type SimpleIOStream, TlsPassword } from "@gtkx/gi/gio";
+            import type { AlertDialog, ColorDialogButton, Entry, EntryBuffer, FontDialogButton, SelectionModel, StringObject, Text, TextBuffer, TextTagTable } from "@gtkx/gi/gtk";
+            import type { Encoding, FileSaver } from "@gtkx/gi/gtksource";
+            import type { FontDescription } from "@gtkx/gi/pango";
+            export const read = (
+                dialog: AlertDialog,
+                buffer: TextBuffer,
+                password: TlsPassword,
+                color: ColorDialogButton,
+                font: FontDialogButton,
+                stream: SimpleIOStream,
+                saver: FileSaver,
+                item: StringObject,
+                sidebar: Sidebar,
+                section: SidebarSection,
+                window: Window,
+                applicationWindow: ApplicationWindow,
+                text: Text,
+                entry: Entry,
+            ): void => {
                 ${reads}
                 dialog.message satisfies string | null;
                 password.description satisfies string | null;
                 buffer.getTagTable() satisfies TextTagTable;
+                color.getRgba() satisfies RGBA;
+                font.getFontDesc() satisfies FontDescription;
+                stream.getInputStream() satisfies InputStream;
+                saver.getEncoding() satisfies Encoding;
+                item.getString() satisfies string;
+                sidebar.getItems() satisfies SelectionModel;
+                section.getItems() satisfies ListModel;
+                window.getDialogs() satisfies ListModel;
+                applicationWindow.getDialogs() satisfies ListModel;
+                text.getBuffer() satisfies EntryBuffer;
+                entry.getBuffer() satisfies EntryBuffer;
             };
             console.log(JSON.stringify(new TlsPassword().getDescription()));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -6906,6 +6946,129 @@ describe("generated bindings", () => {
             // @ts-expect-error a GArray can be null
             export const array: number[] = arrayValues();`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it.each([
+        {
+            mode: "as GIR annotates them by default",
+            v3NullableReturns: false,
+            reads: `findName() satisfies string;
+                getLocation() satisfies string;
+                checkSyntax() satisfies [number, string];
+                Moment.newFromText("today", null) satisfies Moment;
+                terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);`,
+            printed: "throws",
+        },
+        {
+            mode: "with the NULL their documentation names under future.v3NullableReturns",
+            v3NullableReturns: true,
+            reads: `// @ts-expect-error the documentation names NULL
+                findName() satisfies string;
+                // @ts-expect-error the overrides record the undocumented NULL
+                getLocation() satisfies string;
+                // @ts-expect-error the overrides record the undocumented NULL
+                checkSyntax() satisfies [number, string];
+                // @ts-expect-error the documentation names NULL
+                Moment.newFromText("today", null) satisfies Moment;
+                // @ts-expect-error the overrides record the undocumented NULL
+                terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);`,
+            printed: null,
+        },
+    ])("types results $mode", async ({ v3NullableReturns, reads, printed }) => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Results-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Results" version="1.0" shared-library="libglib-2.0.so.0" c:identifier-prefixes="Results"
+                 c:symbol-prefixes="results">
+                 <function name="find_name" c:identifier="results_find_name">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">the name, or %NULL if there is none</doc><type name="utf8" c:type="gchar*"/></return-value>
+                 </function>
+                 <function name="list_names" c:identifier="results_list_names">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">a %NULL-terminated array of names</doc><array c:type="gchar**"><type name="utf8"/></array></return-value>
+                 </function>
+                 <function name="get_name" c:identifier="results_get_name">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">the name, which is never %NULL</doc><type name="utf8" c:type="gchar*"/></return-value>
+                 </function>
+                 <function name="read_name" c:identifier="results_read_name" throws="1">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">the name, or %NULL on error</doc><type name="utf8" c:type="gchar*"/></return-value>
+                 </function>
+                 <function name="count_names" c:identifier="results_count_names">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">the number of names, 0 for %NULL</doc><type name="gint" c:type="gint"/></return-value>
+                 </function>
+                 <function name="copy_uri" c:identifier="gst_uri_copy">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">a copy of the URI, or %NULL if it is %NULL</doc><type name="utf8" c:type="gchar*"/></return-value>
+                 </function>
+                 <function name="get_location" c:identifier="i_cal_component_get_location">
+                   <return-value transfer-ownership="full"><doc xml:space="preserve">the location</doc><type name="utf8" c:type="gchar*"/></return-value>
+                 </function>
+                 <function name="check_syntax" c:identifier="jsc_context_check_syntax">
+                   <return-value transfer-ownership="full"><type name="gint" c:type="gint"/></return-value>
+                   <parameters>
+                     <parameter name="exception" direction="out" caller-allocates="0" transfer-ownership="full" optional="1">
+                       <type name="utf8" c:type="gchar**"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="set_exceptions" c:identifier="vte_terminal_set_word_char_exceptions">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="exceptions" transfer-ownership="none"><type name="utf8" c:type="const char*"/></parameter>
+                   </parameters>
+                 </function>
+                 <class name="Terminal" c:type="VteTerminal" parent="GObject.Object" glib:type-name="ResultsTerminal"
+                   glib:get-type="results_terminal_get_type">
+                   <glib:signal name="hyperlink-hover-uri-changed" when="last">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       <parameter name="object" transfer-ownership="none"><type name="utf8" c:type="gchar*"/></parameter>
+                     </parameters>
+                   </glib:signal>
+                 </class>
+                 <record name="Moment" c:type="GDateTime" glib:type-name="GDateTime" glib:get-type="g_date_time_get_type">
+                   <constructor name="new_from_text" c:identifier="g_date_time_new_from_iso8601">
+                     <return-value transfer-ownership="full"><doc xml:space="preserve">the moment, or %NULL if the text names none</doc><type name="Moment" c:type="GDateTime*"/></return-value>
+                     <parameters>
+                       <parameter name="text" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+                       <parameter name="time_zone" transfer-ownership="none" nullable="1"><type name="GLib.TimeZone" c:type="GTimeZone*"/></parameter>
+                     </parameters>
+                   </constructor>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Results-1.0"], girPath, gi, future: { v3NullableReturns } });
+        const consumer = `import { checkSyntax, copyUri, countNames, findName, getLocation, getName, listNames, Moment, readName, setExceptions, type Terminal } from "@gtkx/gi/results";
+            export const read = (terminal: Terminal): void => {
+                ${reads}
+                listNames() satisfies string[];
+                getName() satisfies string;
+                readName() satisfies string;
+                countNames() satisfies number;
+                copyUri() satisfies string;
+                setExceptions(null);
+            };
+            const parse = (): unknown => {
+                try {
+                    return Moment.newFromText("not a moment", null);
+                } catch {
+                    return "throws";
+                }
+            };
+            console.log(JSON.stringify(parse()));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(printed);
     });
 
     it("adds and removes tables of action entries on every action map like GJS", async () => {
