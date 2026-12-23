@@ -6,7 +6,13 @@
     "files": ["${configDir}/node_modules/.gtkx/env.d.ts"],
     "references": [
         {
+            "path": "../../packages/runtime/tsconfig.lib.json"
+        },
+        {
             "path": "../../packages/react/tsconfig.lib.json"
+        },
+        {
+            "path": "../../packages/cairo/tsconfig.lib.json"
         },
         {
             "path": "../../packages/cli/tsconfig.lib.json"

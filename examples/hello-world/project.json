@@ -60,6 +60,7 @@
                 "{workspaceRoot}/scripts/smoke-bun-deno.ts",
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
                 "{workspaceRoot}/scripts/smoke-bun-arrays.ts",
+                "{workspaceRoot}/scripts/connect-swaymsg.ts",
                 "{projectRoot}/gtkx.untouched-environment.config.ts",
                 "{projectRoot}/gtkx.glitter.config.ts",
                 "{projectRoot}/src/asset-check.tsx",
@@ -80,6 +81,37 @@
             ],
             "outputs": [],
             "command": "node ../../scripts/smoke-bun-deno.ts",
+            "options": {
+                "cwd": "{projectRoot}"
+            }
+        },
+        "smoke-packages": {
+            "cache": false,
+            "dependsOn": ["^build", "@gtkx/native:build-portable"],
+            "inputs": [
+                "default",
+                "{workspaceRoot}/scripts/deploy-hello-world.ts",
+                "{workspaceRoot}/scripts/smoke-packages.ts",
+                "{workspaceRoot}/packages/cli/src/deploy/**/*",
+                "{workspaceRoot}/packages/utils/src/glitter.ts"
+            ],
+            "command": "node ../../scripts/smoke-packages.ts",
+            "options": {
+                "cwd": "{projectRoot}"
+            }
+        },
+        "smoke-flatpak": {
+            "cache": false,
+            "dependsOn": ["^build", "@gtkx/native:build-portable", "@gtkx/vitest:build"],
+            "inputs": [
+                "default",
+                "{workspaceRoot}/scripts/deploy-hello-world.ts",
+                "{workspaceRoot}/scripts/smoke-flatpak.ts",
+                "{workspaceRoot}/scripts/connect-swaymsg.ts",
+                "{workspaceRoot}/packages/cli/src/deploy/**/*",
+                "{workspaceRoot}/packages/utils/src/glitter.ts"
+            ],
+            "command": "node ../../scripts/smoke-flatpak.ts",
             "options": {
                 "cwd": "{projectRoot}"
             }

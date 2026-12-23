@@ -16,9 +16,10 @@
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { connectSwaymsg } from "./connect-swaymsg.ts";
 
 type Runtime = { name: string; executable: string; args: string[] };
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
@@ -185,12 +186,7 @@ build(["--out", forkCheckDir, "src/fork-check.ts"], "of src/fork-check.ts");
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {
-    const runtimeDir = process.env.XDG_RUNTIME_DIR;
-    const socket = runtimeDir && readdirSync(runtimeDir).find((name) => name.startsWith("sway-ipc."));
-    if (!runtimeDir || !socket) {
-        throw new Error("The headless compositor has no IPC socket");
-    }
-    process.env.SWAYSOCK = join(runtimeDir, socket);
+    connectSwaymsg();
     for (const runtime of runtimes) {
         await smoke(runtime);
     }
