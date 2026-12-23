@@ -6,6 +6,7 @@ import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import { future } from "virtual:gtkx-config";
 import type { TreeName } from "./helpers/trees.js";
 import { expanderCount, expanderNamed, listRowByName } from "./helpers/expanders.js";
 import { renderListView, renderStatefulListView } from "./helpers/list-fixtures.js";
@@ -96,7 +97,7 @@ describe("ListView tree expansion", () => {
         expect(reported).toEqual([]);
     });
 
-    it("reports an expanded row that leaves the tree", async () => {
+    it.skipIf(future.v3KeptExpandedIds)("reports an expanded row that leaves the tree", async () => {
         const reported: string[][] = [];
         const options = { expandedIds: ["parent"], onExpandedChange: (ids: string[]) => reported.push(ids) };
         const { ref, rerender } = await renderListView<TreeName>(parentWithChildren, options);

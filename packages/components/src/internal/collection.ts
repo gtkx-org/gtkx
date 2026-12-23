@@ -56,6 +56,8 @@ type CollectionState = {
     version: number;
     listeners: Set<() => void>;
     toggleListeners: Set<() => void>;
+    /** The ids last applied to the expansion, plus or minus the rows toggled since, whether their rows show or not. */
+    keptIds: readonly string[];
     isSyncing: boolean;
     isApplying: boolean;
     subscribe: (listener: () => void) => () => void;
@@ -257,7 +259,8 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 /**
  * Gives the collection new data, splicing each group by key. A change between items and sections replaces every group.
  * A change between a flat list and a tree replaces every row, whose item keeps its object, and with it the cells that
- * the listeners hand over to the new rows. Selection and expansion changes GTK makes meanwhile are not reported.
+ * the listeners hand over to the new rows. Selection and expansion changes GTK makes meanwhile are not reported. GTK
+ * creates a row that moves anew and collapsed, so the rows expand again when the focus was inside one.
  */
 function syncCollection(state: CollectionState, source: CollectionSource): void {
     const previous = state.source;
@@ -265,23 +268,28 @@ function syncCollection(state: CollectionState, source: CollectionSource): void 
     const sources = groupSources(source);
     const isRegrouped = (source.sections === undefined) !== (previous.sections === undefined);
 
-    keepingListFocus(() => {
-        state.isSyncing = true;
+    keepingListFocus(
+        () => {
+            state.isSyncing = true;
 
-        try {
-            applyGroups(state, sources, isTree, isRegrouped);
-        } finally {
-            state.isSyncing = false;
-        }
+            try {
+                applyGroups(state, sources, isTree, isRegrouped);
+            } finally {
+                state.isSyncing = false;
+            }
 
-        state.source = source;
-        state.isTree = isTree;
-        state.version += 1;
+            state.source = source;
+            state.isTree = isTree;
+            state.version += 1;
 
-        for (const listener of state.listeners) {
-            listener();
-        }
-    });
+            for (const listener of state.listeners) {
+                listener();
+            }
+        },
+        () => {
+            applyExpansion(state, state.keptIds);
+        },
+    );
 
     warnRepeatedIds(state);
 }
@@ -301,6 +309,7 @@ function createCollectionState(componentName: string): CollectionState {
         version: 0,
         listeners: new Set(),
         toggleListeners: new Set(),
+        keptIds: [],
         isSyncing: false,
         isApplying: false,
         subscribe: (listener) => {
@@ -545,6 +554,7 @@ function expandWanted(group: Group, tree: Tree<ListItem>, wanted: ReadonlySet<st
  */
 function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     const wanted = new Set(ids);
+    state.keptIds = ids;
     state.isApplying = true;
 
     try {
@@ -583,20 +593,29 @@ function groupOfRow(state: CollectionState, row: Gtk.TreeListRow): Group | undef
     );
 }
 
-/** Records a row the user or the app expanded or collapsed, and tells the toggle listeners. */
+/**
+ * Records a row the user or the app expanded or collapsed, and tells the toggle listeners. GTK also notifies the
+ * expansion of the rows that a collapse removes, which can no longer expand.
+ */
 function toggleRow(state: CollectionState, row: Gtk.TreeListRow): void {
-    if (!isIdle(state) || row.getItem() === null) {
+    const item = row.isExpandable() ? getListItem(row.getItem()) : null;
+
+    if (!isIdle(state) || item === null) {
         return;
     }
 
     const expanded = groupOfRow(state, row)?.expanded;
+    const kept = new Set(state.keptIds);
 
     if (row.getExpanded()) {
         expanded?.add(row);
+        kept.add(item.id);
     } else {
         expanded?.delete(row);
+        kept.delete(item.id);
     }
 
+    state.keptIds = [...kept];
     warnRepeatedIds(state);
 
     for (const listener of state.toggleListeners) {

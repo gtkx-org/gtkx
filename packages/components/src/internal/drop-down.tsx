@@ -274,7 +274,7 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
         applyState.current.isReady = true;
     };
 
-    const markDrift = useControlledSync({
+    const { markDrift } = useControlledSync({
         value: selectedId,
         source: collection,
         target: widget,

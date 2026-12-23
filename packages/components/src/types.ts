@@ -312,8 +312,9 @@ type SelectionProps<I extends string = string> = {
     defaultSelectedIds?: readonly I[] | undefined;
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
-     * `selectedIds` names is not in the collection. A `selectedIds` change is not reported back, and an empty
-     * collection, still loading or filtered to nothing, reports nothing.
+     * `selectedIds` names is not in the collection or is inside a collapsed row. When a row collapses, GTK deselects
+     * the rows inside it, and this reports the selection that is left. A `selectedIds` change is not reported back,
+     * and an empty collection, still loading or filtered to nothing, reports nothing.
      */
     onSelectionChanged?: ((ids: I[]) => void) | null | undefined;
     /**
@@ -344,6 +345,9 @@ type ExpansionProps<I extends string = string> = {
      * it keeps every row collapsed, unless `defaultExpandedIds` is given or `future.v3ControlledRestore` is set: then
      * the expansion is left to the user. When a collapse hides the row that holds the focus, the focus moves to the row
      * that follows the collapsed rows, or to the last row when none follows.
+     *
+     * Under `future.v3KeptExpandedIds` the ids of rows that do not show, because a collapsed row hides them or they
+     * have not loaded yet, stay among the ids, and those rows expand once they show.
      */
     expandedIds?: readonly I[] | null | undefined;
     /**
@@ -353,8 +357,12 @@ type ExpansionProps<I extends string = string> = {
      */
     defaultExpandedIds?: readonly I[] | undefined;
     /**
-     * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or
-     * when a row `expandedIds` names cannot expand; an `expandedIds` change is not reported back.
+     * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or when
+     * `expandedIds` names a row that does not show expanded, because it cannot expand, a collapsed row hides it, or it
+     * has not loaded yet. An `expandedIds` change is not reported back.
+     *
+     * Under `future.v3KeptExpandedIds` it is called only when a row expands or collapses, with the ids so far plus or
+     * minus the id of that row. The ids of removed items stay among them until you leave them out.
      */
     onExpandedChange?: ((ids: I[]) => void) | null | undefined;
     /**

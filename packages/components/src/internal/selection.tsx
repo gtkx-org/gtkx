@@ -11,6 +11,8 @@ import { PlaceKeeper } from "./place-keeper.js";
 
 type SelectionOptions = {
     collection: Collection;
+    /** Another object each time the expansion is applied: GTK deselects the rows that a collapse hides. */
+    expansion: object;
     view: ItemView | null;
     selectedIds?: readonly string[] | null | undefined;
     defaultSelectedIds?: readonly string[] | undefined;
@@ -267,7 +269,7 @@ function newApplyState(): ApplyState {
 }
 
 function useSelection(options: SelectionOptions): ReactElement {
-    const { collection, view, selectionMode } = options;
+    const { collection, expansion, view, selectionMode } = options;
     const { value: selectedIds, onChange: onSelectionChanged } = useHeldIds({
         value: options.selectedIds,
         defaultValue: options.defaultSelectedIds,
@@ -279,9 +281,9 @@ function useSelection(options: SelectionOptions): ReactElement {
     const [state] = useState<ApplyState>(newApplyState);
     const context: SelectionContext = { selection, collection, last, state, onSelectionChanged };
 
-    const markDrift = useControlledSync({
+    const { markDrift } = useControlledSync({
         value: selectedIds,
-        source: collection,
+        source: expansion,
         target: selection,
         apply: (value) => {
             applyControlledSelection(context, value);

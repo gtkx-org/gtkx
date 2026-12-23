@@ -647,6 +647,18 @@ type FutureOptions = {
      * returns, and a constructor typed without `null` throws when its library returns `NULL`
      */
     v3NullableReturns?: boolean | undefined;
+    /**
+     * Whether a tree `ListView` or `ColumnView` of `@gtkx/components` keeps the `expandedIds` of rows that it does not
+     * show, because a collapsed row hides them or they have not loaded yet, and expands those rows once they show.
+     *
+     * `onExpandedChange` then runs only when a row expands or collapses, with the ids so far plus or minus the id of
+     * that row. The ids of removed items, and of rows that can no longer expand, stay as well, so leave them out where
+     * only the rows that show matter.
+     *
+     * @defaultValue `false`: `onExpandedChange` reports only the rows that show expanded, also when `expandedIds` names
+     * others, and GTKX logs a warning in development when that leaves an id out
+     */
+    v3KeptExpandedIds?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -687,6 +699,7 @@ type ResolvedConfig = {
         v3KeptSplitViewContent: boolean;
         v3WiderPropTypes: boolean;
         v3NullableReturns: boolean;
+        v3KeptExpandedIds: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -854,6 +867,7 @@ const futureSchema = z.strictObject({
     v3KeptSplitViewContent: z.boolean({ error: "must be a boolean" }).optional(),
     v3WiderPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullableReturns: z.boolean({ error: "must be a boolean" }).optional(),
+    v3KeptExpandedIds: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1030,6 +1044,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3KeptSplitViewContent: config.future?.v3KeptSplitViewContent === true,
         v3WiderPropTypes: config.future?.v3WiderPropTypes === true,
         v3NullableReturns: config.future?.v3NullableReturns === true,
+        v3KeptExpandedIds: config.future?.v3KeptExpandedIds === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
