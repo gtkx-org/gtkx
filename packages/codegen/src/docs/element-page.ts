@@ -12,7 +12,7 @@ import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { type GirProperty, isConstructableProperty } from "../gir/property.js";
-import { docLinksFor } from "../store/gi/doc-links.js";
+import { elementDocLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
     isDescriptorFreeRead,
@@ -41,12 +41,12 @@ import {
 } from "../store/jsx/props.js";
 import {
     annotationNotes,
-    classMethodEntries,
     deprecationMeta,
     docMarkdown,
-    docsSignatureContext,
+    elementSignatureContext,
     firstSentence,
     implementsLine,
+    instanceMethodEntries,
     joinSections,
     type MetaDocEntry,
     originSignatureBlocks,
@@ -80,7 +80,7 @@ type MemberOwner = {
 };
 
 const ownerLinks = (context: ElementPageContext, owner: MemberOwner): DocLinks =>
-    docLinksFor(context.library, owner.namespace);
+    elementDocLinksFor(context.library, owner.namespace);
 
 type PropertyAccessorSetup = {
     context: ModuleContext;
@@ -210,10 +210,8 @@ const defaultPropEntry = (
 });
 
 const propertyAccessorSetup = (context: ElementPageContext, owner: MemberOwner): PropertyAccessorSetup => {
-    const signatureContext = docsSignatureContext(owner.namespace, context.library);
-    const claimedNames = new Set(
-        classMethodEntries(context.library, owner.namespace, owner.klass).map((entry) => entry.name),
-    );
+    const signatureContext = elementSignatureContext(owner.namespace, context.library);
+    const claimedNames = new Set(instanceMethodEntries(signatureContext, owner.klass).map((entry) => entry.name));
 
     return {
         context: signatureContext,
@@ -525,7 +523,7 @@ const memberSectionBlocks = (entry: GlibNamedClass, context: ElementPageContext,
     withMembers(
         withMembers(
             sections,
-            bindingMembersFor(docsSignatureContext(entry.namespace, context.library), {
+            bindingMembersFor(elementSignatureContext(entry.namespace, context.library), {
                 kind: "class",
                 klass: entry.klass,
             }),
@@ -534,7 +532,7 @@ const memberSectionBlocks = (entry: GlibNamedClass, context: ElementPageContext,
     ).flatMap(sectionBlocks);
 
 const methodsSection = (entry: GlibNamedClass, context: ElementPageContext, selfType: string): string[] => {
-    const entries = classMethodEntries(context.library, entry.namespace, entry.klass);
+    const entries = instanceMethodEntries(elementSignatureContext(entry.namespace, context.library), entry.klass);
     const importPath = `@gtkx/gi/${namespaceDirectory(entry.namespace)}`;
 
     const intro =
@@ -549,7 +547,7 @@ const methodsSection = (entry: GlibNamedClass, context: ElementPageContext, self
 const staticMethodsSection = (entry: GlibNamedClass, context: ElementPageContext, selfType: string): string[] => {
     const importPath = `@gtkx/gi/${namespaceDirectory(entry.namespace)}`;
     const siblings = [...entry.klass.constructors, ...entry.klass.functions];
-    const signatureContext = docsSignatureContext(entry.namespace, context.library);
+    const signatureContext = elementSignatureContext(entry.namespace, context.library);
 
     return memberSectionBlocks(entry, context, [
         {
@@ -607,7 +605,7 @@ const unmountableNote = (entry: GlibNamedClass): string[] => {
 
 const renderElementPage = (entry: GlibNamedClass, context: ElementPageContext): string => {
     const selfType = qualifiedClassName(entry.namespace.name, entry.klass.name);
-    const links = docLinksFor(context.library, entry.namespace);
+    const links = elementDocLinksFor(context.library, entry.namespace);
 
     return joinSections([
         frontmatter(entry, links),

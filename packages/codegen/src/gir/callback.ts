@@ -3,12 +3,12 @@ import type { ParseContext } from "./type-id.js";
 import { BORROWED_PARAMETERS } from "./borrowed-parameters.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
-import type { RawNode } from "./parse.js";
+import { attr, type RawNode } from "./parse.js";
 
-type GirCallback = GirCallable;
+type GirCallback = GirCallable & { cType: string | undefined };
 
 const callbackFromNode = (node: RawNode, context: ParseContext, owner?: string): GirCallback => {
-    const callback = parseCallable(node, context);
+    const callback = { ...parseCallable(node, context), cType: attr(node, "c:type") };
     callback.introspectable &&= !FORKED_CHILD_CALLBACKS.has(owner ?? "");
 
     if (owner !== undefined) {

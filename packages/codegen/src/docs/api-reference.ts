@@ -16,7 +16,7 @@ import { Library } from "../gir/library.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { dedupeCallables } from "../store/gi/callables.js";
 import { isEmittableConstant } from "../store/gi/constant.js";
-import { docLinksFor } from "../store/gi/doc-links.js";
+import { docLinksFor, elementDocLinksFor } from "../store/gi/doc-links.js";
 import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "../store/gi/function.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
@@ -676,12 +676,13 @@ class ApiReference {
 
     private toApiSymbol(entry: SymbolEntry): ApiSymbol {
         const identifiers = entry.kind === "element" || isDeclaredEntry(entry) ? undefined : entryIdentifiers(entry);
+        const linksFor = entry.kind === "element" ? elementDocLinksFor : docLinksFor;
 
         return {
             namespace: entry.namespace.name,
             name: entry.name,
             kind: entry.kind,
-            summary: firstSentence(docLinksFor(this.library, entry.namespace), entry.doc, identifiers),
+            summary: firstSentence(linksFor(this.library, entry.namespace), entry.doc, identifiers),
         };
     }
 

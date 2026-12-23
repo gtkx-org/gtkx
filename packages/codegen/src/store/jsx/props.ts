@@ -19,7 +19,7 @@ import { isNativeInstanceType, recordTypeTarget, renderBaseType, type TsTypeTarg
 import { ancestorChain } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { docLinksFor } from "../gi/doc-links.js";
+import { elementDocLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, notifySpec, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
@@ -291,7 +291,7 @@ const appendPropertyLines = (
         isInput: true,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
-    const spec = annotationSpec(docLinksFor(state.owner.library, state.owner.namespace), property.annotations);
+    const spec = annotationSpec(elementDocLinksFor(state.owner.library, state.owner.namespace), property.annotations);
     const doc = renderJsDoc(property.doc, undefined, spec);
     const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
@@ -321,7 +321,7 @@ function appendDefaultPropLine(state: PropCollectorState, property: GirProperty,
         isInput: true,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
-    const links = docLinksFor(state.owner.library, state.owner.namespace);
+    const links = elementDocLinksFor(state.owner.library, state.owner.namespace);
     const defaultDoc = renderJsDoc(defaultPropDoc(jsName), undefined, annotationSpec(links, property.annotations));
     state.propLines.push(`${defaultDoc}${defaultPropName(jsName)}?: ${writeType} | undefined;`);
 }
@@ -355,7 +355,7 @@ const acceptCollectorSignal = (state: PropCollectorState, signal: GirCallable): 
 
     const handler = signalHandlerCallable(state.owner.library, signal);
     const signature = renderSignalHandler({ types: state.types, signal: handler, selfType: "Self" });
-    const links = docLinksFor(state.owner.library, state.owner.namespace);
+    const links = elementDocLinksFor(state.owner.library, state.owner.namespace);
     const doc = renderJsDoc(signal.doc, undefined, selfHandlerSpec(links, state.owner.library, signal));
     state.propLines.push(`${doc}${handlerName}?: (${signature}) | undefined;`);
 };

@@ -8,6 +8,13 @@ type DocLinks = {
      * or `id` link points at: the member the bindings generate for it, otherwise its C name.
      */
     callable: (kind: string, target: string) => string;
+    /**
+     * The name the bindings generate for a C symbol, such as `gtk_widget_show`, `GtkWidget` or `GTK_ALIGN_START`, when
+     * they declare it.
+     */
+    symbol: (cName: string) => string | undefined;
+    /** The name to show for a signal of a type: the one the documentation's reader listens to it by. */
+    signal: (owner: string, signal: string) => string;
     /** The URL of the manual the namespace's relative links and images point into, when it is known. */
     manual: string | undefined;
 };
@@ -17,6 +24,7 @@ const CONSTANT_MAP: Record<string, string> = { TRUE: "true", FALSE: "false", NUL
 const CALLABLE_LINK_KINDS: Set<string> = new Set(["method", "func", "ctor", "vfunc", "id"]);
 const MEMBER_LINK_KINDS: Set<string> = new Set(["enum", "flags", "error"]);
 const SENTINEL = String.fromCodePoint(0xe0_00);
+const SIGNAL_SEPARATOR = String.fromCodePoint(0xe0_03);
 const CODE_BLOCK_OPEN = "|[";
 const CODE_BLOCK_CLOSE = "]|";
 const CODE_LANGUAGE_PATTERN = /^\s*<!--\s*language="([^"]*)"\s*-->/;
@@ -27,8 +35,10 @@ const MARKDOWN_LINK_PATTERN = /(!?)\[([^\]\n]*)\]\(([^()\s]+)\)/g;
 const URL_SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:/i;
 const CONSTANT_PATTERN = /(?<![\w\\])%(\w+)/g;
 const ESCAPED_CONSTANT_PATTERN = /\\%/g;
-const TYPE_REF_PATTERN = /(?<!\w)#(\w+)(::[\w-]+|:[\w-]+)?/g;
+const URL_PATTERN = /\bhttps?:\/\/(?:[^\s()<>]|\([^\s()]*\))+/g;
+const TYPE_REF_PATTERN = /(?<!\w)#(\w+)((?:::[\w-]+)+|:[\w-]+)?/g;
 const PARAM_REF_PATTERN = /(?<!\w)@(\w+)/g;
+const FUNCTION_CODE_PATTERN = /`([a-z_][a-z0-9_]*\(\))`/g;
 const FUNCTION_REF_PATTERN = /\b([a-z_][a-z0-9_]*)\(\)/g;
 const HTML_COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
 const DOCBOOK_TAG_PATTERN = /<\/?(?:itemizedlist|listitem|para|literal|link|informalexample|programlisting)[\s>]/;
@@ -44,7 +54,7 @@ const DOCBOOK_PARA_PATTERN = /<\/?para>\s*/g;
 const BLANK_LINE_RUN_PATTERN = /\n{3,}/g;
 
 const renderMemberLink = (kind: string, target: string): string => {
-    const segments = target.split(/::|[.:]/);
+    const segments = target.split(/[.:]/);
     const lastIndex = segments.length - 1;
 
     if (kind === "property") {
@@ -58,6 +68,14 @@ const renderMemberLink = (kind: string, target: string): string => {
 
 const renderLink = (kind: string, target: string, links: DocLinks): string =>
     CALLABLE_LINK_KINDS.has(kind) ? `\`${links.callable(kind, target)}()\`` : renderMemberLink(kind, target);
+
+const renderSignal = (target: string): string => `\`${target.replaceAll("::", SIGNAL_SEPARATOR)}\``;
+
+const nameSignal = (target: string, links: DocLinks): string => {
+    const [owner = "", ...signal] = target.split("::");
+
+    return `\`${links.signal(owner, signal.join("::"))}\``;
+};
 
 /**
  * Points a relative link or image of a library's documentation at its manual, or keeps only the link's text or the
@@ -77,7 +95,24 @@ const renderTypeRef = (name: string, member: string | undefined): string => {
         return `\`${name}\``;
     }
 
-    return renderMemberLink(member.startsWith("::") ? "signal" : "property", `${name}${member}`);
+    const target = `${name}${member}`;
+
+    return member.startsWith("::") ? renderSignal(target) : renderMemberLink("property", target);
+};
+
+/** Names the type a reference spells, which can be a plural such as `GValues`, or the member of it. */
+const nameTypeRef = (name: string, member: string | undefined, links: DocLinks): string => {
+    const type = links.symbol(name);
+
+    if (member !== undefined) {
+        const target = `${type ?? name}${member}`;
+
+        return member.startsWith("::") ? nameSignal(target, links) : renderMemberLink("property", target);
+    }
+
+    const singular = type === undefined && name.endsWith("s") ? links.symbol(name.slice(0, -1)) : undefined;
+
+    return singular === undefined ? `\`${type ?? name}\`` : `\`${singular}\`s`;
 };
 
 const renderParamRef = (name: string, identifiers: Map<string, string> | undefined): string =>
@@ -163,8 +198,18 @@ const stripHtmlComments = (text: string): string => {
     return current;
 };
 
-const gtkDocToMarkdown = (raw: string, links: DocLinks, identifiers?: Map<string, string>): string => {
+/**
+ * Converts gtk-doc or gi-docgen documentation to Markdown. `sanitize` reads the C symbols and signals the text refers to
+ * as the documentation spells them; the result has the names `links` gives them.
+ */
+const gtkDocToMarkdown = (
+    raw: string,
+    links: DocLinks,
+    sanitize: (markdown: string) => string,
+    identifiers?: Map<string, string>,
+): string => {
     const stash: string[] = [];
+    const names: Map<string, string> = new Map();
 
     const protect = (value: string): string => {
         const token = `${SENTINEL}${String(stash.length)}${SENTINEL}`;
@@ -173,29 +218,51 @@ const gtkDocToMarkdown = (raw: string, links: DocLinks, identifiers?: Map<string
         return token;
     };
 
+    const protectNamed = (spelled: string, name: string): string => {
+        names.set(spelled, name);
+
+        return protect(spelled);
+    };
+
     let text = protectCodeBlocks(docBookToMarkdown(raw), protect);
     text = text.replaceAll(FENCED_BLOCK_PATTERN, protect);
+    text = text.replaceAll(FUNCTION_CODE_PATTERN, "$1");
     text = text.replaceAll(INLINE_CODE_PATTERN, protect);
     text = text.replaceAll(LINK_PATTERN, (_match, kind: string, target: string) =>
-        protect(renderLink(kind, target, links)),
+        kind === "signal"
+            ? protectNamed(renderSignal(target), nameSignal(target, links))
+            : protect(renderLink(kind, target, links)),
     );
     text = text.replaceAll(MARKDOWN_LINK_PATTERN, (_match, image: string, label: string, href: string) =>
         renderMarkdownLink(image, label, href, links.manual),
     );
-    text = text.replaceAll(CONSTANT_PATTERN, (_match, name: string) => protect(`\`${CONSTANT_MAP[name] ?? name}\``));
+    text = text.replaceAll(URL_PATTERN, protect);
+    text = text.replaceAll(CONSTANT_PATTERN, (_match, name: string) => {
+        const spelled = CONSTANT_MAP[name] ?? name;
+
+        return protectNamed(`\`${spelled}\``, `\`${links.symbol(spelled) ?? spelled}\``);
+    });
     text = text.replaceAll(ESCAPED_CONSTANT_PATTERN, "%");
 
     text = text.replaceAll(TYPE_REF_PATTERN, (_match, name: string, member: string | undefined) =>
-        protect(renderTypeRef(name, member)),
+        protectNamed(renderTypeRef(name, member), nameTypeRef(name, member, links)),
     );
 
     text = text.replaceAll(PARAM_REF_PATTERN, (_match, name: string) => protect(renderParamRef(name, identifiers)));
-    text = text.replaceAll(FUNCTION_REF_PATTERN, (_match, name: string) => protect(`\`${name}()\``));
+    text = text.replaceAll(FUNCTION_REF_PATTERN, (_match, name: string) =>
+        protectNamed(`\`${name}()\``, `\`${links.callable("id", name)}()\``),
+    );
     text = stripHtmlComments(text);
 
     for (let index = stash.length - 1; index >= 0; index -= 1) {
         const value = stash[index] ?? "";
         text = text.replaceAll(`${SENTINEL}${String(index)}${SENTINEL}`, () => value);
+    }
+
+    text = sanitize(text);
+
+    for (const [spelled, name] of names) {
+        text = text.replaceAll(spelled, () => name);
     }
 
     return text;

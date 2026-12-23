@@ -8653,6 +8653,120 @@ describe("generated bindings", () => {
         expect(declarations("glib")).not.toContain("`GLib.ioAddWatchFull()`");
     });
 
+    it("keeps the fragments of the URLs a library's documentation holds", async () => {
+        using directory = createProject();
+        const sentence =
+            "Follows [the keys](https://example.org/aria/#aria-keys), <https://example.org/spec/#blending> and " +
+            "https://example.org/wiki/Mode_(music)#notes.";
+        writeFileSync(
+            join(directory.path, "Fragments-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Fragments" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Fragments" c:symbol-prefixes="fragments">
+                 <function name="name" c:identifier="g_get_prgname">
+                   <doc xml:space="preserve">${sentence.replace("<", "&lt;").replace(">", "&gt;")}</doc>
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Fragments-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const page = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup("Fragments.name");
+        expect(readFileSync(join(realpathSync(gi.storeDir), "fragments", "fragments.d.ts"), "utf8")).toContain(
+            sentence,
+        );
+        expect(page.outcome === "page" ? page.markdown : "").toContain(sentence);
+    });
+
+    it("names the symbols and signals documentation refers to as the reader of the bindings or the elements does", async () => {
+        using directory = createProject();
+        const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+        const instance = `<parameters>
+            <instance-parameter name="self" transfer-ownership="none"><type name="Source" c:type="RefsSource*"/></instance-parameter>
+        </parameters>`;
+        const documentation = `Fills with refs_source_fill() or \`refs_source_fill()\` in a #RefsMode such as %REFS_MODE_ALL,
+at most %REFS_LIMIT times, but not with refs_source_drop().
+
+Some #RefsSources have a #RefsSource:menu-model and emit #RefsSource::setup-menu, or [signal@Source::setup-menu].`;
+        writeFileSync(
+            join(directory.path, "Refs-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Refs" version="1.0" shared-library="libgobject-2.0.so.0"
+                 c:identifier-prefixes="Refs" c:symbol-prefixes="refs">
+                 <constant name="LIMIT" value="3" c:type="REFS_LIMIT"><type name="gint" c:type="gint"/></constant>
+                 <enumeration name="Mode" c:type="RefsMode">
+                   <member name="all" value="0" c:identifier="REFS_MODE_ALL"/>
+                 </enumeration>
+                 <class name="Source" c:symbol-prefix="source" c:type="RefsSource" parent="GObject.Object"
+                   glib:type-name="RefsSource" glib:get-type="refs_source_get_type">
+                   <doc xml:space="preserve">${documentation}</doc>
+                   <method name="fill" c:identifier="refs_source_fill">
+                     <doc xml:space="preserve">Emits #RefsSource::setup-menu once.</doc>
+                     ${nothing}${instance}
+                   </method>
+                   <method name="drop" c:identifier="refs_source_drop" introspectable="0">${nothing}${instance}</method>
+                   <method name="copy" c:identifier="refs_source_copy">
+                     <return-value transfer-ownership="full">
+                       <doc xml:space="preserve">A copy. The returned #RefsSource should be freed with g_object_unref().</doc>
+                       <type name="Source" c:type="RefsSource*"/>
+                     </return-value>${instance}
+                   </method>
+                   <property name="menu-model" writable="1" transfer-ownership="none"><type name="utf8" c:type="gchar*"/></property>
+                   <glib:signal name="setup-menu" when="last">${nothing}</glib:signal>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Refs-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries, girPath, gi, jsx });
+        const declarations = (storeDir: string) =>
+            readFileSync(join(realpathSync(storeDir), "refs", "refs.d.ts"), "utf8").replaceAll(/\n\s*\* ?/g, "\n");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (name: string) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        const named = (setupMenu: string, linkedSetupMenu: string) =>
+            `Fills with \`Refs.Source.fill()\` or \`Refs.Source.fill()\` in a \`Refs.Mode\` such as \`Refs.Mode.ALL\`,
+at most \`Refs.LIMIT\` times, but not with \`refs_source_drop()\`.
+
+Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`, or \`${linkedSetupMenu}\`.`;
+        for (const bindings of [declarations(gi.storeDir), page("Refs.Source")]) {
+            expect(bindings).toContain(named("Refs.Source::setup-menu", "Source::setup-menu"));
+            expect(bindings).toContain("Emits `Refs.Source::setup-menu` once.");
+            expect(bindings).toContain("A copy.");
+            expect(bindings).not.toContain("freed");
+        }
+        for (const elements of [declarations(jsx.storeDir), page("RefsSource")]) {
+            expect(elements).toContain(named("Refs.Source.onSetupMenu", "Source.onSetupMenu"));
+        }
+        expect(page("RefsSource")).toContain("Emits `Refs.Source.onSetupMenu` once.");
+    });
+
+    it("points to the texture downloader where GTK's documentation names the omitted Gdk.Texture.download", () => {
+        const reference = loadApiReference({
+            libraries: ["Gdk-4.0"],
+            girPath: resolveGirPath(undefined, workspace),
+            resolveFrom: workspace,
+        });
+        const page = reference.lookup("Gdk.Texture", "class");
+        const markdown = page.outcome === "page" ? page.markdown : "";
+        expect(markdown).toContain("`Gdk.TextureDownloader.downloadBytes()`");
+        expect(markdown).not.toContain("gdk_texture_download()");
+    });
+
     it("indexes upstream class, function and documentation contracts", () => {
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
