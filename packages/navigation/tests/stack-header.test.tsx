@@ -1,7 +1,9 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
-import { screen, within } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
+import { NavigationContainer } from "@gtkx/navigation";
+import { render, screen, within } from "@gtkx/testing";
+import { describe, expect, it, vi } from "vitest";
+import { HeaderSwitch } from "./helpers/header-switch.js";
 import {
     clickButton,
     CustomHeader,
@@ -12,6 +14,7 @@ import {
     queryBackButton,
     queryHeaderBar,
     renderStack,
+    Stack,
 } from "./helpers/stack-fixtures.js";
 
 describe("stack - header", () => {
@@ -22,6 +25,23 @@ describe("stack - header", () => {
         expect(queryHeaderBar()).toBeNull();
         expect(queryBackButton()).toBeNull();
         expectHidden("Details Page");
+    });
+
+    it("keeps the screen mounted when it hides and shows its own header", async () => {
+        const onMount = vi.fn();
+        await render(
+            <NavigationContainer>
+                <Stack.Navigator>
+                    <Stack.Screen name="Home">{() => <HeaderSwitch onMount={onMount} />}</Stack.Screen>
+                </Stack.Navigator>
+            </NavigationContainer>,
+        );
+        expect(within(getHeaderBar()).getByText("Home")).toBeVisible();
+        await clickButton("Hide header");
+        expect(queryHeaderBar()).toBeNull();
+        await clickButton("Show header");
+        expect(within(getHeaderBar()).getByText("Home")).toBeVisible();
+        expect(onMount).toHaveBeenCalledTimes(1);
     });
 
     it("uses a headerTitle string as the visible title", async () => {

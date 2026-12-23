@@ -1,5 +1,7 @@
+/// <reference types="@gtkx/react/env" />
 import * as Gtk from "@gtkx/gi/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import {
     buildCollapsedStateSplit,
@@ -120,6 +122,34 @@ describe("split view - collapsing", () => {
         expectVisible("Lists Content");
     });
 
+    it("tells its screens whether the collapse condition holds", async () => {
+        const { rerender } = await render(
+            buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 1px" }),
+        );
+        await screen.findByText("Sidebar expanded");
+        expectVisible("Content expanded");
+        await rerender(
+            buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 10000px" }),
+        );
+        await screen.findByText("Content collapsed");
+        await clickButton("Back");
+        await screen.findByText("Sidebar collapsed");
+        await rerender(buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 1px" }));
+        await screen.findByText("Sidebar expanded");
+    });
+
+    it("tells its screens when the collapsed prop changes", async () => {
+        const { rerender } = await render(buildCollapsedStateSplit({ collapsed: true }));
+        await screen.findByText("Sidebar collapsed");
+        await rerender(buildCollapsedStateSplit({ collapsed: false }));
+
+        await waitFor(() => {
+            expectVisible("Sidebar expanded");
+        });
+    });
+});
+
+describe.skipIf(future.v3KeptSplitViewContent)("split view - widening after Back", () => {
     it("collapses while its collapse condition holds and widens to the placeholder without reselecting a row", async () => {
         const { rerender } = await render(buildSidebarSplit("max-width: 1px"));
         await screen.findByText("Tasks personal");
@@ -146,31 +176,5 @@ describe("split view - collapsing", () => {
 
         expectHidden("Tasks personal");
         expectHidden("Tasks work");
-    });
-
-    it("tells its screens whether the collapse condition holds", async () => {
-        const { rerender } = await render(
-            buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 1px" }),
-        );
-        await screen.findByText("Sidebar expanded");
-        expectVisible("Content expanded");
-        await rerender(
-            buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 10000px" }),
-        );
-        await screen.findByText("Content collapsed");
-        await clickButton("Back");
-        await screen.findByText("Sidebar collapsed");
-        await rerender(buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 1px" }));
-        await screen.findByText("Sidebar expanded");
-    });
-
-    it("tells its screens when the collapsed prop changes", async () => {
-        const { rerender } = await render(buildCollapsedStateSplit({ collapsed: true }));
-        await screen.findByText("Sidebar collapsed");
-        await rerender(buildCollapsedStateSplit({ collapsed: false }));
-
-        await waitFor(() => {
-            expectVisible("Sidebar expanded");
-        });
     });
 });

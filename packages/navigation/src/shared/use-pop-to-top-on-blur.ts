@@ -8,7 +8,7 @@ type BlurDescriptors = Record<string, { options: BlurOptions }>;
 const nestedStackKey = (state: NavigationState, routeKey: string): string | null => {
     const nested = state.routes.find((route) => route.key === routeKey)?.state;
 
-    if (nested?.type === "stack" && typeof nested.key === "string") {
+    if (nested?.type === "stack" && typeof nested.key === "string" && (nested.index ?? 0) > 0) {
         return nested.key;
     }
 

@@ -47,6 +47,7 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
+        "@gtkx/utils": "workspace:*",
         "@react-navigation/routers": "^7.6.6"
     },
     "peerDependencies": {

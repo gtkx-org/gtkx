@@ -1,6 +1,6 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     expectSelectedTab,
     findTab,
@@ -105,6 +105,26 @@ describe("tabs - events", () => {
         await userEvent.click(await findTab("First Tab"));
         await screen.findByText("Nested Home");
         expect(screen.queryByText("Nested Details")).toBeNull();
+    });
+
+    it("dispatches nothing with popToTopOnBlur when the nested stack is back on its first screen", async () => {
+        const onUnhandledAction = vi.fn();
+        await render(
+            <TabsApp
+                renderers={{ First: NestedStackScreen }}
+                options={{ First: { popToTopOnBlur: true } }}
+                onUnhandledAction={onUnhandledAction}
+            />,
+        );
+
+        await screen.findByText("Nested Home");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Push details" }));
+        await screen.findByText("Nested Details");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Back" }));
+        await screen.findByText("Nested Home");
+        await userEvent.click(await findTab("Second Tab"));
+        await screen.findByText("Second Content");
+        expect(onUnhandledAction).not.toHaveBeenCalled();
     });
 
     it("keeps a nested stack where it was without popToTopOnBlur", async () => {

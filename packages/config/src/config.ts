@@ -598,6 +598,22 @@ type FutureOptions = {
      * GTK and libadwaita
      */
     v3UseGlitter?: boolean | undefined;
+    /**
+     * Whether going back from the content of a collapsed split view navigator of `@gtkx/navigation` to its sidebar
+     * keeps the content screens mounted, as `AdwNavigationSplitView` keeps its content page. Opening one of them again
+     * shows it with its state and that of the navigators inside it, and widening the panes shows the content beside the
+     * sidebar. Opening another content screen from the sidebar pushes it above them, as on a wide split view; `reset`
+     * replaces them, and `popToTop` removes them.
+     *
+     * While the sidebar shows, the navigator's state keeps the content routes and its `index` is `0`. Read the open
+     * route at `index`, as in `state.routes[state.index]`, to clear the sidebar's selection there. `usePreventRemove`
+     * does not hold back a move to the sidebar, since no screen is removed. Beside the sidebar of a wide split view,
+     * `goBack` still removes the first content screen and shows `contentPlaceholder`.
+     *
+     * @defaultValue `false`: going back to the sidebar removes the content screens and their state, and GTKX logs a
+     * warning in development
+     */
+    v3KeptSplitViewContent?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -635,6 +651,7 @@ type ResolvedConfig = {
         v3NullArrayReturns: boolean;
         v3NullableGetters: boolean;
         v3UseGlitter: boolean;
+        v3KeptSplitViewContent: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -799,6 +816,7 @@ const futureSchema = z.strictObject({
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullableGetters: z.boolean({ error: "must be a boolean" }).optional(),
     v3UseGlitter: z.boolean({ error: "must be a boolean" }).optional(),
+    v3KeptSplitViewContent: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -972,6 +990,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
         v3NullableGetters: config.future?.v3NullableGetters === true,
         v3UseGlitter: config.future?.v3UseGlitter === true,
+        v3KeptSplitViewContent: config.future?.v3KeptSplitViewContent === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

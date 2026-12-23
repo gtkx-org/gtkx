@@ -10,14 +10,13 @@ import type {
 } from "@react-navigation/core";
 import type { ReactNode } from "react";
 import { createNavigatorFactory, createScreenFactory, useNavigationBuilder } from "@react-navigation/core";
-import { useEffect, useState } from "react";
-import type { DrawerRouterFactory } from "./drawer-router.js";
 import type {
     DrawerNavigationEventMap,
     DrawerNavigationOptions,
     DrawerNavigationProp,
     DrawerNavigatorProps,
 } from "./types.js";
+import { useCollapsibleRouter } from "../shared/use-collapsible-router.js";
 import { createDrawerRouter } from "./drawer-router.js";
 import { DrawerView } from "./drawer-view.js";
 
@@ -47,29 +46,6 @@ type DrawerTypeBag<
 /** Declares a typed screen of a drawer navigator for the static configuration API. */
 const createDrawerScreen: StaticScreenFactory<DrawerTypeBag> = createScreenFactory<DrawerTypeBag>();
 
-const createFlag = (isInitial: boolean) => {
-    let isCurrent = isInitial;
-
-    return {
-        read: () => isCurrent,
-        update: (isNext: boolean) => {
-            isCurrent = isNext;
-        },
-    };
-};
-
-const useDrawerRouter = (isCollapsed: boolean): DrawerRouterFactory => {
-    const [flag] = useState(() => createFlag(isCollapsed));
-
-    const [createRouter] = useState(() => createDrawerRouter(flag.read));
-
-    useEffect(() => {
-        flag.update(isCollapsed);
-    }, [flag, isCollapsed]);
-
-    return createRouter;
-};
-
 /** Renders the screens of a {@link createDrawerNavigator} beside a sidebar in an `AdwOverlaySplitView`. */
 function DrawerNavigator({
     drawerContent,
@@ -82,7 +58,7 @@ function DrawerNavigator({
     defaultStatus,
     ...options
 }: DrawerNavigatorProps): ReactNode {
-    const createRouter = useDrawerRouter(collapsed === true);
+    const createRouter = useCollapsibleRouter(createDrawerRouter, collapsed === true);
 
     const { state, descriptors, navigation, render } = useNavigationBuilder<
         DrawerNavigationState<ParamListBase>,

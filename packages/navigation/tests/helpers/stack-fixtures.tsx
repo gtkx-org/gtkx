@@ -413,4 +413,5 @@ export {
     RefApp,
     renderStack,
     type RootParams,
+    Stack,
 };

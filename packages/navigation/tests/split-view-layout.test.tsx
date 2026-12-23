@@ -1,12 +1,15 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { screen, waitFor } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
+import { NavigationContainer } from "@gtkx/navigation";
+import { render, screen, waitFor } from "@gtkx/testing";
+import { describe, expect, it, vi } from "vitest";
+import { HeaderSwitch } from "./helpers/header-switch.js";
 import {
     clickButton,
     expectHidden,
     expectVisible,
     pressKeys,
     renderSplit,
+    Split,
     splitView,
 } from "./helpers/split-view-fixtures.js";
 
@@ -83,6 +86,28 @@ describe("split view - layout", () => {
         expectVisible("Lists Content");
         expectHidden("Nothing Selected");
         expect(splitView()).toHaveObjectProperty("show-content", true);
+    });
+
+    it.each(["Lists", "Draft"])("keeps the %s screen mounted when it hides and shows its header", async (name) => {
+        const onMount = vi.fn();
+        await render(
+            <NavigationContainer>
+                <Split.Navigator initialRouteName="Draft">
+                    <Split.Screen name="Lists">
+                        {() => (name === "Lists" ? <HeaderSwitch onMount={onMount} /> : null)}
+                    </Split.Screen>
+                    <Split.Screen name="Draft">
+                        {() => (name === "Draft" ? <HeaderSwitch onMount={onMount} /> : null)}
+                    </Split.Screen>
+                </Split.Navigator>
+            </NavigationContainer>,
+        );
+        expectVisible(name);
+        await clickButton("Hide header");
+        expectHidden(name);
+        await clickButton("Show header");
+        expectVisible(name);
+        expect(onMount).toHaveBeenCalledTimes(1);
     });
 
     it("shows one pane at a time when collapsed", async () => {

@@ -17,6 +17,9 @@
             "path": "../testing/tsconfig.lib.json"
         },
         {
+            "path": "../testing/tsconfig.test.json"
+        },
+        {
             "path": "../vitest/tsconfig.lib.json"
         }
     ]
