@@ -9,7 +9,7 @@ Create a Linux desktop app with React and TypeScript, then edit it while its win
 
 ## What you need
 
-GTKX requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and GLib development files. Type-checking a TypeScript app needs TypeScript 6 or later. Prebuilt GTKX binaries support x64 and arm64 Linux with glibc.
+GTKX requires Linux on x64 or arm64, with glibc 2.28 or later, and Node.js 26.7 or later. Type-checking a TypeScript app needs TypeScript 6 or later.
 
 Install [Node.js](https://nodejs.org/en/download) with your preferred version manager, then check the version in the terminal you will use for development:
 
@@ -17,38 +17,33 @@ Install [Node.js](https://nodejs.org/en/download) with your preferred version ma
 node --version
 ```
 
-### Native libraries
+If Node.js reports that `libatomic.so.1` is missing, install `libatomic` on Fedora or `libatomic1` on Debian and Ubuntu.
 
-Install the development packages, which supply both native libraries and the GIR files used to generate bindings:
+### System packages
+
+<span id="native-libraries"></span>A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK 4.22 and libadwaita 1.9, which GTKX downloads on the first run. The development packages of GTK and libadwaita are not needed. Install the tools that GTKX runs and the system libraries that Glitter loads:
 
 ::: code-group
 
-```bash [Fedora 44]
-sudo dnf install gtk4-devel libadwaita-devel glib2-devel \
-    gobject-introspection-devel pkgconf-pkg-config
+```bash [Fedora]
+sudo dnf install gtk4 glib2-devel gobject-introspection-devel
 ```
 
-```bash [Ubuntu 26.04]
-sudo apt install libgtk-4-dev libadwaita-1-dev libglib2.0-dev \
-    libgirepository1.0-dev pkgconf
+```bash [Debian and Ubuntu]
+sudo apt install libgtk-4-1 libglib2.0-dev-bin \
+    gobject-introspection xz-utils
 ```
 
 ```bash [Arch Linux]
-sudo pacman -S --needed gtk4 libadwaita glib2 gobject-introspection pkgconf
+sudo pacman -S --needed gtk4 glib2 gobject-introspection
 ```
 
 :::
 
-Check the installed versions:
+The distribution's GTK package is in each command for the graphics, font and printing libraries it brings along, which a desktop installation already has. Your app still loads GTK from Glitter. On another distribution, install its GTK 4 package, GObject Introspection's development files and the package that has `glib-compile-resources`.
 
-```bash
-pkg-config --modversion gtk4 libadwaita-1 glib-2.0
-```
-
-Other distributions need equivalent development packages; [GTK's Linux installation guide](https://www.gtk.org/docs/installations/linux) lists their names. A runtime-only package is insufficient for code generation.
-
-::: tip Older distributions
-Debian 13 and Ubuntu 24.04 ship GTK and libadwaita releases older than the minimums. Run the Fedora command inside a [Toolbx](https://containertoolbx.org/) or [Distrobox](https://distrobox.it/) container, which shares your desktop session with the app.
+::: tip Projects without Glitter
+A project whose `gtkx.config.ts` does not turn on `future.v3UseGlitter` runs on the system's GTK and needs [its development packages](/guide/configuration-and-codegen#gtk-from-the-system).
 :::
 
 Run the app from a graphical desktop session. In a development container, the container also needs access to the session's display and D-Bus; installing libraries alone does not provide that connection.
@@ -84,7 +79,7 @@ cd my-app
 npm run dev
 ```
 
-The starter uses an Adwaita application window with a counter. Click the button to increase the count. Change its label in `src/app.tsx` and save; the open window should update.
+The first run downloads Glitter, about 13 MB, and generates the bindings. The starter uses an Adwaita application window with a counter. Click the button to increase the count. Change its label in `src/app.tsx` and save; the open window should update.
 
 <figure class="result">
     <img class="result-light" src="/figures/guide-getting-started-app-light.png" width="400" height="300" loading="lazy" alt="A window titled My App showing Welcome to GTKX!, Count: 0, and a blue Increment button." />
@@ -100,7 +95,7 @@ The starter uses an Adwaita application window with a counter. Click the button 
 
 For noninteractive creation and existing directories, see [`gtkx create`](/guide/cli#gtkx-create).
 
-<span id="troubleshooting"></span><span id="updating-gtkx"></span>If the first run fails, [Troubleshooting](/guide/troubleshooting) covers missing GIR files, display connections, release-age gates, and edits that restart the app.
+<span id="troubleshooting"></span><span id="updating-gtkx"></span>If the first run fails, [Troubleshooting](/guide/troubleshooting) covers missing GIR files and libraries, display connections, release-age gates, and edits that restart the app.
 
 ## The dev loop
 
@@ -115,7 +110,7 @@ For noninteractive creation and existing directories, see [`gtkx create`](/guide
 
 With pnpm, run the last one as `pnpm run deploy`, because `pnpm deploy` is pnpm's built-in command.
 
-The production bundle still needs the native runtime libraries.
+The production bundle loads GTK and libadwaita from `dist/glitter`, so keep that directory beside it.
 
 ## Project structure
 

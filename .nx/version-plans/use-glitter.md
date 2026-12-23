@@ -2,4 +2,4 @@
 __default__: minor
 ---
 
-The new `future.v3UseGlitter` flag generates a project's bindings from GTKX's own build of GTK and libadwaita and runs the app on it under `gtkx dev`, `gtkx storybook` and Vitest, after `gtkx build` and in every package from `gtkx deploy`. Without the flag, `gtkx build` warns that GTKX 3 will do so.
+The new `future.v3UseGlitter` flag, on in new projects, runs the app on GTKX's own build of GTK and libadwaita in development, tests and every package, so the system's development packages of both are not needed. Without the flag, `gtkx build` warns that GTKX 3 will do so.

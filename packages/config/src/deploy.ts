@@ -1163,7 +1163,8 @@ type DeployOptions = {
     /**
      * Additional Debian and RPM dependencies merged with automatically detected dependencies.
      *
-     * @defaultValue None: only the detected dependencies, such as `libgtk-4-1` on Debian
+     * @defaultValue None: only the detected dependencies, such as `libgtk-4-1` on Debian, or the libraries that
+     * Glitter needs with `future.v3UseGlitter` on
      */
     depends?: DeployPackageRelationOptions | undefined;
     /**

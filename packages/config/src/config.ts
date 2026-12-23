@@ -589,9 +589,10 @@ type FutureOptions = {
      * GTKX downloads the release that `glitter.version` names into `gtkx/glitter` in the user's cache directory, once
      * for all projects.
      *
-     * Glitter's GIR files also replace those of the libraries GTK depends on, so the bindings offer the API of
-     * GLib 2.84 even where the system has a later one. Other libraries, such as GtkSourceView, still come from the
-     * system.
+     * Glitter holds GTK 4.22 and libadwaita 1.9. Its GIR files also replace those of the libraries GTK depends on, so
+     * the bindings offer the API of GLib 2.84 even where the system has a later one. Other libraries, such as
+     * GtkSourceView, still come from the system, and so does GStreamer, which `GtkVideo` and `GtkMediaFile` need in
+     * version 1.24 or later to play files.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.

@@ -54,7 +54,9 @@ When the app was added to an existing [workspace](/guide/workspaces#add-an-app),
 
 ### Missing GIR file
 
-Codegen reports `GIR file Adw-1.gir not found on girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file).
+Codegen reports that a GIR file, such as `GtkSource-5.gir`, was not found on `girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file). For `Adw-1.gir`, turn on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) or install [GTK's and libadwaita's development packages](/guide/configuration-and-codegen#gtk-from-the-system).
+
+When codegen reports that `pkg-config` failed querying `gobject-introspection-1.0`, install GObject Introspection's development files, which the [system packages](/guide/getting-started#system-packages) include.
 
 ### Codegen stops on a linked GTKX package
 
@@ -62,7 +64,7 @@ Codegen writes the bindings into the `node_modules` the GTKX packages are instal
 
 ### Native versions are too old
 
-A call fails with `Failed to find symbol '…'`, or the generated bindings lack a widget, property or method that the docs use. Compare `pkg-config --modversion gtk4 libadwaita-1` with the [minimum versions](/guide/getting-started#what-you-need), and use a distribution or development container that meets them. Installing newer npm packages does not upgrade GTK or libadwaita.
+A call fails with `Failed to find symbol '…'`, or the generated bindings lack a widget, property or method that the docs use. With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, the bindings offer the API of GTK 4.22, libadwaita 1.9 and GLib 2.84, whatever the system has. Without it, compare `pkg-config --modversion gtk4 libadwaita-1` with the [minimum versions](/guide/configuration-and-codegen#gtk-from-the-system), and turn the flag on or use a distribution or development container that meets them. Installing newer npm packages does not upgrade the system's GTK or libadwaita.
 
 ## Running
 
@@ -71,6 +73,10 @@ A call fails with `Failed to find symbol '…'`, or the generated bindings lack 
 GTK prints `Failed to open display` and the app exits. Run the app from a terminal in a graphical desktop session. In a development container, give the container access to the session's display and D-Bus; installing the libraries alone does not provide that connection. Tests run without a desktop and have a separate [headless setup](/guide/testing#setup).
 
 A GTKX app needs a display even for `--help` and other options that exit before a window opens. The generated `@gtkx/gi/gtk` and `@gtkx/gi/adw` modules initialize GTK when they are imported, before the application parses its command line, so without a Wayland or X11 display the process prints `Failed to open display` and exits with status 1. Run command-line checks of a packaged app, such as a smoke test in a container or CI, inside a desktop session or a virtual display such as `xvfb-run`. [Commands without a display](/guide/application-lifecycle#commands-without-a-display) shows how an app offers a command that loads no GTK module.
+
+### A shared library is missing
+
+The app or its tests stop with `cannot open shared object file` and the name of a library, such as `libpng16.so.16`. Glitter loads some libraries from the system, which a system without a desktop can lack. Install the [system packages](/guide/getting-started#system-packages), or for a packaged app the [libraries that its package needs](/guide/deploying#runtime-and-library-requirements).
 
 ### An object lacks its class in a production build
 

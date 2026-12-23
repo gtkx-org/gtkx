@@ -25,7 +25,7 @@ The full workspace needs more system libraries than a minimal application:
 | Headless examples and tests       | Sway, `dbus-daemon`, gtk4-layer-shell development files, Mesa rendering support, fonts, icons, MIME data, and GSettings schemas. |
 | Localization and packaging checks | GNU gettext and the packaging tools used by the target formats, including RPM and Debian tooling and Flatpak helpers.            |
 
-GTKX's application baseline is GTK 4.20 and libadwaita 1.8 or later. The full workspace needs GTK 4.22 and libadwaita 1.9 for the GTK and Adwaita demos. Distribution package names and available versions vary. The [CI setup action](https://github.com/gtkx-org/gtkx/blob/main/.github/actions/setup-ci/action.yml) installs the complete verification environment on Ubuntu 26.04, including packaging tools and fonts.
+An application needs GTK 4.20 and libadwaita 1.8 or later from the system unless it turns on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter). The full workspace needs GTK 4.22 and libadwaita 1.9 for the GTK and Adwaita demos. Distribution package names and available versions vary. The [CI setup action](https://github.com/gtkx-org/gtkx/blob/main/.github/actions/setup-ci/action.yml) installs the complete verification environment on Ubuntu 26.04, including packaging tools and fonts.
 
 On Debian or Ubuntu releases providing those library versions, the development packages include:
 

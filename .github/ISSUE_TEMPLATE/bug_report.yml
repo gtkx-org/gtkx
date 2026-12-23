@@ -20,7 +20,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Run these commands in your app's directory and paste the output, followed by your Linux distribution and version.
+      description: Run these commands in your app's directory and paste the output, followed by your Linux distribution and version. If `gtkx.config.ts` turns on `future.v3UseGlitter`, say so and leave out the last command.
       placeholder: |
         npx gtkx --version
         node -v
