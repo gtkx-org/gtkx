@@ -2,8 +2,23 @@ import { GLITTER_VERSION, resolveGlitter, resolveGlitterGir } from "@gtkx/utils"
 import { join } from "node:path";
 import type { Config } from "./config.ts";
 
+/** The file in a Glitter directory that opens its libraries when a process requires it. */
+const GLITTER_LOADER_FILENAME = "glitter.node";
+
 const resolveGlitterVersion = (config: Config): string | null =>
     config.future?.v3UseGlitter === true ? (config.glitter?.version ?? GLITTER_VERSION) : null;
+
+/**
+ * The directory that holds a project's Glitter for this machine's architecture, as a list. It is empty for a project
+ * that uses the system's libraries.
+ *
+ * @throws If the release of Glitter cannot be downloaded or has no build for this architecture.
+ */
+const resolveGlitterDirs = async (config: Config): Promise<string[]> => {
+    const version = resolveGlitterVersion(config);
+
+    return version === null ? [] : [await resolveGlitter(version, process.arch)];
+};
 
 /**
  * The Node.js arguments that load a project's Glitter into a process before anything opens GTK. They are empty for a
@@ -12,9 +27,9 @@ const resolveGlitterVersion = (config: Config): string | null =>
  * @throws If the release of Glitter cannot be downloaded or has no build for this architecture.
  */
 const resolveGlitterArgs = async (config: Config): Promise<string[]> => {
-    const version = resolveGlitterVersion(config);
+    const dirs = await resolveGlitterDirs(config);
 
-    return version === null ? [] : ["--require", join(await resolveGlitter(version, process.arch), "glitter.node")];
+    return dirs.flatMap((dir) => ["--require", join(dir, GLITTER_LOADER_FILENAME)]);
 };
 
 /**
@@ -29,4 +44,4 @@ const resolveGlitterGirPath = async (config: Config): Promise<string[]> => {
     return version === null ? [] : [await resolveGlitterGir(version)];
 };
 
-export { resolveGlitterArgs, resolveGlitterGirPath };
+export { GLITTER_LOADER_FILENAME, resolveGlitterArgs, resolveGlitterDirs, resolveGlitterGirPath };

@@ -1,3 +1,4 @@
+import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -7,8 +8,10 @@ import {
     mkdtempDisposableSync,
     readFileSync,
     readdirSync,
+    realpathSync,
     renameSync,
     rmSync,
+    statSync,
     symlinkSync,
     unlinkSync,
     writeFileSync,
@@ -389,8 +392,11 @@ describe("gtkx build", () => {
         expect(JSON.parse(result.stdout)).toEqual({ calls: ["large"], actions: ["open", "size"] });
     });
 
-    it("opens the libraries a project lists before GTK, so gtk4-layer-shell makes layer surfaces", async () => {
-        using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"] });
+    it.each([
+        ["the system's GTK", {}],
+        ["Glitter", { v3UseGlitter: true }],
+    ])("opens the libraries a project lists before %s, so gtk4-layer-shell makes layer surfaces", async (_, future) => {
+        using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"], future });
         project.write(
             "src/panel.ts",
             `import * as Gtk from "@gtkx/gi/gtk";
@@ -787,6 +793,69 @@ describe("gtkx build", () => {
             "Bonjour, Ada !",
         ]);
         expect((await run("dist-helper/bundle.mjs")).stdout).toBe("beach.png");
+    });
+
+    it("runs an app, its workers and its forked children on the Glitter in its output under future.v3UseGlitter", async () => {
+        const fileModes = (dir: string) =>
+            readdirSync(dir, { recursive: true, encoding: "utf8" })
+                .toSorted()
+                .map((path) => [path, statSync(join(dir, path)).mode]);
+        using project = createProject({ future: { v3UseGlitter: true } });
+        using moved = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-glitter-"));
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/libraries.ts",
+            `import * as Adw from "@gtkx/gi/adw";
+            import { readFileSync } from "node:fs";
+            Adw.getMajorVersion();
+            const maps = readFileSync("/proc/self/maps", "utf8");
+            export const libraries = [...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1)\\.so\\S*/g))].sort();`,
+        );
+        project.write("src/child.ts", 'import { libraries } from "./libraries.ts";\nprocess.send?.(libraries);');
+        project.write(
+            "src/owner.ts",
+            `import { quit } from "@gtkx/runtime";
+            import { parentPort } from "node:worker_threads";
+            import { libraries } from "./libraries.ts";
+            quit();
+            parentPort?.postMessage(libraries);`,
+        );
+        project.write(
+            "src/helper.ts",
+            `import { Worker } from "node:worker_threads";
+            const worker = new Worker(new URL("./owner.ts", import.meta.url));
+            worker.once("message", (libraries) => {
+                process.send?.(libraries);
+                void worker.terminate();
+            });`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { fork } from "node:child_process";
+            import { once } from "node:events";
+            import { libraries } from "./libraries.ts";
+            const [child] = await once(fork(new URL("./child.ts", import.meta.url)), "message");
+            const [worker] = await once(fork(new URL("./helper.ts", import.meta.url)), "message");
+            process.stdout.write(JSON.stringify({ app: libraries, child, worker }));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const dist = join(realpathSync(moved.path), "dist");
+        renameSync(join(project.root, "dist"), dist);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(dist, "bundle.mjs")], {
+                timeout: 30_000,
+            });
+
+            const libraries = [join(dist, "glitter/lib/libadwaita-1.so.0"), join(dist, "glitter/lib/libgtk-4.so.1")];
+            expect(JSON.parse(stdout)).toEqual({ app: libraries, child: libraries, worker: libraries });
+        } finally {
+            stopDisplay();
+        }
+        expect(fileModes(join(dist, "glitter"))).toEqual(
+            fileModes(await resolveGlitter(GLITTER_VERSION, process.arch)),
+        );
     });
 
     it("bundles the entries of child processes started with fork from a URL or its file path", async () => {

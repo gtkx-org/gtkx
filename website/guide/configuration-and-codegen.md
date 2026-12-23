@@ -100,7 +100,7 @@ export default defineConfig({
 });
 ```
 
-Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`, `gtkx storybook` and Vitest load its libraries into the app. Every other library in `libraries` still comes from the system. An app that `gtkx build` or `gtkx deploy` makes still loads the system's GTK and libadwaita.
+Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`, `gtkx storybook` and Vitest load its libraries into the app. `gtkx build` copies the libraries into `dist/glitter`, and the built app loads them from there, so keep that directory beside the bundle. Every other library in `libraries` still comes from the system.
 
 GTKX downloads Glitter from GitHub when a command first needs it and keeps it in `~/.cache/gtkx/glitter`, where every project finds it. After that, no command needs the network. Cache that directory in CI. On a machine without network access, the error names the archive to download elsewhere and the path to place it at.
 

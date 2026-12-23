@@ -26,6 +26,8 @@ cd dist
 bun compile ./bundle.mjs --outfile my-app
 ```
 
+With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), put `dist/glitter` beside the executable, which loads GTK and libadwaita from it.
+
 Stable Bun up to 1.4.5 has no `bun compile`, and its `bun build --compile` leaves the native addon out, so that executable fails to start.
 
 The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported

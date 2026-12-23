@@ -61,6 +61,7 @@
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
                 "{workspaceRoot}/scripts/smoke-bun-arrays.ts",
                 "{projectRoot}/gtkx.untouched-environment.config.ts",
+                "{projectRoot}/gtkx.glitter.config.ts",
                 "{projectRoot}/src/asset-check.tsx",
                 "{projectRoot}/src/fork-check.ts",
                 "{projectRoot}/src/fork-child.ts",

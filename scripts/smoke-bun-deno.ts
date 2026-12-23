@@ -3,7 +3,9 @@
  * display. On each runtime the GLib check must exit with status 0 on its own, and the app, started
  * from `dist/bundle.mjs` in the current directory, must open its window, exit with status 0 once
  * that window is closed and end on `SIGTERM`. The same app built with
- * `gtkx.untouched-environment.config.ts` into `untouched-environment/dist` must open its window too.
+ * `gtkx.untouched-environment.config.ts` into `untouched-environment/dist` must open its window too,
+ * and so must the one built with `gtkx.glitter.config.ts` into `glitter/dist`, on the GTK and
+ * libadwaita in that folder.
  * `src/asset-check.tsx`, built into `asset-check/dist` and, with that config, into
  * `untouched-environment/asset-check/dist`, must report that GTK finds the application icon and the
  * font it bundles. `src/fork-check.ts`, built into `fork-check/dist`, must exit with status 0 after
@@ -14,7 +16,7 @@
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -35,6 +37,12 @@ const bundle = resolve("dist/bundle.mjs");
 const UNTOUCHED_CONFIG = "gtkx.untouched-environment.config.ts";
 const UNTOUCHED_FLAG = "future.v3UntouchedEnvironment";
 const untouchedDir = "untouched-environment/dist";
+const GLITTER_CONFIG = "gtkx.glitter.config.ts";
+const GLITTER_FLAG = "future.v3UseGlitter";
+const glitterDir = "glitter/dist";
+const glitterLibraries = ["libgtk-4.so.1", "libadwaita-1.so.0"].map((library) =>
+    resolve(glitterDir, "glitter/lib", library),
+);
 const assetCheckDir = "asset-check/dist";
 const untouchedAssetCheckDir = "untouched-environment/asset-check/dist";
 const forkCheckDir = "fork-check/dist";
@@ -138,6 +146,17 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     await expectExit(untouched, { code: 0, signal: null }, untouchedApp);
     process.stdout.write(`${untouchedApp}: it opened its window and exited with status 0 once it closed\n`);
 
+    const glitter = start(runtime, resolve(glitterDir, "bundle.mjs"));
+    const glitterApp = `${runtime.name} app built with ${GLITTER_FLAG}`;
+    const glitterPid = await waitForWindow(glitter, glitterApp);
+    const maps = readFileSync(`/proc/${String(glitterPid)}/maps`, "utf8");
+    onWindow(glitterPid, "kill");
+    await expectExit(glitter, { code: 0, signal: null }, glitterApp);
+    if (!glitterLibraries.every((library) => maps.includes(library))) {
+        throw new Error(`${glitterApp} did not load the GTK and libadwaita beside its bundle:\n${maps}`);
+    }
+    process.stdout.write(`${glitterApp}: it opened its window on the GTK and libadwaita beside its bundle\n`);
+
     await checkAssets(runtime, assetCheckDir, `${runtime.name} asset check`);
     await checkAssets(runtime, untouchedAssetCheckDir, `${runtime.name} asset check built with ${UNTOUCHED_FLAG}`);
 
@@ -156,6 +175,7 @@ const build = (args: string[], what: string): void => {
 };
 
 build(["--config", UNTOUCHED_CONFIG, "--out", untouchedDir], `with ${UNTOUCHED_CONFIG}`);
+build(["--config", GLITTER_CONFIG, "--out", glitterDir], `with ${GLITTER_CONFIG}`);
 build(["--out", assetCheckDir, "src/asset-check.tsx"], "of src/asset-check.tsx");
 build(
     ["--config", UNTOUCHED_CONFIG, "--out", untouchedAssetCheckDir, "src/asset-check.tsx"],
