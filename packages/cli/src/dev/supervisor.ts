@@ -14,7 +14,7 @@ type DevWatch = {
     inputs: string[];
     resolvePaths: () => string[];
     resolveInputs: () => string[];
-    regenerate: () => Promise<string[]>;
+    regenerate: () => Promise<{ paths: string[]; execArgv: string[] }>;
 };
 
 type SupervisorState = {
@@ -30,6 +30,7 @@ type SupervisorState = {
     onStarted: (() => void) | undefined;
     cwd: string;
     projectCli: string | null;
+    execArgv: string[];
     args: string[];
     watch: DevWatch | undefined;
     watchers: Map<string, FSWatcher>;
@@ -52,6 +53,8 @@ type DevSupervisorOptions = {
     devtools?: boolean | undefined;
     onStarted?: (() => void) | undefined;
     cwd: string;
+    /** Node.js arguments for the dev runner, which the ones that `watch.regenerate` returns replace. */
+    execArgv: string[];
     args?: string[] | undefined;
     watch?: DevWatch | undefined;
 };
@@ -63,12 +66,12 @@ const DEV_RUNNER_URL = new URL(`../../${DEV_RUNNER_PATH}`, import.meta.url);
 const CLI_MANIFEST_PATH = fileURLToPath(new URL("../../package.json", import.meta.url));
 const FORCE_KILL_TIMEOUT_MS = 5000;
 const CONFIG_DEBOUNCE_MS = 150;
-const forkRunner = (modulePath: string, args: string[], cwd: string): ChildProcess =>
-    nodeFork(modulePath, args, {
+const forkRunner = ({ runnerPath, args, cwd, execArgv }: SupervisorState): ChildProcess =>
+    nodeFork(runnerPath, args, {
         cwd,
         stdio: "inherit",
         detached: true,
-        execArgv: [...process.execArgv, ...WORKER_PRELOAD_ARGS],
+        execArgv: [...process.execArgv, ...execArgv, ...WORKER_PRELOAD_ARGS],
     });
 
 const captureShutdownExit = (state: SupervisorState, code: number | null, signal: NodeJS.Signals | null): void => {
@@ -114,7 +117,7 @@ const relaunchWhenStopped = (state: SupervisorState, child: ChildProcess): void 
 };
 
 const launch = (state: SupervisorState): void => {
-    const child = forkRunner(state.runnerPath, state.args, state.cwd);
+    const child = forkRunner(state);
 
     state.child = child;
     child.once("error", state.fail);
@@ -348,7 +351,8 @@ const restart = async (state: SupervisorState): Promise<void> => {
     await reconcileConfigWatchers(state, watch.resolvePaths());
 
     try {
-        const paths = await watch.regenerate();
+        const { paths, execArgv } = await watch.regenerate();
+        state.execArgv = execArgv;
         await reconcileConfigWatchers(state, paths);
     } catch (error_) {
         await reconcileConfigWatchers(state, watch.resolvePaths());
@@ -468,6 +472,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         devtools,
         onStarted,
         cwd,
+        execArgv,
         args = [],
         watch,
     } = options;
@@ -485,6 +490,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         onStarted,
         cwd,
         projectCli: installedDirectory(cwd, "@gtkx/cli"),
+        execArgv,
         args,
         watch,
         watchers: new Map(),

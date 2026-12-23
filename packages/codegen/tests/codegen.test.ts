@@ -1196,6 +1196,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3InterfaceMethodPrecedence: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3NullArrayReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3NullableGetters: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3UseGlitter: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -7966,6 +7967,52 @@ describe("generated bindings", () => {
         expect(
             diagnostics(directory.path, `${imports} export const button = createElement(GtkButton, { caption: 42 });`),
         ).not.toEqual([]);
+    });
+
+    it("binds Glitter's GIR files before the project's own only under future.v3UseGlitter", async () => {
+        using directory = createProject();
+        const version = "50.99";
+        const cache = join(directory.path, "cache");
+        const glitterGir = join(cache, "gtkx/glitter", version, `glitter-${version}-linux-${process.arch}-gir`);
+        const gir = (nullability: string) => `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Program" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Program" c:symbol-prefixes="program">
+                 <function name="set_name" c:identifier="g_set_prgname">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="name" transfer-ownership="none"${nullability}>
+                       <type name="utf8" c:type="const gchar*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`;
+        mkdirSync(glitterGir, { recursive: true });
+        writeFileSync(join(glitterGir, "Program-1.0.gir"), gir(' nullable="1"'));
+        writeFileSync(join(directory.path, "Program-1.0.gir"), gir(""));
+        vi.stubEnv("XDG_CACHE_HOME", cache);
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+        const generate = (v3UseGlitter: boolean) =>
+            generateBindings({
+                cwd: directory.path,
+                config: {
+                    libraries: ["Program-1.0"],
+                    girPath: [directory.path],
+                    glitter: { version },
+                    future: { v3UseGlitter },
+                },
+            });
+        const source = 'import { setName } from "@gtkx/gi/program"; setName(null);';
+
+        await generate(true);
+        expect(diagnostics(directory.path, source)).toEqual([]);
+        await generate(false);
+        expect(diagnostics(directory.path, source)).not.toEqual([]);
     });
 
     it("points relative documentation links at the library's manual and drops those of an unknown manual", async () => {

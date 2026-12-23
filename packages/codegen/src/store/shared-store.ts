@@ -60,14 +60,14 @@ const conflictingLibrary = (project: SharedProject, required: SharedProject): st
 };
 
 const describeDifference = (project: SharedProject, required: SharedProject): string | null => {
-    if (JSON.stringify(required.girPath) !== JSON.stringify(project.girPath)) {
-        return "the projects search different GIR directories (`girPath`)";
-    }
-
     const flag = BINDING_FLAGS.find((name) => required.future[name] !== project.future[name]);
 
     if (flag !== undefined) {
         return `only one of the projects sets \`future.${flag}\``;
+    }
+
+    if (JSON.stringify(required.girPath) !== JSON.stringify(project.girPath)) {
+        return "the projects search different GIR directories (`girPath` or `glitter.version`)";
     }
 
     if ((required.jsx === null) !== (project.jsx === null)) {

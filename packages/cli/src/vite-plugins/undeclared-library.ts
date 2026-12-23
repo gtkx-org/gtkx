@@ -1,8 +1,8 @@
 import type { StoreOptions } from "@gtkx/codegen";
 import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, UserConfig } from "vite";
-import { discoverGirNamespaces, resolveGirPath, resolveStore } from "@gtkx/codegen";
-import { storeViewDir } from "@gtkx/codegen/internal";
+import { discoverGirNamespaces, resolveStore } from "@gtkx/codegen";
+import { resolveProjectGirPath, storeViewDir } from "@gtkx/codegen/internal";
 import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +33,7 @@ const loadProjectSettings = async (state: PluginState): Promise<ProjectSettings>
     if (state.settings === null) {
         const { config } = await state.loadConfig.load(state.root);
         state.settings = {
-            girPath: resolveGirPath(config.girPath, state.root),
+            girPath: await resolveProjectGirPath(config, state.root),
             isCodegenDisabled: config.codegen === false,
         };
     }

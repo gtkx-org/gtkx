@@ -15,7 +15,7 @@ const workspaceRoot = join(packageDir, "..", "..");
 const outputDir = join(workspaceRoot, "build", "bindings-typecheck", mode);
 const modulesDir = join(outputDir, "node_modules");
 const girPath = resolveGirPath(undefined);
-const { store } = resolveCodegenInputs(packageDir, {});
+const { store } = await resolveCodegenInputs(packageDir, {});
 
 if (store.react === null) {
     throw new Error("Cannot resolve @gtkx/react from @gtkx/codegen; the JSX bindings cannot be generated.");

@@ -5,10 +5,9 @@ import {
     type ApiSymbol,
     loadApiReference,
     mergeOmittedProps,
-    resolveGirPath,
     resolveLibraries,
 } from "@gtkx/codegen";
-import { readBuiltinElementsForDocs } from "@gtkx/codegen/internal";
+import { readBuiltinElementsForDocs, resolveProjectGirPath } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
 import { mergeControlledProps } from "@gtkx/config/elements";
 import { errorMessage } from "@gtkx/utils";
@@ -206,7 +205,7 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
         );
     }
 
-    const girPath = resolveGirPath(config.girPath, root);
+    const girPath = await resolveProjectGirPath(config, root);
 
     if (girPath.length === 0) {
         throw new Error(

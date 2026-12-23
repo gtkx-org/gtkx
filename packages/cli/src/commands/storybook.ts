@@ -1,4 +1,4 @@
-import { LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
+import { LIBRARY_APPLICATION_ID, resolveGlitterArgs } from "@gtkx/config/internal";
 import { warn } from "@gtkx/utils";
 import { reapStaleHeadlessDisplaysAtStartup } from "@gtkx/vitest/headless";
 import { defineCommand } from "citty";
@@ -66,6 +66,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                 { ...configOptions, configFile: context.configFile },
                 context.configDependencies,
             );
+            const execArgv = await resolveGlitterArgs(context.config);
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;
 
@@ -76,6 +77,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                     cwd,
                     configFile: context.configFile,
                     storybookConfig: args["storybook-config"] ?? "",
+                    execArgv,
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
                     headless: args.headless,

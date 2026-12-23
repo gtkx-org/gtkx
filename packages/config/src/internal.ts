@@ -17,6 +17,7 @@ export {
     resolveMcpSettings,
     resolveOmittedProps,
 } from "./config.ts";
+export { resolveGlitterArgs, resolveGlitterGirPath } from "./glitter.ts";
 export { createConfigLoader } from "./loader.ts";
 export { assertSupportedNodeVersion, DEFAULT_NODE_VERSION, MINIMUM_NODE_VERSION } from "./node-version.ts";
 export { resourceBasePath } from "./resource-base-path.ts";

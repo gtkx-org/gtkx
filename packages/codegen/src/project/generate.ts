@@ -12,10 +12,10 @@ import { type CodegenInputs, isCodegenStale, resolveCodegenInputs } from "./fres
 type GenerateBindingsOptions = {
     cwd: string;
     config: Config;
-    inputs?: CodegenInputs;
     isForced?: boolean;
     lockTimeoutMs?: number | undefined;
-    onRegenerate?: (() => void) | undefined;
+    /** Runs before the bindings are written, and receives whether they are missing rather than out of date. */
+    onRegenerate?: ((isMissing: boolean) => void) | undefined;
 };
 
 type GenerateBindingsResult = CodegenRunnerResult & CodegenInputs & { isForced: boolean };
@@ -27,14 +27,15 @@ const GIR_PATH_MISSING_MESSAGE =
 
 const generateBindings = async (options: GenerateBindingsOptions): Promise<GenerateBindingsResult> => {
     const { config } = options;
-    const inputs = options.inputs ?? resolveCodegenInputs(options.cwd, config);
+    const inputs = await resolveCodegenInputs(options.cwd, config);
     const { girPath, libraries, store } = inputs;
 
     if (girPath.length === 0) {
         throw new Error(GIR_PATH_MISSING_MESSAGE);
     }
 
-    const isForced = options.isForced === true || isCodegenStale(inputs);
+    const isMissing = isCodegenStale(inputs);
+    const isForced = options.isForced === true || isMissing;
     const result = await runCodegen({
         libraries,
         girPath,
@@ -64,7 +65,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
         isForced,
         isSharingForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,
-        onRegenerate: options.onRegenerate,
+        onRegenerate: () => options.onRegenerate?.(isMissing),
     });
 
     return { ...result, ...inputs, isForced };

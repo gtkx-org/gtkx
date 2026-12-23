@@ -38,8 +38,9 @@ export default defineConfig({
 | `v3InterfaceMethodPrecedence` | A method of an interface that a class implements replaces the inherited method of the same name.                                                                                                                                                                                                                                  |
 | `v3NullArrayReturns`          | A nullable `GPtrArray`, `GArray` or `GByteArray` result is `null` when C gives NULL, instead of an empty array.                                                                                                                                                                                                                   |
 | `v3NullableGetters`           | A property's getter, such as `Gtk.AlertDialog.getMessage`, can return `null` where the property can read it. Handle the `null`, or report a getter that never returns one so that GTKX types it without `null`.                                                                                                                   |
+| `v3UseGlitter`                | `gtkx dev`, `gtkx storybook` and Vitest run the app on GTKX's own build of GTK 4.22 and libadwaita 1.9, from which codegen generates the bindings. They offer the API of GLib 2.84, and videos need GStreamer 1.24 or later. [GTK from Glitter](/guide/configuration-and-codegen#gtk-from-glitter) covers the download.           |
 
-The last four flags change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+The last five flags change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
 
 ### Replace deprecated APIs
 

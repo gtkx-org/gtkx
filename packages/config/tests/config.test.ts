@@ -1,3 +1,4 @@
+import { GLITTER_VERSION } from "@gtkx/utils";
 import { createServer } from "vite";
 import { spawnSync } from "node:child_process";
 import { mkdtempDisposableSync, mkdirSync, writeFileSync } from "node:fs";
@@ -40,6 +41,7 @@ import {
     type ElementPropsExport,
     type ElementsOptions,
     type FutureOptions,
+    type GlitterOptions,
     loadConfig,
     type McpOptions,
     mergeConfig,
@@ -322,6 +324,26 @@ describe("project configuration", () => {
         });
     });
 
+    it("accepts only releases of the Glitter major version that GTKX pins", async () => {
+        const major = Number.parseInt(GLITTER_VERSION, 10);
+        const loadVersion = async (version: unknown) => {
+            using directory = project();
+            writeFileSync(
+                join(directory.path, "gtkx.config.json"),
+                JSON.stringify({ applicationId: "org.gtkx.test", codegen: false, glitter: { version } }),
+            );
+
+            return await loadConfig(directory.path);
+        };
+
+        await expect(loadVersion(`${major}.99`)).resolves.toMatchObject({
+            config: { glitter: { version: `${major}.99` } },
+        });
+        for (const version of [`${major + 1}.0`, `${major}`, `${major}.0-gir`, Number(GLITTER_VERSION)]) {
+            await expect(loadVersion(version)).rejects.toThrow();
+        }
+    });
+
     it.each(["breaks", "preDepends"])("rejects RPM entries for the Debian-only %s relation", async (relation) => {
         using rejected = project();
         using accepted = project();
@@ -435,6 +457,7 @@ describe("project configuration", () => {
         expectTypeOf<McpOptions>().toEqualTypeOf<NonNullable<Validated["mcp"]>>();
         expectTypeOf<DeprecationsOptions>().toEqualTypeOf<NonNullable<Validated["deprecations"]>>();
         expectTypeOf<FutureOptions>().toEqualTypeOf<NonNullable<Validated["future"]>>();
+        expectTypeOf<GlitterOptions>().toEqualTypeOf<NonNullable<Validated["glitter"]>>();
         expectTypeOf<DeployOptions>().toEqualTypeOf<Deploy>();
         expectTypeOf<DeployPackageRelationOptions>().toEqualTypeOf<NonNullable<Deploy["depends"]>>();
         expectTypeOf<DeployDebPackageRelationOptions>().toEqualTypeOf<NonNullable<Relations["breaks"]>>();

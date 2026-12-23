@@ -39,12 +39,13 @@ Codegen writes the bindings into the `node_modules` directory the GTKX packages 
 
 Apps that resolve the same directory share one set of bindings, generated for the union of their `libraries`. Codegen stops with an error naming the other app when apps sharing bindings differ in anything else:
 
-- `girPath` or `elements`
+- `girPath`, `glitter.version` or `elements`
+- a [`future` flag that changes the bindings](/guide/upgrading-to-3#turn-on-the-future-flags)
 - whether they use `@gtkx/react`
 - a version of a GIR namespace, such as `Soup-2.4` and `Soup-3.0`
 - the copies of `@gtkx/runtime`, `@gtkx/cairo`, `@gtkx/react`, `react` or `@types/react` they resolve
 
-Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs). After changing `girPath` or `elements` in every app, run [`gtkx codegen --force`](/guide/cli#gtkx-codegen) in one of them; the others share its bindings again the next time they generate theirs.
+Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs). After changing `girPath`, `glitter.version`, `elements` or one of these flags in every app, run [`gtkx codegen --force`](/guide/cli#gtkx-codegen) in one of them; the others share its bindings again the next time they generate theirs.
 
 ### Namespaces per app
 

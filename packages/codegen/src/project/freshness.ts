@@ -1,5 +1,5 @@
 import type { Config } from "@gtkx/config";
-import { resolveGirPath } from "../gir/gir-path.js";
+import { resolveProjectGirPath } from "../gir/gir-path.js";
 import { resolveBoundLibraries, resolveLibraries } from "../gir/libraries.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -17,8 +17,8 @@ type CodegenInputs = {
 const PACKAGE_EXPORT = "./package.json";
 const JSX_REQUIRED_EXPORTS = [PACKAGE_EXPORT, "./gtk", "./adw"];
 
-const resolveCodegenInputs = (cwd: string, config: Config): CodegenInputs => {
-    const girPath = resolveGirPath(config.girPath, cwd);
+const resolveCodegenInputs = async (cwd: string, config: Config): Promise<CodegenInputs> => {
+    const girPath = await resolveProjectGirPath(config, cwd);
     const libraries = resolveLibraries(config.libraries);
     const store = resolveCodegenStore(cwd);
 

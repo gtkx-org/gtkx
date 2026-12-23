@@ -76,7 +76,7 @@ const createConfigPlugin = (options: {
      */
     namespaceDomains?: ((root: string, config: ResolvedConfig) => Record<string, string>) | undefined;
     /** Extra Vite configuration contributed from the plugin's `config` hook, given the user's own configuration. */
-    config?: (config: UserConfig) => Omit<UserConfig, "plugins">;
+    config?: (config: UserConfig) => Promise<Omit<UserConfig, "plugins">>;
 }): Plugin => {
     const loadConfig = options.loadConfig ?? createConfigLoader();
     const state: PluginState = { root: process.cwd() };
