@@ -65,11 +65,12 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
         const controller = new AbortController();
         const { signal } = controller;
         const saved = new Map<string, string>();
+        const writes = new Map<string, Promise<void>>();
         const failing = new Set<string>();
 
         const write = (name: string, text: string): void => {
             saved.set(name, text);
-            void writeNote(path, name, text).then(
+            const written = writeNote(path, name, text).then(
                 () => {
                     failing.delete(name);
                 },
@@ -83,6 +84,7 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
                     }
                 },
             );
+            writes.set(name, written);
         };
 
         const save = debounce(() => {
@@ -94,8 +96,14 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
         }, SAVE_DELAY_MS);
 
         const refresh = async (name: string): Promise<void> => {
+            const lastWrite = writes.get(name);
+            await lastWrite;
             const note = await readNote(path, name);
-            if (signal.aborted || note?.text === saved.get(name)) {
+            if (
+                signal.aborted ||
+                writes.get(name) !== lastWrite ||
+                note?.text === saved.get(name)
+            ) {
                 return;
             }
             const current = get().notes.get(name);

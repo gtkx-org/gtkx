@@ -65,7 +65,7 @@ tags: home
 ---
 ```
 
-The drop-down appears under the search entry. Choose **#home**, and the list narrows to Book club and Recipes. Open Book club and switch to the preview: its tags show above the heading, and the front matter doesn't. Change Recipes' block to `tags: 2026`, and its preview says that tags must be a name or a list of names, while the note stays in the list.
+The drop-down appears under the search entry. Choose **#home**, and the list narrows to Book club and Recipes. Open Book club and switch to the preview: its tags show above the heading, and the front matter doesn't. Change Recipes' block to `tags: 2026`, and the note leaves the list, because it no longer has the #home tag. Choose **All Notes** and open Recipes: its preview says that tags must be a name or a list of names.
 
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-tags-and-front-matter-light.png" width="720" height="480" loading="lazy" alt="The Notes window with #home chosen in the tag drop-down, the sidebar listing Book club and Recipes, and Book club's preview showing #home and #reading above its heading." />

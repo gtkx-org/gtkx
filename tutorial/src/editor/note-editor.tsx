@@ -54,7 +54,7 @@ export const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => 
                         language={markdown}
                         styleScheme={styleScheme}
                         onChanged={(buffer) => {
-                            onChange(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false));
+                            onChange(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true));
                         }}
                     />
                 }

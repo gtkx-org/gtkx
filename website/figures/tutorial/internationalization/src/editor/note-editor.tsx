@@ -79,7 +79,7 @@ export const NoteEditor = ({
                                 buffer.getText(
                                     buffer.getStartIter(),
                                     buffer.getEndIter(),
-                                    false,
+                                    true,
                                 ),
                             );
                         }}

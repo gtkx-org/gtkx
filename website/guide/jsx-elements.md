@@ -211,7 +211,14 @@ A `GtkTextBuffer` takes its text as children. Wrap a range of that text in a `Gt
     <figcaption>Captured from the <a href="#text-tags">text tag sample</a> above.</figcaption>
 </figure>
 
-In an editable view, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types.
+In an editable view, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types. Pass `true` to `getText` so that it also returns text that an `invisible` tag hides, as this buffer does from `foldStart` on. Otherwise, the next keystroke deletes that text:
+
+```tsx
+<GtkTextBuffer onChanged={(buffer) => setText(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true))}>
+    {text.slice(0, foldStart)}
+    <GtkTextTag invisible>{text.slice(foldStart)}</GtkTextTag>
+</GtkTextBuffer>
+```
 
 ## Member names
 

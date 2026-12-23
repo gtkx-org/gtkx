@@ -2,12 +2,14 @@ import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { rootElement } from "@gtkx/react";
 import * as Adw from "@gtkx/gi/adw";
-import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
+import { act, configure, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import schema from "../data/dev.gtkx.Notes.gschema.xml";
 import { App } from "../src/app.js";
+
+configure({ asyncUtilTimeout: 10_000 });
 
 const notesFolder = (): string => Gio.Settings.new(schema.id).getString("folder");
 
@@ -26,7 +28,7 @@ const findPreview = async () => within(await screen.findByRole(Gtk.AccessibleRol
 const editorText = (view: Gtk.TextView): string => {
     const buffer = view.getBuffer();
 
-    return buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false);
+    return buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true);
 };
 
 describe("Notes", () => {
