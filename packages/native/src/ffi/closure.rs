@@ -164,13 +164,16 @@ pub(crate) fn call_for_emission(
     emission.is_left_to_parent.get()
 }
 
-/// The object that emits the signal whose parameters are `values`, or null when the emitter is no
-/// `GObject`.
+/// The object that emits the signal whose parameters are `values`, or null when `values` is null or
+/// the emitter is no `GObject`.
 ///
 /// # Safety
 ///
-/// `values` must point to the initialized parameters of an emission, the emitter first.
+/// `values` must be null or point to the initialized parameters of an emission, the emitter first.
 pub(crate) unsafe fn emitter_of(values: *const gobject_ffi::GValue) -> *mut gobject_ffi::GObject {
+    if values.is_null() {
+        return std::ptr::null_mut();
+    }
     unsafe {
         if gobject_ffi::g_type_is_a((*values).g_type, gobject_ffi::G_TYPE_OBJECT) == 0 {
             return std::ptr::null_mut();
