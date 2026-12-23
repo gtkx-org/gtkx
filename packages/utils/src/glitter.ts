@@ -5,13 +5,13 @@ import { cachedDigest, cacheDir, type DigestRequest, downloadFile, publishedDige
 import { resolveExecutable } from "./process/index.ts";
 
 /** The release of Glitter that GTKX pins. */
-const GLITTER_VERSION = "50.4";
+const GLITTER_VERSION = "50.5";
 
 const GLITTER_DIGESTS: Record<string, string> = {
-    "linux-arm64": "eca25fef7ed0aa71541d5a39bd321867895d5db6b972f6c9fcd32515871957d5",
-    "linux-arm64-gir": "ffdea1017b1afc5404814e59d8c222b4478f2b62f532c5944924d1dc0780427e",
-    "linux-x64": "32d9cdeadc9f14b65d1a9991a8dcb0654d69f907825b870960859c2a5c7e125c",
-    "linux-x64-gir": "1579a3f64650130e4407b35fd4e89ddf153fd4d75403ae2d28fce2ead00ffe89",
+    "linux-arm64": "98154be9145f4d1b71aaaf12b088d5bcf4d1c57f509e46b9c590815abfa062de",
+    "linux-arm64-gir": "699e334cc2da5b82e7a7fbe9027ff64c6d548420a7e785f9ec0420091065a7e0",
+    "linux-x64": "3b3630458b412b54d27cee31cdd5e257bddb33b3c879662f386afb15ac0d1a0f",
+    "linux-x64-gir": "77f658e88fce020b375dcac5de2049dbec2fcb72790a1ad64f4d13a4b233a4ae",
 };
 
 const RELEASES_URL = "https://github.com/gtkx-org/glitter/releases/download";
