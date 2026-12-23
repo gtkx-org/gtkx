@@ -69,6 +69,7 @@ const PACKAGE_FOR_TOOL: Record<string, FamilyPackages> = {
     sway: { arch: "sway", debian: "sway", fedora: "sway", suse: "sway" },
     tar: { arch: "tar", debian: "tar", fedora: "tar", suse: "tar" },
     xgettext: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
+    xz: { arch: "xz", debian: "xz-utils", fedora: "xz", suse: "xz" },
 };
 
 const GENERATOR_SOURCE = "git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node";

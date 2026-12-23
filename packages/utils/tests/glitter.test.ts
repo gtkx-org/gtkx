@@ -1,8 +1,14 @@
-import { GLITTER_VERSION, resolveGlitter, resolveGlitterArchives, resolveGlitterGir } from "@gtkx/utils";
+import {
+    GLITTER_VERSION,
+    resolveExecutable,
+    resolveGlitter,
+    resolveGlitterArchives,
+    resolveGlitterGir,
+} from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -156,6 +162,18 @@ describe("glitter", () => {
 
         expect(readVersion(await resolveGlitter(OTHER_VERSION, process.arch))).toBe("libraries");
         expect(readVersion(await resolveGlitterGir(OTHER_VERSION))).toBe("gir");
+    });
+
+    it("downloads nothing where a tool that unpacks the release is missing", async () => {
+        const name = `glitter-${OTHER_VERSION}-linux-x64`;
+        publish(OTHER_VERSION, name, createArchive(name, "libraries"));
+        const bin = join(state.root, "bin");
+        mkdirSync(bin);
+        symlinkSync(resolveExecutable("tar"), join(bin, "tar"));
+        vi.stubEnv("PATH", bin);
+
+        await expect(resolveGlitter(OTHER_VERSION, "x64")).rejects.toThrow();
+        expect(readdirSync(join(state.cache, "gtkx/glitter", OTHER_VERSION))).toEqual([]);
     });
 
     it("refuses an architecture that the pinned release has no build for", async () => {

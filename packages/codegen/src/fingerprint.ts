@@ -231,7 +231,7 @@ const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | un
 
     try {
         const girFiles = sentinel.girFiles.map((file) => locateGirFile(basename(file, ".gir"), inputs.girPath));
-        const typelibFiles = locateRecordedTypelibs(sentinel.typelibFiles, girFiles);
+        const typelibFiles = locateRecordedTypelibs(sentinel.typelibFiles, girFiles, inputs.future);
 
         return typelibFiles === undefined ? undefined : hashGi({ ...inputs, girFiles, typelibFiles });
     } catch {
@@ -239,8 +239,8 @@ const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | un
     }
 };
 
-const locateRecordedTypelibs = (recorded: string[], girFiles: string[]): string[] | undefined => {
-    const typelibPath = recorded.length === 0 ? [] : resolveTypelibPath();
+const locateRecordedTypelibs = (recorded: string[], girFiles: string[], future: BindingFlags): string[] | undefined => {
+    const typelibPath = recorded.length === 0 ? [] : resolveTypelibPath(future);
     const located = recorded.map((file) => {
         const identifier = basename(file, ".typelib");
         const girFile = girFiles.find((gir) => basename(gir, ".gir") === identifier);
