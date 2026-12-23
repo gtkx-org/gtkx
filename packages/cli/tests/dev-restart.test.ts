@@ -162,7 +162,10 @@ describe("gtkx dev restarts", () => {
             expect(system.child).toEqual(system.app);
             expect(system.app).not.toEqual(glitterLibraries);
 
-            project.write("gtkx.config.ts", config.replace("{", '{"future":{"v3UseGlitter":true},'));
+            project.write(
+                "gtkx.config.ts",
+                `${config.replace("export default ", "const settings = ")}\nexport default { ...settings, future: { v3UseGlitter: true } };`,
+            );
             await expect.poll(report).toEqual({ app: glitterLibraries, child: glitterLibraries });
 
             project.write("gtkx.config.ts", config);
