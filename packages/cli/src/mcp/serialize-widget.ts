@@ -1,5 +1,6 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { DEFAULT_SUBTREE_DEPTH, MAX_SUBTREE_WIDGETS, type SerializedWidget } from "@gtkx/mcp/internal";
+import type { WidgetStates } from "@gtkx/testing/internal";
 
 type WidgetIdResolver = (widget: Gtk.Widget) => string;
 
@@ -7,6 +8,7 @@ type WidgetFormatting = {
     formatRole(role: Gtk.AccessibleRole): string;
     getTypeTag(widget: Gtk.Widget): string;
     getWidgetAccessibleName(widget: Gtk.Widget): string | null;
+    getWidgetStates(widget: Gtk.Widget): WidgetStates;
     getWidgetText(widget: Gtk.Widget): string | null;
 };
 
@@ -53,6 +55,7 @@ const createNode = (widget: Gtk.Widget, expansion: Expansion): SerializedWidget 
     text: readWidgetText(widget, expansion.testing),
     isSensitive: widget.isSensitive(),
     isVisible: widget.getVisible(),
+    ...expansion.testing.getWidgetStates(widget),
     cssClasses: widget.getCssClasses(),
     children: [],
 });

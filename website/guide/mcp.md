@@ -72,7 +72,7 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | Tool                    | Read-only | Use                                                                    |
 | ----------------------- | --------- | ---------------------------------------------------------------------- |
 | `gtkx_list_apps`        | Yes       | List the connected apps and their windows                              |
-| `gtkx_query_widgets`    | Yes       | Find widgets by role, text, accessible name or label                   |
+| `gtkx_query_widgets`    | Yes       | Find widgets by role and state, text, accessible name or label         |
 | `gtkx_get_widget_tree`  | Yes       | Read the widget tree, or one subtree, to a chosen depth                |
 | `gtkx_get_widget_props` | Yes       | Read a widget's state and the GObject properties you ask for           |
 | `gtkx_take_screenshot`  | Yes       | Capture a window, or the headless display, as an image, a PNG, or both |

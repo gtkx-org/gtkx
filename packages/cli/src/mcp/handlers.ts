@@ -405,7 +405,7 @@ function runLabelTextQuery(testing: TestingModule, params: QueryParams): WindowQ
 }
 
 function runAccessibleNameQuery(testing: TestingModule, params: QueryParams): WindowQuery {
-    const options = { ...params.options, name: String(params.value) };
+    const options = { exact: params.options?.exact, name: String(params.value) };
 
     return (root) => {
         const isMatch = testing.buildRoleMatcher(options);

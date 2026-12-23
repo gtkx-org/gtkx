@@ -123,6 +123,71 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("reports the accessible states of widgets to MCP and finds widgets of a role by them", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { ColumnView } from "@gtkx/components";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkButton, GtkCheckButton, GtkLabel, GtkToggleButton } from "@gtkx/jsx/gtk";
+            const items = [
+                { id: "init", value: "init", children: [{ id: "shell", value: "shell" }] },
+                { id: "kthreadd", value: "kthreadd", children: [{ id: "worker", value: "worker" }] },
+            ];
+            const columns = [
+                { id: "name", title: "Name", expand: true, renderCell: ({ item }) => <GtkLabel label={item} /> },
+            ];
+            export const Content = () => (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkCheckButton label="Follow" active />
+                    <GtkCheckButton label="Partly" inconsistent />
+                    <GtkToggleButton label="Pause" />
+                    <GtkButton label="Kill" />
+                    <ColumnView
+                        vexpand
+                        items={items}
+                        columns={columns}
+                        defaultExpandedIds={[]}
+                        defaultSelectedIds={[]}
+                    />
+                </GtkBox>
+            );`,
+        );
+        const states = ({ checked, pressed, selected, expanded, busy }: Record<string, unknown>) =>
+            JSON.parse(JSON.stringify({ checked, pressed, selected, expanded, busy })) as Record<string, boolean>;
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const byRole = (value: string, options: Record<string, unknown>) =>
+                    queryWidgets(client, { by: "role", value, options });
+                const summaries = async (value: string, options: Record<string, unknown>) =>
+                    (await byRole(value, options)).map((widget) => ({ name: widget.name, ...states(widget) }));
+
+                expect(await summaries("checkbox", { checked: true })).toEqual([{ name: "Follow", checked: true }]);
+                expect(await summaries("checkbox", { name: "Partly" })).toEqual([{ name: "Partly" }]);
+                expect(await summaries("toggle_button", { pressed: false })).toEqual([
+                    { name: "Pause", pressed: false },
+                ]);
+                expect(await summaries("button", { name: "Kill" })).toEqual([{ name: "Kill" }]);
+                expect(await summaries("button", { expanded: false })).toEqual([
+                    { name: "init", expanded: false },
+                    { name: "kthreadd", expanded: false },
+                ]);
+
+                const [expander] = await byRole("button", { name: "kthreadd" });
+                await callTool(client, "gtkx_click", { widgetId: expander?.id });
+                expect(await summaries("button", { expanded: true })).toEqual([{ name: "kthreadd", expanded: true }]);
+                const props = await callTool(client, "gtkx_get_widget_props", { widgetId: expander?.id, maxDepth: 0 });
+                expect(JSON.parse(props.text)).toMatchObject({ name: "kthreadd", expanded: true });
+
+                const [worker] = await byRole("row", { name: "worker", exact: false });
+                await callTool(client, "gtkx_click", { widgetId: worker?.id });
+                expect(await summaries("row", { selected: true })).toEqual([{ name: "worker", selected: true }]);
+            });
+        });
+    });
+
     it("keeps retrying an MCP query for as long as its timeout option asks", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

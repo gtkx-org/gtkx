@@ -30,6 +30,15 @@ import { callBooleanGetter, callStringGetter, getCallableMethod, readStringPrope
 type WidgetValueField = "now" | "min" | "max";
 type CheckedState = "checked" | "unchecked" | "mixed";
 
+/** The states of a widget that a role query can require, each undefined when the widget does not have it. */
+type WidgetStates = {
+    checked: boolean | undefined;
+    pressed: boolean | undefined;
+    selected: boolean | undefined;
+    expanded: boolean | undefined;
+    busy: boolean | undefined;
+};
+
 const EDITABLE_TEXT_PROPERTY = "text";
 const TEXT_PROPERTIES = ["label", EDITABLE_TEXT_PROPERTY, "title"];
 
@@ -493,6 +502,14 @@ const getWidgetErrorMessage = (widget: Gtk.Accessible): Gtk.Widget[] | null =>
 const getWidgetBusyState = (widget: Gtk.Accessible): boolean | null =>
     readAccessibleFlag(widget, Gtk.AccessibleState.BUSY);
 
+const getWidgetStates = (widget: Gtk.Accessible): WidgetStates => ({
+    checked: isWidgetChecked(widget) ?? undefined,
+    pressed: getWidgetPressedState(widget) ?? undefined,
+    selected: getWidgetSelectedState(widget) ?? undefined,
+    expanded: getWidgetExpandedState(widget) ?? undefined,
+    busy: getWidgetBusyState(widget) ?? undefined,
+});
+
 const getWidgetDescription = (widget: Gtk.Accessible): string | null =>
     readAccessibleString(widget, Gtk.AccessibleProperty.DESCRIPTION);
 
@@ -794,6 +811,7 @@ export {
     getWidgetInvalidState,
     getWidgetErrorMessage,
     getWidgetBusyState,
+    getWidgetStates,
     getWidgetDescription,
     getWidgetValueNow,
     getWidgetValueText,
@@ -803,5 +821,6 @@ export {
     isInaccessible,
     isWidgetValueMatch,
     type CheckedState,
+    type WidgetStates,
     type WidgetValueField,
 };
