@@ -20,7 +20,7 @@ import { toHashTableEntries } from "./collections.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
-import { fromNative, isInstanceDescriptor, toNative } from "./native-value.js";
+import { fromNative, instanceToNative, isInstanceDescriptor, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
@@ -67,10 +67,10 @@ type ArgSpec = {
     isCount: boolean;
     isOutParam: boolean;
     /**
-     * The call passes the input through `toNative`, which turns wrappers into their handles and classes into GTypes.
-     * Never set for an input the call wraps, which the wrapper already turns into its native form.
+     * Turns wrappers in the input into their handles, or classes into GTypes. Undefined for an input the call takes
+     * as it is, and for one the call wraps, which the wrapper already turns into its native form.
      */
-    isConverted: boolean;
+    convertInput: ((input: unknown) => unknown) | undefined;
     /**
      * What the call turns the input into before anything else: a new `GValue` holding a value, a closure wrapping a
      * function, or the bytes of a string. Undefined for an input the call takes as it is.
@@ -80,6 +80,8 @@ type ArgSpec = {
 
 /** An argument whose input the call wraps before anything else. */
 type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
+/** An argument whose input the call converts. */
+type ConvertedArgSpec = ArgSpec & { convertInput: (input: unknown) => unknown };
 
 const NO_OUT_PARAMS: unknown[] = [];
 const encoder = new TextEncoder();
@@ -92,6 +94,14 @@ const isConvertedInput = (descriptor: Descriptor): boolean =>
     (descriptor.kind === "array" && isConvertedInput(descriptor.itemDescriptor)) ||
     (descriptor.kind === "hashtable" &&
         (isConvertedInput(descriptor.keyDescriptor) || isConvertedInput(descriptor.valueDescriptor)));
+
+const inputConverterFor = (type: Descriptor): ((input: unknown) => unknown) | undefined => {
+    if (isInstanceDescriptor(type)) {
+        return instanceToNative;
+    }
+
+    return isConvertedInput(type) ? (input) => toNative(type, input) : undefined;
+};
 
 /** Stores the value, or every value an array or hash table holds, in a new `GValue`. */
 const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
@@ -179,7 +189,7 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
             inputIndex: requiresInput ? inputCursor++ : -1,
             isCount,
             isOutParam,
-            isConverted: wrapInput === undefined && isConvertedInput(arg.type),
+            convertInput: wrapInput === undefined ? inputConverterFor(arg.type) : undefined,
             wrapInput,
         };
     });
@@ -191,8 +201,8 @@ const resolveCallerAllocated = (inputs: unknown[], inputIndex: number): unknown 
     return wrapper == null ? wrapper : getHandle(wrapper);
 };
 
-const inputValueFor = (spec: ArgSpec, inputs: unknown[]): unknown =>
-    spec.isConverted ? toNative(spec.arg.type, inputs[spec.inputIndex]) : inputs[spec.inputIndex];
+const inputValueFor = ({ convertInput, inputIndex }: ArgSpec, inputs: unknown[]): unknown =>
+    convertInput === undefined ? inputs[inputIndex] : convertInput(inputs[inputIndex]);
 
 const buildRefValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | undefined): Ref => ({
     value: spec.requiresInput ? inputValueFor(spec, inputs) : (seeds?.get(spec.index) ?? null),
@@ -374,10 +384,14 @@ const returnReader = (spec: FnSpec, rejectNullReturn: () => Error): ((nativeResu
 };
 
 /** Converts in place the inputs of a call whose arguments each take the input at their own position. */
-const convertInputs = (converted: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): unknown[] => {
-    for (const { arg, index } of converted) {
+const convertInputs = (
+    converted: ConvertedArgSpec[],
+    inputs: unknown[],
+    rejectArgument: ArgumentRejection,
+): unknown[] => {
+    for (const { index, convertInput } of converted) {
         try {
-            inputs[index] = toNative(arg.type, inputs[index]);
+            inputs[index] = convertInput(inputs[index]);
         } catch (error) {
             throw rejectArgument(index, error);
         }
@@ -396,7 +410,7 @@ const directCallable = (
     const argCount = plans.length;
     const wrapped = wrappedInputs(plans);
     const required = requiredInputs(plans);
-    const converted = plans.filter((plan) => plan.isConverted);
+    const converted = plans.filter((plan): plan is ConvertedArgSpec => plan.convertInput !== undefined);
 
     const marshal = (inputs: unknown[]): unknown => {
         resizeInputs(inputs, argCount);
