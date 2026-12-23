@@ -60,6 +60,8 @@ To animate position, use a container that exposes it. Inside a `GtkFixed`, the `
 
 Elsewhere, animate the margins, the size requests, a `Gtk.Paned`'s `position`, or a CSS `transform` through `style`, which changes the painted position without changing layout.
 
+GTKX does not animate React's [`<ViewTransition>`](https://react.dev/reference/react/ViewTransition): an update inside one appears at once, and its `onEnter`, `onExit`, `onShare` and `onUpdate` handlers do not run.
+
 ## React Spring APIs
 
 `@gtkx/animated` re-exports React Spring's platform-neutral APIs, so import hooks such as `useSpring` and `useTransition` from it rather than from `@react-spring/web`. DOM hooks such as [`useScroll`](https://www.react-spring.dev/docs/utilities/use-scroll) and [`useInView`](https://www.react-spring.dev/docs/utilities/use-in-view) have no GTK counterpart and are not exported.

@@ -27,6 +27,9 @@ const insertedHandlers: Set<HandlerRecord> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
+/** Whether the renderer's part of React's render phase is running, as {@link whileRendering} runs it. */
+const isRendering = (): boolean => renderingDepth > 0;
+
 const isApplyingWrite = (): boolean => pendingWrites.length > 0;
 const canonicalName = (property: string): string => canonicalNames.getOrInsertComputed(property, toCamelIdentifier);
 
@@ -323,7 +326,7 @@ const wrapHandler =
             return holdNotify(record, notify, args, deliver);
         }
 
-        if (isUncommitted(record.owner) && (renderingDepth === 0 || !isFromCurrentRender(record.owner))) {
+        if (isUncommitted(record.owner) && (!isRendering() || !isFromCurrentRender(record.owner))) {
             return undefined;
         }
 
@@ -436,6 +439,7 @@ export {
     disconnectAllHandlers,
     flushQueuedNotifies,
     isApplyingWrite,
+    isRendering,
     releaseNotifies,
     scheduleQueuedNotifies,
     whileInserting,

@@ -25,7 +25,7 @@ import {
     slotAcceptsType,
     slotChildTypeNames,
 } from "./behaviors.js";
-import { runCommitWork } from "./commit-errors.js";
+import { keepPlacementError, runCommitWork } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
 import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
@@ -599,9 +599,8 @@ const refusePresentedChild = (parent: ElementNode, entry: Pick<PlacedChild, "slo
 
 /**
  * Throws when the widget of `entry`, which `parent` has placed, has a parent its library does not support it in.
- * Reports it when its library expects a parent of another type, or when `entry` is a page element and `parent`
- * created no page of its type for it, and queues it for {@link flushAncestorChecks} when its library expects an
- * ancestor of a type: the widgets above it may not be placed yet.
+ * Reports it when its library expects a parent of another type, and queues it for {@link flushAncestorChecks} when its
+ * library expects an ancestor of a type: the widgets above it may not be placed yet.
  */
 const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void => {
     const { requiredParents, expectedParents, expectedAncestors } = typeInfoFor(entry.typeName);
@@ -618,7 +617,10 @@ const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void 
     if (expectedAncestors.size > 0) {
         pendingAncestorChecks.set(entry, parent);
     }
+};
 
+/** Reports `entry` when it is a page element and `parent`, which has placed it, created no page of its type for it. */
+const refuseMissingPage = (parent: ElementNode, entry: PlacedChild): void => {
     const { node, adopted } = entry;
 
     if (isPageNode(node) && (adopted === null || !typeIsA(getInstanceType(adopted), typeFromName(node.typeName)))) {
@@ -670,7 +672,6 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     ctx.entry.behavior = behavior;
     adoptedFrom(ctx.parent, ctx.entry, behavior, claim);
     refuseUnsupportedParent(ctx.parent, ctx.entry);
-    applyLazyProps(ctx.entry);
 
     return true;
 };
@@ -794,12 +795,30 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
     refuseUnsupportedParent(parent, entry);
 };
 
-const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): void => {
+/**
+ * Attaches `entry`, and returns whether it did. An error attaching the element it holds is kept for that element as
+ * {@link keepPlacementError} says, and one about a page element around that element propagates.
+ */
+const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): boolean => {
     attachCount += 1;
     entry.attachOrder = attachCount;
-    applyPlacement(parent, () => {
-        runAttach(parent, entry, index);
+
+    const isAttached = applyPlacement(parent, () => {
+        const didAttachElement = keepPlacementError(leafElement(entry.node) ?? entry.node, () => {
+            runAttach(parent, entry, index);
+        });
+
+        if (didAttachElement) {
+            refuseMissingPage(parent, entry);
+            applyLazyProps(entry);
+        }
+
+        return didAttachElement;
     });
+
+    if (!isAttached) {
+        return false;
+    }
 
     if (entry.object instanceof Gtk.LayoutManager) {
         readoptLayoutChildren(parent);
@@ -808,6 +827,8 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): vo
     writeNamedChild(parent, entry);
     wireBufferView(entry.node, parent);
     wireBufferEditable(entry.node, parent);
+
+    return true;
 };
 
 /**
@@ -994,11 +1015,11 @@ const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): numb
 };
 
 const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[], index: number): void => {
-    attachEntry(parent, entry, index);
+    const isAttached = attachEntry(parent, entry, index);
     const isInsertedBeforeEnd = index < entries.length - 1;
     const isCannotReorderInPlace = entry.behavior !== null && entry.behavior.reorder === undefined;
 
-    if (isInsertedBeforeEnd && isCannotReorderInPlace) {
+    if (isAttached && isInsertedBeforeEnd && isCannotReorderInPlace) {
         queueReattach(parent, entry);
     }
 };

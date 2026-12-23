@@ -4,7 +4,7 @@ import type {
     GtkPopoverMenuProps,
     GtkShortcutsWindowProps,
 } from "@gtkx/jsx/gtk";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -38,6 +38,7 @@ import {
 } from "@gtkx/jsx/adw";
 import {
     GtkAboutDialog,
+    GtkAdjustment,
     GtkAssistant,
     GtkBox,
     GtkButton,
@@ -73,12 +74,12 @@ import {
 import { GPropertyAction } from "@gtkx/jsx/gio";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { Component, createElement, createRef } from "react";
+import { Activity, Component, createElement, createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
-class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+class Boundary extends Component<{ children: ReactNode; fallback?: string }, { hasFailed: boolean }> {
     static getDerivedStateFromError(): { hasFailed: boolean } {
         return { hasFailed: true };
     }
@@ -86,7 +87,7 @@ class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }
     override state = { hasFailed: false };
 
     override render(): ReactNode {
-        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+        return this.state.hasFailed ? <GtkLabel label={this.props.fallback ?? "Recovered"} /> : this.props.children;
     }
 }
 
@@ -307,6 +308,217 @@ describe("a refused element added to a mounted tree", () => {
 
         expect(screen.getByText("Recovered")).toBeVisible();
         expect(screen.getByText("Kept")).toBeVisible();
+    });
+});
+
+describe("an error boundary inside a container", () => {
+    const refused = [
+        { name: "text in a box", tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>, broken: "text" },
+        {
+            name: "text in an element-valued prop",
+            tree: (content: ReactElement) => <GtkFrame labelWidget={content} />,
+            broken: "text",
+        },
+        {
+            name: "text in a stack page",
+            tree: (content: ReactElement) => (
+                <GtkStack>
+                    <GtkStackPage>{content}</GtkStackPage>
+                </GtkStack>
+            ),
+            broken: "text",
+        },
+        {
+            name: "an adjustment in a box",
+            tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>,
+            broken: <GtkAdjustment />,
+        },
+        {
+            name: "an adjustment in an element-valued prop",
+            tree: (content: ReactElement) => <GtkFrame labelWidget={content} />,
+            broken: <GtkAdjustment />,
+        },
+        {
+            name: "an adjustment in a stack page",
+            tree: (content: ReactElement) => (
+                <GtkStack>
+                    <GtkStackPage>{content}</GtkStackPage>
+                </GtkStack>
+            ),
+            broken: <GtkAdjustment />,
+        },
+        {
+            name: "a flow box child in a box",
+            tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>,
+            broken: <GtkFlowBoxChild />,
+        },
+        {
+            name: "a window by its type name in a text child anchor",
+            tree: (content: ReactElement) => (
+                <GtkTextView
+                    buffer={
+                        <GtkTextBuffer>
+                            <GtkTextChildAnchor>{content}</GtkTextChildAnchor>
+                        </GtkTextBuffer>
+                    }
+                />
+            ),
+            broken: createElement("GtkWindow"),
+        },
+    ];
+
+    const outside = (content: ReactNode): ReactNode => (
+        <Boundary fallback="Outside">
+            <GtkBox>
+                <GtkLabel label="Kept" />
+                {content}
+            </GtkBox>
+        </Boundary>
+    );
+
+    const inside = (broken: ReactNode): ReactElement => <Boundary>{broken}</Boundary>;
+
+    const expectRecoveredInside = (): void => {
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(screen.getByText("Kept")).toBeVisible();
+    };
+
+    it.each(refused)("catches $name in the first render", async ({ tree, broken }) => {
+        const criticals = await collectCriticals(async () => {
+            await render(outside(tree(inside(broken))));
+        });
+
+        expectRecoveredInside();
+        expect(criticals).toEqual([]);
+    });
+
+    it.each(refused)("catches $name in a container an update adds", async ({ tree, broken }) => {
+        const { rerender } = await render(outside(null));
+
+        await rerender(outside(tree(inside(broken))));
+
+        expectRecoveredInside();
+    });
+
+    it.each(refused)("catches $name an update adds together with it", async ({ tree, broken }) => {
+        const { rerender } = await render(outside(tree(<>{null}</>)));
+
+        await rerender(outside(tree(<>{inside(broken)}</>)));
+
+        expectRecoveredInside();
+    });
+
+    it.each(refused)("catches $name in a hidden container once it is revealed", async ({ tree, broken }) => {
+        const activity = (mode: "hidden" | "visible") =>
+            outside(<Activity mode={mode}>{tree(<>{broken}</>)}</Activity>);
+        const { rerender } = await render(activity("hidden"));
+        expect(screen.getByText("Kept")).toBeVisible();
+
+        await rerender(activity("visible"));
+
+        expect(screen.getByText("Outside")).toBeVisible();
+    });
+
+    it("catches an adjustment an update adds to a hidden container once it is revealed", async () => {
+        const activity = (mode: "hidden" | "visible", child: ReactNode) =>
+            outside(
+                <Activity mode={mode}>
+                    <GtkBox>{child}</GtkBox>
+                </Activity>,
+            );
+        const { rerender } = await render(activity("hidden", null));
+
+        await rerender(activity("hidden", <GtkAdjustment />));
+        await rerender(activity("visible", <GtkAdjustment />));
+
+        expect(screen.getByText("Outside")).toBeVisible();
+    });
+
+    it("catches an adjustment an update passes in an element-valued prop", async () => {
+        const frame = (label: ReactElement | null) => outside(<GtkFrame labelWidget={label} />);
+        const { rerender } = await render(frame(null));
+
+        await rerender(frame(inside(<GtkAdjustment />)));
+
+        expectRecoveredInside();
+    });
+
+    it("catches an adjustment in a stack page an update adds", async () => {
+        const stack = (page: ReactNode) => outside(<GtkStack>{page}</GtkStack>);
+        const { rerender } = await render(stack(null));
+
+        await rerender(stack(<GtkStackPage>{inside(<GtkAdjustment />)}</GtkStackPage>));
+
+        expectRecoveredInside();
+    });
+
+    it("catches a flow box child an update adds before a row of a preferences group", async () => {
+        const group = (child: ReactNode) =>
+            outside(
+                <AdwPreferencesGroup>
+                    {child}
+                    <AdwActionRow title="Row" />
+                </AdwPreferencesGroup>,
+            );
+        const { rerender } = await render(group(null));
+
+        await rerender(group(inside(<GtkFlowBoxChild />)));
+
+        expectRecoveredInside();
+    });
+
+    it("catches a wrong prop of a page element in the first render", async () => {
+        const wrongTitle: object = { title: 1 };
+
+        await render(
+            outside(
+                <GtkStack>
+                    {inside(
+                        <GtkStackPage {...wrongTitle}>
+                            <GtkLabel label="Page" />
+                        </GtkStackPage>,
+                    )}
+                </GtkStack>,
+            ),
+        );
+
+        expectRecoveredInside();
+    });
+
+    it("places the siblings of a refused element in an element-valued prop", async () => {
+        const suffix = (
+            <>
+                <GtkLabel label="First" />
+                <Boundary>
+                    <GtkAdjustment />
+                </Boundary>
+                <GtkLabel label="Last" />
+            </>
+        );
+
+        await render(
+            <GtkListBox>
+                <AdwActionRow title="Row" suffix={suffix} />
+            </GtkListBox>,
+        );
+
+        expect(screen.getByText("First")).toBeVisible();
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(screen.getByText("Last")).toBeVisible();
+    });
+
+    it("leaves a misplaced page element that holds it to an outer boundary", async () => {
+        await render(
+            outside(
+                <GtkBox>
+                    <GtkStackPage title="Title" name="name">
+                        {inside(<GtkLabel label="Shown" />)}
+                    </GtkStackPage>
+                </GtkBox>,
+            ),
+        );
+
+        expect(screen.getByText(future.v3ChildPlacementErrors ? "Outside" : "Shown")).toBeVisible();
     });
 });
 

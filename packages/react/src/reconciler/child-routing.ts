@@ -9,9 +9,10 @@ import type {
     PlaceableNode,
     PropNode,
 } from "./node.js";
+import { keepPlacementError } from "./commit-errors.js";
 import { DEFAULT_SLOT, ELEMENT_KIND, LAZY_KIND, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { placeChild, refusePresentedChild, unplaceChild } from "./placement.js";
-import { addContent, canAcceptText, isContentElement, removeContent, textRestrictionError } from "./text.js";
+import { addContent, isContentElement, removeContent } from "./text.js";
 
 const asPlaceable = (node: AnyNode | null): PlaceableNode | null =>
     node !== null && (node.kind === ELEMENT_KIND || node.kind === LAZY_KIND) ? node : null;
@@ -56,7 +57,9 @@ const attachPropToElement = (parent: ElementNode | LazyNode, node: PropNode, bef
     }
 
     for (const child of node.children) {
-        placeChild(owner, node.slot, child, asPlaceable(before));
+        keepPlacementError(child, () => {
+            placeChild(owner, node.slot, child, asPlaceable(before));
+        });
     }
 };
 
@@ -79,15 +82,11 @@ const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | 
         return;
     }
 
-    if (child.kind === TEXT_KIND && !canAcceptText(parent)) {
-        throw textRestrictionError(child.text);
-    }
+    insertNode(parent.children, child, before);
 
     if (child.kind === ELEMENT_KIND && isContentElement(parent, child)) {
         refusePresentedChild(parent, { slot: DEFAULT_SLOT, object: child.object, typeName: child.typeName });
     }
-
-    insertNode(parent.children, child, before);
 
     if (child.kind === TEXT_KIND || (child.kind === ELEMENT_KIND && isContentElement(parent, child))) {
         addContent(parent, child, contentSuccessor(parent, followingSiblings(parent, child)));
@@ -103,10 +102,6 @@ const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | 
 };
 
 const insertChild = (parent: PropNode | LazyNode, child: AnyNode, before: AnyNode | null): PlaceableNode | null => {
-    if (child.kind === TEXT_KIND) {
-        throw textRestrictionError(child.text);
-    }
-
     const placeable = asPlaceable(child);
 
     if (placeable === null) {

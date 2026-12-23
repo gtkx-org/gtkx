@@ -28,7 +28,14 @@ import {
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
-import { runCommitWork, settleCommit, throwKeptError } from "./commit-errors.js";
+import {
+    keepPlacementError,
+    placeMounting,
+    runCommitWork,
+    settleCommit,
+    throwKeptError,
+    throwPlacementError,
+} from "./commit-errors.js";
 import { releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
 import { typeInfoFor } from "./metadata.js";
@@ -43,6 +50,7 @@ import {
     ELEMENT_KIND,
     type ElementNode,
     type Instance,
+    isMounting,
     isUncommitted,
     LAZY_KIND,
     lazyTarget,
@@ -51,6 +59,7 @@ import {
     type PropNode,
     renderedChildren,
     type SignalTarget,
+    subtree,
     TEXT_KIND,
     type TextNode,
 } from "./node.js";
@@ -88,10 +97,12 @@ import {
 } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
 import {
+    canAcceptText,
     enclosingHost,
     flushTextHosts,
     markTextDirty,
     releaseTextResource,
+    textRestrictionError,
     validateAnchorMoves,
     validateContentMix,
 } from "./text.js";
@@ -99,7 +110,8 @@ import {
 /** A container React passes to the host config: that of a portal, or a render root. */
 type HostContainer = Container | RenderRoot;
 
-type HostContext = { isParentOwned: boolean };
+/** Whether the parent of an instance configures an object it owns with it, and whether that parent refuses text. */
+type HostContext = { isParentOwned: boolean; refusesText: boolean };
 
 /**
  * The translation between host instances and the objects they create, which the renderer hands React DevTools as
@@ -119,8 +131,9 @@ type PriorityTracker = {
 };
 
 const RENDERER_VERSION = packageManifest.version;
-const HOST_CONTEXT: HostContext = { isParentOwned: false };
-const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true };
+const HOST_CONTEXT: HostContext = { isParentOwned: false, refusesText: true };
+const TEXT_CONTEXT: HostContext = { isParentOwned: false, refusesText: false };
+const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true, refusesText: true };
 const containerNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
@@ -161,10 +174,18 @@ const hostConfig = {
     },
     createInstance: (type: string, props: Props, _container: HostContainer, context: HostContext): Instance =>
         whileRendering(() => createNode(type, props, context.isParentOwned)),
-    createTextInstance: createTextNode,
+    createTextInstance: (text: string, _container: HostContainer, context: HostContext): TextNode => {
+        if (context.refusesText) {
+            throw textRestrictionError(text);
+        }
+
+        return createTextNode(text);
+    },
     appendInitialChild: (parent: Instance, child: AnyNode): void => {
         whileRendering(() => {
-            attachChild(parent, child, null);
+            keepPlacementError(child, () => {
+                attachChild(parent, child, null);
+            });
         });
     },
     finalizeInitialChildren: (instance: Instance, _type: string, props: Props): boolean => {
@@ -175,6 +196,7 @@ const hostConfig = {
         return true;
     },
     commitMount: (instance: Instance): void => {
+        throwPlacementError(instance);
         throwKeptError(instance);
     },
     shouldSetTextContent: (): boolean => false,
@@ -183,10 +205,19 @@ const hostConfig = {
             startRender(container);
         }
 
-        return HOST_CONTEXT;
+        const object = getContainerObject(container);
+
+        return object === null || canAcceptText(containerNodes.get(object)?.contentKind ?? null)
+            ? TEXT_CONTEXT
+            : HOST_CONTEXT;
     },
-    getChildHostContext: (_parent: HostContext, type: string): HostContext =>
-        type === ParentOwnedProp ? PARENT_OWNED_CONTEXT : HOST_CONTEXT,
+    getChildHostContext: (parent: HostContext, type: string): HostContext => {
+        if (type === ParentOwnedProp) {
+            return PARENT_OWNED_CONTEXT;
+        }
+
+        return takesText(parent, type) ? TEXT_CONTEXT : HOST_CONTEXT;
+    },
     getPublicInstance,
     prepareForCommit: (): null => {
         treeMutation.isRunning = true;
@@ -274,6 +305,10 @@ const hostConfig = {
     },
     unhideInstance: (instance: Instance): void => {
         setActivityVisibility(instance, false);
+
+        for (const revealed of subtree(instance)) {
+            throwPlacementError(revealed);
+        }
     },
     hideTextInstance: (): void => undefined,
     unhideTextInstance: (): void => undefined,
@@ -301,6 +336,17 @@ const hostConfig = {
     startSuspendingCommit: (): void => undefined,
     suspendInstance: (): void => undefined,
     suspendOnActiveViewTransition: (): void => undefined,
+    measureInstance: (): null => null,
+    wasInstanceInViewport: (): boolean => false,
+    applyViewTransitionName: (): void => undefined,
+    restoreViewTransitionName: (): void => undefined,
+    startViewTransition: commitWithoutAnimating,
+    createViewTransitionInstance: (name: string): { name: string } => ({ name }),
+    createFragmentInstance: (): never => {
+        throw new Error(
+            "GTKX does not support a ref on a <Fragment>. Put the ref on an element inside the Fragment, or on one around it.",
+        );
+    },
     waitForCommitToBeReady: (): null => null,
     getSuspendedCommitReason: (): null => null,
     NotPendingTransition: null,
@@ -331,6 +377,31 @@ function createPriorityTracker(): PriorityTracker {
             }
         },
     };
+}
+
+/**
+ * Commits an update inside a `<ViewTransition>` at once, as React DOM does in a browser without view transitions, and
+ * returns `null` to say that no transition is running.
+ */
+function commitWithoutAnimating(
+    _suspendedState: unknown,
+    _container: HostContainer,
+    _transitionTypes: string[] | null,
+    commitMutations: () => void,
+    commitLayoutEffects: () => void,
+    _measureMutations: () => void,
+    commitSpawnedWork: () => void,
+    _flushPassiveEffects: () => unknown,
+    _reportError: (error: unknown) => void,
+    _reportBlocked: ((reason: string) => void) | null,
+    finishAnimation: (() => void) | null,
+): null {
+    commitMutations();
+    commitLayoutEffects();
+    finishAnimation?.();
+    commitSpawnedWork();
+
+    return null;
 }
 
 const restoreAfterEvent = (): void => {
@@ -485,7 +556,9 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
     if (node.kind === LAZY_KIND && node.isParentOwned) {
         commitParentOwned(node);
     } else if (node.kind === LAZY_KIND && isUncommitted(node)) {
-        commitLazy(node);
+        placeMounting(node, () => {
+            commitLazy(node);
+        });
     } else if (node.kind === ELEMENT_KIND) {
         containerNodes.set(node.object, node);
         commitElement(node);
@@ -503,12 +576,19 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
 
 /**
  * Commits the instances React inserts with `child`, then places it with `attach`, holding the signals of the inserted
- * widgets as {@link whileInserting} says.
+ * widgets as {@link whileInserting} says, and keeping an error for the instance it is about as
+ * {@link keepPlacementError} says.
  */
 const insertSubtree = (child: AnyNode, attach: () => void): void => {
+    const place = isMounting(child)
+        ? () => {
+              placeMounting(child, attach);
+          }
+        : attach;
+
     whileInserting(
         commitInserted(child).filter((node) => node.object instanceof Gtk.Widget),
-        attach,
+        place,
     );
 };
 
@@ -626,6 +706,10 @@ const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
 
     return objects;
 };
+
+/** Whether an element of `type`, whose surroundings `context` describes, takes text children. */
+const takesText = (context: HostContext, type: string): boolean =>
+    type !== Prop && !context.isParentOwned && canAcceptText(typeInfoFor(type).contentKind);
 
 const createNode = (type: string, props: Props, isParentOwned: boolean): Instance => {
     if (type === Prop || type === ParentOwnedProp) {

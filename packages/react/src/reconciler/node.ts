@@ -183,6 +183,10 @@ const isFromCurrentRender = (target: SignalTarget | LazyNode): boolean =>
 /** Whether `target` is a node React created but has not committed yet. */
 const isUncommitted = (target: SignalTarget | LazyNode): boolean => uncommittedNodes.has(target);
 
+/** Whether React has yet to insert `node`, or the instance above it that it inserts `node` with. */
+const isMounting = (node: AnyNode): boolean =>
+    node.kind === PROP_KIND ? node.parent === null : node.kind !== TEXT_KIND && isUncommitted(node);
+
 /** Records that React committed `node`. */
 const markCommitted = (node: ElementNode | LazyNode): void => {
     uncommittedNodes.delete(node);
@@ -191,6 +195,9 @@ const markCommitted = (node: ElementNode | LazyNode): void => {
 /** The children React rendered below `node`, including those it holds unplaced, such as a stack page with no child. */
 const renderedChildren = (node: AnyNode): Iterable<AnyNode> =>
     node.kind === ELEMENT_KIND ? new Set([...node.children, ...childNodes(node)]) : childNodes(node);
+
+/** `node` and every instance React rendered below it. */
+const subtree = (node: AnyNode): AnyNode[] => [node, ...[...renderedChildren(node)].flatMap(subtree)];
 
 const lazyTarget = (node: LazyNode, adopted: GObject.Object): SignalTarget => ({
     object: adopted,
@@ -214,11 +221,13 @@ export {
     childNodes,
     countCommit,
     isFromCurrentRender,
+    isMounting,
     isUncommitted,
     lazyTarget,
     markCommitted,
     markUncommitted,
     renderedChildren,
+    subtree,
     type ContentKind,
     type HandlerRecord,
     type Dispatch,

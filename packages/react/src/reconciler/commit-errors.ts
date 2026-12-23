@@ -1,5 +1,6 @@
 import type { ErrorInfo } from "react";
 import type { AnyNode } from "./node.js";
+import { isRendering } from "./signals.js";
 
 type UncaughtErrorHandler = (error: unknown, errorInfo: ErrorInfo) => void;
 
@@ -7,6 +8,8 @@ type KeptError = { error: unknown; handler: UncaughtErrorHandler };
 
 const uncaughtErrorHandlers: WeakMap<object, UncaughtErrorHandler> = new WeakMap();
 const keptErrors: Map<AnyNode, KeptError> = new Map();
+const placementErrors: WeakMap<AnyNode, unknown> = new WeakMap();
+const mounting = { isInserting: false };
 const settling: { handler: UncaughtErrorHandler | null } = { handler: null };
 
 /**
@@ -52,7 +55,7 @@ const settleCommit = (container: object, work: () => void): void => {
 
 /**
  * Runs `work`, end-of-commit work for `node`. Inside {@link settleCommit}, the first error it throws for `node` is kept
- * for that node and the commit goes on; elsewhere the error propagates.
+ * for that node, unless placing the node failed already, and the commit goes on; elsewhere the error propagates.
  */
 const runCommitWork = <N extends AnyNode>(node: N, work: (node: N) => void): void => {
     const handler = settling.handler;
@@ -66,7 +69,7 @@ const runCommitWork = <N extends AnyNode>(node: N, work: (node: N) => void): voi
     try {
         work(node);
     } catch (error) {
-        if (!keptErrors.has(node)) {
+        if (!keptErrors.has(node) && !placementErrors.has(node)) {
             keptErrors.set(node, { error, handler });
         }
     }
@@ -82,4 +85,58 @@ const throwKeptError = (node: AnyNode): void => {
     }
 };
 
-export { rethrowUncaughtError, runCommitWork, setUncaughtErrorHandler, settleCommit, throwKeptError };
+/**
+ * Runs `place`, which places `node` in its parent. When React is mounting `node`, it does so while it works on an
+ * instance or component above, and would look for an error boundary from there upward, past one closer to `node`. An
+ * error is then kept for `node`, for {@link throwPlacementError}, and elsewhere it propagates. Returns whether `place`
+ * succeeded.
+ */
+const keepPlacementError = (node: AnyNode, place: () => void): boolean => {
+    try {
+        place();
+
+        return true;
+    } catch (error) {
+        if (!isRendering() && !mounting.isInserting) {
+            throw error;
+        }
+
+        placementErrors.set(node, error);
+
+        return false;
+    }
+};
+
+/**
+ * Runs `place`, which places `node`, an instance React inserts for the first time, or applies the props that waited for
+ * that, and keeps its errors.
+ */
+const placeMounting = (node: AnyNode, place: () => void): void => {
+    mounting.isInserting = true;
+
+    try {
+        keepPlacementError(node, place);
+    } finally {
+        mounting.isInserting = false;
+    }
+};
+
+/** Throws the error kept placing `node`, so React hands it to the error boundary nearest to `node`. */
+const throwPlacementError = (node: AnyNode): void => {
+    if (placementErrors.has(node)) {
+        const error = placementErrors.get(node);
+        placementErrors.delete(node);
+        throw error;
+    }
+};
+
+export {
+    keepPlacementError,
+    placeMounting,
+    rethrowUncaughtError,
+    runCommitWork,
+    setUncaughtErrorHandler,
+    settleCommit,
+    throwKeptError,
+    throwPlacementError,
+};

@@ -27,10 +27,12 @@ import {
     WIDGET_SHOWING_PROPS,
 } from "@gtkx/config/elements";
 import { controlledProps, future, userEventSignals } from "virtual:gtkx-config";
+import type { ContentKind } from "./node.js";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
 
 type TypeInfo = {
     typeName: string;
+    contentKind: ContentKind | null;
     properties: Record<string, ElementPropertyEntry>;
     signals: Record<string, string>;
     userEventSignals: Set<string>;
@@ -67,6 +69,12 @@ const NAME = 0;
 const FLAGS = 1;
 const NEVER_NULL = 2;
 const ACCESSIBLE_TYPE = "GtkAccessible";
+const CONTENT_KINDS: Record<string, ContentKind> = {
+    GtkLabel: "label",
+    GtkTextBuffer: "buffer",
+    GtkTextTag: "tag",
+    GtkTextChildAnchor: "anchor",
+};
 const declaredControlledProps = mergeControlledProps(CONTROLLED_PROPS, controlledProps);
 const controlledPropTable: Record<string, Record<string, ControlledProp>> = future.v3ControlledRestore
     ? declaredControlledProps
@@ -238,6 +246,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
 
     const info: TypeInfo = {
         typeName: name,
+        contentKind: chain.map((ancestor) => CONTENT_KINDS[ancestor]).find((kind) => kind !== undefined) ?? null,
         properties: {},
         signals: {},
         userEventSignals: new Set(),

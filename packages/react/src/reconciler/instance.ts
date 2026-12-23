@@ -1,57 +1,18 @@
 import { PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
+import { typeFromName } from "@gtkx/runtime";
 import { constructFitted, getExactWrapperClass } from "@gtkx/runtime/internal";
 import { createLogger, type Logger, pickBy } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { Props } from "./registry.js";
 import { type TypeInfo, typeInfoFor } from "./metadata.js";
-import {
-    type ContentKind,
-    createElementNode,
-    createLazyNode,
-    type Dispatch,
-    type ElementNode,
-    type LazyNode,
-} from "./node.js";
+import { createElementNode, createLazyNode, type Dispatch, type ElementNode, type LazyNode } from "./node.js";
 import { ELEMENTS } from "./registry.js";
 
 type WidgetConstructor = new (props: Props) => GObject.Object;
-type ContentType = { kind: ContentKind; type: bigint };
-
-const CONTENT_TYPE_NAMES: { kind: ContentKind; name: string }[] = [
-    { kind: "label", name: "GtkLabel" },
-    { kind: "buffer", name: "GtkTextBuffer" },
-    { kind: "tag", name: "GtkTextTag" },
-    { kind: "anchor", name: "GtkTextChildAnchor" },
-];
 
 const log: Logger = createLogger("react");
-const getContentTypes = createContentTypeCache();
-const contentKinds: Map<bigint, ContentKind | null> = new Map();
-
-function createContentTypeCache(): () => ContentType[] {
-    let cached: ContentType[] | null = null;
-
-    return () => {
-        cached ??= CONTENT_TYPE_NAMES.map((entry) => ({ kind: entry.kind, type: typeFromName(entry.name) }));
-
-        return cached;
-    };
-}
-
-const findContentKind = (type: bigint): ContentKind | null => {
-    for (const entry of getContentTypes()) {
-        if (entry.type !== TYPE_INVALID && typeIsA(type, entry.type)) {
-            return entry.kind;
-        }
-    }
-
-    return null;
-};
-
-const contentKindFor = (type: bigint): ContentKind | null => contentKinds.getOrInsertComputed(type, findContentKind);
 
 const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "visible"]);
 
@@ -138,7 +99,7 @@ const resolveElementNode = (
     const input = constructInput(info, { ...props, ...routedObjects });
     const type = typeFromName(typeName);
     const { object, initialized } = createObject(typeName, type, input);
-    const node = createElementNode(typeName, object, dispatch, contentKindFor(type));
+    const node = createElementNode(typeName, object, dispatch, info.contentKind);
     node.props = initialized;
 
     return node;

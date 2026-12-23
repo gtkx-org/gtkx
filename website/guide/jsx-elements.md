@@ -116,6 +116,8 @@ export const MessageBody = ({ html }: { html: string }) => {
 
 The effect then runs again when React replaces the view, for example after its `key` changes. With a ref object it would not, and the new view would stay blank.
 
+GTKX does not support a ref on a [`<Fragment>`](https://react.dev/reference/react/Fragment), and throws when React attaches one. Put the ref on an element inside the Fragment, or on one around it.
+
 ## Editable text and default values
 
 A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection on the characters around them across that write, so a handler can uppercase, filter or format what the user types: a cursor after the text the write changes moves with the text that follows it. Cursor handlers such as `onNotifyCursorPosition` run only when the write moves the cursor, with where it ends. A cursor where a write inserts text stays before that text; to put it after the text, call `selectRegion` on the editable or `placeCursor` on the buffer in a layout effect. [Controlled Props](/guide/controlled-props) describes the future flag that keeps these props at their rendered value.

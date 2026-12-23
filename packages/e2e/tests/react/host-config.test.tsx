@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { FragmentInstance, ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -40,7 +40,7 @@ import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { rootElement } from "@gtkx/react";
 import { getWidgetText, render, screen, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { Component, createRef, useLayoutEffect } from "react";
+import { Component, createRef, Fragment, useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createApplicationRenderer } from "../helpers/application-render.js";
@@ -775,6 +775,21 @@ describe("reorder op - containers with native index reorder", () => {
         it("reorders and removes together", async () => {
             expect(await reorderAndRead(TAB_VIEW_CASE, ["A", "B", "C", "D"], ["D", "A", "C"])).toEqual(["D", "A", "C"]);
         });
+    });
+});
+
+describe("host-config - fragment refs", () => {
+    it("refuses a ref on a Fragment with an error of its own", async () => {
+        const failure = render(
+            <GtkBox>
+                <Fragment ref={createRef<FragmentInstance>()}>
+                    <GtkLabel label="Mine" />
+                </Fragment>
+            </GtkBox>,
+        );
+
+        await expect(failure).rejects.toThrow();
+        await expect(failure).rejects.not.toBeInstanceOf(TypeError);
     });
 });
 
