@@ -5,12 +5,12 @@ import { type ImportScan, scanProjectImports } from "../internal/import-scan.js"
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
 import {
-    importedSchemaFiles,
+    importedSchemas,
     projectSchemaFiles,
     requireStagedSchema,
     SCHEMA_SUFFIX,
-    stageAndCompileSchemas,
     stagedSchemaFiles,
+    withCompiledSchemas,
 } from "../settings/schema.js";
 import { createStorybookSession, type StorybookSession } from "../storybook/session.js";
 import { isUrlSpecifier } from "../vite-plugins/asset-specifier.js";
@@ -622,20 +622,20 @@ const restartForCatalog = async (session: DevSession, changedPath: string): Prom
     await requestRestart(session);
 };
 
-const loadedSchemaFiles = (session: DevSession): string[] =>
-    importedSchemaFiles(session.importScan.getImports().filter(({ importer }) => session.imports.has(importer)));
+const loadedSchemas = (session: DevSession): Map<string, string> =>
+    importedSchemas(session.importScan.getImports().filter(({ importer }) => session.imports.has(importer)));
 
 const restartForSchema = async (session: DevSession): Promise<void> => {
     const { root } = session.server.config;
     const imports = session.importScan.getImports();
-    const loaded = loadedSchemaFiles(session);
+    const loaded = loadedSchemas(session);
 
     try {
-        for (const filePath of loaded) {
+        for (const filePath of loaded.keys()) {
             requireStagedSchema(root, imports, filePath);
         }
 
-        stageAndCompileSchemas([...stagedSchemaFiles(root, imports), ...loaded]);
+        withCompiledSchemas([...loaded.keys(), ...stagedSchemaFiles(root, imports)], loaded, () => undefined);
     } catch (error_) {
         error("Schema compilation failed; keeping the current application.", error_);
 
@@ -655,7 +655,7 @@ const hasChangedSchemaInputs = (session: DevSession, change: WatchedChange): boo
     session.importScan.update(change.path);
     const files = new Set([
         ...projectSchemaFiles(session.server.config.root, session.importScan.getImports()),
-        ...loadedSchemaFiles(session),
+        ...loadedSchemas(session).keys(),
     ]);
 
     if (isSchemaFile && (session.schemaFiles.has(change.path) || files.has(change.path))) {

@@ -12,7 +12,7 @@ import {
     isAgentRulesEnabled,
     resolveGlitterArgs,
 } from "@gtkx/config/internal";
-import { info } from "@gtkx/utils";
+import { errorMessage, info, warn } from "@gtkx/utils";
 import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { packageManagers } from "nypm";
@@ -82,7 +82,11 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     const { cwd } = options;
     const { config, configFile, isApplication, translationDomain } = options.resolved;
     await syncI18n(cwd, translationDomain, options.shouldPreserveI18nMetadata);
-    const schemaFiles = createSchemaEnv(cwd, config.settingsSchemas ?? []).emit();
+    const { schemaFiles, errors } = createSchemaEnv(cwd, config.settingsSchemas ?? []).emit();
+
+    for (const error of errors) {
+        warn(errorMessage(error));
+    }
 
     if (schemaFiles.length > 0) {
         warnMissingSchemaTypesOption(cwd);

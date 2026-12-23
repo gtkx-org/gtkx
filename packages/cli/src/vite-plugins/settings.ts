@@ -1,26 +1,32 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { ModuleNode, Plugin, ResolvedConfig, Rolldown, Rollup, ViteDevServer } from "vite";
-import { error, errorMessage, info } from "@gtkx/utils";
+import { error, errorMessage, info, sortStringsBy } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { outputRootUrlExpression, prependBanner } from "../internal/banner.js";
 import { SOURCE_ID_RE } from "../internal/source-imports.js";
-import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
-import { COMPILED_SCHEMAS_FILENAME, compileSchemas } from "../settings/compile.js";
+import { createRetainedStagingDir, type RetainedStagingDir } from "../internal/staging-dir.js";
+import { COMPILED_SCHEMAS_FILENAME } from "../settings/compile.js";
 import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
+import type { ParsedSchemaFile } from "../settings/parser.js";
 import { renderRuntimeModule, renderSchemaSourceModule } from "../settings/render.js";
 import {
+    compileSchemaFiles,
     createSchemaEnv,
+    importedSchemas,
     prependSchemaDir,
     projectRelativeSchemaPath,
     readProjectSchema,
     requireStagedSchema,
     SCHEMA_SUFFIX,
     type SchemaEnv,
-    stageSchema,
+    schemaError,
+    sourceSchemas,
+    stagedSchemaFiles,
     uniqueSchemaFiles,
+    withCompiledSchemas,
 } from "../settings/schema.js";
 import { stripQuery } from "./strip-query.js";
 import { createVirtualNamespace } from "./virtual-module.js";
@@ -33,8 +39,8 @@ type PluginState = {
     isBuild: boolean;
     schemaEnv: SchemaEnv | null;
     schemaEnvTimer: ReturnType<typeof setTimeout> | null;
-    trackedSchemas: Map<string, string>;
-    buildSchemas: Set<string>;
+    schemaImporters: Map<string, string | undefined>;
+    loadedSchemas: Set<string>;
     compiledReferenceId: string | null;
 };
 
@@ -52,7 +58,7 @@ const VIRTUAL_ID_RE = new RegExp(`^${VIRTUAL_PREFIX}`);
 const VIRTUAL_SOURCE_RE = new RegExp(`^${VIRTUAL_SOURCE}$`);
 const VIRTUAL_INSTALLED_RE = new RegExp(`^${VIRTUAL_INSTALLED_PREFIX}`);
 const INSTALLED_SCHEMA_RE = new RegExp(`^${INSTALLED_SCHEMA_PREFIX}`);
-const { isVirtual, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
+const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
 
 const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string =>
     [
@@ -63,27 +69,6 @@ const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string =>
         "    .filter(Boolean)",
         '    .join(":");',
     ].join("\n");
-
-const ensureSchemaDir = (state: PluginState): string => {
-    const existing = state.schemaDir.getPath();
-
-    if (existing !== null) {
-        return existing;
-    }
-
-    return state.schemaDir.retain();
-};
-
-const compileSchemaDir = (state: PluginState): void => {
-    const dir = state.schemaDir.getPath();
-
-    if (dir === null) {
-        return;
-    }
-
-    compileSchemas(dir);
-    process.env.GSETTINGS_SCHEMA_DIR = prependSchemaDir(dir, process.env.GSETTINGS_SCHEMA_DIR);
-};
 
 const ensureSchemaEnv = (state: PluginState): SchemaEnv =>
     (state.schemaEnv ??= createSchemaEnv(state.rootDir, state.settingsSchemas));
@@ -126,22 +111,52 @@ const applyResolvedConfig = async (
     syncSchemaEnv(state);
 };
 
-const registerSchemaForMode = (state: PluginState, filePath: string, id: string): void => {
+/** Finds a module that imports the schema at `filePath`. Vite resolves no import of a module it takes from a cache. */
+const schemaImporter = (state: PluginState, filePath: string): string | undefined =>
+    state.schemaImporters.get(filePath) ?? importedSchemas(ensureSchemaEnv(state).scan.getImports()).get(filePath);
+
+/**
+ * Compiles the schema that a module loads with those loaded before it. It replaces an unused schema that declares its
+ * ID, except when only modules outside the source directories import it, such as tests, and the sources the other one.
+ */
+const compileLoadedSchema = (state: PluginState, filePath: string): void => {
+    const imports = ensureSchemaEnv(state).scan.getImports();
+    const isSameName = (path: string): boolean => basename(path) === basename(filePath);
+    const loaded = [...state.loadedSchemas];
+    const isPreferred = loaded.some(isSameName) || sourceSchemas(state.rootDir, imports).has(filePath);
+    const schemaFiles = [
+        ...loaded.filter((path) => !isSameName(path)),
+        ...(isPreferred ? [filePath] : []),
+        ...stagedSchemaFiles(state.rootDir, imports).map((path) => (isSameName(path) ? filePath : path)),
+        filePath,
+    ];
+    const dir = state.schemaDir.retain();
+    compileSchemaFiles(dir, schemaFiles, new Map([[filePath, schemaImporter(state, filePath)]]));
+    process.env.GSETTINGS_SCHEMA_DIR = prependSchemaDir(dir, process.env.GSETTINGS_SCHEMA_DIR);
+};
+
+const registerSchemaForMode = (state: PluginState, filePath: string): void => {
     const fileName = basename(filePath);
 
     if (state.isBuild) {
-        state.buildSchemas.add(filePath);
+        state.loadedSchemas.add(filePath);
         info(`Queued GSettings schema: ${fileName}`);
 
         return;
     }
 
     requireStagedSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
-    state.trackedSchemas.set(filePath, id);
-    const dir = ensureSchemaDir(state);
-    stageSchema(dir, filePath);
-    compileSchemaDir(state);
+    compileLoadedSchema(state, filePath);
+    state.loadedSchemas.add(filePath);
     info(`Compiled GSettings schema: ${fileName}`);
+};
+
+const readLoadedSchema = (state: PluginState, filePath: string): ParsedSchemaFile => {
+    try {
+        return readProjectSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
+    } catch (error_) {
+        throw schemaError(filePath, schemaImporter(state, filePath), error_);
+    }
 };
 
 const loadSchemaSourceModule = (ctx: Pick<Rolldown.PluginContext, "emitFile">, state: PluginState): string => {
@@ -168,22 +183,10 @@ const loadSchemaModule = (
     }
 
     const filePath = fromVirtualId(id);
-    registerSchemaForMode(state, filePath, id);
-    const parsed = readProjectSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), filePath);
+    registerSchemaForMode(state, filePath);
 
-    return renderRuntimeModule(parsed, state.isBuild ? VIRTUAL_SOURCE : undefined);
+    return renderRuntimeModule(readLoadedSchema(state, filePath), state.isBuild ? VIRTUAL_SOURCE : undefined);
 };
-
-const compileBuildSchemas = (schemaFiles: string[]): Buffer =>
-    withStagingDir("schemas-build", (dir) => {
-        for (const filePath of schemaFiles) {
-            stageSchema(dir, filePath);
-        }
-
-        compileSchemas(dir);
-
-        return readFileSync(join(dir, COMPILED_SCHEMAS_FILENAME));
-    });
 
 const rejectLegacySchemaSpecifier = (source: string): void => {
     if (source.startsWith("#data/")) {
@@ -193,6 +196,7 @@ const rejectLegacySchemaSpecifier = (source: string): void => {
 
 const resolveSchemaId = async (
     ctx: SchemaResolveContext,
+    state: PluginState,
     request: SchemaResolveRequest,
 ): Promise<string | undefined> => {
     if (request.source === VIRTUAL_SOURCE) {
@@ -209,7 +213,13 @@ const resolveSchemaId = async (
 
     rejectLegacySchemaSpecifier(request.source);
 
-    return resolveToVirtual(ctx, request);
+    const id = await resolveToVirtual(ctx, request);
+
+    if (id !== undefined) {
+        state.schemaImporters.set(fromVirtualId(id), request.importer && stripQuery(request.importer));
+    }
+
+    return id;
 };
 
 const buildSchemaPaths = (rootDir: string, schemaFiles: string[]): string[] =>
@@ -233,7 +243,7 @@ const emitBuildSchemas = (
     }
 
     const rootDir = state.rootDir;
-    const schemaFiles = uniqueSchemaFiles([...state.buildSchemas]);
+    const schemaFiles = uniqueSchemaFiles([...state.loadedSchemas]);
     const schemas = buildSchemaPaths(rootDir, schemaFiles);
 
     if (buildManifest !== undefined) {
@@ -260,23 +270,23 @@ const fillCompiledSchemas = (
         throw new Error(`Cannot find the emitted ${COMPILED_SCHEMAS_FILENAME} asset`);
     }
 
-    const schemaFiles = uniqueSchemaFiles([...state.buildSchemas]);
-    output.source = compileBuildSchemas(schemaFiles);
+    const schemaFiles = uniqueSchemaFiles([...state.loadedSchemas]);
+    output.source = withCompiledSchemas(
+        sortStringsBy(state.loadedSchemas, (path) => basename(path)),
+        state.schemaImporters,
+        (dir) => readFileSync(join(dir, COMPILED_SCHEMAS_FILENAME)),
+    );
     info(`Compiled ${String(schemaFiles.length)} GSettings schema(s)`);
 };
 
 const handleSchemaHotUpdate = (state: PluginState, file: string, server: ViteDevServer): ModuleNode[] | undefined => {
-    const virtualId = state.trackedSchemas.get(file);
-
-    if (!virtualId) {
+    if (!state.loadedSchemas.has(file)) {
         return;
     }
 
-    const dir = ensureSchemaDir(state);
-    stageSchema(dir, file);
-    compileSchemaDir(state);
+    compileLoadedSchema(state, file);
     info(`Recompiled GSettings schema: ${basename(file)}`);
-    const mod = server.moduleGraph.getModuleById(virtualId);
+    const mod = server.moduleGraph.getModuleById(toVirtualId(file));
 
     if (mod) {
         server.moduleGraph.invalidateModule(mod);
@@ -321,8 +331,8 @@ function gtkxSettings(
         isBuild: false,
         schemaEnv: null,
         schemaEnvTimer: null,
-        trackedSchemas: new Map(),
-        buildSchemas: new Set(),
+        schemaImporters: new Map(),
+        loadedSchemas: new Set(),
         compiledReferenceId: null,
     };
 
@@ -350,7 +360,7 @@ function gtkxSettings(
             filter: { id: { include: [SCHEMA_ID_RE, VIRTUAL_SOURCE_RE, INSTALLED_SCHEMA_RE] } },
 
             handler(source, importer, options) {
-                return resolveSchemaId(this, { source, importer, options });
+                return resolveSchemaId(this, state, { source, importer, options });
             },
         },
 
