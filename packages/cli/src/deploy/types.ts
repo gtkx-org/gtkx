@@ -1,6 +1,7 @@
 import type { Config } from "@gtkx/config";
 import type { ExternalTool } from "@gtkx/utils";
 import type { ResolvedApplicationIcon } from "../internal/icon-path.js";
+import type { GlitterRelease } from "./glitter.js";
 
 type DeployConfig = NonNullable<Config["deploy"]>;
 type DeployArchName = NonNullable<DeployConfig["architectures"]>[number];
@@ -143,6 +144,7 @@ type DeploySettings = {
     versions: DeployVersions;
     arch: DeployArch;
     paths: DeployPaths;
+    glitter: GlitterRelease[];
     libraries: string[];
     sharedLibraries: Record<string, string[]>;
     minimumLibraryVersions: Record<string, string>;

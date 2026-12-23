@@ -1,11 +1,11 @@
-import { GLITTER_VERSION, resolveGlitter, resolveGlitterGir } from "@gtkx/utils";
+import { GLITTER_VERSION, resolveGlitter, resolveGlitterArchives, resolveGlitterGir } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const OTHER_VERSION = "50.99";
@@ -135,6 +135,27 @@ describe("glitter", () => {
         writeFileSync(join(folder, `${name}.tar.xz`), archive);
         writeFileSync(join(folder, `${name}.tar.xz.sha256`), digest(archive));
         expect(readVersion(await resolveGlitter(OTHER_VERSION, "x64"))).toBe("libraries");
+    });
+
+    it("names the archives with which another machine needs no network", async () => {
+        const name = `glitter-${OTHER_VERSION}-linux-${process.arch}`;
+        const girName = `${name}-gir`;
+        publish(OTHER_VERSION, name, createArchive(name, "libraries"));
+        publish(OTHER_VERSION, girName, createArchive(girName, "gir"));
+        const archives = await resolveGlitterArchives(OTHER_VERSION, process.arch);
+        await state.stopServer();
+        const otherCache = join(state.root, "other-cache");
+        vi.stubEnv("XDG_CACHE_HOME", otherCache);
+
+        for (const { url, sha256, cachePath } of archives) {
+            const archive = join(otherCache, cachePath);
+            mkdirSync(dirname(archive), { recursive: true });
+            writeFileSync(archive, served.get(new URL(url).pathname) ?? "");
+            writeFileSync(`${archive}.sha256`, sha256);
+        }
+
+        expect(readVersion(await resolveGlitter(OTHER_VERSION, process.arch))).toBe("libraries");
+        expect(readVersion(await resolveGlitterGir(OTHER_VERSION))).toBe("gir");
     });
 
     it("refuses an architecture that the pinned release has no build for", async () => {

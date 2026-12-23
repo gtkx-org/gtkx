@@ -8,6 +8,7 @@ import type {
     DeploySettings,
     DeployVersions,
 } from "../types.js";
+import { resolveGlitterReleases } from "../glitter.js";
 import { resolveArch } from "./arch.js";
 import { resolveExecToken, resolveFileAssociations, resolveMimeTypes } from "./exec.js";
 import { resolveExtraFiles } from "./extra-files.js";
@@ -172,9 +173,10 @@ const resolveCore = (request: SettingsRequest): ResolvedCore => {
     return { identity, developer: resolveDeveloper(identity), versions, date: buildDate(request.now ?? new Date()) };
 };
 
-const resolveDeploySettings = (request: SettingsRequest): DeploySettings => {
+const resolveDeploySettings = async (request: SettingsRequest): Promise<DeploySettings> => {
     const core = resolveCore(request);
     const deploy = core.identity.deploy;
+    const glitter = await resolveGlitterReleases(request.config, request.arch);
 
     return {
         configFile: request.configFile,
@@ -192,7 +194,8 @@ const resolveDeploySettings = (request: SettingsRequest): DeploySettings => {
             outDirOverride: request.outDirOverride,
             arch: request.arch,
         }),
-        ...resolveLibraries(request.root, request.config),
+        glitter,
+        ...resolveLibraries(request.root, request.config, glitter),
         deploy,
     };
 };

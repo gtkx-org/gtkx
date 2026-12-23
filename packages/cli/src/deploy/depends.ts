@@ -117,6 +117,12 @@ const glibcDepends = (glibcMinimum: string | null): Relations =>
 
 const dedupe = (entries: string[]): string[] => [...new Set(entries)];
 
+const glitterRelations = (
+    settings: DeploySettings,
+    packager: NfpmPackager,
+    relation: "depends" | "recommends",
+): string[] => settings.glitter.flatMap((release) => release.relations[packager][relation]);
+
 const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): Relations => {
     const fromLibraries = libraryDepends(settings);
     const fromGlibc = glibcDepends(glibcMinimum);
@@ -128,6 +134,7 @@ const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): 
             ...BASE_DEPENDS.deb,
             ...fromGlibc.deb,
             ...RUNTIME_DEPENDS.deb,
+            ...glitterRelations(settings, "deb", "depends"),
             ...(extra.deb ?? []),
         ]),
         rpm: dedupe([
@@ -135,9 +142,16 @@ const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): 
             ...BASE_DEPENDS.rpm,
             ...fromGlibc.rpm,
             ...RUNTIME_DEPENDS.rpm,
+            ...glitterRelations(settings, "rpm", "depends"),
             ...(extra.rpm ?? []),
         ]),
     };
 };
 
-export { resolveDepends, uncoveredLibraries, unwrittenMinimums };
+const resolveRecommends = (settings: DeploySettings, packager: NfpmPackager): string[] =>
+    dedupe([
+        ...glitterRelations(settings, packager, "recommends"),
+        ...(settings.deploy.relations?.recommends?.[packager] ?? []),
+    ]);
+
+export { resolveDepends, resolveRecommends, uncoveredLibraries, unwrittenMinimums };

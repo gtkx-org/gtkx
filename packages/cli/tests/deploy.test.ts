@@ -1,3 +1,4 @@
+import { GLITTER_VERSION, readElfInfo, resolveGlitter } from "@gtkx/utils";
 import { execFile } from "node:child_process";
 import {
     chmodSync,
@@ -9,6 +10,8 @@ import {
     readFileSync,
     readdirSync,
     realpathSync,
+    rmSync,
+    statSync,
     symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -448,6 +451,77 @@ describe("gtkx deploy", () => {
         expect(covered).not.toContain("GtkSource-5 >= 5.14");
     });
 
+    it("packages the Glitter of each architecture and depends on what its release lists under future.v3UseGlitter", async () => {
+        using project = createProject({
+            codegen: true,
+            applicationIcon: "icon.svg",
+            future: { v3UseGlitter: true },
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                minimumLibraryVersions: { "Gtk-4.0": "4.20" },
+                relations: { recommends: { deb: ["cli-example-data"], rpm: ["cli-example-data"] } },
+            },
+        });
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        const releases = {
+            arm64: await resolveGlitter(GLITTER_VERSION, "arm64"),
+            x64: await resolveGlitter(GLITTER_VERSION, "x64"),
+        };
+        const native = join(project.root, "node_modules/.pnpm/@gtkx+native@0.0.0/node_modules/@gtkx/native");
+        rmSync(native);
+        mkdirSync(native);
+        for (const file of ["index.js", "main.js", "package.json"]) {
+            copyFileSync(new URL(`../../native/${file}`, import.meta.url), join(native, file));
+        }
+        for (const [arch, release] of Object.entries(releases)) {
+            copyFileSync(join(release, "glitter.node"), join(native, `native.linux-${arch}-gnu.node`));
+        }
+        const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"];
+        await invoke([...deploy, "--arch", "x64,arm64"]);
+
+        for (const [arch, release] of Object.entries(releases)) {
+            const build = join(project.root, "build", arch);
+            const staged = join(build, "stage/lib/cli-example/glitter");
+            const executables = (dir: string) =>
+                readdirSync(dir, { recursive: true, encoding: "utf8" })
+                    .toSorted()
+                    .map((path) => [path, (statSync(join(dir, path)).mode & 0o111) !== 0]);
+            expect(executables(staged)).toEqual(executables(release));
+            for (const library of ["glitter.node", "lib/libgtk-4.so.1"]) {
+                expect(readElfInfo(join(staged, library)).machine).toBe(readElfInfo(join(release, library)).machine);
+            }
+
+            const listed = JSON.parse(readFileSync(join(release, "depends.json"), "utf8")) as Record<
+                string,
+                { depends: string[]; recommends: string[] }
+            >;
+            for (const packager of ["deb", "rpm"]) {
+                const manifest = parse(readFileSync(join(build, "targets", packager, "nfpm.yaml"), "utf8")) as {
+                    depends: string[];
+                    recommends: string[];
+                    contents: { dst: string; file_info: { mode: number } }[];
+                };
+                expect(manifest.depends).toEqual(expect.arrayContaining(listed[packager]?.depends ?? []));
+                expect(manifest.recommends).toEqual([...(listed[packager]?.recommends ?? []), "cli-example-data"]);
+                expect(manifest.depends.filter((entry) => /gtk-?4|adwaita-1|^libadwaita/.test(entry))).toEqual([]);
+                expect(
+                    manifest.contents.find((content) => content.dst.endsWith("/gio-launch-desktop"))?.file_info.mode,
+                ).toBe(0o755);
+            }
+
+            const notices = "overlay/rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES";
+            expect(readFileSync(join(build, notices), "utf8")).toContain(
+                readFileSync(join(release, "NOTICE"), "utf8").trimEnd(),
+            );
+        }
+    });
+
     it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
         const depends = await packageDepends({
             Path: installedLibrary("libglib-2.0.so.0"),
@@ -557,6 +631,94 @@ describe("gtkx deploy", () => {
                 command.endsWith("gtkx-i18n.json ${FLATPAK_DEST}/lib/cli-example/gtkx-i18n.json"),
             ),
         ).toBe(true);
+    });
+
+    it("requires no GTK or libadwaita package for bindings the project does not generate under future.v3UseGlitter", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            future: { v3UseGlitter: true },
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+            },
+        });
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+
+        for (const packager of ["deb", "rpm"]) {
+            const path = join(project.root, "build", process.arch, "targets", packager, "nfpm.yaml");
+            const { depends } = parse(readFileSync(path, "utf8")) as { depends: string[] };
+            expect(depends.filter((entry) => /gtk-?4|adwaita-1|^libadwaita/.test(entry))).toEqual([]);
+        }
+    });
+
+    it("renders a source Flatpak that builds and installs Glitter without a network under future.v3UseGlitter", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            future: { v3UseGlitter: true },
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the source Flatpak manifest",
+                categories: ["Utility"],
+                description: ["An example application used to exercise a Flathub source manifest."],
+                developer: { id: "dev.gtkx", name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                homepage: "https://gtkx.dev",
+                releases: [{ version: "1.0.0", date: "2026-12-23" }],
+                contentRating: {},
+                flatpak: {
+                    mode: "source",
+                    source: { url: "https://example.org/cli-example.git", commit: "0".repeat(40) },
+                },
+            },
+        });
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+        const manifest = parse(
+            readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
+        ) as {
+            modules: {
+                "build-options": { env: Record<string, string> };
+                sources: Record<string, unknown>[];
+                "build-commands": string[];
+            }[];
+        };
+        const module = manifest.modules.at(-1);
+        expect(module?.["build-options"].env.XDG_CACHE_HOME).toBe("/run/build/cli-example/flatpak-node/cache");
+        for (const [platform, arch] of Object.entries({
+            arm64: "aarch64",
+            "arm64-gir": "aarch64",
+            x64: "x86_64",
+            "x64-gir": "x86_64",
+        })) {
+            const archive = `glitter-${GLITTER_VERSION}-linux-${platform}.tar.xz`;
+            const digest = module?.sources.find((source) => String(source.url).endsWith(`/${archive}`))?.sha256;
+            const location = {
+                dest: `flatpak-node/cache/gtkx/glitter/${GLITTER_VERSION}`,
+                "only-arches": [arch],
+            };
+            expect(digest).toMatch(/^[\da-f]{64}$/);
+            expect(module?.sources).toContainEqual({
+                type: "file",
+                url: `https://github.com/gtkx-org/glitter/releases/download/${GLITTER_VERSION}/${archive}`,
+                sha256: digest,
+                ...location,
+            });
+            expect(module?.sources).toContainEqual({
+                type: "inline",
+                "dest-filename": `${archive}.sha256`,
+                contents: digest,
+                ...location,
+            });
+        }
+        expect(module?.["build-commands"]).toContain("cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter");
     });
 
     it("stops a source Flatpak whose pinned commit lacks the lockfile it installs from", async () => {

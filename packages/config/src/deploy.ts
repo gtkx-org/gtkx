@@ -1150,7 +1150,8 @@ type DeployOptions = {
     /**
      * Minimum runtime library versions keyed by GIR library ID. GTKX writes the minimums of `Gtk-4.0` and `Adw-1`
      * into the Debian and RPM package dependencies. For any other library a deployment warns, and the package that
-     * ships it belongs in `deploy.depends` with its version.
+     * ships it belongs in `deploy.depends` with its version. With `future.v3UseGlitter` on, the app carries GTK and
+     * libadwaita, and their minimums change nothing.
      *
      * @defaultValue `{}`: library dependencies carry no version constraint
      * @example
