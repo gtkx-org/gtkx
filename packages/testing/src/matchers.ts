@@ -1153,6 +1153,7 @@ export {
     isTextMatch,
     matchers,
     registerMatchers,
+    type AsymmetricTextMatcher,
     type ClassExpectation,
     type MatcherImplementations,
     type TextContentOptions,
