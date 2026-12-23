@@ -1050,6 +1050,38 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
     },
 };
 
+const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+
+/**
+ * Presents `popover` each time the window or popover around it is laid out while it is open, which gives it the size
+ * and place its content and its parent need. GTK leaves this to the parent of a popover: a layout manager does it for
+ * every popover of its widget, while a widget that allocates its own children, such as an entry, a label or a text
+ * view, only does it for the popovers it creates.
+ */
+const presentWithLayout = (popover: Gtk.Popover): void => {
+    if (presentedPopovers.has(popover)) {
+        return;
+    }
+
+    presentedPopovers.add(popover);
+    let surface: Gdk.Surface | null = null;
+    const present = (): void => {
+        popover.present();
+    };
+    popover.on("map", () => {
+        const parent = popover.getParent();
+
+        if (parent?.getLayoutManager() === null) {
+            surface = parent.getNative()?.getSurface() ?? null;
+            surface?.on("layout", present);
+        }
+    });
+    popover.on("unmap", () => {
+        surface?.off("layout", present);
+        surface = null;
+    });
+};
+
 const openPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const waitingPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
@@ -1301,6 +1333,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 slot<Gtk.Widget, Gtk.Popover>("children", Gtk.Popover, {
                     attach: (parent, popover) => {
                         popover.setParent(parent);
+                        presentWithLayout(popover);
                     },
                     detach: (_parent, popover) => {
                         popover.unparent();
