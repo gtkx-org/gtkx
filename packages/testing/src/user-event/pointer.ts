@@ -1,9 +1,10 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
+import type { Step } from "../act.js";
 import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
 import { createClickSequence } from "./click.js";
-import { wrapPointerEvent } from "./event-wrapper.js";
+import { joinSteps, wrapPointerEvent } from "./event-wrapper.js";
 import {
     approachPress,
     crossingSteps,
@@ -70,23 +71,26 @@ const parsePointerInput = (input: string): PointerToken => {
     return { action, button };
 };
 
-const releaseSteps = (state: UserEventState, sequence: PointerSequence, button: number): (() => void)[] => [
+const releaseStep =
+    (state: UserEventState, sequence: PointerSequence, button: number): Step =>
     () => {
         state.heldButtons.delete(button);
         sequence.modifiers = state.modifierState;
         releasePointer(sequence);
-    },
+    };
+
+const restStep =
+    (sequence: PointerSequence): Step =>
     () => {
         restPointer(sequence);
-    },
-];
+    };
 
 const pointerSteps = (
     state: UserEventState,
     widget: Gtk.Widget,
     { action, button }: PointerToken,
     options: PointerOptions,
-): (() => void)[] => {
+): Step[] => {
     const held = state.heldButtons.get(button);
     const sequence = createClickSequence(state, widget, button, options);
     const approach = crossingSteps(() => {
@@ -97,7 +101,7 @@ const pointerSteps = (
     };
 
     if (action === "click") {
-        return [...approach, press, ...releaseSteps(state, sequence, button)];
+        return [...approach, joinSteps(press, releaseStep(state, sequence, button)), restStep(sequence)];
     }
 
     if (action === "press" && held === undefined) {
@@ -118,7 +122,8 @@ const pointerSteps = (
         ...crossingSteps(() => {
             movePointerOnto(held, widget, options);
         }),
-        ...releaseSteps(state, held, button),
+        releaseStep(state, held, button),
+        restStep(held),
     ];
 };
 

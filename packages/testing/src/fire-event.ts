@@ -58,25 +58,29 @@ const requireSignal = (target: GObject.Object, signalName: string): void => {
     }
 };
 
-const dispatchEvent = async (event: WidgetEvent): Promise<void> => {
+/** Emits a recorded signal emission outside act, for a helper whose step already runs in one. */
+const emitEvent = (event: WidgetEvent): void => {
     const target = requireObject(event.target);
     requireSignal(target, event.signalName);
 
-    await runInAct(() => {
-        const restore =
-            target instanceof Gtk.EventController
-                ? patchMethods<Gtk.EventController>(target, {
-                      getCurrentEventState: () => defaultState.modifierState,
-                  })
-                : () => undefined;
+    const restore =
+        target instanceof Gtk.EventController
+            ? patchMethods<Gtk.EventController>(target, {
+                  getCurrentEventState: () => defaultState.modifierState,
+              })
+            : () => undefined;
 
-        try {
-            Reflect.apply(GObject.signalEmit, undefined, [target, event.signalName, ...event.args]);
-        } finally {
-            restore();
-        }
-    });
+    try {
+        Reflect.apply(GObject.signalEmit, undefined, [target, event.signalName, ...event.args]);
+    } finally {
+        restore();
+    }
 };
+
+const dispatchEvent = (event: WidgetEvent): Promise<void> =>
+    runInAct(() => {
+        emitEvent(event);
+    });
 
 const isWidgetEvent = (value: object): value is WidgetEvent =>
     "target" in value &&
@@ -86,16 +90,17 @@ const isWidgetEvent = (value: object): value is WidgetEvent =>
     Array.isArray(value.args);
 
 /**
- * Emits a recorded signal emission inside React's act environment, so any resulting state updates are
- * flushed before the promise resolves. On an event controller, handlers read the modifiers `userEvent` holds
+ * Emits a recorded signal emission inside React's act environment, so the state updates of its handlers are
+ * flushed before the promise resolves, which it does while work that a handler started goes on setting state. On an event controller, handlers read the modifiers `userEvent` holds
  * with `getCurrentEventState()`.
  *
  * @param event An emission built by {@link createEvent}.
  */
 function fireEvent(event: WidgetEvent): Promise<void>;
 /**
- * Emits a GObject signal on a widget or object inside React's act environment, so any resulting state
- * updates are flushed before the promise resolves. On an event controller, handlers read the modifiers
+ * Emits a GObject signal on a widget or object inside React's act environment, so the state updates of its
+ * handlers are flushed before the promise resolves, which it does while work that a handler started goes on
+ * setting state. On an event controller, handlers read the modifiers
  * `userEvent` holds with `getCurrentEventState()`.
  *
  * @param target The GObject instance to emit the signal on.
@@ -122,4 +127,4 @@ function fireEvent(
     return dispatchEvent({ target, signalName, args });
 }
 
-export { createEvent, fireEvent, type WidgetEvent };
+export { createEvent, emitEvent, fireEvent, type WidgetEvent };

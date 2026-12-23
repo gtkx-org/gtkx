@@ -170,6 +170,8 @@ expect(point).toHaveAccessibleName("Mon: 120");
 
 Await every `userEvent` call. Helpers wait for the target to become actionable and flush React updates before resolving, and fail naming what blocks it, such as an open dialog over the target.
 
+A helper does not wait for work that a handler started and that goes on, such as an export that reports its progress. Wait for what that work shows with a `findBy` query or `waitFor`.
+
 <span id="keyboard"></span><span id="pointer-buttons-and-selection"></span><span id="pointer-buttons"></span><span id="selection"></span>Create an instance with [`userEvent.setup()`](/reference/@gtkx/testing/variables/userEvent) when a test needs its own keyboard and pointer state:
 
 ```ts

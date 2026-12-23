@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { clearTimeout, setTimeout } from "node:timers";
+import { clearTimeout, setImmediate, setTimeout } from "node:timers";
 
 type FakeClock = { tickAsync: (ms: number) => Promise<unknown> };
 type TimeoutHandle = ReturnType<typeof setTimeout>;
@@ -18,6 +18,12 @@ const delay = (ms: number): Promise<void> =>
         }, ms);
     });
 
+/** Resolves in the next turn of the event loop. */
+const nextTurn = (): Promise<void> =>
+    new Promise((resolve) => {
+        setImmediate(resolve);
+    });
+
 const getFakeClock = (): FakeClock | null => {
     const { clock } = globalThis.setTimeout as typeof globalThis.setTimeout & { clock?: FakeClock };
 
@@ -28,4 +34,4 @@ const advanceFakeClock = async (ms: number): Promise<void> => {
     await getFakeClock()?.tickAsync(ms);
 };
 
-export { advanceFakeClock, cancelTimeout, delay, now, scheduleTimeout };
+export { advanceFakeClock, cancelTimeout, delay, nextTurn, now, scheduleTimeout };

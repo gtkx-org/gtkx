@@ -28,6 +28,7 @@ export default defineConfig({
                 "testing-real-key-events",
                 [
                     "tests/real-key-events.test.tsx",
+                    "tests/act-scope.test.tsx",
                     "tests/keyboard.test.tsx",
                     "tests/user-event.test.tsx",
                     "tests/text-entry.test.tsx",

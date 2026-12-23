@@ -5,7 +5,7 @@ import { ancestors } from "../traversal.js";
 import { callBooleanGetter, getCallableMethod, getWidgetTypeName } from "../widget-getters.js";
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { editableLabelClickGesture, isEditableLabelText } from "./editable-label-click.js";
-import { wrapPointerEvent } from "./event-wrapper.js";
+import { joinSteps, wrapPointerEvent } from "./event-wrapper.js";
 import { selectContainerChild, unselectOtherChildren } from "./indexed-children.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
@@ -569,21 +569,23 @@ const deliverClick = async (
     point: PointerOptions,
 ): Promise<boolean> => {
     const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY, point);
-    const presses = Array.from({ length: nPress }, () => [
-        () => {
-            pressPointer(sequence);
-        },
-        () => {
-            releasePointer(sequence);
-        },
-    ]);
+    const presses = Array.from({ length: nPress }, () =>
+        joinSteps(
+            () => {
+                pressPointer(sequence);
+            },
+            () => {
+                releasePointer(sequence);
+            },
+        ),
+    );
 
     await wrapPointerEvent(
         widget,
         ...crossingSteps(() => {
             approachPress(sequence);
         }),
-        ...presses.flat(),
+        ...presses,
         () => {
             restPointer(sequence);
         },

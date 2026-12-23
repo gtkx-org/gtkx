@@ -365,6 +365,10 @@ type ScrollReport = { isHandled: boolean };
  * target and a pointer can reach it; when the target or an ancestor inside its window or popover has `canTarget` off,
  * they reject naming the nearest ancestor a pointer would land on.
  *
+ * Helpers send one key, click or pointer motion after another, and React commits the state its handlers set, also from
+ * a promise or a timer without a delay, before the next one. A helper resolves while work that a handler started goes on
+ * setting state.
+ *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and
  * its ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase

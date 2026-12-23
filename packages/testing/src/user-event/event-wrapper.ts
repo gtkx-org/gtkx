@@ -2,7 +2,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { once } from "@gtkx/utils";
-import { runInAct, runWithActEnvironment } from "../act.js";
+import { runStepsInAct, runWithActEnvironment, type Step } from "../act.js";
 import { getConfig } from "../config.js";
 import { formatRole } from "../role-helpers.js";
 import { delay, now } from "../timers.js";
@@ -25,7 +25,6 @@ const ACTIONABLE_HOP_MS = 1;
 
 type Failure = { reason: string; pointerTarget: Gtk.Widget | null };
 type FailureFinder = (widget: Gtk.Widget) => Failure | null;
-type Step = () => void | PromiseLike<void>;
 
 const pointerTargets: WeakMap<Error, Gtk.Widget> = new WeakMap();
 
@@ -215,26 +214,33 @@ const waitForActionable = async (widget: Gtk.Widget, findFailure: FailureFinder)
     }
 };
 
-const dispatchWhenActionable = async (widget: Gtk.Widget, findFailure: FailureFinder, steps: Step[]): Promise<void> => {
-    await runWithActEnvironment(false, () => waitForActionable(widget, findFailure));
-
-    await runInAct(async () => {
-        for (const step of steps) {
-            await step();
-        }
+const dispatchWhenActionable = (widget: Gtk.Widget, findFailure: FailureFinder, steps: Iterable<Step>): Promise<void> =>
+    runWithActEnvironment(false, async () => {
+        await waitForActionable(widget, findFailure);
+        await runStepsInAct(steps);
     });
-};
 
-const wrapEvent = (widget: Gtk.Widget, body: Step): Promise<void> =>
-    dispatchWhenActionable(widget, findEventActionabilityFailure, [body]);
+/** Runs the steps in turn once the widget can receive input, as {@link runStepsInAct} does. */
+const wrapEvent = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
+    dispatchWhenActionable(widget, findEventActionabilityFailure, steps);
 
 /**
  * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: GTK has laid it out, and it is not behind
- * an open Adwaita dialog or inside a widget of its window or popover whose can-target property is off. The steps run in
- * turn, and React commits the state each step's handlers set before the next one runs, as it does between two input
- * events.
+ * an open Adwaita dialog or inside a widget of its window or popover whose can-target property is off.
  */
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> =>
     dispatchWhenActionable(widget, createPointerFailureFinder(), steps);
 
-export { getPointerTarget, wrapEvent, wrapPointerEvent };
+/**
+ * Joins steps between which React commits only the state their handlers set as they run, and GTK lays out nothing: a
+ * click's release must land on the widget that took its press, even one that an animation moves.
+ */
+const joinSteps =
+    (...steps: Step[]): Step =>
+    async () => {
+        for (const step of steps) {
+            await step();
+        }
+    };
+
+export { getPointerTarget, joinSteps, wrapEvent, wrapPointerEvent };
