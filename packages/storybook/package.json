@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/storybook",
-    "version": "2.7.2",
+    "version": "2.8.0",
     "description": "Native Adwaita explorer for Storybook stories of GTKX components.",
     "keywords": [
         "gtkx",

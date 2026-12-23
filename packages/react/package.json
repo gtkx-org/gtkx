@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/react",
-    "version": "2.7.2",
+    "version": "2.8.0",
     "description": "React renderer for native GTK and Adwaita apps.",
     "keywords": [
         "gtkx",

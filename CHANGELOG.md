@@ -1,3 +1,63 @@
+## 2.8.0 (2026-12-23)
+
+### 🚀 Features
+
+- The new `future.v3KeptSplitViewContent` flag keeps the content screens of a collapsed split view navigator, with their state, when the user goes back to the sidebar. Without it they are still removed, and development logs a warning. ([#2902](https://github.com/gtkx-org/gtkx/pull/2902))
+- `DropDown` and `ComboRow` take `itemText`, the text to search and show for items whose values are objects. `DropDown` starts its selected text at the leading edge, and keeps your renderers when the selected item is renamed or its `expression` changes. ([#2938](https://github.com/gtkx-org/gtkx/pull/2938))
+- The new `future.v3WiderPropTypes` flag types array props as `readonly`, so frozen arrays and `as const` tuples fit, and lets GType props, such as `itemType` on `GListStore`, take a class or an enumeration. ([#2908](https://github.com/gtkx-org/gtkx/pull/2908))
+- The new `future.v3UseGlitter` flag, on in new projects, runs the app on GTKX's own build of GTK and libadwaita in development, tests and every package, so the system's development packages of both are not needed. Without the flag, `gtkx build` warns that GTKX 3 will do so. ([#2889](https://github.com/gtkx-org/gtkx/pull/2889))
+- A call now accepts a string for a byte array and encodes it as UTF-8, as GJS does, so `terminal.feedChild("ls\n")` works. ([#2908](https://github.com/gtkx-org/gtkx/pull/2908))
+- `npm create gtkx` now turns on every `future` flag in the project it scaffolds. ([#2860](https://github.com/gtkx-org/gtkx/pull/2860))
+- `@gtkx/react` now exports the types of structured props, such as `MainOption` for `mainOptions` and `Style` for `style`. ([#2908](https://github.com/gtkx-org/gtkx/pull/2908))
+- `ListView`, `GridView`, `ColumnView`, `DropDown` and `ComboRow` now log a warning in development when two of their items have the same ID, also in different sections or tree branches, since selecting one can select the other. ([#2953](https://github.com/gtkx-org/gtkx/pull/2953))
+- The new `future.v3NullableReturns` flag types a result as `| null` when its library can return `NULL` although its GIR does not say so, as `Gio.SimpleActionGroup.lookup` does, and `Poppler.IndexIter.new` returns `null` instead of throwing. ([#2932](https://github.com/gtkx-org/gtkx/pull/2932))
+- `gtkx_query_widgets` takes `checked`, `pressed`, `selected`, `expanded` and `busy` for a role, and the widget summaries report the states a widget has, so an agent can tell which row is selected or expanded. ([#2946](https://github.com/gtkx-org/gtkx/pull/2946))
+
+### 🩹 Fixes
+
+- `gtkx deploy` now bundles Node.js 26.15.1 by default, which includes the security fixes of Node.js 26.15.0. ([#2901](https://github.com/gtkx-org/gtkx/pull/2901))
+- GTKX's native addon needs glibc 2.28 or later, as Node.js does, instead of glibc 2.38. Apps start on Debian 12, Ubuntu 22.04 and RHEL 9 when GTK is new enough. ([#2883](https://github.com/gtkx-org/gtkx/pull/2883))
+- Interrupting `gtkx build` or `gtkx deploy` now restores the previous output, and interrupting `gtkx dev` while the app starts leaves nothing in the temporary directory. A deploy can now reuse an output directory that an earlier deploy failed to restore. ([#2885](https://github.com/gtkx-org/gtkx/pull/2885))
+- You can construct a registered subclass of a class that implements `Gio.Initable` or `Gio.AsyncInitable`, such as `NM.SecretAgentOld`, and initialize it with `init` or `initAsync`. The error for `new` on the class itself names a factory you can call. ([#2899](https://github.com/gtkx-org/gtkx/pull/2899))
+- With `future.v3UseGlitter` on, codegen no longer needs GObject Introspection's development files, and a missing `tar` or `xz` is named with the command that installs it. ([#2940](https://github.com/gtkx-org/gtkx/pull/2940))
+- With `future.v3UseGlitter` on, a list that `shouldStickToEnd` or `useStickToEnd` keeps at its end stays where the user reads when its focused last item is replaced, instead of jumping to its end. ([#2913](https://github.com/gtkx-org/gtkx/pull/2913))
+- The native addon is built against Glitter 50.7. ([#2925](https://github.com/gtkx-org/gtkx/pull/2925))
+- Under `future.v3NullableGetters`, getters that never return `NULL`, such as `Adw.TabPage.getChild` and `NM.Client.getDevices`, are typed without `null`. `Gtk.FontDialogButton.getFontDesc` is typed without it in every project. ([#2932](https://github.com/gtkx-org/gtkx/pull/2932))
+- A `ListView` or `ColumnView` shows its first section header when sections replace its items or `renderHeader` arrives after them, and a sectioned one opens at the row your app scrolls it to in `useAfterLayout`. On GTK 4.22, lists also keep a scroll made later in the frame that opens them. ([#2909](https://github.com/gtkx-org/gtkx/pull/2909))
+- A default handler for a widget's `destroy` no longer keeps alive a widget that JavaScript never referenced, so the widget is disposed once. ([#2947](https://github.com/gtkx-org/gtkx/pull/2947))
+- `new` on `Pango.Layout` and other classes whose working objects only their library creates throws, instead of returning an object that ends the process when it is used. ([#2899](https://github.com/gtkx-org/gtkx/pull/2899))
+- `userEvent` and the MCP tools now click, drag, swipe and hold as a pointer does: GTK's own gestures take the press first, a click a widget ignores no longer activates it, and one outside an open popover only closes it. ([#2893](https://github.com/gtkx-org/gtkx/pull/2893))
+- List views paint the right rows in the frame that scrolls to them, and a list cell takes about half the memory. `DropDown` renders its popup rows again only when they change, and logs no false warning in a hidden `Activity`. ([#2892](https://github.com/gtkx-org/gtkx/pull/2892))
+- Rows of `ListView`, `GridView` and `ColumnView` keep their state when the list hides or goes to another parent, as when a split view collapses, when a first item gets children, and when a tree row moves. ([#2933](https://github.com/gtkx-org/gtkx/pull/2933))
+- A check or toggle button that moves to another group now leaves its old one. ([#2948](https://github.com/gtkx-org/gtkx/pull/2948))
+- A popover or menu inside an entry, label, image or text view now follows the size of its content instead of closing or being cut off. Reordered sidebar items keep their suffixes, and removing or hiding the focused widget no longer stops the window's shortcuts. ([#2917](https://github.com/gtkx-org/gtkx/pull/2917))
+- `userEvent` pointer helpers now wait until GTK has laid out the widget, so a click on a menu button that has just appeared opens it. They reject for a widget that gets no size, which no pointer can reach. ([#2910](https://github.com/gtkx-org/gtkx/pull/2910))
+- `getByText` no longer matches an entry's placeholder and reads the text a `GtkInscription` shows. The `value` option and `toHaveValue` need a widget that implements `Gtk.AccessibleRange`, since assistive technologies can read the numbers of no other. ([#2942](https://github.com/gtkx-org/gtkx/pull/2942))
+- An `on…` method of a registered class, a closure connected to a signal and an emission hook no longer run for an instance whose JavaScript object was garbage-collected, as a virtual function does not. ([#2947](https://github.com/gtkx-org/gtkx/pull/2947))
+- An app that uses a package built on `signal-exit`, such as `execa` or `proper-lockfile`, now quits on `SIGTERM`, `SIGINT` and `SIGHUP` instead of ignoring them. ([#2863](https://github.com/gtkx-org/gtkx/pull/2863))
+- A sidebar item now keeps its suffix when a filter hides and shows it after its row had the focus, and when `removeAll()` takes it out and it is added again. ([#2949](https://github.com/gtkx-org/gtkx/pull/2949))
+- `gtkx dev` no longer freezes the app at each save in a project folder with many files. Codegen, `gtkx build` and Vitest no longer fail on a file nothing imports that does not parse, or that imports a missing settings schema or a differing copy of one. ([#2950](https://github.com/gtkx-org/gtkx/pull/2950))
+- `userEvent` and the MCP tools now click rows as a pointer does: each press focuses, selects and activates before the next, and a new row is laid out first. They also focus text fields out of view and open links in selected labels. ([#2923](https://github.com/gtkx-org/gtkx/pull/2923))
+- A parent virtual function call given `null` for a required argument, such as `super.vfuncSnapshot(null)`, throws a `TypeError` instead of ending the process. ([#2899](https://github.com/gtkx-org/gtkx/pull/2899))
+- Calls, `GLib.Variant` and D-Bus implementations now take `readonly` arrays and `as const` tuples. ([#2908](https://github.com/gtkx-org/gtkx/pull/2908))
+- `ListView`, `GridView`, `ColumnView`, `DropDown` and `ComboRow` now take `readonly` arrays, such as `as const` choices, as their items, sections, columns and IDs. Nested arrays follow under `future.v3WiderPropTypes`. ([#2953](https://github.com/gtkx-org/gtkx/pull/2953))
+- A transition inside a `<ViewTransition>` now commits without an animation instead of ending the app. An error boundary now catches text or an element misplaced inside it when both mount in the same render, and a ref on a `<Fragment>` is refused with a clear error. ([#2876](https://github.com/gtkx-org/gtkx/pull/2876))
+- A class whose method has the name of a property it inherits now keeps the property, as in GJS, so the `ModemManager` bindings compile and `signalsLocation` on a `ModemLocation` is a boolean. ([#2871](https://github.com/gtkx-org/gtkx/pull/2871))
+- An asynchronous operation now ends once its promise settles instead of at the next garbage collection, so `Geoclue.Simple` reports every new location. ([#2863](https://github.com/gtkx-org/gtkx/pull/2863))
+- A popover or menu inside a hidden `Activity` or suspended boundary now opens again on reveal. Moving `active` to an earlier `GtkMenuButton` shows its menu. Under `future.v3ControlledRestore`, a popover without room is tried once per render, not endlessly. ([#2862](https://github.com/gtkx-org/gtkx/pull/2862))
+- Adding, moving or removing other pages no longer changes the page an `AdwViewStack`, `GtkStack`, `AdwCarousel`, `AdwToggleGroup` or preferences dialog shows, nor crashes an `AdwViewStack` during a transition. Notebook tabs are named by their `tabLabel` or `tab`, and view switchers get each page with its title. ([#2855](https://github.com/gtkx-org/gtkx/pull/2855))
+- As the app quits, the overrides of a registered class can now use the objects its public fields hold when GTK or a library still holds the instance, instead of failing because they were already released. ([#2863](https://github.com/gtkx-org/gtkx/pull/2863))
+- Stack and split view screens stay mounted when `headerShown` changes, so a screen can hide its own header with `setOptions`. A `usePreventRemove` callback can open a screen without an Adwaita critical, and `popToTopOnBlur` leaves a stack on its first screen alone. ([#2902](https://github.com/gtkx-org/gtkx/pull/2902))
+- A D-Bus message filter that cannot run during a synchronous call now lets its message through. Adding an entry to a `Gst.Toc` or returning a buffer to its pool now works and ends the object you pass, and a `Gst.Device` subclass can create its element. ([#2854](https://github.com/gtkx-org/gtkx/pull/2854))
+- The MCP server keeps answering while it loads a project's API reference, so an app that starts or restarts under `gtkx dev` in that time registers at once. ([#2946](https://github.com/gtkx-org/gtkx/pull/2946))
+- Text matchers accept `expect.stringContaining` and `expect.stringMatching`, a missing accessible name or description matches `""`, `toHaveDisplayValue` reads a `GtkEditableLabel`, and `toBeVisible` fails for a widget that is in no window. ([#2903](https://github.com/gtkx-org/gtkx/pull/2903))
+- A `ListView` or `ColumnView` no longer crashes when its `sections` change and move in the same update. Filtering a long list no longer freezes the window, and in development the rows an update removes are freed. ([#2879](https://github.com/gtkx-org/gtkx/pull/2879))
+- `Vte.Terminal.setWordCharExceptions` accepts `null`, which restores the default word characters. ([#2932](https://github.com/gtkx-org/gtkx/pull/2932))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.7.2 (2026-12-22)
 
 ### 🩹 Fixes
