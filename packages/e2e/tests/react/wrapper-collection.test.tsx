@@ -1,10 +1,35 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { registerClass } from "@gtkx/runtime";
+import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type Tagged<T> = T & { tag?: string };
+
+const onDestroy = vi.fn<() => void>();
+
+class HandlingBox extends Gtk.Box {
+    onDestroy(): void {
+        onDestroy();
+    }
+}
+
+registerClass(HandlingBox, { typeName: "GtkxHandlingBox" });
+
+const destroyedLabels: Gtk.Label[] = [];
+const destroyedTexts: string[] = [];
+
+class HandlingLabel extends Gtk.Label {
+    onDestroy(): void {
+        destroyedLabels.push(this);
+        destroyedTexts.push(this.getLabel());
+    }
+}
+
+registerClass(HandlingLabel, { typeName: "GtkxHandlingLabel" });
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -55,4 +80,42 @@ it("keeps the callbacks of a custom layout that a rendered widget owns", async (
 
     await collect();
     expect(box.current?.measure(Gtk.Orientation.HORIZONTAL, -1)).toEqual([17, 29, -1, -1]);
+});
+
+it("finalizes a removed widget without its destroy override once its wrapper is collected", async () => {
+    onDestroy.mockClear();
+    const witness = (() => {
+        const parent = new Gtk.Box();
+        const box = new HandlingBox();
+        parent.append(box);
+        parent.remove(box);
+
+        return finalizationWitness(box);
+    })();
+
+    await gcUntil(() => !isNativeHandleAlive(witness));
+    expect(isNativeHandleAlive(witness)).toBe(false);
+    expect(onDestroy).not.toHaveBeenCalled();
+});
+
+it("lends a widget that JavaScript never referenced to its destroy override", async () => {
+    (() => {
+        const builder = new Gtk.Builder();
+        builder.addFromString(
+            '<interface><object class="GtkxHandlingLabel"><property name="label">Built by GTK</property></object></interface>',
+            -1,
+        );
+    })();
+
+    await gcUntil(() => destroyedLabels.length > 0);
+    expect(destroyedTexts).toEqual(["Built by GTK"]);
+    expect(() => destroyedLabels.map((label) => label.getLabel())).toThrow();
+});
+
+it("runs the destroy override of a widget disposed while JavaScript references it", () => {
+    onDestroy.mockClear();
+    const box = new HandlingBox();
+    box.runDispose();
+
+    expect(onDestroy).toHaveBeenCalledOnce();
 });

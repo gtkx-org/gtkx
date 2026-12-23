@@ -656,6 +656,7 @@
         "callback.in callback -",
         "callback.in carray-fixed<scalar> none",
         "callback.in carray-sized<boxed> none",
+        "callback.in carray-sized<gvalue> none",
         "callback.in carray-sized<scalar> none",
         "callback.in carray-sized<string> none",
         "callback.in fundamental none",

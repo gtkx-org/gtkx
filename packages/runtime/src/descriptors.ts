@@ -119,6 +119,7 @@ type CallbackOptions = Pick<
     | "canThrow"
     | "fallbackReturn"
     | "fallbackArgIndex"
+    | "emissionValuesIndex"
     | "sharedLibrary"
     | "fallbackFnName"
     | "errorReturn"
@@ -708,6 +709,10 @@ const applyClosureOptions = (result: CallbackDescriptor, options: CallbackOption
 
     if (options.fallbackArgIndex !== undefined) {
         result.fallbackArgIndex = options.fallbackArgIndex;
+    }
+
+    if (options.emissionValuesIndex !== undefined) {
+        result.emissionValuesIndex = options.emissionValuesIndex;
     }
 
     if (options.sharedLibrary !== undefined) {

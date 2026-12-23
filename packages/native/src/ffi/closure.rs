@@ -100,6 +100,88 @@ pub(crate) enum CallbackRole {
     Vfunc,
 }
 
+/// The signal emission a `GClosure` is called for.
+struct Emission {
+    emitter: *mut gobject_ffi::GObject,
+    /// The invocation hint the closure is called with. A caller outside an emission can pass any
+    /// value, so it is only compared.
+    hint: *mut c_void,
+    closure: *mut gobject_ffi::GClosure,
+    is_left_to_parent: Cell<bool>,
+}
+
+impl Emission {
+    /// Leaves the emission to the handler the closure overrides, unless the closure is a handler
+    /// connected to the emitter, which overrides none, or is called outside an emission.
+    ///
+    /// # Safety
+    ///
+    /// The emitter and the closure must be live.
+    unsafe fn refuse(&self) {
+        let hint = unsafe { gobject_ffi::g_signal_get_invocation_hint(self.emitter) };
+        if hint.cast() != self.hint {
+            return;
+        }
+        let handler = unsafe {
+            gobject_ffi::g_signal_handler_find(
+                self.emitter,
+                gobject_ffi::G_SIGNAL_MATCH_ID | gobject_ffi::G_SIGNAL_MATCH_CLOSURE,
+                (*hint).signal_id,
+                0,
+                self.closure,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        self.is_left_to_parent.set(handler == 0);
+    }
+}
+
+thread_local! {
+    /// The emission that the closure about to be called on this thread is called for.
+    static EMISSION: Cell<*const Emission> = const { Cell::new(std::ptr::null()) };
+}
+
+/// Calls `closure` through `marshal` for the emission of `emitter` that `hint` names. The closure
+/// refuses an emitter whose JavaScript wrapper was collected, and the call then returns whether the
+/// handler that the closure overrides has to run in its place.
+pub(crate) fn call_for_emission(
+    closure: *mut gobject_ffi::GClosure,
+    emitter: *mut gobject_ffi::GObject,
+    hint: *mut c_void,
+    marshal: impl FnOnce(),
+) -> bool {
+    let emission = Emission {
+        emitter,
+        hint,
+        closure,
+        is_left_to_parent: Cell::new(false),
+    };
+    EMISSION.set(&raw const emission);
+    marshal();
+    EMISSION.set(std::ptr::null());
+
+    emission.is_left_to_parent.get()
+}
+
+/// The object that emits the signal whose parameters are `values`, or null when `values` is null or
+/// the emitter is no `GObject`.
+///
+/// # Safety
+///
+/// `values` must be null or point to the initialized parameters of an emission, the emitter first.
+pub(crate) unsafe fn emitter_of(values: *const gobject_ffi::GValue) -> *mut gobject_ffi::GObject {
+    if values.is_null() {
+        return std::ptr::null_mut();
+    }
+    unsafe {
+        if gobject_ffi::g_type_is_a((*values).g_type, gobject_ffi::G_TYPE_OBJECT) == 0 {
+            return std::ptr::null_mut();
+        }
+        gobject_ffi::g_value_peek_pointer(values).cast()
+    }
+}
+
 /// Positions of the `GClosureMarshal` arguments that name the emission a skipped call belonged to.
 const MARSHAL_N_PARAM_VALUES: usize = 2;
 const MARSHAL_PARAM_VALUES: usize = 3;
@@ -1413,17 +1495,25 @@ impl ClosureData {
     }
 
     /// Whether this is a virtual function implementation called on an instance whose JavaScript
-    /// wrapper was collected. The implementation could no longer reach the instance's JavaScript
-    /// state, so the implementation it overrides runs instead.
-    unsafe fn overrides_collected_instance(&self, args: &[*const c_void]) -> bool {
-        if !matches!(self.role.get(), CallbackRole::Vfunc)
-            || !matches!(self.arg_codecs.first(), Some(Codec::Object(_)))
+    /// wrapper was collected, or an emission hook called for one. It could no longer reach the
+    /// instance's JavaScript state, so the call is skipped.
+    unsafe fn is_called_for_collected(&self, args: &[*const c_void]) -> bool {
+        let instance = if let Some(index) = self.emission_values_index {
+            unsafe { emitter_of(read_pointer_arg(args, self.arg_slot(index)).cast()) }
+        } else if matches!(self.role.get(), CallbackRole::Vfunc)
+            && matches!(self.arg_codecs.first(), Some(Codec::Object(_)))
         {
+            unsafe { *args[0].cast::<*mut gobject_ffi::GObject>() }
+        } else {
             return false;
-        }
-        let instance = unsafe { *args[0].cast::<*mut gobject_ffi::GObject>() };
+        };
 
         !instance.is_null() && unsafe { value::wrapper::is_collected(instance) }
+    }
+
+    /// The position in a call's logical arguments of the first word of the argument at `index`.
+    fn arg_slot(&self, index: usize) -> usize {
+        self.arg_codecs[..index].iter().map(ffi_slot_count).sum()
     }
 
     /// Reports, once per callback, a call from a thread other than the one that owns the JavaScript
@@ -1516,7 +1606,7 @@ unsafe fn skip_call(
         // SAFETY: `logical_args` are the arguments of the call being skipped, in logical order.
         unsafe { data.release_handed_args(logical_args) };
         if let Some(index) = data.fallback_arg_index {
-            let slot: usize = data.arg_codecs[..index].iter().map(ffi_slot_count).sum();
+            let slot = data.arg_slot(index);
             // SAFETY: `prepare` accepts only an argument that holds an instance, whose slot holds
             // one pointer word.
             let value = unsafe { logical_args[slot].cast::<*mut c_void>().read_unaligned() };
@@ -1559,6 +1649,7 @@ struct ForeignCall {
     args: *const *const c_void,
     logical_args: *const *const c_void,
     data: *const ClosureData,
+    emission: *const Emission,
 }
 
 // SAFETY: only the owning thread dereferences the pointers, and only while the calling thread waits
@@ -1594,13 +1685,15 @@ impl Handoff {
             args,
             logical_args,
             data,
+            emission,
         } = self.call;
         // SAFETY: the stage is `Running`, so the calling thread is waiting with its frame, and the
         // callback data it was invoked with, alive until `_finished` moves the stage on.
         unsafe {
             let data = &*data;
             let logical_args = std::slice::from_raw_parts(logical_args, data.native_arg_count);
-            call_on_owner(&*cif, &mut *result, args, logical_args, data);
+            let emission = emission.as_ref();
+            call_on_owner(&*cif, &mut *result, args, logical_args, data, emission);
         }
     }
 
@@ -1649,12 +1742,19 @@ unsafe fn call_on_owner(
     args: *const *const c_void,
     logical_args: &[*const c_void],
     data: &ClosureData,
+    emission: Option<&Emission>,
 ) {
     if release_queue::is_retiring()
         || data.js_fn.borrow().is_none()
-        || unsafe { data.overrides_collected_instance(logical_args) }
+        || unsafe { data.is_called_for_collected(logical_args) }
     {
         unsafe { skip_call(cif, result, args, logical_args, data) };
+        return;
+    }
+    if let Some(emission) = emission
+        && unsafe { value::wrapper::is_collected(emission.emitter) }
+    {
+        unsafe { emission.refuse() };
         return;
     }
     if lends_javascript_memory() {
@@ -1698,6 +1798,7 @@ unsafe fn call_from_other_thread(
     args: *const *const c_void,
     logical_args: &[*const c_void],
     data: &ClosureData,
+    emission: *const Emission,
 ) -> bool {
     let handoff = Arc::new(Handoff {
         call: ForeignCall {
@@ -1706,6 +1807,7 @@ unsafe fn call_from_other_thread(
             args,
             logical_args: logical_args.as_ptr(),
             data,
+            emission,
         },
         stage: Mutex::new(HandoffStage::Waiting),
         changed: Condvar::new(),
@@ -1722,6 +1824,7 @@ unsafe extern "C" fn closure_entry(
     data: &ClosureData,
 ) {
     *result = data.fallback_return;
+    let emission = EMISSION.replace(std::ptr::null());
     guard_ffi_boundary("callback entry", || {
         let mut logical_args: SmallVec<[*const c_void; 8]> =
             SmallVec::from_elem(std::ptr::null(), data.native_arg_count);
@@ -1729,8 +1832,12 @@ unsafe extern "C" fn closure_entry(
             logical_args[logical_index] = unsafe { *args.add(native_index) };
         }
         if data.owner.is_current_thread() {
-            unsafe { call_on_owner(cif, result, args, &logical_args, data) };
-        } else if !unsafe { call_from_other_thread(cif, result, args, &logical_args, data) } {
+            // SAFETY: `call_for_emission` keeps the emission in its frame until this call returns.
+            let emission = unsafe { emission.as_ref() };
+            unsafe { call_on_owner(cif, result, args, &logical_args, data, emission) };
+        } else if !unsafe {
+            call_from_other_thread(cif, result, args, &logical_args, data, emission)
+        } {
             unsafe { data.warn_foreign_thread(&logical_args) };
             unsafe { skip_call(cif, result, args, &logical_args, data) };
             data.release_skipped_oneshot();

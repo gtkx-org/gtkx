@@ -530,6 +530,9 @@ const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition =>
                     ...(descriptor.fallbackArgIndex === undefined
                         ? {}
                         : { fallbackArgIndex: descriptor.fallbackArgIndex }),
+                    ...(descriptor.emissionValuesIndex === undefined
+                        ? {}
+                        : { emissionValuesIndex: descriptor.emissionValuesIndex }),
                     ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
                 },
             ),

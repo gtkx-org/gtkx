@@ -57,6 +57,16 @@ installSignalDispatch(LifetimeProbe, ["disposing"], {
         }),
     emit: () => undefined,
 });
+installSignalDispatch(LifetimeProbe, ["ending"], {
+    callback: () =>
+        t.callback([{ ...t.object("borrowed"), isCallScoped: true }, t.void], t.void, {
+            hasDestroy: true,
+            destroyKind: "closureNotify",
+            hasUserData: true,
+            userDataIndex: 1,
+        }),
+    emit: () => undefined,
+});
 
 class ProbeImpl extends LifetimeProbe {
     value = 7;
@@ -72,15 +82,21 @@ const newProbe = t.fn(library, "gtkx_lifetime_probe_new", {
     args: [],
     returns: t.object("full"),
 }) as () => LifetimeProbe;
+const createAndDrop = t.bind(library, "gtkx_lifetime_probe_create_and_drop", [t.gtype], t.uint32);
 const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
 const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
 const probeEmit = t.bind(library, "gtkx_lifetime_probe_emit", [t.object()], t.void);
+const probeSetEmitsOnThread = t.bind(library, "gtkx_lifetime_probe_set_emits_on_thread", [t.object()], t.void);
+const probeMeasure = t.bind(library, "gtkx_lifetime_probe_measure", [t.object()], t.int32);
 const probeBump = t.bind(library, "gtkx_lifetime_probe_bump", [t.object()], t.void);
 const probeCount = t.bind(library, "gtkx_lifetime_probe_count", [t.object()], t.int32);
 const probeDisposals = t.bind(library, "gtkx_lifetime_probe_disposals", [t.uint32], t.uint32);
+const probeDefaults = t.bind(library, "gtkx_lifetime_probe_defaults", [t.uint32], t.uint32);
+const probeDisposedMeasure = t.bind(library, "gtkx_lifetime_probe_disposed_measure", [t.uint32], t.int32);
 const probeDisposedProbe = t.bind(library, "gtkx_lifetime_probe_disposed_probe", [t.uint32], t.int32);
 const probeWasFinalized = t.bind(library, "gtkx_lifetime_probe_was_finalized", [t.uint32], t.boolean);
 const hold = t.bind(library, "gtkx_lifetime_hold", [t.object()], t.void);
+const emitHeld = t.bind(library, "gtkx_lifetime_held_emit", [t.uint32], t.void);
 const heldAt = t.fn(library, "gtkx_lifetime_held", { args: [{ type: t.uint32 }], returns: t.object("borrowed") }) as (
     index: number,
 ) => GObject.Object;
@@ -91,13 +107,25 @@ const callProbe = (object: GObject.Object): number => probeCall(getHandle(object
 const emitDisposing = (object: GObject.Object): void => {
     probeEmit(getHandle(object));
 };
+const setEmitsOnThread = (object: GObject.Object): void => {
+    probeSetEmitsOnThread(getHandle(object));
+};
+const measure = (object: GObject.Object): number => probeMeasure(getHandle(object)) as number;
 const bump = (object: GObject.Object): void => {
     probeBump(getHandle(object));
 };
 const getCount = (object: GObject.Object): number => probeCount(getHandle(object)) as number;
 const disposals = (id: number): number => probeDisposals(id) as number;
+const defaults = (id: number): number => probeDefaults(id) as number;
+const disposedMeasure = (id: number): number => probeDisposedMeasure(id) as number;
 const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
+/** Emits "disposing" on an object native code holds without giving the object to JavaScript. */
+const emitHeldDisposing = (index: number): void => {
+    emitHeld(index);
+};
+/** Creates an instance in native code and drops it there, so JavaScript never holds it, and returns its id. */
+const createAndDropNatively = (type: bigint): number => createAndDrop(type) as number;
 const holdNatively = (object: GObject.Object): void => {
     hold(getHandle(object));
 };
@@ -105,16 +133,22 @@ const holdNatively = (object: GObject.Object): void => {
 export {
     bump,
     callProbe,
+    createAndDropNatively,
     getCount,
+    defaults,
     disposals,
+    disposedMeasure,
     disposedProbe,
     emitDisposing,
+    emitHeldDisposing,
     getId,
     heldAt,
     holdNatively,
     isFinalized,
     LifetimeProbe,
+    measure,
     newProbe,
     ProbeImpl,
     release,
+    setEmitsOnThread,
 };

@@ -9,7 +9,7 @@ use napi_derive::napi;
 use crate::api::bind::FunctionSignature;
 use crate::api::native_result;
 use crate::ffi::Stash;
-use crate::ffi::closure::{CallbackRole, ClosureState};
+use crate::ffi::closure::{CallbackRole, ClosureState, call_for_emission, emitter_of};
 use crate::ffi::codec::{
     CallbackCodec, CallbackReleasePolicy, CallbackScope, Codec, DestroyNotifyKind, Encoder as _,
 };
@@ -118,6 +118,49 @@ unsafe extern "C" fn marshal_borrowed_object(
     }
 }
 
+/// Runs a closure through `marshal`, a [`MarshalFn`]. When a default handler refuses the emitter of
+/// its signal, the handler it overrides runs instead.
+unsafe extern "C" fn marshal_emission(
+    closure: *mut gobject_ffi::GClosure,
+    return_value: *mut gobject_ffi::GValue,
+    n_param_values: u32,
+    param_values: *const gobject_ffi::GValue,
+    invocation_hint: *mut c_void,
+    marshal: *mut c_void,
+) {
+    // SAFETY: `create_closure` passes the marshal of the closure it creates, and GLib passes the
+    // arguments of a marshal.
+    unsafe {
+        let marshal = std::mem::transmute::<*mut c_void, MarshalFn>(marshal);
+        let run = || {
+            marshal(
+                closure,
+                return_value,
+                n_param_values,
+                param_values,
+                invocation_hint,
+                std::ptr::null_mut(),
+            );
+        };
+        let emitter = if invocation_hint.is_null() || n_param_values == 0 {
+            std::ptr::null_mut()
+        } else {
+            emitter_of(param_values)
+        };
+        if emitter.is_null() {
+            run();
+            return;
+        }
+        // GLib chains the innermost emission of the instance, which another thread may have started
+        // since.
+        if call_for_emission(closure, emitter, invocation_hint, run)
+            && gobject_ffi::g_signal_get_invocation_hint(emitter).cast() == invocation_hint
+        {
+            gobject_ffi::g_signal_chain_from_overridden(param_values, return_value);
+        }
+    }
+}
+
 #[napi(
     discriminant = "kind",
     discriminant_case = "camelCase",
@@ -135,7 +178,9 @@ pub enum FunctionOptions {
 /// Creates an owned callback pointer or a `GClosure` from a compiled signature.
 /// For closures, a generic marshal calls the typed callback; otherwise the callback is the marshal.
 /// A floating closure stays as `g_cclosure_new` returns it, for C to adopt by sinking it. Any other
-/// is sunk, so that C sinking it cannot take the handle's own reference.
+/// is sunk, so that C sinking it cannot take the handle's own reference. A closure does not run for
+/// a signal of an instance whose wrapper was collected; the handler that a default handler overrides
+/// runs instead.
 #[napi(catch_unwind, ts_return_type = "ExternalObject<Handle>")]
 pub fn create_function<'e>(
     env: &'e Env,
@@ -238,6 +283,11 @@ fn create_closure(
             gobject_ffi::g_closure_sink(closure);
         }
         gobject_ffi::g_closure_set_marshal(closure, Some(marshal));
+        gobject_ffi::g_closure_set_meta_marshal(
+            closure,
+            marshal as *mut c_void,
+            Some(marshal_emission),
+        );
     }
     Ok(handle)
 }

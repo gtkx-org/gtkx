@@ -142,11 +142,13 @@ export { classSignalMember, naturalSignalMember, signalEmitMapOverride, signalMa
 export { emitSignalByName, signalConnect, signalEmit };
 export { hasSignalListener } from "./signal.js";
 export {
+    borrowsEmitter,
     canonicalSignalName,
     connectSignal,
     connectSignalByName,
     emitSignal,
     installSignalDispatch,
+    overrideSignalClassClosure,
     signalReturnsValue,
     type RegisteredSignalName,
     type SignalEmitArguments,
@@ -177,6 +179,7 @@ export { initializeWrapper } from "./wrapper-brand.js";
 export { onTerminationSignal } from "./exit-hook.js";
 export { keepAlive } from "./keep-alive.js";
 export {
+    addWrapperHandler,
     alloc,
     deferFinalization,
     type ExternalObject,

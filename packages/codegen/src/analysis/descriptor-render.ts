@@ -7,6 +7,7 @@ import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
 import {
+    emissionValuesFor,
     errorReturnValue,
     fallbackArgumentFor,
     fallbackFunctionFor,
@@ -518,8 +519,9 @@ const callbackNameOption = (context: ModuleContext, ref: TypeId | undefined): st
 };
 
 /**
- * The `sharedLibrary` and `fallbackFnName` options of a callback of type `ref` whose skipped calls run a C function, or
- * the `fallbackArgIndex` option of one whose skipped calls return an argument.
+ * The `sharedLibrary` and `fallbackFnName` options of a callback of type `ref` whose skipped calls run a C function,
+ * the `fallbackArgIndex` option of one whose skipped calls return an argument, or the `emissionValuesIndex` and
+ * `fallbackReturn` options of an emission hook, which stays installed when a call is skipped.
  */
 const skippedCallOptions = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const type = underlyingType(context.library, ref);
@@ -528,10 +530,17 @@ const skippedCallOptions = (context: ModuleContext, ref: TypeId | undefined): st
         return [];
     }
     const callbackName = `${type.namespace.name}.${type.value.name}`;
+    const indexOf = (parameter: string): string =>
+        String(type.value.parameters.findIndex(({ name }) => name === parameter));
+    const emissionValues = emissionValuesFor(callbackName);
+
+    if (emissionValues !== undefined) {
+        return [`emissionValuesIndex: ${indexOf(emissionValues)}`, "fallbackReturn: 1"];
+    }
     const argument = fallbackArgumentFor(callbackName);
 
     if (argument !== undefined) {
-        return [`fallbackArgIndex: ${String(type.value.parameters.findIndex(({ name }) => name === argument))}`];
+        return [`fallbackArgIndex: ${indexOf(argument)}`];
     }
     const fallbackFnName = fallbackFunctionFor(callbackName);
 
