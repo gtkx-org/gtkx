@@ -1,3 +1,4 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
@@ -8,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
 const uniqueName = createTypeNameFactory("_");
@@ -209,6 +211,45 @@ describe("iterating a Gio.ListModel", () => {
         box.append(first);
         box.append(second);
         expect([...box.observeChildren()]).toEqual([first, second]);
+    });
+
+    it.each([
+        {
+            owner: "Adw.TabView",
+            createOwner: () => {
+                const view = new Adw.TabView();
+                view.append(new Gtk.Label({}));
+                view.append(new Gtk.Label({}));
+                return view;
+            },
+        },
+        {
+            owner: "Gtk.Notebook",
+            createOwner: () => {
+                const notebook = new Gtk.Notebook();
+                notebook.appendPage(new Gtk.Label({}), null);
+                notebook.appendPage(new Gtk.Label({}), null);
+                return notebook;
+            },
+        },
+        {
+            owner: "Gtk.Assistant",
+            createOwner: () => {
+                const assistant = new Gtk.Assistant();
+                assistant.appendPage(new Gtk.Label({}));
+                assistant.appendPage(new Gtk.Label({}));
+                return assistant;
+            },
+        },
+    ])("lists the pages of a $owner and logs no critical", async ({ createOwner }) => {
+        const pages = createOwner().getPages();
+        const listed: GObject.Object[] = [];
+        const criticals = await collectCriticals(() => {
+            listed.push(...pages);
+        });
+
+        expect(listed).toEqual([pages.getItem(0), pages.getItem(1)]);
+        expect(criticals).toEqual([]);
     });
 
     it("lists the items of a registered JavaScript model", () => {

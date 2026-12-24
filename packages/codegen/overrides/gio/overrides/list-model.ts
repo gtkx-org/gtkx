@@ -17,7 +17,7 @@ declare module "../gio.js" {
 }
 
 function* listItems(this: ListModel): Generator<GObject.Object, void, undefined> {
-    for (let position = 0; ; position++) {
+    for (let position = 0; position < this.getNItems(); position++) {
         const item = this.getItem(position);
 
         if (item === null) {

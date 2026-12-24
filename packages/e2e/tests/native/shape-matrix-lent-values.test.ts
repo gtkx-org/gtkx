@@ -463,3 +463,51 @@ test("property.get ghashtable<string,string> full by name: GObject.getProperty r
 
     expect(criticals).toEqual([]);
 });
+
+test("property.set ghashtable<string,string> full by name: GObject.setProperty writes the table of an object only a factory creates", () => {
+    const holder = Shapes.Holder.new();
+    GObject.setProperty(holder, "labels", new Map([["4", "5"]]));
+    expect(holder.labels).toEqual(new Map([["4", "5"]]));
+    GObject.setProperty(holder, "labels", null);
+    expect(holder.labels).toBeNull();
+});
+
+test.each([
+    { property: "items", cell: "object", create: Shapes.Item.new },
+    { property: "counteds", cell: "boxed-refcounted", create: Shapes.Counted.new },
+    { property: "plains", cell: "boxed", create: (value: number) => new Shapes.Plain({ value }) },
+] as const)(
+    "property.get and property.set gptrarray<$cell> none: reads own their elements and C keeps the elements written",
+    async ({ property, create }) => {
+        await expectFixtureReleased(() => {
+            const holder = receive(Shapes.Holder.new());
+            const read = () => holder[property]?.map((value) => receive(value).getValue());
+            const readByName = () => GObject.getProperty(holder, property)?.map((value) => receive(value).getValue());
+            expect([read(), readByName()]).toEqual([
+                [1, 2, 3],
+                [1, 2, 3],
+            ]);
+
+            holder[property] = [create(4), create(5)];
+            expect(read()).toEqual([4, 5]);
+            GObject.setProperty(holder, property, [create(6)]);
+            expect(readByName()).toEqual([6]);
+
+            holder[property] = null;
+            expect([holder[property], GObject.getProperty(holder, property)]).toEqual([null, null]);
+            return received.splice(0);
+        });
+    },
+);
+
+test("property.get and property.set gptrarray<string> none: reads copy the strings and C keeps the strings written", () => {
+    const holder = Shapes.Holder.new();
+    expect([holder.names, GObject.getProperty(holder, "names")]).toEqual([
+        ["1", "2", "3"],
+        ["1", "2", "3"],
+    ]);
+    holder.names = ["4", "5"];
+    expect(holder.names).toEqual(["4", "5"]);
+    GObject.setProperty(holder, "names", ["6"]);
+    expect(holder.names).toEqual(["6"]);
+});

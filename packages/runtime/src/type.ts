@@ -8,7 +8,6 @@ import {
     gtypeT,
     type HashTableDescriptor,
     isGtypeDescriptor,
-    type ObjectDescriptor,
     refT,
     sizedArrayT,
     stringT,
@@ -243,14 +242,8 @@ const getClosureType = (): bigint => resolveType(LIB, "g_closure_get_type");
 const isScalarGArray = (descriptor: ArrayDescriptor): boolean =>
     descriptor.arrayKind === "garray" && isScalarStorageDescriptor(toAbi(descriptor.itemDescriptor));
 
-const isObjectPtrArray = (
-    descriptor: ArrayDescriptor,
-): descriptor is ArrayDescriptor & {
-    itemDescriptor: ObjectDescriptor;
-} => descriptor.arrayKind === "gptrarray" && descriptor.itemDescriptor.kind === "object";
-
 function resolveArrayType(descriptor: ArrayDescriptor): bigint {
-    if (isObjectPtrArray(descriptor)) {
+    if (descriptor.arrayKind === "gptrarray") {
         return resolveType(LIB, "g_ptr_array_get_type");
     }
 
@@ -353,7 +346,6 @@ export {
     getByteArrayType,
     getClosureType,
     isScalarGArray,
-    isObjectPtrArray,
     isStringHashTable,
     getErrorType,
     getStrvType,

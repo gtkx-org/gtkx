@@ -82,6 +82,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "value", exports: "*", needsBootstrap: true },
     ],
     gsk: [{ module: "transform", exports: [], needsBootstrap: true }],
+    gst: [{ module: "child-proxy", exports: [], interfaces: { ChildProxy: "extendChildProxy" } }],
     gtk: [
         { module: "accessible", exports: [], needsBootstrap: true, interfaces: { Accessible: "extendAccessible" } },
         { module: "application", exports: ["Application"], needsBootstrap: true },
