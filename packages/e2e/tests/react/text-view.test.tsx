@@ -557,6 +557,21 @@ const TypedLine = ({ hasTag }: { hasTag: boolean }) => {
     );
 };
 
+const UpperCaseLine = () => {
+    const [text, setText] = useState("one two three");
+
+    return (
+        <GtkTextView
+            accessibleLabel="Editor"
+            buffer={
+                <GtkTextBuffer onChanged={(buffer) => setText(getBufferText(buffer).toUpperCase())}>
+                    <GtkTextTag weight={Pango.Weight.BOLD}>{text}</GtkTextTag>
+                </GtkTextBuffer>
+            }
+        />
+    );
+};
+
 const FILES: Record<string, string[]> = {
     "a.ts": ["const a = 1;\n", "export default a;\n"],
     "b.ts": ["const b = 2;\n", "export default b;\n"],
@@ -1321,6 +1336,87 @@ describe("render - TextBuffer content writes", () => {
         expect(hasTagAtOffset(buffer, "diagnostic", 13)).toBe(false);
         await userEvent.keyboard("{Control>}z{/Control}");
         expect(getBufferText(buffer)).toBe("const label = 1;");
+    });
+
+    it("keeps the cursor after the typed text while a handler renders it in upper case", async () => {
+        await render(<UpperCaseLine />);
+        const view = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        await act(() => {
+            buffer.placeCursor(buffer.getIterAtOffset(3));
+        });
+        await userEvent.type(view, "xy", { shouldFocus: false });
+        expect(getBufferText(buffer)).toBe("ONEXY TWO THREE");
+        expect(buffer.cursorPosition).toBe(5);
+    });
+
+    it("keeps a selection and its direction when children rewrite the text at both of its ends", async () => {
+        const { buffer, rerender } = await renderTextBuffer("one\nkept\ntwo three", (text: string) => (
+            <GtkTextTag weight={Pango.Weight.BOLD}>{text}</GtkTextTag>
+        ));
+        buffer.selectRange(buffer.getIterAtOffset(13), buffer.getIterAtOffset(2));
+        await rerender("first\nkept\nTWO THREE");
+        expect(buffer.cursorPosition).toBe(15);
+        expect(buffer.getIterAtMark(buffer.getSelectionBound()).getOffset()).toBe(2);
+    });
+
+    it("leaves the cursor after the text that children give an empty buffer", async () => {
+        const { buffer, rerender } = await renderTextBuffer("draft", (text: string) => text);
+        expect(buffer.cursorPosition).toBe(5);
+        await rerender("");
+        await rerender("another");
+        expect(buffer.cursorPosition).toBe(7);
+    });
+
+    it("tells cursor handlers where children leave the cursor, once their tags are in place", async () => {
+        const reports: [number, boolean][] = [];
+        const Editor = ({ text }: { text: string }) => (
+            <GtkTextView
+                accessibleLabel="Editor"
+                buffer={
+                    <GtkTextBuffer
+                        onNotifyCursorPosition={(offset, buffer) => {
+                            reports.push([offset, hasTagAtOffset(buffer, "bold", offset - 1)]);
+                        }}
+                    >
+                        <GtkTextTag name="bold" weight={Pango.Weight.BOLD}>
+                            {text}
+                        </GtkTextTag>
+                    </GtkTextBuffer>
+                }
+            />
+        );
+        const { rerender } = await render(<Editor text="one two" />);
+        const buffer = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor", as: Gtk.TextView }).getBuffer();
+        await act(() => {
+            buffer.placeCursor(buffer.getIterAtOffset(3));
+        });
+        reports.length = 0;
+        await rerender(<Editor text="one three" />);
+        await rerender(<Editor text="number one three" />);
+        expect(reports).toEqual([[10, true]]);
+    });
+
+    it("tells an undo handler that the text its children render cleared the history", async () => {
+        const reports: boolean[] = [];
+        const Editor = ({ text }: { text: string }) => (
+            <GtkTextView
+                accessibleLabel="Editor"
+                buffer={
+                    <GtkTextBuffer
+                        onNotifyCanUndo={(canUndo) => {
+                            reports.push(canUndo);
+                        }}
+                    >
+                        {text}
+                    </GtkTextBuffer>
+                }
+            />
+        );
+        const { rerender } = await render(<Editor text="one" />);
+        await userEvent.type(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor" }), "x");
+        await rerender(<Editor text="two" />);
+        expect(reports).toEqual([true, false]);
     });
 
     it("keeps the text its children render out of the undo history", async () => {

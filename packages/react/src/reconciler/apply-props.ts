@@ -532,7 +532,7 @@ const flushPlacedPositions = (): void => {
 };
 
 const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
-    if (heldText(buffer) === text) {
+    if (heldText(buffer, text) === text) {
         return;
     }
 
@@ -1626,7 +1626,7 @@ const settleControlledProps = (node: ElementNode): void => {
     }
 
     for (const [name, value] of controlledValues(node, info)) {
-        const prevValue = isBufferText(node, name) ? heldText(node.object) : shownValue(node.object, name);
+        const prevValue = isBufferText(node, name) ? heldText(node.object, value) : shownValue(node.object, name);
 
         if (Object.is(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
