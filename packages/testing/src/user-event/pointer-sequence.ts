@@ -758,7 +758,11 @@ type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gt
  * and the target GTK picks there, the deepest widget that can be targeted. When that is outside the widget, as when the
  * widget is scrolled out of view or covered, the target is the deepest one the widget has at the point.
  */
-const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation | null => {
+const locatePress = (
+    widget: Gtk.Widget,
+    at: PointerOptions = {},
+    flags: Gtk.PickFlags = Gtk.PickFlags.DEFAULT,
+): PressLocation | null => {
     const native = getNativeWidget(widget);
 
     if (native === null) {
@@ -767,9 +771,9 @@ const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation
 
     const point = pointerPoint(widget, at);
     const [, origin] = widget.computePoint(native, new Graphene.Point(point));
-    const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
+    const picked = native.pick(origin.x, origin.y, flags);
     const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
-    const target = isInside ? picked : (widget.pick(point.x, point.y, Gtk.PickFlags.DEFAULT) ?? widget);
+    const target = isInside ? picked : (widget.pick(point.x, point.y, flags) ?? widget);
 
     return { widget, point, native, target };
 };
@@ -899,6 +903,7 @@ const dropUnrooted = (state: UserEventState): void => {
 
 /** Forgets where the pointer is: no motion controller holds it. */
 const forgetPointer = (state: UserEventState): void => {
+    state.hideTooltip?.();
     keepHovered(state, () => false);
     state.position = null;
     state.unwatchTarget?.();
@@ -956,6 +961,7 @@ const crossPaths = (state: UserEventState, location: PressLocation | null): void
  * moves the pointer between surfaces.
  */
 const crossPointer = (state: UserEventState, location: PressLocation | null): void => {
+    state.hideTooltip?.();
     dropUnrooted(state);
     const [from] = state.hovered;
 
@@ -1276,6 +1282,8 @@ const pressPointer = (sequence: PointerSequence): void => {
         return;
     }
 
+    sequence.state.hideTooltip?.();
+
     if (dismissPopovers(location.target)) {
         sequence.pressed.clear();
 
@@ -1401,12 +1409,14 @@ export {
     hoverPointer,
     isPointerHandled,
     leavePointer,
+    locatePress,
     mappedPath,
     movePointer,
     movePointerOnto,
     patchMethods,
     pointerGesturesFor,
     pointerPoint,
+    pointInWidget,
     pressPointer,
     pressTargetFor,
     releasePointer,
@@ -1419,4 +1429,5 @@ export {
     type PointerOptions,
     type PointerSequence,
     type PointerSequenceOptions,
+    type PressLocation,
 };

@@ -854,6 +854,11 @@ describe("gtkx mcp", () => {
                             name="canvas"
                             contentWidth={120}
                             contentHeight={80}
+                            hasTooltip
+                            onQueryTooltip={(x, _y, _isKeyboard, tooltip) => {
+                                tooltip.setText(x < 60 ? "left half" : "right half");
+                                return true;
+                            }}
                             controllers={
                                 <>
                                     <GtkEventControllerMotion onMotion={(x, y) => setSeen(\`motion \${x},\${y}\`)} />
@@ -877,6 +882,7 @@ describe("gtkx mcp", () => {
                     text: "Hovered",
                 });
                 expect(await queryWidgets(client, { by: "text", value: "motion 10.5,5" })).toHaveLength(1);
+                expect(await queryWidgets(client, { by: "text", value: "left half" })).toHaveLength(1);
                 await callTool(client, "gtkx_click", { widgetId: canvas?.id, x: 30, y: 20 });
                 expect(await queryWidgets(client, { by: "text", value: "pressed 1 30,20" })).toHaveLength(1);
                 await callTool(client, "gtkx_pointer", { widgetId: canvas?.id, input: "[MouseRight]", y: 6 });
@@ -916,7 +922,12 @@ describe("gtkx mcp", () => {
                                         onDragBegin={(x, y) => setStart(\`\${x},\${y}\`)}
                                         onDragEnd={(x, y) => setSeen(\`dragged from \${start} by \${x},\${y}\`)}
                                     />
-                                    <GtkGestureZoom onScaleChanged={(scale) => setSeen(\`scale \${scale}\`)} />
+                                    <GtkGestureZoom
+                                        onScaleChanged={(scale, self) => {
+                                            const [, x, y] = self.getBoundingBoxCenter();
+                                            setSeen(\`scale \${scale} at \${x},\${y}\`);
+                                        }}
+                                    />
                                     <GtkEventControllerScroll
                                         flags={Gtk.EventControllerScrollFlags.VERTICAL}
                                         onScroll={(_dx, dy, self) => {
@@ -928,6 +939,24 @@ describe("gtkx mcp", () => {
                                 </>
                             }
                         />
+                        <GtkBox name="halves" halign={Gtk.Align.START}>
+                            {["left", "right"].map((half) => (
+                                <GtkDrawingArea
+                                    key={half}
+                                    contentWidth={60}
+                                    contentHeight={20}
+                                    controllers={
+                                        <GtkEventControllerScroll
+                                            flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                                            onScroll={() => {
+                                                setSeen(\`wheel on the \${half}\`);
+                                                return true;
+                                            }}
+                                        />
+                                    }
+                                />
+                            ))}
+                        </GtkBox>
                         <GtkScrolledWindow
                             name="list"
                             vexpand
@@ -948,11 +977,16 @@ describe("gtkx mcp", () => {
                     await callTool(client, "gtkx_drag", { widgetId: canvas?.id, dx: 40, dy: 10, startX: 5, startY: 6 }),
                 ).toEqual({ isError: false, text: "Dragged" });
                 expect(await queryWidgets(client, { by: "text", value: "dragged from 5,6 by 40,10" })).toHaveLength(1);
-                expect(await callTool(client, "gtkx_zoom", { widgetId: canvas?.id, scale: 1.5 })).toEqual({
+                expect(
+                    await callTool(client, "gtkx_zoom", { widgetId: canvas?.id, scale: 1.5, x: 100, y: 20 }),
+                ).toEqual({
                     isError: false,
                     text: "Zoomed",
                 });
-                expect(await queryWidgets(client, { by: "text", value: "scale 1.5" })).toHaveLength(1);
+                expect(await queryWidgets(client, { by: "text", value: "scale 1.5 at 100,20" })).toHaveLength(1);
+                const [halves] = await queryWidgets(client, { by: "name", value: "halves" });
+                await callTool(client, "gtkx_scroll", { widgetId: halves?.id, y: 1, atX: 10, atY: 10 });
+                expect(await queryWidgets(client, { by: "text", value: "wheel on the left" })).toHaveLength(1);
                 const [row] = await queryWidgets(client, { by: "text", value: "Row 3" });
                 expect(await callTool(client, "gtkx_scroll", { widgetId: row?.id, y: 120 })).toEqual({
                     isError: false,

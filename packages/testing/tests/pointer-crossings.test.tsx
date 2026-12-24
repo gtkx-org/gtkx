@@ -168,6 +168,34 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         expect(hoverStateFor(second)).toEqual({ hasHoverState: true, containsPointer: true });
     });
 
+    it("moves the pointer to the point it scrolls at, so a map can zoom about it", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkDrawingArea
+                name="map"
+                contentWidth={120}
+                contentHeight={80}
+                controllers={
+                    <>
+                        <GtkEventControllerMotion onMotion={(x, y) => events.push(`motion ${x},${y}`)} />
+                        <GtkEventControllerScroll
+                            flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                            onScroll={() => {
+                                events.push("scroll");
+
+                                return true;
+                            }}
+                        />
+                    </>
+                }
+            />,
+        );
+
+        await userEvent.scroll(screen.getByName("map"), { y: -1 }, { x: 20, y: 30 });
+
+        expect(events).toEqual(["motion 20,30", "scroll"]);
+    });
+
     it("enters once when it clicks where hover moved the pointer, and presses again without moving", async () => {
         const { events, first } = await renderButtons();
 

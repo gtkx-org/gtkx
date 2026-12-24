@@ -44,6 +44,7 @@ import {
 } from "./pointer-sequence.js";
 import { locateTarget } from "./pointer-target.js";
 import type { UserEventState } from "./state.js";
+import { showTooltip } from "./tooltip.js";
 import { usageError } from "../usage-error.js";
 
 /**
@@ -149,13 +150,19 @@ const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: numbe
     return isComputed ? { x: translated.x, y: translated.y } : { x, y };
 };
 
-/** Moves the pointer onto a point of the widget, or its center. */
+/** Moves the pointer onto a point of the widget, or its center, then shows the tooltip there. */
 const hover = async (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<void> => {
     const { widget, at } = await locateTarget(target, options);
 
-    await wrapPointerEvent(widget, () => {
-        hoverPointer(state, widget, at);
-    });
+    await wrapPointerEvent(
+        widget,
+        () => {
+            hoverPointer(state, widget, at);
+        },
+        () => {
+            showTooltip(state, widget, at);
+        },
+    );
 };
 
 /** Moves the pointer off the widget. */
@@ -169,14 +176,16 @@ const unhover = async (state: UserEventState, target: Gtk.Accessible): Promise<v
 
 /**
  * Runs `begin`, `update` with the change, then `end` on the two-finger gestures of the widget or its nearest ancestor
- * that has one, each in its own act scope. The gestures report the target's center as their bounding box center.
+ * that has one, each in its own act scope. The gestures report a point of the target, or its center, as their bounding
+ * box center.
  */
 const touch = async <T extends TouchGesture>(
     target: Gtk.Accessible,
     type: ControllerConstructor<T>,
     change: (gesture: T) => void,
+    options: PointerOptions = {},
 ): Promise<void> => {
-    const { widget, at } = await locateTarget(target);
+    const { widget, at } = await locateTarget(target, options);
     const owner = once(() => findControllerOwner(widget, type));
     const step = (emit: (gesture: T) => void) => (): void => {
         const { widget: ownerWidget, controllers } = owner();
@@ -212,16 +221,31 @@ const touch = async <T extends TouchGesture>(
 };
 
 /** Rotates a widget's gestures. */
-const rotate = (target: Gtk.Accessible, angle: number, deltaAngle: number = angle): Promise<void> =>
-    touch(target, Gtk.GestureRotate, (gesture) => {
-        gesture.emit("angle-changed", angle, deltaAngle);
-    });
+const rotate = (
+    target: Gtk.Accessible,
+    angle: number,
+    deltaAngle: number = angle,
+    options?: PointerOptions,
+): Promise<void> =>
+    touch(
+        target,
+        Gtk.GestureRotate,
+        (gesture) => {
+            gesture.emit("angle-changed", angle, deltaAngle);
+        },
+        options,
+    );
 
 /** Zooms a widget's gestures. */
-const zoom = (target: Gtk.Accessible, scale: number): Promise<void> =>
-    touch(target, Gtk.GestureZoom, (gesture) => {
-        gesture.emit("scale-changed", scale);
-    });
+const zoom = (target: Gtk.Accessible, scale: number, options?: PointerOptions): Promise<void> =>
+    touch(
+        target,
+        Gtk.GestureZoom,
+        (gesture) => {
+            gesture.emit("scale-changed", scale);
+        },
+        options,
+    );
 
 /**
  * Presses the pointer on the widget, then runs `steps`, releases it and leaves it until the double-click time runs
@@ -576,6 +600,7 @@ const drop = async (
             }),
             async () => {
                 requireDropTarget(widget);
+                state.hideTooltip?.();
                 await reach(pointer, widget, point);
                 native = widget.getNative();
                 native?.addController(claim);
@@ -649,6 +674,7 @@ const dragAndDrop = async (
                 approachPointer(state, source, from);
             }),
             async () => {
+                state.hideTooltip?.();
                 sources = findControllerOwner(source, Gtk.DragSource).controllers;
                 restoreContent = offerContent(sources, content);
                 pressedAt = await handOverPointer(state, () => reach(pointer, source, pointerPoint(source, from)));

@@ -216,6 +216,13 @@ Turn on the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/Futur
 
 Turn on the [`v3PointerCrossings`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3pointercrossings) future flag to make every pointer helper move the pointer onto its target first, as a user's pointer does. `click(button)` then runs the button's hover handlers before it presses, `hover` followed by `click` on the same widget gives one `enter`, and a `drag` that ends over another widget leaves the dragged widget and enters the other one at the release. `hover` with a button held moves the pointer as GTK's implicit grab does: only the pressed widget gets motion, and the crossing happens at the release. The pointer stays where the last helper left it, so the widgets under it keep the `:hover` state and their motion controllers' `containsPointer()` returns `true`. When the widget under the pointer is hidden or removed, the pointer leaves it at once and enters the widget now under it.
 
+`hover` also shows the tooltip at that point, without the delay a user waits for, so a test reads what the user reads. A widget without `hasTooltip` shows none:
+
+```tsx
+await userEvent.hover(chart, { x: 150, y: 50 });
+expect(await screen.findByText("December")).toBeVisible();
+```
+
 ### Sliders and drag and drop
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
@@ -231,6 +238,14 @@ await userEvent.keyboard(map, "{Control>}");
 await userEvent.scroll(map, { y: -1 });
 await userEvent.keyboard(map, "{/Control}");
 await userEvent.scroll(list, { y: 600 });
+```
+
+The wheel turns over the widget's center, or over the point you pass last. A map that zooms about the pointer reads the pointer from its motion controller, so hover the point first unless `v3PointerCrossings` is on. `zoom(widget, scale)` and `rotate(widget, angle)` pinch around the center, or around the point you pass last:
+
+```ts
+await userEvent.hover(map, { x: 20, y: 20 });
+await userEvent.scroll(map, { y: -1 }, { x: 20, y: 20 });
+await userEvent.zoom(map, 1.5, { x: 20, y: 20 });
 ```
 
 Real input differs in its units. A wheel notch moves a scrolled window by its page size to the power 2/3, not by a set number of pixels, and a touchpad gives scroll controllers distances in surface pixels, which `getUnit()` reports as `Gdk.ScrollUnit.SURFACE`.

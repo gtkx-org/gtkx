@@ -147,17 +147,22 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     ),
     "widget.scroll": targeted(
         ServerRequestParamsSchemas["widget.scroll"],
-        async (ctx, { testing, target }, { x, y }) => {
-            const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.scroll(target, { x, y }));
+        async (ctx, { testing, target }, { x, y, atX, atY }) => {
+            const { isHandled } = await interact(ctx, testing, () =>
+                testing.userEventReports.scroll(target, { x, y }, { x: atX, y: atY }),
+            );
 
             return { success: true, isHandled };
         },
     ),
-    "widget.zoom": targeted(ServerRequestParamsSchemas["widget.zoom"], async (ctx, { testing, target }, { scale }) => {
-        await interact(ctx, testing, () => testing.userEvent.zoom(target, scale));
+    "widget.zoom": targeted(
+        ServerRequestParamsSchemas["widget.zoom"],
+        async (ctx, { testing, target }, { scale, x, y }) => {
+            await interact(ctx, testing, () => testing.userEvent.zoom(target, scale, { x, y }));
 
-        return { success: true };
-    }),
+            return { success: true };
+        },
+    ),
     "widget.slide": widgetTargeted(
         ServerRequestParamsSchemas["widget.slide"],
         async (ctx, { testing, widget }, { value }) => {

@@ -6,7 +6,14 @@ import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import { locateTarget } from "./pointer-target.js";
-import { approachPointer, crossingSteps, mappedPath, patchMethods, pressTargetFor } from "./pointer-sequence.js";
+import {
+    approachPointer,
+    crossingSteps,
+    mappedPath,
+    patchMethods,
+    type PointerOptions,
+    pressTargetFor,
+} from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
 
 /** A scroll along each axis, in wheel notches for scroll controllers and in pixels for a scrolled window. */
@@ -213,9 +220,14 @@ const deliverScroll = (target: Gtk.Widget, scroll: Scroll): boolean => {
     );
 };
 
-/** Turns the mouse wheel over the widget's center, and returns whether anything handled the scroll. */
-const scroll = async (state: UserEventState, target: Gtk.Accessible, delta: ScrollDelta): Promise<boolean> => {
-    const { widget, at } = await locateTarget(target);
+/** Turns the mouse wheel over a point of the widget, or its center, and returns whether anything handled the scroll. */
+const scroll = async (
+    state: UserEventState,
+    target: Gtk.Accessible,
+    delta: ScrollDelta,
+    options: PointerOptions = {},
+): Promise<boolean> => {
+    const { widget, at } = await locateTarget(target, options);
     let isHandled = false;
 
     await wrapPointerEvent(
@@ -224,6 +236,7 @@ const scroll = async (state: UserEventState, target: Gtk.Accessible, delta: Scro
             approachPointer(state, widget, at);
         }),
         async () => {
+            state.hideTooltip?.();
             isHandled = deliverScroll(pressTargetFor(widget, at), {
                 x: delta.x ?? 0,
                 y: delta.y ?? 0,
