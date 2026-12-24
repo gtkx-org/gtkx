@@ -31,7 +31,7 @@ import {
     type TabOptions,
 } from "./keyboard.js";
 import { pointer, type PointerInput } from "./pointer.js";
-import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
+import { forgetPointer, type PointerOptions, unwatchResets } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
 import { type ScrollDelta, scroll } from "./scroll.js";
 import { createInitialState, defaultState, type UserEventState } from "./state.js";
@@ -63,6 +63,16 @@ type UserEvent = {
      * GTK offers no public way to add a column to the sort. As in Testing Library, a click that nothing handles is not
      * an error. Under `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless
      * it is there already, and stays there.
+     *
+     * In a list box or a flow box that does not activate its children on a single click, Control held with `keyboard`
+     * adds the clicked child to the selection or removes it, and Shift extends the selection to it, as the selection
+     * mode allows.
+     *
+     * An autohide popover that opens during the press takes the pointer, as in GTK: the gestures that received the
+     * press emit `cancel`, and no widget receives the release. The menu of a menu bar item does, and so does a context
+     * menu that a press handler pops up. A popover that React state shows opens after the release of a click, so press
+     * and release with `pointer` when a test needs it to open in between. A widget that is disabled or hidden during
+     * the press cancels its gestures too.
      *
      * A click that lands on another widget with a click gesture of its own, such as a color swatch, an entry's icon or
      * a `VteTerminal`, is made with the headless display's pointer, so the gesture gets the real event it reads. That
@@ -174,8 +184,9 @@ type UserEvent = {
     swipe: (widget: Gtk.Accessible, velocityX: number, velocityY: number) => Promise<void>;
     /**
      * Presses the pointer at the given point, holds it until long-press gestures emit `pressed` there, and releases
-     * it. GTK's own gestures can take the press as for {@link UserEvent.drag}. Rejects when neither the widget nor an
-     * ancestor has a long-press gesture.
+     * it. The "+" or "−" of a spin button steps the value at the press and once more while it is held. GTK's own
+     * gestures can take the press as for {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a
+     * long-press gesture or is such a button.
      */
     longPress: (widget: Gtk.Accessible, x?: number, y?: number) => Promise<void>;
     /**
@@ -344,8 +355,10 @@ type UserEvent = {
      * menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. When a widget there has such a gesture
      * of its own, as a text field, a tab of an `AdwTabBar` or a `VteTerminal` does for its menu, the headless display's
      * pointer makes the click as for {@link UserEvent.click}. A trailing `>` only presses a button, as in
-     * `[MouseRight>]`, which reaches no such gesture, and a leading `/` releases it. The button is pressed at a point
-     * in the widget, or at its center, and released where it was pressed, whichever widget the release names. Under
+     * `[MouseRight>]`, which reaches no such gesture, and a leading `/` releases it. On the "+" and "−" of a spin
+     * button, the middle button moves the value by a page, and the release of the right one moves it to its limit. The
+     * button is pressed at a point in the widget, or at its center, and released where it was pressed, whichever widget
+     * the release names. However long a test waits before the release, only `longPress` holds a button. Under
      * `future.v3PointerCrossings`, the pointer first moves onto the press point as `hover` moves it, `hover` moves the
      * held pointer, and a release first moves it onto the point in the widget it names, then crosses onto the widget
      * under it as `drag` does at its release.
@@ -464,6 +477,11 @@ const userEventReports = {
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.shiftedKeys.clear();
+
+    for (const held of defaultState.heldButtons.values()) {
+        unwatchResets(held);
+    }
+
     defaultState.heldButtons.clear();
     forgetPointer(defaultState);
 };

@@ -104,6 +104,7 @@ import {
     renderShortcutHost,
     returningCallCounter,
     type ShortcutHostOptions,
+    spinButtonPart,
 } from "./event-render-setup.js";
 import { collectCriticals } from "./criticals.js";
 import { bufferText } from "./text-buffer-helpers.js";
@@ -208,21 +209,6 @@ const POINTER_CLICKS = [
     ["click", (widget: Gtk.Widget) => userEvent.click(widget)],
     ["pointer", (widget: Gtk.Widget) => userEvent.pointer(widget, "[MouseLeft]")],
 ] as const;
-
-const spinButtonPart = (part: "up" | "down"): Gtk.Widget => {
-    const spinButton = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON);
-    let child = spinButton.getFirstChild();
-
-    while (child !== null && !child.hasCssClass(part)) {
-        child = child.getNextSibling();
-    }
-
-    if (child === null) {
-        throw new Error(`The spin button has no "${part}" button`);
-    }
-
-    return child;
-};
 
 const renderMenuApp = async (log: string[], renderMenu: (menu: ReactElement) => ReactNode): Promise<void> => {
     const menu = (

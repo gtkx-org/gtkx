@@ -15,14 +15,15 @@ import {
     pressPointer,
     releasePointer,
     restPointer,
+    unwatchResets,
 } from "./pointer-sequence.js";
 
 /**
  * A pointer action token, as in Testing Library: a full click (`[MouseLeft]`, `[MouseRight]`, `[MouseMiddle]`), a
  * button press (`[MouseLeft>]`) or a button release (`[/MouseLeft]`). `click`, `down` and `up` are the left button.
  * The left button clicks the widget as `click` does; the right and middle buttons reach only the gestures listening
- * for them, such as a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` that opens a context menu, or the one with
- * which a text field opens its own.
+ * for them, such as a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` that opens a context menu, the one with
+ * which a text field opens its own, or that of a spin button's "+" and "−".
  */
 type PointerInput =
     | "click"
@@ -97,7 +98,10 @@ const pointerSteps = (
     const sequence = createClickSequence(state, widget, button, options);
 
     if (action === "click") {
-        state.heldButtons.delete(button);
+        if (held !== undefined) {
+            unwatchResets(held);
+            state.heldButtons.delete(button);
+        }
 
         return clickSteps(sequence, 1);
     }
