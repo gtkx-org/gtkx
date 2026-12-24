@@ -231,6 +231,13 @@ type InkExtents = {
     height: number;
 };
 
+/**
+ * Receives the next bytes of the output cairo writes to a stream, such as a PDF, in order and each time as a copy of
+ * their own. When it throws, cairo writes no more, and the call that made cairo write, such as `Surface.finish`,
+ * throws the same error. It must not use the surface that is being written.
+ */
+type WriteFunc = (data: Uint8Array<ArrayBuffer>) => void;
+
 export type {
     CairoGlyph,
     CairoTextCluster,
@@ -254,4 +261,5 @@ export type {
     RectangleData,
     RgbaColor,
     TextExtents,
+    WriteFunc,
 };

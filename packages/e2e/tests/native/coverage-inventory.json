@@ -717,6 +717,7 @@
         "field.read carray-zt<boxed-refcounted> none",
         "field.read carray-zt<struct> none",
         "field.read object none",
+        "field.read pointer none",
         "field.read scalar -",
         "field.read string none",
         "field.read struct none",

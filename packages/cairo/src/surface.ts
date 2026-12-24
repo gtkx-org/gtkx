@@ -4,16 +4,19 @@ import {
     getHandle,
     type Handle,
     opaquePointerT,
+    readPointerField,
     registerWrapperClass,
     registerWrapperClassResolver,
     reportExternalMemory,
+    resolveFunction,
     setHandle,
     t,
+    toClosure,
     wrapHandle,
     type WrapperClassResolver,
     write,
 } from "@gtkx/runtime/internal";
-import type { DeviceOffset, DeviceScale, FallbackResolution, InkExtents, RectangleData } from "./types.js";
+import type { DeviceOffset, DeviceScale, FallbackResolution, InkExtents, RectangleData, WriteFunc } from "./types.js";
 import { Device } from "./device.js";
 import {
     type Content,
@@ -22,7 +25,7 @@ import {
     type PdfOutlineFlags,
     type PdfVersion,
     type PsLevel,
-    type Status,
+    Status,
     SurfaceType,
     type SvgUnit,
     type SvgVersion,
@@ -32,8 +35,11 @@ import {
     bindCairo,
     type BoundFunction,
     cairoGType,
+    CLOSURE_FULL_T,
+    CLOSURE_T,
     DEVICE_T,
     FONT_OPTIONS_T,
+    GOBJECT_LIBRARY,
     RECTANGLE_T,
     SURFACE_FULL_T,
     SURFACE_T,
@@ -43,6 +49,7 @@ import { checkSurface, checkUnfinished } from "./status.js";
 const SURFACE_TYPE = cairoGType("cairo_gobject_surface_get_type");
 const IMAGE_DATA_T = opaquePointerT("CairoImageData");
 const LIBC_LIBRARY = "libc.so.6";
+const GLIB_LIBRARY = "libglib-2.0.so.0";
 const RECTANGLE_SIZE = 32;
 const DOUBLE = t.fieldAt(t.float64);
 const DEVICE_PAIR_ARGS = [SURFACE_T, t.float64, t.float64];
@@ -58,6 +65,25 @@ const cairoSurfaceCreateForRectangle = bindCairo(
 );
 
 const cairoSurfaceWriteToPng = bindCairo("cairo_surface_write_to_png", [SURFACE_T, t.string("borrowed")], t.int32);
+
+const WRITE_FUNC_T = t.callback(
+    [t.buffer, t.sizedArray(t.uint8, 2, "borrowed", { isBytes: true }), t.uint32],
+    t.int32,
+    { hasUserData: true, userDataIndex: 0, errorReturn: Status.WRITE_ERROR },
+);
+
+const cairoSurfaceWriteToPngStream = bindCairo("cairo_surface_write_to_png_stream", [SURFACE_T, WRITE_FUNC_T], t.int32);
+
+const cairoSurfaceSetUserData = bindCairo(
+    "cairo_surface_set_user_data",
+    [SURFACE_T, t.buffer, CLOSURE_FULL_T, t.buffer],
+    t.int32,
+);
+
+const WRITE_CLOSURE_KEY = alloc(4);
+const CCLOSURE_CALLBACK_OFFSET = 32;
+const closureRef = t.bind(GOBJECT_LIBRARY, "g_closure_ref", [CLOSURE_T], CLOSURE_FULL_T);
+const closureUnref = resolveFunction(GOBJECT_LIBRARY, "g_closure_unref");
 const cairoSurfaceStatus = bindCairo("cairo_surface_status", [SURFACE_T], t.int32);
 const cairoSurfaceFinish = bindCairo("cairo_surface_finish", [SURFACE_T], t.void);
 const cairoSurfaceFlush = bindCairo("cairo_surface_flush", [SURFACE_T], t.void);
@@ -96,6 +122,15 @@ const cairoSurfaceSupportsMimeType = bindCairo(
     t.boolean,
 );
 
+const cairoSurfaceSetMimeData = bindCairo(
+    "cairo_surface_set_mime_data",
+    [SURFACE_T, t.string("borrowed"), t.buffer, t.uint64, t.buffer, t.buffer],
+    t.int32,
+);
+
+const memdup = t.bind(GLIB_LIBRARY, "g_memdup2", [t.buffer, t.uint64], t.buffer);
+const free = resolveFunction(GLIB_LIBRARY, "g_free");
+
 const cairoImageSurfaceCreate = bindCairo("cairo_image_surface_create", [t.int32, t.int32, t.int32], SURFACE_FULL_T);
 
 const cairoImageSurfaceCreateFromPng = bindCairo(
@@ -124,10 +159,14 @@ const cairoRecordingSurfaceGetExtents = bindCairo(
 );
 
 const FILE_ARGS = [t.string("borrowed"), t.float64, t.float64];
+const STREAM_ARGS = [t.buffer, t.buffer, t.float64, t.float64];
 const ENUM_ARGS = [SURFACE_T, t.int32];
 const TEXT_ARGS = [SURFACE_T, t.string("borrowed")];
 const ENUM_LIST_OUT_ARGS = [t.ref(t.sizedArray(t.int32, 1, "borrowed")), t.ref(t.int32)];
 const cairoPdfSurfaceCreate = bindCairo("cairo_pdf_surface_create", FILE_ARGS, SURFACE_FULL_T);
+
+const cairoPdfSurfaceCreateForStream = bindCairo("cairo_pdf_surface_create_for_stream", STREAM_ARGS, SURFACE_FULL_T);
+
 const cairoPdfGetVersions = bindCairo("cairo_pdf_get_versions", ENUM_LIST_OUT_ARGS, t.void);
 const cairoPdfVersionToString = bindCairo("cairo_pdf_version_to_string", [t.int32], t.string("borrowed"));
 const cairoPdfSurfaceRestrictToVersion = bindCairo("cairo_pdf_surface_restrict_to_version", ENUM_ARGS, t.void);
@@ -159,6 +198,9 @@ const cairoPdfSurfaceSetCustomMetadata = bindCairo(
 );
 
 const cairoPsSurfaceCreate = bindCairo("cairo_ps_surface_create", FILE_ARGS, SURFACE_FULL_T);
+
+const cairoPsSurfaceCreateForStream = bindCairo("cairo_ps_surface_create_for_stream", STREAM_ARGS, SURFACE_FULL_T);
+
 const cairoPsGetLevels = bindCairo("cairo_ps_get_levels", ENUM_LIST_OUT_ARGS, t.void);
 const cairoPsLevelToString = bindCairo("cairo_ps_level_to_string", [t.int32], t.string("borrowed"));
 const cairoPsSurfaceRestrictToLevel = bindCairo("cairo_ps_surface_restrict_to_level", ENUM_ARGS, t.void);
@@ -169,6 +211,9 @@ const cairoPsSurfaceDscComment = bindCairo("cairo_ps_surface_dsc_comment", TEXT_
 const cairoPsSurfaceDscBeginSetup = bindCairo("cairo_ps_surface_dsc_begin_setup", [SURFACE_T], t.void);
 const cairoPsSurfaceDscBeginPageSetup = bindCairo("cairo_ps_surface_dsc_begin_page_setup", [SURFACE_T], t.void);
 const cairoSvgSurfaceCreate = bindCairo("cairo_svg_surface_create", FILE_ARGS, SURFACE_FULL_T);
+
+const cairoSvgSurfaceCreateForStream = bindCairo("cairo_svg_surface_create_for_stream", STREAM_ARGS, SURFACE_FULL_T);
+
 const cairoSvgGetVersions = bindCairo("cairo_svg_get_versions", ENUM_LIST_OUT_ARGS, t.void);
 const cairoSvgVersionToString = bindCairo("cairo_svg_version_to_string", [t.int32], t.string("borrowed"));
 const cairoSvgSurfaceRestrictToVersion = bindCairo("cairo_svg_surface_restrict_to_version", ENUM_ARGS, t.void);
@@ -184,6 +229,28 @@ const ownSurface = (handle: ExternalObject<Handle>): ExternalObject<Handle> => {
         const bytes = (cairoImageSurfaceGetStride(surface) as number) * (cairoImageSurfaceGetHeight(surface) as number);
         reportExternalMemory(surface, bytes);
     }
+
+    return surface;
+};
+
+const toStatusWriter =
+    (write: WriteFunc) =>
+    (data: Uint8Array<ArrayBuffer>): Status => {
+        write(data);
+
+        return Status.SUCCESS;
+    };
+
+const createForStream = (
+    create: BoundFunction,
+    write: WriteFunc,
+    widthInPoints: number,
+    heightInPoints: number,
+): ExternalObject<Handle> => {
+    const closure = closureRef(toClosure(toStatusWriter(write), WRITE_FUNC_T)) as ExternalObject<Handle>;
+    const writeFunction = readPointerField(closure, t.buffer, CCLOSURE_CALLBACK_OFFSET);
+    const surface = checkSurface(create(writeFunction, null, widthInPoints, heightInPoints) as ExternalObject<Handle>);
+    cairoSurfaceSetUserData(surface, WRITE_CLOSURE_KEY, closure, closureUnref);
 
     return surface;
 };
@@ -294,6 +361,11 @@ abstract class Surface {
         return cairoSurfaceWriteToPng(getHandle(this), filename) as Status;
     }
 
+    /** Writes the surface as a PNG through `write` and returns the resulting status. */
+    writeToPngStream(write: WriteFunc): Status {
+        return cairoSurfaceWriteToPngStream(getHandle(this), toStatusWriter(write)) as Status;
+    }
+
     /** Returns the error status of the surface, `Status.SUCCESS` when it is usable. */
     status(): Status {
         return cairoSurfaceStatus(getHandle(this)) as Status;
@@ -301,17 +373,26 @@ abstract class Surface {
 
     /**
      * Finishes the surface and drops its backend resources; further drawing reports an error. A PDF, PostScript
-     * or SVG surface writes the rest of its file now.
+     * or SVG surface writes the rest of its file or stream now, and a stream's write function is released.
      *
      * @throws {Error} When the surface is in an error state afterwards, such as when its file could not be written.
      */
     finish(): void {
         const handle = getHandle(this);
-        cairoSurfaceFinish(handle);
+
+        try {
+            cairoSurfaceFinish(handle);
+        } finally {
+            cairoSurfaceSetUserData(handle, WRITE_CLOSURE_KEY, null, null);
+        }
+
         checkSurface(handle);
     }
 
-    /** Performs any pending drawing so the backend storage is up to date. */
+    /**
+     * Performs any pending drawing so the backend storage is up to date, and removes the data `setMimeData()`
+     * attached.
+     */
     flush(): void {
         cairoSurfaceFlush(getHandle(this));
     }
@@ -336,14 +417,18 @@ abstract class Surface {
         return cairoSurfaceGetContent(getHandle(this)) as Content;
     }
 
-    /** Tells cairo the surface's storage was modified outside of cairo. */
+    /** Flushes the surface, then tells cairo that its storage was modified outside of cairo. */
     markDirty(): void {
-        cairoSurfaceMarkDirty(getHandle(this));
+        const handle = getHandle(this);
+        cairoSurfaceFlush(handle);
+        cairoSurfaceMarkDirty(handle);
     }
 
-    /** Tells cairo the given rectangle of the surface's storage was modified outside of cairo. */
+    /** Flushes the surface, then tells cairo that the given rectangle of its storage was modified outside of cairo. */
     markDirtyRectangle(x: number, y: number, width: number, height: number): void {
-        cairoSurfaceMarkDirtyRectangle(getHandle(this), x, y, width, height);
+        const handle = getHandle(this);
+        cairoSurfaceFlush(handle);
+        cairoSurfaceMarkDirtyRectangle(handle, x, y, width, height);
     }
 
     /** Sets the offset added to device coordinates when drawing onto the surface. */
@@ -404,9 +489,24 @@ abstract class Surface {
         return cairoSurfaceHasShowTextGlyphs(getHandle(this)) as boolean;
     }
 
-    /** Returns whether the surface can embed data of the given MIME type. */
+    /** Returns whether the surface can embed data of the given MIME type, which a source gets from `setMimeData()`. */
     supportsMimeType(mimeType: string): boolean {
         return cairoSurfaceSupportsMimeType(getHandle(this), mimeType) as boolean;
+    }
+
+    /**
+     * Attaches a copy of `data`, the picture this surface shows encoded as `mimeType`, such as the bytes of the JPEG
+     * file its pixels come from. A surface that supports the type and is painted with this one as its source, such
+     * as a `PdfSurface`, then embeds `data` as it is instead of the pixels. Changing this surface, by drawing on it
+     * or with `ImageSurface.setData`, removes the data.
+     *
+     * @throws {Error} When the surface is finished or in an error state.
+     */
+    setMimeData(mimeType: string, data: Uint8Array): void {
+        const handle = getHandle(this);
+        checkUnfinished(handle);
+        const copy = memdup(data, data.byteLength);
+        cairoSurfaceSetMimeData(handle, mimeType, copy, data.byteLength, free, copy);
     }
 }
 
@@ -547,6 +647,14 @@ class PdfSurface extends Surface {
         return new PdfSurface(filename, widthInPoints, heightInPoints);
     }
 
+    /**
+     * Creates a PDF surface that passes its output to `write` instead of a file, with pages of the given size in
+     * points (1/72 inch). `finish()` passes the last bytes.
+     */
+    static createForStream(write: WriteFunc, widthInPoints: number, heightInPoints: number): PdfSurface {
+        return wrapHandle(createForStream(cairoPdfSurfaceCreateForStream, write, widthInPoints, heightInPoints), this);
+    }
+
     /** Returns the PDF versions that `restrictToVersion` accepts. */
     static getVersions(): PdfVersion[] {
         return readEnumList(cairoPdfGetVersions) as PdfVersion[];
@@ -618,6 +726,14 @@ class PsSurface extends Surface {
         return new PsSurface(filename, widthInPoints, heightInPoints);
     }
 
+    /**
+     * Creates a PostScript surface that passes its output to `write` instead of a file, with pages of the given size in
+     * points (1/72 inch). `finish()` passes the last bytes.
+     */
+    static createForStream(write: WriteFunc, widthInPoints: number, heightInPoints: number): PsSurface {
+        return wrapHandle(createForStream(cairoPsSurfaceCreateForStream, write, widthInPoints, heightInPoints), this);
+    }
+
     /** Returns the PostScript language levels that `restrictToLevel` accepts. */
     static getLevels(): PsLevel[] {
         return readEnumList(cairoPsGetLevels) as PsLevel[];
@@ -687,6 +803,14 @@ class SvgSurface extends Surface {
     /** Creates an SVG surface, the same as `new SvgSurface(...)`. */
     static create(filename: string, widthInPoints: number, heightInPoints: number): SvgSurface {
         return new SvgSurface(filename, widthInPoints, heightInPoints);
+    }
+
+    /**
+     * Creates an SVG surface that passes its output to `write` instead of a file, with a document of the given size in
+     * points (1/72 inch). `finish()` passes the last bytes.
+     */
+    static createForStream(write: WriteFunc, widthInPoints: number, heightInPoints: number): SvgSurface {
+        return wrapHandle(createForStream(cairoSvgSurfaceCreateForStream, write, widthInPoints, heightInPoints), this);
     }
 
     /** Returns the SVG versions that `restrictToVersion` accepts. */
