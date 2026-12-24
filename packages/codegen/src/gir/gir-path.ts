@@ -1,24 +1,28 @@
 import type { Config, FutureOptions } from "@gtkx/config";
 import { resolveGlitterGirPath } from "@gtkx/config/internal";
-import { formatChildProcessError, resolveExecutable } from "@gtkx/utils";
+import { dataDirs, formatChildProcessError, resolveExecutable } from "@gtkx/utils";
 import { execFileSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { GIR_DIRECTORY } from "./typelib.js";
 
-const SYSTEM_GIR_PATH = "/usr/share/gir-1.0";
+const SYSTEM_GIR_PATH = `/usr/share/${GIR_DIRECTORY}`;
 const SYSTEM_TYPELIB_PATHS = ["/usr/lib64/girepository-1.0", "/usr/lib/girepository-1.0"];
 
 /**
  * The directories to search for `.gir` files, in precedence order: the config's own `girPath`, then
- * `GTKX_GIR_PATH`, then `/usr/share/gir-1.0`, then the girdir pkg-config reports for
+ * `GTKX_GIR_PATH`, then those that `g-ir-scanner` searches (`GI_GIR_PATH`, then the `gir-1.0` directories of
+ * `XDG_DATA_HOME` and `XDG_DATA_DIRS`, then `/usr/share/gir-1.0`), then the girdir pkg-config reports for
  * gobject-introspection-1.0, then the `gir-1.0` directory under its libdir, where Debian and Ubuntu install
- * architecture-dependent GIR files. Duplicates are dropped, and the system directories are included only when
- * they exist.
+ * architecture-dependent GIR files. Duplicates are dropped, and the directories after `GI_GIR_PATH` are included only
+ * when they exist.
  *
  * @throws If pkg-config is installed but fails while being queried.
  */
 const resolveGirPath = (configGirPath: string[] | undefined, root: string = process.cwd()): string[] =>
     resolveGirDirs(configGirPath, root, undefined);
+
+const searchPath = (value: string | undefined): string[] => (value ?? "").split(":").filter((path) => path.length > 0);
 
 const resolveGirDirs = (
     configGirPath: string[] | undefined,
@@ -31,13 +35,13 @@ const resolveGirDirs = (
         paths.push(...configGirPath.map((path) => resolve(root, path)));
     }
 
-    const envPath = process.env.GTKX_GIR_PATH;
+    paths.push(...searchPath(process.env.GTKX_GIR_PATH), ...searchPath(process.env.GI_GIR_PATH));
 
-    if (envPath) {
-        paths.push(...envPath.split(":").filter((path) => path.length > 0));
-    }
-
-    const systemPaths = [SYSTEM_GIR_PATH, ...queryPkgConfigGirDirs(future)];
+    const systemPaths = [
+        ...dataDirs().map((dir) => join(dir, GIR_DIRECTORY)),
+        SYSTEM_GIR_PATH,
+        ...queryPkgConfigGirDirs(future),
+    ];
     paths.push(...systemPaths.filter(existsSync));
 
     return [...new Set(paths)];
@@ -107,7 +111,7 @@ const queryPkgConfigGirDirs = (future: FutureOptions | undefined): string[] => {
     const girDir = queryPkgConfigVariable(pkgConfig, "girdir", future);
     const libDir = queryPkgConfigVariable(pkgConfig, "libdir", future);
 
-    return [girDir, libDir === undefined ? undefined : join(libDir, "gir-1.0")].filter(
+    return [girDir, libDir === undefined ? undefined : join(libDir, GIR_DIRECTORY)].filter(
         (path): path is string => path !== undefined,
     );
 };
@@ -121,7 +125,7 @@ const queryPkgConfigGirDirs = (future: FutureOptions | undefined): string[] => {
  * @throws If pkg-config is installed but fails while being queried.
  */
 const resolveTypelibPath = (future: FutureOptions | undefined): string[] => {
-    const envPath = (process.env.GI_TYPELIB_PATH ?? "").split(":").filter((path) => path.length > 0);
+    const envPath = searchPath(process.env.GI_TYPELIB_PATH);
     const pkgConfig = resolvePkgConfig();
     const typelibDir = pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", future);
 

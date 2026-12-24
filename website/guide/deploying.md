@@ -198,6 +198,38 @@ package in `deploy.depends.rpm` as well. While `deploy.depends.deb` or `deploy.d
 that package warns and names the shared libraries it must cover. Declare other system packages through
 `deploy.depends` as well.
 
+### Libraries a Flatpak needs
+
+The GNOME runtime ships GTK, libadwaita, GtkSourceView and WebKitGTK, but not every library that an app can list in
+`libraries`. Build each one that it lacks in [`deploy.flatpak.modules`](/reference/@gtkx/config/index/type-aliases/DeployFlatpakOptions#modules),
+which takes the [modules of a Flatpak manifest](https://docs.flatpak.org/en/latest/manifests.html#modules):
+
+```ts
+flatpak: {
+    modules: [
+        {
+            name: "libspelling",
+            buildsystem: "meson",
+            "config-opts": ["-Ddocs=false"],
+            cleanup: ["/share/gir-1.0"],
+            sources: [
+                {
+                    type: "archive",
+                    url: "https://download.gnome.org/sources/libspelling/0.4/libspelling-0.4.11.tar.xz",
+                    sha256: "52e53ec3fba0f604cfd0931e26af7f7241a0d4f0208dd5574f43b3589f6d28b2",
+                },
+            ],
+        },
+    ],
+},
+```
+
+A [source build](#publishing-on-flathub) generates the bindings from the GIR files that the modules install. The app does
+not need those files, so `cleanup` removes them from the package.
+
+Libraries that an [additional native addon](/guide/advanced-packaging#additional-native-addons) links need modules too
+when the runtime lacks them. A deployment without modules warns about each missing library.
+
 ### Minimum library versions
 
 Without Glitter, set the oldest GTK and libadwaita that your app supports in `deploy.minimumLibraryVersions`:

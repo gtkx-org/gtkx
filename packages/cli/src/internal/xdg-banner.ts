@@ -1,6 +1,6 @@
 import type { Rollup } from "vite";
+import { XDG_DATA_DIRS_DEFAULT } from "@gtkx/utils";
 import { outputRootUrlExpression } from "./banner.js";
-import { XDG_DATA_DIRS_DEFAULT } from "./xdg-data-dirs.js";
 
 const xdgDataDirsBanner = (chunk: Rollup.RenderedChunk): string =>
     [

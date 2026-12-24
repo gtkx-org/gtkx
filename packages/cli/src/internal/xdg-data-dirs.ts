@@ -1,4 +1,4 @@
-const XDG_DATA_DIRS_DEFAULT = "/usr/local/share:/usr/share";
+import { XDG_DATA_DIRS_DEFAULT } from "@gtkx/utils";
 
 const prependXdgDataDir = (dir: string, existing: string | undefined): string => {
     const base = existing === undefined || existing.length === 0 ? XDG_DATA_DIRS_DEFAULT : existing;
@@ -10,4 +10,4 @@ const prependXdgDataDir = (dir: string, existing: string | undefined): string =>
     return `${dir}:${base}`;
 };
 
-export { prependXdgDataDir, XDG_DATA_DIRS_DEFAULT };
+export { prependXdgDataDir };

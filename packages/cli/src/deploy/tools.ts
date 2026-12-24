@@ -41,7 +41,7 @@ const FLATPAK_BUILDER: DeployTool = {
     purpose: "builds the Flatpak",
     isOptional: false,
     isPresent: () =>
-        tryResolveExecutable("flatpak-builder") !== undefined || isFlatpakRefInstalled(FLATPAK_BUILDER_REF),
+        tryResolveExecutable("flatpak-builder") !== undefined || findFlatpakRef(FLATPAK_BUILDER_REF) !== null,
 };
 
 const FLATPAK_NODE_GENERATOR: DeployTool = {
@@ -110,14 +110,17 @@ const configuredNfpmTool = (root: string, override: string): DeployTool => ({
     isPresent: () => tryResolveExecutable(configuredNfpm(root, override)) !== undefined,
 });
 
-const isFlatpakRefInstalled = (ref: string): boolean => {
+/** Finds the directory that an installed Flatpak ref is deployed in, or returns null when it is not installed. */
+const findFlatpakRef = (ref: string): string | null => {
     const flatpak = tryResolveExecutable(FLATPAK.command);
 
     if (flatpak === undefined) {
-        return false;
+        return null;
     }
 
-    return spawnSync(flatpak, ["info", ref], { stdio: "ignore" }).status === 0;
+    const { status, stdout } = spawnSync(flatpak, ["info", "--show-location", ref], { encoding: "utf8" });
+
+    return status === 0 ? stdout.trim() : null;
 };
 
 function hasGeneratorPnpmSupport(): boolean {
@@ -177,6 +180,7 @@ export {
     configuredNfpmTool,
     DESKTOP_FILE_VALIDATE,
     FILE_TOOL,
+    findFlatpakRef,
     FLATPAK,
     FLATPAK_BUILDER,
     MSGCAT,

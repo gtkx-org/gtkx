@@ -13,12 +13,13 @@ import {
     rmSync,
     statSync,
     symlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
@@ -33,6 +34,39 @@ const installedLibrary = (soname: string): string => {
     }
 
     return realpathSync(path);
+};
+
+const writeGir = (project: ReturnType<typeof createProject>, namespace: string, sharedLibrary: string): void => {
+    project.write(
+        `gir/${namespace}-1.0.gir`,
+        `<?xml version="1.0"?>
+        <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
+          xmlns:c="http://www.gtk.org/introspection/c/1.0">
+          <include name="GLib" version="2.0"/>
+          <namespace name="${namespace}" version="1.0" shared-library="${sharedLibrary}" c:prefix="${namespace}">
+            <function name="ping" c:identifier="${namespace.toLowerCase()}_ping">
+              <return-value transfer-ownership="none"><type name="none"/></return-value>
+            </function>
+          </namespace>
+        </repository>`,
+    );
+};
+
+const installRuntime = async (directory: string, name: string, sharedLibraries: string[]): Promise<void> => {
+    const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+    const ref = `${name}/${arch}/1`;
+    const build = join(directory, "runtime");
+    const libraries = join(build, "usr/lib", `${arch}-linux-gnu`);
+    const repository = join(directory, "repository");
+    mkdirSync(libraries, { recursive: true });
+    mkdirSync(join(build, "files"));
+    writeFileSync(join(build, "metadata"), `[Runtime]\nname=${name}\nruntime=${ref}\nsdk=${ref}\n`);
+    for (const sharedLibrary of sharedLibraries) {
+        writeFileSync(join(libraries, sharedLibrary), "");
+    }
+    const flatpak = (...args: string[]) => promisify(execFile)("flatpak", args);
+    await flatpak("build-export", "--runtime", "--disable-sandbox", repository, build, "1");
+    await flatpak("install", "--user", "--noninteractive", "--no-related", repository, `runtime/${ref}`);
 };
 
 const packageDepends = async (sharedLibraries: Record<string, string>): Promise<Record<"deb" | "rpm", string[]>> => {
@@ -54,19 +88,7 @@ const packageDepends = async (sharedLibraries: Record<string, string>): Promise<
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
     for (const [namespace, sharedLibrary] of Object.entries(sharedLibraries)) {
-        project.write(
-            `gir/${namespace}-1.0.gir`,
-            `<?xml version="1.0"?>
-            <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
-              xmlns:c="http://www.gtk.org/introspection/c/1.0">
-              <include name="GLib" version="2.0"/>
-              <namespace name="${namespace}" version="1.0" shared-library="${sharedLibrary}" c:prefix="${namespace}">
-                <function name="ping" c:identifier="${namespace.toLowerCase()}_ping">
-                  <return-value transfer-ownership="none"><type name="none"/></return-value>
-                </function>
-              </namespace>
-            </repository>`,
-        );
+        writeGir(project, namespace, sharedLibrary);
     }
     await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
     const depends = (packager: string) =>
@@ -877,6 +899,60 @@ export const cards = (count: number) =>
             });
         }
         expect(module?.["build-commands"]).toContain("cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter");
+    });
+
+    it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {
+        using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
+        vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+        const configFor = (modules: unknown[]) => ({
+            applicationId: "org.gtkx.example",
+            codegen: true,
+            applicationIcon: "icon.svg",
+            agents: { reference: false, rules: false },
+            libraries: ["Shipped-1.0", "Missing-1.0"],
+            girPath: ["gir"],
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                flatpak: { runtime: "org.gtkx.Platform", runtimeVersion: "1", modules },
+            },
+        });
+        using project = createProject(configFor([]));
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        writeGir(project, "Shipped", "libshipped-1.so.0");
+        writeGir(project, "Missing", "libmissing-1.so.0");
+        const addon = installedLibrary("libgtksourceview-5.so.0");
+        const addonLibraries = readElfInfo(addon).needed;
+        const missingFromAddon = addonLibraries.filter((name) => name.startsWith("libxml2.so"));
+        expect(missingFromAddon).toHaveLength(1);
+        project.write("src/addon.node", readFileSync(addon));
+        project.write("src/index.ts", 'import addon from "./addon.node?url"; process.stdout.write(addon);');
+        const deploy = (...args: string[]) =>
+            invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak", ...args]);
+        const lacking = ["libmissing-1.so.0", ...missingFromAddon];
+        const lackingIn = (output: string) => lacking.filter((name) => output.includes(name));
+
+        expect(lackingIn(await deploy())).toEqual([]);
+
+        await installRuntime(installation.path, "org.gtkx.Platform", [
+            "libshipped-1.so.0",
+            ...addonLibraries.filter((name) => !missingFromAddon.includes(name)),
+        ]);
+        const output = await deploy("--skip-build");
+        expect(lackingIn(output)).toEqual(lacking);
+        expect(output).not.toContain("libshipped-1.so.0");
+
+        project.write("gtkx.config.ts", `export default ${JSON.stringify(configFor([{ name: "missing" }]))};`);
+        expect(lackingIn(await deploy("--skip-build"))).toEqual([]);
     });
 
     it("stops a source Flatpak whose pinned commit lacks the lockfile it installs from", async () => {

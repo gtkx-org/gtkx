@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
 import { runCliTool, runLongCliTool } from "../../internal/run-cli-tool.js";
-import { APPSTREAMCLI, DESKTOP_FILE_VALIDATE, FLATPAK, FLATPAK_BUILDER } from "../tools.js";
-import { branchFor, renderFlatpakManifest } from "./flatpak-manifest.js";
+import { APPSTREAMCLI, DESKTOP_FILE_VALIDATE, findFlatpakRef, FLATPAK, FLATPAK_BUILDER } from "../tools.js";
+import { branchFor, renderFlatpakManifest, runtimeLabelFor } from "./flatpak-manifest.js";
+import { warnMissingLibraries } from "./flatpak-runtime.js";
 import { detectPackageManager, generateNodeSources, pnpmPinFor, yarnPinFor } from "./flatpak-sources.js";
 
 type BuilderInvocation = {
@@ -53,6 +54,8 @@ async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]
         yarnPinFor(settings, manager);
         await generateNodeSources(settings, manager, pnpmPin);
     }
+
+    warnMissingLibraries(payload);
 
     return [
         {
@@ -191,7 +194,12 @@ const installFlatpak = async (settings: DeploySettings): Promise<void> => {
 
 async function packFlatpak(payload: DeployPayload): Promise<DeployArtifact[]> {
     const settings = payload.settings;
+    const wasRuntimeInstalled = findFlatpakRef(runtimeLabelFor(settings)) !== null;
     await buildFlatpak(settings);
+
+    if (!wasRuntimeInstalled) {
+        warnMissingLibraries(payload);
+    }
 
     if (settings.deploy.flatpak?.shouldInstall === true) {
         await installFlatpak(settings);
