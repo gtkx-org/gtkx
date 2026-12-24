@@ -1,24 +1,13 @@
 import type { NavigationHelpers, ParamListBase, RouteProp } from "@react-navigation/core";
-import type { Context, ReactNode } from "react";
+import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import { AdwBin, AdwTabBar, AdwTabOverview, AdwToolbarView } from "@gtkx/jsx/adw";
 import { createPortal, rootElement, useProperty, useSignal } from "@gtkx/react";
 import { takeTabPageOrigin, withAppHandlerName } from "@gtkx/react/internal";
 import { NavigationProvider } from "@react-navigation/core";
-import { FiberProvider, useContextMap } from "its-fine";
-import {
-    createContext,
-    use,
-    useContext,
-    useEffect,
-    useEffectEvent,
-    useLayoutEffect,
-    useRef,
-    useState,
-    useSyncExternalStore,
-} from "react";
-import type { AppliedOptions, PageRecord, PageStore, TabScene } from "./page-registry.js";
+import { cloneElement, createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import type { AppliedOptions, PageRecord, PageStore } from "./page-registry.js";
 import type {
     TabViewDescriptor,
     TabViewDescriptorMap,
@@ -31,16 +20,17 @@ import type {
 import { HeaderBar } from "../shared/header-bar.js";
 import { getFocusedRoute, requireDescriptor } from "../shared/routes.js";
 import {
+    findKey,
     findOwner,
+    getHome,
     hasLeft,
     holdPage,
-    keepScreens,
     recordFor,
     registerPage,
     setDropLeftTabs,
-    setOutlet,
 } from "./page-registry.js";
 import { createRouteKey, focusedKey, hasRoute, TabViewActions } from "./tab-view-router.js";
+import { type NavigatorScene, TabScreens, useKeptScreens } from "./tab-view-screens.js";
 import { useHasLoaded } from "../shared/use-has-loaded.js";
 
 type State = TabViewNavigationState<ParamListBase>;
@@ -58,17 +48,6 @@ type TabViewHostProps = TabViewNavigationConfig & {
 type TabContentProps = {
     descriptor: TabViewDescriptor;
     isFocused: boolean;
-};
-
-type HeldTabProps = {
-    record: PageRecord;
-    scene: TabScene;
-};
-
-type TabScreenProps = {
-    record: PageRecord;
-    /** The screen as the navigator that keeps it mounted renders it, while the tab belongs to that navigator. */
-    ownScene: TabScene | undefined;
 };
 
 /** The native view of the surrounding tab view navigator and access to its pages. */
@@ -156,13 +135,16 @@ const createPage = (view: Adw.TabView, store: PageStore, route: Route, placement
         applied: {},
         holder: store,
         leaving: new Set(),
-        home: store,
-        outlet: undefined,
+        home: getHome(store),
+        screenKey: createRouteKey(route.name),
+        contexts: undefined,
+        scene: undefined,
+        show: undefined,
     };
 
     registerPage(record);
     store.set(record);
-    store.addScreen(record);
+    record.home.addScreen(record);
 
     return record;
 };
@@ -278,73 +260,11 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
     }
 };
 
+/** Renders the screen of a tab, which stays mounted when a move gives the tab another route key. */
 const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
     const hasLoaded = useHasLoaded(isFocused || descriptor.options.lazy === false);
 
-    return hasLoaded ? descriptor.render() : null;
-};
-
-/**
- * Ties a tab to the navigator it belongs to: hands the screen over to the navigator that keeps it mounted, if that is
- * another one, and has the navigators the tab moved out of drop its route once the screen no longer depends on them.
- */
-const HeldTab = ({ record, scene }: HeldTabProps): ReactNode => {
-    const { holder } = scene;
-    const contexts = new Map<Context<unknown>, unknown>();
-    const outlet = record.home === holder ? undefined : record.outlet;
-
-    for (const context of outlet?.contexts ?? []) {
-        contexts.set(context, use(context));
-    }
-
-    useLayoutEffect(() => {
-        if (record.holder !== holder) {
-            return;
-        }
-
-        outlet?.show({ ...scene, contexts });
-
-        for (const store of record.leaving) {
-            record.leaving.delete(store);
-            store.refresh();
-            store.dropLeftTabs?.();
-        }
-    });
-
-    useSignal(record.host, "notify::root", holder.refresh);
-
-    return null;
-};
-
-const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
-    const ownContexts = useContextMap();
-    const [contexts] = useState(() => [...ownContexts.keys()]);
-    const [movedScene, show] = useState<TabScene | undefined>(undefined);
-    const scene = ownScene ?? (record.holder === record.home ? undefined : movedScene);
-    const holder = scene?.holder;
-    const lastHolder = useRef(holder);
-
-    const handleHolderChange = useEffectEvent(() => {
-        if (scene !== undefined && lastHolder.current !== holder) {
-            lastHolder.current = holder;
-            scene.emitFocus();
-        }
-    });
-
-    useLayoutEffect(() => {
-        setOutlet(record, { contexts, show });
-    }, [record, contexts]);
-
-    useEffect(() => {
-        handleHolderChange();
-    }, [holder]);
-
-    const values: ReadonlyMap<Context<unknown>, unknown> = scene?.contexts ?? ownContexts;
-
-    return contexts.reduce<ReactNode>(
-        (children, ScreenContext) => <ScreenContext value={values.get(ScreenContext)}>{children}</ScreenContext>,
-        scene?.content,
-    );
+    return hasLoaded ? cloneElement(descriptor.render(), { key: "screen" }) : null;
 };
 
 const TabViewHost = (props: TabViewHostProps): ReactNode => {
@@ -437,7 +357,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
         });
     });
 
-    useEffect(() => keepScreens(store), [store]);
+    useKeptScreens(store);
 
     useLayoutEffect(() => {
         syncPages(view, store, state, descriptors);
@@ -501,9 +421,14 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             return;
         }
 
-        navigation.dispatch({ type: "OPEN_TAB", payload: { ...record.route, position, pinned: page.getPinned() } });
+        const { key, name } = record.route;
+        const isTaken = hasRoute(navigation.getState(), key) && !hasLeft(store, key);
+        const route = { ...record.route, key: findKey(store, record) ?? (isTaken ? createRouteKey(name) : key) };
+
+        navigation.dispatch({ type: "OPEN_TAB", payload: { ...route, position, pinned: page.getPinned() } });
+        record.route = route;
         holdPage(store, record);
-        navigation.dispatch(TabViewActions.reorderTab(record.route.key, position));
+        navigation.dispatch(TabViewActions.reorderTab(route.key, position));
     });
 
     useSignal(view, "page-detached", (page) => {
@@ -557,7 +482,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
         if (!hasRoute(navigation.getState(), route.key)) {
             store.delete(route.key);
-            store.deleteScreen(record);
+            record.home.deleteScreen(record);
             view.closePage(record.page);
 
             return undefined;
@@ -579,7 +504,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     };
 
     const scenes = new Map(
-        state.routes.flatMap(({ key }): [PageRecord, TabScene][] => {
+        state.routes.flatMap(({ key }): [PageRecord, NavigatorScene][] => {
             const record = store.get(key);
 
             return record === undefined || hasLeft(store, key)
@@ -657,18 +582,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
                 </AdwTabOverview>
             )}
             {renderMenu === undefined ? null : createPortal(renderMenu(setRenderedMenu), rootElement)}
-            {[...scenes].map(([record, scene]) => (
-                <HeldTab key={record.route.key} record={record} scene={scene} />
-            ))}
-            {store.getScreens().map((record) =>
-                createPortal(
-                    <FiberProvider>
-                        <TabScreen record={record} ownScene={scenes.get(record)} />
-                    </FiberProvider>,
-                    record.host,
-                    record.route.key,
-                ),
-            )}
+            <TabScreens store={store} scenes={scenes} />
         </TabViewContext.Provider>
     );
 };

@@ -95,6 +95,7 @@ export {
 } from "./tab-view/create-tab-view-navigator.js";
 export { type TabViewHandle, useTabView } from "./tab-view/tab-view-host.js";
 export { TabViewActions } from "./tab-view/tab-view-router.js";
+export { TabViewScreenOwner, type TabViewScreenOwnerProps } from "./tab-view/tab-view-screens.js";
 export type {
     TabViewActionHelpers,
     TabViewActionType,
