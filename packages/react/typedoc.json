@@ -6,6 +6,7 @@
         "DeclaredValue",
         "ElementComponentProps",
         "MenuItemAttributes",
+        "OptionalPath",
         "ProjectElementConfig",
         "SettingInput",
         "SettingUpdate",

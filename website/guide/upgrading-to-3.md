@@ -48,8 +48,9 @@ export default defineConfig({
 | `v3ClosedReplyDescriptors`    | The file descriptors that a method exported with `Gio.exportDBusObject` returns close once the reply is sent. Return a new `Gio.UnixFDList` from each call, and add a descriptor that must stay open with `append`, which duplicates it. Added in 2.10.                                                                           |
 | `v3IgnoredViteConfig`         | `gtkx dev`, `gtkx storybook` and `gtkx build` ignore a `vite.config.ts` in the project. Move its plugins to `vite.plugins` in `gtkx.config.ts`, and its test options to `vitest.config.ts`. [Vite plugins](/guide/configuration-and-codegen#vite-plugins) covers it. Added in 2.10.                                               |
 | `v3ExactOutputTypes`          | An object, string or `Map` that a call returns beside a boolean is `T \| null`, as in `Gst.TagList.getString`, because it is `null` when the call returns `false`. A number that a virtual method or callback returns is never `null`, and `GLibUnix.openPipe(flags)` returns the descriptors. Handle the `null`. Added in 2.10.  |
+| `v3OptionalSchemaPath`        | A component that types a prop with `TypedSettingsSchema` also takes the import of a relocatable schema without `at(path)`. Where the component reads the schema's `path` or passes the schema to `SettingsProvider`, `readSetting` or `writeSetting`, add `& Pick<SettingsSchema, "path">` to the type. Added in 2.10.            |
 
-The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, `v3WiderPropTypes`, `v3NullableReturns`, `v3ExactNavigationTypes`, `v3TypedFormChoices` and `v3ExactOutputTypes` change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, `v3WiderPropTypes`, `v3NullableReturns`, `v3ExactNavigationTypes`, `v3TypedFormChoices`, `v3ExactOutputTypes` and `v3OptionalSchemaPath` change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
 
 ### Replace deprecated APIs
 
