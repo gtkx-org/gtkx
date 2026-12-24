@@ -1,5 +1,5 @@
 import type { NavigationState } from "@react-navigation/core";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -10,7 +10,7 @@ import {
     type TabViewScreenProps,
     usePreventRemove,
 } from "@gtkx/navigation";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -97,6 +97,31 @@ describe("tab view navigator behavior", () => {
         });
         expect(pageTitles(view)).toEqual(["First"]);
         expect(screen.getByText("First content")).toBeRooted();
+    });
+
+    it("styles its bars and slides them over the page", async () => {
+        const app = (navigator?: ComponentProps<typeof DocumentsApp>["navigator"]): ReactElement => (
+            <DocumentsApp options={{ headerShown: true }} navigator={navigator} />
+        );
+        const bar = { topBarStyle: Adw.ToolbarStyle.RAISED, extendContentToTopEdge: true };
+        const { rerender } = await render(app({ ...bar, revealTopBars: false }));
+        await screen.findByText("First content");
+        const view = getTabView("First content");
+        const bars = getAncestor(view, Adw.ToolbarView);
+        expect(bars.getTopBarStyle()).toBe(Adw.ToolbarStyle.RAISED);
+        expect(bars.getTopBarHeight()).toBe(0);
+
+        await rerender(app({ ...bar, revealTopBars: true }));
+        await waitFor(() => {
+            expect(bars.getTopBarHeight()).toBeGreaterThan(0);
+        });
+        expect(view.getHeight()).toBe(bars.getHeight());
+
+        await rerender(app());
+        expect(bars.getTopBarStyle()).toBe(Adw.ToolbarStyle.FLAT);
+        await waitFor(() => {
+            expect(view.getHeight()).toBe(bars.getHeight() - bars.getTopBarHeight());
+        });
     });
 
     it("mounts unfocused tabs when they are first selected", async () => {

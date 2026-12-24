@@ -29,7 +29,7 @@ Native interaction flows back into the state: selecting a tab emits a cancellabl
 
 Closing the last tab is left unhandled, so a parent navigator or the container's `onUnhandledAction` decides whether the window closes. A tab view inside a section of the app has no window to close; set `replaceLastTab` there, and closing the last tab replaces it with a new tab of the initial route.
 
-The overview's `open` follows the same rule as other [open-state props](/guide/modals-and-portals#closing): when given, update it from `onOpenChange`, or leave it out to let the overview open and close on its own. The [tab view configuration reference](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig) lists the tab bar, overview, menu and drop target settings.
+The overview's `open` follows the same rule as other [open-state props](/guide/modals-and-portals#closing): when given, update it from `onOpenChange`, or leave it out to let the overview open and close on its own. The [tab view configuration reference](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig) lists the settings of the bars, the overview, the menu and the drop target.
 
 ## Tab context menu
 
@@ -90,6 +90,33 @@ export const DocumentWindow = () => {
 ```
 
 To reuse a menu model that already exists, such as one shared with another widget, pass it as `menuModel` instead. A navigator given both `renderMenu` and `menuModel` throws.
+
+## Dropping content on tabs
+
+`extraDropTarget` lets tabs take other content, such as a card dragged from the page or a file from another app, and `onExtraDragDrop` receives it with the route of the tab. To refuse a tab before the drop, or to choose between a copy and a move, return the action from [`onExtraDragValue`](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig#onextradragvalue). `extraDragPreload` loads the content early enough for that handler to read it:
+
+```tsx
+import * as Gdk from "@gtkx/gi/gdk";
+import * as GObject from "@gtkx/gi/gobject";
+
+<Tabs.Navigator
+    extraDropTarget={{
+        actions: Gdk.DragAction.MOVE,
+        types: [GObject.TYPE_STRING],
+    }}
+    extraDragPreload
+    onExtraDragValue={(route, value) =>
+        canMoveCard(value?.getString(), route.params.title)
+            ? Gdk.DragAction.MOVE
+            : Gdk.DragAction.NONE
+    }
+    onExtraDragDrop={(route, value) =>
+        moveCard(value.getString(), route.params.title)
+    }
+>
+    <Tabs.Screen name="Document" component={Document} />
+</Tabs.Navigator>;
+```
 
 ## Windows and transfers
 

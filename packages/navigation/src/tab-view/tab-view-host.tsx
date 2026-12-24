@@ -1,6 +1,7 @@
 import type { NavigationHelpers, ParamListBase, RouteProp } from "@react-navigation/core";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import { AdwBin, AdwTabBar, AdwTabOverview, AdwToolbarView } from "@gtkx/jsx/adw";
 import { createPortal, rootElement, useProperty, useSignal } from "@gtkx/react";
@@ -270,7 +271,9 @@ const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
 const TabViewHost = (props: TabViewHostProps): ReactNode => {
     const { view, store, state, navigation, descriptors, replaceLastTab } = props;
     const { tabBarVisible, tabBarAutohide, tabBarExpand, tabBarInverted, overview, menuModel, renderMenu } = props;
-    const { extraDropTarget, onExtraDragDrop, onCreateWindow, onSetupMenu, shortcuts, defaultIcon } = props;
+    const { topBarStyle, extendContentToTopEdge, revealTopBars } = props;
+    const { extraDropTarget, extraDragPreload, onExtraDragValue, onExtraDragDrop } = props;
+    const { onCreateWindow, onSetupMenu, shortcuts, defaultIcon } = props;
     const [placeholder, setPlaceholder] = useState<Adw.Bin | null>(null);
     const [renderedMenu, setRenderedMenu] = useState<Gio.MenuModel | null>(null);
     const selectedPage = useProperty(view, "selectedPage");
@@ -497,6 +500,20 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
         return route === undefined ? false : (onExtraDragDrop?.(route, value) ?? false);
     };
 
+    const dropProps = {
+        extraDropTarget: extraDropTarget ?? null,
+        extraDragPreload,
+        onExtraDragValue:
+            onExtraDragValue === undefined
+                ? undefined
+                : (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-value"]>[1]): Gdk.DragAction => {
+                      const route = routeFor(page);
+
+                      return route === undefined ? Gdk.DragAction.NONE : onExtraDragValue(route, value);
+                  },
+        onExtraDragDrop: drop,
+    };
+
     const emitFocus = (key: string): void => {
         if (navigation.isFocused() && focusedKey(navigation.getState()) === key) {
             navigation.emit({ type: "focus", target: key });
@@ -544,6 +561,9 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
     const content = (
         <AdwToolbarView
+            topBarStyle={topBarStyle}
+            extendContentToTopEdge={extendContentToTopEdge}
+            revealTopBars={revealTopBars}
             top={
                 <>
                     {header}
@@ -553,8 +573,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
                         autohide={tabBarAutohide ?? true}
                         expandTabs={tabBarExpand ?? true}
                         inverted={tabBarInverted ?? false}
-                        extraDropTarget={extraDropTarget ?? null}
-                        onExtraDragDrop={drop}
+                        {...dropProps}
                     />
                 </>
             }
@@ -573,9 +592,8 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
                     open={overview.open}
                     enableNewTab={overview.enableNewTab === true && overview.onCreateTab !== undefined}
                     enableSearch={overview.enableSearch ?? true}
-                    extraDropTarget={extraDropTarget ?? null}
                     onCreateTab={createTab}
-                    onExtraDragDrop={drop}
+                    {...dropProps}
                     onNotifyOpen={withAppHandlerName("onOpenChange", (open) => overview.onOpenChange?.(open ?? false))}
                 >
                     {content}

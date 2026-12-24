@@ -57,10 +57,15 @@ function TabViewNavigator({
     tabBarAutohide,
     tabBarExpand,
     tabBarInverted,
+    topBarStyle,
+    extendContentToTopEdge,
+    revealTopBars,
     overview,
     menuModel,
     renderMenu,
     extraDropTarget,
+    extraDragPreload,
+    onExtraDragValue,
     onExtraDragDrop,
     onCreateWindow,
     onSetupMenu,
@@ -97,10 +102,15 @@ function TabViewNavigator({
             tabBarAutohide={tabBarAutohide}
             tabBarExpand={tabBarExpand}
             tabBarInverted={tabBarInverted}
+            topBarStyle={topBarStyle}
+            extendContentToTopEdge={extendContentToTopEdge}
+            revealTopBars={revealTopBars}
             overview={overview}
             menuModel={menuModel}
             renderMenu={renderMenu}
             extraDropTarget={extraDropTarget}
+            extraDragPreload={extraDragPreload}
+            onExtraDragValue={onExtraDragValue}
             onExtraDragDrop={onExtraDragDrop}
             onCreateWindow={onCreateWindow}
             onSetupMenu={onSetupMenu}

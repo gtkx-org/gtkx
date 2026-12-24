@@ -1,4 +1,5 @@
 import type * as Adw from "@gtkx/gi/adw";
+import type * as Gdk from "@gtkx/gi/gdk";
 import type * as Gio from "@gtkx/gi/gio";
 import type { AdwTabDropProps } from "@gtkx/react/internal";
 import type { FutureTypes } from "@gtkx/runtime";
@@ -190,6 +191,18 @@ type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = 
     tabBarExpand?: boolean;
     /** Whether close buttons sit at the start of tabs; defaults to `false`. */
     tabBarInverted?: boolean;
+    /**
+     * Style of the header and tab bar; defaults to `Adw.ToolbarStyle.FLAT`. A raised style gives them an opaque
+     * background, for tabs whose pages have different backgrounds or a see-through window.
+     */
+    topBarStyle?: Adw.ToolbarStyle;
+    /** Whether the page extends behind the header and tab bar, which then lie over it; defaults to `false`. */
+    extendContentToTopEdge?: boolean;
+    /**
+     * Whether the header and tab bar are shown; defaults to `true`. They slide in and out when it changes, which
+     * resizes the page unless `extendContentToTopEdge` is set.
+     */
+    revealTopBars?: boolean;
     /** Renders an `AdwTabOverview` around the view. */
     overview?: TabViewOverviewConfig<ParamList>;
     /** An existing menu model to use as the tabs' context menu. Use `renderMenu` to declare the menu in JSX instead. */
@@ -202,6 +215,21 @@ type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = 
     renderMenu?: (ref: (menu: Gio.MenuModel | null) => void) => ReactNode;
     /** Additional content accepted by drops on tabs. */
     extraDropTarget?: TabViewExtraDropTarget | null;
+    /**
+     * Whether dragged content loads when the pointer reaches a tab instead of on the drop, so that `onExtraDragValue`
+     * can decide by it; defaults to `false`.
+     */
+    extraDragPreload?: boolean;
+    /**
+     * Returns the action a drop on a tab would perform, or `Gdk.DragAction.NONE` to refuse it. It runs when the pointer
+     * reaches the tab and when the content loads or unloads, with `null` while none is loaded. Without this handler
+     * every drop is a copy, so an `extraDropTarget` whose `actions` leave out `Gdk.DragAction.COPY` needs one. It
+     * receives the value in the form `onExtraDragDrop` does.
+     */
+    onExtraDragValue?: (
+        route: TabViewRoute<ParamList>,
+        value: Parameters<Adw.TabBarSignals["extra-drag-value"]>[1],
+    ) => Gdk.DragAction;
     /**
      * Handles content dropped on a tab; returns whether the drop was accepted. It receives the dropped
      * `GObject.Value`, or what the value holds under `future.v3SignalHandlerArguments`.

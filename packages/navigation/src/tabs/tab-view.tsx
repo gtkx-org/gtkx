@@ -47,6 +47,13 @@ const useTabSelection = (navigation: TabNavigationHelpers): ((name: string | nul
         [navigation],
     );
 
+const defaultViewSwitcher = (stack: Adw.ViewStack, isTop: boolean): ReactElement =>
+    isTop ? (
+        <AdwViewSwitcher stack={stack} policy={Adw.ViewSwitcherPolicy.WIDE} />
+    ) : (
+        <AdwViewSwitcherBar stack={stack} reveal />
+    );
+
 const defaultTabHeader = ({ descriptor, viewSwitcher }: TabHeaderProps): ReactElement => (
     <HeaderBar
         options={descriptor.options}
@@ -89,24 +96,20 @@ const TabPage = ({ descriptor, isFocused, isLoaded }: TabPageProps): ReactNode =
     );
 };
 
-const TabView = ({ state, navigation, descriptors, tabBarPosition = "top" }: TabViewProps): ReactNode => {
+const TabView = ({ state, navigation, descriptors, tabBarPosition = "top", tabBar }: TabViewProps): ReactNode => {
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
     const focused = getFocusedRoute(state);
     const descriptor = requireDescriptor(descriptors, focused.key);
     const onVisibleChildChanged = useTabSelection(navigation);
-
-    const viewSwitcher =
-        stack === null ? undefined : <AdwViewSwitcher stack={stack} policy={Adw.ViewSwitcherPolicy.WIDE} />;
-
-    const hasSwitcherBar = tabBarPosition === "bottom" && stack !== null;
+    const isTop = tabBarPosition === "top";
+    const defaultSwitcher = stack === null ? undefined : defaultViewSwitcher(stack, isTop);
+    const viewSwitcher = tabBar === undefined ? defaultSwitcher : <>{tabBar({ state, navigation, descriptors })}</>;
     usePopToTopOnBlur(state, descriptors, navigation);
 
     return (
         <AdwToolbarView
-            top={
-                <TabHeader descriptor={descriptor} viewSwitcher={tabBarPosition === "top" ? viewSwitcher : undefined} />
-            }
-            bottom={hasSwitcherBar ? <AdwViewSwitcherBar stack={stack} reveal /> : undefined}
+            top={<TabHeader descriptor={descriptor} viewSwitcher={isTop ? viewSwitcher : undefined} />}
+            bottom={isTop ? undefined : viewSwitcher}
         >
             <AdwViewStack
                 ref={setStack}
