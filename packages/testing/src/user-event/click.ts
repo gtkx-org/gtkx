@@ -25,6 +25,7 @@ import {
     releasePointer,
     restPointer,
 } from "./pointer-sequence.js";
+import { locateTarget } from "./pointer-target.js";
 import type { UserEventState } from "./state.js";
 import { textClickGesture, textViewClickGesture } from "./text-click.js";
 
@@ -564,11 +565,12 @@ const createHeldSequence = (
 
 const deliverClick = async (
     state: UserEventState,
-    widget: Gtk.Widget,
+    target: Gtk.Accessible,
     nPress: number,
-    point: PointerOptions,
+    options: PointerOptions,
 ): Promise<boolean> => {
-    const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY, point);
+    const { widget, at } = await locateTarget(target, options);
+    const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY, at);
     const presses = Array.from({ length: nPress }, () =>
         joinSteps(
             () => {
@@ -595,14 +597,14 @@ const deliverClick = async (
 };
 
 /** Presses and releases a widget, and returns whether anything is known to have handled the click. */
-const click = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
-    deliverClick(state, widget, 1, options);
+const click = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
+    deliverClick(state, target, 1, options);
 
 /** Delivers a double-click gesture. */
-const dblClick = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
-    deliverClick(state, widget, 2, options);
+const dblClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
+    deliverClick(state, target, 2, options);
 /** Delivers a triple-click gesture. */
-const tripleClick = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
-    deliverClick(state, widget, 3, options);
+const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
+    deliverClick(state, target, 3, options);
 
 export { createClickSequence, createHeldSequence, click, dblClick, tripleClick };

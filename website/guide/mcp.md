@@ -93,6 +93,8 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 
 For a large window, request a subtree or limit the depth rather than reading the whole tree again. Widget IDs last only while their widgets are mounted, so query again after the UI they belong to is replaced.
 
+The widget tree leaves out the accessible objects that are not widgets, such as the links of a label, the pages of a stack or the items a custom-drawn widget exposes. `gtkx_query_widgets` finds them by role when the query sets `options.nonWidgets`, and the pointer tools, such as `gtkx_click`, take the IDs it returns.
+
 <span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
 
 <span id="errors"></span>An error the app raises while handling an interaction comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as it does for any [uncaught error](/guide/error-handling#uncaught-exceptions).

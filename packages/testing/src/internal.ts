@@ -12,6 +12,7 @@ export { cleanup, render } from "./production.js";
 export { buildRoleMatcher } from "./queries.js";
 export { renderChildren, type ChildrenBuilder } from "./render-children.js";
 export { getWidgetAccessibleName, getWidgetStates, type WidgetStates } from "./widget-accessible-properties.js";
+export { exposedAccessibles, owningWidget } from "./traversal.js";
 export { isUsageError } from "./usage-error.js";
 export { getTypeTag } from "./widget-getters.js";
 export { closeDisplayPointer, openDisplayPointer, reach, setButton } from "./user-event/display-pointer.js";

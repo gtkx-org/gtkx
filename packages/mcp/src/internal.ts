@@ -11,6 +11,7 @@ export {
     type ParamsSchema,
     RECONNECT_DELAY_MS,
     type SerializedProperty,
+    type SerializedObject,
     type SerializedWidget,
     type ServerInitiatedMethod,
     type ServerRequestParams,

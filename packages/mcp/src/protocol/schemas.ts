@@ -18,6 +18,12 @@ type SerializedWidget = {
     hiddenChildren?: number;
 };
 
+/** The summary of an accessible object that is not a widget, which has none of the fields only widgets have. */
+type SerializedObject = Omit<
+    SerializedWidget,
+    "isSensitive" | "isVisible" | "cssClasses" | "children" | "hiddenChildren"
+>;
+
 type SerializedProperty = {
     type: string;
     value: string | number | boolean | string[] | null;
@@ -81,6 +87,7 @@ const queryOptionsSchema: z.ZodObject<
         selected: z.ZodOptional<z.ZodBoolean>;
         expanded: z.ZodOptional<z.ZodBoolean>;
         busy: z.ZodOptional<z.ZodBoolean>;
+        nonWidgets: z.ZodOptional<z.ZodBoolean>;
         timeout: z.ZodOptional<z.ZodNumber>;
     },
     z.core.$strict
@@ -116,6 +123,13 @@ const queryOptionsSchema: z.ZodObject<
         .boolean()
         .optional()
         .describe('With by:"role", the busy state the widget must have; a widget without one matches false.'),
+    nonWidgets: z
+        .boolean()
+        .optional()
+        .describe(
+            'With by:"role", whether to also find the accessible objects that widgets expose and that are not widgets, ' +
+                "such as the links of a label, the pages of a stack and the items a widget draws itself.",
+        ),
     timeout: z
         .number()
         .nonnegative()
@@ -270,6 +284,7 @@ export {
     fireEventParams,
     screenshotParams,
     ServerRequestParamsSchemas,
+    type SerializedObject,
     type SerializedWidget,
     type SerializedProperty,
     type AppInfo,

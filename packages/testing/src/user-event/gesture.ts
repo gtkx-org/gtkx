@@ -42,6 +42,7 @@ import {
     restPointer,
     unhoverPointer,
 } from "./pointer-sequence.js";
+import { locateTarget } from "./pointer-target.js";
 import type { UserEventState } from "./state.js";
 import { usageError } from "../usage-error.js";
 
@@ -54,14 +55,14 @@ import { usageError } from "../usage-error.js";
 type DropContent = GObject.Value | Exclude<JsValue, null>;
 
 /**
- * Options for a drop: the point in the target widget the content is dropped at. Handlers receive the nearest point
+ * Options for a drop: the point in the target the content is dropped at. Handlers receive the nearest point
  * Wayland's 1/256 pixel can express, rounded again by GTK's single-precision transforms, so compare it with a
  * tolerance such as `expect.closeTo`.
  */
 type DropOptions = {
-    /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
+    /** Horizontal coordinate in the target, in pixels; defaults to the middle of its width. */
     x?: number | undefined;
-    /** Vertical coordinate in the target widget, in pixels; defaults to the middle of its height. */
+    /** Vertical coordinate in the target, in pixels; defaults to the middle of its height. */
     y?: number | undefined;
 };
 
@@ -80,9 +81,9 @@ type DragOffset = {
 type DragOptions = {
     /** The pressed button, such as `Gdk.BUTTON_MIDDLE`; defaults to the primary button. */
     button?: number | undefined;
-    /** Horizontal coordinate the drag begins at; defaults to 0. */
+    /** Horizontal coordinate the drag begins at; defaults to 0, or to the middle of an object that is not a widget. */
     startX?: number | undefined;
-    /** Vertical coordinate the drag begins at; defaults to 0. */
+    /** Vertical coordinate the drag begins at; defaults to 0, or to the middle of an object that is not a widget. */
     startY?: number | undefined;
     /** Number of evenly interpolated drag updates, the last of which is the requested offset; defaults to 2. */
     steps?: number | undefined;
@@ -95,9 +96,9 @@ type DragOptions = {
  * distance, rotation and the slider from 0 to 1, and tilt from -1 to 1.
  */
 type StylusSample = {
-    /** Horizontal coordinate in the widget, in pixels. */
+    /** Horizontal coordinate in the target, in pixels. */
     x: number;
-    /** Vertical coordinate in the widget, in pixels. */
+    /** Vertical coordinate in the target, in pixels. */
     y: number;
     /** The pressure of the tip, read as `Gdk.AxisUse.PRESSURE`. */
     pressure?: number;
@@ -149,30 +150,38 @@ const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: numbe
 };
 
 /** Moves the pointer onto a point of the widget, or its center. */
-const hover = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<void> =>
-    wrapPointerEvent(widget, () => {
-        hoverPointer(state, widget, options);
+const hover = async (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<void> => {
+    const { widget, at } = await locateTarget(target, options);
+
+    await wrapPointerEvent(widget, () => {
+        hoverPointer(state, widget, at);
     });
+};
 
 /** Moves the pointer off the widget. */
-const unhover = (state: UserEventState, widget: Gtk.Widget): Promise<void> =>
-    wrapPointerEvent(widget, () => {
-        unhoverPointer(state, widget);
+const unhover = async (state: UserEventState, target: Gtk.Accessible): Promise<void> => {
+    const { widget, at } = await locateTarget(target);
+
+    await wrapPointerEvent(widget, () => {
+        unhoverPointer(state, widget, at);
     });
+};
 
 /**
  * Runs `begin`, `update` with the change, then `end` on the two-finger gestures of the widget or its nearest ancestor
- * that has one, each in its own act scope. The gestures report the widget's center as their bounding box center.
+ * that has one, each in its own act scope. The gestures report the target's center as their bounding box center.
  */
-const touch = <T extends TouchGesture>(
-    widget: Gtk.Widget,
+const touch = async <T extends TouchGesture>(
+    target: Gtk.Accessible,
     type: ControllerConstructor<T>,
     change: (gesture: T) => void,
 ): Promise<void> => {
+    const { widget, at } = await locateTarget(target);
     const owner = once(() => findControllerOwner(widget, type));
     const step = (emit: (gesture: T) => void) => (): void => {
         const { widget: ownerWidget, controllers } = owner();
-        const center = toOwnerPoint(widget, ownerWidget, widget.getWidth() / 2, widget.getHeight() / 2);
+        const { x, y } = pointerPoint(widget, at);
+        const center = toOwnerPoint(widget, ownerWidget, x, y);
 
         for (const gesture of controllers) {
             const restore = patchMethods<TouchGesture>(gesture, {
@@ -187,7 +196,7 @@ const touch = <T extends TouchGesture>(
         }
     };
 
-    return wrapPointerEvent(
+    await wrapPointerEvent(
         widget,
         step((gesture) => {
             emitToHandlers(gesture, "begin");
@@ -203,14 +212,14 @@ const touch = <T extends TouchGesture>(
 };
 
 /** Rotates a widget's gestures. */
-const rotate = (widget: Gtk.Widget, angle: number, deltaAngle: number = angle): Promise<void> =>
-    touch(widget, Gtk.GestureRotate, (gesture) => {
+const rotate = (target: Gtk.Accessible, angle: number, deltaAngle: number = angle): Promise<void> =>
+    touch(target, Gtk.GestureRotate, (gesture) => {
         gesture.emit("angle-changed", angle, deltaAngle);
     });
 
 /** Zooms a widget's gestures. */
-const zoom = (widget: Gtk.Widget, scale: number): Promise<void> =>
-    touch(widget, Gtk.GestureZoom, (gesture) => {
+const zoom = (target: Gtk.Accessible, scale: number): Promise<void> =>
+    touch(target, Gtk.GestureZoom, (gesture) => {
         gesture.emit("scale-changed", scale);
     });
 
@@ -247,12 +256,19 @@ const runPointerSequence = (
 };
 
 /** Swipes a widget's gestures. */
-const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
+const swipe = async (
+    state: UserEventState,
+    target: Gtk.Accessible,
+    velocityX: number,
+    velocityY: number,
+): Promise<void> => {
+    const { widget, at } = await locateTarget(target);
     const sequence = createHeldSequence(state, widget, {
+        point: at,
         velocity: { x: velocityX, y: velocityY },
     });
 
-    return runPointerSequence(widget, Gtk.GestureSwipe, sequence, [
+    await runPointerSequence(widget, Gtk.GestureSwipe, sequence, [
         () => {
             movePointer(sequence, { x: velocityX * SWIPE_SECONDS, y: velocityY * SWIPE_SECONDS });
         },
@@ -260,10 +276,11 @@ const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, vel
 };
 
 /** Long-presses a widget. */
-const longPress = (state: UserEventState, widget: Gtk.Widget, x = 0, y = 0): Promise<void> => {
-    const sequence = createHeldSequence(state, widget, { point: { x, y } });
+const longPress = async (state: UserEventState, target: Gtk.Accessible, x?: number, y?: number): Promise<void> => {
+    const { widget, at } = await locateTarget(target, { x, y });
+    const sequence = createHeldSequence(state, widget, { point: { x: at.x ?? 0, y: at.y ?? 0 } });
 
-    return runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
+    await runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
         () => {
             holdPointer(sequence);
         },
@@ -288,11 +305,13 @@ const resolveDragUpdates = (dx: number, dy: number, options: DragOptions): DragO
 /** Drags a widget by an offset. */
 const drag = async (
     state: UserEventState,
-    widget: Gtk.Widget,
+    target: Gtk.Accessible,
     dx: number,
     dy: number,
     options: DragOptions = {},
 ): Promise<void> => {
+    const { widget, at } = await locateTarget(target, { x: options.startX, y: options.startY });
+
     if (widget instanceof Gtk.Range) {
         throw usageError(
             new TypeError(
@@ -305,7 +324,7 @@ const drag = async (
 
     const sequence = createHeldSequence(state, widget, {
         button: options.button,
-        point: { x: options.startX ?? 0, y: options.startY ?? 0 },
+        point: { x: at.x ?? 0, y: at.y ?? 0 },
     });
 
     await runPointerSequence(
@@ -345,7 +364,7 @@ const reportAxes = (sequence: PointerSequence, sample: StylusSample): void => {
 /** Draws a stroke on a widget with a stylus. */
 const stylus = async (
     state: UserEventState,
-    widget: Gtk.Widget,
+    target: Gtk.Accessible,
     samples: StylusSample[],
     options: StylusOptions = {},
 ): Promise<void> => {
@@ -355,8 +374,9 @@ const stylus = async (
         throw usageError(new TypeError("A stylus stroke needs at least one sample"));
     }
 
+    const { widget, at } = await locateTarget(target, first);
     const sequence = createHeldSequence(state, widget, {
-        point: first,
+        point: at,
         tool: createStrokeTool(samples, options),
     });
     reportAxes(sequence, first);
@@ -531,13 +551,14 @@ const beginDrag = async (
  */
 const drop = async (
     state: UserEventState,
-    widget: Gtk.Widget,
+    target: Gtk.Accessible,
     content: DropContent,
     options: DropOptions = {},
 ): Promise<void> => {
+    const { widget, at } = await locateTarget(target, options);
     const pointer = await openDisplayPointer();
     const display = widget.getDisplay();
-    const point = pointerPoint(widget, options);
+    const point = pointerPoint(widget, at);
     const claim = new Gtk.GestureClick({ propagationPhase: Gtk.PropagationPhase.CAPTURE });
     claim.connect("pressed", () => {
         claim.setState(Gtk.EventSequenceState.CLAIMED);
@@ -604,14 +625,16 @@ const drop = async (
  */
 const dragAndDrop = async (
     state: UserEventState,
-    source: Gtk.Widget,
-    target: Gtk.Widget,
+    dragged: Gtk.Accessible,
+    destination: Gtk.Accessible,
     content?: DropContent,
     options: DropOptions = {},
 ): Promise<boolean> => {
+    const { widget: source, at: from } = await locateTarget(dragged);
+    const { widget: target, at: to } = await locateTarget(destination, options);
     const pointer = await openDisplayPointer();
     const display = source.getDisplay();
-    const point = pointerPoint(target, options);
+    const point = pointerPoint(target, to);
     let restoreContent = (): void => undefined;
     let sources: Gtk.DragSource[] = [];
     let active: Gtk.DragSource | null = null;
@@ -623,12 +646,12 @@ const dragAndDrop = async (
             source,
             ...crossingSteps(() => {
                 findControllerOwner(source, Gtk.DragSource);
-                approachPointer(state, source);
+                approachPointer(state, source, from);
             }),
             async () => {
                 sources = findControllerOwner(source, Gtk.DragSource).controllers;
                 restoreContent = offerContent(sources, content);
-                pressedAt = await handOverPointer(state, () => reach(pointer, source, pointerPoint(source, {})));
+                pressedAt = await handOverPointer(state, () => reach(pointer, source, pointerPoint(source, from)));
                 await setButton(pointer, display, true);
             },
         );

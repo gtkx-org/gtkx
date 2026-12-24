@@ -337,11 +337,6 @@ const onWidget =
     (target: Gtk.Accessible, ...args: Args): Promise<void> =>
         helper(requireWidget(target), ...args);
 
-const onWidgetPair =
-    <Args extends unknown[]>(helper: (source: Gtk.Widget, target: Gtk.Widget, ...args: Args) => Promise<void>) =>
-    (source: Gtk.Accessible, target: Gtk.Accessible, ...args: Args): Promise<void> =>
-        helper(requireWidget(source), requireWidget(target), ...args);
-
 const silently =
     <Args extends unknown[]>(helper: (...args: Args) => Promise<unknown>) =>
     async (...args: Args): Promise<void> => {
@@ -368,6 +363,12 @@ type ScrollReport = { isHandled: boolean };
  * Helpers send one key, click or pointer motion after another, and React commits the state its handlers set, also from
  * a promise or a timer without a delay, before the next one. A helper resolves while work that a handler started goes on
  * setting state.
+ *
+ * Pointer helpers also take an accessible object that is not a widget, such as the link of a label, the page of a stack
+ * or an item that a widget draws and exposes. They act in the widget that exposes the object, at the middle of the
+ * object's bounds, and count the coordinates you give from the top-left corner of these bounds. A link that wraps has
+ * the bounds of its first line. They reject when the object reports no bounds. The other helpers, such as `keyboard` and
+ * `type`, take widgets only.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and
@@ -396,19 +397,19 @@ const userEvent: UserEvent = {
  */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
-        isHandled: await click(defaultState, requireWidget(target), options),
+        isHandled: await click(defaultState, target, options),
     }),
     dragAndDrop: async (
         source: Gtk.Accessible,
         target: Gtk.Accessible,
         options?: DropOptions,
     ): Promise<DragAndDropReport> => ({
-        isDropped: await dragAndDrop(defaultState, requireWidget(source), requireWidget(target), undefined, options),
+        isDropped: await dragAndDrop(defaultState, source, target, undefined, options),
     }),
     keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> =>
         reportKeyboard(defaultState, ...resolveKeyboardArgs(args)),
     scroll: async (target: Gtk.Accessible, delta: ScrollDelta): Promise<ScrollReport> => ({
-        isHandled: await scroll(defaultState, requireWidget(target), delta),
+        isHandled: await scroll(defaultState, target, delta),
     }),
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
@@ -442,14 +443,12 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
 
     return {
         setup: (overrides?: UserEventOptions): UserEvent => createInstance(state, { ...options, ...overrides }),
-        click: after(
-            onWidget(silently((widget: Gtk.Widget, options?: PointerOptions) => click(state, widget, options))),
-        ),
+        click: after(silently((target: Gtk.Accessible, options?: PointerOptions) => click(state, target, options))),
         dblClick: after(
-            onWidget(silently((widget: Gtk.Widget, options?: PointerOptions) => dblClick(state, widget, options))),
+            silently((target: Gtk.Accessible, options?: PointerOptions) => dblClick(state, target, options)),
         ),
         tripleClick: after(
-            onWidget(silently((widget: Gtk.Widget, options?: PointerOptions) => tripleClick(state, widget, options))),
+            silently((target: Gtk.Accessible, options?: PointerOptions) => tripleClick(state, target, options)),
         ),
         tab: after(onWidget(tab)),
         type: after(
@@ -463,49 +462,33 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         paste: after(onWidget(paste)),
         selectOptions: after(onWidget(selectOptions)),
         deselectOptions: after(onWidget(deselectOptions)),
-        hover: after(
-            onWidget((widget: Gtk.Widget, options?: PointerOptions): Promise<void> => hover(state, widget, options)),
+        hover: after((target: Gtk.Accessible, options?: PointerOptions) => hover(state, target, options)),
+        unhover: after((target: Gtk.Accessible) => unhover(state, target)),
+        rotate: after(rotate),
+        zoom: after(zoom),
+        swipe: after((target: Gtk.Accessible, velocityX: number, velocityY: number) =>
+            swipe(state, target, velocityX, velocityY),
         ),
-        unhover: after(onWidget((widget: Gtk.Widget): Promise<void> => unhover(state, widget))),
-        rotate: after(onWidget(rotate)),
-        zoom: after(onWidget(zoom)),
-        swipe: after(
-            onWidget((widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> =>
-                swipe(state, widget, velocityX, velocityY),
-            ),
+        longPress: after((target: Gtk.Accessible, x?: number, y?: number) => longPress(state, target, x, y)),
+        drag: after((target: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) =>
+            drag(state, target, dx, dy, options),
         ),
-        longPress: after(
-            onWidget((widget: Gtk.Widget, x?: number, y?: number): Promise<void> => longPress(state, widget, x, y)),
+        stylus: after((target: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) =>
+            stylus(state, target, samples, options),
         ),
-        drag: after(
-            onWidget((widget: Gtk.Widget, dx: number, dy: number, options?: DragOptions): Promise<void> =>
-                drag(state, widget, dx, dy, options),
-            ),
-        ),
-        stylus: after(
-            onWidget((widget: Gtk.Widget, samples: StylusSample[], options?: StylusOptions): Promise<void> =>
-                stylus(state, widget, samples, options),
-            ),
-        ),
-        drop: after(
-            onWidget((widget: Gtk.Widget, content: DropContent, options?: DropOptions): Promise<void> =>
-                drop(state, widget, content, options),
-            ),
+        drop: after((target: Gtk.Accessible, content: DropContent, options?: DropOptions) =>
+            drop(state, target, content, options),
         ),
         dragAndDrop: after(
-            onWidgetPair(
-                silently((source: Gtk.Widget, target: Gtk.Widget, content?: DropContent, options?: DropOptions) =>
-                    dragAndDrop(state, source, target, content, options),
-                ),
+            silently((source: Gtk.Accessible, target: Gtk.Accessible, content?: DropContent, options?: DropOptions) =>
+                dragAndDrop(state, source, target, content, options),
             ),
         ),
         slide: after(onWidget(slide)),
-        scroll: after(onWidget(silently((widget: Gtk.Widget, delta: ScrollDelta) => scroll(state, widget, delta)))),
+        scroll: after(silently((target: Gtk.Accessible, delta: ScrollDelta) => scroll(state, target, delta))),
         keyboard: after((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args))),
-        pointer: after(
-            onWidget((widget: Gtk.Widget, input: PointerInput, options?: PointerOptions): Promise<void> =>
-                pointer(state, widget, input, options),
-            ),
+        pointer: after((target: Gtk.Accessible, input: PointerInput, options?: PointerOptions) =>
+            pointer(state, target, input, options),
         ),
     };
 }

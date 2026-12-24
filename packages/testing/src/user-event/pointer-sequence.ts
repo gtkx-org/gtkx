@@ -11,11 +11,14 @@ import type { UserEventState } from "./state.js";
 
 type Point = { x: number; y: number };
 
-/** Options for a pointer helper: the point in the widget the pointer goes to. */
+/**
+ * Options for a pointer helper: the point in the widget the pointer goes to, or, for an accessible object that is not a
+ * widget, the point in the object's bounds.
+ */
 type PointerOptions = {
-    /** Horizontal coordinate in the widget, in pixels; defaults to the middle of its width. */
+    /** Horizontal coordinate in the target, in pixels; defaults to the middle of its width. */
     x?: number | undefined;
-    /** Vertical coordinate in the widget, in pixels; defaults to the middle of its height. */
+    /** Vertical coordinate in the target, in pixels; defaults to the middle of its height. */
     y?: number | undefined;
 };
 
@@ -1111,12 +1114,12 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
 
 /**
  * Moves the pointer off the window. When the pointer is over the widget, it leaves the widgets it is over; otherwise
- * the motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`,
- * innermost first. Under `future.v3PointerCrossings`, a pointer with a button held in the widget's window moves off it
+ * the motion controllers of the widget GTK picks at a point of the widget, or its center, and of its ancestors receive
+ * `leave`, innermost first. Under `future.v3PointerCrossings`, a pointer with a button held in the widget's window moves off it
  * as GTK's implicit grab has it: the motion reaches the widget that took the press, and the pointer leaves the
  * window's widgets only at the release.
  */
-const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
+const unhoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOptions): void => {
     if (future.v3PointerCrossings && state.heldButtons.size > 0) {
         for (const held of state.heldButtons.values()) {
             const native = getNativeWidget(held.target);
@@ -1137,7 +1140,7 @@ const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
         return;
     }
 
-    const target = pressTargetFor(widget);
+    const target = pressTargetFor(widget, at);
 
     for (const owner of mappedPath(target)) {
         for (const controller of motionControllersFor(owner, target)) {

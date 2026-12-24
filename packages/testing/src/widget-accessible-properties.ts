@@ -15,6 +15,7 @@ import {
     readAccessibleString,
 } from "./accessible-native.js";
 import { EDITABLE_ROLES, type EditableTarget, isEditable, readEditableText } from "./editable.js";
+import { getLinkText } from "./label-links.js";
 import { isNameFromAuthor, isNameFromContent, isNameProhibited } from "./role-naming.js";
 import {
     accessibleChildren,
@@ -111,7 +112,9 @@ const textDecoder = new TextDecoder();
 const TRAILING_NULS = /\0+$/;
 
 const readPropertyText = (widget: Gtk.Accessible): string | null =>
-    widget instanceof Gtk.Label ? widget.getText() || null : readFirstText(widget, TEXT_PROPERTIES);
+    widget instanceof Gtk.Label
+        ? widget.getText() || null
+        : (readFirstText(widget, TEXT_PROPERTIES) ?? (getLinkText(widget) || null));
 
 const readAccessibleTextContents = (widget: Gtk.Accessible): string | null => {
     if (!(widget instanceof Gtk.AccessibleText)) {
@@ -126,8 +129,8 @@ const readAccessibleTextContents = (widget: Gtk.Accessible): string | null => {
 
 /**
  * Returns a widget's own text by trying its label, text, and title properties in
- * order, then the contents it exposes through `Gtk.AccessibleText`, or null
- * when none produce a value.
+ * order, then the text of the link when it is a label's link, then the contents it exposes
+ * through `Gtk.AccessibleText`, or null when none produce a value.
  *
  * @param widget The widget to read text from.
  */
@@ -656,7 +659,9 @@ const getTextParts = (
     }
 
     if (!(accessible instanceof Gtk.Widget)) {
-        return [];
+        const text = property === Gtk.AccessibleProperty.LABEL ? getLinkText(accessible) : null;
+
+        return text ? [text] : [];
     }
 
     if (source !== "widget" || isNameFromContent(role)) {

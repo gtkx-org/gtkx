@@ -4,12 +4,14 @@ type TestingModule = TestingPublicModule &
     Pick<
         TestingInternalModule,
         | "buildRoleMatcher"
+        | "exposedAccessibles"
         | "getPointerTarget"
         | "getTypeTag"
         | "getWidgetAccessibleName"
         | "getWidgetStates"
         | "isUncaughtError"
         | "isUsageError"
+        | "owningWidget"
         | "userEventReports"
     >;
 type TestingModuleLoader = () => Promise<TestingModule>;
@@ -18,12 +20,14 @@ function mergeTestingModule(publicApi: TestingPublicModule, internals: TestingIn
     return {
         ...publicApi,
         buildRoleMatcher: internals.buildRoleMatcher,
+        exposedAccessibles: internals.exposedAccessibles,
         getPointerTarget: internals.getPointerTarget,
         getTypeTag: internals.getTypeTag,
         getWidgetAccessibleName: internals.getWidgetAccessibleName,
         getWidgetStates: internals.getWidgetStates,
         isUncaughtError: internals.isUncaughtError,
         isUsageError: internals.isUsageError,
+        owningWidget: internals.owningWidget,
         userEventReports: internals.userEventReports,
     };
 }
