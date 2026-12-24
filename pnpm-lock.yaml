@@ -1325,6 +1325,9 @@ importers:
       '@gtkx/cli':
         specifier: workspace:*
         version: link:../packages/cli
+      '@gtkx/codegen':
+        specifier: workspace:*
+        version: link:../packages/codegen
       '@gtkx/components':
         specifier: workspace:*
         version: link:../packages/components

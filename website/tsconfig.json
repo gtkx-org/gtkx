@@ -18,9 +18,6 @@
     "exclude": ["node_modules", ".vitepress/cache", ".vitepress/dist", "figures"],
     "references": [
         {
-            "path": "../packages/runtime"
-        },
-        {
             "path": "../packages/cli"
         },
         {
@@ -39,10 +36,16 @@
             "path": "../packages/components"
         },
         {
+            "path": "../packages/runtime"
+        },
+        {
             "path": "../packages/animated"
         },
         {
             "path": "../packages/config"
+        },
+        {
+            "path": "../packages/codegen"
         },
         {
             "path": "../packages/testing"

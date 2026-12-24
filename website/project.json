@@ -181,7 +181,7 @@
             }
         },
         "typecheck-figures": {
-            "command": "tsc -p figures/tsconfig.json && node figures/check-snapshots.ts",
+            "command": "tsc -p figures/tsconfig.json && node figures/generate-tutorial-bindings.ts && tsc -p figures/tsconfig.tutorial.json && node figures/check-snapshots.ts",
             "cache": true,
             "dependsOn": ["^build", "gtkx:bindings", "codegen-figures"],
             "inputs": ["figureSources", "sharedGlobals", "^production"],
