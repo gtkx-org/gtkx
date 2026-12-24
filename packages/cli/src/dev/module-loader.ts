@@ -35,6 +35,31 @@ const withCommonJsExports = (namespace: ModuleExports): ModuleExports => {
     );
 };
 
+/**
+ * Makes each transform of the environment return the code last saved. Vite returns the older code of a module that was
+ * saved while it was transformed, and every import that waits for that transform would run it.
+ */
+const transformSavedCode = (environment: DevEnvironment): void => {
+    const { moduleGraph } = environment;
+    const transformRequest = environment.transformRequest.bind(environment);
+
+    environment.transformRequest = async (url) => {
+        const module = await moduleGraph.getModuleByUrl(url);
+        const invalidatedAt = module?.lastInvalidationTimestamp;
+        const [transform] = await Promise.allSettled([transformRequest(url)]);
+
+        if (module?.lastInvalidationTimestamp !== invalidatedAt) {
+            return environment.transformRequest(url);
+        }
+
+        if (transform.status === "rejected") {
+            throw transform.reason;
+        }
+
+        return transform.value;
+    };
+};
+
 const createModuleEvaluator = (moduleGraph: EnvironmentModuleGraph): ModuleEvaluator => {
     const evaluator = new ESModulesEvaluator();
 
@@ -64,9 +89,11 @@ const createModuleEvaluator = (moduleGraph: EnvironmentModuleGraph): ModuleEvalu
 
 /**
  * Creates the loader of a dev session's modules. It loads them as Vite's `ssrLoadModule` does, except that every
- * property a CommonJS package exports can be imported by name, as in the build and in tests.
+ * property a CommonJS package exports can be imported by name, as in the build and in tests, and that a module saved
+ * while Vite transforms it runs with the saved code.
  */
 const createModuleLoader = (environment: DevEnvironment): DevModuleLoader => {
+    transformSavedCode(environment);
     const runner = createServerModuleRunner(environment, {
         hmr: false,
         sourcemapInterceptor: false,
