@@ -159,7 +159,9 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             watcher.on("error", (error) => failFolder(error instanceof Error ? error : new Error(String(error))));
         };
 
-        set({ folder: { path, signal, saved, save, settle }, read: load(), notes: new Map() });
+        const read = load();
+        void read.catch(() => undefined);
+        set({ folder: { path, signal, saved, save, settle }, read, notes: new Map() });
 
         return () => {
             save.flush();

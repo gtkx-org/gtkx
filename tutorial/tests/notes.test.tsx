@@ -45,7 +45,7 @@ describe("Notes", () => {
         const file = join(dirname(folder), "Not a folder");
         writeFileSync(file, "");
         Gio.Settings.new(schema.id).setString("folder", file);
-        await render(<App />, { container: rootElement, onCaughtError: () => {} });
+        await render(<App />, { container: rootElement, isReactStrictMode: true, onCaughtError: () => {} });
 
         expect(await screen.findByText("Can’t Open Folder")).toBeDefined();
 

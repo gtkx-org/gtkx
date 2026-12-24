@@ -180,9 +180,11 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             );
         };
 
+        const read = load();
+        void read.catch(() => undefined);
         set({
             folder: { path, saved, save, settle },
-            read: load(),
+            read,
             notes: new Map(),
         });
 
