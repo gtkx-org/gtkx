@@ -530,6 +530,60 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
         expect(await screen.findByText("Item Second")).toBeVisible();
     });
 
+    it("announces the text of the selected item after it changes in place", async () => {
+        const draw = (first: string): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component items={[{ id: "a", value: first }, ...abcItems().slice(1)]} selectedId="a" />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw("First"));
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "First");
+        await rerender(draw("Renamed"));
+        expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "Renamed");
+    });
+
+    it("announces the item that takes the place of a removed selected item", async () => {
+        const draw = (items: IdItem[]): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component items={items} />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw(abcItems()));
+        await rerender(draw(abcItems().slice(1)));
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "Second");
+    });
+
+    it("announces the text of its expression after the expression changes", async () => {
+        const draw = (text: string): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component expression={Gtk.ConstantExpression.newForValue(text)} items={abcItems()} />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw("one"));
+        await rerender(draw("two"));
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "two");
+    });
+
+    it("announces its accessibleValueText instead of the selected item", async () => {
+        const draw = (first: string): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component
+                    accessibleValueText="Any order"
+                    items={[{ id: "a", value: first }, ...abcItems().slice(1)]}
+                />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw("First"));
+        await rerender(draw("Renamed"));
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "Any order");
+        await userEvent.selectOptions(combo, 1);
+        expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "Any order");
+    });
+
     it("keeps its renderers when its expression changes", async () => {
         const draw = (expression: Gtk.Expression): ReactNode => (
             <AdwPreferencesGroup>
