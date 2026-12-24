@@ -74,6 +74,8 @@ GTKX does not animate React's [`<ViewTransition>`](https://react.dev/reference/r
 
 `@gtkx/animated` re-exports React Spring's platform-neutral APIs, so import hooks such as `useSpring` and `useTransition` from it rather than from `@react-spring/web`. DOM hooks such as [`useScroll`](https://www.react-spring.dev/docs/utilities/use-scroll) and [`useInView`](https://www.react-spring.dev/docs/utilities/use-in-view) have no GTK counterpart and are not exported.
 
+Under GTKX, React Spring registers the springs of a hook with the hook's `api` after the layout effects of the commit have run. `api.start` called from a layout effect therefore does nothing for a spring that the same commit added. Call `api.start` from `useEffect` instead, or keep a `useSpringValue` and start it from the layout effect, as the task list above does.
+
 ## Reduced motion
 
 GTK exposes two settings with different effects:
