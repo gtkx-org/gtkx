@@ -1,13 +1,14 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { createElement, type ElementType, type ReactNode, type Ref, useCallback, useRef } from "react";
+import { Fragment, type ReactNode, type Ref, useCallback, useRef } from "react";
 import type { GtkMediaFileElementProps } from "../prop-types.js";
+import type { Props } from "../reconciler/registry.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 type MediaFileProps = GtkMediaFileElementProps & { ref?: Ref<Gtk.MediaFile> | undefined };
 
-const createMediaFileComponent =
-    (Component: ElementType) =>
-    ({ ref, ...props }: MediaFileProps): ReactNode => {
+const createMediaFileComponent = (Component: NamedComponent<Props>): NamedComponent<MediaFileProps> => {
+    const MediaFile = ({ ref, ...props }: MediaFileProps): ReactNode => {
         const shown = useRef<Gtk.MediaFile | null>(null);
         const closeReplaced = useCallback((media: Gtk.MediaFile | null) => {
             if (media !== null && media !== shown.current) {
@@ -17,7 +18,10 @@ const createMediaFileComponent =
         }, []);
         const mergedRef = useMergedRef(ref, closeReplaced);
 
-        return createElement(Component, { ...props, ref: mergedRef, key: props.file?.getUri() });
+        return <Fragment key={props.file?.getUri()}>{Component({ ...props, ref: mergedRef })}</Fragment>;
     };
+
+    return nameComponent(MediaFile, Component.displayName);
+};
 
 export { createMediaFileComponent };

@@ -29,9 +29,12 @@ const STRING_TYPE = "s";
  * action changes when `state` does. A boolean state makes a toggle. Any other state makes a choice that an item
  * selects by passing the value as its target.
  */
-const StatefulAction: StatefulActionComponent = StatefulActionImpl as StatefulActionComponent;
-
-function StatefulActionImpl({ state, stateType, onStateChange, ...rest }: StatefulActionImplProps): ReactNode {
+const StatefulAction: StatefulActionComponent = function StatefulAction({
+    state,
+    stateType,
+    onStateChange,
+    ...rest
+}: StatefulActionImplProps): ReactNode {
     const type = stateType ?? (typeof state === "boolean" ? BOOLEAN_TYPE : STRING_TYPE);
     const variant = useMemo(() => new GLib.Variant(type, state), [type, state]);
     const parameterType = useMemo(() => (type === BOOLEAN_TYPE ? null : GLib.VariantType.new(type)), [type]);
@@ -48,6 +51,6 @@ function StatefulActionImpl({ state, stateType, onStateChange, ...rest }: Statef
             }}
         />
     );
-}
+} as StatefulActionComponent;
 
 export { StatefulAction };

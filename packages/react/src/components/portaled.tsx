@@ -1,23 +1,18 @@
-import type { ElementType, ReactNode } from "react";
-import type { Props } from "../reconciler/registry.js";
+import type { ReactNode } from "react";
 import type { Container } from "../reconciler/render-root.js";
 import { rootElement } from "../reconciler/root-element.js";
 import { createPortal } from "../reconciler/root.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 const useRootContainer = (): Container => rootElement;
 
-const createPortaledComponent = (
-    Component: ElementType,
+const createPortaledComponent = <P,>(
+    Component: NamedComponent<P>,
     useContainer: () => Container = useRootContainer,
-): ((props: unknown) => ReactNode) => {
-    const PortaledComponent = (props: unknown): ReactNode =>
-        createPortal(<Component {...(props as Props)} />, useContainer());
+): NamedComponent<P> => {
+    const PortaledComponent = (props: P): ReactNode => createPortal(Component(props), useContainer());
 
-    if (process.env.NODE_ENV !== "production") {
-        PortaledComponent.displayName = typeof Component === "string" ? Component : Component.displayName;
-    }
-
-    return PortaledComponent;
+    return nameComponent(PortaledComponent, Component.displayName);
 };
 
 export { createPortaledComponent };

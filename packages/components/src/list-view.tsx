@@ -40,9 +40,7 @@ type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
  * Renders a Gtk.ListView from declarative items or sections, with per-row rendering,
  * controlled selection, and controlled tree expansion.
  */
-const ListView: ListViewComponent = ListViewImpl as ListViewComponent;
-
-function ListViewImpl(props: ListViewProps): ReactNode {
+const ListView: ListViewComponent = function ListView(props: ListViewProps): ReactNode {
     const { renderItem, renderHeader, rowProps, expanderDescriptions, shouldRecycle, ref } = props;
     const width = props.estimatedItemWidth ?? -1;
     const height = props.estimatedItemHeight ?? -1;
@@ -77,6 +75,6 @@ function ListViewImpl(props: ListViewProps): ReactNode {
             {headers}
         </>
     );
-}
+} as ListViewComponent;
 
 export { ListView };

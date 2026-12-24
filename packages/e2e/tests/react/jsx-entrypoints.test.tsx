@@ -55,6 +55,14 @@ describe("@gtkx/jsx namespace entrypoints", () => {
         expect(Object.keys(NAMESPACES).toSorted((left, right) => left.localeCompare(right))).toEqual(published);
     });
 
+    it.each(Object.entries(NAMESPACES))("names each component of %s after its element", (_namespace, elements) => {
+        const shownNames = Object.values(elements)
+            .filter((element) => typeof element === "function")
+            .map(({ displayName = "", name }: { displayName?: string; name: string }) => displayName || name);
+
+        expect(shownNames).toEqual(Object.keys(elements).filter((name) => typeof elements[name] === "function"));
+    });
+
     it("rejects the package root", async () => {
         await expect(import(ROOT_SPECIFIER)).rejects.toThrow();
     });

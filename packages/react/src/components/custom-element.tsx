@@ -4,12 +4,12 @@ import type {
     RegisteredSignalName,
     TypedSignalHandler,
 } from "@gtkx/runtime/internal";
-import type { ElementType, ReactNode, Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { type AnyClass, getClassType, TYPE_INVALID, typeFromName, typeName } from "@gtkx/runtime";
 import { isUnregisteredClass, unregisteredLabel } from "@gtkx/runtime/internal";
-import type { ComponentFactory } from "../reconciler/registry.js";
 import * as internal from "../internal.js";
 import { findComponent } from "../reconciler/metadata.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 /** Props for the properties, with their notifications, and signals that registering `Self`'s class declared. */
 type RegisteredElementProps<Self, K extends keyof Self = RegisteredPropertyName<Self> & keyof Self> = {
@@ -35,16 +35,22 @@ type ElementComponentProps<P> = P extends { ref?: Ref<(infer Self) | null> | und
 
 const componentFactories: Record<string, unknown> = internal;
 
-const wrapElement = (typeName: string, Element: ElementType): ElementType => {
+const wrapElement = (typeName: string, Element: NamedComponent<unknown>): NamedComponent<unknown> => {
     const component = findComponent(typeName);
 
     if (component === undefined) {
         return Element;
     }
 
-    const factory = typeof component === "function" ? component : componentFactories[component.export];
+    if (typeof component === "function") {
+        const AppComponent = component(Element);
 
-    return (factory as ComponentFactory)(Element);
+        return (props) => <AppComponent {...(props as object)} />;
+    }
+
+    const factory = componentFactories[component.export] as (Component: typeof Element) => typeof Element;
+
+    return factory(Element);
 };
 
 const assertRegistered = (name: string, cls: unknown): void => {
@@ -89,25 +95,17 @@ const createElementComponent: <P = unknown>(
     cls?: unknown,
 ) => (props: ElementComponentProps<P>) => ReactNode = (typeName, cls) => {
     const Element = internal.createElementComponent(typeName);
-    let component: ElementType | undefined;
+    let component: NamedComponent<unknown> | undefined;
 
-    const createComponent = (): ElementType => {
+    const createComponent = (): NamedComponent<unknown> => {
         assertRegistered(typeName, cls);
 
         return wrapElement(typeName, Element);
     };
 
-    const ElementComponent = (props: unknown): ReactNode => {
-        const Component = (component ??= createComponent());
+    const ElementComponent = (props: unknown): ReactNode => (component ??= createComponent())(props);
 
-        return Component === Element ? Element(props) : <Component {...(props as object)} />;
-    };
-
-    if (process.env.NODE_ENV !== "production") {
-        ElementComponent.displayName = typeName;
-    }
-
-    return ElementComponent;
+    return nameComponent(ElementComponent, typeName);
 };
 
 export { createElementComponent };

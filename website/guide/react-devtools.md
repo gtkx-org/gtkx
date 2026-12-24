@@ -32,7 +32,7 @@ REACT_DEVTOOLS_PORT=8098 npx gtkx dev --devtools
 
 ## Inspect components
 
-The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`; elements that their parent creates, such as stack pages, also show an internal `LazyElement` below them. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
+The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Some elements also show an internal component below them: `LazyElement` for one that its parent creates, such as a stack page, `PresentedDialog` for a dialog, and `RebuiltElement` for one that GTKX creates again when a prop changes. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
 
 The **Profiler** tab records renders. Start recording, use the app, then stop to see which components rendered in each commit and how long they took.
 

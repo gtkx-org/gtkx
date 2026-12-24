@@ -15,10 +15,8 @@ type DropDownComponent = <T = unknown, S = unknown, I extends string = string>(
  * the item its button shows, through a labelled-by relation that outranks `accessibleLabel`; to give it a fixed name,
  * pass a visible label in `accessibleLabelledBy`.
  */
-const DropDown: DropDownComponent = DropDownImpl as DropDownComponent;
-
-function DropDownImpl(props: DropDownBaseProps): ReactNode {
+const DropDown: DropDownComponent = function DropDown(props: DropDownBaseProps): ReactNode {
     return <DropDownBase {...props} component={GtkDropDown} componentName="DropDown" />;
-}
+} as DropDownComponent;
 
 export { DropDown };

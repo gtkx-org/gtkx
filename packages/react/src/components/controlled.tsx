@@ -1,13 +1,14 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
-import { type ElementType, type ReactNode, type Ref, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { appHandlerNameFor } from "../utils/dismissal.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 type ControlOptions<P extends GObject.Object, V> = ControlledValue<P, V> & {
     parse?: (value: unknown) => V | undefined;
@@ -17,10 +18,10 @@ type ControlOptions<P extends GObject.Object, V> = ControlledValue<P, V> & {
 };
 
 const createControlledComponent = <P extends GObject.Object, V>(
-    Component: ElementType,
+    Component: NamedComponent<Props>,
     prop: string,
     operations: ControlOptions<P, V>,
-): ((props: object) => ReactNode) => {
+): NamedComponent<object> => {
     const { dismissedThrough } = operations;
 
     const ControlledElement = (props: object): ReactNode => {
@@ -41,7 +42,7 @@ const createControlledComponent = <P extends GObject.Object, V>(
         );
         nativeProps.ref = mergedRef;
         Reflect.deleteProperty(nativeProps, prop);
-        const element = <Component {...nativeProps} />;
+        const element = Component(nativeProps);
 
         return context === null ? (
             element
@@ -50,7 +51,7 @@ const createControlledComponent = <P extends GObject.Object, V>(
         );
     };
 
-    return ControlledElement;
+    return nameComponent(ControlledElement, Component.displayName);
 };
 
 const desiredIndex = (input: unknown): number | undefined => {
@@ -67,7 +68,7 @@ const desiredIndex = (input: unknown): number | undefined => {
     return value;
 };
 
-const createListBoxComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createListBoxComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createControlledComponent<Gtk.ListBox, number>(Component, "selectedIndex", {
         signal: "selected-rows-changed",
         parse: desiredIndex,
@@ -86,7 +87,7 @@ const createListBoxComponent = (Component: ElementType): ((props: object) => Rea
         observe: (box) => box.observeChildren(),
     });
 
-const createStackComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createStackComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createControlledComponent<Gtk.Stack, string>(Component, "visibleChildName", {
         signal: "notify::visible-child-name",
         read: (stack) => stack.getVisibleChildName(),
@@ -98,7 +99,7 @@ const createStackComponent = (Component: ElementType): ((props: object) => React
         observe: (stack) => stack.getPages(),
     });
 
-const createViewStackComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createViewStackComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createControlledComponent<Adw.ViewStack, string>(Component, "visibleChildName", {
         signal: "notify::visible-child-name",
         read: (stack) => stack.getVisibleChildName(),
@@ -110,7 +111,7 @@ const createViewStackComponent = (Component: ElementType): ((props: object) => R
         observe: (stack) => stack.getPages(),
     });
 
-const createMultiLayoutViewComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createMultiLayoutViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createControlledComponent<Adw.MultiLayoutView, string>(Component, "layoutName", {
         signal: "notify::layout-name",
         read: (view) => view.getLayoutName(),
@@ -122,23 +123,8 @@ const createMultiLayoutViewComponent = (Component: ElementType): ((props: object
         adoptedChildType: "AdwLayout",
     });
 
-const createToggleGroupComponent = (Component: ElementType): ((props: object) => ReactNode) => {
-    const NamedToggleGroup = createControlledComponent<Adw.ToggleGroup, Adw.ToggleGroup["activeName"]>(
-        Component,
-        "activeName",
-        {
-            signal: "notify::active-name",
-            read: (group) => group.getActiveName(),
-            write: (group, name) => {
-                group.setActiveName(name);
-            },
-            canApply: (group, name) => name === null || group.getToggleByName(name) !== null,
-            namedChildType: "AdwToggle",
-            observe: (group) => group.getToggles(),
-        },
-    );
-
-    return createControlledComponent<Adw.ToggleGroup, number>(NamedToggleGroup, "active", {
+const createToggleGroupComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
+    const ActiveToggleGroup = createControlledComponent<Adw.ToggleGroup, number>(Component, "active", {
         signal: "notify::active",
         read: (group) => group.getActive(),
         write: (group, index) => {
@@ -146,16 +132,27 @@ const createToggleGroupComponent = (Component: ElementType): ((props: object) =>
         },
         observe: (group) => group.getToggles(),
     });
+
+    return createControlledComponent<Adw.ToggleGroup, Adw.ToggleGroup["activeName"]>(ActiveToggleGroup, "activeName", {
+        signal: "notify::active-name",
+        read: (group) => group.getActiveName(),
+        write: (group, name) => {
+            group.setActiveName(name);
+        },
+        canApply: (group, name) => name === null || group.getToggleByName(name) !== null,
+        namedChildType: "AdwToggle",
+        observe: (group) => group.getToggles(),
+    });
 };
 
 const createOpenStateComponent = <P extends GObject.Object>(
-    Component: ElementType,
+    Component: NamedComponent<Props>,
     prop: string,
     property: string,
     read: (object: P) => boolean,
     write: (object: P, value: boolean) => void,
     options: Pick<ControlledValue<P, boolean>, "canApply" | "observe"> = {},
-): ((props: object) => ReactNode) =>
+): NamedComponent<object> =>
     createControlledComponent<P, boolean>(Component, prop, {
         signal: `notify::${property}`,
         read,
@@ -166,7 +163,7 @@ const createOpenStateComponent = <P extends GObject.Object>(
             : { dismissedThrough: `onNotify${prop.charAt(0).toUpperCase()}${prop.slice(1)}` }),
     });
 
-const createOverlaySplitViewComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createOverlaySplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.OverlaySplitView>(
         Component,
         "showSidebar",
@@ -177,7 +174,7 @@ const createOverlaySplitViewComponent = (Component: ElementType): ((props: objec
         },
     );
 
-const createNavigationSplitViewComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createNavigationSplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.NavigationSplitView>(
         Component,
         "showContent",
@@ -188,7 +185,7 @@ const createNavigationSplitViewComponent = (Component: ElementType): ((props: ob
         },
     );
 
-const createTabOverviewComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createTabOverviewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.TabOverview>(
         Component,
         "open",
@@ -203,7 +200,7 @@ const createTabOverviewComponent = (Component: ElementType): ((props: object) =>
         },
     );
 
-const createSearchBarComponent = (Component: ElementType): ((props: object) => ReactNode) =>
+const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Gtk.SearchBar>(
         Component,
         "searchModeEnabled",
@@ -239,8 +236,8 @@ const useSheetCloseWarnings = (props: Props): Props => {
     return { ...useSheetCloseRequests(props), ref };
 };
 
-const createBottomSheetComponent = (Component: ElementType): ((props: object) => ReactNode) => {
-    const ControlledSheet: ElementType = createOpenStateComponent<Adw.BottomSheet>(
+const createBottomSheetComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
+    const ControlledSheet = createOpenStateComponent<Adw.BottomSheet>(
         Component,
         "open",
         "open",
@@ -251,11 +248,9 @@ const createBottomSheetComponent = (Component: ElementType): ((props: object) =>
     );
     const useSheetProps = process.env.NODE_ENV === "production" ? useSheetCloseRequests : useSheetCloseWarnings;
 
-    return (props: object): ReactNode => {
-        const sheetProps = useSheetProps({ ...props });
+    const BottomSheet = (props: object): ReactNode => ControlledSheet(useSheetProps({ ...props }));
 
-        return <ControlledSheet {...sheetProps} />;
-    };
+    return nameComponent(BottomSheet, Component.displayName);
 };
 
 export {

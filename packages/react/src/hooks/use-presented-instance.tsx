@@ -1,5 +1,6 @@
-import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useState } from "react";
+import { type ReactNode, type Ref, useLayoutEffect, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
+import { nameComponent, type NamedComponent } from "../components/named-component.js";
 import { useMergedRef } from "./use-merged-refs.js";
 
 type PresentedProps<T> = {
@@ -39,25 +40,21 @@ const usePresentedInstance = <T,>(
 };
 
 const createPresentedComponent = <T,>(
-    Component: ElementType,
+    Component: NamedComponent<Props>,
     options: PresentedOptions<T>,
-): ((props: PresentedProps<T>) => ReactNode) => {
+): NamedComponent<PresentedProps<T>> => {
     const useNativeProps = options.useNativeProps ?? useRenderedProps;
 
     const PresentedComponent = ({ ref, ...rest }: PresentedProps<T>): ReactNode => {
         const present = options.usePresent(rest);
         const [instance, mergedRef] = usePresentedInstance(ref, present, options.dismiss);
         const nativeProps = useNativeProps(instance, rest);
-        const element = <Component ref={mergedRef} {...nativeProps} />;
+        const element = Component({ ref: mergedRef, ...nativeProps });
 
         return options.wrap ? options.wrap(element, instance) : element;
     };
 
-    if (process.env.NODE_ENV !== "production") {
-        PresentedComponent.displayName = typeof Component === "string" ? Component : Component.displayName;
-    }
-
-    return PresentedComponent;
+    return nameComponent(PresentedComponent, Component.displayName);
 };
 
 export { createPresentedComponent, type PresentedProps };

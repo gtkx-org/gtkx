@@ -1,7 +1,9 @@
-import { createElement, type ElementType, type ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import * as Gio from "@gtkx/gi/gio";
 import type { ChildrenProps, CustomChildrenProps, MenuItem, MenuItemProps, MenuProps } from "../prop-types.js";
+import type { Props } from "../reconciler/registry.js";
 import { createElementComponent, Prop } from "./element.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 const CUSTOM_CHILD_SLOT_PREFIX = "customChildren.";
 
@@ -10,11 +12,14 @@ const customChildSlot = (id: string): string => `${CUSTOM_CHILD_SLOT_PREFIX}${id
 const customChildId = (slot: string): string | null =>
     slot.startsWith(CUSTOM_CHILD_SLOT_PREFIX) ? slot.slice(CUSTOM_CHILD_SLOT_PREFIX.length) : null;
 
-const createMenuItemComponent =
-    (Component: ElementType): ((props: MenuItemProps) => ReactNode) =>
-    ({ label = null, action = null, ...props }): ReactNode => <Component {...props} label={label} action={action} />;
+const createMenuItemComponent = (Component: NamedComponent<Props>): NamedComponent<MenuItemProps> => {
+    const MenuItem = ({ label = null, action = null, ...props }: MenuItemProps): ReactNode =>
+        Component({ ...props, label, action });
 
-const Item = createMenuItemComponent(createElementComponent<MenuItemProps>("GMenuItem", Gio.MenuItem));
+    return nameComponent(MenuItem, Component.displayName);
+};
+
+const Item = createMenuItemComponent(createElementComponent("GMenuItem", Gio.MenuItem));
 
 const createItemKeys = (items: readonly MenuItem[]): string[] => {
     const counts: Map<string, number> = new Map();
@@ -28,39 +33,52 @@ const createItemKeys = (items: readonly MenuItem[]): string[] => {
     });
 };
 
-const createMenuComponent = (Component: ElementType): ((props: MenuProps) => ReactNode) => {
+const createMenuComponent = (Component: NamedComponent<Props>): NamedComponent<MenuProps> => {
     const Menu = ({ items, children, ...props }: MenuProps): ReactNode => {
         const keys = createItemKeys(items ?? []);
 
-        return (
-            <Component {...props}>
-                {items?.map(({ label, action, submenu, section, ...attributes }, index) => (
-                    <Item
-                        key={keys[index]}
-                        {...attributes}
-                        label={label ?? null}
-                        action={submenu === undefined && section === undefined ? (action ?? null) : null}
-                        submenu={submenu === undefined ? undefined : <Menu items={submenu} />}
-                        section={submenu === undefined && section !== undefined ? <Menu items={section} /> : undefined}
-                    />
-                ))}
-                <>{children}</>
-            </Component>
-        );
+        return Component({
+            ...props,
+            children: (
+                <>
+                    {items?.map(({ label, action, submenu, section, ...attributes }, index) => (
+                        <Item
+                            key={keys[index]}
+                            {...attributes}
+                            label={label ?? null}
+                            action={submenu === undefined && section === undefined ? (action ?? null) : null}
+                            submenu={submenu === undefined ? undefined : <Menu items={submenu} />}
+                            section={
+                                submenu === undefined && section !== undefined ? <Menu items={section} /> : undefined
+                            }
+                        />
+                    ))}
+                    <>{children}</>
+                </>
+            ),
+        });
     };
 
-    return Menu;
+    return nameComponent(Menu, Component.displayName);
 };
 
-const createCustomChildrenComponent =
-    (Component: ElementType): ((props: CustomChildrenProps & ChildrenProps) => ReactNode) =>
-    ({ customChildren, children, ...props }): ReactNode => (
-        <Component {...props}>
-            {Object.entries(customChildren ?? {}).map(([id, child]) =>
-                createElement(Prop, { propName: customChildSlot(id), key: id }, child),
-            )}
-            <>{children}</>
-        </Component>
-    );
+const createCustomChildrenComponent = (
+    Component: NamedComponent<Props>,
+): NamedComponent<CustomChildrenProps & ChildrenProps> => {
+    const CustomChildren = ({ customChildren, children, ...props }: CustomChildrenProps & ChildrenProps): ReactNode =>
+        Component({
+            ...props,
+            children: (
+                <>
+                    {Object.entries(customChildren ?? {}).map(([id, child]) =>
+                        createElement(Prop, { propName: customChildSlot(id), key: id }, child),
+                    )}
+                    <>{children}</>
+                </>
+            ),
+        });
+
+    return nameComponent(CustomChildren, Component.displayName);
+};
 
 export { createCustomChildrenComponent, createMenuComponent, createMenuItemComponent, customChildId };

@@ -10,6 +10,8 @@ type ComboRowComponent = <T = unknown, S = unknown, I extends string = string>(
     props: ComboRowProps<T, S, I>,
 ) => ReactNode;
 
+const ITEM_LABEL = { ellipsize: Pango.EllipsizeMode.END, maxWidthChars: 20, widthChars: 1 };
+
 /**
  * Renders an `Adw.ComboRow` backed by a collection model, presenting the same choice as a
  * `DropDown` in the shape of a preferences row, with customizable renderers for the row
@@ -17,12 +19,8 @@ type ComboRowComponent = <T = unknown, S = unknown, I extends string = string>(
  * `title`, through a labelled-by relation that outranks `accessibleLabel`; set `title`, or pass a visible label in
  * `accessibleLabelledBy`, to name it.
  */
-const ComboRow: ComboRowComponent = ComboRowImpl as ComboRowComponent;
-
-const ITEM_LABEL = { ellipsize: Pango.EllipsizeMode.END, maxWidthChars: 20, widthChars: 1 };
-
-function ComboRowImpl(props: DropDownBaseProps): ReactNode {
+const ComboRow: ComboRowComponent = function ComboRow(props: DropDownBaseProps): ReactNode {
     return <DropDownBase {...props} component={AdwComboRow} componentName="ComboRow" itemLabel={ITEM_LABEL} />;
-}
+} as ComboRowComponent;
 
 export { ComboRow };
