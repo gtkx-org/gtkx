@@ -264,6 +264,7 @@ export {
     type RuntimeImports,
     SOURCE_ID_RE,
     sortSourceImports,
+    sourceDirFor,
     sourceLanguage,
     sourcePackageRoots,
     type SourceImport,

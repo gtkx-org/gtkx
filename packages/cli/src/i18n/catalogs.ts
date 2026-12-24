@@ -355,6 +355,7 @@ export {
     compileCatalogs,
     isCatalogSource,
     namespaceDomains,
+    PO_DIRNAME,
     requiresCatalogInitialization,
     resolveCatalogProject,
     synchronizeCatalogs,

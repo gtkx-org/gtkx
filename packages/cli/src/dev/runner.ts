@@ -28,6 +28,7 @@ import { createFailureTracker, type FailureTracker } from "./failure-tracker.js"
 import { checkDevCatalogs } from "./locale-dir.js";
 import { needsRestartForImports, readRuntimeImports } from "./import-changes.js";
 import { isMissingImport, missingImportName } from "./missing-import.js";
+import { createModuleLoader, type DevModuleLoader } from "./module-loader.js";
 import { createRefreshTracker, type RefreshTracker } from "./refresh-tracker.js";
 import { getRegisteringModule, isRepeatedRegistration } from "./type-registration.js";
 import {
@@ -107,6 +108,7 @@ type TrackedModules = {
 
 type DevSession = TrackedModules & {
     server: ViteDevServer;
+    loader: DevModuleLoader;
     moduleGraph: EnvironmentModuleGraph;
     entryPath: string;
     deps: DevRunnerDeps;
@@ -314,7 +316,7 @@ const loadBoundaries = async (session: DevSession, plan: RefreshPlan): Promise<L
 
     for (const boundary of plan.boundaries) {
         try {
-            loaded.set(boundary, await session.server.ssrLoadModule(boundary.url));
+            loaded.set(boundary, await session.loader.load(boundary.url));
         } catch (error_) {
             failure ??= { boundary, cause: error_ };
         }
@@ -332,7 +334,7 @@ const loadBoundaries = async (session: DevSession, plan: RefreshPlan): Promise<L
 };
 
 const loadPlan = (session: DevSession, changedPath: string, plan: RefreshPlan): Promise<LoadedModules | null> =>
-    withExclusiveLoad(session.server, async () => {
+    withExclusiveLoad(session.loader, async () => {
         const revision = await session.deps.readFileRevision(changedPath);
         const imported = [...plan.invalidated].flatMap((module) => [...module.importedModules]);
 
@@ -529,9 +531,9 @@ const replaceStylesheet = async (
     }
 
     try {
-        await withExclusiveLoad(session.server, async () => {
+        await withExclusiveLoad(session.loader, async () => {
             session.moduleGraph.invalidateModule(stylesheet);
-            await session.server.ssrLoadModule(stylesheet.url);
+            await session.loader.load(stylesheet.url);
         });
     } catch (error_) {
         error("Hot reload failed:", unreportedDetail(session.server, error_));
@@ -610,6 +612,7 @@ const handleFileRemove = async (session: DevSession, removedPath: string): Promi
 
 const createShutdownController = (
     server: ViteDevServer,
+    loader: DevModuleLoader,
     deps: DevRunnerDeps,
     logger: DevLogger,
 ): ShutdownController => {
@@ -633,6 +636,7 @@ const createShutdownController = (
             await requestQuit();
             deps.stopMcpClient();
             deps.disconnectDevTools();
+            await loader.close();
             await server.close();
         },
     };
@@ -956,10 +960,10 @@ const onApplicationShutdown =
     };
 
 const startMcpClient = async (session: DevSession, applicationId: string): Promise<void> => {
-    const { deps, server } = session;
+    const { deps, loader } = session;
     await deps.startMcpClient(
         applicationId,
-        (id) => loadModuleExclusively(server, id),
+        (id) => loadModuleExclusively(loader, id),
         (cause) => {
             if (!deps.hasApplicationErrorHandler()) {
                 stopFailedApplication(session, cause);
@@ -1042,9 +1046,9 @@ const loadEntry = async (
     session.deps.log(`Loading entry: ${entryPath}`);
 
     try {
-        const entry = await loadModuleExclusively(session.server, entryPath);
+        const entry = await loadModuleExclusively(session.loader, entryPath);
         if (storybookConfig !== undefined) {
-            session.storybook = createStorybookSession(session.server, entry, storybookConfig, {
+            session.storybook = createStorybookSession(session.server, session.loader, entry, storybookConfig, {
                 log: (message) => session.deps.log(message),
                 isRefreshBoundary: (module) => session.deps.isRefreshBoundary(module),
                 restartForRegistration: (module, cause) => restartForRegistration(session, module, cause),
@@ -1137,13 +1141,15 @@ const createSession = (
     keepsApplicationOnError: boolean,
 ): DevSession => {
     const refreshTracker = createRefreshTracker(deps.performRefresh);
+    const loader = createModuleLoader(server.environments.ssr);
 
     return {
         server,
+        loader,
         moduleGraph: server.environments.ssr.moduleGraph,
         entryPath,
         deps: { ...deps, performRefresh: refreshTracker.performRefresh },
-        controller: createShutdownController(server, deps, logger),
+        controller: createShutdownController(server, loader, deps, logger),
         refreshTracker,
         failure: createFailureTracker((cause) => {
             announceFailure(server, cause, keepsApplicationOnError);

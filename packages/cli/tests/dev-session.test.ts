@@ -3,8 +3,19 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "@gtkx/mcp/server";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempDisposableSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +33,16 @@ import {
 afterEach(() => {
     vi.unstubAllEnvs();
 });
+
+const watchedInodes = (pid: string): Set<string> =>
+    new Set(
+        readdirSync(`/proc/${pid}/fdinfo`).flatMap((descriptor) =>
+            Array.from(
+                readFileSync(`/proc/${pid}/fdinfo/${descriptor}`, "utf8").matchAll(/^inotify wd:\S+ ino:(\S+)/gm),
+                ([, inode = ""]) => inode,
+            ),
+        ),
+    );
 
 describe("gtkx dev sessions", () => {
     it("preserves arguments, configuration, translations and MCP across headless dev restarts", async () => {
@@ -730,6 +751,75 @@ describe("gtkx dev sessions", () => {
         await expect.poll(() => session.output()).toContain("ELOOP");
         await session.stop();
         expect(session.output().match(/ELOOP/g)).toHaveLength(1);
+    });
+
+    it("watches linked packages, files, catalogs and sources, but no other directory outside the project", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        using outside = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-outside-"));
+        const readyPath = join(project.root, "ready.json");
+        const write = (path: string, content: string) => {
+            mkdirSync(join(outside.path, path, ".."), { recursive: true });
+            writeFileSync(join(outside.path, path), content);
+        };
+        const link = (target: string, path: string) => {
+            mkdirSync(join(project.root, path, ".."), { recursive: true });
+            symlinkSync(join(outside.path, target), join(project.root, path));
+        };
+        const ready = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: string; names: string[] };
+        write("run/mounted.txt", "mounted");
+        write("shared/package.json", JSON.stringify({ name: "shared", type: "module", exports: "./index.ts" }));
+        write("shared/index.ts", 'export const shared = "shared";');
+        write("brand/index.ts", 'export const brand = "brand";');
+        write("brand/unused.ts", "");
+        write("notes.txt", "notes");
+        write("po/LINGUAS", "");
+        link("run", "build-dir/var/run");
+        link("shared", "node_modules/shared");
+        link("brand", "src/brand");
+        link("notes.txt", "build-dir/var/notes.txt");
+        link("po", "po");
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { shared } from "shared";
+            import { brand } from "./brand/index.ts";
+            writeFileSync(
+                ${JSON.stringify(readyPath)},
+                JSON.stringify({ pid: String(process.pid), names: [shared, brand] }),
+            );`,
+        );
+        await withSession("dev", project.root, readyPath, async () => {
+            const followed = ["notes.txt", "po/LINGUAS", "shared/index.ts", "brand/index.ts", "brand/unused.ts"];
+            const linked = [...followed, "run", "run/mounted.txt"];
+            const watched = () => {
+                const inodes = watchedInodes(ready().pid);
+                return linked.filter((path) => inodes.has(statSync(join(outside.path, path)).ino.toString(16)));
+            };
+            await expect.poll(watched).toEqual(followed);
+            write("shared/index.ts", 'export const shared = "edited package";');
+            await expect.poll(() => ready().names).toEqual(["edited package", "brand"]);
+            write("brand/index.ts", 'export const brand = "edited directory";');
+            await expect.poll(() => ready().names).toEqual(["edited package", "edited directory"]);
+        });
+    });
+
+    it("restarts a stopped application once the module it misses exists in a linked source directory", async () => {
+        using project = createProject();
+        using outside = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-outside-"));
+        const readyPath = join(project.root, "ready.txt");
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { color } from "./brand/color.ts";
+            writeFileSync(${JSON.stringify(readyPath)}, color);`,
+        );
+        symlinkSync(outside.path, join(project.root, "src/brand"));
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("Waiting for a change");
+        writeFileSync(join(outside.path, "color.ts"), 'export const color = "blue";');
+        await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe("blue");
+        await session.stop();
     });
 
     it("restarts without an evaluation error when a module that registers a GObject type changes", async () => {
