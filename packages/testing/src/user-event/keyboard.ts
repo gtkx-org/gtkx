@@ -3,9 +3,10 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, registerClass, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { hasSignalListener, keepWrapper, getSharedClass } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
+import type { Step } from "../act.js";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
-import { fireEvent } from "../fire-event.js";
+import { createEvent, emitEvent } from "../fire-event.js";
 import { ancestors, children, descendants } from "../traversal.js";
 import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
@@ -126,14 +127,16 @@ const heldModifiers = (state: UserEventState): string[] =>
 
 /** Moves focus within the widget's root. */
 const tab = (widget: Gtk.Widget, options?: TabOptions): Promise<void> =>
-    wrapEvent(widget, () => {
-        const direction = options?.isShiftHeld ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD;
-        const root = widget.getRoot();
+    wrapEvent(widget, [
+        () => {
+            const direction = options?.isShiftHeld ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD;
+            const root = widget.getRoot();
 
-        if (root) {
-            root.childFocus(direction);
-        }
-    });
+            if (root) {
+                root.childFocus(direction);
+            }
+        },
+    ]);
 
 const characterKeyval = (keyName: string): number | undefined => {
     const [character, ...rest] = Array.from(keyName);
@@ -934,7 +937,7 @@ const emitKeyReleased = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierT
     }
 };
 
-const applyKeyPress = async (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): Promise<boolean> => {
+const didApplyKeyPress = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): boolean => {
     const [widget] = path;
 
     if (didHandlePress(path, keyval, modifiers)) {
@@ -942,7 +945,7 @@ const applyKeyPress = async (path: KeyPath, keyval: number, modifiers: Gdk.Modif
     }
 
     if (keyval === Gdk.KEY_Return && widget instanceof Gtk.Editable) {
-        await fireEvent(widget, "activate");
+        emitEvent(createEvent(widget, "activate"));
 
         return true;
     }
@@ -1035,7 +1038,7 @@ const isUnhandledGtkPress = (widget: Gtk.Widget, state: UserEventState, action: 
 };
 
 /** Applies the key action with the modifiers held before it, as GTK's key events carry them. */
-const isUnhandledPress = async (widget: Gtk.Widget, state: UserEventState, action: KeyAction): Promise<boolean> => {
+const isUnhandledPress = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
     if (future.v3RealKeyEvents) {
         return isUnhandledGtkPress(widget, state, action);
     }
@@ -1053,7 +1056,7 @@ const isUnhandledPress = async (widget: Gtk.Widget, state: UserEventState, actio
         return false;
     }
 
-    const isHandled = path !== null && (await applyKeyPress(path, action.keyval, modifiers));
+    const isHandled = path !== null && didApplyKeyPress(path, action.keyval, modifiers);
 
     return !isHandled && MODIFIER_KEYVAL_TO_MASK[action.keyval] === undefined;
 };
@@ -1082,21 +1085,25 @@ const followKeyFocus = (widget: Gtk.Widget): (() => Gtk.Widget) => {
 };
 
 /**
- * Applies the key actions in the widget's window, each to the widget GTK delivers it to by then, and returns the
- * keyvals of the presses, other than modifiers, that nothing handled. A key can remove the widget, so the actions
- * follow its window.
+ * The steps that apply the key actions in the widget's window, each to the widget GTK delivers it to by then. They add
+ * the keyvals of the presses, other than modifiers, that nothing handled to `unhandled`. A key can remove the widget,
+ * so the actions follow its window.
  */
-const applyKeyActions = async (widget: Gtk.Widget, state: UserEventState, actions: KeyAction[]): Promise<number[]> => {
+const keySteps = function* (
+    widget: Gtk.Widget,
+    state: UserEventState,
+    actions: KeyAction[],
+    unhandled: number[] = [],
+): Generator<Step> {
     const window = widget.getRoot() ?? widget;
-    const unhandled: number[] = [];
 
     for (const action of actions) {
-        if (await isUnhandledPress(window, state, action)) {
-            unhandled.push(action.keyval);
-        }
+        yield () => {
+            if (isUnhandledPress(window, state, action)) {
+                unhandled.push(action.keyval);
+            }
+        };
     }
-
-    return unhandled;
 };
 
 const keyLabel = (keyval: number): string => {
@@ -1133,26 +1140,39 @@ const focusKeyTarget = (widget: Gtk.Widget): void => {
 };
 
 /** Focuses the widget and sends the key sequence to the window's focus widget. */
-const keyboard = (state: UserEventState, widget: Gtk.Widget, input: string): Promise<void> =>
-    wrapEvent(widget, async () => {
-        focusKeyTarget(widget);
-        await applyKeyActions(widget, state, parseKeyboardInput(input));
-    });
+const keyboard = (state: UserEventState, widget: Gtk.Widget, input: string): Promise<void> => {
+    const steps = function* (): Generator<Step> {
+        const window = widget.getRoot() ?? widget;
+
+        yield () => {
+            focusKeyTarget(widget);
+        };
+        yield* keySteps(window, state, parseKeyboardInput(input));
+    };
+
+    return wrapEvent(widget, steps());
+};
 
 /**
  * Presses the keys as `keyboard` does, and reports the keys whose presses nothing on the focus widget or its ancestors
  * handled, with the widget the first key went to.
  */
 const reportKeyboard = async (state: UserEventState, widget: Gtk.Widget, input: string): Promise<KeyboardReport> => {
-    let unhandled: number[] = [];
+    const unhandled: number[] = [];
     let keyWidget = widget;
 
-    await wrapEvent(widget, async () => {
-        focusKeyTarget(widget);
-        const window = findKeyWindow(widget);
-        keyWidget = window ? keyPropagationPath(window)[0] : widget;
-        unhandled = await applyKeyActions(widget, state, parseKeyboardInput(input));
-    });
+    const steps = function* (): Generator<Step> {
+        const window = widget.getRoot() ?? widget;
+
+        yield () => {
+            focusKeyTarget(widget);
+            const keyWindow = findKeyWindow(widget);
+            keyWidget = keyWindow ? keyPropagationPath(keyWindow)[0] : widget;
+        };
+        yield* keySteps(window, state, parseKeyboardInput(input), unhandled);
+    };
+
+    await wrapEvent(widget, steps());
 
     return { unhandledKeys: [...new Set(unhandled.map(keyLabel))], keyWidget };
 };
@@ -1168,13 +1188,13 @@ const focusedKeyWidget = (): Gtk.Widget => {
 };
 
 export {
-    applyKeyActions,
     characterActions,
     focusedKeyWidget,
     followKeyFocus,
     heldModifiers,
     keyboard,
     type KeyboardReport,
+    keySteps,
     parseTypedInput,
     reportKeyboard,
     tab,

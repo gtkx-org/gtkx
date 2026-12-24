@@ -4,11 +4,12 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { EDITABLE_ROLES, type EditableTarget, getEditableDelegate, isEditable, readEditableText } from "../editable.js";
 import { formatRoleList } from "../role-helpers.js";
+import type { Step } from "../act.js";
 import type { UserEventState } from "./state.js";
 import { callBooleanGetter } from "../widget-getters.js";
 import { queryAllControllers } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
-import { applyKeyActions, characterActions, followKeyFocus, parseTypedInput, type TypedStep } from "./keyboard.js";
+import { characterActions, followKeyFocus, keySteps, parseTypedInput, type TypedStep } from "./keyboard.js";
 import { usageError } from "../usage-error.js";
 
 type SignalWatchTarget = {
@@ -160,54 +161,58 @@ const resetClipboard = (): void => {
     Gdk.Display.getDefault()?.getClipboard().setContent(null);
 };
 
+const requireEditable = (widget: Gtk.Widget, failure: string): EditableTarget => {
+    if (!isEditable(widget)) {
+        throw usageError(new Error(`${failure}: ${EDITABLE_REQUIRED}`));
+    }
+
+    return widget;
+};
+
 const runEditableEvent = (
     widget: Gtk.Widget,
     failure: string,
     action: (editable: EditableTarget) => void | Promise<void>,
-): Promise<void> =>
-    wrapEvent(widget, () => {
-        if (!isEditable(widget)) {
-            throw usageError(new Error(`${failure}: ${EDITABLE_REQUIRED}`));
-        }
+): Promise<void> => wrapEvent(widget, [() => action(requireEditable(widget, failure))]);
 
-        return action(widget);
-    });
-
-const typeStep = async (widget: Gtk.Widget, state: UserEventState, step: TypedStep): Promise<void> => {
-    if ("actions" in step) {
-        await applyKeyActions(widget, state, step.actions);
-
-        return;
+const typedSteps = function* (widget: Gtk.Widget, state: UserEventState, input: TypedStep): Generator<Step> {
+    if ("actions" in input) {
+        yield* keySteps(widget, state, input.actions);
+    } else if (!isEditable(widget) || (state.modifierState & SHORTCUT_MODIFIERS) !== 0) {
+        yield* keySteps(widget, state, characterActions(input.text));
+    } else {
+        yield () => {
+            typeEditableText(widget, input.text);
+        };
     }
-
-    if (!isEditable(widget) || (state.modifierState & SHORTCUT_MODIFIERS) !== 0) {
-        await applyKeyActions(widget, state, characterActions(step.text));
-
-        return;
-    }
-
-    typeEditableText(widget, step.text);
 };
 
 /**
  * Types into an editable widget one character at a time, as an input method commits each typed key, pressing the keys
  * named in braces such as `{Enter}`; a doubled opening brace types a literal `{`.
  */
-const type = (state: UserEventState, widget: Gtk.Widget, text: string, options?: TypeOptions): Promise<void> => {
-    const steps = parseTypedInput(text);
+const type = (state: UserEventState, widget: Gtk.Widget, text: string, options: TypeOptions = {}): Promise<void> => {
+    const inputs = parseTypedInput(text);
 
-    return runEditableEvent(widget, "Cannot type into element", async (editable) => {
-        if (options?.shouldFocus ?? true) {
-            focusEditable(editable);
+    const steps = function* (): Generator<Step> {
+        const editable = requireEditable(widget, "Cannot type into element");
+        let keyWidget = (): Gtk.Widget => widget;
+
+        yield () => {
+            if (options.shouldFocus ?? true) {
+                focusEditable(editable);
+            }
+
+            applyInitialSelection(editable, options);
+            keyWidget = followKeyFocus(widget);
+        };
+
+        for (const input of inputs) {
+            yield* typedSteps(keyWidget(), state, input);
         }
+    };
 
-        applyInitialSelection(editable, options ?? {});
-        const keyWidget = followKeyFocus(editable);
-
-        for (const step of steps) {
-            await typeStep(keyWidget(), state, step);
-        }
-    });
+    return wrapEvent(widget, steps());
 };
 
 const hasNonEditableChar = (iter: Gtk.TextIter, isDefaultEditable: boolean): boolean => {
