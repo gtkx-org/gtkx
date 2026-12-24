@@ -4,13 +4,13 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
 import type { Step } from "../act.js";
 import { ancestors } from "../traversal.js";
-import { callBooleanGetter, getCallableMethod, getWidgetTypeName } from "../widget-getters.js";
+import { getWidgetTypeName } from "../widget-getters.js";
+import { type ChildInFlowBox, type RowInListBox, selectFlowBoxChild, selectListBoxRow } from "./box-selection.js";
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { clickButton } from "./display-pointer.js";
 import { canUseDisplayPointer, useDisplayPointer } from "./display-press.js";
 import { editableLabelClickGesture, isEditableLabelText } from "./editable-label-click.js";
 import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
-import { selectContainerChild, unselectOtherChildren } from "./indexed-children.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
 import { isClickTransparent, isColumnHeader, isFactoryRow, type NativeClick, nativeClickFor } from "./native-click.js";
@@ -55,23 +55,6 @@ type GestureModel = (gesture: Gtk.GestureClick) => NativeGesture;
 
 const MENU_ITEM_TYPE_NAME = "GtkModelButton";
 const MENU_BAR_ITEM_TYPE_NAME = "GtkPopoverMenuBarItem";
-
-const isMultipleSelection = (container: Gtk.Widget): boolean =>
-    getCallableMethod<[], Gtk.SelectionMode>(container, "getSelectionMode")?.() === Gtk.SelectionMode.MULTIPLE;
-
-const isChildSelectable = (child: Gtk.Widget): boolean => callBooleanGetter(child, "getSelectable") ?? true;
-
-const replaceContainerSelection = (container: Gtk.Widget, child: Gtk.Widget): void => {
-    if (!isChildSelectable(child)) {
-        return;
-    }
-
-    selectContainerChild(container, child);
-
-    if (isMultipleSelection(container)) {
-        unselectOtherChildren(container, child);
-    }
-};
 
 /**
  * GTK's own click gesture of a button, whose handlers need no real event: the release handler claims the sequence,
@@ -119,8 +102,8 @@ const pressClaimingGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
 });
 
 /**
- * GTK's own click gesture of an expander's title, whose handlers need no real event and never claim the sequence: the
- * release toggles the expander.
+ * GTK's own click gesture of an expander's title or a menu bar's item, whose handlers need no real event and never claim
+ * the sequence: the release toggles the expander, and the press opens the item's menu.
  */
 const passiveClickGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     gesture,
@@ -159,25 +142,71 @@ const switchClickGesture = (toggle: Gtk.Switch, gesture: Gtk.GestureClick): Nati
     },
 });
 
+/** How far a press of each button on a spin button's "+" and "−" moves the value. */
+type SpinTypes = { step: Gtk.SpinType; page: Gtk.SpinType; limit: Gtk.SpinType };
+
+const SPIN_UP: SpinTypes = {
+    step: Gtk.SpinType.STEP_FORWARD,
+    page: Gtk.SpinType.PAGE_FORWARD,
+    limit: Gtk.SpinType.END,
+};
+const SPIN_DOWN: SpinTypes = {
+    step: Gtk.SpinType.STEP_BACKWARD,
+    page: Gtk.SpinType.PAGE_BACKWARD,
+    limit: Gtk.SpinType.HOME,
+};
+
 /**
  * GTK's own click gesture of a spin button's "+" or "−", which runs beside the gesture of the button itself. A press
- * focuses the spin button and, when its text can be edited, steps the value and claims the sequence.
+ * focuses the spin button and, when its text can be edited, claims the sequence and moves the value: by a step for the
+ * primary button and by a page for the middle one, once more when GTK's timer fires for a held press. The release of
+ * the secondary button moves the value to its limit.
  */
 const spinButtonClickGesture = (
     spinButton: Gtk.SpinButton,
     stepButton: Gtk.Button,
     gesture: Gtk.GestureClick,
-): NativeGesture => ({
-    ...passiveClickGesture(gesture),
-    pressed: (nPress, x, y) => {
-        gesture.emit("pressed", nPress, x, y);
+): NativeGesture => {
+    const { step, page, limit } = stepButton.hasCssClass("up") ? SPIN_UP : SPIN_DOWN;
 
-        if (spinButton.getEditable()) {
-            spinButton.spin(stepButton.hasCssClass("up") ? Gtk.SpinType.STEP_FORWARD : Gtk.SpinType.STEP_BACKWARD, 0);
-            gesture.setState(Gtk.EventSequenceState.CLAIMED);
+    const spin = (): void => {
+        const button = gesture.getCurrentButton();
+
+        if (button === Gdk.BUTTON_PRIMARY) {
+            spinButton.spin(step, 0);
+        } else if (button === Gdk.BUTTON_MIDDLE) {
+            spinButton.spin(page, 0);
         }
-    },
-});
+    };
+
+    return {
+        gesture,
+        pressed: (nPress, x, y) => {
+            gesture.emit("pressed", nPress, x, y);
+
+            if (spinButton.getEditable()) {
+                spin();
+                gesture.setState(Gtk.EventSequenceState.CLAIMED);
+            }
+        },
+        held: () => {
+            if (spinButton.getEditable()) {
+                spin();
+            }
+        },
+        released: (nPress, x, y) => {
+            gesture.emit("released", nPress, x, y);
+
+            if (gesture.getCurrentButton() === Gdk.BUTTON_SECONDARY) {
+                spinButton.spin(limit, 0);
+            }
+        },
+    };
+};
+
+/** Whether the widget is the "+" or "−" of a spin button. */
+const isSpinStep = (widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Button && widget.getParent() instanceof Gtk.SpinButton;
 
 /** GTK's own click gestures of a button: its own, and the one a spin button adds to its "+" and "−" for any button. */
 const buttonGestureFor = (button: Gtk.Button): GestureModel => {
@@ -201,38 +230,12 @@ const headerPressGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     released: () => undefined,
 });
 
-type RowInListBox = { row: Gtk.ListBoxRow; listBox: Gtk.ListBox };
-
-/** Focuses a list box row as a click does in GTK, unless a widget inside it has the focus or a click never focuses it. */
-const focusListBoxRow = (row: Gtk.ListBoxRow): void => {
-    const focused = row.getRoot()?.getFocus();
-
-    if (row.getFocusOnClick() && focused?.isAncestor(row) !== true) {
-        row.grabFocus();
-    }
-};
-
-/**
- * Focuses the row and replaces the list box's selection with it as a click does in GTK, which reports the selection
- * even when the row was already selected.
- */
-const updateListBoxSelection = ({ row, listBox }: RowInListBox): void => {
-    const wasSelected = row.isSelected();
-    focusListBoxRow(row);
-    replaceContainerSelection(listBox, row);
-
-    if (wasSelected) {
-        listBox.emit("row-selected", row);
-        listBox.emit("selected-rows-changed");
-    }
-};
-
 /**
  * GTK's own click gesture of a list box, whose handlers never claim the sequence, so the press and the release go on to
  * the list box's ancestors. A release on the pressed row selects, focuses and activates it after a single click when the
- * list box activates rows on a single click, and otherwise focuses it and replaces the selection with it, for which
- * GTK's handler reads the modifiers of a real event; a second press activates it when the list box does not. A press
- * that moves or holds too long to be a click does neither.
+ * list box activates rows on a single click, and otherwise focuses and selects it as the held modifiers ask, for which
+ * GTK's handler reads a real event; a second press activates it when the list box does not. A press that moves or holds
+ * too long to be a click does neither.
  */
 const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick): NativeGesture => {
     let isActive = true;
@@ -249,7 +252,7 @@ const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick): 
             if (nPress === 1 && pressed.listBox.getActivateOnSingleClick()) {
                 gesture.emit("released", nPress, x, y);
             } else if (isActive && pressed.listBox.getRowAtY(Math.trunc(y)) === pressed.row) {
-                updateListBoxSelection(pressed);
+                selectListBoxRow(pressed, gesture.getCurrentEventState());
             }
         },
     };
@@ -262,27 +265,11 @@ const listBoxRowFor = (widget: Gtk.Widget): RowInListBox | null => {
     return widget instanceof Gtk.ListBoxRow && parent instanceof Gtk.ListBox ? { row: widget, listBox: parent } : null;
 };
 
-type ChildInFlowBox = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
-
-/**
- * Focuses the child and replaces the flow box's selection with it as a click does in GTK, which reports the selection
- * even when the child was already selected.
- */
-const updateFlowBoxSelection = ({ child, flowBox }: ChildInFlowBox): void => {
-    const wasSelected = child.isSelected();
-    child.grabFocus();
-    replaceContainerSelection(flowBox, child);
-
-    if (wasSelected) {
-        flowBox.emit("selected-children-changed");
-    }
-};
-
 /**
  * GTK's own click gesture of a flow box. A release on the pressed child claims the sequence, then selects, focuses and
- * activates the child when the flow box activates children on a single click, and otherwise focuses it and replaces the
- * selection with it, for which GTK's handler reads the modifiers of a real event; a second press claims the sequence
- * and activates the child when the flow box does not. A press that moves or holds too long to be a click does neither.
+ * activates the child when the flow box activates children on a single click, and otherwise focuses and selects it as
+ * the held modifiers ask, for which GTK's handler reads a real event; a second press claims the sequence and activates
+ * the child when the flow box does not. A press that moves or holds too long to be a click does neither.
  */
 const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick): NativeGesture => {
     let isActive = true;
@@ -309,7 +296,7 @@ const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick)
             if (pressed.flowBox.getActivateOnSingleClick()) {
                 gesture.emit("released", nPress, x, y);
             } else {
-                updateFlowBoxSelection(pressed);
+                selectFlowBoxChild(pressed, gesture.getCurrentEventState());
             }
         },
     };
@@ -359,11 +346,7 @@ const itemGestureFor = (widget: Gtk.Widget): GestureModel | null => {
         return (gesture) => menuItemClickGesture(widget, gesture);
     }
 
-    if (typeName === MENU_BAR_ITEM_TYPE_NAME) {
-        return pressClaimingGesture;
-    }
-
-    return isExpanderTitle(widget) ? passiveClickGesture : null;
+    return typeName === MENU_BAR_ITEM_TYPE_NAME || isExpanderTitle(widget) ? passiveClickGesture : null;
 };
 
 /** How GTKX runs the handlers of GTK's own click gestures on a widget whose response to a click it knows. */
@@ -412,13 +395,20 @@ const boxClickGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): NativeGest
         : ownClickGestures(child.flowBox, target).map((gesture) => flowBoxClickGesture(child, gesture));
 };
 
-/** GTK's own click gestures that handle a primary press at the widget in a way GTKX knows. */
-const knownGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): NativeGesture[] => {
+/**
+ * GTK's own click gestures that handle a press of the button at the widget in a way GTKX knows: that of the primary
+ * button at many widgets, and that of any other one at a spin button's "+" and "−".
+ */
+const knownGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget, button: number): NativeGesture[] => {
+    if (button !== Gdk.BUTTON_PRIMARY && !isSpinStep(widget)) {
+        return [];
+    }
+
     const model = knownGestureFor(widget);
 
     return [
         ...boxClickGesturesFor(widget, target),
-        ...(model === null ? [] : ownClickGestures(widget, target).map(model)),
+        ...(model === null ? [] : ownClickGestures(widget, target, button).map(model)),
     ];
 };
 
@@ -440,7 +430,7 @@ const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | 
         return { widget, gestures: [], isClaiming: true, isHandling: false, native: null };
     }
 
-    const known = knownGesturesFor(widget, scope.target);
+    const known = knownGesturesFor(widget, scope.target, Gdk.BUTTON_PRIMARY);
 
     if (known.length > 0) {
         return gestureTarget(widget, known, true);
@@ -508,18 +498,19 @@ const collectClickTargets = (target: Gtk.Widget, clicked: Gtk.Widget): ClickTarg
 };
 
 /**
- * GTK's own click gestures that handle a press on `target` that goes on as a drag or a hold, from the target up. A
- * list item, a tab or a title bar has none: GTK leaves such a press to its ancestors.
+ * GTK's own click gestures that handle a press of the button on `target` that goes on as a drag or a hold, or that is
+ * not a primary one, from the target up. A list item, a tab or a title bar has none: GTK leaves such a press to its
+ * ancestors.
  */
-const collectHeldTargets = (target: Gtk.Widget): ClickTarget[] =>
+const collectHeldTargets = (target: Gtk.Widget, button: number): ClickTarget[] =>
     [target, ...ancestors(target)]
         .filter((widget) => receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, target))
         .map((widget) =>
             gestureTarget(
                 widget,
-                isColumnHeader(widget)
+                isColumnHeader(widget) && button === Gdk.BUTTON_PRIMARY
                     ? ownClickGestures(widget, target).map(headerPressGesture)
-                    : knownGesturesFor(widget, target),
+                    : knownGesturesFor(widget, target, button),
                 true,
             ),
         );
@@ -548,8 +539,8 @@ const reachesLibraryGesture = (target: Gtk.Widget, clicked: Gtk.Widget, button: 
         }
 
         if (
-            isPrimary &&
-            (nativeClickFor(owner, owner === clicked) !== null || knownGesturesFor(owner, target).length > 0)
+            (isPrimary && nativeClickFor(owner, owner === clicked) !== null) ||
+            knownGesturesFor(owner, target, button).length > 0
         ) {
             return false;
         }
@@ -573,8 +564,8 @@ const toNativeStop = (target: ClickTarget): NativeStop => ({
 });
 
 /**
- * A pointer pressing `button` on the widget to click it. A primary press also reaches GTK's own click handling of the
- * widget it lands on and its ancestors where `@gtkx/testing` knows it, as for buttons, rows and tabs.
+ * A pointer pressing `button` on the widget to click it. The press also reaches GTK's own click handling of the widget
+ * it lands on and its ancestors where `@gtkx/testing` knows it, as for buttons, rows and tabs with the primary button.
  */
 const createClickSequence = (
     state: UserEventState,
@@ -586,16 +577,17 @@ const createClickSequence = (
         button,
         modifiers: state.modifierState,
         point,
-        stopsFor:
-            button === Gdk.BUTTON_PRIMARY
-                ? (target) => collectClickTargets(target, widget).map(toNativeStop)
-                : undefined,
+        stopsFor: (target) =>
+            (button === Gdk.BUTTON_PRIMARY
+                ? collectClickTargets(target, widget)
+                : collectHeldTargets(target, button)
+            ).map(toNativeStop),
     });
 
 /**
- * A pointer pressing the widget to drag it, hold it or draw on it. A primary press also reaches GTK's own click
- * gestures of the widget it lands on and its ancestors where `@gtkx/testing` knows them, as those of a button or an
- * entry, which claim the press from the gestures of the app as they do for a user.
+ * A pointer pressing the widget to drag it, hold it or draw on it. The press also reaches GTK's own click gestures of
+ * the widget it lands on and its ancestors where `@gtkx/testing` knows them, as those of a button or an entry with the
+ * primary button, which claim the press from the gestures of the app as they do for a user.
  */
 const createHeldSequence = (
     state: UserEventState,
@@ -605,10 +597,7 @@ const createHeldSequence = (
     createPointerSequence(state, widget, {
         ...options,
         modifiers: state.modifierState,
-        stopsFor:
-            (options.button ?? Gdk.BUTTON_PRIMARY) === Gdk.BUTTON_PRIMARY
-                ? (target) => collectHeldTargets(target).map(toNativeStop)
-                : undefined,
+        stopsFor: (target) => collectHeldTargets(target, options.button ?? Gdk.BUTTON_PRIMARY).map(toNativeStop),
     });
 
 /**
@@ -681,4 +670,4 @@ const dblClick = (state: UserEventState, target: Gtk.Accessible, options: Pointe
 const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 3, options);
 
-export { clickSteps, createClickSequence, createHeldSequence, click, dblClick, tripleClick };
+export { clickSteps, createClickSequence, createHeldSequence, click, dblClick, isSpinStep, tripleClick };

@@ -13,7 +13,7 @@ import {
     GtkShortcut,
     GtkShortcutController,
 } from "@gtkx/jsx/gtk";
-import { render, within } from "@gtkx/testing";
+import { render, screen, within } from "@gtkx/testing";
 
 type CallCounter = {
     count: number;
@@ -191,6 +191,21 @@ async function renderDragAndDropPair(options: DragAndDropPairOptions): Promise<R
     return { source, target };
 }
 
+function spinButtonPart(part: "up" | "down"): Gtk.Widget {
+    const spinButton = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON);
+    let child = spinButton.getFirstChild();
+
+    while (child !== null && !child.hasCssClass(part)) {
+        child = child.getNextSibling();
+    }
+
+    if (child === null) {
+        throw new Error(`The spin button has no "${part}" button`);
+    }
+
+    return child;
+}
+
 export {
     callCounter,
     renderClickButton,
@@ -198,6 +213,7 @@ export {
     renderGesturedLabel,
     renderShortcutHost,
     returningCallCounter,
+    spinButtonPart,
     type CallCounter,
     type ShortcutHostOptions,
 };

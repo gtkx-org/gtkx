@@ -9,7 +9,7 @@ import { runInAct } from "../act.js";
 import { getConfig } from "../config.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { delay, now } from "../timers.js";
-import { createHeldSequence } from "./click.js";
+import { createHeldSequence, isSpinStep } from "./click.js";
 import { type ControllerConstructor, findControllerOwner, queryControllerOwner } from "./controller.js";
 import {
     type DisplayDrag,
@@ -40,6 +40,7 @@ import {
     holdPointer,
     hoverPointer,
     leavePointer,
+    mappedPath,
     movePointer,
     patchMethods,
     pointInWidget,
@@ -47,6 +48,7 @@ import {
     pointerPoint,
     type PointerSequence,
     pressPointer,
+    pressTargetFor,
     releasePointer,
     restPointer,
     unhoverPointer,
@@ -269,24 +271,32 @@ const zoom = (target: Gtk.Accessible, scale: number, options?: PointerOptions): 
 
 /**
  * Presses the pointer on the widget, then runs `steps`, releases it and leaves it until the double-click time runs
- * out, once a gesture of the given type on the widget or an ancestor can receive it. GTK lays out what the handlers of
- * the press and of each step changed before the next step runs.
+ * out, once a gesture of the given type on the widget or an ancestor, or GTK's own handling of the widget as
+ * `isHandledBy` tells, can receive it. GTK lays out what the handlers of the press and of each step changed before the
+ * next step runs.
  */
 const runPointerSequence = (
     widget: Gtk.Widget,
     type: ControllerConstructor<Gtk.GestureSingle>,
     sequence: PointerSequence,
     steps: (() => void)[],
+    isHandledBy: (target: Gtk.Widget) => boolean = () => false,
 ): Promise<void> => {
+    const requireGesture = (): void => {
+        if (!mappedPath(pressTargetFor(widget, sequence.point)).some(isHandledBy)) {
+            findControllerOwner(widget, type);
+        }
+    };
+
     const press = (): void => {
-        findControllerOwner(widget, type);
+        requireGesture();
         pressPointer(sequence);
     };
 
     return wrapPointerEvent(
         widget,
         ...crossingSteps(() => {
-            findControllerOwner(widget, type);
+            requireGesture();
             approachPress(sequence);
         }),
         ...[press, ...steps].flatMap((step) => [step, () => scheduleNextFrame(widget)]),
@@ -324,11 +334,17 @@ const longPress = async (state: UserEventState, target: Gtk.Accessible, x?: numb
     const { widget, at } = await locateTarget(target, { x, y });
     const sequence = createHeldSequence(state, widget, { point: { x: at.x ?? 0, y: at.y ?? 0 } });
 
-    await runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
-        () => {
-            holdPointer(sequence);
-        },
-    ]);
+    await runPointerSequence(
+        widget,
+        Gtk.GestureLongPress,
+        sequence,
+        [
+            () => {
+                holdPointer(sequence);
+            },
+        ],
+        isSpinStep,
+    );
 };
 
 const resolveDragUpdates = (dx: number, dy: number, options: DragOptions): DragOffset[] => {

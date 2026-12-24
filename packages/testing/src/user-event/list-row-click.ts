@@ -1,8 +1,9 @@
-import * as Gdk from "@gtkx/gi/gdk";
+import type * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { ancestors } from "../traversal.js";
 import { callBooleanGetter, hasWidgetMethod } from "../widget-getters.js";
+import { getSelectionModifiers } from "./box-selection.js";
 import type { NativeGesture } from "./pointer-sequence.js";
 
 const SELECT_ACTION = "listitem.select";
@@ -25,11 +26,8 @@ const isViewSingleClickActivating = (row: Gtk.Widget): boolean => {
     return view !== null && (callBooleanGetter(view, SINGLE_CLICK_ACTIVATE_GETTER) ?? false);
 };
 
-const hasModifier = (modifiers: Gdk.ModifierType, mask: Gdk.ModifierType): boolean => (modifiers & mask) !== 0;
-
 const selectRow = (row: Gtk.Widget, modifiers: Gdk.ModifierType): void => {
-    const modify = hasModifier(modifiers, Gdk.ModifierType.CONTROL_MASK);
-    const extend = hasModifier(modifiers, Gdk.ModifierType.SHIFT_MASK);
+    const { modify, extend } = getSelectionModifiers(modifiers);
 
     row.activateAction(
         SELECT_ACTION,
