@@ -114,6 +114,7 @@ type DeployPaths = {
 
 type DeploySettings = {
     applicationId: string;
+    programName: string;
     configFile: string;
     binaryName: string;
     name: string;
@@ -141,6 +142,7 @@ type DeploySettings = {
     desktopEntry: Record<string, string>;
     isDbusActivatable: boolean;
     extraFiles: DeployExtraFile[];
+    packageFiles: { deb: DeployExtraFile[]; rpm: DeployExtraFile[] };
     versions: DeployVersions;
     arch: DeployArch;
     paths: DeployPaths;

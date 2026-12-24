@@ -185,6 +185,9 @@ describe("gtkx deploy", () => {
         expect(flatpak.modules.at(-1)?.["post-install"]).toEqual([
             "glib-compile-schemas ${FLATPAK_DEST}/share/glib-2.0/schemas",
         ]);
+        expect(
+            readFileSync(join(build, "stage/share/applications/org.gtkx.example.desktop"), "utf8").split("\n"),
+        ).toContain("StartupWMClass=example");
         expect(readFileSync(join(build, "stage/share/metainfo/org.gtkx.example.metainfo.xml"), "utf8")).not.toContain(
             "<translation",
         );
@@ -220,6 +223,108 @@ describe("gtkx deploy", () => {
             "utf8",
         );
         expect(notices).toContain(nodeLicense);
+    });
+
+    it("names the window class of an app that declares its translation domain", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+            },
+        });
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                gtkx: { translationDomain: "example-studio" },
+            }),
+        );
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write(
+            "src/index.ts",
+            'import { getPrgname } from "@gtkx/gi/glib";\nprocess.stdout.write(String(getPrgname()));',
+        );
+
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
+        const stage = join(project.root, "build", process.arch, "stage");
+        const { stdout } = await promisify(execFile)(process.execPath, [join(stage, "lib/cli-example/bundle.mjs")], {
+            timeout: 30_000,
+        });
+
+        expect(readFileSync(join(stage, "share/applications/org.gtkx.example.desktop"), "utf8").split("\n")).toContain(
+            `StartupWMClass=${stdout}`,
+        );
+    });
+
+    it("installs the files that deploy.deb and deploy.rpm list outside the prefix", async () => {
+        const manifest = "/etc/chromium/native-messaging-hosts/org.gtkx.example.json";
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                homepage: "https://gtkx.dev",
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                deb: { compression: "none", extraFiles: { [manifest]: "packaging/chromium.json" } },
+                rpm: {
+                    compression: "zstd",
+                    extraFiles: {
+                        [manifest]: "packaging/chromium.json",
+                        "/etc/sudoers.d/cli-example": { source: "packaging/sudoers", mode: "0440" },
+                        "/opt/cli-example": "packaging/pages",
+                    },
+                },
+            },
+        });
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write("packaging/chromium.json", '{ "name": "org.gtkx.example" }\n');
+        project.write("packaging/sudoers", "%wheel ALL = NOPASSWD: /usr/bin/cli-example\n");
+        project.write("packaging/pages/[id].html", "<p>Example</p>\n");
+
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
+        const [deb, rpm] = ["deb", "rpm"].map((packager) =>
+            globSync(join(project.root, `build/out/*.${packager}`)).join(""),
+        );
+        const run = async (tool: string, ...args: string[]) =>
+            (await promisify(execFile)(tool, args)).stdout.split("\n");
+        const outsidePrefix = (line: string) => line.length > 0 && !line.startsWith("/usr/");
+
+        expect(await run("dpkg-deb", "--info", String(deb), "conffiles")).toEqual([manifest, ""]);
+        expect(await run("dpkg-deb", "--contents", String(deb))).toContainEqual(
+            expect.stringMatching(new RegExp(String.raw`^-rw-r--r-- .* \.${manifest}$`)),
+        );
+        expect(
+            (
+                await run(
+                    "rpm",
+                    "-qp",
+                    "--qf",
+                    String.raw`[%{FILENAMES} %{FILEMODES:perms} %{FILEFLAGS:fflags}\n]`,
+                    String(rpm),
+                )
+            ).filter(outsidePrefix),
+        ).toEqual([
+            "/etc/chromium drwxr-xr-x ",
+            "/etc/chromium/native-messaging-hosts drwxr-xr-x ",
+            `${manifest} -rw-r--r-- cn`,
+            "/etc/sudoers.d/cli-example -r--r----- cn",
+            "/opt/cli-example drwxr-xr-x ",
+            "/opt/cli-example/[id].html -rw-r--r-- ",
+        ]);
     });
 
     it("refuses to package with --skip-build a dist/ built from another entry", async () => {

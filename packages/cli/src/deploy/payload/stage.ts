@@ -1,7 +1,15 @@
 import { readOptionalElfInfo, sortStringsBy, warn } from "@gtkx/utils";
 import { existsSync, rmSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
-import type { DeploySettings, DeployTargetName, NodeRuntime, NoticeSection, StagedFile } from "../types.js";
+import type { NfpmPackager } from "../nfpm/config.js";
+import type {
+    DeployExtraFile,
+    DeploySettings,
+    DeployTargetName,
+    NodeRuntime,
+    NoticeSection,
+    StagedFile,
+} from "../types.js";
 import { LOCALE_DIRNAME } from "../../i18n/catalogs.js";
 import { I18N_RUNTIME_CONFIG_FILENAME, renderI18nRuntimeConfig } from "../../i18n/runtime-config.js";
 import { BUILD_METADATA_FILENAMES } from "../../internal/build-manifest.js";
@@ -170,11 +178,7 @@ const generatedMetadataKind = (
     return null;
 };
 
-const warnMetadataCollision = (
-    settings: DeploySettings,
-    metadata: StagedMetadata,
-    file: DeploySettings["extraFiles"][number],
-): void => {
+const warnMetadataCollision = (settings: DeploySettings, metadata: StagedMetadata, file: DeployExtraFile): void => {
     const kind = generatedMetadataKind(settings, metadata, file.destination);
 
     if (kind !== null) {
@@ -185,13 +189,21 @@ const warnMetadataCollision = (
     }
 };
 
+const stageExtraFile = (settings: DeploySettings, root: string, file: DeployExtraFile): StagedFile => {
+    const source = resolve(settings.paths.root, file.source);
+
+    return copyInto(root, file.destination, source, file.mode ?? executableModeFor(source));
+};
+
 const stageExtraFiles = (settings: DeploySettings, root: string, metadata: StagedMetadata): StagedFile[] =>
     settings.extraFiles.map((file) => {
-        const source = resolve(settings.paths.root, file.source);
         warnMetadataCollision(settings, metadata, file);
 
-        return copyInto(root, file.destination, source, file.mode ?? executableModeFor(source));
+        return stageExtraFile(settings, root, file);
     });
+
+const stagePackageFiles = (settings: DeploySettings, root: string, packager: NfpmPackager): StagedFile[] =>
+    settings.packageFiles[packager].map((file) => stageExtraFile(settings, root, file));
 
 const byRelativePath = (files: StagedFile[]): StagedFile[] => {
     const latest: Map<string, StagedFile> = new Map();
@@ -274,6 +286,7 @@ const stageOverlay = (
     if (target === "deb") {
         return [
             ...activation,
+            ...stagePackageFiles(settings, root, target),
             writeInto(root, join(SHARE_DOC, settings.binaryName, "copyright"), renderCopyright(settings, notices)),
         ];
     }
@@ -281,6 +294,7 @@ const stageOverlay = (
     return [
         ...activation,
         ...(target === "appimage" ? stageBuiltSchemas(settings, root) : []),
+        ...(target === "rpm" ? stagePackageFiles(settings, root, target) : []),
         ...(licenseFile === null ? [] : [copyInto(root, licenseDestination(settings), licenseFile)]),
         writeInto(root, noticesDestination(settings), renderNotices(settings, notices)),
     ];

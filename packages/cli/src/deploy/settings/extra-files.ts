@@ -49,8 +49,8 @@ const resolveExtraFile = (destination: string, entry: ExtraFileEntry): DeployExt
     return { destination: normalizedDestination, source: entry.source, mode };
 };
 
-const resolveExtraFiles = (root: string, deploy: DeployConfig): DeployExtraFile[] =>
-    Object.entries(deploy.extraFiles ?? {}).flatMap(([destination, entry]) =>
+const resolveExtraFiles = (root: string, extraFiles: ExtraFiles = {}): DeployExtraFile[] =>
+    Object.entries(extraFiles).flatMap(([destination, entry]) =>
         expandExtraFile(root, resolveExtraFile(destination, entry)),
     );
 

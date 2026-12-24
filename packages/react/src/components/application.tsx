@@ -1,6 +1,6 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { APPLICATION_ID_IN_USE, error, pickBy } from "@gtkx/utils";
+import { APPLICATION_ID_IN_USE, error, getProgramName, pickBy } from "@gtkx/utils";
 import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import {
     applicationId as defaultApplicationId,
@@ -11,7 +11,6 @@ import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { reconciler } from "../reconciler/host-config.js";
 import { onQuit, quit } from "../reconciler/root.js";
 import { addAppIconSearchPath } from "../utils/app-icons.js";
-import { programName } from "../utils/program-name.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type ApplicationComponentProps = {
@@ -56,7 +55,10 @@ const addAppIcons = (): void => {
     }
 };
 
-const commandLine = (applicationId: string | null): string[] => [programName(applicationId), ...process.argv.slice(2)];
+const commandLine = (applicationId: string | null): string[] => [
+    getProgramName(applicationId),
+    ...process.argv.slice(2),
+];
 
 const isRemoteInstance = (application: Gtk.Application): boolean =>
     application.getIsRegistered() && application.getIsRemote();

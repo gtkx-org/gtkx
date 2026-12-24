@@ -119,6 +119,29 @@ export const App = () => {
 };
 ```
 
+## Files outside the prefix
+
+`deploy.extraFiles` installs files below the prefix of every target. Debian and RPM packages can also install files
+elsewhere, such as the manifest that lets a Chrome or Chromium extension talk to the application. List them by
+absolute path in the options of each target:
+
+```ts
+import { defineConfig } from "@gtkx/config";
+
+const manifest = "packaging/com.example.tasks.json";
+const extraFiles = {
+    "/etc/chromium/native-messaging-hosts/com.example.tasks.json": manifest,
+    "/etc/opt/chrome/native-messaging-hosts/com.example.tasks.json": manifest,
+};
+
+export default defineConfig({
+    applicationId: "com.example.Tasks",
+    deploy: { deb: { extraFiles }, rpm: { extraFiles } },
+});
+```
+
+Flatpak and AppImage packages contain only their prefix, so an application cannot install such a file there.
+
 ## Helper commands
 
 An application can ship a command-line helper beside it, such as a `tally-report` command that prints the

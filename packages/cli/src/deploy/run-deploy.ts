@@ -441,6 +441,7 @@ const settingsFor = (plan: DeployPlan, options: DeployOptions, arch: DeployArchN
         root: plan.loaded.root,
         config: plan.loaded.config,
         configFile: plan.loaded.configFile,
+        translationDomain: plan.loaded.translationDomain,
         outDirOverride: options.outDir,
         arch,
     });

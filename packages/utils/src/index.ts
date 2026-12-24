@@ -48,6 +48,7 @@ export {
     resolveExecutable,
     tryResolveExecutable,
 } from "./process/index.ts";
+export { getProgramName } from "./program-name.ts";
 export { drain } from "./set/index.ts";
 export {
     escapeIdentifierStart,

@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { fileExtension, flag, girLibrary, relativePathRecord, text, textList, textRecord, url } from "./schema-text.ts";
+import {
+    absolutePathRecord,
+    fileExtension,
+    flag,
+    girLibrary,
+    relativePathRecord,
+    text,
+    textList,
+    textRecord,
+    url,
+} from "./schema-text.ts";
 
 const DEB_COMPRESSIONS = ["gzip", "none", "xz", "zstd"] as const;
 const DEB_SIGN_METHODS = ["debsign", "dpkg-sig"] as const;
@@ -262,8 +272,9 @@ const brandingSchema = z.strictObject({
 }) satisfies z.ZodType<DeployBrandingOptions>;
 
 /**
- * A `deploy.extraFiles` entry in object form: the source file or directory, resolved against the project root,
- * that is installed at the entry's prefix-relative destination, and the octal mode it is installed with.
+ * An `extraFiles` entry of `deploy`, `deploy.deb` or `deploy.rpm` in object form: the source file or directory,
+ * resolved against the project root, that is installed at the entry's destination, and the octal mode it is
+ * installed with.
  */
 type DeployExtraFileOptions = {
     /** Source file or directory path, resolved relative to the project root. */
@@ -288,6 +299,12 @@ const extraFileSchema = z.strictObject({
 }) satisfies z.ZodType<DeployExtraFileOptions>;
 
 const extraFileEntrySchema = z.union([text(SOURCE_PATH_ERROR), extraFileSchema], { error: EXTRA_FILE_ERROR });
+
+const packageFilesSchema = absolutePathRecord(
+    "must be an absolute destination path without a .. segment",
+    extraFileEntrySchema,
+    "must be a record of absolute destinations to source paths or { source, mode } entries",
+);
 
 const launcherEnvSchema = z.record(
     z.string({ error: LAUNCHER_ENV_NAME_ERROR }).regex(LAUNCHER_ENV_NAME_PATTERN, { error: LAUNCHER_ENV_NAME_ERROR }),
@@ -437,6 +454,19 @@ type DeployDebOptions = {
      * @defaultValue `{}`
      */
     fields?: Record<string, string> | undefined;
+    /**
+     * Extra files that only the Debian package installs, keyed by absolute destination, without a `..` segment. Use it
+     * for a destination outside `/usr`, which {@link DeployOptions.extraFiles} cannot reach. Each value takes the form
+     * it has there. The package installs a file below `/etc` as a configuration file: an upgrade keeps the changes made
+     * to it, and only a purge removes it.
+     *
+     * @defaultValue `{}`
+     * @example
+     * ```ts
+     * extraFiles: { "/etc/chromium/native-messaging-hosts/com.example.tasks.json": "data/com.example.tasks.json" },
+     * ```
+     */
+    extraFiles?: Record<`/${string}`, string | DeployExtraFileOptions> | undefined;
 };
 
 const debSchema = z.strictObject({
@@ -445,6 +475,7 @@ const debSchema = z.strictObject({
     priority: text("must be a Debian priority").optional(),
     compression: z.enum(DEB_COMPRESSIONS, { error: "must be one of gzip, none, xz, zstd" }).optional(),
     fields: textRecord("must be a control field value", "must be a record of control field names to values").optional(),
+    extraFiles: packageFilesSchema.optional(),
 }) satisfies z.ZodType<DeployDebOptions>;
 
 /** The `deploy.rpm` options: RPM package metadata and compression. */
@@ -473,6 +504,19 @@ type DeployRpmOptions = {
      * @defaultValue `[]`: the package is not relocatable
      */
     prefixes?: string[] | undefined;
+    /**
+     * Extra files that only the RPM package installs, keyed by absolute destination, without a `..` segment. Use it
+     * for a destination outside `/usr`, which {@link DeployOptions.extraFiles} cannot reach. Each value takes the form
+     * it has there. The package installs a file below `/etc` as a configuration file: an upgrade keeps the changes made
+     * to it.
+     *
+     * @defaultValue `{}`
+     * @example
+     * ```ts
+     * extraFiles: { "/etc/chromium/native-messaging-hosts/com.example.tasks.json": "data/com.example.tasks.json" },
+     * ```
+     */
+    extraFiles?: Record<`/${string}`, string | DeployExtraFileOptions> | undefined;
 };
 
 const rpmSchema = z.strictObject({
@@ -480,6 +524,7 @@ const rpmSchema = z.strictObject({
     group: text("must be an RPM group").optional(),
     compression: z.enum(RPM_COMPRESSIONS, { error: "must be one of gzip, lzma, xz, zstd" }).optional(),
     prefixes: textList("prefix", "must be an array of relocation prefixes").optional(),
+    extraFiles: packageFilesSchema.optional(),
 }) satisfies z.ZodType<DeployRpmOptions>;
 
 /** The `deploy.appimage` options: AppImage file name, compression, update information and runtime. */
@@ -1115,7 +1160,8 @@ type DeployOptions = {
     desktopActions?: Record<string, DeployDesktopActionOptions> | undefined;
     /**
      * Additional desktop entry keys, overriding non-reserved generated values. `DBusActivatable` and `Version`
-     * are rejected; use `deploy.isDbusActivatable` for D-Bus activation.
+     * are rejected; use `deploy.isDbusActivatable` for D-Bus activation. An application that calls `GLib.setPrgname()`
+     * should set `StartupWMClass` to the name it passes, since GTK's X11 backend gives its windows that class.
      *
      * @defaultValue `{}`
      */
@@ -1138,7 +1184,8 @@ type DeployOptions = {
      * also sets the file mode. Each source must exist when deployment starts. A directory source installs every file
      * below it at the same path below the destination; without a mode, each file is executable when its source is.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
-     * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks.
+     * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. To install a file outside the prefix,
+     * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}.
      *
      * @defaultValue `{}`
      * @example

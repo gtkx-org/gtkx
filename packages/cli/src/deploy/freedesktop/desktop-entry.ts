@@ -56,7 +56,7 @@ const baseEntries = (settings: DeploySettings): Entries => [
     ...listEntry("Keywords", settings.keywords),
     ...listEntry("MimeType", settings.mimeTypes),
     ["StartupNotify", "true"],
-    ["StartupWMClass", settings.applicationId],
+    ["StartupWMClass", settings.programName],
 ];
 
 const actionEntries = (settings: DeploySettings): Entries =>
