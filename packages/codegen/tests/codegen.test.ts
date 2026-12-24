@@ -2303,6 +2303,126 @@ describe("generated bindings", () => {
         expect(reference.lookup("Handles.tryForeign").outcome).toBe("page");
     });
 
+    it("takes a callback whose user data names it, as in the GIR files of older distributions", async () => {
+        using directory = createProject();
+        const add = (name: string, before: string, closures: { callback: string; data: string }) => `
+            <function name="${name}" c:identifier="g_${name}_add_full">
+              <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
+              <parameters>
+                <parameter name="priority" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
+                ${before}
+                <parameter name="function" transfer-ownership="none" scope="notified" ${closures.callback}>
+                  <type name="GLib.SourceFunc" c:type="GSourceFunc"/>
+                </parameter>
+                <parameter name="data" transfer-ownership="none" nullable="1" allow-none="1" ${closures.data}>
+                  <type name="gpointer" c:type="gpointer"/>
+                </parameter>
+                <parameter name="notify" transfer-ownership="none" nullable="1" allow-none="1" scope="async">
+                  <type name="GLib.DestroyNotify" c:type="GDestroyNotify"/>
+                </parameter>
+              </parameters>
+            </function>`;
+        writeFileSync(
+            join(directory.path, "Sources-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Sources" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Sources" c:symbol-prefixes="sources">
+                 ${add("idle", "", { callback: 'closure="2" destroy="3"', data: 'closure="1"' })}
+                 ${add(
+                     "timeout",
+                     `<parameter name="interval" transfer-ownership="none">
+                        <type name="guint" c:type="guint"/>
+                      </parameter>`,
+                     { callback: 'destroy="4"', data: 'closure="2"' },
+                 )}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Sources-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as Sources from "@gtkx/gi/sources";
+            const calls: string[] = [];
+            const record = (name: string) => (): boolean => {
+                calls.push(name);
+                return false;
+            };
+            Sources.idle(GLib.PRIORITY_DEFAULT, record("idle"));
+            Sources.timeout(GLib.PRIORITY_DEFAULT, 0, record("timeout"));
+            while (calls.length < 2) GLib.MainContext.default().iteration(true);
+            console.log(JSON.stringify(calls.toSorted()));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(["idle", "timeout"]);
+    });
+
+    it("binds a constructor that older GLib releases declare as a method both ways", async () => {
+        using directory = createProject();
+        const bytes = '<type name="Bytes" c:type="GBytes*"/>';
+        const size = (name: string) =>
+            `<parameter name="${name}" transfer-ownership="none"><type name="gsize" c:type="gsize"/></parameter>`;
+        writeFileSync(
+            join(directory.path, "Slices-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Slices" version="1.0" shared-library="libgobject-2.0.so.0,libglib-2.0.so.0"
+                 c:identifier-prefixes="G" c:symbol-prefixes="g">
+                 <record name="Bytes" c:type="GBytes" glib:type-name="GBytes" glib:get-type="g_bytes_get_type"
+                   c:symbol-prefix="bytes">
+                   <constructor name="new" c:identifier="g_bytes_new">
+                     <return-value transfer-ownership="full">${bytes}</return-value>
+                     <parameters>
+                       <parameter name="data" transfer-ownership="none" nullable="1" allow-none="1">
+                         <array length="1" zero-terminated="0" c:type="gconstpointer">
+                           <type name="guint8" c:type="guint8"/>
+                         </array>
+                       </parameter>
+                       ${size("size")}
+                     </parameters>
+                   </constructor>
+                   <method name="new_from_bytes" c:identifier="g_bytes_new_from_bytes">
+                     <return-value transfer-ownership="full">${bytes}</return-value>
+                     <parameters>
+                       <instance-parameter name="bytes" transfer-ownership="none">${bytes}</instance-parameter>
+                       ${size("offset")}${size("length")}
+                     </parameters>
+                   </method>
+                   <method name="get_size" c:identifier="g_bytes_get_size">
+                     <return-value transfer-ownership="none"><type name="gsize" c:type="gsize"/></return-value>
+                     <parameters>
+                       <instance-parameter name="bytes" transfer-ownership="none">${bytes}</instance-parameter>
+                     </parameters>
+                   </method>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Slices-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import { Bytes } from "@gtkx/gi/slices";
+            const bytes = Bytes.new(new Uint8Array([1, 2, 3, 4]));
+            const slices: Bytes[] = [Bytes.newFromBytes(bytes, 1, 2), bytes.newFromBytes(1, 3)];
+            console.log(JSON.stringify(slices.map((slice) => slice.getSize())));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([2, 3]);
+    });
+
     it("omits a handle behind more pointers than its alias", async () => {
         using directory = createProject();
         const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;

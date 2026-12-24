@@ -269,6 +269,20 @@ const methodFromNode = (node: RawNode, owner: string, context: ParseContext): Gi
     return fn;
 };
 
+/** A method as a constructor, which takes the instance the method is called on as its first parameter. */
+const methodAsConstructor = (method: GirFunction): GirFunction => ({
+    ...method,
+    instance: undefined,
+    parameters: method.instance === undefined ? method.parameters : [method.instance, ...method.parameters],
+});
+
 const declaredFunctionName = (fn: GirFunction): string => DECLARED_FUNCTION_NAMES.get(fn) ?? fn.name;
 
-export { applyCallableOverrides, declaredFunctionName, functionFromNode, methodFromNode, type GirFunction };
+export {
+    applyCallableOverrides,
+    declaredFunctionName,
+    functionFromNode,
+    methodAsConstructor,
+    methodFromNode,
+    type GirFunction,
+};

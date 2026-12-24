@@ -137,7 +137,7 @@ jobs:
             args: -t test-asan,e2e
             user: root
           - name: Test on Glitter
-            args: -t test -c glitter --exclude=gtkx,create-gtkx,storybook-example,@gtkx/cli,@gtkx/codegen,@gtkx/config,@gtkx/mcp,@gtkx/runtime,@gtkx/utils,@gtkx/vitest
+            args: -t test -c glitter --exclude=gtkx,create-gtkx,storybook-example,@gtkx/cli,@gtkx/codegen,@gtkx/config,@gtkx/mcp,@gtkx/utils,@gtkx/vitest
           - name: End-to-end on Glitter
             args: -t e2e -c glitter
             user: root

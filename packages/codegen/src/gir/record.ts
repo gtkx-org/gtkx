@@ -1,8 +1,9 @@
 import type { ParseContext } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
+import { CONSTRUCTOR_METHODS } from "./constructor-methods.js";
 import { collectFields, type GirField } from "./field.js";
 import { EXTERNAL_RECORD_FREE_FUNCTIONS } from "./external-namespaces.js";
-import { functionFromNode, type GirFunction, methodFromNode } from "./function.js";
+import { functionFromNode, type GirFunction, methodAsConstructor, methodFromNode } from "./function.js";
 import { attr, getChildren, GIR_CONSTRUCTOR_TAG, isAttrTrue, type RawNode } from "./parse.js";
 
 type GirRecord = {
@@ -66,7 +67,10 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
         introspectable: isAttrTrue(node, "introspectable", true),
         fields,
         methods,
-        constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
+        constructors: [
+            ...getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
+            ...methods.filter((method) => CONSTRUCTOR_METHODS.has(method.cIdentifier ?? "")).map(methodAsConstructor),
+        ],
         functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),
         isUnion,
     };
