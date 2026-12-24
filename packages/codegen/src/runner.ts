@@ -64,7 +64,7 @@ type CodegenRunnerOptions = {
     /**
      * The project's `future` flags. Those that change the generated bindings apply: `v3SignalHandlerArguments`,
      * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters`, `v3WiderPropTypes`,
-     * `v3NullableReturns`, `v3ExactNavigationTypes` and `v3TypedFormChoices`.
+     * `v3NullableReturns`, `v3ExactNavigationTypes`, `v3TypedFormChoices` and `v3ExactOutputTypes`.
      */
     future?: FutureOptions | undefined;
     /** Regenerates both stores even when their fingerprints are fresh. */

@@ -734,6 +734,24 @@ type FutureOptions = {
      * @defaultValue `false`: the options in the file apply too, and each command that finds one logs a warning
      */
     v3IgnoredViteConfig?: boolean | undefined;
+    /**
+     * Whether the types of output values include every `null` that a call can leave in them, and no other. A call that
+     * returns `false` when it fails then types each object, string or `Map` beside the boolean as `T | null`.
+     * `Gst.TagList.getString` returns `[boolean, string | null]`, because the string is `null` for a tag that the list
+     * lacks. An array is empty instead.
+     *
+     * A virtual method or a callback then returns its numbers, booleans and enumeration values without `null`, which
+     * its native caller refuses. `GLibUnix.openPipe` takes only the flags, and returns the descriptors of the pipe
+     * after the boolean.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * @defaultValue `false`: the types follow the GIR annotations, which leave out the `null` of a failed call and let
+     * a virtual method return `null` for a number, and `GLibUnix.openPipe` writes the descriptors to the `Int32Array`
+     * passed as its first argument
+     */
+    v3ExactOutputTypes?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -779,6 +797,7 @@ type ResolvedConfig = {
         v3TypedFormChoices: boolean;
         v3ClosedReplyDescriptors: boolean;
         v3IgnoredViteConfig: boolean;
+        v3ExactOutputTypes: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -964,6 +983,7 @@ const futureSchema = z.strictObject({
     v3TypedFormChoices: z.boolean({ error: "must be a boolean" }).optional(),
     v3ClosedReplyDescriptors: z.boolean({ error: "must be a boolean" }).optional(),
     v3IgnoredViteConfig: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ExactOutputTypes: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1159,6 +1179,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
         v3ClosedReplyDescriptors: config.future?.v3ClosedReplyDescriptors === true,
         v3IgnoredViteConfig: config.future?.v3IgnoredViteConfig === true,
+        v3ExactOutputTypes: config.future?.v3ExactOutputTypes === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

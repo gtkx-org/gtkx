@@ -221,4 +221,10 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["GDatagramBasedInterface.send_messages:messages", "in caller-allocates"],
 ]);
 
-export { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES };
+/** Directions keyed as in {@link PARAMETER_DIRECTION_OVERRIDES} that apply only under `future.v3ExactOutputTypes`. */
+const V3_PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
+    /* GIR leaves this array without a direction. The callee fills it with the two descriptors of the pipe. */
+    ["g_unix_open_pipe:fds", "out caller-allocates"],
+]);
+
+export { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES, V3_PARAMETER_DIRECTION_OVERRIDES };
