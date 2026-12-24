@@ -26,9 +26,19 @@ import {
     GtkNotebook,
     GtkNotebookPage,
 } from "@gtkx/jsx/gtk";
-import { cleanup, getController, type HeldDrag, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, type ReactNode, type Ref, useEffect, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import {
+    cleanup,
+    configure,
+    getConfig,
+    getController,
+    type HeldDrag,
+    render,
+    screen,
+    userEvent,
+    waitFor,
+} from "@gtkx/testing";
+import { createRef, type ReactElement, type ReactNode, type Ref, useEffect, useState } from "react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const { COPY, MOVE } = Gdk.DragAction;
 const { VERTICAL } = Gtk.Orientation;
@@ -148,6 +158,64 @@ describe("drags that a widget begins itself", () => {
         await userEvent.dragAndDrop(getTab("B"), getTab("D"));
         expect(getPageLabels(left.current)).toEqual(["C", "A"]);
         expect(getPageLabels(right.current).toSorted()).toEqual(["B", "D"]);
+    });
+
+    it("moves a notebook's tab to another notebook of a window that grew after it opened", async () => {
+        const left = createRef<Gtk.Notebook>();
+        const right = createRef<Gtk.Notebook>();
+        const view = (height: number): ReactElement => (
+            <GtkBox homogeneous spacing={60}>
+                <GtkNotebook ref={left} groupName="documents">
+                    {["A", "B"].map((name) => (
+                        <GtkNotebookPage key={name} tabLabel={name} detachable>
+                            <GtkLabel label={name} heightRequest={height} />
+                        </GtkNotebookPage>
+                    ))}
+                </GtkNotebook>
+                <GtkNotebook ref={right} groupName="documents">
+                    <GtkNotebookPage tabLabel="C">
+                        <GtkLabel label="C" />
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            </GtkBox>
+        );
+        const { rerender } = await render(view(120));
+        await rerender(view(700));
+
+        await userEvent.dragAndDrop(getTab("A"), getTab("C"));
+
+        expect(getPageLabels(left.current)).toEqual(["B"]);
+        expect(getPageLabels(right.current).toSorted()).toEqual(["A", "C"]);
+    });
+
+    it("moves a notebook's tab to another notebook, even once the timeout is over", async () => {
+        const left = createRef<Gtk.Notebook>();
+        const right = createRef<Gtk.Notebook>();
+        await render(
+            <GtkBox homogeneous spacing={60}>
+                <GtkNotebook ref={left} groupName="documents">
+                    <GtkNotebookPage tabLabel="A" detachable>
+                        <GtkLabel label="A" />
+                    </GtkNotebookPage>
+                </GtkNotebook>
+                <GtkNotebook ref={right} groupName="documents">
+                    <GtkNotebookPage tabLabel="B">
+                        <GtkLabel label="B" />
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            </GtkBox>,
+        );
+        const { asyncUtilTimeout } = getConfig();
+        const restoreTimeout = (): void => {
+            configure({ asyncUtilTimeout });
+        };
+        onTestFinished(restoreTimeout);
+        configure({ asyncUtilTimeout: 0 });
+
+        await userEvent.dragAndDrop(getTab("A"), getTab("B"), undefined, { whileOver: restoreTimeout });
+
+        expect(getPageLabels(left.current)).toEqual([]);
+        expect(getPageLabels(right.current).toSorted()).toEqual(["A", "B"]);
     });
 
     it("drags a tab whose tab bar is in a widget with a drag source of its own", async () => {
