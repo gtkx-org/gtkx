@@ -1,6 +1,6 @@
 {
     "extends": "../../tsconfig.test.json",
-    "exclude": ["tests/native/vitest.config.ts"],
+    "exclude": ["tests/native/vitest.config.ts", "tests/react/optional-schema-path"],
     "references": [
         {
             "path": "../cairo/tsconfig.lib.json"

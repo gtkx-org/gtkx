@@ -752,6 +752,20 @@ type FutureOptions = {
      * passed as its first argument
      */
     v3ExactOutputTypes?: boolean | undefined;
+    /**
+     * Whether the `path` of the `TypedSettingsSchema` of `@gtkx/react` is optional. A component that types a prop with
+     * it then also takes the import of a relocatable schema without `at(path)`, and its `useSetting` and
+     * `useBindSetting` calls use the nearest `SettingsProvider` for the schema's id, whatever its path.
+     *
+     * Code that reads the `path` of such a schema, or passes the schema to `SettingsProvider`, `readSetting` or
+     * `writeSetting`, must then ask for it, as in `TypedSettingsSchema<Values> & Pick<SettingsSchema, "path">`.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: the `path` is required, so a relocatable schema is given through its import's `at(path)`
+     */
+    v3OptionalSchemaPath?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -798,6 +812,7 @@ type ResolvedConfig = {
         v3ClosedReplyDescriptors: boolean;
         v3IgnoredViteConfig: boolean;
         v3ExactOutputTypes: boolean;
+        v3OptionalSchemaPath: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -984,6 +999,7 @@ const futureSchema = z.strictObject({
     v3ClosedReplyDescriptors: z.boolean({ error: "must be a boolean" }).optional(),
     v3IgnoredViteConfig: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactOutputTypes: z.boolean({ error: "must be a boolean" }).optional(),
+    v3OptionalSchemaPath: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1180,6 +1196,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ClosedReplyDescriptors: config.future?.v3ClosedReplyDescriptors === true,
         v3IgnoredViteConfig: config.future?.v3IgnoredViteConfig === true,
         v3ExactOutputTypes: config.future?.v3ExactOutputTypes === true,
+        v3OptionalSchemaPath: config.future?.v3OptionalSchemaPath === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

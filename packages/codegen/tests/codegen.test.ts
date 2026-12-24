@@ -1228,6 +1228,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactNavigationTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3TypedFormChoices: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactOutputTypes: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3OptionalSchemaPath: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -8376,7 +8377,7 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
-    it.each(["v3ExactNavigationTypes", "v3TypedFormChoices"] as const)(
+    it.each(["v3ExactNavigationTypes", "v3TypedFormChoices", "v3OptionalSchemaPath"] as const)(
         "declares future.%s to the types of GTKX's packages",
         async (flag) => {
             using directory = createProject();

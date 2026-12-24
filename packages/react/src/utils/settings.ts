@@ -1,5 +1,6 @@
 import * as Gio from "@gtkx/gi/gio";
 import { Variant, type VariantInput, VariantType, type VariantValue } from "@gtkx/gi/glib";
+import type { FutureTypes } from "@gtkx/runtime";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 
@@ -103,14 +104,23 @@ type TypedSettingsValues<T extends object> = {
     readonly __values__?: T;
 };
 
+/** The schema type `S`, whose `path` is optional under `future.v3OptionalSchemaPath`. */
+type OptionalPath<S extends Pick<SettingsSchema, "path">> = "v3OptionalSchemaPath" extends keyof FutureTypes
+    ? Omit<S, "path"> & Partial<Pick<S, "path">>
+    : S;
+
 /**
  * A schema whose every key `P` of `T` holds a value of type `T[P]`, for a component that is given the key, such as
  * `TypedSettingsSchema<Record<P, boolean>>` for a row that renders any boolean key `P`. `useSetting` inside the component
  * reads and writes `T[P]`, and `useBindSetting` binds the key to a property of that type. A schema import and a
- * hand-written object both match, and a relocatable schema's import through its `at(path)`. For a component that also
- * takes that import without a path, type the prop `Omit<TypedSettingsSchema<Record<P, boolean>>, "path">`, which both
- * hooks accept. `tsc` rejects a key the schema declares with another kind, for a boolean, number, bigint, string or
- * string array value.
+ * hand-written object both match, and a relocatable schema's import through its `at(path)`. `tsc` rejects a key the
+ * schema declares with another kind, for a boolean, number, bigint, string or string array value.
+ *
+ * Under `future.v3OptionalSchemaPath`, a relocatable schema's import also matches without a path. `SettingsProvider`,
+ * `readSetting` and `writeSetting` still need the path, so code that passes them the schema types it
+ * `TypedSettingsSchema<Record<P, boolean>> & Pick<SettingsSchema, "path">`. Without the flag, a component that also takes
+ * the import without a path types the prop `Omit<TypedSettingsSchema<Record<P, boolean>>, "path">`, which both hooks
+ * accept.
  *
  * @example
  * ```tsx
@@ -127,8 +137,8 @@ type TypedSettingsValues<T extends object> = {
  * };
  * ```
  */
-type TypedSettingsSchema<T extends object> = SettingsSchema<
-    NoInfer<{ [P in keyof T & string]: SettingKind<T[P & keyof T]> }>
+type TypedSettingsSchema<T extends object> = OptionalPath<
+    SettingsSchema<NoInfer<{ [P in keyof T & string]: SettingKind<T[P & keyof T]> }>>
 > &
     TypedSettingsValues<T>;
 
@@ -257,7 +267,7 @@ const resolveSettingAccessor = (
  * @throws When no schema source declares the schema's id, or the key is not declared in the schema.
  */
 function readSetting<T extends object, P extends keyof T & string>(
-    schema: TypedSettingsSchema<T>,
+    schema: TypedSettingsSchema<T> & Pick<SettingsSchema, "path">,
     key: P,
     backend?: Gio.SettingsBackend,
 ): T[P];
@@ -293,7 +303,7 @@ function readSetting(schema: SettingsSchema, key: string, backend?: Gio.Settings
  * schema.
  */
 function writeSetting<T extends object, P extends keyof T & string>(
-    schema: TypedSettingsSchema<T>,
+    schema: TypedSettingsSchema<T> & Pick<SettingsSchema, "path">,
     key: P,
     value: T[P],
     backend?: Gio.SettingsBackend,
