@@ -1,6 +1,6 @@
 ---
 title: "Advanced Subclassing"
-description: "Construction order, disposal, JavaScript-valued and inherited properties, class setup, interface delegation and vfunc errors for registered GObject classes."
+description: "Construction order, disposal, JavaScript-valued and inherited properties, class setup, interface delegation, vfunc errors and asynchronous vfuncs for registered GObject classes."
 ---
 
 # Advanced Subclassing
@@ -95,6 +95,31 @@ Release the delegate in `vfuncUnroot`, which runs however the widget leaves its 
 ## Reporting a vfunc error
 
 Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`, and converts other exceptions into a native error. The native caller may ignore the error, so outside production GTKX also prints an exception that is not a `GLib.Error`. A virtual function without an error channel cannot report failure that way; see [Error Handling](/guide/error-handling).
+
+## Asynchronous virtual functions
+
+With [`future.v3AsyncVfuncs`](/guide/upgrading-to-3), one method that returns a promise implements a virtual function that starts an operation, such as `acquire_async`, together with the one that finishes it:
+
+```ts
+import * as Gio from "@gtkx/gi/gio";
+import { registerClass } from "@gtkx/runtime";
+import { setTimeout } from "node:timers/promises";
+
+class ServerLockBase extends Gio.Permission {
+    protected override async vfuncAcquireAsync(signal: AbortSignal): Promise<boolean> {
+        await setTimeout(10, undefined, { signal });
+        return true;
+    }
+}
+
+const ServerLock = registerClass(ServerLockBase, { typeName: "ExampleServerLock" });
+```
+
+Pass the signal to what the method awaits: it aborts when the caller cancels the operation, which then fails with `Gio.IOErrorEnum.CANCELLED` however the method settles. Any other rejection fails the operation as [a thrown error](#reporting-a-vfunc-error) does. `super.vfuncAcquireAsync(signal)` returns a promise too.
+
+Without the flag, the method takes a `Gio.Cancellable` and a `Gio.AsyncReadyCallback` and completes a `Gio.Task`, whose result `vfuncAcquireFinish` returns.
+
+To serve data as a `Gio.InputStream`, implement `vfuncReadAsync`, which only the flag adds. Resolve with at most `count` bytes, and with an empty `Uint8Array` at the end. Such a stream has no synchronous `read()`.
 
 ## GtkBuilder and `.ui` files
 

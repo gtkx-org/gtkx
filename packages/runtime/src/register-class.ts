@@ -10,6 +10,7 @@ import {
 import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
+import { asyncVfuncFinish, asyncVfuncStart } from "./async-vfunc.js";
 import { wrapCallback } from "./callback.js";
 import { callLayout } from "./call-layout.js";
 import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
@@ -824,22 +825,7 @@ function collectInstanceMembers(klass: AnyClass): InstanceMembers {
     return members;
 }
 
-function buildDiscoveredVfunc(
-    fn: VfuncFn,
-    methodName: string,
-    resolveDescriptor: (methodName: string) => VfuncDescriptor | undefined,
-    skip: Set<string> | undefined,
-): DiscoveredVfunc | undefined {
-    if (skip?.has(methodName)) {
-        return undefined;
-    }
-
-    const descriptor = resolveDescriptor(methodName);
-
-    if (!descriptor) {
-        return undefined;
-    }
-
+function buildDiscoveredVfunc(fn: VfuncFn, methodName: string, descriptor: VfuncDescriptor): DiscoveredVfunc {
     const argDescriptors = slotArgDescriptors(descriptor);
 
     return {
@@ -850,6 +836,17 @@ function buildDiscoveredVfunc(
     };
 }
 
+function buildDiscoveredVfuncs(fn: VfuncFn, methodName: string, descriptor: VfuncDescriptor): DiscoveredVfunc[] {
+    const pair = descriptor.async;
+
+    return pair === undefined
+        ? [buildDiscoveredVfunc(fn, methodName, descriptor)]
+        : [
+              buildDiscoveredVfunc(asyncVfuncStart(fn, methodName, pair), methodName, descriptor),
+              buildDiscoveredVfunc(asyncVfuncFinish(pair.finish), methodName, pair.finish),
+          ];
+}
+
 function collectDiscoveredVfuncs(
     methods: MethodTable,
     resolveDescriptor: (methodName: string) => VfuncDescriptor | undefined,
@@ -858,10 +855,10 @@ function collectDiscoveredVfuncs(
     const result: DiscoveredVfunc[] = [];
 
     for (const [methodName, fn] of methods) {
-        const discovered = buildDiscoveredVfunc(fn, methodName, resolveDescriptor, skip);
+        const descriptor = skip?.has(methodName) ? undefined : resolveDescriptor(methodName);
 
-        if (discovered) {
-            result.push(discovered);
+        if (descriptor) {
+            result.push(...buildDiscoveredVfuncs(fn, methodName, descriptor));
         }
     }
 

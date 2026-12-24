@@ -33,6 +33,8 @@ type HandlerResultOptions = {
     shouldIncludeCallerAllocated: boolean;
     isOptOut: boolean;
     shouldExcludeOut?: (parameter: GirParameter) => boolean;
+    /** Whether the primary value only says that the call succeeded, so outputs leave it out. */
+    isSuccessPrimary?: boolean;
 };
 
 const isInputParameter = (options: {
@@ -375,7 +377,7 @@ const renderHandlerResultType = (options: HandlerResultOptions): string => {
         return scalarResultType(primary, isOptOut);
     }
 
-    return scalarResultType(foldOutParamShape(primary, outTypes), isOptOut);
+    return scalarResultType(foldOutParamShape(options.isSuccessPrimary ? undefined : primary, outTypes), isOptOut);
 };
 
 export {

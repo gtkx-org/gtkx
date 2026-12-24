@@ -56,6 +56,7 @@ const BINDING_FLAGS = [
     "v3OptionalSchemaPath",
     "v3ExactItemIds",
     "v3ExactPropTypes",
+    "v3AsyncVfuncs",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -76,6 +77,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3OptionalSchemaPath: future?.v3OptionalSchemaPath === true,
     v3ExactItemIds: future?.v3ExactItemIds === true,
     v3ExactPropTypes: future?.v3ExactPropTypes === true,
+    v3AsyncVfuncs: future?.v3AsyncVfuncs === true,
 });
 
 const INTERNAL_NS_ID = 0;
