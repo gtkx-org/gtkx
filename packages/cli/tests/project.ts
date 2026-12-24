@@ -41,6 +41,7 @@ const PROJECT_PACKAGES = [
     "components",
     "config",
     "css",
+    "forms",
     "i18n",
     "native",
     "react",

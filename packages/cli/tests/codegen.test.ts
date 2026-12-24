@@ -180,6 +180,55 @@ describe("gtkx codegen", () => {
         expect(await runTests()).toEqual(["passed"]);
     });
 
+    it("keeps what watch() returns current in a component that takes useForm from @gtkx/forms", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/preset-form.tsx",
+            `import { EntryRow, useForm } from "@gtkx/forms";
+            import { GtkButton, GtkListBox } from "@gtkx/jsx/gtk";
+            export const PresetForm = () => {
+                const { control, watch } = useForm({ defaultValues: { name: "" } });
+                const name = watch("name").trim();
+                return (
+                    <GtkListBox>
+                        <EntryRow control={control} name="name" title="Name" />
+                        <GtkButton label="Save" sensitive={name !== ""} />
+                    </GtkListBox>
+                );
+            };`,
+        );
+        project.write(
+            "tests/preset-form.test.tsx",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { render, screen, userEvent } from "@gtkx/testing";
+            import { expect, test } from "vitest";
+            import { PresetForm } from "../src/preset-form.js";
+            test("enables the button once a name is typed", async () => {
+                await render(<PresetForm />);
+                await userEvent.type(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" }), "Ada");
+                expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }).getSensitive()).toBe(true);
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("hands signal handlers arrays without their lengths and dropped values under future.v3SignalHandlerArguments", async () => {
         using project = createProject({ codegen: true, future: { v3SignalHandlerArguments: true } });
         project.write(

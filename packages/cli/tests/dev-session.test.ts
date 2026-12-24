@@ -557,16 +557,19 @@ describe("gtkx dev sessions", () => {
         }
     });
 
-    it("reports each function the React Compiler skips once, at its line, in development and production builds", async () => {
+    it("reports each function the React Compiler skips by name, where it stopped, after each save and in a build", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
-        writeWidgetApp(
-            project,
-            readyPath,
-            `import { GtkLabel } from "@gtkx/jsx/gtk";
-            export const Content = () => <GtkLabel label={String(0n)} />;
-            export const Caption = ({ text }: { text: string }) => <GtkLabel label={text} />;`,
-        );
+        const content = (label: string) =>
+            [
+                `import { GtkLabel } from "@gtkx/jsx/gtk";`,
+                `export const Content = () => {`,
+                `    const label = ${JSON.stringify(label)};`,
+                `    return <GtkLabel label={label + String(0n)} />;`,
+                `};`,
+                `export const Caption = ({ text }: { text: string }) => <GtkLabel label={text} />;`,
+            ].join("\n");
+        writeWidgetApp(project, readyPath, content("rendered"));
         project.write(
             "src/index.tsx",
             [
@@ -591,31 +594,25 @@ describe("gtkx dev sessions", () => {
         project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
         const reports = (output: string, location: string) =>
             output.split("\n").filter((line) => line.includes(location));
-        const session = spawn(
-            process.execPath,
-            [join(project.root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"],
-            {
-                cwd: project.root,
-                env: Object.fromEntries(
-                    Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && name !== "DISPLAY"),
-                ),
-            },
-        );
-        let output = "";
-        session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const stop = stopWhenTestEnds(session);
+        const contentReport: unknown = expect.stringMatching(/\bContent\b.*:4:44\b/);
+        const readyReport: unknown = expect.stringMatching(/\bReady\b.*:9:36\b/);
+        const session = startDevSession(project.root);
         try {
             await expect.poll(() => existsSync(readyPath)).toBe(true);
-            await expect.poll(() => reports(output, "src/content.tsx:")).toEqual([expect.stringContaining(":2")]);
-            await expect.poll(() => reports(output, "src/index.tsx:")).toEqual([expect.stringContaining(":7")]);
+            await expect.poll(() => reports(session.output(), "src/content.tsx:")).toEqual([contentReport]);
+            await expect.poll(() => reports(session.output(), "src/index.tsx:")).toEqual([readyReport]);
+            project.write("src/content.tsx", content("drawn"));
+            await expect
+                .poll(() => reports(session.output(), "src/content.tsx:"))
+                .toEqual([contentReport, contentReport]);
+            expect(reports(session.output(), "src/index.tsx:")).toEqual([readyReport]);
         } finally {
-            await stop();
+            await session.stop();
         }
 
         const buildOutput = await invoke(["build", "--cwd", project.root]);
-        expect(reports(buildOutput, "src/content.tsx:")).toEqual([expect.stringContaining(":2")]);
-        expect(reports(buildOutput, "src/index.tsx:")).toEqual([expect.stringContaining(":7")]);
+        expect(reports(buildOutput, "src/content.tsx:")).toEqual([contentReport]);
+        expect(reports(buildOutput, "src/index.tsx:")).toEqual([readyReport]);
     });
 
     it("tells MCP clients which error stopped the application", async () => {

@@ -105,7 +105,7 @@ See the [forms reference](/reference/@gtkx/forms/) for GTKX prop types and the [
 
 ## React Compiler
 
-GTKX compiles components with the React Compiler [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), so read a field with `useWatch` rather than `form.watch`. As [React Hook Form documents](https://react-hook-form.com/docs/useform/watch), the compiler can cache what `watch` returns, and the component keeps showing a stale value after `setValue`:
+GTKX compiles components with the React Compiler [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), so read a field with `useWatch` rather than `form.watch`. The compiler leaves a component that calls `watch` from `useForm` or `useFormContext` uncompiled and warns about it. When `form` or `watch` arrives as a prop, the compiler can cache what `watch` returns, as [React Hook Form documents](https://react-hook-form.com/docs/useform/watch), and the component keeps showing a stale value after `setValue`:
 
 ```tsx
 import { useWatch } from "@gtkx/forms";
