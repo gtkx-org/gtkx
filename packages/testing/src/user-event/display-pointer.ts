@@ -340,6 +340,12 @@ const isReachable = (widget: Gtk.Widget, point: Point): boolean =>
     isPointerTarget(widget, point) && isOnDisplay(widget.getDisplay(), estimateDisplayPoint(widget, point));
 
 /**
+ * The most moves it takes to reach a point of a window that grew behind another one: to where the point probably is and
+ * to the middle of the monitor, to both again once the window is raised, and to where GDK's report puts the point.
+ */
+const REACH_MOVES = 5;
+
+/**
  * Moves the pointer onto a point of a widget and returns where that is on the display. The pointer lands on the
  * nearest point of the widget's surface that Wayland's 1/256 pixel can express: GTK receives the point exactly when
  * Wayland can express it and within 1/512 pixel otherwise, before its single-precision transforms round it into the
@@ -348,7 +354,8 @@ const isReachable = (widget: Gtk.Widget, point: Point): boolean =>
  * While it misses the window, as when the window grew after Sway placed it, it goes in turn to the middle of the
  * monitor, which a window that grew still covers, and to where the point probably is. When it lands on another window
  * of the app, it raises the widget's window. While a drag is in progress, GDK reports where the drag is. Rejects when
- * the pointer does not land on the point within `actionabilityTimeout`.
+ * the pointer has not landed on the point after `actionabilityTimeout` and at least `REACH_MOVES` moves, as each move
+ * waits for a frame, which takes long on a slow machine.
  */
 const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
     if (!isPointerTarget(widget, point)) {
@@ -365,7 +372,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
     let at = estimate;
     const deadline = now() + getConfig().actionabilityTimeout;
 
-    for (;;) {
+    for (let move = 1; ; move++) {
         await moveTo(pointer, display, at);
         const [surface, x, y] = device.getSurfaceAtPosition();
 
@@ -373,7 +380,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
             return at;
         }
 
-        if (now() >= deadline) {
+        if (move >= REACH_MOVES && now() >= deadline) {
             throw usageError(new Error(UNREACHABLE));
         }
 
