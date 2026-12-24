@@ -1,4 +1,4 @@
-import { tOpaquePointer, tPointerValue } from "../../analysis/descriptor.js";
+import { tOpaquePointer, tPointerValue, tSizeOrAll } from "../../analysis/descriptor.js";
 import { isNullOnlyHashTable } from "../../analysis/hash-table-admission.js";
 import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
 import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/utils";
@@ -1158,6 +1158,7 @@ const planInParam = (
     const base =
         callback ??
         nullOnlyDescriptor(context, parameter) ??
+        (parameter.isSizeOrAll ? tSizeOrAll : undefined) ??
         withRecordPassing(
             context,
             parameter,

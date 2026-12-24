@@ -129,7 +129,6 @@ export { createRegexBindings } from "./regex.js";
 export { areReplyDescriptorsClosed, closeReplyDescriptors } from "./reply-descriptors.js";
 export {
     collectWrappers,
-    describeValueKind,
     getExactWrapperClass,
     getHandle,
     getVfuncRegistry,
@@ -177,8 +176,10 @@ export { retainWrapperClasses };
 export { defineEnumType, defineStatics } from "./statics.js";
 export { t } from "./t.js";
 export { resolveType } from "./type.js";
+export { refuseInvalidText } from "./text.js";
 export { undeclared, type UndeclaredName } from "./undeclared.js";
 export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue, toValueHandle } from "./value.js";
+export { describeValueKind } from "./value-description.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
 export { getSharedClass } from "./register-class.js";

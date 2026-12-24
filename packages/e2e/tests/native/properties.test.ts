@@ -833,8 +833,8 @@ test("PropertiesAccessorsObject accessor methods reject invalid values", () => {
         ao.setEnum(999);
     }).toThrow();
     expect(() => {
-        // @ts-expect-error 65535 is not a Flags member
-        ao.setFlags(0xff_ff);
+        // @ts-expect-error -1 is not a Flags member
+        ao.setFlags(-1);
     }).toThrow();
     expect(ao.getInt()).toBe(0);
 });

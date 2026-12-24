@@ -1,5 +1,9 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
+import * as Gio from "@gtkx/gi/gio";
+
+import * as GLib from "@gtkx/gi/glib";
+
 import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
@@ -236,23 +240,31 @@ test("registered enum arguments reject an undeclared value after accepting decla
     expect(Regress.testEnumParam(Regress.TestEnum.VALUE4)).toBe("value4");
 });
 
-test("flags arguments reject bits outside the mask", () => {
+test("flags arguments pass bits their type does not declare", () => {
+    const application = new Gio.Application();
+    const flags = Gio.ApplicationFlags.HANDLES_OPEN | (2 ** 30);
+    application.setFlags(flags);
+    expect(application.getFlags()).toBe(flags);
+
+    const file = new GLib.KeyFile();
+    file.loadFromData("[Group]\n#Comment\nkey=value", -1, GLib.KeyFileFlags.KEEP_COMMENTS | (2 ** 30));
+    expect(file.getComment("Group", "key")).toBe("Comment");
+});
+
+test("flags arguments reject wrong types and out-of-range values", () => {
     expect(() => {
-        // @ts-expect-error 8 is not a Flags member
-        GIMarshallingTests.flagsIn(8);
+        // @ts-expect-error 1.5 is not a Flags member
+        GIMarshallingTests.flagsIn(1.5);
     }).toThrow();
     expect(() => {
-        GIMarshallingTests.flagsIn(GIMarshallingTests.Flags.VALUE1 | 8);
+        // @ts-expect-error a string is not a Flags member
+        GIMarshallingTests.flagsIn("VALUE2");
     }).toThrow();
     expect(() => {
         // @ts-expect-error -1 is not a Flags member
         GIMarshallingTests.flagsIn(-1);
     }).toThrow();
     expect(() => {
-        // @ts-expect-error 16 is not a NoTypeFlags member
-        GIMarshallingTests.noTypeFlagsIn(16);
-    }).toThrow();
-    expect(() => {
-        GIMarshallingTests.extraFlagsLargeIn(GIMarshallingTests.ExtraFlags.VALUE2 + 1);
+        GIMarshallingTests.noTypeFlagsIn(2 ** 32);
     }).toThrow();
 });

@@ -47,6 +47,8 @@ type GirParameter = {
     closureSignature: TypeId | undefined;
     /** For a string parameter, the integer parameters that hold its length. */
     stringLengths: StringLengthBound[];
+    /** For a size parameter, whether the callee reads `-1` as everything. */
+    isSizeOrAll: boolean;
     /** For a string parameter, whether the callee reads it as a GVariant type string, which a call checks first. */
     isVariantTypeString: boolean;
     /** For a boolean parameter that claims the data needs no check, whether a call ignores it and passes `false`. */
@@ -148,6 +150,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     isVarargs: getChild(node, "varargs") !== undefined,
     closureSignature: undefined,
     stringLengths: [],
+    isSizeOrAll: false,
     isVariantTypeString: false,
     isIgnoredTrust: false,
     isForkedChildCallback: false,

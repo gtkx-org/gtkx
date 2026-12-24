@@ -111,6 +111,7 @@ const getShapeVocabulary = (): Set<string> => {
         tBoolean: () => [builders.tBoolean],
         tUint8: () => [builders.tUint8],
         tUint64: () => [builders.tUint64],
+        tSizeOrAll: () => [builders.tSizeOrAll],
         tGtype: () => [builders.tGtype],
         tBuffer: () => [builders.tBuffer],
         tTransferredBuffer: () => [builders.tTransferredBuffer],

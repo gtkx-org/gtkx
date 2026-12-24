@@ -656,6 +656,41 @@ test("signals declared on a typed base register beside the options' signals", ()
     ).toThrow();
 });
 
+test("an emission refuses an enum argument its type does not declare", () => {
+    const operation = new Gio.MountOperation();
+    const replies: Gio.MountOperationResult[] = [];
+    operation.connect("reply", (result) => {
+        replies.push(result);
+    });
+
+    operation.emit("reply", Gio.MountOperationResult.ABORTED);
+    expect(() => {
+        // @ts-expect-error 99 is not a MountOperationResult member
+        operation.emit("reply", 99);
+    }).toThrow(RangeError);
+    expect(() => {
+        // @ts-expect-error a string is not a MountOperationResult member
+        operation.emit("reply", "ABORTED");
+    }).toThrow(TypeError);
+    expect(replies).toEqual([Gio.MountOperationResult.ABORTED]);
+
+    const Resetting = registerClass(class extends withSignals(Regress.TestObj, {}) {}, {
+        typeName: `GtkxSignalsResetting${suffix}`,
+        signals: { reset: { paramTypes: [Regress.TestEnum] } },
+    });
+    const instance = new Resetting({});
+    const modes: unknown[] = [];
+    instance.connect("reset", (mode) => {
+        modes.push(mode);
+    });
+
+    instance.emit("reset", Regress.TestEnum.VALUE3);
+    expect(() => {
+        instance.emit("reset", 99);
+    }).toThrow(RangeError);
+    expect(modes).toEqual([Regress.TestEnum.VALUE3]);
+});
+
 test("a class closure override runs with the emitter and returns its value", () => {
     const instance = new Answering({});
 

@@ -105,8 +105,22 @@ type Descriptor =
     | { kind: "pointerValue"; innerDescriptor: Descriptor }
     | { kind: "boolean" }
     | { kind: "unichar" }
-    | { kind: "enum"; sharedLibrary: string; getTypeFnName: string; isSigned: boolean; members?: number[] }
-    | { kind: "flags"; sharedLibrary: string; getTypeFnName: string; isSigned: boolean; mask?: number }
+    | {
+          kind: "enum";
+          sharedLibrary: string;
+          getTypeFnName: string;
+          isSigned: boolean;
+          name?: string;
+          members?: number[];
+      }
+    | {
+          kind: "flags";
+          sharedLibrary: string;
+          getTypeFnName: string;
+          isSigned: boolean;
+          name?: string;
+          refusedBits?: number;
+      }
     | ArrayDescriptor
     | (Omit<Extract<NativeDescriptor, { kind: "hashtable" }>, "keyDescriptor" | "valueDescriptor"> & {
           keyDescriptor: Descriptor;
