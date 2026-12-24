@@ -618,7 +618,9 @@ const pressKeysSummary = (unhandledKeys: string[]): string =>
     unhandledKeys.length === 0
         ? "Pressed keys"
         : `Pressed keys, but nothing on the widget or its ancestors handled ${unhandledKeys.join(", ")}. Check ` +
-          "that the keys went to the intended widget, and use gtkx_type to enter text.";
+          "that the keys went to the intended widget, and use gtkx_type to enter text in an editable widget. A " +
+          "widget that reads key events itself, such as a terminal or a web view, receives keys only when the app " +
+          "sets future.v3RealKeyEvents in gtkx.config.ts.";
 
 const pressKeysText = (result: PressKeysResult): string => {
     const notes = [focusRedirectText(result), heldModifiersText(result.heldModifiers)].filter((note) => note !== null);
@@ -665,9 +667,10 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             title: "Hover widget",
             kind: "action",
             description:
-                "Move the pointer onto a widget through userEvent.hover, at `x` and `y` in it or at its center, " +
-                "with no button pressed. The motion controllers of the widget under that point and of its " +
-                "ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
+                "Move the pointer onto a widget through userEvent.hover, at `x` and `y` in it or at its center, with " +
+                "no button pressed, or, when the app sets `future.v3PointerCrossings`, with the one that " +
+                "`gtkx_pointer` holds, as to move a drag. The motion controllers of the widget under that point and " +
+                "of its ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
                 "what it shows under a user's pointer there. The widget's tooltip, if it has one, shows at once and " +
                 "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
                 "an open dialog is refused with an error naming the dialog.",
@@ -709,7 +712,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "widgets, such as a color chooser's swatches. The result names the keys that nothing on the " +
                 "widget or its ancestors handled. A modifier pressed with `{Control>}` stays held across calls " +
                 "until released with `{/Control}`, and the result names the modifiers left held. Use `gtkx_type` " +
-                "to enter text.",
+                "to enter text in an editable widget. A terminal, a web view or another widget that reads key events " +
+                "itself receives keys only when the app sets `future.v3RealKeyEvents` in gtkx.config.ts.",
             inputSchema: pressKeysShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<PressKeysResult>(

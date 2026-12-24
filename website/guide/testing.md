@@ -215,7 +215,9 @@ That pointer does not see the buttons and modifiers you hold, and reaches only w
 
 ### Keys
 
-`keyboard` finds the key controllers, shortcuts and input methods a key would reach and calls them, then does what GTK would do with the key afterwards, such as moving the focus on `{Tab}`. GTK's own handlers that read the event it is delivering do not run, such as a search entry's key capture and GtkSourceView's auto-indent; the [`keyboard` reference](/reference/@gtkx/testing/variables/userEvent) lists them.
+Use `type` to enter text in a field, and `keyboard` to press keys. `type` commits each character as an input method does and presses only the keys named in braces, such as `{Enter}`. A key handler, a shortcut or an activity timer above the field therefore receives nothing for the text, so test it with `keyboard`.
+
+`keyboard` finds the key controllers, shortcuts and input methods a key would reach and calls them, then does what GTK would do with the key afterwards, such as moving the focus on `{Tab}`. Handlers that read the event GTK is delivering do not run, such as a search entry's key capture, GtkSourceView's auto-indent and those of a `VteTerminal`, whose shell receives nothing; the [`keyboard` reference](/reference/@gtkx/testing/variables/userEvent) lists them.
 
 Turn on the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3realkeyevents) future flag to hand each key to GTK as the compositor does, so GTK runs all of its own key handling. `{Shift>}a` then types `A`, as on a real keyboard, and `A` gets a Shift press and release around it. A character that the keyboard layout lacks is committed to the focus widget's input method, so key controllers receive no key for it. It throws when that widget has no input method that GTK lists, such as a `VteTerminal`. Keys on the AltGr levels cannot be pressed: a character there is committed, and any other key that the layout lacks, such as `{F13}` on a US layout, throws.
 
@@ -236,7 +238,7 @@ expect(await screen.findByText("December")).toBeVisible();
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
 
-Use `dragAndDrop(source, target)` to drag a drag source's content, or a widget that begins the drag itself such as a tab, onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included. That pointer does not see the modifiers held with `keyboard`, so a drop cannot carry an action chosen with them, such as a copy with Control.
+Use `dragAndDrop(source, target)` to drag a drag source's content, or a widget that begins the drag itself such as a tab, onto a drop target, and `drop(target, content)` to drop a supplied value. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included. That pointer does not see the modifiers held with `keyboard`, so a drop cannot carry an action chosen with them, such as a copy with Control.
 
 To test what the app does while a drag rests on a widget, wait for it in `whileOver`, which runs before the button is released. `moveTo` takes the drag on to a widget that has appeared, such as a card list in a folder that opens under the drag:
 
@@ -246,6 +248,18 @@ await userEvent.dragAndDrop(screen.getByText("Card"), screen.getByText("Archive"
         await drag.moveTo(await screen.findByRole(Gtk.AccessibleRole.LIST));
     },
 });
+```
+
+`drop` is an in-app drag too: `getDrag()` on the `Gdk.Drop` returns the helper's own drag, where a drop from another app gives `null`. A drop target that declines the app's own drags with `onAccept={(drop) => drop.getDrag() === null}` therefore declines it. Make `getDrag` return `null` while the test drops what another app would:
+
+```tsx
+await userEvent.dragAndDrop(screen.getByText("Groceries"), noteList);
+expect(importFiles).not.toHaveBeenCalled();
+
+const getDrag = vi.spyOn(Gdk.Drop.prototype, "getDrag").mockReturnValue(null);
+await userEvent.drop(noteList, files);
+getDrag.mockRestore();
+expect(importFiles).toHaveBeenCalledOnce();
 ```
 
 ### Scrolling

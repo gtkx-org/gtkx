@@ -97,6 +97,8 @@ The widget tree leaves out the accessible objects that are not widgets, such as 
 
 <span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
 
+A Wayland compositor gives the clipboard to an app only in answer to real input. What the app copies in response to these tools can therefore stay in the app, while another program on the display, such as `wl-paste`, reads an empty or older clipboard. To check such a copy, have the agent paste it in the app with `{Control>}v{/Control}`, or make the copy with a real click or key press.
+
 <span id="errors"></span>An error the app raises while handling an interaction comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as it does for any [uncaught error](/guide/error-handling#uncaught-exceptions).
 
 ### Several apps
