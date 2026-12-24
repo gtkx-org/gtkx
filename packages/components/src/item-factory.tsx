@@ -19,6 +19,7 @@ import {
 } from "react";
 import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
 import { passCellKeys } from "./internal/cell-keys.js";
+import { clearCellNames, restoreCellNames } from "./internal/cell-names.js";
 import { findItemView, isInert, type ItemView } from "./internal/item-view.js";
 import { onNotify } from "./internal/notify.js";
 import { type ItemObject, ItemObjectClass, sectionFor, subscribeItemValues } from "./list-model.js";
@@ -535,6 +536,10 @@ function bindCell<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>): 
     const bound = toBoundItem(item, own.host);
     reportDroppedInstanceClass(bound.object);
     bindRecord(store, cellFor(store, own, bound), own.host, bound);
+
+    if (own.host instanceof Gtk.ColumnViewCell) {
+        restoreCellNames(own.host);
+    }
 }
 
 /**
@@ -579,6 +584,10 @@ function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<
     const { host, bound } = record;
     releaseRow(record);
     record.bound = null;
+
+    if (host instanceof Gtk.ColumnViewCell) {
+        clearCellNames(host);
+    }
 
     if (bound !== null && record.content !== null) {
         record.unbound = { bound, position: host instanceof Gtk.ListHeader ? host.getStart() : host.getPosition() };
