@@ -2285,6 +2285,46 @@ describe("gtkx build", () => {
             expect.stringContaining("/org/gtkx/example/data/missing.png"),
         ]);
     });
+
+    it("leaves uncompiled each function that uses a library the React Compiler cannot memoize", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const writeLibrary = (name: string, hook: string) => {
+            project.write(
+                `node_modules/${name}/package.json`,
+                JSON.stringify({ name, version: "1.0.0", type: "module", license: "MIT", exports: "./index.js" }),
+            );
+            project.write(
+                `node_modules/${name}/index.js`,
+                `export const ${hook} = () => ({ watch: () => "", getState: () => "" });`,
+            );
+        };
+        writeLibrary("react-hook-form", "useForm");
+        writeLibrary("@tanstack/react-table", "useReactTable");
+        writeLibrary("@tanstack/react-virtual", "useVirtualizer");
+        project.write(
+            "src/index.ts",
+            `import { useForm as useGtkxForm, useFormContext } from "@gtkx/forms";
+            import { useReactTable } from "@tanstack/react-table";
+            import { useVirtualizer } from "@tanstack/react-virtual";
+            import { useForm } from "react-hook-form";
+            export const useGtkxName = () => useGtkxForm({ defaultValues: { name: "" } }).watch("name");
+            export const useContextName = () => useFormContext().watch("name");
+            export const useName = () => useForm({ defaultValues: { name: "" } }).watch("name");
+            export const useTable = () => useReactTable({}).getState();
+            export const useRows = () => useVirtualizer({}).getState();
+            export const useGreeting = (name) => ["hello", name];`,
+        );
+        const output = await invoke(["build", "--cwd", project.root]);
+        const reports = output.split("\n").filter((line) => line.includes("src/index.ts:"));
+        expect(reports).toEqual([
+            expect.stringMatching(/\buseGtkxName\b/),
+            expect.stringMatching(/\buseContextName\b/),
+            expect.stringMatching(/\buseName\b/),
+            expect.stringMatching(/\buseTable\b/),
+            expect.stringMatching(/\buseRows\b/),
+        ]);
+    });
 });
 
 describe("gtkx build in a component library", () => {

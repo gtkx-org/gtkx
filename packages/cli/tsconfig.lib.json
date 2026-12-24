@@ -36,6 +36,9 @@
             "path": "../i18n/tsconfig.lib.json"
         },
         {
+            "path": "../forms/tsconfig.lib.json"
+        },
+        {
             "path": "../runtime/tsconfig.lib.json"
         },
         {

@@ -676,6 +676,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@gtkx/forms':
+        specifier: workspace:*
+        version: link:../forms
       '@gtkx/i18n':
         specifier: workspace:*
         version: link:../i18n

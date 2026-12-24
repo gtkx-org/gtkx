@@ -1,14 +1,14 @@
+import type { PluginObj, types } from "@babel/core";
 import type { ConfigLoader } from "@gtkx/config";
 import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import type { LoggerEvent } from "babel-plugin-react-compiler";
-import type { Plugin, ResolvedConfig, Rolldown, UserConfig } from "vite";
+import type { Plugin, ResolvedConfig, UserConfig } from "vite";
 import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
 import { applicationSourcePackages } from "../internal/linked-packages.js";
 import {
     type CompilerOutput,
     createReactCompilerCache,
     type ReactCompilerCache,
-    type SkippedFunction,
 } from "../internal/react-compiler-cache.js";
 import { SOURCE_ID_RE, sourceLanguage } from "../internal/source-imports.js";
 import { stripQuery } from "./strip-query.js";
@@ -21,12 +21,49 @@ type ReactCompilerState = {
     sourceRoots: string[];
 };
 
+type Rejection = { functionLocation: types.SourceLocation; reason: string; start: types.SourceLocation["start"] };
+
 type BabelToolchain = Awaited<ReturnType<typeof loadBabelToolchain>>;
 
 const NODE_MODULES = /(?:^|\/)node_modules\//;
 const MEMOIZABLE_SOURCE = /use[A-Z0-9]|use memo|use forget/;
 const JSX_MARK = "<";
 const ALL_FUNCTIONS = "all";
+const FORM_HOOK = {
+    kind: "hook",
+    returnType: {
+        kind: "object",
+        properties: {
+            watch: {
+                kind: "function",
+                positionalParams: [],
+                restParam: "read",
+                calleeEffect: "read",
+                returnType: { kind: "type", name: "Any" },
+                returnValueKind: "mutable",
+                knownIncompatible: "`watch()` returns a value that cannot be memoized safely",
+            },
+        },
+    },
+};
+const INCOMPATIBLE_HOOK = {
+    kind: "hook",
+    positionalParams: [],
+    restParam: "read",
+    returnType: { kind: "type", name: "Any" },
+    knownIncompatible: "This hook returns functions that cannot be memoized safely",
+};
+
+/* Describing `@gtkx/forms` to the React Compiler replaces the module types it has built in and does not export, so
+ * the other entries repeat them. Compare them with `defaultModuleTypeProvider` in babel-plugin-react-compiler whenever
+ * its version changes.
+ */
+const MODULE_TYPES = new Map<string, unknown>([
+    ["@gtkx/forms", { kind: "object", properties: { useForm: FORM_HOOK, useFormContext: FORM_HOOK } }],
+    ["react-hook-form", { kind: "object", properties: { useForm: FORM_HOOK } }],
+    ["@tanstack/react-table", { kind: "object", properties: { useReactTable: INCOMPATIBLE_HOOK } }],
+    ["@tanstack/react-virtual", { kind: "object", properties: { useVirtualizer: INCOMPATIBLE_HOOK } }],
+]);
 const babel: { toolchain: Promise<BabelToolchain> | undefined } = { toolchain: undefined };
 
 const loadBabelToolchain = async () => {
@@ -40,6 +77,7 @@ const loadBabelToolchain = async () => {
         presetTypescript: preset.default.default ?? preset.default,
         reactCompiler: plugin.default.default ?? plugin.default,
         transformAsync: core.transformAsync,
+        types: core.types,
     };
 };
 
@@ -67,15 +105,37 @@ const isMemoizable = (code: string, id: string, options: ResolvedReactCompilerOp
     return sourceLanguage(stripQuery(id)) !== "ts" && code.includes(JSX_MARK);
 };
 
-const skippedFunction = (event: LoggerEvent): SkippedFunction | undefined => {
+const collectFunctionNames = (
+    { getFunctionName }: BabelToolchain["types"],
+    names: Map<types.SourceLocation, string>,
+): PluginObj => ({
+    visitor: {
+        Program(program) {
+            program.traverse({
+                Function({ node, parent }) {
+                    const name = getFunctionName(node, parent)?.name;
+
+                    if (node.loc && name !== undefined) {
+                        names.set(node.loc, name);
+                    }
+                },
+            });
+        },
+    },
+});
+
+const getRejection = (event: LoggerEvent): Rejection | undefined => {
     if (event.kind === "CompileError" && event.fnLoc !== null) {
-        return { line: event.fnLoc.start.line, reason: event.detail.reason };
+        const location = event.detail.primaryLocation();
+        const { start } = location === null || typeof location === "symbol" ? event.fnLoc : location;
+
+        return { functionLocation: event.fnLoc, reason: event.detail.reason, start };
     }
 
     if (event.kind === "PipelineError" && event.fnLoc !== null) {
         const [reason = ""] = event.data.split("\n", 1);
 
-        return { line: event.fnLoc.start.line, reason };
+        return { functionLocation: event.fnLoc, reason, start: event.fnLoc.start };
     }
 
     return undefined;
@@ -92,14 +152,20 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
     const toolchain = await babelToolchain();
     const isTypescript = language === "ts" || language === "tsx";
     const hasJsx = language === "jsx" || language === "tsx";
-    const skipped: SkippedFunction[] = [];
+    const names = new Map<types.SourceLocation, string>();
+    const warnings = new Map<types.SourceLocation, string>();
     const logger = {
         logEvent: (_filename: string | null, event: LoggerEvent) => {
-            const skip = skippedFunction(event);
+            const rejection = getRejection(event);
 
-            if (skip !== undefined) {
-                skipped.push(skip);
+            if (rejection === undefined || warnings.has(rejection.functionLocation)) {
+                return;
             }
+
+            const { functionLocation, reason, start } = rejection;
+            const name = names.get(functionLocation) ?? "a function";
+            const location = `${path}:${String(start.line)}:${String(start.column + 1)}`;
+            warnings.set(functionLocation, `The React Compiler left ${name} uncompiled at ${location}: ${reason}`);
         },
     };
 
@@ -110,32 +176,26 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
         sourceMaps: true,
         parserOpts: { plugins: hasJsx ? ["jsx"] : [] },
         presets: isTypescript ? [[toolchain.presetTypescript, { allowDeclareFields: true }]] : [],
-        plugins: [[toolchain.reactCompiler, { ...options, logger }]],
+        plugins: [
+            collectFunctionNames(toolchain.types, names),
+            [
+                toolchain.reactCompiler,
+                {
+                    ...options,
+                    environment: { moduleTypeProvider: (name: string) => MODULE_TYPES.get(name) },
+                    logger,
+                },
+            ],
+        ],
     });
 
     if (!result?.code) {
         return;
     }
 
-    return result.map == null
-        ? { code: result.code, skipped }
-        : { code: result.code, map: JSON.stringify(result.map), skipped };
-};
+    const output = { code: result.code, warnings: [...warnings.values()] };
 
-const reportSkipped = (
-    ctx: Pick<Rolldown.PluginContext, "warn">,
-    reported: Set<string>,
-    path: string,
-    skipped: readonly SkippedFunction[],
-): void => {
-    for (const { line, reason } of skipped) {
-        const location = `${path}:${line}`;
-
-        if (!reported.has(location)) {
-            reported.add(location);
-            ctx.warn(`The React Compiler left the function at ${location} uncompiled: ${reason}`);
-        }
-    }
+    return result.map == null ? output : { ...output, map: JSON.stringify(result.map) };
 };
 
 const cachedSource = async (
@@ -183,6 +243,10 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
             state.cache = state.options === null ? null : createReactCompilerCache(config.cacheDir, state.options);
         },
 
+        watchChange(id) {
+            state.reported.delete(id);
+        },
+
         /* TODO: Leave test files uncompiled until the React Compiler stops outlining functions that reference a
          * binding of an enclosing function.
          * https://github.com/gtkx-org/gtkx/issues/1205
@@ -207,6 +271,8 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
                     return;
                 }
 
+                const isReported = state.reported.has(path);
+                state.reported.add(path);
                 const cache = state.cache;
                 const output = await (cache === null
                     ? compileSource(code, id, options)
@@ -216,8 +282,13 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
                     return;
                 }
 
-                const { skipped, ...result } = output;
-                reportSkipped(this, state.reported, path, skipped);
+                const { warnings, ...result } = output;
+
+                if (!isReported) {
+                    for (const warning of warnings) {
+                        this.warn(warning);
+                    }
+                }
 
                 return result;
             },
