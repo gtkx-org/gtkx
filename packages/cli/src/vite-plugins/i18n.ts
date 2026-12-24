@@ -1,7 +1,7 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, ResolvedConfig, Rollup } from "vite";
 import { createConfigLoader, GTKX_ELEMENTS_VIRTUAL_ID } from "@gtkx/config/internal";
-import { isPathWithin, logger, toPosixPath } from "@gtkx/utils";
+import { logger, toPosixPath } from "@gtkx/utils";
 import { MagicString } from "magic-string";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -15,10 +15,15 @@ import {
     synchronizeCatalogs,
     type WrittenCatalog,
 } from "../i18n/catalogs.js";
-import { extractSourceCatalog, SourceExtractionError } from "../i18n/source-messages.js";
+import {
+    didUpdateSourceMessages,
+    extractSourceCatalog,
+    scanSourceMessages,
+    SourceExtractionError,
+    type SourceMessageScan,
+} from "../i18n/source-messages.js";
 import { emitI18nTypes } from "../i18n/types.js";
 import { editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
-import { discoverSourceFilesIn, sourceLanguage } from "../internal/source-imports.js";
 import { packageForModule } from "./build-manifest.js";
 import { ESM_EXTENSION } from "./esm-extension.js";
 import { stripQuery } from "./strip-query.js";
@@ -44,7 +49,7 @@ type I18nState = {
     outDir: string;
     project: CatalogProject | null;
     extraction: Promise<void>;
-    hotUpdateTimestamp: number | null;
+    messages: SourceMessageScan | null;
     onCatalogsWritten: CatalogWriteListener;
 };
 
@@ -183,25 +188,31 @@ const buildCatalogs = (state: I18nState): void => {
     compileCatalogs(project, resolve(state.outDir, LOCALE_DIRNAME));
 };
 
-const extractProjectMessages = async (
-    state: I18nState,
-    shouldPreserveMetadataMessages: boolean,
-    shouldSynchronizeCatalogs: boolean,
-): Promise<void> => {
+const extractProjectMessages = async (state: I18nState, shouldPreserveMetadataMessages: boolean): Promise<void> => {
     const project = state.project;
 
     if (project === null) {
         return;
     }
 
-    const sourceFiles = discoverSourceFilesIn(project.sourceDirs);
-    await extractSourceCatalog(project, sourceFiles, shouldPreserveMetadataMessages);
+    state.messages = scanSourceMessages(project);
+    await extractSourceCatalog(state.messages, { shouldPreserveMetadataMessages });
+    state.onCatalogsWritten(synchronizeCatalogs(project));
+    await emitI18nTypes(project.root);
+};
 
-    if (shouldSynchronizeCatalogs) {
-        state.onCatalogsWritten(synchronizeCatalogs(project));
+const updateProjectMessages = async (
+    { messages }: I18nState,
+    path: string,
+    shouldPreserveMetadataMessages: boolean,
+): Promise<void> => {
+    if (messages === null || !didUpdateSourceMessages(messages, path)) {
+        return;
     }
 
-    await emitI18nTypes(project.root);
+    if (await extractSourceCatalog(messages, { shouldPreserveMetadataMessages })) {
+        await emitI18nTypes(messages.project.root);
+    }
 };
 
 const settleExtraction = async (pending: Promise<void>): Promise<void> => {
@@ -212,15 +223,11 @@ const settleExtraction = async (pending: Promise<void>): Promise<void> => {
     }
 };
 
-const queueExtraction = (
-    state: I18nState,
-    shouldPreserveMetadataMessages: boolean,
-    shouldSynchronizeCatalogs: boolean,
-): Promise<void> => {
+const queueExtraction = (state: I18nState, extract: () => Promise<void>): Promise<void> => {
     const prior = state.extraction;
     const pending = (async (): Promise<void> => {
         await settleExtraction(prior);
-        await extractProjectMessages(state, shouldPreserveMetadataMessages, shouldSynchronizeCatalogs);
+        await extract();
     })();
 
     state.extraction = pending;
@@ -228,23 +235,13 @@ const queueExtraction = (
     return pending;
 };
 
-const isProjectSource = (state: I18nState, path: string): boolean => {
-    const project = state.project;
-
-    if (project === null || sourceLanguage(path) === undefined) {
-        return false;
-    }
-
-    return project.sourceDirs.some((dir) => isPathWithin(dir, path));
-};
-
 const refreshProjectMessages = async (
     state: I18nState,
+    path: string,
     shouldPreserveMetadataMessages: boolean,
-    shouldSynchronizeCatalogs = false,
 ): Promise<void> => {
     try {
-        await queueExtraction(state, shouldPreserveMetadataMessages, shouldSynchronizeCatalogs);
+        await queueExtraction(state, () => updateProjectMessages(state, path, shouldPreserveMetadataMessages));
     } catch (error) {
         logger.error(error instanceof Error ? error.message : String(error));
     }
@@ -255,7 +252,7 @@ const recoverInitialSourceExtraction = async (
     shouldPreserveMetadataMessages: boolean,
 ): Promise<void> => {
     try {
-        await queueExtraction(state, shouldPreserveMetadataMessages, true);
+        await queueExtraction(state, () => extractProjectMessages(state, shouldPreserveMetadataMessages));
     } catch (error) {
         if (!(error instanceof SourceExtractionError)) {
             throw error;
@@ -280,8 +277,8 @@ const gtkxI18n = ({
         isBuild: false,
         entryLoadsRuntime: false,
         extraction: Promise.resolve(),
-        hotUpdateTimestamp: null,
         i18nRoot: "",
+        messages: null,
         outDir: "",
         project: null,
         onCatalogsWritten,
@@ -300,7 +297,7 @@ const gtkxI18n = ({
 
             return shouldRecoverExtractionErrors
                 ? recoverInitialSourceExtraction(state, shouldPreserveMetadataMessages)
-                : queueExtraction(state, shouldPreserveMetadataMessages, true);
+                : queueExtraction(state, () => extractProjectMessages(state, shouldPreserveMetadataMessages));
         },
 
         resolveId(source) {
@@ -322,17 +319,13 @@ const gtkxI18n = ({
                 loadsRuntime(this, entryId);
         },
 
-        hotUpdate(options) {
-            if (!isProjectSource(state, options.file) || state.hotUpdateTimestamp === options.timestamp) {
-                return;
+        hotUpdate: ({ file }) => refreshProjectMessages(state, file, shouldPreserveMetadataMessages),
+
+        async transform(code, id) {
+            if (!state.isBuild) {
+                await refreshProjectMessages(state, stripQuery(id), shouldPreserveMetadataMessages);
             }
 
-            state.hotUpdateTimestamp = options.timestamp;
-
-            return refreshProjectMessages(state, shouldPreserveMetadataMessages);
-        },
-
-        transform(code, id) {
             if (isI18nLocaleModule(state, id)) {
                 return markLocaleUrl(code);
             }

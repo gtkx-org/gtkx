@@ -17,10 +17,9 @@ import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { packageManagers } from "nypm";
 import { resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
-import { extractSourceCatalog } from "../i18n/source-messages.js";
+import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { clearI18nTypes, emitI18nTypes } from "../i18n/types.js";
 import { removeAgentRules, upsertAgentRules } from "../internal/agent-rules.js";
-import { discoverSourceFilesIn } from "../internal/source-imports.js";
 import { createSchemaEnv } from "../settings/schema.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
 import { type ReferenceResult, writeReference } from "./reference.js";
@@ -144,8 +143,7 @@ const syncI18n = async (root: string, domain: string, shouldPreserveMetadataMess
         return;
     }
 
-    const sourceFiles = discoverSourceFilesIn(project.sourceDirs);
-    await extractSourceCatalog(project, sourceFiles, shouldPreserveMetadataMessages);
+    await extractSourceCatalog(scanSourceMessages(project), { shouldPreserveMetadataMessages });
     synchronizeCatalogs(project);
     await emitI18nTypes(root);
 };

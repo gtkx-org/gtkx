@@ -23,10 +23,9 @@ import {
     resolveCatalogProject,
     synchronizeCatalogs,
 } from "../i18n/catalogs.js";
-import { extractSourceCatalogTo } from "../i18n/source-messages.js";
+import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
-import { discoverSourceFilesIn } from "../internal/source-imports.js";
 import { uncoveredLibraries, unwrittenMinimums } from "./depends.js";
 import { renderDesktopEntry } from "./freedesktop/desktop-entry.js";
 import { extractMetadataMessages, localizeMetadata } from "./freedesktop/localize.js";
@@ -466,13 +465,12 @@ const synchronizeMetadataCatalogs = async (
         return;
     }
 
-    const sourceFiles = discoverSourceFilesIn(project.sourceDirs);
     using stagingDir = createStagingDirectory(project.root, "deploy-i18n-");
     const stagedTemplate = join(stagingDir.path, `${project.domain}.pot`);
     const template = join(project.poDir, `${project.domain}.pot`);
 
-    await extractSourceCatalogTo(project, sourceFiles, stagedTemplate);
-    extractMetadataMessages(templates, project, stagedTemplate);
+    await extractSourceCatalog(scanSourceMessages(project), { output: stagedTemplate });
+    await extractMetadataMessages(templates, project, stagedTemplate);
     replaceCatalogTemplate(stagedTemplate, template);
     synchronizeCatalogs(project);
     compileCatalogs(project, join(settings.paths.dist, LOCALE_DIRNAME));

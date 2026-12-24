@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -656,6 +657,37 @@ describe("gtkx deploy", () => {
         expect(depends.rpm.filter((entry) => entry.includes("/") || entry.includes("gtkx"))).toEqual([]);
         expect(depends.rpm).not.toContain("libgio-2.0.so.0()(64bit)");
         expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
+    });
+
+    it("names the source line in a warning about a message that the metadata also uses", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "Card",
+                summary: "Keeps cards",
+                categories: ["Utility"],
+                description: ["An application that keeps cards."],
+                developer: { id: "dev.gtkx", name: "GTKX", email: "hello@gtkx.dev" },
+                homepage: "https://gtkx.dev",
+            },
+        });
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" />');
+        project.write("po/LINGUAS", "");
+        project.write(
+            "src/index.ts",
+            `import { t } from "@gtkx/i18n";
+
+export const cards = (count: number) =>
+    t("{{count}} Cards", { count, defaultValue_one: "Card", defaultValue_other: "{{count}} Cards" });`,
+        );
+
+        const { stderr } = await promisify(execFile)(process.execPath, [
+            fileURLToPath(new URL("../bin/gtkx.js", import.meta.url)),
+            ...["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"],
+        ]);
+
+        expect(stderr).toContain("src/index.ts:4: ");
+        expect(stderr).not.toContain(".pot:");
     });
 
     it("renders a source Flatpak that installs with pnpm 12's native binary and keeps workers and translations", async () => {

@@ -109,6 +109,7 @@ const libraryPackages = (root: string): string[] => {
 export {
     applicationSourcePackages,
     installedDirectory,
+    isLinkedSource,
     libraryPackages,
     linkedSourcePackages,
     PACKAGE_FIELDS,

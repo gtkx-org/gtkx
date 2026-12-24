@@ -38,10 +38,16 @@ const runCliTool = ({ tool, args, target, options }: CliToolInvocation): void =>
 };
 
 /**
- * Runs a tool that can take long without blocking the process, so that a signal can stop both. The promise stays
- * pending when a signal stops the tool.
+ * Runs a tool that can take long without blocking the process, so that a signal can stop both. Resolves with what the
+ * tool wrote to standard error, and stays pending when a signal stops the tool.
  */
-const runLongCliTool = async ({ tool, args, target, shouldStream, options }: LongCliToolInvocation): Promise<void> => {
+const runLongCliTool = async ({
+    tool,
+    args,
+    target,
+    shouldStream,
+    options,
+}: LongCliToolInvocation): Promise<string> => {
     const child = spawn(resolveExecutable(tool), args, {
         ...options,
         stdio: shouldStream === true ? "inherit" : ["ignore", "pipe", "pipe"],
@@ -63,9 +69,11 @@ const runLongCliTool = async ({ tool, args, target, shouldStream, options }: Lon
         if (child.exitCode !== 0) {
             throw new Error(failureMessage(tool, target, { stdout, stderr }));
         }
+
+        return stderr;
     } finally {
         release();
     }
 };
 
-export { runCliTool, runLongCliTool };
+export { type LongCliToolInvocation, runCliTool, runLongCliTool };
