@@ -877,6 +877,35 @@ describe("interrupted commands", () => {
         expect(stagedOutputs(project.root)).toEqual([]);
     });
 
+    it.each(["codegen", "dev", "storybook"])(
+        "removes the staging folder of gtkx %s interrupted while it extracts messages",
+        async (command) => {
+            using project = createProject();
+            const readyPath = join(project.root, "ready.txt");
+            const tools = join(project.root, "tools");
+            const stagedMessages = (): string[] => globSync(".gtkx/i18n-*", { cwd: project.root });
+            project.write("po/LINGUAS", "");
+            project.write("src/index.ts", 'import { t } from "@gtkx/i18n";\nexport const greeting = t("Hello");');
+            project.write(".storybook/main.ts", 'export default { stories: ["src/**/*.stories.tsx"] };');
+            project.write("tools/msgcat", `#!/bin/sh\necho $$ > ${JSON.stringify(readyPath)}\nexec sleep 60`);
+            chmodSync(join(tools, "msgcat"), 0o755);
+
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), command, "--cwd", project.root], {
+                    stdio: "pipe",
+                    env: { ...process.env, PATH: `${tools}:${process.env.PATH ?? ""}` },
+                }),
+            );
+            await running.waitForFile(readyPath);
+            expect(stagedMessages()).toHaveLength(1);
+            running.child.kill("SIGINT");
+
+            expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
+            expect(stagedMessages()).toEqual([]);
+            expect(isProcessAlive(Number(readFileSync(readyPath, "utf8")))).toBe(false);
+        },
+    );
+
     it("removes the staging folders of an application process interrupted while it starts", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

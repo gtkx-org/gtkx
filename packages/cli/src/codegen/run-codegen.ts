@@ -20,17 +20,27 @@ import { resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js"
 import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { clearI18nTypes, emitI18nTypes } from "../i18n/types.js";
 import { removeAgentRules, upsertAgentRules } from "../internal/agent-rules.js";
+import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createSchemaEnv } from "../settings/schema.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
 import { type ReferenceResult, writeReference } from "./reference.js";
 import { type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
 
-type RunCodegenOptions = {
+type I18nOptions = {
+    shouldPreserveI18nMetadata?: boolean | undefined;
+    /**
+     * Whether a signal during the message extraction removes its staging folders before it ends the process. Set it in
+     * a command that does not handle signals yet. It does not cover the generation of bindings, which blocks the thread
+     * and would delay the handler.
+     */
+    shouldExitOnSignal?: boolean | undefined;
+};
+
+type RunCodegenOptions = I18nOptions & {
     cwd: string;
     resolved: LoadedConfig;
     isForced?: boolean;
     lockTimeoutMs?: number | undefined;
-    shouldPreserveI18nMetadata?: boolean | undefined;
     onRegenerate?: ((isMissing: boolean) => void) | undefined;
 };
 
@@ -47,13 +57,12 @@ type RunCodegenResult = {
     reference?: ReferenceResult | undefined;
 };
 
-type EnsureGeneratedOptions = {
+type EnsureGeneratedOptions = I18nOptions & {
     shouldAnnounce?: boolean;
     lockTimeoutMs?: number | undefined;
     mode?: string;
     configFile?: string | undefined;
     defaultApplicationId?: string | undefined;
-    shouldPreserveI18nMetadata?: boolean | undefined;
 };
 
 const removeStores = (paths: string[]): void => {
@@ -80,7 +89,7 @@ const disabledCodegenResult = (configFile: string): RunCodegenResult => ({
 const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult> => {
     const { cwd } = options;
     const { config, configFile, isApplication, translationDomain } = options.resolved;
-    await syncI18n(cwd, translationDomain, options.shouldPreserveI18nMetadata);
+    await syncI18n(cwd, translationDomain, options);
     const { schemaFiles, errors } = createSchemaEnv(cwd, config.settingsSchemas ?? []).emit();
 
     for (const error of errors) {
@@ -134,7 +143,12 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     };
 };
 
-const syncI18n = async (root: string, domain: string, shouldPreserveMetadataMessages = true): Promise<void> => {
+const syncI18n = async (
+    root: string,
+    domain: string,
+    { shouldPreserveI18nMetadata = true, shouldExitOnSignal = false }: I18nOptions,
+): Promise<void> => {
+    using _signals = shouldExitOnSignal ? exitOnSignal() : undefined;
     const project = resolveCatalogProject(root, domain);
 
     if (project === null) {
@@ -143,7 +157,9 @@ const syncI18n = async (root: string, domain: string, shouldPreserveMetadataMess
         return;
     }
 
-    await extractSourceCatalog(scanSourceMessages(project), { shouldPreserveMetadataMessages });
+    await extractSourceCatalog(scanSourceMessages(project), {
+        shouldPreserveMetadataMessages: shouldPreserveI18nMetadata,
+    });
     synchronizeCatalogs(project);
     await emitI18nTypes(root);
 };
@@ -157,6 +173,7 @@ const generate = async (context: CodegenContext, options: EnsureGeneratedOptions
         lockTimeoutMs: options.lockTimeoutMs,
         resolved: context,
         shouldPreserveI18nMetadata: options.shouldPreserveI18nMetadata,
+        shouldExitOnSignal: options.shouldExitOnSignal,
         onRegenerate: options.shouldAnnounce ? announceRegeneration : undefined,
     });
 
