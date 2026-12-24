@@ -24,6 +24,15 @@ Only one thread in a process can own GTKX's GLib integration, and in an applicat
 
 For `gtkx build` to emit the worker, its URL must appear directly inside `new Worker(...)` and name the worker through a relative path, either by its source file, `./indexer.ts`, or by the `.js` name that `tsc` would give it, `./indexer.js`. A worker pool that starts its workers from files in its own package, such as piscina, cannot run from the bundle: `gtkx build` emits no such files and fails.
 
+A library that starts the workers itself, such as poolifier, takes the path of your worker's file. Import it with [`?worker&url`](/reference/@gtkx/cli/env/_worker_url/):
+
+```ts
+import { FixedThreadPool } from "poolifier";
+import squarePath from "./square.ts?worker&url";
+
+const pool = new FixedThreadPool<number, number>(2, squarePath);
+```
+
 `gtkx dev`, `gtkx build`, Vitest and `gtkx storybook` resolve the worker's URL and its relative imports by the same rule. A file that exists under the name written loads as it is. Otherwise a `.js` name loads the `.ts` file of the same name, or the `.tsx` file when there is no `.ts` file, `.mjs` loads `.mts`, `.cjs` loads `.cts`, and `.jsx` loads `.tsx`.
 
 During `gtkx dev` and Vitest, Node loads the worker's source directly, and `gtkx dev` restarts the app when a file the worker loaded changes. The worker's relative imports must name source files, their `.js` names or [project files](#importing-files-in-a-worker), and its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Exercise workers in tests as well as builds, since the production bundle can accept syntax that direct loading cannot.
@@ -62,7 +71,7 @@ export const sum = (values: number[]): Promise<number> =>
     });
 ```
 
-`gtkx build` emits `src/worker.ts` as `dist/worker.js` beside `dist/sum.js`, and the library's `"files": ["dist"]` publishes it. The worker needs no entry in `exports`, since the URL names the file. Write the worker's own relative imports with `.js` names as well, as `tsc` expects.
+`gtkx build` emits `src/worker.ts` as `dist/worker.js` beside `dist/sum.js`, and the library's `"files": ["dist"]` publishes it. The worker needs no entry in `exports`, since the URL names the file. Write a `?worker&url` import and the worker's own relative imports with `.js` names as well.
 
 The same line then works wherever the library runs. The library's own tests and Storybook, and an app in its workspace that imports the library's sources, load `src/worker.ts`. An app that installs the published package loads `dist/worker.js` under `gtkx dev` and Vitest, and `gtkx build` bundles it like the app's own workers.
 

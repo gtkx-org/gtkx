@@ -39,7 +39,7 @@ A workspace package the app uses from source can import its icons the same way, 
 
 ## Files and text
 
-<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`. `?raw` provides a file's text, and `?inline` inlines it into the bundle.
+<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`. `?raw` provides a file's text, and `?inline` inlines it into the bundle. For the path of a script that a library runs in a worker, use [`?worker&url`](/guide/workers#moving-work-to-a-worker), which bundles the script's imports with it.
 
 ## Settings schemas
 
