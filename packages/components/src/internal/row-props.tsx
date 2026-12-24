@@ -2,6 +2,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import type { ListRowProps } from "../types.js";
 import { type BoundItem, type CellRecord, type CellStore, useCellRecords } from "../item-factory.js";
+import { nameCell } from "./cell-names.js";
 import { leaveUnfocusableRows } from "./list-focus.js";
 
 type RowHost = Gtk.ListItem | Gtk.ColumnViewRow;
@@ -46,12 +47,16 @@ function resolveRowProps(host: RowHost, props: ListRowProps, hasExpander: boolea
 const startingProps = (host: RowHost): ResolvedRowProps => resolveRowProps(host, {}, false);
 
 function applyRowProps(host: RowHost, props: ResolvedRowProps, previous: ResolvedRowProps): void {
-    if (previous.accessibleLabel !== props.accessibleLabel) {
+    if (
+        previous.accessibleLabel !== props.accessibleLabel ||
+        previous.accessibleDescription !== props.accessibleDescription
+    ) {
         host.accessibleLabel = props.accessibleLabel;
-    }
-
-    if (previous.accessibleDescription !== props.accessibleDescription) {
         host.accessibleDescription = props.accessibleDescription;
+
+        if (host instanceof Gtk.ColumnViewCell) {
+            nameCell(host);
+        }
     }
 
     if (previous.isActivatable !== props.isActivatable) {

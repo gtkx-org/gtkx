@@ -81,7 +81,9 @@ type ListItemRenderArgs<T> = {
  * Properties applied to the row that carries one item: the Gtk.ListItem of a list or grid, or the
  * Gtk.ColumnViewRow of a table. Neither is a widget, so these are the only handles they offer; anything
  * omitted falls back to the row's own default, which leaves the accessibility strings unset rather than
- * setting them to an empty string.
+ * setting them to an empty string. A {@link ListItemFactory} in a column of a `GtkColumnView` applies them to the
+ * cell of that column instead, where `isActivatable` and `isSelectable` do nothing, since GTK activates and selects
+ * the row.
  */
 type ListRowProps = {
     /** Name a screen reader announces for the row, through `accessible-label`. */
