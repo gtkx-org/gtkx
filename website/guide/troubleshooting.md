@@ -158,6 +158,7 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 - An edit that changes a construct-only prop builds a new element, which resets the state of the components inside it. So does each edit to a component that passes an object from `useMemo` to such a prop, because Fast Refresh runs every `useMemo` of an edited component again.
 - A component that another React renderer draws refreshes only if that renderer calls `injectIntoDevTools()`, as the [scene renderer](/guide/cairo#draw-many-items-from-jsx) does. `react-dom/server` has no such call, so a component it renders to HTML keeps its old code until you also edit the module that renders it, or restart the app.
 - A component whose hook calls change remounts, which resets its state and the state of the components inside it.
+- An edit to a module that calls `createContext`, or to a helper it imports, creates the context again. Each provider of it then remounts what it renders, which resets the state of those components. Create the context in a module of its own, so that an edit to a component keeps their state. When a module exports a context beside components, the terminal names an export that is not a component.
 - A widget keeps what its `onRealize` handler built, such as a GL area's shaders and buffers; [Manage context resources](/guide/opengl#manage-context-resources) shows how to rebuild them on each edit.
 - Editing an imported stylesheet replaces its rules. Editing a module's `injectGlobal` rules adds the edited rules, while the earlier ones stay until the app restarts.
 
@@ -171,7 +172,7 @@ These changes restart the app and reset its state. The terminal usually names th
 - removing a module or stylesheet the app loaded
 - an edit that replaces the element in a construct-only prop, such as the `userContentManager` of a `WebKitWebView`
 - an edit that changes the hook calls of the component that renders the application element, since the remounted application cannot register its ID again in the same process
-- an edit to a module that registers a GObject type with `registerClass`, since a type name can be registered only once per process
+- an edit to a module that registers a GObject type with `registerClass`, or to a helper it imports, since a type name can be registered only once per process
 - an edit to `gtkx.config.ts` or a file it loads, a `tsconfig.json`, an [environment file](/guide/configuration-and-codegen#environment-files), or a GIR file the bindings were generated from
 - a saved PO file or `LINGUAS` ([Internationalization](/guide/internationalization#develop-and-build))
 - a lockfile change from installing or updating dependencies

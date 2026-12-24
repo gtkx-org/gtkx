@@ -28,7 +28,7 @@ import { checkDevCatalogs } from "./locale-dir.js";
 import { needsRestartForImports, readRuntimeImports } from "./import-changes.js";
 import { isMissingImport, missingImportName } from "./missing-import.js";
 import { createRefreshTracker, type RefreshTracker } from "./refresh-tracker.js";
-import { isRepeatedRegistration } from "./type-registration.js";
+import { getRegisteringModule, isRepeatedRegistration } from "./type-registration.js";
 import {
     createDevLogger,
     createDevServerConfig,
@@ -171,6 +171,13 @@ const requestRestart = (session: DevSession): Promise<never> => {
     return session.deps.restart();
 };
 
+const restartForRegistration = (session: DevSession, module: EnvironmentModuleNode, cause: unknown): Promise<never> => {
+    const { file, url } = getRegisteringModule(module, cause);
+    session.deps.log(`GObject type registered again: ${file ?? url}`);
+
+    return requestRestart(session);
+};
+
 const droppedRefreshReason = (session: DevSession, cause: unknown): string | undefined => {
     const code = errorCode(cause);
 
@@ -298,21 +305,25 @@ const invalidatePlan = (session: DevSession, plan: RefreshPlan): void => {
 
 /**
  * Loads each boundary of the plan, and throws the first error after the others loaded: a later save that fixes the
- * failed one loads only that one.
+ * failed one loads only that one. A repeated registration restarts the application instead.
  */
 const loadBoundaries = async (session: DevSession, plan: RefreshPlan): Promise<LoadedModules> => {
     const loaded: LoadedModules = new Map();
-    let failure: { cause: unknown } | undefined;
+    let failure: { boundary: EnvironmentModuleNode; cause: unknown } | undefined;
 
     for (const boundary of plan.boundaries) {
         try {
             loaded.set(boundary, await session.server.ssrLoadModule(boundary.url));
         } catch (error_) {
-            failure ??= { cause: error_ };
+            failure ??= { boundary, cause: error_ };
         }
     }
 
     if (failure !== undefined) {
+        if (isRepeatedRegistration(failure.cause) && !session.controller.isShuttingDown()) {
+            await restartForRegistration(session, failure.boundary, failure.cause);
+        }
+
         throw failure.cause;
     }
 
@@ -393,24 +404,20 @@ const unpatchedExportReason = (
     return `renamed the component it exports as ${stale}, which the window is still rendering`;
 };
 
-const rejectedBoundaries = (session: DevSession, loaded: LoadedModules): EnvironmentModuleNode[] =>
-    [...loaded].filter(([, moduleExports]) => !session.deps.isRefreshBoundary(moduleExports)).map(([module]) => module);
+const rejectBoundaries = (session: DevSession, loaded: LoadedModules): EnvironmentModuleNode[] => {
+    const rejected = [...loaded].filter(([, moduleExports]) => !session.deps.isRefreshBoundary(moduleExports));
 
-const incompatibleExportReason = (
-    session: DevSession,
-    loaded: LoadedModules,
-    rejected: readonly EnvironmentModuleNode[],
-): string | null => {
-    for (const module of rejected) {
-        const moduleExports = loaded.get(module);
-        const name = moduleExports ? session.deps.incompatibleExportName(moduleExports) : null;
+    for (const [module, moduleExports] of rejected) {
+        const name = session.deps.incompatibleExportName(moduleExports);
 
         if (name !== null) {
-            return `${module.file ?? module.url} exports ${name}, which is not a component; move it to another module to refresh in place`;
+            warn(
+                `${module.file ?? module.url} exports ${name}, which is not a component; move it to another module to refresh in place`,
+            );
         }
     }
 
-    return null;
+    return rejected.map(([module]) => module);
 };
 
 const unpatchedReason = (
@@ -450,7 +457,6 @@ const refreshChangedModules = async (
 ): Promise<void> => {
     const previous = new Map(changed.map((module) => [module, module.ssrModule]));
     const rejected: Set<EnvironmentModuleNode> = new Set();
-    let blocker: string | null = null;
     let plan = planChange(session, changed);
 
     while (plan !== null) {
@@ -472,7 +478,7 @@ const refreshChangedModules = async (
             return;
         }
 
-        const rejectedNow = rejectedBoundaries(session, loaded);
+        const rejectedNow = rejectBoundaries(session, loaded);
 
         if (rejectedNow.length === 0) {
             await completeRefresh(session, changedPath, unpatchedReason(session, previous, loaded));
@@ -484,12 +490,7 @@ const refreshChangedModules = async (
             rejected.add(module);
         }
 
-        blocker ??= incompatibleExportReason(session, loaded, rejectedNow);
         plan = planPropagation(session, rejectedNow, rejected);
-    }
-
-    if (blocker !== null) {
-        warn(`${DROPPED_REFRESH}: ${blocker}`);
     }
 
     await requestRestart(session);
@@ -548,22 +549,11 @@ const awaitMissingImport = (session: DevSession, changedPath: string, cause: unk
     session.pendingSaves.set(changedPath, missingName);
 };
 
-const restartForRegistration = async (session: DevSession, changedPath: string): Promise<void> => {
-    session.deps.log(`Registered GObject type changed: ${changedPath}`);
-    await requestRestart(session);
-};
-
 const applySave = async (session: DevSession, changedPath: string, action: string): Promise<void> => {
     try {
         await applyModuleChange(session, changedPath, action);
     } catch (error_) {
         if (session.controller.isShuttingDown()) {
-            return;
-        }
-
-        if (isRepeatedRegistration(error_)) {
-            await restartForRegistration(session, changedPath);
-
             return;
         }
 
@@ -1055,7 +1045,7 @@ const loadEntry = async (
             session.storybook = createStorybookSession(session.server, entry, storybookConfig, {
                 log: (message) => session.deps.log(message),
                 isRefreshBoundary: (module) => session.deps.isRefreshBoundary(module),
-                restartForRegistration: (changedPath) => restartForRegistration(session, changedPath),
+                restartForRegistration: (module, cause) => restartForRegistration(session, module, cause),
             });
             await session.storybook.initialize();
         }
