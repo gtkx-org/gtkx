@@ -148,6 +148,7 @@ const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, glibcM
         license: settings.license,
         description: descriptionFor(settings, packager),
         umask: DEFAULT_UMASK,
+        disable_globbing: true,
         depends: depends[packager],
         ...relationsFor(settings, packager),
         ...optional("scripts", scriptsFor(settings)),

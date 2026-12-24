@@ -1,5 +1,5 @@
 import { setPrgname } from "@gtkx/gi/glib";
+import { getProgramName } from "@gtkx/utils";
 import { translationDomain } from "virtual:gtkx-config";
-import { programName } from "./utils/program-name.js";
 
-setPrgname(programName(translationDomain));
+setPrgname(getProgramName(translationDomain));

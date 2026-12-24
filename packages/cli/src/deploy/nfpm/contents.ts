@@ -9,14 +9,37 @@ type NfpmContent = {
     file_info?: { mode: number };
 };
 
+const CONFIGURATION_TREE = "/etc/";
+const CONFIGURATION_TYPE = "config|noreplace";
+const DROP_IN_DIRECTORY_SUFFIX = ".d";
+
 const FILESYSTEM_OWNED_PREFIXES = new Set([
+    "/bin",
+    "/etc",
+    "/etc/X11",
+    "/etc/default",
+    "/etc/opt",
+    "/etc/skel",
+    "/etc/sysconfig",
+    "/etc/systemd",
+    "/etc/systemd/system",
+    "/etc/systemd/user",
+    "/etc/xdg",
+    "/etc/xdg/autostart",
+    "/lib",
+    "/lib64",
+    "/opt",
+    "/sbin",
+    "/srv",
     "/usr",
     "/usr/bin",
     "/usr/lib",
     "/usr/lib/systemd",
     "/usr/lib/systemd/system",
     "/usr/lib/systemd/user",
+    "/usr/lib64",
     "/usr/libexec",
+    "/usr/sbin",
     "/usr/share",
     "/usr/share/applications",
     "/usr/share/bash-completion",
@@ -24,10 +47,8 @@ const FILESYSTEM_OWNED_PREFIXES = new Set([
     "/usr/share/dbus-1",
     "/usr/share/dbus-1/services",
     "/usr/share/dbus-1/system-services",
-    "/usr/share/dbus-1/system.d",
     "/usr/share/doc",
     "/usr/share/fish",
-    "/usr/share/fish/vendor_completions.d",
     "/usr/share/glib-2.0",
     "/usr/share/glib-2.0/schemas",
     "/usr/share/help",
@@ -43,18 +64,31 @@ const FILESYSTEM_OWNED_PREFIXES = new Set([
     "/usr/share/polkit-1/actions",
     "/usr/share/zsh",
     "/usr/share/zsh/site-functions",
+    "/var",
+    "/var/cache",
+    "/var/lib",
+    "/var/log",
+    "/var/opt",
+    "/var/spool",
 ]);
 
 const FILESYSTEM_OWNED_TREES = ["/usr/share/icons/", "/usr/share/locale/", "/usr/share/man/"];
 
-const contentFor = (prefix: string, file: StagedFile): NfpmContent => ({
-    src: file.abs,
-    dst: posix.join(prefix, file.rel),
-    file_info: { mode: file.mode },
-});
+const contentFor = (prefix: string, file: StagedFile): NfpmContent => {
+    const destination = posix.resolve(prefix, file.rel);
+
+    return {
+        src: file.abs,
+        dst: destination,
+        ...(destination.startsWith(CONFIGURATION_TREE) && { type: CONFIGURATION_TYPE }),
+        file_info: { mode: file.mode },
+    };
+};
 
 const isFilesystemOwned = (directory: string): boolean =>
-    FILESYSTEM_OWNED_PREFIXES.has(directory) || FILESYSTEM_OWNED_TREES.some((tree) => directory.startsWith(tree));
+    FILESYSTEM_OWNED_PREFIXES.has(directory) ||
+    directory.endsWith(DROP_IN_DIRECTORY_SUFFIX) ||
+    FILESYSTEM_OWNED_TREES.some((tree) => directory.startsWith(tree));
 
 const parentDirectories = (destination: string): string[] => {
     const parts = destination.split("/").slice(1, -1);

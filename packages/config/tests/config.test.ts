@@ -364,6 +364,28 @@ describe("project configuration", () => {
         });
     });
 
+    it.each(["deb", "rpm"])("takes only absolute destinations in deploy.%s.extraFiles", async (target) => {
+        const load = async (destination: string) => {
+            using directory = project();
+            writeFileSync(
+                join(directory.path, "gtkx.config.json"),
+                JSON.stringify({
+                    applicationId: "org.gtkx.test",
+                    codegen: false,
+                    deploy: { [target]: { extraFiles: { [destination]: "policy.json" } } },
+                }),
+            );
+
+            return await loadConfig(directory.path);
+        };
+        await expect(load("/etc/example/policy.json")).resolves.toMatchObject({
+            config: { deploy: { [target]: { extraFiles: { "/etc/example/policy.json": "policy.json" } } } },
+        });
+        for (const destination of ["etc/example/policy.json", "/etc/../policy.json", "/etc/example/", "/"]) {
+            await expect(load(destination)).rejects.toThrow();
+        }
+    });
+
     it("serves the resolved project configuration through Vite", async () => {
         using directory = project();
         writeFileSync(join(directory.path, "gtkx.config.ts"), config());

@@ -1,4 +1,5 @@
 import type { ApplicationConfig } from "@gtkx/config";
+import { getProgramName } from "@gtkx/utils";
 import type {
     DeployArchName,
     DeployConfig,
@@ -34,6 +35,7 @@ type SettingsRequest = {
     root: string;
     config: ApplicationConfig;
     configFile: string;
+    translationDomain: string;
     arch: DeployArchName;
     outDirOverride?: string | undefined;
     now?: Date | undefined;
@@ -180,10 +182,15 @@ const resolveDeploySettings = async (request: SettingsRequest): Promise<DeploySe
 
     return {
         configFile: request.configFile,
+        programName: getProgramName(request.translationDomain),
         ...identitySlice(core),
         ...metadataSlice(request.root, core),
         ...desktopSlice(deploy),
-        extraFiles: resolveExtraFiles(request.root, deploy),
+        extraFiles: resolveExtraFiles(request.root, deploy.extraFiles),
+        packageFiles: {
+            deb: resolveExtraFiles(request.root, deploy.deb?.extraFiles),
+            rpm: resolveExtraFiles(request.root, deploy.rpm?.extraFiles),
+        },
         versions: core.versions,
         arch: resolveArch(request.arch),
         paths: resolvePaths({

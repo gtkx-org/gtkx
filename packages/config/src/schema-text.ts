@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+type AbsolutePath = `/${string}`;
+
 const FILE_EXTENSION = /^[^\s./\\*?[\]]+(?:\.[^\s./\\*?[\]]+)*$/;
 const GIR_LIBRARY = /^[A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*$/;
 const SEGMENT_SEPARATOR = /[/\\]/;
@@ -40,4 +42,16 @@ const relativePathRecord = <Value extends z.ZodType>(
     recordMessage: string,
 ): z.ZodRecord<z.ZodString, Value> => z.record(relativePath(keyMessage), value, { error: recordMessage });
 
-export { fileExtension, flag, girLibrary, relativePathRecord, text, textList, textRecord, url };
+const absolutePath = (message: string): z.ZodTemplateLiteral<AbsolutePath> =>
+    z.templateLiteral(["/", z.string()], { error: message }).refine((value) => isRelativePath(value.slice(1)), {
+        error: message,
+    });
+
+const absolutePathRecord = <Value extends z.ZodType>(
+    keyMessage: string,
+    value: Value,
+    recordMessage: string,
+): z.ZodRecord<z.ZodTemplateLiteral<AbsolutePath>, Value> =>
+    z.record(absolutePath(keyMessage), value, { error: recordMessage });
+
+export { absolutePathRecord, fileExtension, flag, girLibrary, relativePathRecord, text, textList, textRecord, url };
