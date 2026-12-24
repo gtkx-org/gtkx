@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { ColumnView, GridView, type ListItem, type ListSection, ListView, scrollToItem } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel, GtkScrolledWindow, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkLabel, GtkScrolledWindow, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
 import { act, render, screen } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { frames } from "./helpers/frames.js";
+import { frames, settle } from "./helpers/frames.js";
 
 type Row = ListItem<string>;
 type Report = (ids: string[]) => void;
@@ -189,23 +189,23 @@ describe("onViewableItemsChanged", () => {
         const renderEven = ({ item }: { item: string }): ReactNode =>
             Number(item.slice(4)) % 2 === 0 ? <GtkLabel label={item} heightRequest={50} /> : null;
         await render(
-            <GtkScrolledWindow name="scrolled" minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
-                <ListView items={rowsFrom(1, 6)} renderItem={renderEven} onViewableItemsChanged={list} />
-            </GtkScrolledWindow>,
+            <GtkBox name="views">
+                <GtkScrolledWindow minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
+                    <ListView items={rowsFrom(1, 6)} renderItem={renderEven} onViewableItemsChanged={list} />
+                </GtkScrolledWindow>
+                <Scrolled>
+                    <ColumnView
+                        items={rowsFrom(0, 3)}
+                        columns={[{ id: "flag", title: "Flag", renderCell: () => null }, ...columns]}
+                        onViewableItemsChanged={table}
+                    />
+                </Scrolled>
+            </GtkBox>,
         );
-        await render(
-            <Scrolled>
-                <ColumnView
-                    items={rowsFrom(0, 3)}
-                    columns={[{ id: "flag", title: "Flag", renderCell: () => null }, ...columns]}
-                    onViewableItemsChanged={table}
-                />
-            </Scrolled>,
-        );
-        await vi.waitFor(() => {
-            expect(lastIds(list)).toEqual(idsFrom(1, 6));
-            expect(lastIds(table)).toEqual(idsFrom(0, 3));
-        });
+        await settle(screen.getByName("views"), () => list.mock.calls.length);
+        await settle(screen.getByName("views"), () => table.mock.calls.length);
+        expect(lastIds(list)).toEqual(idsFrom(1, 6));
+        expect(lastIds(table)).toEqual(idsFrom(0, 3));
     });
 
     it("reports the rows on screen to a handler that arrives later, and to the latest one", async () => {
@@ -336,11 +336,8 @@ describe("onEndReached and onStartReached", () => {
     it.each(views)("loads pages into a %s until its end is out of reach", async (_name, Rows) => {
         const load = vi.fn<(edge: string) => void>();
         await render(<Paged Rows={Rows} onLoad={load} limit={100} onStartReached={null} />);
-        await vi.waitFor(async () => {
-            await frames(getWindow(), 3);
-            expect(getLeft()).toBeGreaterThan(2 * getWindow().getVadjustment().getPageSize());
-        });
-        await frames(getWindow(), 5);
+        await settle(getWindow(), () => load.mock.calls.length);
+        expect(getLeft()).toBeGreaterThan(2 * getWindow().getVadjustment().getPageSize());
         const opened = load.mock.calls.length;
         expect(opened).toBeGreaterThan(1);
 
@@ -367,12 +364,9 @@ describe("onEndReached and onStartReached", () => {
                 onStartReachedThreshold={1}
             />,
         );
-        await vi.waitFor(async () => {
-            await frames(getWindow(), 3);
-            const adjustment = getWindow().getVadjustment();
-            expect(adjustment.getValue()).toBeGreaterThan(adjustment.getPageSize());
-        });
-        await frames(getWindow(), 5);
+        await settle(getWindow(), () => load.mock.calls.length);
+        const adjustment = getWindow().getVadjustment();
+        expect(adjustment.getValue()).toBeGreaterThan(adjustment.getPageSize());
         const opened = load.mock.calls.length;
         expect(getLeft()).toBeLessThanOrEqual(1);
 
