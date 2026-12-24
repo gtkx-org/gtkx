@@ -11,6 +11,7 @@ import { gtkxCss } from "./css.js";
 import { gtkxFont } from "./font.js";
 import { type CatalogWriteListener, gtkxI18n } from "./i18n.js";
 import { gtkxIcons } from "./icons.js";
+import { gtkxProjectLibraries } from "./project-libraries.js";
 import { gtkxReactCompiler } from "./react-compiler.js";
 import { gtkxResources } from "./resources.js";
 import { gtkxSettings } from "./settings.js";
@@ -72,6 +73,7 @@ const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
                   }),
               ]),
         gtkxStoreLinks(),
+        gtkxProjectLibraries(),
         gtkxUndeclaredLibrary(loadConfig),
         gtkxSettings(loadConfig, { buildManifest, entryPath, schemaDir: staging.schemas }),
         gtkxIcons(loadConfig, entryPath),

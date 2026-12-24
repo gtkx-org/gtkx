@@ -22,6 +22,8 @@ gtkx build --config gtkx.enterprise.config.ts
 
 The path is relative to the project root selected by `--cwd` and must stay inside it. For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
 
+A project has one set of generated bindings, which `tsc` and your editor read too. A selected file must therefore have the same `libraries`, `girPath`, `glitter.version`, `elements` and [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags) as `gtkx.config.ts`. Otherwise the command stops with an error that names the setting.
+
 ## `gtkx create`
 
 Creates a project. `npm create gtkx` runs the same scaffolder, and `gtkx create` runs it from a directory that already has `@gtkx/cli` installed, such as a workspace gaining another app; [Add an app](/guide/workspaces#add-an-app) covers that case. For an interactive first project, follow [Getting Started](/guide/getting-started). To create a project from a script, pass the directory and `--yes`:

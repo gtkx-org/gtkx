@@ -82,6 +82,12 @@ const createProject = () => {
     return directory;
 };
 
+const createNestedProject = (path: string): string => {
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "package.json"), '{"name":"nested-consumer","version":"1.0.0","type":"module"}');
+    return path;
+};
+
 const sourceDiagnostics = (giStoreDir: string, directory = "") => {
     const storeDir = realpathSync(giStoreDir);
     const sources = ts.sys.readDirectory(join(storeDir, directory), [".ts"]).filter((file) => !file.endsWith(".d.ts"));
@@ -507,6 +513,22 @@ const installedLibrary = (soname: string): string => {
     }
 
     return realpathSync(path);
+};
+
+const opensPixbuf = (cwd: string): boolean => {
+    const maps = execFileSync(
+        process.execPath,
+        [
+            "--input-type=module",
+            "-e",
+            `import "@gtkx/gi/gobject";
+            import { readFileSync } from "node:fs";
+            process.stdout.write(readFileSync("/proc/self/maps", "utf8"));`,
+        ],
+        { cwd, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
+    );
+
+    return maps.includes("libgdk_pixbuf-2.0");
 };
 
 const runUnbound = (cwd: string): unknown =>
@@ -1192,8 +1214,7 @@ describe("generated bindings", () => {
         const recordedBeforeControlledProps = "9756b255d8b50a62e106fe6beec679b1d0126b624e48328ea910c1421753d929";
         recorded.projects[gi.owner] = { ...recorded.projects[gi.owner], jsx: recordedBeforeControlledProps };
         writeFileSync(records, JSON.stringify(recorded));
-        const consumer = join(directory.path, "consumer");
-        mkdirSync(consumer);
+        const consumer = createNestedProject(join(directory.path, "consumer"));
         const shared = resolveStore(consumer);
         if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
         await runCodegen({ ...options, libraries: ["GLib-2.0"], gi: shared.gi, jsx: shared.jsx });
@@ -1207,8 +1228,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const options = { libraries: ["Gio-2.0"], girPath, gi, jsx };
         await runCodegen(options);
-        const consumer = join(directory.path, "consumer");
-        mkdirSync(consumer);
+        const consumer = createNestedProject(join(directory.path, "consumer"));
         const shared = resolveStore(consumer);
         if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
         const sharedOptions = { ...options, gi: shared.gi, jsx: shared.jsx };
@@ -1291,8 +1311,7 @@ describe("generated bindings", () => {
         const root = resolveStore(directory.path);
         if (root.jsx === null) throw new Error("JSX store was not resolved");
         await runCodegen({ libraries: ["Gio-2.0"], girPath, gi: root.gi, jsx: root.jsx });
-        const app = join(directory.path, "apps", "app");
-        mkdirSync(app, { recursive: true });
+        const app = createNestedProject(join(directory.path, "apps", "app"));
         const shared = resolveStore(app);
         if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
         await runCodegen({ libraries: ["GObject-2.0"], girPath, gi: shared.gi, jsx: shared.jsx });
@@ -1373,6 +1392,63 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("opens the libraries of the project a process runs in when projects share a store", async () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const generate = async (root: string, libraries: string[]) => {
+            const { gi, jsx } = resolveStore(root);
+            await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined });
+        };
+        const app = createNestedProject(join(directory.path, "apps", "app"));
+        mkdirSync(join(app, "src"));
+        await generate(directory.path, ["GdkPixbuf-2.0"]);
+        await generate(app, ["GObject-2.0"]);
+
+        expect(opensPixbuf(directory.path)).toBe(true);
+        expect(opensPixbuf(app)).toBe(false);
+        expect(opensPixbuf(join(app, "src"))).toBe(false);
+
+        const deployed = join(directory.path, "deployed");
+        cpSync(realpathSync(resolveStore(directory.path).gi.linkDir), join(deployed, "node_modules/@gtkx/gi"), {
+            recursive: true,
+        });
+        expect(opensPixbuf(deployed)).toBe(true);
+    });
+
+    it("leaves a project out of a shared store once its configuration file or package is gone", async () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const generate = async (root: string, libraries: string[], configFile?: string) => {
+            const { gi, jsx } = resolveStore(root);
+            await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined, configFile });
+        };
+        const boundLibraries = () => readGeneratedLibraries(resolveStore(directory.path).gi.linkDir)?.libraries;
+        const app = join(directory.path, "apps", "app");
+        const configFile = join(app, "gtkx.config.ts");
+
+        for (const [selected, removed] of [
+            [configFile, configFile],
+            [undefined, join(app, "package.json")],
+        ] as const) {
+            createNestedProject(app);
+            writeFileSync(configFile, "export default {};");
+            await generate(app, ["Gio-2.0"], selected);
+            await generate(directory.path, ["GObject-2.0"]);
+            expect(boundLibraries()).toContain("Gio-2.0");
+
+            rmSync(removed);
+            await generate(directory.path, ["GObject-2.0"]);
+            expect(boundLibraries()).toEqual(["GObject-2.0"]);
+        }
+
+        createNestedProject(app);
+        writeFileSync(configFile, "export default {};");
+        await generate(app, ["Gio-2.0"], configFile);
+        renameSync(configFile, join(app, "gtkx.config.mts"));
+        await generate(directory.path, ["GObject-2.0"]);
+        expect(boundLibraries()).toContain("Gio-2.0");
+    });
+
     it("refuses to generate a store that an installed binding consumer cannot import from its real path", async () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
@@ -1444,11 +1520,9 @@ describe("generated bindings", () => {
             await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined });
         };
         await generate(directory.path, ["GLib-2.0"]);
-        const app = join(directory.path, "apps", "app");
-        mkdirSync(app, { recursive: true });
+        const app = createNestedProject(join(directory.path, "apps", "app"));
         await generate(app, ["GObject-2.0"]);
-        const copy = join(directory.path, "scratch", "deep", "copy");
-        mkdirSync(copy, { recursive: true });
+        const copy = createNestedProject(join(directory.path, "scratch", "deep", "copy"));
         symlinkSync("../../../apps/app/node_modules", join(copy, "node_modules"), "dir");
 
         for (const [root, library] of [

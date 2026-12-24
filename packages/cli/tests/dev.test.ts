@@ -2055,12 +2055,13 @@ describe("gtkx dev", () => {
                 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
                 import { createRoot } from "@gtkx/react";
                 import { Badge } from "@studio/ui";
-                import { writeFileSync } from "node:fs";
+                import { renameSync, writeFileSync } from "node:fs";
                 createRoot().render(
                     <AdwApplication applicationId="org.gtkx.${app}">
                         <AdwApplicationWindow>
                             <Badge label={${label}} onMap={(badge) => {
-                                writeFileSync(${JSON.stringify(readyPath(app))}, badge.getLabel());
+                                writeFileSync(${JSON.stringify(`${readyPath(app)}.tmp`)}, badge.getLabel());
+                                renameSync(${JSON.stringify(`${readyPath(app)}.tmp`)}, ${JSON.stringify(readyPath(app))});
                                 if (process.env.NODE_ENV === "production") process.exit(0);
                             }} />
                         </AdwApplicationWindow>
@@ -2153,7 +2154,11 @@ describe("gtkx dev", () => {
         expect(await resolveModule(appDir("editor"), "@gtkx/gi/gtksource")).toBe(
             await resolveModule(workspace.root, "@gtkx/gi/gtksource"),
         );
-        writeApp("journal", '"journal"');
+        writeApp(
+            "journal",
+            'readFileSync("/proc/self/maps", "utf8").includes("libgtksourceview-5") ? "editor" : "journal"',
+            'import { readFileSync } from "node:fs";',
+        );
         rmSync(join(appDir("journal"), "tests"), { recursive: true });
         await typecheck("journal");
 

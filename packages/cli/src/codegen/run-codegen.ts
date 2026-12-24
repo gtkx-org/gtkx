@@ -7,6 +7,7 @@ import {
 } from "@gtkx/codegen/internal";
 import type { Config, LoadConfigOptions } from "@gtkx/config";
 import {
+    configCandidatePaths,
     createConfigReloader,
     isAgentReferenceEnabled,
     isAgentRulesEnabled,
@@ -24,7 +25,7 @@ import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createSchemaEnv } from "../settings/schema.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
 import { type ReferenceResult, writeReference } from "./reference.js";
-import { type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
+import { checkDefaultConfig, type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
 
 type I18nOptions = {
     shouldPreserveI18nMetadata?: boolean | undefined;
@@ -109,6 +110,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     const result = await generateBindings({
         cwd,
         config,
+        configFile,
         isForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,
         onRegenerate: options.onRegenerate,
@@ -214,7 +216,14 @@ const resolveConfigWatch = async (
     resolveInputs: () => string[];
     regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
 }> => {
-    const { reload, resolvePaths } = await createConfigReloader(cwd, options, initialDependencies);
+    const { reload, resolvePaths: resolveSelectedPaths } = await createConfigReloader(
+        cwd,
+        options,
+        initialDependencies,
+    );
+    const resolvePaths = (): string[] => [
+        ...new Set([...resolveSelectedPaths(), ...configCandidatePaths(cwd).filter(existsSync)]),
+    ];
     const resolveInputs = (): string[] => [
         ...readGiStoreInputFiles(resolveStore(cwd).gi.storeDir),
         ...findLockfiles(cwd),
@@ -227,6 +236,7 @@ const resolveConfigWatch = async (
         resolveInputs,
         regenerate: async () => {
             const loaded = await reload();
+            await checkDefaultConfig(cwd, loaded, options);
             const execArgv = await resolveGlitterArgs(loaded.config);
             await runCodegen({ cwd, resolved: loaded, onRegenerate: () => info("regenerating bindings...") });
 

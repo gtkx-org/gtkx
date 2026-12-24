@@ -3,12 +3,13 @@ import type { GeneratedClass, ModuleContext } from "../../writer/context.js";
 import type { BindingFlags } from "../../gir/library.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
+import { PROJECT_LIBRARIES_FILENAME } from "../shared-store.js";
 import { renderOverrideImports } from "./overrides.js";
 
 /** What a store's own bootstrap opens and declares. */
 type StoreBootstrap = {
-    /** The shared libraries of the libraries a project lists, in their order. */
-    sharedLibraries: string[];
+    /** The shared libraries to open, in their order, or null to open those of the project a process runs in. */
+    sharedLibraries: string[] | null;
     future: BindingFlags;
 };
 
@@ -133,13 +134,35 @@ const renderFutureTypes = (future: BindingFlags): string[] => {
  * location, so a second copy of a namespace fails before it registers a class, then opens the shared libraries of
  * the libraries a project lists, in their order, before any namespace opens GTK.
  */
-const renderStoreBootstrapModule = (directories: string[], { sharedLibraries, future }: StoreBootstrap): string =>
+const renderStoreBootstrapModule = (directories: string[], future: BindingFlags): string =>
     [
         'import { openLibraries, registerGeneratedBindings } from "@gtkx/runtime/internal";',
+        'import { sharedLibraries } from "./shared-libraries.js";',
         `registerGeneratedBindings(import.meta, ${renderStringArray(sortStrings(directories))});`,
-        `openLibraries(${renderStringArray(sharedLibraries)});`,
+        "openLibraries(sharedLibraries);",
         ...renderFutureTypes(future),
         "",
     ].join("\n");
 
-export { renderBootstrapModule, renderGeneratedClasses, renderStoreBootstrapModule, type StoreBootstrap };
+/**
+ * The shared libraries that the store's bootstrap opens. `gtkx build` and Vitest replace the lookup of the project a
+ * process runs in with the libraries of the project they run for.
+ */
+const renderSharedLibrariesModule = (sharedLibraries: string[] | null): string =>
+    sharedLibraries === null
+        ? [
+              'import { readProjectLibraries } from "@gtkx/runtime/internal";',
+              "export const sharedLibraries: string[] = readProjectLibraries(",
+              `    new URL(${sourceStringLiteral(`./${PROJECT_LIBRARIES_FILENAME}`)}, import.meta.url),`,
+              ");",
+              "",
+          ].join("\n")
+        : `export const sharedLibraries: string[] = ${renderStringArray(sharedLibraries)};\n`;
+
+export {
+    renderBootstrapModule,
+    renderGeneratedClasses,
+    renderSharedLibrariesModule,
+    renderStoreBootstrapModule,
+    type StoreBootstrap,
+};

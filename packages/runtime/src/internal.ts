@@ -200,3 +200,4 @@ export {
     setWrapperBorrow,
 } from "./native.js";
 export { openLibraries, resolveFunction } from "./native-bindings.js";
+export { readProjectLibraries } from "@gtkx/utils";

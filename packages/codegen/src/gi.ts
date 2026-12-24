@@ -65,9 +65,12 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
         future: library.future,
     });
 
-    const sharedLibraries = listedLibraries(libraries).flatMap(
-        (listed) => library.namespaces.get(getNamespace(listed))?.sharedLibrary ?? [],
-    );
+    const sharedLibraries =
+        gi.owner === undefined
+            ? listedLibraries(libraries).flatMap(
+                  (listed) => library.namespaces.get(getNamespace(listed))?.sharedLibrary ?? [],
+              )
+            : null;
 
     const store = writeGiStore(
         gi,

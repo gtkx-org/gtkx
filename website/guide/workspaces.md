@@ -37,7 +37,7 @@ The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtk
 
 Codegen writes the bindings into the `node_modules` directory the GTKX packages are installed in. In a workspace this is usually the root: pnpm keeps every package under the root `node_modules/.pnpm`, and npm and Yarn hoist them there.
 
-Apps that resolve the same directory share one set of bindings, generated for the union of their `libraries`. Codegen stops with an error naming the other app when apps sharing bindings differ in anything else:
+Apps that resolve the same directory share one set of bindings, generated for the union of their `libraries`. Each app opens only its own [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries), in the order it lists them. An app whose configuration file is gone no longer counts. Codegen stops with an error naming the other app when apps sharing bindings differ in anything else:
 
 - `girPath`, `glitter.version` or `elements`
 - a [`future` flag that changes the bindings](/guide/upgrading-to-3#turn-on-the-future-flags)

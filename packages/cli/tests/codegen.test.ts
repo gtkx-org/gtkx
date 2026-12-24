@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { format } from "oxfmt";
@@ -85,6 +94,47 @@ describe("gtkx codegen", () => {
         }
         await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
         expect(existsSync(join(project.root, "reference/index.md"))).toBe(true);
+    });
+
+    it("refuses a selected configuration file that changes the bindings of the default one", async () => {
+        const libraries = ["Gio-2.0"];
+        using project = createProject({ codegen: true, libraries });
+        const select = (config: Record<string, unknown>) =>
+            project.write(
+                "gtkx.next.config.ts",
+                `export default ${JSON.stringify({ applicationId: "org.gtkx.next", libraries, agents: { reference: false, rules: false }, ...config })};`,
+            );
+        const generate = () => invoke(["codegen", "--cwd", project.root, "--config", "gtkx.next.config.ts"]);
+        const bindings = () => realpathSync(join(project.root, "node_modules/@gtkx/gi"));
+        await invoke(["codegen", "--cwd", project.root]);
+        const generated = bindings();
+        select({});
+        await generate();
+
+        for (const config of [
+            { libraries: ["Gio-2.0", "GdkPixbuf-2.0"] },
+            { girPath: ["gir"] },
+            { elements: { config: { GtkLabel: { isLazy: true } } } },
+            { future: { v3NullableGetters: true } },
+        ]) {
+            select(config);
+            await expect(generate()).rejects.toThrow();
+        }
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx({ configFile: "gtkx.next.config.ts" })] };`,
+        );
+        await expect(
+            createVitest({ root: project.root, config: join(project.root, "vitest.config.mjs"), watch: false }),
+        ).rejects.toThrow();
+        expect(bindings()).toBe(generated);
+
+        project.write("gtkx.config.ts", 'throw new Error("needs another environment");');
+        select({ codegen: false });
+        await generate();
+        expect(bindings()).toBe(generated);
     });
 
     it("loads one copy of the bindings in tests after they are regenerated", async () => {
