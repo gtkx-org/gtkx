@@ -148,7 +148,7 @@ type DeploySettings = {
     paths: DeployPaths;
     glitter: GlitterRelease[];
     libraries: string[];
-    sharedLibraries: Record<string, string[]>;
+    sharedLibraries: Record<string, string>;
     minimumLibraryVersions: Record<string, string>;
     deploy: DeployConfig;
 };

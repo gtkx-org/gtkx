@@ -26,7 +26,7 @@ import {
 import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
-import { uncoveredLibraries, unwrittenMinimums } from "./depends.js";
+import { unwrittenMinimums } from "./depends.js";
 import { renderDesktopEntry } from "./freedesktop/desktop-entry.js";
 import { extractMetadataMessages, localizeMetadata } from "./freedesktop/localize.js";
 import { renderMetainfo } from "./freedesktop/metainfo.js";
@@ -229,22 +229,6 @@ const warnUnusedMinimums = (settings: DeploySettings): void => {
     warn(
         `\`deploy.minimumLibraryVersions\` names ${unused.join(", ")}, which the app does not load from the system, ` +
             "so those minimums change nothing.",
-    );
-};
-
-const warnUncoveredLibraries = (targets: DeployTarget[], settings: DeploySettings, packager: NfpmPackager): void => {
-    const uncovered = uncoveredLibraries(settings, packager);
-
-    if (uncovered.length === 0 || targets.every((target) => target.name !== packager)) {
-        return;
-    }
-
-    const listed = uncovered
-        .map(({ library, sharedLibraries }) => `${library} (${sharedLibraries.join(", ")})`)
-        .join(", ");
-    warn(
-        `The ${packager} package depends on no package that provides ${listed}, so ${settings.name} fails to start ` +
-            `where those shared libraries are missing. List the packages that ship them in \`deploy.depends.${packager}\`.`,
     );
 };
 
@@ -623,8 +607,6 @@ const runDeploy = async (options: DeployOptions): Promise<void> => {
     const plan = await regenerate(options, planned);
     const settings = await settingsFor(plan, options, plan.arches[0]);
     warnLibraryMinimums(plan.targets, settings);
-    warnUncoveredLibraries(plan.targets, settings, "deb");
-    warnUncoveredLibraries(plan.targets, settings, "rpm");
     warnUnwrittenMinimums(plan.targets, settings, "deb");
     warnUnwrittenMinimums(plan.targets, settings, "rpm");
     const buildOutDir = options.shouldSkipBuild

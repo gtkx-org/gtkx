@@ -1119,7 +1119,8 @@ type DeployOptions = {
      */
     execArgs?: string[] | undefined;
     /**
-     * Environment variables exported by the generated launcher. Keys must be POSIX environment names.
+     * Environment variables exported by the generated launcher. Keys must be POSIX environment names. Each value is
+     * exported as written, without shell expansion.
      *
      * @defaultValue `{}`
      * @example

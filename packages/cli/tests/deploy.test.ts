@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
+import { compileShared } from "./compile-shared.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
 
@@ -69,7 +70,30 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
     await flatpak("install", "--user", "--noninteractive", "--no-related", repository, `runtime/${ref}`);
 };
 
-const packageDepends = async (sharedLibraries: Record<string, string>): Promise<Record<"deb" | "rpm", string[]>> => {
+/** Compiles a shared library that links each soname in `needed`, whether or not the system has that library. */
+const compileLinked = (directory: string, name: string, needed: string[], args: string[] = []): string => {
+    using stubs = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-stubs-"));
+    const output = join(directory, name);
+    needed.forEach((soname) => {
+        compileShared(join(stubs.path, soname), "", [`-Wl,-soname,${soname}`]);
+    });
+    const links = needed.map((soname) => `-l:${soname}`);
+    compileShared(output, "", [`-L${stubs.path}`, "-Wl,--no-as-needed", ...links, ...args]);
+
+    return output;
+};
+
+/** Marks a compiled library as one for the architecture that the tests do not run on. */
+const retarget = (path: string): void => {
+    const library = readFileSync(path);
+    library.writeUInt16LE(process.arch === "arm64" ? 62 : 183, 0x12);
+    writeFileSync(path, library);
+};
+
+const packageDepends = async (
+    sharedLibraries: Record<string, string>,
+    { extraFiles = {}, addon }: { extraFiles?: Record<string, string>; addon?: string } = {},
+): Promise<Record<"deb" | "rpm", string[]> & { output: string }> => {
     using project = createProject({
         codegen: true,
         applicationIcon: "icon.svg",
@@ -83,6 +107,7 @@ const packageDepends = async (sharedLibraries: Record<string, string>): Promise<
             developer: { name: "GTKX", email: "hello@gtkx.dev" },
             license: "MIT",
             node: { source: "host", shouldStrip: false },
+            extraFiles,
         },
     });
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
@@ -90,7 +115,11 @@ const packageDepends = async (sharedLibraries: Record<string, string>): Promise<
     for (const [namespace, sharedLibrary] of Object.entries(sharedLibraries)) {
         writeGir(project, namespace, sharedLibrary);
     }
-    await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+    if (addon !== undefined) {
+        project.write("src/addon.node", readFileSync(addon));
+        project.write("src/index.ts", 'import addon from "./addon.node?url"; process.stdout.write(addon);');
+    }
+    const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
     const depends = (packager: string) =>
         (
             parse(
@@ -100,7 +129,7 @@ const packageDepends = async (sharedLibraries: Record<string, string>): Promise<
             }
         ).depends;
 
-    return { deb: depends("deb"), rpm: depends("rpm") };
+    return { deb: depends("deb"), rpm: depends("rpm"), output };
 };
 
 describe("gtkx deploy", () => {
@@ -613,6 +642,7 @@ describe("gtkx deploy", () => {
                 developer: { name: "GTKX", email: "hello@gtkx.dev" },
                 license: "MIT",
                 minimumLibraryVersions: { "Gtk-4.0": "4.20" },
+                extraFiles: { "lib/cli-example/libstudio-window.so.1": "libstudio-window.so.1" },
                 relations: { recommends: { deb: ["cli-example-data"], rpm: ["cli-example-data"] } },
             },
         });
@@ -631,8 +661,9 @@ describe("gtkx deploy", () => {
         for (const [arch, release] of Object.entries(releases)) {
             copyFileSync(join(release, "glitter.node"), join(native, `native.linux-${arch}-gnu.node`));
         }
+        compileLinked(project.root, "libstudio-window.so.1", ["libX11.so.6"]);
         const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"];
-        await invoke([...deploy, "--arch", "x64,arm64"]);
+        expect(await invoke([...deploy, "--arch", "x64,arm64"])).not.toContain("libX11.so.6");
 
         for (const [arch, release] of Object.entries(releases)) {
             const build = join(project.root, "build", arch);
@@ -658,7 +689,7 @@ describe("gtkx deploy", () => {
                 };
                 expect(manifest.depends).toEqual(expect.arrayContaining(listed[packager]?.depends ?? []));
                 expect(manifest.recommends).toEqual([...(listed[packager]?.recommends ?? []), "cli-example-data"]);
-                expect(manifest.depends.filter((entry) => /gtk-?4|adwaita-1|^libadwaita/.test(entry))).toEqual([]);
+                expect(manifest.depends.filter((entry) => /gtk-?4|adwaita-1|^libadwaita|gst/.test(entry))).toEqual([]);
                 expect(
                     manifest.contents.find((content) => content.dst.endsWith("/gio-launch-desktop"))?.file_info.mode,
                 ).toBe(0o755);
@@ -673,16 +704,12 @@ describe("gtkx deploy", () => {
 
     it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
         const depends = await packageDepends({
-            Path: installedLibrary("libglib-2.0.so.0"),
-            Mixed: `${installedLibrary("libgobject-2.0.so.0")},libgio-2.0.so.0`,
+            Path: installedLibrary("libgio-2.0.so.0"),
+            Mixed: `${installedLibrary("libgmodule-2.0.so.0")},libstudio-internal.so.1`,
         });
 
         expect(depends.rpm).toEqual(
-            expect.arrayContaining([
-                "libglib-2.0.so.0()(64bit)",
-                "libgobject-2.0.so.0()(64bit)",
-                "libgio-2.0.so.0()(64bit)",
-            ]),
+            expect.arrayContaining(["libgio-2.0.so.0()(64bit)", "libgmodule-2.0.so.0()(64bit)"]),
         );
         expect(depends.rpm.filter((entry) => entry.includes("/"))).toEqual([]);
         expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
@@ -700,6 +727,77 @@ describe("gtkx deploy", () => {
         expect(depends.rpm.filter((entry) => entry.includes("/") || entry.includes("gtkx"))).toEqual([]);
         expect(depends.rpm).not.toContain("libgio-2.0.so.0()(64bit)");
         expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
+    });
+
+    it("requires only the shared library that a namespace opens, and warns only about those GTK's packages lack", async () => {
+        const { rpm, output } = await packageDepends({
+            Unix: "libgio-2.0.so.0",
+            Wayland: "libgtk-4.so.1",
+            Document: "libstudio-document.so.8,libstudio-internal.so.156",
+        });
+
+        expect(rpm).toEqual(
+            expect.arrayContaining([
+                "libgio-2.0.so.0()(64bit)",
+                "libgtk-4.so.1()(64bit)",
+                "libstudio-document.so.8()(64bit)",
+            ]),
+        );
+        expect(rpm).not.toContain("libstudio-internal.so.156()(64bit)");
+        expect(output).toContain("Document-1.0 (libstudio-document.so.8)");
+        expect(["libgio-2.0", "libgtk-4", "libstudio-internal"].filter((name) => output.includes(name))).toEqual([]);
+    });
+
+    it("requires the shared libraries that packaged binaries link, but none that the package contains", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-linked-"));
+        const own = compileLinked(directory.path, "libstudio-own.so.0", ["libstudio-usb.so.1", "libresolv.so.2"]);
+        const addon = compileLinked(directory.path, "addon.node", [
+            "libstudio-own.so.0",
+            "libstudio-hid.so.2",
+            "libglib-2.0.so.0",
+            "libX11.so.6",
+        ]);
+        const prebuilds = join(directory.path, "prebuilds");
+        mkdirSync(prebuilds);
+        compileLinked(prebuilds, "musl.node", ["libstudio-foreign.so.3", "libc.musl-x86_64.so.1"]);
+        retarget(compileLinked(prebuilds, "foreign.node", ["libstudio-foreign.so.3"]));
+        const { deb, rpm, output } = await packageDepends(
+            { Own: "libstudio-own.so.0" },
+            {
+                addon,
+                extraFiles: { "lib/cli-example/libstudio-own.so.0": own, "lib/cli-example/prebuilds": prebuilds },
+            },
+        );
+
+        expect(rpm.filter((entry) => entry.includes("studio")).toSorted()).toEqual([
+            "libstudio-hid.so.2()(64bit)",
+            "libstudio-usb.so.1()(64bit)",
+        ]);
+        expect(rpm).toContain("libX11.so.6()(64bit)");
+        expect(rpm.filter((entry) => /resolv|musl/.test(entry))).toEqual([]);
+        expect(deb.filter((entry) => entry.includes(".so"))).toEqual([]);
+        expect(output).toContain("lib/cli-example/libstudio-own.so.0 (libstudio-usb.so.1)");
+        expect(output).toContain("(libstudio-hid.so.2)");
+        expect(
+            ["Own-1.0", "libglib-2.0", "libX11", "libresolv", "libstudio-foreign", "libc.musl"].filter((name) =>
+                output.includes(name),
+            ),
+        ).toEqual([]);
+    });
+
+    it("requires the glibc that its own architecture's binaries need, whatever other prebuilds need", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-glibc-"));
+        const versions = join(directory.path, "versions.map");
+        writeFileSync(versions, "GLIBC_99.0 { *; };");
+        const foreign = compileLinked(directory.path, "foreign.node", [], [`-Wl,--version-script,${versions}`]);
+        retarget(foreign);
+        const { deb, rpm } = await packageDepends(
+            { Studio: "libstudio.so.1" },
+            { extraFiles: { "lib/cli-example/prebuilds/foreign.node": foreign } },
+        );
+
+        expect(deb).toContainEqual(expect.stringMatching(/^libc6 \(>= 2\.\d+\)$/));
+        expect(rpm).toContainEqual(expect.stringMatching(/^glibc >= 2\.\d+$/));
     });
 
     it("names the source line in a warning about a message that the metadata also uses", async () => {
@@ -928,7 +1026,7 @@ export const cards = (count: number) =>
         using project = createProject(configFor([]));
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-        writeGir(project, "Shipped", "libshipped-1.so.0");
+        writeGir(project, "Shipped", "libshipped-1.so.0,libstudio-internal.so.156");
         writeGir(project, "Missing", "libmissing-1.so.0");
         const addon = installedLibrary("libgtksourceview-5.so.0");
         const addonLibraries = readElfInfo(addon).needed;
@@ -950,6 +1048,7 @@ export const cards = (count: number) =>
         const output = await deploy("--skip-build");
         expect(lackingIn(output)).toEqual(lacking);
         expect(output).not.toContain("libshipped-1.so.0");
+        expect(output).not.toContain("libstudio-internal");
 
         project.write("gtkx.config.ts", `export default ${JSON.stringify(configFor([{ name: "missing" }]))};`);
         expect(lackingIn(await deploy("--skip-build"))).toEqual([]);

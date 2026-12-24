@@ -188,15 +188,29 @@ binaries. With Glitter, they name the system libraries that Glitter needs, and g
 name the distribution's GTK and libadwaita.
 
 RPM packages also require the shared library of every other library in `libraries`, such as
-`libgtksourceview-5.so.0()(64bit)` for `GtkSource-5`, which RPM resolves to the right package on any distribution.
-That includes a library named by a path in a system library directory, which codegen records by its soname, as
-[Configuration and codegen](/guide/configuration-and-codegen#the-config-file) describes. Debian has no such relation:
+`libgtksourceview-5.so.0()(64bit)` for `GtkSource-5`, and those that the packaged binaries link, such as an
+[additional native addon](/guide/advanced-packaging#additional-native-addons). RPM resolves them to the right package on
+any distribution. That includes a library named by a path in a system library directory, which codegen records by its
+soname, as [Configuration and codegen](/guide/configuration-and-codegen#the-config-file) describes. Debian has no such relation:
 list the packages that ship those libraries in `deploy.depends.deb`, for example `["libgtksourceview-5-0"]`, or the
 package installs on a system without them and the app fails to start. GTKX requires nothing for a library named by any
 other path, such as one outside the system library directories or one missing on the build machine, so list its
 package in `deploy.depends.rpm` as well. While `deploy.depends.deb` or `deploy.depends.rpm` is empty, a deployment of
-that package warns and names the shared libraries it must cover. Declare other system packages through
-`deploy.depends` as well.
+that package warns and names the shared libraries it must cover, apart from those that the packages of GTK bring.
+Declare other system packages through `deploy.depends` as well, such as one whose library an addon opens at run time.
+
+### Libraries of your own
+
+To ship a library that you build alongside the app, install it beside the bundled Node.js under the name that its GIR
+file records, and let the dynamic linker search that directory:
+
+```ts
+extraFiles: { "lib/tasks/libtasks.so.0": "builddir/libtasks.so.0" },
+launcherEnv: { LD_LIBRARY_PATH: "$ORIGIN" },
+```
+
+`tasks` is the app's `binaryName`, and the linker replaces `$ORIGIN` with the directory of the running program. No package
+requires a library that it contains, but the libraries that yours links are dependencies like any other.
 
 ### Libraries a Flatpak needs
 
@@ -251,9 +265,9 @@ for example `"libgtksourceview-5-0 (>= 5.14)"` in `deploy.depends.deb` and `"gtk
 ### Libraries an AppImage needs
 
 An AppImage cannot declare dependencies, so publish what it needs from the host alongside it: every library in
-`libraries` beyond GTK and libadwaita and, without Glitter, GTK and libadwaita as well. An AppImage with Glitter also
-needs the libraries below, which desktop installations have. A host without a desktop needs their packages, named here
-as on Debian:
+`libraries` beyond GTK and libadwaita, those that a native addon links and, without Glitter, GTK and libadwaita as well.
+An AppImage with Glitter also needs the libraries below, which desktop installations have. A host without a desktop needs
+their packages, named here as on Debian:
 
 | Purpose          | Packages                                                                                                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
