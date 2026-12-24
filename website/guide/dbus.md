@@ -110,27 +110,43 @@ Return a new list from each call. Under [`future.v3ClosedReplyDescriptors`](/ref
 
 `Gio.createDBusProxy(connection, busName, objectPath, xml, interfaceName, options)` resolves with a `Gio.DBusProxy` that has a method for each D-Bus method and a property for each readable D-Bus property. A method takes the `in` arguments and resolves with the `out` arguments, as an implementation returns them. A property reads the proxy's cached value, which `g-properties-changed` reports when it changes, and `setRemoteProperty` writes one. Each D-Bus signal arrives as the detailed signal `g-signal::<name>`, and its parameters unpack with the signal's signature in parentheses:
 
-```ts [src/counter-client.ts]
+```tsx [src/components/counter-button.tsx]
 import * as Gio from "@gtkx/gi/gio";
-import { COUNTER_XML } from "./counter-interface.js";
+import { GtkButton } from "@gtkx/jsx/gtk";
+import { useSignal } from "@gtkx/react";
+import { use, useState } from "react";
+import { COUNTER_XML } from "../counter-interface.js";
 
-const connection = await Gio.busGet(Gio.BusType.SESSION);
-const counter = await Gio.createDBusProxy(
-    connection,
-    "com.example.Counter",
-    "/com/example/Counter",
-    COUNTER_XML,
-    "com.example.Counter",
-);
+const createCounter = async () =>
+    Gio.createDBusProxy(
+        await Gio.busGet(Gio.BusType.SESSION),
+        "com.example.Counter",
+        "/com/example/Counter",
+        COUNTER_XML,
+        "com.example.Counter",
+    );
 
-counter.connect("g-signal::Changed", (_sender, _signal, parameters) => {
-    const [value] = parameters.deepUnpack<"(u)">();
-    console.log(`The counter changed to ${value}`);
-});
+const counterPromise = createCounter();
 
-const value = await counter.Increment(1, { timeoutMsec: 5_000 });
-console.log(value === counter.Value);
+export const CounterButton = () => {
+    const counter = use(counterPromise);
+    const [value, setValue] = useState(counter.Value);
+
+    useSignal(counter, "g-signal::Changed", (_sender, _signal, parameters) => {
+        const [changed] = parameters.deepUnpack<"(u)">();
+        setValue(changed);
+    });
+
+    return (
+        <GtkButton
+            label={`Count: ${value}`}
+            onClicked={() => counter.Increment(1, { timeoutMsec: 5_000 })}
+        />
+    );
+};
 ```
+
+Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy. The component holds the proxy while it is mounted. A proxy that no code can reach any more [loses its handlers](/guide/native-state#connecting-a-signal).
 
 `connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to these signals as they do to any other. The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair.
 

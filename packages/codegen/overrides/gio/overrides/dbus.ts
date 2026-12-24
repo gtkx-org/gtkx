@@ -728,7 +728,8 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * name has no owner or the service reported the property as invalidated; `g-properties-changed` reports changes, and
  * the flag `Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES` loads an invalidated property again. `setRemoteProperty`
  * writes a property. Each D-Bus signal is emitted as the detailed `g-signal::<name>`, so `connect`, `on`, `once` and
- * `useSignal` subscribe to it, and its parameters unpack with the signal's signature in parentheses.
+ * `useSignal` subscribe to it, and its parameters unpack with the signal's signature in parentheses. Keep the proxy
+ * where running code can reach it for as long as its handlers should run.
  *
  * @param connection the connection to the bus or peer
  * @param busName the bus name owning the remote object, unique or well-known, or `null` on a peer-to-peer connection

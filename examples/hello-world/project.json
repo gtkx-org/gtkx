@@ -60,6 +60,7 @@
                 "{workspaceRoot}/scripts/smoke-bun-deno.ts",
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
                 "{workspaceRoot}/scripts/smoke-bun-arrays.ts",
+                "{workspaceRoot}/packages/runtime/tests/fixtures/last-holder.ts",
                 "{workspaceRoot}/scripts/connect-swaymsg.ts",
                 "{projectRoot}/gtkx.untouched-environment.config.ts",
                 "{projectRoot}/gtkx.glitter.config.ts",

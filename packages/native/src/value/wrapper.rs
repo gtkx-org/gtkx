@@ -13,9 +13,9 @@ use napi::{Env, sys};
 
 use crate::handle::{Handle, surface};
 use crate::host::callback_error::CallbackErrorScope;
-use crate::host::node_env;
 use crate::host::panic_handler::guard_ffi_boundary;
 use crate::host::release_queue::{self, Owner};
+use crate::host::{collection, node_env};
 use crate::value::roots;
 
 pub(crate) const BORROW_ROOT: &str = "wrapper-borrow";
@@ -844,6 +844,9 @@ unsafe fn apply_toggle(gobject: *mut glib::gobject_ffi::GObject, strong: bool) {
     let handle = unsafe { nn.as_ref() };
     let napi_ref = handle.napi_ref.get();
     apply_wrapper_level(handle, napi_ref, strong && handle.is_retained.get());
+    if !strong {
+        collection::request();
+    }
 }
 
 fn resync_wrapper_level(gobject_ptr: usize, notification_id: usize) {
