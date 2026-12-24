@@ -116,7 +116,12 @@ const isWindowBlockedByModal = (window: Gtk.Window): boolean => {
     return modal !== undefined && modal !== window && !isTransientDescendant(window, modal);
 };
 
+/** Why a window that was presented is not readable yet. One the app has closed since has nothing left to wait for. */
 const findPresentedWindowFailure = (window: Gtk.Window): string | null => {
+    if (!window.getMapped()) {
+        return null;
+    }
+
     if (!isAllocated(window)) {
         return WINDOW_NOT_ALLOCATED;
     }

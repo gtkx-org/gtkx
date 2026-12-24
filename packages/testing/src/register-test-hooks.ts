@@ -1,8 +1,11 @@
+import { quit as unmountRoots } from "@gtkx/react";
 import { quit } from "@gtkx/runtime";
-import { getIsReactActEnvironment, setIsReactActEnvironment } from "./act.js";
+import { act, getIsReactActEnvironment, setIsReactActEnvironment } from "./act.js";
+import { runCleanupCallbacks } from "./cleanup-registry.js";
 import { registerMatchers } from "./matchers.js";
 import { widgetSnapshotSerializer } from "./pretty-widget.js";
 import { cleanup } from "./render.js";
+import { delay } from "./timers.js";
 
 type RunnerHook = "beforeAll" | "afterEach" | "afterAll";
 type SnapshotExpect = { addSnapshotSerializer: (serializer: typeof widgetSnapshotSerializer) => void };
@@ -36,10 +39,22 @@ const registerSnapshotSerializer = (): void => {
     }
 };
 
+const unmountLeftRoots = async (): Promise<void> => {
+    await act(() => {
+        unmountRoots();
+    });
+};
+
+/**
+ * Unmounts the roots a test file leaves mounted and lets the applications this quits finish, then releases native
+ * objects, in the order an app that quits does.
+ */
+const tearDown = (): Promise<void> => runCleanupCallbacks([unmountLeftRoots, () => delay(0), quit]);
+
 const registerTestRuntimeHooks = (): void => {
     registerActEnvironment();
     callRunnerHook("afterEach", cleanup);
-    callRunnerHook("afterAll", quit);
+    callRunnerHook("afterAll", tearDown);
     registerMatchers();
     registerSnapshotSerializer();
 };

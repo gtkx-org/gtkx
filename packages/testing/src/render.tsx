@@ -6,11 +6,17 @@ import { isRootElement, ParentWindowContext, applyMappedAccessible } from "@gtkx
 import { type ErrorInfo, type ReactNode, StrictMode } from "react";
 import type { RenderResult } from "./bound-queries.js";
 import type { QueryMap, RenderOptions } from "./types.js";
-import { runInAct, runWithActEnvironment } from "./act.js";
+import { act, runInAct, runWithActEnvironment } from "./act.js";
 import { addToCleanupQueue, runCleanup, runCleanupCallbacks } from "./cleanup-registry.js";
 import { getConfig } from "./config.js";
 import { scheduleWhenWindowReady } from "./frame-sync.js";
-import { createHarnessWindow, presentHarnessTransient, presentHarnessWindow } from "./harness-window.js";
+import {
+    createHarnessWindow,
+    findTransients,
+    InitialFocus,
+    placeCaretAtEnd,
+    presentHarnessWindow,
+} from "./harness-window.js";
 import { dismissNotifications } from "./notifications.js";
 import { logWidget, type PrettyWidgetOptions } from "./pretty-widget.js";
 import { logRoles } from "./role-helpers.js";
@@ -18,6 +24,7 @@ import { clearScreen, setScreen } from "./screen.js";
 import { captureScreen } from "./screenshot.js";
 import { type Container, roots, TOPLEVELS } from "./traversal.js";
 import { resetClipboard, resetUserEventState } from "./user-event/index.js";
+import { waitFor } from "./wait-for.js";
 import { requireWidget } from "./widget-target.js";
 import {
     findPresentedWindowFailure,
@@ -103,6 +110,22 @@ const disposeActiveRender = async (active: ActiveRender): Promise<void> => {
     }
 };
 
+/**
+ * Closes the windows still open, such as the chooser of a `Gtk.FileDialog`, newest first and as a user would, so that a
+ * request waiting on one ends. Destroys a window that refuses to close.
+ */
+const closeOpenWindows = async (): Promise<void> => {
+    await act(() => {
+        for (const window of mappedToplevels()) {
+            window.close();
+
+            if (window.getMapped()) {
+                window.destroy();
+            }
+        }
+    });
+};
+
 const disposeAllActiveRenders = async (): Promise<void> => {
     await runCleanupCallbacks(activeRenders.values().map((active) => () => disposeActiveRender(active)));
 };
@@ -125,18 +148,42 @@ const resolveContainer = (container: RenderOptions["container"]): ResolvedContai
     return { containerInfo: content, window };
 };
 
-const firstToplevelWidget = (baseElement: Container): Gtk.Widget => {
-    if (baseElement instanceof Gtk.Widget) {
-        return baseElement;
-    }
-
+const findFirstToplevel = (baseElement: Container): Gtk.Widget | undefined => {
     const [first] = roots(baseElement);
+
+    return first;
+};
+
+const firstToplevelWidget = (baseElement: Container): Gtk.Widget => {
+    const first = findFirstToplevel(baseElement);
 
     if (first) {
         return first;
     }
 
     throw new Error("render() produced no widgets: ensure the element renders visible content");
+};
+
+/**
+ * Waits until a tree with no window yet shows its first one, as when it suspends on data or its application activates
+ * late, or until it throws an error no boundary catches.
+ */
+const waitForFirstWindow = async (active: ActiveRender, baseElement: Container): Promise<void> => {
+    const timeout = getConfig().windowActivationTimeout;
+
+    await waitFor(
+        () => {
+            if (active.errors.lastError === null && !roots(baseElement).some((root) => root.getMapped())) {
+                throw new Error(
+                    `render timed out after ${String(timeout)}ms waiting for the element to show a window. Ensure ` +
+                        "that it renders one, and that the data it suspends on arrives.",
+                );
+            }
+        },
+        { timeout },
+    );
+
+    await flushRender(active, () => undefined);
 };
 
 const resolveResultContainer = (
@@ -170,15 +217,43 @@ const settleTarget = (resolved: ResolvedContainer, container: RenderOptions["con
     return realizedWindow(mappedToplevels()[0] ?? null);
 };
 
-const settleRender = async (
+const settlePresentedWindow = (window: Gtk.Window): Promise<void> =>
+    settleWindow(realizedWindow(window), findPresentedWindowFailure, "render");
+
+/** Waits for each window open over the harness window, including one that opens as another closes. */
+const settleTransients = async (harness: Gtk.Window): Promise<void> => {
+    const settled: Set<Gtk.Window> = new Set();
+    const findUnsettled = (): Gtk.Window | undefined => findTransients(harness).find((window) => !settled.has(window));
+
+    for (let window = findUnsettled(); window !== undefined; window = findUnsettled()) {
+        settled.add(window);
+        placeCaretAtEnd(window);
+        await settlePresentedWindow(window);
+    }
+};
+
+/**
+ * Waits for the windows a tree opened over the harness window. GDK draws the first frames of windows presented together
+ * newest first, and the compositor activates the one it maps last, so the newest of several is then shown again.
+ */
+const settleOpenedWindows = async (harness: Gtk.Window): Promise<void> => {
+    await settleTransients(harness);
+    const transients = findTransients(harness);
+    const newest = transients.at(-1);
+
+    if (newest !== undefined && !newest.isActive() && transients.some((window) => window.isActive())) {
+        newest.setVisible(false);
+        newest.present();
+        placeCaretAtEnd(newest);
+        await settlePresentedWindow(newest);
+    }
+};
+
+const settleRender = (
     resolved: ResolvedContainer,
     container: RenderOptions["container"],
     action: SettleAction,
-): Promise<void> => {
-    const isPresentedNow = action === "render" && resolved.window !== null;
-    const findFailure = isPresentedNow ? findPresentedWindowFailure : findRenderedWindowFailure;
-    await settleWindow(settleTarget(resolved, container), findFailure, action);
-};
+): Promise<void> => settleWindow(settleTarget(resolved, container), findRenderedWindowFailure, action);
 
 const renderErrorHandlers = <Q extends QueryMap>(errors: RenderErrorState, options: RenderOptions<Q> | undefined) => ({
     onUncaughtError: (error: unknown): void => {
@@ -206,11 +281,15 @@ const applyDisplaySettings = (areAnimationsEnabled: boolean): void => {
  * Without a container, creates and presents an 800 by 600 harness window, which the tree sees as its
  * parent window. The rendered widgets stack in a vertical box at their natural heights, so only those
  * that expand fill the window. The window grows to fit them up to 32,767 pixels tall and clips them
- * beyond that, because GTK's cairo renderer crashes on a taller window. Windows the tree opens over
- * it, such as an Adwaita dialog rendered on its own, are shown again after it, so the topmost one is
- * active as in a running application. Initially focused editables keep their text unselected, with
- * the caret at the end. Carets do not blink, so a focused editable does not keep the display
- * redrawing.
+ * beyond that, because GTK's cairo renderer crashes on a taller window. The tree is rendered into the
+ * shown window, so the windows it opens over it, such as an Adwaita dialog rendered on its own, are
+ * active as in a running application. Of several opened at once, the newest is active: when another
+ * one takes the activation, it is hidden and shown again, which closes the popovers open in it.
+ * Initially focused editables keep their text unselected, with the caret at the end. Carets do not
+ * blink, so a focused editable does not keep the display redrawing.
+ *
+ * With `rootElement` as the container, waits up to `windowActivationTimeout` for the tree's first
+ * window, which can wait in turn for data the tree suspends on or for its application to activate.
  *
  * Waits for layout and activation before resolving, so focus and other platform state can be
  * read immediately. A new harness waits for its topmost window's activation; a caller-owned or rendered
@@ -227,8 +306,8 @@ const applyDisplaySettings = (areAnimationsEnabled: boolean): void => {
  * @param element React element to render.
  * @param options Container, wrapper, custom queries, and render settings.
  * @returns Bound queries, debug helpers, and rerender/unmount controls.
- * @throws If a shown window is not laid out and activated within `windowActivationTimeout`, or the tree
- * throws an error no boundary catches.
+ * @throws If a tree rendered into `rootElement` shows no window, or a shown window is not laid out and
+ * activated, within `windowActivationTimeout`, or the tree throws an error no boundary catches.
  */
 const render = async <Q extends QueryMap = Record<never, never>>(
     element: ReactNode,
@@ -245,6 +324,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
     const active: ActiveRender = { root, window: resolved.window, errors, application: null };
     activeRenders.add(active);
     addToCleanupQueue(disposeAllActiveRenders);
+    addToCleanupQueue(closeOpenWindows);
     addToCleanupQueue(clearScreen);
     addToCleanupQueue(resetClipboard);
     addToCleanupQueue(resetUserEventState);
@@ -256,7 +336,10 @@ const render = async <Q extends QueryMap = Record<never, never>>(
             resolved.window === null ? (
                 wrapped
             ) : (
-                <ParentWindowContext.Provider value={resolved.window}>{wrapped}</ParentWindowContext.Provider>
+                <>
+                    <ParentWindowContext.Provider value={resolved.window}>{wrapped}</ParentWindowContext.Provider>
+                    <InitialFocus window={resolved.window} />
+                </>
             );
 
         return options?.isReactStrictMode ? <StrictMode>{hosted}</StrictMode> : hosted;
@@ -264,21 +347,28 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 
     const previousApplication = Gio.Application.getDefault();
 
+    await runWithActEnvironment(false, () => {
+        presentHarnessWindow(resolved.window);
+    });
+
     try {
         await flushRender(active, () => {
             root.render(wrap(element));
         });
+
+        if (isRootElement(resolved.containerInfo) && findFirstToplevel(baseElement) === undefined) {
+            await waitForFirstWindow(active, baseElement);
+        }
     } finally {
         const application = Gio.Application.getDefault();
         active.application = application === previousApplication ? null : application;
     }
 
-    const transients = presentHarnessWindow(resolved.window);
-    await settleRender(resolved, options?.container, "render");
-
-    for (const transient of transients) {
-        presentHarnessTransient(transient);
-        await settleWindow(realizedWindow(transient), findPresentedWindowFailure, "render");
+    if (resolved.window === null) {
+        await settleRender(resolved, options?.container, "render");
+    } else {
+        await settlePresentedWindow(resolved.window);
+        await settleOpenedWindows(resolved.window);
     }
 
     const container = resolveResultContainer(resolved, options?.container, baseElement);
@@ -313,7 +403,9 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 /**
  * Unmounts every active render, quits the applications those renders started, and runs all
  * registered cleanup callbacks, resetting the screen, the clipboard and the input the default `userEvent` still holds,
- * and dismissing the notifications the test service shows. Called automatically after each test.
+ * and dismissing the notifications the test service shows. After a test that rendered, it also closes every window
+ * still open, as a user would, so a `Gtk.FileDialog` the test left open is dismissed and its promise rejects. A window
+ * that refuses to close is destroyed. Called automatically after each test.
  */
 const cleanup = async (): Promise<void> => {
     await runCleanup();
