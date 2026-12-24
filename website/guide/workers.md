@@ -32,7 +32,7 @@ For imports that name `.ts` files, add `"allowImportingTsExtensions": true` to t
 
 ## Importing files in a worker
 
-A worker imports project files with `?url`, `?raw` and `?inline`, as the main thread does; [Assets](/guide/assets#files-and-text) describes what each provides:
+A worker imports files with `?url`, `?raw` and `?inline`, and the [`virtual:gtkx-config`](/guide/configuration-and-codegen) module, as the main thread does. [Assets](/guide/assets#files-and-text) describes what each query provides:
 
 ```ts
 import { readFileSync } from "node:fs";
@@ -79,7 +79,7 @@ child.on("message", setProgress);
 
 `gtkx build` emits the child's entry when the URL appears directly inside `fork(...)`, or inside `fileURLToPath(...)` there, as in `fork(fileURLToPath(new URL("./exporter.ts", import.meta.url)))`. The call may also go through a namespace import, as `childProcess.fork(...)`. The URL names the child through a relative path and resolves by the same rule as a worker's. A URL that is bound to a variable first, or passed to `spawn`, `execFile` or `exec`, stays as written; `gtkx build` emits no file for it and fails. [Deploying](/guide/deploying#child-processes) shows how to fork a detached service or collect a child's output instead.
 
-During `gtkx dev` and Vitest, Node runs the child's source directly, as it loads a worker's, and a child started with its own `execArgv` must include `process.execArgv` to keep the `.js` names above. `gtkx deploy` installs the child's entry with the rest of the build, and `fork` starts it with the runtime that runs the app.
+During `gtkx dev` and Vitest, Node runs the child's source directly, as it loads a worker's. The child has the same [imports](#importing-files-in-a-worker) as a worker, and `gtkx dev` restarts the app when a file the child loaded changes. A child started with its own `execArgv` must include `process.execArgv` to keep this support. `gtkx deploy` installs the child's entry with the rest of the build, and `fork` starts it with the runtime that runs the app.
 
 A child is a separate process with its own event loop, so it can import GTKX itself, for example to run a GStreamer pipeline away from the application's main loop, which a worker cannot do. It shares no memory with the app, so exchange plain data with `process.send()` in the child and `child.on("message")` in the app.
 

@@ -21,8 +21,8 @@ const TEST_APPLICATION_ID = "org.gtkx.Test";
  * Vite plugin stack for testing a GTKX application: the generated bindings the tests import,
  * the dependencies built on GTKX packages, the plugins the app is built with, the project's
  * compiled GSettings schemas and its configured application icon exposed to every test worker, a
- * headless display per worker, `?url` imports in the Node workers that tests start, and the `.js` names of
- * TypeScript sources in those workers and in the child processes that tests fork.
+ * headless display per worker, and, in the Node workers and forked child processes that tests start,
+ * `virtual:gtkx-config`, the `?url`, `?raw` and `?inline` imports, and the `.js` names of TypeScript sources.
  *
  * A package that is not an application, such as a component library, needs no `gtkx.config.ts`: without
  * one, or without an `applicationId` in it, the tests run as the application `org.gtkx.Test`.
@@ -41,7 +41,7 @@ const gtkx = (options: PluginOptions = {}): Plugin[] => {
         gtkxSettingsWorkerEnv(staging.schemas, loadConfig),
         gtkxFontWorkerEnv(staging.fonts, loadConfig),
         gtkxIconWorkerEnv(loadConfig),
-        gtkxWorkerPreload(),
+        gtkxWorkerPreload(loadConfig, options.localeDir),
         gtkxVitest(options),
     ];
 };

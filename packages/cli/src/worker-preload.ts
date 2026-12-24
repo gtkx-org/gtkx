@@ -1,17 +1,16 @@
-import { existsSync, readFileSync } from "node:fs";
+import { constants, existsSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { errorCode } from "@gtkx/utils";
 import { lookup } from "mrmime";
-import { digestFor, openWorkerSources } from "./internal/worker-sources.js";
+import { workerConfigPath, type WorkerSource, workerSourcesPath } from "./internal/worker-files.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
+import { stripQuery } from "./vite-plugins/strip-query.js";
 
-type AssetModule = {
-    source: string;
-    contents: Buffer | null;
-};
-
+const CHILD_PARAMETER = "child";
+const CONFIG_MODULE = "virtual:gtkx-config";
 const FILE_PROTOCOL = "file:";
 const RAW_QUERY_RE = /[?&]raw(?:&|$)/;
 const INLINE_QUERY_RE = /[?&]inline(?:&|$)/;
@@ -45,26 +44,47 @@ const inlineValue = (path: string, contents: Buffer): string =>
         ? contents.toString("utf8")
         : `data:${lookup(path) ?? "application/octet-stream"};base64,${contents.toString("base64")}`;
 
+const isAssetRequest = (specifier: string): boolean =>
+    [URL_QUERY_RE, RAW_QUERY_RE, INLINE_QUERY_RE].some((query) => query.test(specifier));
+
 const isDependency = (path: string): boolean => path.split(sep).includes("node_modules");
 
-const assetModule = (url: string, path: string): AssetModule | undefined => {
+const assetModule = (url: string, path: string): string | undefined => {
     if (URL_QUERY_RE.test(url)) {
-        return { source: fileUrlModule(path), contents: null };
+        return fileUrlModule(path);
     }
 
     if (RAW_QUERY_RE.test(url)) {
-        const contents = readFileSync(path);
-
-        return { source: `export default ${JSON.stringify(contents.toString("utf8"))};`, contents };
+        return `export default ${JSON.stringify(readFileSync(path, "utf8"))};`;
     }
 
     if (INLINE_QUERY_RE.test(url)) {
-        const contents = readFileSync(path);
-
-        return { source: `export default ${JSON.stringify(inlineValue(path, contents))};`, contents };
+        return `export default ${JSON.stringify(inlineValue(path, readFileSync(path)))};`;
     }
 
     return undefined;
+};
+
+/**
+ * Marks this preload in the arguments that forked children inherit. A forked child runs on a main thread, as the app
+ * itself does, so only the mark tells the two apart.
+ */
+const markForkedChildren = (preloadUrl: URL): void => {
+    const childUrl = new URL(preloadUrl);
+    childUrl.searchParams.set(CHILD_PARAMETER, "");
+    process.execArgv = process.execArgv.map((argument) => (argument === preloadUrl.href ? childUrl.href : argument));
+};
+
+const openExisting = (path: string): number | undefined => {
+    try {
+        return openSync(path, constants.O_WRONLY | constants.O_APPEND);
+    } catch (error) {
+        if (errorCode(error) === "ENOENT") {
+            return undefined;
+        }
+
+        throw error;
+    }
 };
 
 registerHooks({
@@ -84,25 +104,47 @@ registerHooks({
     },
 });
 
-if (!isMainThread) {
-    const sources = openWorkerSources();
+const preloadUrl = new URL(import.meta.url);
+markForkedChildren(preloadUrl);
+
+if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
+    const workerDir = fileURLToPath(preloadUrl.hash.slice(1));
+    const sources = openExisting(workerSourcesPath(workerDir));
 
     registerHooks({
+        resolve(specifier, context, nextResolve) {
+            if (specifier === CONFIG_MODULE) {
+                return { url: specifier, shortCircuit: true };
+            }
+
+            if (!isAssetRequest(specifier)) {
+                return nextResolve(specifier, context);
+            }
+
+            const file = stripQuery(specifier);
+            const resolved = nextResolve(file, context);
+
+            return { ...resolved, url: resolved.url + specifier.slice(file.length) };
+        },
         load(url, context, nextLoad) {
+            if (url === CONFIG_MODULE) {
+                return { format: "module", source: readFileSync(workerConfigPath(workerDir)), shortCircuit: true };
+            }
+
             if (!url.startsWith(FILE_PROTOCOL)) {
                 return nextLoad(url, context);
             }
 
             const path = fileURLToPath(url);
-            const asset = assetModule(url, path);
 
-            if (!isDependency(path)) {
-                sources.postMessage({ path, digest: digestFor(asset?.contents ?? readFileSync(path)) });
+            if (sources !== undefined && !isDependency(path)) {
+                const loaded: WorkerSource = { path, modifiedAt: statSync(path).mtimeMs };
+                writeSync(sources, `${JSON.stringify(loaded)}\n`);
             }
 
-            return asset === undefined
-                ? nextLoad(url, context)
-                : { format: "module", source: asset.source, shortCircuit: true };
+            const source = assetModule(url, path);
+
+            return source === undefined ? nextLoad(url, context) : { format: "module", source, shortCircuit: true };
         },
     });
 }

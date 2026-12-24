@@ -3,6 +3,7 @@ import { isRecord, normalizeError } from "@gtkx/utils";
 type DevRunnerBootstrap = {
     entryPath: string;
     configFile: string;
+    workerDir: string;
     storybookConfig?: string | undefined;
     mcpSocketPath?: string | undefined;
     headless?: boolean | undefined;
@@ -22,6 +23,8 @@ const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
         message.entryPath.length === 0 ||
         typeof message.configFile !== "string" ||
         message.configFile.length === 0 ||
+        typeof message.workerDir !== "string" ||
+        message.workerDir.length === 0 ||
         (message.storybookConfig !== undefined && typeof message.storybookConfig !== "string") ||
         (message.mcpSocketPath !== undefined && typeof message.mcpSocketPath !== "string") ||
         (message.headless !== undefined && typeof message.headless !== "boolean") ||
@@ -33,6 +36,7 @@ const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
     return {
         entryPath: message.entryPath,
         configFile: message.configFile,
+        workerDir: message.workerDir,
         storybookConfig: message.storybookConfig,
         mcpSocketPath: message.mcpSocketPath,
         headless: message.headless,

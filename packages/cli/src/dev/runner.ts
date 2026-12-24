@@ -4,6 +4,7 @@ import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
+import type { WorkerSource } from "../internal/worker-files.js";
 import {
     entrySchemaFiles,
     importedSchemas,
@@ -54,7 +55,8 @@ type DevRunnerDeps = {
     watchApplicationShutdown(onShutdown: () => void): void;
     watchUncaughtErrors(onUncaughtError: (cause: unknown) => void, isShuttingDown: () => boolean): void;
     hasApplicationErrorHandler(): boolean;
-    watchWorkerSources(onSource: (path: string) => void, onChange: (change: WatchedChange) => void): void;
+    watchWorkerSources(sources: Map<string, WorkerSource>, onChange: (change: WatchedChange) => void): void;
+    isWorkerSourceEdited(source: WorkerSource): boolean;
     getApplicationRegistrationState(): ApplicationState;
     hasStoreChanged(): boolean;
     installShutdownHandlers(onSignal: () => void | Promise<void>): void;
@@ -105,7 +107,7 @@ type DevSession = TrackedModules & {
     failure: FailureTracker;
     pendingSaves: Map<string, string>;
     schemaFiles: Set<string>;
-    workerSources: Set<string>;
+    workerSources: Map<string, WorkerSource>;
     hasPendingSchemaChange: boolean;
     isParked: boolean;
     keepsApplicationOnError: boolean;
@@ -672,11 +674,13 @@ const hasChangedSchemaInputs = (session: DevSession, change: WatchedChange): boo
 };
 
 const didRestartForWorker = async (session: DevSession, change: WatchedChange): Promise<boolean> => {
-    if (!session.workerSources.has(change.path)) {
+    const source = session.workerSources.get(change.path);
+
+    if (source === undefined || !session.deps.isWorkerSourceEdited(source)) {
         return false;
     }
 
-    session.deps.log(`Worker module ${change.event}: ${change.path}`);
+    session.deps.log(`Worker or child module ${change.event}: ${change.path}`);
     await requestRestart(session);
 
     return true;
@@ -818,14 +822,9 @@ const watchProjectFiles = (session: DevSession): void => {
         });
     }
 
-    session.deps.watchWorkerSources(
-        (path) => {
-            session.workerSources.add(path);
-        },
-        (change) => {
-            queue.enqueue(change);
-        },
-    );
+    session.deps.watchWorkerSources(session.workerSources, (change) => {
+        queue.enqueue(change);
+    });
 };
 
 const onShutdownSignal =
@@ -1092,7 +1091,7 @@ const createSession = (
         pendingSaves: new Map(),
         ...tracked,
         schemaFiles: new Set(projectSchemaFiles(server.config.root, tracked.importScan.getImports())),
-        workerSources: new Set(),
+        workerSources: new Map(),
         hasPendingSchemaChange: false,
         isParked: false,
         keepsApplicationOnError,

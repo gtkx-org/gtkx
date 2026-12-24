@@ -5,7 +5,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
-import { WORKER_PRELOAD_ARGS } from "../internal/worker-preload-args.js";
+import { createRetainedStagingDir } from "../internal/staging-dir.js";
+import { workerPreloadArgs } from "../internal/worker-preload-args.js";
 import { installedDirectory, linkedSourcePackages } from "../internal/linked-packages.js";
 import {
     DEV_RUNNER_FAILED,
@@ -31,6 +32,7 @@ type SupervisorState = {
     runnerPath: string;
     entryPath: string;
     configFile: string;
+    workerDir: string;
     storybookConfig: string | undefined;
     mcpSocketPath: string | undefined;
     headless: boolean | undefined;
@@ -79,12 +81,12 @@ const FORCE_KILL_TIMEOUT_MS = 5000;
 const CONFIG_DEBOUNCE_MS = 150;
 const UNWATCHED_DIRECTORY = /\/(?:\.git|node_modules)(?:\/|$)/;
 
-const forkRunner = ({ runnerPath, args, cwd, execArgv }: SupervisorState): ChildProcess =>
+const forkRunner = ({ runnerPath, args, cwd, execArgv, workerDir }: SupervisorState): ChildProcess =>
     nodeFork(runnerPath, args, {
         cwd,
         stdio: "inherit",
         detached: true,
-        execArgv: [...process.execArgv, ...execArgv, ...WORKER_PRELOAD_ARGS],
+        execArgv: [...process.execArgv, ...execArgv, ...workerPreloadArgs(workerDir)],
     });
 
 const captureShutdownExit = (state: SupervisorState, code: number | null, signal: NodeJS.Signals | null): void => {
@@ -188,6 +190,7 @@ const launch = (state: SupervisorState): void => {
         const bootstrap: DevRunnerBootstrap = {
             entryPath: state.entryPath,
             configFile: state.configFile,
+            workerDir: state.workerDir,
             storybookConfig: state.storybookConfig,
             mcpSocketPath: state.mcpSocketPath,
             headless: state.headless,
@@ -539,12 +542,14 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         watch,
     } = options;
 
+    const workerStaging = createRetainedStagingDir("workers");
     const state: SupervisorState = {
         finish: completion.resolve,
         fail: completion.reject,
         runnerPath: fileURLToPath(DEV_RUNNER_URL),
         entryPath,
         configFile,
+        workerDir: workerStaging.retain(),
         storybookConfig,
         mcpSocketPath,
         headless,
@@ -596,6 +601,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         options.signal?.removeEventListener("abort", stop);
         disposeShutdown?.();
         await closeWatchers(state);
+        workerStaging.release();
         if (state.restartTimer.handle !== null) clearTimeout(state.restartTimer.handle);
     }
 };
