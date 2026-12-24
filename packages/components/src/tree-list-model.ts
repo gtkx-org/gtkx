@@ -3,7 +3,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { TreeListModelOptions } from "./types.js";
-import { keepingListFocus } from "./internal/list-focus.js";
+import { type Announce, announcingSplices, createAnnouncer } from "./internal/announcer.js";
 import { applyItems, createListModel, ItemObjectClass, type KeyGetter, type ListModelStore } from "./list-model.js";
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
@@ -59,35 +59,49 @@ function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object):
 /**
  * Gives every level GTK asked about the children `getChildren` now returns. GTK remembers that a row cannot expand, so
  * a row that turns from a leaf into a row that can expand, or back, is removed and added again for GTK to ask anew.
+ *
+ * @param findRow Finds the tree row of the level's item at an index, which has none while its parent is collapsed.
  */
-function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>): void {
+function syncChildren<T>(
+    state: TreeState<T>,
+    model: ListModelStore<T>,
+    findRow: (index: number) => Gtk.TreeListRow | null,
+    announce: Announce,
+): void {
     const { getChildren, key } = state.options.current;
-    const changed: number[] = [];
 
-    for (const [itemKey, object] of model.objects) {
-        const answered = state.children.get(object);
-        const position = model.positions.get(itemKey);
+    for (const [index, itemKey] of model.current.keys.entries()) {
+        const object = model.objects.get(itemKey);
+        const answered = object === undefined ? undefined : state.children.get(object);
 
-        if (answered === undefined || position === undefined) {
+        if (object === undefined || answered === undefined) {
             continue;
         }
 
         const items = getChildren(object.value);
 
         if (answered !== null && items != null) {
-            applyItems(answered, items, key);
-            syncChildren(state, answered);
+            applyItems(answered, items, key, (rows, splice) => {
+                const row = findRow(index);
+
+                if (row?.getExpanded() === true) {
+                    announce({ ...rows, start: row.getPosition() + 1 + rows.start }, splice);
+                } else {
+                    splice();
+                }
+            });
+            syncChildren(state, answered, (child) => findRow(index)?.getChildRow(child) ?? null, announce);
         } else if (answered !== null || items != null) {
+            const row = findRow(index);
             state.children.delete(object);
-            changed.push(position);
+
+            if (row !== null) {
+                announce({ start: row.getPosition(), removed: 1, added: 1 }, () => {
+                    model.itemsChanged(index, 1, 1);
+                });
+            }
         }
     }
-
-    keepingListFocus(() => {
-        for (const position of changed) {
-            model.itemsChanged(position, 1, 1);
-        }
-    });
 }
 
 /**
@@ -122,8 +136,9 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  * GTK expands and collapses rows: call `row.setExpanded`, render a `GtkTreeExpander`, and read the state with
  * `useProperty(row, "expanded")`. A change splices each level by key and keeps in place the longest run of rows that
  * kept their order: a row that moves is removed at its old place and added at its new one, and the rows it crosses
- * keep their `Gtk.TreeListRow` and their expanded state. GTK creates a new row for every item a change adds, so a
- * moved row, and a row whose children turn on or off, lose their selection and start collapsed again unless
+ * keep their `Gtk.TreeListRow` and their expanded state. Changes close to each other emit one `items-changed`, as those
+ * of {@link useListModel} do, also when they are in different branches. GTK creates a new row for every item a change
+ * adds, so a moved row, and a row whose children turn on or off, lose their selection and start collapsed again unless
  * `autoexpand` is set. The focus stays at the position of a row that leaves, on the row that takes its place.
  *
  * @param items The top-level items, one row each.
@@ -133,13 +148,19 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  */
 function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<T>): Gtk.TreeListModel {
     const latest = useLatestRef(options);
-    const [{ state, model }] = useState(() => createTree(createLevel(items, options.key), latest));
+    const [{ state, model, announcer }] = useState(() => {
+        const tree = createTree(createLevel(items, options.key), latest);
+
+        return { ...tree, announcer: createAnnouncer(tree.model) };
+    });
     const { getChildren, autoexpand = false } = options;
 
     useLayoutEffect(() => {
-        applyItems(state.root, items, latest.current.key);
-        syncChildren(state, state.root);
-    }, [state, items, getChildren, latest]);
+        announcingSplices(announcer, (announce) => {
+            applyItems(state.root, items, latest.current.key, announce);
+            syncChildren(state, state.root, (index) => model.getChildRow(index), announce);
+        });
+    }, [state, model, announcer, items, getChildren, latest]);
 
     useLayoutEffect(() => {
         model.setAutoexpand(autoexpand);

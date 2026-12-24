@@ -39,6 +39,9 @@ const toSections = (ids: string[]): ListSection<string, string>[] =>
         data: toNotes(ids.slice(start, start + 10)),
     }));
 
+const toBranches = (ids: string[]): Note[] =>
+    toSections(ids).map(({ id, value, data }) => ({ id, value, children: data }));
+
 const renderNote = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={40} />;
 
 const renderNoteWithEntry = ({ item }: { item: string }): ReactNode => (
@@ -421,6 +424,41 @@ describe("a list whose focused row a change removes", () => {
 });
 
 describe("a list whose focused row a change keeps", () => {
+    it.each<[string, View]>([
+        ["a sectioned ListView", SectionedList],
+        ["a sectioned GtkListView through useFlattenListModel", NativeSectionedList],
+        [
+            "a ListView with collapsed branches",
+            ({ ids }) => (
+                <ListView
+                    items={toNotes(ids).map((note) => ({ ...note, children: toNotes([`${note.id} child`]) }))}
+                    renderItem={renderNote}
+                />
+            ),
+        ],
+        [
+            "a ListView with expanded branches",
+            ({ ids }) => (
+                <ListView
+                    items={toBranches(ids)}
+                    expandedIds={["section 0", "section 10", "section 20"]}
+                    renderItem={renderNote}
+                />
+            ),
+        ],
+    ])("keeps the focus and its place in the view on a row that a filter leaves in %s", async (_name, View) => {
+        const { window, view, change } = await renderNotes(View);
+        await focusRow(window, view, 15);
+        const focused = getFocusedText(window);
+        const top = getFocusedTop(window);
+
+        await change(NOTES.filter((id) => id === focused || Number(id.split(" ")[1]) < 12));
+
+        expect(focused).not.toBeNull();
+        expect(getFocusedText(window)).toBe(focused);
+        expect(getFocusedTop(window)).toBe(top);
+    });
+
     it("leaves the focus on another row it keeps", async () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, 15);

@@ -1,6 +1,15 @@
-import { ColumnView, GridView, type ListItem, ListView } from "@gtkx/components";
+import {
+    ColumnView,
+    GridView,
+    type ItemFactoryRenderArgs,
+    type ListItem,
+    ListView,
+    useFlattenListModel,
+    useItemFactory,
+    useTreeListModel,
+} from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { render } from "@gtkx/testing";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -9,16 +18,77 @@ import { frames } from "./helpers/frames.js";
 type View = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 type ViewProps = { items: ListItem<string>[]; onView: (view: View | null) => void };
 
+type Row = ListItem<string>;
+type Group = { id: string; value: string; data: Row[] };
+
 const COUNT = 10_000;
 const rows = Array.from({ length: COUNT }, (_, index) => ({ id: String(index), value: `Row ${String(index)}` }));
 const kept = rows.filter((_, index) => index % 200 === 7);
 const renderText = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 const columns = [{ id: "name", title: "Name", renderCell: renderText }];
 
+/** Groups the rows by their place in the unfiltered list, and leaves out the groups without a row. */
+const toGroups = (items: Row[], size: number): Group[] =>
+    [...Map.groupBy(items, ({ id }) => `group ${String(Math.floor(Number(id) / size))}`)].map(([id, data]) => ({
+        id,
+        value: id,
+        data,
+    }));
+
+const toBranches = (items: Row[]): Row[] =>
+    toGroups(items, 200).map(({ id, value, data }) => ({ id, value, children: data }));
+
+const toParent = (row: Row): Row => ({ ...row, children: [{ id: `${row.id} child`, value: `${row.value} child` }] });
+const branchIds = toBranches(rows).map(({ id }) => id);
+const getId = ({ id }: { id: string }): string => id;
+const getData = ({ data }: Group): Row[] => data;
+const getChildren = ({ children }: Row): readonly Row[] | null => children ?? null;
+const renderRow = ({ item }: ItemFactoryRenderArgs<Row>): ReactNode => <GtkLabel label={item.value} />;
+
+const FlattenedList = ({ items, onView }: ViewProps): ReactNode => {
+    const model = useFlattenListModel(toGroups(items, 100), { key: getId, getItems: getData, itemKey: getId });
+    const [factory, cells] = useItemFactory(renderRow);
+
+    return (
+        <>
+            <GtkListView ref={onView} model={<GtkNoSelection model={model} />} factory={factory} />
+            {cells}
+        </>
+    );
+};
+
+const TreeList = ({ items, onView }: ViewProps): ReactNode => {
+    const model = useTreeListModel(toBranches(items), { key: getId, getChildren, autoexpand: true });
+    const [factory, cells] = useItemFactory(renderRow);
+
+    return (
+        <>
+            <GtkListView ref={onView} model={<GtkNoSelection model={model} />} factory={factory} />
+            {cells}
+        </>
+    );
+};
+
 const views: [string, (props: ViewProps) => ReactNode][] = [
     ["ListView", ({ items, onView }) => <ListView ref={onView} items={items} renderItem={renderText} />],
     ["GridView", ({ items, onView }) => <GridView ref={onView} items={items} renderItem={renderText} />],
     ["ColumnView", ({ items, onView }) => <ColumnView ref={onView} items={items} columns={columns} />],
+    [
+        "ListView with sections",
+        ({ items, onView }) => <ListView ref={onView} sections={toGroups(items, 100)} renderItem={renderText} />,
+    ],
+    [
+        "ListView with collapsed branches",
+        ({ items, onView }) => <ListView ref={onView} items={items.map(toParent)} renderItem={renderText} />,
+    ],
+    [
+        "ListView with expanded branches",
+        ({ items, onView }) => (
+            <ListView ref={onView} items={toBranches(items)} expandedIds={branchIds} renderItem={renderText} />
+        ),
+    ],
+    ["GtkListView through useFlattenListModel", FlattenedList],
+    ["GtkListView through useTreeListModel", TreeList],
 ];
 
 const findFactory = (view: View): Gtk.ListItemFactory | null => {
@@ -85,7 +155,7 @@ describe.each(views)("a %s of 10,000 rows", (_name, View) => {
             const count = countBinds(view);
 
             await rerender(page(kept));
-            expect(count.binds).toBeLessThanOrEqual(kept.length);
+            expect(count.binds).toBeLessThanOrEqual(view.getModel()?.getNItems() ?? 0);
             await frames(view, 3);
 
             count.binds = 0;

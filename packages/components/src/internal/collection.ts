@@ -14,10 +14,11 @@ import {
     toPositions,
 } from "../list-model.js";
 import { createTree, syncChildren, type Tree } from "../tree-list-model.js";
-import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
+import { type Announce, type Announcer, announcingSplices, createAnnouncer, spliceNow } from "./announcer.js";
 import { joinParts } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
-import { orderSections, placeSection, type SectionPlace } from "./section-end.js";
+import { announceWholeSections } from "./section-end.js";
+import { findSection, spliceSections } from "./section-store.js";
 
 type CollectionSource = {
     items: readonly ListItem[] | undefined;
@@ -28,10 +29,7 @@ type CollectionSource = {
 type Group = {
     section: ItemObject<ListSection> | null;
     root: ListModelStore<ListItem>;
-    rootPlace: SectionPlace;
     tree: Tree<ListItem> | null;
-    /** The place of the model whose rows the view shows: the tree's, or else the root's. */
-    place: SectionPlace;
     expanded: Set<Gtk.TreeListRow>;
 };
 
@@ -48,11 +46,12 @@ type CollectionState = {
     warnedIds: Set<string>;
     store: Gio.ListStore;
     model: Gtk.FlattenListModel;
+    announcer: Announcer;
     source: CollectionSource;
     isTree: boolean;
-    groups: Group[];
+    groups: readonly Group[];
     keys: readonly ItemKey[];
-    positions: Map<ItemKey, number>;
+    positions: ReadonlyMap<ItemKey, number>;
     version: number;
     listeners: Set<() => void>;
     toggleListeners: Set<() => void>;
@@ -175,34 +174,24 @@ function createGroup({ key, section, items }: GroupSource, isTree: boolean): Gro
     root.section = object;
     root.isSameValue = isSameItem;
 
-    const rootPlace = placeSection(root);
-
-    return arrangeRows({ section: object, root, rootPlace }, isTree);
+    return arrangeRows({ section: object, root }, isTree);
 }
 
 /** Shows the items of a group as a flat list or as a tree, whose rows hold the same item objects. */
-function arrangeRows(group: Pick<Group, "section" | "root" | "rootPlace">, isTree: boolean): Group {
-    const { section, root, rootPlace } = group;
+function arrangeRows({ section, root }: Pick<Group, "section" | "root">, isTree: boolean): Group {
     root.shouldSplitMoves = isTree;
-    rootPlace.hasNext = false;
-    const tree = isTree ? createTree(root, TREE_OPTIONS) : null;
-    const place = tree === null ? rootPlace : placeSection(tree.model);
 
-    return { section, root, rootPlace, tree, place, expanded: new Set() };
+    return { section, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
 }
 
-function updateGroup(
-    state: CollectionState,
-    { key, section, items }: GroupSource,
-    isTree: boolean,
+/** Splices the latest items into a group. */
+function syncGroup(
+    group: Group,
+    { section, items }: GroupSource,
+    announce: Announce,
     renamed: Set<GObject.Object>,
-): Group | undefined {
-    const position = state.positions.get(key);
-    const group = position === undefined ? undefined : state.groups[position];
-
-    if (group === undefined) {
-        return undefined;
-    }
+): void {
+    const { root, tree } = group;
 
     if (group.section !== null && section !== null && !Object.is(group.section.value, section)) {
         if (!Object.is(group.section.value.value, section.value)) {
@@ -212,47 +201,60 @@ function updateGroup(
         assignValue(group.section, section);
     }
 
-    applyItems(group.root, items, keyFor);
-
-    if (isTree !== state.isTree) {
-        return arrangeRows(group, isTree);
+    if (items === root.current.items) {
+        return;
     }
 
-    if (group.tree !== null) {
-        syncChildren(group.tree.state, group.root);
-    }
+    applyItems(root, items, keyFor, announce);
 
-    return group;
+    if (tree !== null) {
+        syncChildren(tree.state, root, (index) => tree.model.getChildRow(index), announce);
+    }
 }
 
 function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boolean, isRegrouped: boolean): void {
+    const { store, model, groups: sections } = state;
+    const previous = { sections, keys: state.keys, positions: state.positions };
     const renamed: Set<GObject.Object> = new Set();
-    const groups = sources.map(
-        (source) =>
-            (isRegrouped ? undefined : updateGroup(state, source, isTree, renamed)) ?? createGroup(source, isTree),
-    );
+    const isRearranged = isTree !== state.isTree;
     const keys = sources.map(({ key }) => key);
     const positions = toPositions(keys);
+    const groups = sources.map((source) => {
+        const group = isRegrouped ? undefined : findSection(previous, source.key);
 
-    keepingListFocus(() => {
-        if (isRegrouped || isTree !== state.isTree) {
-            state.store.splice(0, state.groups.length, groups.map(groupModel));
+        if (group === undefined) {
+            return createGroup(source, isTree);
+        }
+
+        return isRearranged ? arrangeRows(group, isTree) : group;
+    });
+    const sync = (index: number, announce: Announce) => {
+        syncGroup(groups[index] as Group, sources[index] as GroupSource, announce, renamed);
+    };
+
+    announcingSplices(state.announcer, (announce) => {
+        if (isRegrouped || isRearranged) {
+            announce({ start: 0, removed: model.getNItems(), added: 0 }, () => {
+                store.removeAll();
+
+                for (const index of groups.keys()) {
+                    sync(index, spliceNow);
+                }
+
+                store.splice(0, 0, groups.map(groupModel));
+            });
         } else {
-            const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
-            const addedGroups = ({ start, added }: KeyedSplice) => groups.slice(start, start + added);
-            const addedRows = (splice: KeyedSplice) =>
-                addedGroups(splice).reduce((rows, group) => rows + groupSize(group), 0);
-
-            for (const splice of boundedSplices(splices, addedRows, 1)) {
-                state.store.splice(splice.start, splice.removed, addedGroups(splice).map(groupModel));
-            }
+            spliceSections(store, previous, { sections: groups, keys, positions }, announce, {
+                getModel: groupModel,
+                getSize: groupSize,
+                sync,
+            });
         }
     });
 
     state.groups = groups;
     state.keys = keys;
     state.positions = positions;
-    orderSections(groups.map(({ place }) => place));
     notifyValues(renamed);
 }
 
@@ -296,11 +298,15 @@ function syncCollection(state: CollectionState, source: CollectionSource): void 
 
 function createCollectionState(componentName: string): CollectionState {
     const store = Gio.ListStore.new(Gio.ListModel);
+    const model = Gtk.FlattenListModel.new(store);
+    const announcer = createAnnouncer(model);
+    announceWholeSections(model);
     const state: CollectionState = {
         componentName,
         warnedIds: new Set(),
         store,
-        model: Gtk.FlattenListModel.new(store),
+        model,
+        announcer,
         source: EMPTY_SOURCE,
         isTree: false,
         groups: [],

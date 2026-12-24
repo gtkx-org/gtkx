@@ -1,10 +1,20 @@
 import type { ItemKey } from "../types.js";
 
-type KeyedSplice = {
+/** Rows removed and added at `start`, a position in the rows as the splices before it left them. */
+type Splice = {
     start: number;
-    previousStart: number;
     removed: number;
     added: number;
+};
+
+type KeyedSplice = Splice & {
+    previousStart: number;
+};
+
+/** The splices that one emission announces, and the one splice that spans them. */
+type SpliceRun = {
+    span: KeyedSplice;
+    splices: KeyedSplice[];
 };
 
 type Anchor = {
@@ -177,31 +187,42 @@ function keyedSplices(
     return splices;
 }
 
+/** The one splice that does what `last` does and then `splice`, and that adds the rows between them again. */
+function spanSplices(last: Splice, splice: Splice): Splice {
+    const start = Math.min(last.start, splice.start);
+    const rows = Math.max(last.start + last.added, splice.start + splice.removed) - start;
+
+    return { start, removed: rows - last.added + last.removed, added: rows - splice.removed + splice.added };
+}
+
 /**
- * Joins each splice with the one before it when the rows kept between them are no more than the rows it changes, up to
- * {@link SEARCH_LIMIT} added rows. GTK fills the view with rows after every emission, so splices close to each other
- * would bind rows that the next one takes away again. The kept rows are removed and added in one emission, as moved
- * rows are, and keep their list item, focus and selection.
+ * Whether one emission should announce `splice` with `last`: when the rows kept between them are no more than the rows
+ * `splice` changes, up to {@link SEARCH_LIMIT} added rows. GTK fills the view with rows after every emission, so
+ * splices close to each other would bind rows that the next one takes away again. The kept rows are removed and added
+ * in one emission, as moved rows are, and keep their list item, focus and selection.
  */
-function joinedSplices(splices: KeyedSplice[]): KeyedSplice[] {
-    const joined: KeyedSplice[] = [];
+function isNear(last: Splice, splice: Splice): boolean {
+    const { added } = spanSplices(last, splice);
+
+    return added - last.added - splice.added <= splice.removed + splice.added && added <= SEARCH_LIMIT;
+}
+
+/** Groups the splices, left to right, that {@link isNear} finds close to each other. */
+function spliceRuns(splices: KeyedSplice[]): SpliceRun[] {
+    const runs: SpliceRun[] = [];
 
     for (const splice of splices) {
-        const last = joined.at(-1);
+        const last = runs.at(-1);
 
-        if (
-            last !== undefined &&
-            splice.start - last.start - last.added <= splice.removed + splice.added &&
-            splice.start + splice.added - last.start <= SEARCH_LIMIT
-        ) {
-            last.removed = splice.previousStart + splice.removed - last.previousStart;
-            last.added = splice.start + splice.added - last.start;
+        if (last !== undefined && isNear(last.span, splice)) {
+            last.span = { previousStart: last.span.previousStart, ...spanSplices(last.span, splice) };
+            last.splices.push(splice);
         } else {
-            joined.push({ ...splice });
+            runs.push({ span: splice, splices: [splice] });
         }
     }
 
-    return joined;
+    return runs;
 }
 
 /**
@@ -238,4 +259,4 @@ function blocks({ start, previousStart, removed, added }: KeyedSplice, size: num
     });
 }
 
-export { boundedSplices, joinedSplices, keyedSplices, SEARCH_LIMIT, type KeyedSplice };
+export { boundedSplices, isNear, keyedSplices, SEARCH_LIMIT, spanSplices, spliceRuns, type KeyedSplice, type Splice };
