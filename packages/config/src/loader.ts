@@ -45,8 +45,9 @@ type LoadedConfig = {
 /** How a configuration file is read, shared by {@link loadConfig} and `createConfigLoader`. */
 type LoadConfigOptions = {
     /**
-     * Environment name such as `development`: the config's matching `$<mode>` block is layered over the
-     * top-level values, and the name is passed to a config authored as a function.
+     * Environment name such as `development`, passed to a config authored as a function. The config's matching
+     * `$<mode>` block is layered over the top-level values. Without a name, the block for `NODE_ENV` is; with an empty
+     * one, none is.
      */
     mode?: string | undefined;
     /** Whether to report graduated future flags; supervising processes can own these warnings. Defaults to true. */

@@ -25,7 +25,7 @@ import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createSchemaEnv } from "../settings/schema.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
 import { type ReferenceResult, writeReference } from "./reference.js";
-import { checkDefaultConfig, type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
+import { checkBindingSettings, type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
 
 type I18nOptions = {
     shouldPreserveI18nMetadata?: boolean | undefined;
@@ -236,7 +236,7 @@ const resolveConfigWatch = async (
         resolveInputs,
         regenerate: async () => {
             const loaded = await reload();
-            await checkDefaultConfig(cwd, loaded, options);
+            await checkBindingSettings(cwd, loaded, options);
             const execArgv = await resolveGlitterArgs(loaded.config);
             await runCodegen({ cwd, resolved: loaded, onRegenerate: () => info("regenerating bindings...") });
 

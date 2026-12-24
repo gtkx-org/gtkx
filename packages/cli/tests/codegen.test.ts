@@ -116,6 +116,7 @@ describe("gtkx codegen", () => {
             { girPath: ["gir"] },
             { elements: { config: { GtkLabel: { isLazy: true } } } },
             { future: { v3NullableGetters: true } },
+            { codegen: false, libraries: ["Gio-2.0", "GdkPixbuf-2.0"], $test: { codegen: true } },
         ]) {
             select(config);
             await expect(generate()).rejects.toThrow();
@@ -134,6 +135,50 @@ describe("gtkx codegen", () => {
         project.write("gtkx.config.ts", 'throw new Error("needs another environment");');
         select({ codegen: false });
         await generate();
+        expect(bindings()).toBe(generated);
+    });
+
+    it("refuses a mode that changes the bindings of a configuration", async () => {
+        const base = {
+            applicationId: "org.gtkx.modes",
+            libraries: ["Gio-2.0"],
+            agents: { reference: false, rules: false },
+        };
+        using project = createProject({ codegen: true, ...base });
+        const configure = (blocks: Record<string, unknown>) =>
+            project.write("gtkx.config.ts", `export default ${JSON.stringify({ ...base, ...blocks })};`);
+        const build = () => invoke(["build", "--cwd", project.root]);
+        const bindings = () => realpathSync(join(project.root, "node_modules/@gtkx/gi"));
+        project.write("src/index.ts", 'import "@gtkx/gi/gio";');
+        await invoke(["codegen", "--cwd", project.root]);
+        const generated = bindings();
+        configure({ $production: { applicationId: "org.gtkx.modes.Release" } });
+        await build();
+
+        for (const blocks of [
+            { $production: { libraries: ["GdkPixbuf-2.0"] } },
+            { $production: { future: { v3NullableGetters: true } } },
+            { codegen: false, $production: { codegen: true, libraries: ["GdkPixbuf-2.0"] } },
+        ]) {
+            configure(blocks);
+            await expect(build()).rejects.toThrow();
+        }
+
+        project.write(
+            "gtkx.config.ts",
+            `export default ({ mode }) =>
+                ({ ...${JSON.stringify(base)}, future: { v3NullableGetters: mode === "production" } });`,
+        );
+        await expect(build()).rejects.toThrow();
+
+        configure({ $test: { future: { v3NullableGetters: true } } });
+        project.write(
+            "vitest.config.mjs",
+            'import gtkx from "@gtkx/cli/vitest-plugin"; export default { plugins: [gtkx()] };',
+        );
+        await expect(
+            createVitest({ root: project.root, config: join(project.root, "vitest.config.mjs"), watch: false }),
+        ).rejects.toThrow();
         expect(bindings()).toBe(generated);
     });
 

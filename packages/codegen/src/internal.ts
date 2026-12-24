@@ -10,6 +10,6 @@ export { PROJECT_LIBRARIES_FILENAME } from "./store/shared-store.js";
 export { ensureStoreLinks } from "./store/store-links.js";
 export { storeViewDir } from "./store/store-views.js";
 export { createXmlParser, parseXmlFile } from "./xml.js";
-export { checkBindingSettings } from "./project/binding-settings.js";
+export { findBindingDifference } from "./project/binding-settings.js";
 export { generateBindings } from "./project/generate.js";
 export { resolveCodegenInputs } from "./project/freshness.js";
