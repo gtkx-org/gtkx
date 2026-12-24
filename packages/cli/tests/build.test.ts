@@ -1637,7 +1637,7 @@ describe("gtkx build", () => {
             "node_modules/@studio/hash-linux-x64-gnu/package.json",
             JSON.stringify({ name: "@studio/hash-linux-x64-gnu", version: "1.0.0", main: "hash.linux-x64-gnu.node" }),
         );
-        writeFileSync(join(project.root, addon), Buffer.from([0x00, 0xff, 0xfe, 0x00]));
+        writeFileSync(join(project.root, addon), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0xff, 0xfe, 0x00]));
         project.write(
             "node_modules/@studio/hash/package.json",
             JSON.stringify({ name: "@studio/hash", version: "1.0.0", main: "index.js" }),
@@ -1933,6 +1933,21 @@ describe("gtkx build", () => {
 
         project.write("src/hash.cjs", 'try {\n    require("../native/missing.node");\n} catch {}');
         await invoke(["build", "--cwd", project.root]);
+    });
+
+    it("emits an addon built for a 32-bit machine that a module imports with ?url", async () => {
+        using project = createProject();
+        const addon = Buffer.alloc(64);
+        addon.set([0x7f, 0x45, 0x4c, 0x46, 0x01, 0x01, 0x01]);
+        project.write("prebuilds/arm/hash.node", addon);
+        project.write(
+            "src/index.ts",
+            'import addonPath from "../prebuilds/arm/hash.node?url";\nprocess.stdout.write(addonPath);',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(readFileSync(await runBundle(project.root))).toEqual(addon);
     });
 
     it("builds without a warning a dependency that loads an addon it imports with ?url", async () => {
