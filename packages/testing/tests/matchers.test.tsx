@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { css } from "@gtkx/css";
 import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwActionRow,
@@ -33,7 +35,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { render, screen, type TextExpectation, userEvent, waitFor, within } from "@gtkx/testing";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     renderButton,
     renderEntry,
@@ -543,12 +545,29 @@ describe("toHaveObjectProperty", () => {
         expect(slider.getAdjustment()).toHaveObjectProperty("step-increment", 2);
         expect(slider).toHaveObjectProperty("adjustment", slider.getAdjustment());
         expect(slider).not.toHaveObjectProperty("adjustment", new Gtk.Adjustment({ lower: 0, upper: 5 }));
+        expect(slider).not.toHaveObjectProperty("adjustment", {});
         const button = await renderButton("Named");
         expect(button).toHaveObjectProperty("label");
         expect(button).toHaveObjectProperty("label", expect.any(String));
         const model = Gtk.MapListModel.new(null, null);
         expect(model.hasMap()).toBe(false);
         expect(model).toHaveObjectProperty("hasMap", false);
+    });
+
+    it("compares a color by its value", async () => {
+        await render(<GtkColorDialogButton name="accent" rgba={new Gdk.RGBA({ red: 1, alpha: 1 })} />);
+        const button = await screen.findByName("accent");
+        expect(button).toHaveObjectProperty("rgba", new Gdk.RGBA({ red: 1, alpha: 1 }));
+        expect(button).not.toHaveObjectProperty("rgba", new Gdk.RGBA({ blue: 1, alpha: 1 }));
+    });
+
+    it("fails an assertion on a 64-bit property", () => {
+        const failing = (): void => {
+            expect(Gtk.MediaFile.new()).toHaveObjectProperty("duration", 5n);
+        };
+
+        expect(failing).toThrow();
+        expect(failing).not.toThrow(TypeError);
     });
 
     it("throws for a method without a property, an unknown name and a non-GObject", async () => {
@@ -565,6 +584,48 @@ describe("toHaveObjectProperty", () => {
         expect(() => {
             expect(42).toHaveObjectProperty("label", 1);
         }).toThrow();
+    });
+});
+
+describe("Vitest's equality assertions", () => {
+    it("tell widgets apart", async () => {
+        const save = await renderButton("Save");
+        const other = new Gtk.Button({ label: "Save" });
+        const label = new Gtk.Label({ label: "Save" });
+        expect([save]).toEqual([save]);
+        expect(save).toEqual(expect.any(Gtk.Button));
+        expect(save).not.toEqual(other);
+        expect(save).not.toStrictEqual(other);
+        expect([save]).not.toEqual([label]);
+        expect([save]).not.toContainEqual(other);
+        expect({ target: save }).not.toMatchObject({ target: other });
+    });
+
+    it("compare files and colors by value", () => {
+        expect(Gio.File.newForPath("/right")).toEqual(Gio.File.newForPath("/right"));
+        expect(Gio.File.newForPath("/right")).not.toEqual(Gio.File.newForPath("/wrong"));
+        expect(new Gdk.RGBA({ red: 1, alpha: 1 })).toEqual(new Gdk.RGBA({ red: 1, alpha: 1 }));
+        expect(new Gdk.RGBA({ red: 1, alpha: 1 })).not.toEqual(new Gdk.RGBA({ blue: 1, alpha: 1 }));
+    });
+
+    it("tell the arguments of a mock's calls apart", () => {
+        const onOpen = vi.fn();
+        onOpen(Gio.File.newForPath("/right"));
+        expect(onOpen).toHaveBeenCalledWith(Gio.File.newForPath("/right"));
+        expect(onOpen).not.toHaveBeenCalledWith(Gio.File.newForPath("/wrong"));
+    });
+
+    it("name the widget when they fail", async () => {
+        const save = await renderButton("Save");
+        const archive = await renderButton("Archive every message in this folder");
+
+        expect(() => {
+            expect(save).toBeNull();
+        }).toThrow("Save");
+
+        expect(() => {
+            expect([archive]).toEqual([]);
+        }).toThrow("Archive");
     });
 });
 

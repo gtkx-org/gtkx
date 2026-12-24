@@ -282,6 +282,8 @@ expect(screen.getByText("80 %")).toHaveStyle({
 });
 ```
 
+Vitest's own equality assertions, such as `toEqual` and `toHaveBeenCalledWith`, compare native objects by identity. Two objects of a class with an `equal` method, such as `Gdk.RGBA` and `Gio.File`, are equal when that method says so.
+
 `screen.debug()` prints the widget tree, and `screen.logRoles()` groups widgets by accessible role. Capture the active window with `await screen.screenshot({ path: "test.png" })`, or pass a widget to `screenshot` to capture a subtree.
 
 Snapshot assertions print a widget as its widget tree in the `screen.debug()` format, so `expect(container).toMatchSnapshot()` records the rendered widgets.

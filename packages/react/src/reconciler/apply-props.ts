@@ -858,6 +858,10 @@ const isEquatableValue = (value: unknown): value is EquatableValue =>
 const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
     prev.length === next.length && prev.every((item, index) => isSameNativeValue(item, next[index]));
 
+/**
+ * Whether two values are the same native object, or two of one class whose `equal` method finds them equal, as for
+ * `Gdk.RGBA`. Arrays are the same when their items are.
+ */
 const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
     Object.is(prev, next) ||
     (Array.isArray(prev) && Array.isArray(next) && isSameArray(prev, next)) ||
