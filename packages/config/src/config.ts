@@ -770,6 +770,22 @@ type FutureOptions = {
      * @defaultValue `false`: the `path` is required, so a relocatable schema is given through its import's `at(path)`
      */
     v3OptionalSchemaPath?: boolean | undefined;
+    /**
+     * Whether `@gtkx/components` takes the type of a collection's ids from its items alone. An id that no item has, such
+     * as a misspelled `selectedId` of a `DropDown` or `ComboRow`, or one in the `selectedIds` or `expandedIds` of a
+     * list, then does not compile where the ids of the items have a literal type, as in
+     * `ListItem<string, "light" | "dark">[]`. Items whose ids are any `string` still take any `string`.
+     *
+     * The ids of items written in the JSX have literal types, so state that holds one of them must have the type of
+     * those ids, as in `useState<"light" | "dark">("light")`.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: the ids in these props widen the type of the items' ids, so a misspelled one compiles and
+     * names no item
+     */
+    v3ExactItemIds?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -817,6 +833,7 @@ type ResolvedConfig = {
         v3IgnoredViteConfig: boolean;
         v3ExactOutputTypes: boolean;
         v3OptionalSchemaPath: boolean;
+        v3ExactItemIds: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1004,6 +1021,7 @@ const futureSchema = z.strictObject({
     v3IgnoredViteConfig: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactOutputTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3OptionalSchemaPath: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ExactItemIds: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1201,6 +1219,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3IgnoredViteConfig: config.future?.v3IgnoredViteConfig === true,
         v3ExactOutputTypes: config.future?.v3ExactOutputTypes === true,
         v3OptionalSchemaPath: config.future?.v3OptionalSchemaPath === true,
+        v3ExactItemIds: config.future?.v3ExactItemIds === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

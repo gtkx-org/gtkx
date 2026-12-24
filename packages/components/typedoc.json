@@ -6,6 +6,7 @@
         "ComboRowComponent",
         "DropDownComponent",
         "GridViewComponent",
+        "ItemId",
         "ListViewComponent",
         "StatefulActionComponent"
     ]

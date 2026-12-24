@@ -112,6 +112,7 @@ const PACKAGE_TYPE_FLAGS = [
     "v3ExactNavigationTypes",
     "v3TypedFormChoices",
     "v3OptionalSchemaPath",
+    "v3ExactItemIds",
 ] as const;
 
 /** Declares the flags that types of GTKX's packages follow, since those packages are compiled before a project sets them. */

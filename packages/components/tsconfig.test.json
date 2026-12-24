@@ -1,6 +1,6 @@
 {
     "extends": "../../tsconfig.test.json",
-    "exclude": ["tests/wider-prop-types"],
+    "exclude": ["tests/wider-prop-types", "tests/exact-item-ids"],
     "references": [
         {
             "path": "./tsconfig.lib.json"
