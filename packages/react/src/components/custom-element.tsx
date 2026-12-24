@@ -5,7 +5,8 @@ import type {
     TypedSignalHandler,
 } from "@gtkx/runtime/internal";
 import type { ElementType, ReactNode, Ref } from "react";
-import { once } from "@gtkx/utils";
+import { type AnyClass, getClassType, TYPE_INVALID, typeFromName, typeName } from "@gtkx/runtime";
+import { isUnregisteredClass, unregisteredLabel } from "@gtkx/runtime/internal";
 import type { ComponentFactory } from "../reconciler/registry.js";
 import * as internal from "../internal.js";
 import { findComponent } from "../reconciler/metadata.js";
@@ -46,6 +47,25 @@ const wrapElement = (typeName: string, Element: ElementType): ElementType => {
     return (factory as ComponentFactory)(Element);
 };
 
+const assertRegistered = (name: string, cls: unknown): void => {
+    if (typeFromName(name) !== TYPE_INVALID) {
+        return;
+    }
+
+    if (isUnregisteredClass(cls)) {
+        throw new TypeError(`<${name}> cannot construct ${unregisteredLabel(cls)}`);
+    }
+
+    const type = getClassType(cls as AnyClass | undefined);
+
+    if (type !== TYPE_INVALID) {
+        throw new TypeError(
+            `<${name}> cannot be rendered: its class is registered as '${typeName(type)}', the name to pass to ` +
+                "createElementComponent",
+        );
+    }
+};
+
 /**
  * Creates a JSX component for a GType, including custom types created with `registerClass`.
  * The component behaves as the generated element of the type's nearest ancestor that has one: it runs an application,
@@ -61,18 +81,24 @@ const wrapElement = (typeName: string, Element: ElementType): ElementType => {
  *
  * @param typeName GType name, such as `GtkButton` or a custom `registerClass` type name.
  * @param cls Wrapper class to retain with its registration during tree shaking. Rendering
- * uses `typeName` for lookup.
+ * uses `typeName` for lookup and throws when no type is registered under it.
  * @returns A component accepting the specified props.
  */
 const createElementComponent: <P = unknown>(
     typeName: string,
     cls?: unknown,
-) => (props: ElementComponentProps<P>) => ReactNode = (typeName) => {
+) => (props: ElementComponentProps<P>) => ReactNode = (typeName, cls) => {
     const Element = internal.createElementComponent(typeName);
-    const getComponent = once(() => wrapElement(typeName, Element));
+    let component: ElementType | undefined;
+
+    const createComponent = (): ElementType => {
+        assertRegistered(typeName, cls);
+
+        return wrapElement(typeName, Element);
+    };
 
     const ElementComponent = (props: unknown): ReactNode => {
-        const Component = getComponent();
+        const Component = (component ??= createComponent());
 
         return Component === Element ? Element(props) : <Component {...(props as object)} />;
     };

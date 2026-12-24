@@ -251,6 +251,7 @@ function assertParamLayout(): void {
 export {
     WHOLE_NUMBER_RANGES,
     getParamFlags,
+    getParamOwnerType,
     getParamValueType,
     INT32_MAXIMUM,
     INT32_MINIMUM,

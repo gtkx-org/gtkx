@@ -93,6 +93,7 @@ import {
     typeFundamental,
     typeIsA,
     typeName,
+    valueIsA,
 } from "./type.js";
 
 type ValueType = {
@@ -832,8 +833,7 @@ function toValueHandle(jsValue: unknown): ExternalObject<Handle> {
 }
 
 /** Whether `jsValue` is a `GObject.Value`. */
-const isValueInstance = (jsValue: unknown): jsValue is object =>
-    typeIsA(wrapperGType(jsValue), resolveBoxedType(VALUE_T));
+const isValueInstance = (jsValue: unknown): jsValue is object => valueIsA(jsValue, resolveBoxedType(VALUE_T));
 
 /**
  * Converts what `source` holds into `dest`, copying between compatible types and otherwise through the transform GLib

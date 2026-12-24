@@ -35,6 +35,7 @@ import {
     writablePropertyMapOverride,
 } from "./property-brand.js";
 import {
+    classLabel,
     getClassStructClass,
     getClassType,
     getExactWrapperClass,
@@ -453,10 +454,11 @@ type RegisterClassOptions<
     implements?: TInterfaces;
     /**
      * ParamSpecs keyed by their JavaScript property names. Keys and ParamSpec names must canonicalize
-     * to the same member. Writes validate flags, types, and ranges and notify only on changes.
-     * Nullish values require a nullable GType; constructor `undefined` means omitted. An existing
-     * camelCase accessor remains authoritative. Leave the object without a wider annotation such as
-     * `Record<string, ParamSpec>`, so its keys stay available to `useProperty` and other typed consumers.
+     * to the same member. A ParamSpec belongs to the class it is declared on, so create one for each class.
+     * Writes validate flags, types, and ranges and notify only on changes. Nullish values require a nullable
+     * GType; constructor `undefined` means omitted. An existing camelCase accessor remains authoritative. Leave
+     * the object without a wider annotation such as `Record<string, ParamSpec>`, so its keys stay available to
+     * `useProperty` and other typed consumers.
      */
     properties?: TProperties;
     /**
@@ -574,9 +576,9 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * @param options Additional GType configuration.
  * @returns The registered class with declared properties and signals in its type.
  * @throws For invalid parents, names, interfaces, vfuncs, properties or signals, for a `cssName` on a class that is
- * not a `Gtk.Widget`, and with a `TypeError` naming the class that took it first when the GType name is already
- * registered, as when two installed versions of one package both register it. A `classInit` exception propagates
- * after the static type has been registered and cannot be undone.
+ * not a `Gtk.Widget`, and with a `TypeError` when the class is already registered, or naming the class that took it
+ * first when the GType name is, as when two installed versions of one package both register it. A `classInit`
+ * exception propagates after the static type has been registered and cannot be undone.
  */
 function registerClass<
     T extends AnyClass<TypedClass>,
@@ -589,6 +591,7 @@ function registerClass<
 ): RegisteredClass<T, TProperties, Record<keyof TSignals & string, SignalSpec>, TInterfaces>;
 
 function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): AnyClass {
+    assertUnregistered(klass);
     const parentType = resolveParentType(klass);
     const name = resolveTypeName(klass, options);
     assertTypeNameAvailable(klass, name, parentType);
@@ -676,7 +679,20 @@ function resolveTypeName(klass: AnyClass, options: AnyRegisterClassOptions): str
 }
 
 const describeClass = (klass: AnyClass, parentType: bigint): string =>
-    `${klass.name === "" ? "an anonymous class" : `class ${klass.name}`} extending ${typeName(parentType)}`;
+    `${classLabel(klass)} extending ${typeName(parentType)}`;
+
+function assertUnregistered(klass: AnyClass): void {
+    const registered = getClassType(klass);
+
+    if (registered === TYPE_INVALID) {
+        return;
+    }
+
+    throw new TypeError(
+        `registerClass: ${classLabel(klass)} is already registered as '${typeName(registered)}'. Register each class ` +
+            "once, outside components, and extend it to register another type",
+    );
+}
 
 function assertTypeNameAvailable(klass: AnyClass, name: string, parentType: bigint): void {
     const registered = typeFromName(name);

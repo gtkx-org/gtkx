@@ -124,6 +124,7 @@ function isProtectedLayerMember(parent: AnyClass, key: string | symbol, inherite
 
 function createMixinLayer(parent: AnyClass, members: object, inheritedNames: ReadonlySet<string>): AnyClass {
     const layer: AnyClass = class extends parent {};
+    Object.defineProperty(layer, "name", { value: parent.name });
 
     for (const key of Reflect.ownKeys(members)) {
         const descriptor = Object.getOwnPropertyDescriptor(members, key);

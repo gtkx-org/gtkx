@@ -1,5 +1,5 @@
 import { type ExternalObject, getObjectProperty, getTypeClass, type Handle, setObjectProperty } from "./native.js";
-import { type AnyClass, camelCase, kebabCase, toCamelIdentifier } from "@gtkx/utils";
+import { type AnyClass, camelCase, errorMessage, kebabCase, toCamelIdentifier } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { ElementPropertyEntry } from "./element-metadata.js";
 import { bind } from "./bind.js";
@@ -7,6 +7,7 @@ import { fundamentalT, gtypeT, refT, sizedArrayT, stringT, structT, uint32T, voi
 import { LIB, PARAM_T, VALUE_T } from "./library.js";
 import {
     getParamFlags,
+    getParamOwnerType,
     getParamValueType,
     isParamConstructed,
     isParamConstructOnly,
@@ -26,6 +27,8 @@ import {
     getOrCreateWrapper,
     instanceClassName,
     type InterfaceProperty,
+    isUnregisteredClass,
+    unregisteredLabel,
 } from "./registry.js";
 import {
     TYPE_GTYPE,
@@ -276,7 +279,7 @@ function describeValue(value: unknown): string {
     }
 
     if (typeof value === "function") {
-        return "a function";
+        return isUnregisteredClass(value) ? unregisteredLabel(value) : "a function";
     }
 
     if (typeof value === "object" && value !== null) {
@@ -309,8 +312,8 @@ function missingRefusal(instance: object, names: string[]): TypeError {
     return new TypeError(`${ownerLabel(instance)}: cannot construct without property ${list}`);
 }
 
-function serveTail(check: PropertyCheck, value: unknown): string {
-    return `cannot serve property '${check.propertyName}' from ${describeValue(value)}; ${holdsReason(check)}`;
+function serveTail(check: PropertyCheck, value: unknown, reason: string): string {
+    return `cannot serve property '${check.propertyName}' from ${describeValue(value)}; ${reason}`;
 }
 
 function holdingRefusal(instance: object, check: PropertyCheck, value: unknown, options?: ErrorOptions): Error {
@@ -320,8 +323,20 @@ function holdingRefusal(instance: object, check: PropertyCheck, value: unknown, 
     return isUnfitNumber ? new RangeError(message, options) : new TypeError(message, options);
 }
 
+/**
+ * Whether the property can hold `value`, which `tail` describes in the error for a value that can no longer be used,
+ * such as a record kept past the signal handler that received it.
+ */
+function canHoldValue(instance: object, check: PropertyCheck, value: unknown, tail = refusalTail): boolean {
+    try {
+        return check.canHoldValue(value);
+    } catch (error) {
+        throw new Error(propertyMessage(instance, check, tail(check, value, errorMessage(error))), { cause: error });
+    }
+}
+
 function assertValueFits(instance: object, check: PropertyCheck, value: unknown): void {
-    if (check.canHoldValue(value)) {
+    if (canHoldValue(instance, check, value)) {
         return;
     }
 
@@ -329,11 +344,11 @@ function assertValueFits(instance: object, check: PropertyCheck, value: unknown)
 }
 
 function assertValueServes(instance: object, check: PropertyCheck, value: unknown): void {
-    if (check.canHoldValue(value)) {
+    if (canHoldValue(instance, check, value, serveTail)) {
         return;
     }
 
-    throw new TypeError(propertyMessage(instance, check, serveTail(check, value)));
+    throw new TypeError(propertyMessage(instance, check, serveTail(check, value, holdsReason(check))));
 }
 
 /** The error for `value`, which the property's ParamSpec replaced in `gValue` with the value it accepts. */
@@ -469,7 +484,7 @@ function convertPropertyValue<T>(instance: object, gtype: bigint, name: string, 
     } catch (error) {
         const check = propertyCheckFor(gtype, name);
 
-        if (check === null || check.canHoldValue(value)) {
+        if (check === null || canHoldValue(instance, check, value)) {
             throw error;
         }
 
@@ -1038,9 +1053,32 @@ function assertCanonicalName(klass: AnyClass, name: string, propertyName: string
     );
 }
 
-function assertCanonicalNames(klass: AnyClass, properties: Record<string, PropertySpec>): void {
+function assertNotInstalled(klass: AnyClass, propertyName: string, pspec: PropertySpec): void {
+    const owner = getParamOwnerType(getHandle(pspec));
+
+    if (owner === TYPE_INVALID) {
+        return;
+    }
+
+    throw new TypeError(
+        `registerClass: ${klass.name} declares the property '${propertyName}' with a GObject.ParamSpec that ` +
+            `${typeLabel(owner)} already installed; create a ParamSpec for each class`,
+    );
+}
+
+function assertInstallable(klass: AnyClass, properties: Record<string, PropertySpec>): void {
+    const declared: Set<string> = new Set();
+
     for (const [name, pspec] of Object.entries(properties)) {
-        assertCanonicalName(klass, name, getPropertyName(pspec));
+        const propertyName = getPropertyName(pspec);
+        assertCanonicalName(klass, name, propertyName);
+        assertNotInstalled(klass, propertyName, pspec);
+
+        if (declared.has(propertyName)) {
+            throw new TypeError(`registerClass: ${klass.name} declares the property '${propertyName}' more than once`);
+        }
+
+        declared.add(propertyName);
     }
 }
 
@@ -1055,7 +1093,7 @@ function buildAccessor(name: string, pspec: PropertySpec): DeclaredAccessor {
 
 function buildAccessors(source: PropertyDispatchSource): DeclaredAccessor[] {
     const { klass, properties } = source;
-    assertCanonicalNames(klass, properties);
+    assertInstallable(klass, properties);
 
     return Object.entries(properties).map(([name, pspec]) => buildAccessor(name, pspec));
 }

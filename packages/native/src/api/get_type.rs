@@ -4,7 +4,7 @@ use glib::gobject_ffi;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::api::{native_result, type_from_js};
+use crate::api::type_from_js;
 use crate::handle::Handle;
 use crate::value;
 
@@ -77,7 +77,7 @@ pub fn get_type(
     let type_ = declared.map_or(0, |declared| fundamental_type(handle, declared.into_glib()));
 
     let resolved = if type_ == 0 {
-        native_result("get_type", gobject_type(handle))?
+        gobject_type(handle).map_err(|error| Error::from_reason(format!("{error:#}")))?
     } else {
         type_
     };

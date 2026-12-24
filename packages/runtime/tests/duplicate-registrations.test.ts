@@ -25,3 +25,12 @@ test("registering a second class under a registered GType name throws a TypeErro
     expect(() => registerClass(class extends GObject.Object {}, { typeName: "GtkxRepeatedName" })).toThrow(TypeError);
     expect(() => registerClass(class extends GObject.Object {}, { typeName: "GObject" })).toThrow(TypeError);
 });
+
+test("registering a class that already has a GType throws a TypeError and leaves the class as it was", () => {
+    class Repeated extends GObject.Object {}
+    registerClass(Repeated, { typeName: "GtkxRepeatedClass" });
+
+    expect(() => registerClass(Repeated, { typeName: "GtkxRepeatedClassAgain" })).toThrow(TypeError);
+    expect(() => registerClass(GObject.SignalGroup, { typeName: "GtkxRepeatedSignalGroup" })).toThrow(TypeError);
+    expect(GObject.typeNameFromInstance(new Repeated())).toBe("GtkxRepeatedClass");
+});

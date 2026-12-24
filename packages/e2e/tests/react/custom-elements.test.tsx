@@ -388,6 +388,15 @@ describe("createElementComponent for a type codegen does not cover", () => {
 
         await expect(render(<UnknownElement />)).rejects.toThrow();
     });
+
+    it("rejects an element whose class is not registered, or is registered under another name", async () => {
+        class Unregistered extends Gtk.Widget {}
+        const UnregisteredElement = createElementComponent("GtkxUnregisteredWidget", Unregistered);
+        const MisnamedElement = createElementComponent("Gauge", Gauge);
+
+        await expect(render(<UnregisteredElement />)).rejects.toThrow(TypeError);
+        await expect(render(<MisnamedElement />)).rejects.toThrow(TypeError);
+    });
 });
 
 describe("the widget children of a registered class", () => {

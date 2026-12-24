@@ -18,8 +18,8 @@ import {
     writePropertyValue,
 } from "./properties.js";
 import { propertyReadComplete, propertyWriteComplete, propertyWriteStart } from "./property-brand.js";
-import { getHandle, getInstanceType, registerWrapper } from "./registry.js";
-import { TYPE_OBJECT, typeIsA } from "./type.js";
+import { getHandle, getInstanceType, registerWrapper, unregisteredLabel } from "./registry.js";
+import { TYPE_INVALID } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
 import {
     fromObjectPropertyValue,
@@ -199,16 +199,16 @@ function constructPropertyForEntry(
  * @param props Construct property names and values.
  * @param wrapper Wrapper to bind unless the object already has one.
  * @returns The supplied wrapper or the object's existing wrapper.
- * @throws {TypeError} When a name is neither a declared construct property nor a property the type
- * installs, when a ParamSpec-backed property is read-only or cannot hold the value's type, when a
- * declared construct property whose binding refuses `null` is given `null`, or when every property a
- * binding requires one of is missing, `undefined` or `null`.
+ * @throws {TypeError} When the wrapper's class is not registered, when a name is neither a declared construct
+ * property nor a property the type installs, when a ParamSpec-backed property is read-only or cannot hold the
+ * value's type, when a declared construct property whose binding refuses `null` is given `null`, or when every
+ * property a binding requires one of is missing, `undefined` or `null`.
  * @throws {RangeError} When an integer property is given a fractional number, a non-finite one or one
  * outside its type's range, or a ParamSpec rejects the value.
  */
 function newObjectWithProperties<T extends object>(gtype: bigint, props: object, wrapper: T): T {
-    if (!typeIsA(gtype, TYPE_OBJECT)) {
-        throw new TypeError("Object construction requires a GObject type");
+    if (gtype === TYPE_INVALID) {
+        throw new TypeError(`Cannot construct ${unregisteredLabel(wrapper.constructor as AnyClass)}`);
     }
 
     const names: string[] = [];
