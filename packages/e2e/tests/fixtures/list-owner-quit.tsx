@@ -13,6 +13,7 @@ if (Owner === undefined) {
 const quitOnceShown = (list: Gtk.ListView | null): (() => void) => {
     const timer = setInterval(() => {
         if (list?.getFirstChild()?.getMapped()) {
+            clearInterval(timer);
             process.stdout.write("rows shown\n");
             quit();
         }

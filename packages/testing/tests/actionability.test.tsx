@@ -619,6 +619,37 @@ describe("userEvent actionability - pointer input", () => {
         expect(presses.count).toBe(1);
     });
 
+    it("reaches a widget of a covered window that grew, even once the timeout is over", async () => {
+        const drops = returningCallCounter(true);
+        const view = (width: number): ReactNode => (
+            <>
+                <GtkWindow title="Cover" defaultWidth={400} defaultHeight={300} />
+                <GtkWindow title="Board">
+                    <GtkLabel
+                        label="Target"
+                        halign={Gtk.Align.START}
+                        marginEnd={width}
+                        heightRequest={100}
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={drops.callback}
+                            />
+                        }
+                    />
+                </GtkWindow>
+            </>
+        );
+        const { rerender } = await render(view(300), { container: rootElement });
+        await rerender(view(850));
+        configure({ actionabilityTimeout: 0 });
+
+        await userEvent.drop(screen.getByText("Target"), "note");
+
+        expect(drops.count).toBe(1);
+    });
+
     it("clicks inside a popover whose parent cannot be targeted, as GTK picks from the popover", async () => {
         const clicks = callCounter();
 

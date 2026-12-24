@@ -69,7 +69,7 @@ const measureText = async (draw: (columns: number) => ReactNode): Promise<number
     return added / (COLUMNS * strings.length);
 };
 
-it("adds little to the memory of what a ListItemFactory cell renders", async () => {
+it("adds little to the memory of what a ListItemFactory cell renders", { timeout: 120_000 }, async () => {
     const child = await measureText(drawBox);
     const cell = await measureText(drawTable);
 

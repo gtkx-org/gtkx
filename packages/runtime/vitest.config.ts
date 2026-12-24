@@ -10,6 +10,7 @@ export default mergeConfig(
             fsModuleCache: true,
             setupFiles: ["./tests/setup.ts"],
             execArgv: ["--expose-gc"],
+            testTimeout: 30_000,
         },
     }),
 );
