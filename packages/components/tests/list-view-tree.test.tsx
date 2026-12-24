@@ -215,11 +215,36 @@ describe("ListView tree order", () => {
             if (removed > 0) removedAt.push(position);
         });
 
-        await rerender(items, { expandedIds: [] });
-        await expectRowTexts(ref, ["a", "b", "c"]);
+        await rerender(items, { expandedIds: ["b"] });
+        await expectRowTexts(ref, ["a", "b", "b0", "b1", "c"]);
         model.disconnect(handler);
 
-        expect(removedAt).toEqual([7, 4, 1]);
+        expect(removedAt).toEqual([7, 1]);
+    });
+
+    it("announces rows close to each other that collapse or expand as one change, and keeps their tree rows", async () => {
+        const items = ["a", "b", "c"].map((id) => treeBranch(id, [treeLeaf(`${id}0`), treeLeaf(`${id}1`)]));
+        const { ref, rerender } = await renderListView<TreeName>(items, { expandedIds: ["a", "b", "c"] });
+        await expectRowTexts(ref, ["a", "a0", "a1", "b", "b0", "b1", "c", "c0", "c1"]);
+        const model = getSelectionModel(ref);
+        const branches = [0, 3, 6].map((position) => getTreeRow(model, position));
+        const changes: number[][] = [];
+        const handler = model.connect("items-changed", (position: number, removed: number, added: number) => {
+            changes.push([position, removed, added]);
+        });
+
+        await rerender(items, { expandedIds: [] });
+        await expectRowTexts(ref, ["a", "b", "c"]);
+        expect([0, 1, 2].map((position) => getTreeRow(model, position))).toEqual(branches);
+        await rerender(items, { expandedIds: ["c", "a", "b"] });
+        await expectRowTexts(ref, ["a", "a0", "a1", "b", "b0", "b1", "c", "c0", "c1"]);
+        model.disconnect(handler);
+
+        expect([0, 3, 6].map((position) => getTreeRow(model, position))).toEqual(branches);
+        expect(changes).toEqual([
+            [1, 8, 2],
+            [1, 2, 8],
+        ]);
     });
 });
 

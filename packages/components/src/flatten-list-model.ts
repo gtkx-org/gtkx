@@ -4,9 +4,9 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
 import type { FlattenListModelOptions, ItemKey } from "./types.js";
-import { boundedSplices, type KeyedSplice, keyedSplices } from "./internal/keyed-splice.js";
-import { keepingListFocus } from "./internal/list-focus.js";
-import { orderSections, placeSection, type SectionPlace } from "./internal/section-end.js";
+import { type Announcer, announcingSplices, createAnnouncer } from "./internal/announcer.js";
+import { announceWholeSections } from "./internal/section-end.js";
+import { findSection, type SectionList, spliceSections } from "./internal/section-store.js";
 import {
     applyItems,
     assignValue,
@@ -21,20 +21,14 @@ import {
 type Section<S, T> = {
     object: ItemObject<S>;
     model: ListModelStore<T>;
-    place: SectionPlace;
 };
 
 type FlattenState<S, T> = {
     store: Gio.ListStore;
-    sections: readonly S[];
-    keys: readonly ItemKey[];
-    positions: Map<ItemKey, number>;
-    entries: Map<ItemKey, Section<S, T>>;
-};
-
-type Flatten<S, T> = {
-    state: FlattenState<S, T>;
     model: Gtk.FlattenListModel;
+    announcer: Announcer;
+    source: readonly S[];
+    list: SectionList<Section<S, T>>;
 };
 
 function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModelOptions<S, T>): Section<S, T> {
@@ -42,81 +36,63 @@ function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModel
     const model = createListModel(options.getItems(section), options.itemKey);
     model.section = object;
 
-    return { object, model, place: placeSection(model) };
-}
-
-function sectionFor<S, T>(
-    state: FlattenState<S, T>,
-    key: ItemKey,
-    section: S,
-    options: FlattenListModelOptions<S, T>,
-    changed: Set<GObject.Object>,
-): Section<S, T> {
-    const existing = state.entries.get(key);
-
-    if (existing === undefined) {
-        return createSection(key, section, options);
-    }
-
-    if (!Object.is(existing.object.value, section)) {
-        assignValue(existing.object, section);
-        applyItems(existing.model, options.getItems(section), options.itemKey);
-        changed.add(existing.object);
-    }
-
-    return existing;
+    return { object, model };
 }
 
 function applySections<S, T>(
     state: FlattenState<S, T>,
-    sections: readonly S[],
+    source: readonly S[],
     options: FlattenListModelOptions<S, T>,
 ): void {
-    if (sections === state.sections) {
+    if (source === state.source) {
         return;
     }
 
+    const { list: previous } = state;
     const changed: Set<GObject.Object> = new Set();
-    const next = sections.map((section, index) =>
-        sectionFor(state, options.key(section, index), section, options, changed),
-    );
-    const keys = next.map(({ object }) => object.key);
+    const keys = source.map((section, index) => options.key(section, index));
     const positions = toPositions(keys);
+    const sections = keys.map(
+        (key, index) => findSection(previous, key) ?? createSection(key, source[index] as S, options),
+    );
+    const list = { sections, keys, positions };
 
-    const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
-    const addedSections = ({ start, added }: KeyedSplice) => next.slice(start, start + added);
-    const addedRows = (splice: KeyedSplice) =>
-        addedSections(splice).reduce((rows, { model }) => rows + model.current.keys.length, 0);
+    announcingSplices(state.announcer, (announce) => {
+        spliceSections(state.store, previous, list, announce, {
+            getModel: ({ model }) => model,
+            getSize: ({ model }) => model.current.keys.length,
+            sync: (index, announceRows) => {
+                const { object, model } = sections[index] as Section<S, T>;
+                const section = source[index] as S;
 
-    keepingListFocus(() => {
-        for (const splice of boundedSplices(splices, addedRows, 1)) {
-            state.store.splice(
-                splice.start,
-                splice.removed,
-                addedSections(splice).map(({ model }) => model),
-            );
-        }
+                if (!Object.is(object.value, section)) {
+                    assignValue(object, section);
+                    applyItems(model, options.getItems(section), options.itemKey, announceRows);
+                    changed.add(object);
+                }
+            },
+        });
     });
 
-    state.sections = sections;
-    state.keys = keys;
-    state.positions = positions;
-    state.entries = new Map(next.map((entry) => [entry.object.key, entry]));
-    orderSections(next.map(({ place }) => place));
+    state.source = source;
+    state.list = list;
     notifyValues(changed);
 }
 
-function createFlatten<S, T>(sections: readonly S[], options: FlattenListModelOptions<S, T>): Flatten<S, T> {
+function createFlatten<S, T>(source: readonly S[], options: FlattenListModelOptions<S, T>): FlattenState<S, T> {
+    const store = Gio.ListStore.new(Gio.ListModel);
+    const model = Gtk.FlattenListModel.new(store);
     const state: FlattenState<S, T> = {
-        store: Gio.ListStore.new(Gio.ListModel),
-        sections: [],
-        keys: [],
-        positions: new Map(),
-        entries: new Map(),
+        store,
+        model,
+        announcer: createAnnouncer(model),
+        source: [],
+        list: { sections: [], keys: [], positions: new Map() },
     };
-    applySections(state, sections, options);
+    announceWholeSections(model);
+    applySections(state, source, options);
 
-    return { state, model: Gtk.FlattenListModel.new(state.store) };
+    return state;
 }
 
 /**
@@ -129,11 +105,13 @@ function createFlatten<S, T>(sections: readonly S[], options: FlattenListModelOp
  * takes a later array in a layout effect of the commit that rendered it. A section keeps its place in the model while
  * its key stays in the array, and a section that is no longer `Object.is`-equal to the previous one under its key
  * takes the items `getItems` returns for it: only the rows that changed are spliced, and the header bound to the
- * section renders again. Rows added at the end of a section that another one follows splice the whole section, whose
- * other rows keep their list items, selection and focus, because GTK before 4.25.1 can crash otherwise. A section that
- * moves is spliced with the sections it crosses, as a moved item of {@link useListModel} is, so GTK keeps its rows,
- * their selection and focus. When that splice spans more than 4,096 rows, each of its sections is spliced on its own
- * instead, and the rows of a moved section lose their list items, selection and focus.
+ * section renders again. Changes close to each other emit one `items-changed`, as those of {@link useListModel} do, also
+ * when they are in different sections, so a filter does not fill the view once for each section. Rows added at the end
+ * of a section that another one follows splice the whole section, whose other rows keep their list items, selection and
+ * focus, because GTK before 4.25.1 can crash otherwise. A section that moves is spliced with the sections it crosses,
+ * as a moved item of {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans
+ * more than 4,096 rows, it is emitted in parts of one section or up to 4,096 rows instead, and the rows of a section
+ * that moves to another part lose their list items, selection and focus.
  *
  * The model reads the arrays by position after the commit, so pass new arrays for a change rather than mutating them.
  *
@@ -147,13 +125,13 @@ function useFlattenListModel<S, T>(
     options: FlattenListModelOptions<S, T>,
 ): Gtk.FlattenListModel {
     const latest = useLatestRef(options);
-    const [{ state, model }] = useState(() => createFlatten(sections, options));
+    const [state] = useState(() => createFlatten(sections, options));
 
     useLayoutEffect(() => {
         applySections(state, sections, latest.current);
     }, [state, sections, latest]);
 
-    return model;
+    return state.model;
 }
 
 export { useFlattenListModel };

@@ -19,7 +19,16 @@ import {
 } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
 import { act, render, waitFor } from "@gtkx/testing";
-import { createRef, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import {
+    Component,
+    createRef,
+    type ReactNode,
+    type RefObject,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useState,
+} from "react";
 import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../testing/tests/criticals.js";
 import { listRowByName } from "./helpers/expanders.js";
@@ -165,6 +174,18 @@ function FolderTree({
     );
 }
 
+class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+    override state = { hasError: false };
+
+    static getDerivedStateFromError(): { hasError: boolean } {
+        return { hasError: true };
+    }
+
+    override render(): ReactNode {
+        return this.state.hasError ? <GtkLabel label="Failed" /> : this.props.children;
+    }
+}
+
 const rootSplices = (view: Gtk.ListView | null): Splice[] => {
     const selection = view?.getModel();
     const tree = selection instanceof Gtk.NoSelection ? selection.getModel() : null;
@@ -247,7 +268,7 @@ describe("useFlattenListModel", () => {
     it("announces a whole section when rows join its end before another section, and keeps its selected row", async () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
         const fruit = group("fruit", "Fruit", rows("apple", "pear"));
-        const veg = group("veg", "Veg", rows("leek"));
+        const veg = group("veg", "Veg", rows("leek", "bean"));
         const list = await renderGroups([fruit, veg], selectionRef);
         await act(() => {
             selectionRef.current?.setSelected(1);
@@ -255,7 +276,15 @@ describe("useFlattenListModel", () => {
 
         await list.to([{ ...fruit, rows: [...fruit.rows, ...rows("plum")] }, veg]);
         await waitFor(() => {
-            expect(labelTexts(list.container)).toEqual(["Fruit:Fruit", "apple", "pear", "plum", "Veg:Veg", "leek"]);
+            expect(labelTexts(list.container)).toEqual([
+                "Fruit:Fruit",
+                "apple",
+                "pear",
+                "plum",
+                "Veg:Veg",
+                "leek",
+                "bean",
+            ]);
         });
         expect(list.log.splices).toEqual([[0, 2, 3]]);
         const selected = selectionRef.current?.getSelectedItem();
@@ -263,12 +292,58 @@ describe("useFlattenListModel", () => {
 
         await list.to([fruit, { ...veg, rows: [...veg.rows, ...rows("kale")] }]);
         await waitFor(() => {
-            expect(labelTexts(list.container)).toEqual(["Fruit:Fruit", "apple", "pear", "Veg:Veg", "leek", "kale"]);
+            expect(labelTexts(list.container)).toEqual([
+                "Fruit:Fruit",
+                "apple",
+                "pear",
+                "Veg:Veg",
+                "leek",
+                "bean",
+                "kale",
+            ]);
         });
         expect(list.log.splices).toEqual([
             [2, 1, 0],
-            [3, 0, 1],
+            [4, 0, 1],
         ]);
+    });
+
+    it("announces the changes of neighboring sections as one, and keeps the selected row between them", async () => {
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const names = ["a", "b", "c", "d"];
+        const full = names.map((name) => group(name, name, rows(`${name}1`, `${name}2`, `${name}3`)));
+        const list = await renderGroups(full, selectionRef);
+        await act(() => {
+            selectionRef.current?.setSelected(7);
+        });
+
+        await list.to(
+            full
+                .filter(({ id }) => id !== "b")
+                .map((entry) => ({ ...entry, rows: entry.rows.filter(({ id }) => id.endsWith("2")) })),
+        );
+        await waitFor(() => {
+            expect(labelTexts(list.container)).toEqual(["a:a", "a2", "c:c", "c2", "d:d", "d2"]);
+        });
+        const selected = selectionRef.current?.getSelectedItem();
+        expect(list.log.splices).toEqual([[0, 12, 3]]);
+        expect(selected instanceof ItemObject ? selected.key : null).toBe("c2");
+    });
+
+    it("gives way to an error boundary when a section repeats a key after another section changed", async () => {
+        const log: GroupLog = { headerMounts: [], splices: [] };
+        const page = (groups: Group[]): ReactNode => (
+            <ErrorBoundary>
+                <GroupList groups={groups} log={log} />
+            </ErrorBoundary>
+        );
+        const { container, rerender } = await render(
+            page([group("fruit", "Fruit", rows("apple", "pear", "plum")), group("veg", "Veg", rows("leek"))]),
+        );
+
+        await rerender(page([group("fruit", "Fruit", rows("pear")), group("veg", "Veg", rows("leek", "leek"))]));
+
+        expect(labelTexts(container)).toEqual(["Failed"]);
     });
 
     it("moves a section among 2,000 rows in one splice that keeps its selected row", async () => {
@@ -380,6 +455,37 @@ describe("useTreeListModel", () => {
         for (const name of ["a", "c"]) {
             expect(listRowByName(name)).not.toBe(rows.get(name));
             expect(listRowByName(name)).toHaveObjectProperty("expanded", false);
+        }
+    });
+
+    it("announces the changes of a tree's branches as one, and keeps the rows between them", async () => {
+        const viewRef = createRef<Gtk.ListView>();
+        const names = ["a", "b", "c", "d"];
+        const full = names.map((name) => folder(name, [folder(`${name}1`), folder(`${name}2`), folder(`${name}3`)]));
+        const { container, rerender } = await render(<FolderTree folders={full} viewRef={viewRef} />);
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(names);
+        });
+        await expandAll(...names);
+        const kept = new Map(["a", "c", "d", "c2"].map((name) => [name, listRowByName(name)]));
+        const splices: Splice[] = [];
+        viewRef.current?.getModel()?.connect("items-changed", (position, removed, added) => {
+            splices.push([position, removed, added]);
+        });
+
+        await rerender(
+            <FolderTree
+                folders={["a", "c", "d"].map((name) => folder(name, [folder(`${name}2`)]))}
+                viewRef={viewRef}
+            />,
+        );
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["a", "a2", "c", "c2", "d", "d2"]);
+        });
+        expect(splices).toEqual([[1, 15, 5]]);
+
+        for (const [name, row] of kept) {
+            expect(listRowByName(name)).toBe(row);
         }
     });
 

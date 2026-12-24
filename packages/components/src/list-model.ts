@@ -5,7 +5,8 @@ import { registerClass } from "@gtkx/runtime";
 import { getSharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
-import { boundedSplices, joinedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
+import { type Announce, spliceNow } from "./internal/announcer.js";
+import { boundedSplices, keyedSplices, SEARCH_LIMIT, spliceRuns } from "./internal/keyed-splice.js";
 import { keepingListFocus } from "./internal/list-focus.js";
 
 /** Returns the key of an item from the item, its index and the whole array, as `Array.prototype.map` passes them. */
@@ -170,7 +171,16 @@ function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
     return changed;
 }
 
-function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyGetter<T>): void {
+/**
+ * Splices the array into the model by key. `announce` runs each group of splices close to each other, for a model whose
+ * rows are part of another model's.
+ */
+function applyItems<T>(
+    model: KeyedListModel<T>,
+    items: readonly T[],
+    key: KeyGetter<T>,
+    announce: Announce = spliceNow,
+): void {
     const previous = model.current;
 
     if (items === previous.items) {
@@ -180,19 +190,20 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyGe
     const next = { items, keys: items.map(key) };
     const positions = toPositions(next.keys);
     const splices = keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves);
-    const joined = model.shouldSplitMoves ? splices : joinedSplices(splices);
 
-    keepingListFocus(() => {
-        for (const splice of boundedSplices(joined, ({ added }) => added, SEARCH_LIMIT)) {
-            model.splicing = {
-                previous,
-                next,
-                end: splice.start + splice.added,
-                previousEnd: splice.previousStart + splice.removed,
-            };
-            model.itemsChanged(splice.start, splice.removed, splice.added);
-        }
-    });
+    for (const run of spliceRuns(boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT))) {
+        announce(run.span, () => {
+            for (const splice of model.shouldSplitMoves ? run.splices : [run.span]) {
+                model.splicing = {
+                    previous,
+                    next,
+                    end: splice.start + splice.added,
+                    previousEnd: splice.previousStart + splice.removed,
+                };
+                model.itemsChanged(splice.start, splice.removed, splice.added);
+            }
+        });
+    }
 
     model.splicing = null;
     model.current = next;
@@ -262,7 +273,9 @@ function useListModel<T>(items: readonly T[], options: ListModelOptions<T>): Gio
     const [model] = useState(() => createListModel(items, options.key));
 
     useLayoutEffect(() => {
-        applyItems(model, items, key.current);
+        keepingListFocus(() => {
+            applyItems(model, items, key.current);
+        });
     }, [model, items, key]);
 
     return model;
