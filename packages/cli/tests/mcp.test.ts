@@ -1152,6 +1152,72 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("holds a drag over a widget until a later call drops it on one that has appeared", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as GObject from "@gtkx/gi/gobject";
+            import { GtkBox, GtkDragSource, GtkDropControllerMotion, GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            const { COPY } = Gdk.DragAction;
+            export const Content = () => {
+                const [isOpen, setIsOpen] = useState(false);
+                const [dropped, setDropped] = useState("nothing");
+                return (
+                    <GtkBox spacing={12}>
+                        <GtkLabel
+                            label="clip-a.webm"
+                            controllers={
+                                <GtkDragSource content={Gdk.ContentProvider.newForValue("clip-a.webm")} />
+                            }
+                        />
+                        <GtkLabel
+                            label="Bin"
+                            controllers={<GtkDropControllerMotion onEnter={() => setIsOpen(true)} />}
+                        />
+                        {isOpen && (
+                            <GtkLabel
+                                label={\`Shelf: \${dropped}\`}
+                                controllers={
+                                    <GtkDropTarget
+                                        actions={COPY}
+                                        types={[GObject.TYPE_STRING]}
+                                        onDrop={(value) => {
+                                            setDropped(String(value.getString()));
+                                            return true;
+                                        }}
+                                    />
+                                }
+                            />
+                        )}
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [clip] = await queryWidgets(client, { by: "text", value: "clip-a.webm" });
+                const [bin] = await queryWidgets(client, { by: "text", value: "Bin" });
+                const hold = { sourceWidgetId: clip?.id, targetWidgetId: bin?.id, hold: true };
+                expect((await callTool(client, "gtkx_drag_and_drop", { targetWidgetId: bin?.id })).isError).toBe(true);
+                expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(false);
+                expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(true);
+                const [shelf] = await queryWidgets(client, { by: "text", value: "Shelf: nothing" });
+                expect(await callTool(client, "gtkx_drag_and_drop", { targetWidgetId: shelf?.id })).toEqual({
+                    isError: false,
+                    text: "Dragged and dropped",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "Shelf: clip-a.webm" })).toHaveLength(1);
+                expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(false);
+                expect((await callTool(client, "gtkx_drag_and_drop", { targetWidgetId: bin?.id })).isError).toBe(true);
+                expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(false);
+            });
+        });
+    });
+
     it("captures the shown window when MCP takes a screenshot without a window ID while a window is hidden", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

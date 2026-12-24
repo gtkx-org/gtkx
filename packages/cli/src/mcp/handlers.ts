@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { WidgetRegistry } from "./widget-registry.js";
 import { captureDisplay } from "./display-capture.js";
+import { prepareDrag } from "./drag-and-drop.js";
 import { serializeObject, serializeWidget } from "./serialize-widget.js";
 import type { TestingModule } from "./testing-loader.js";
 import { readWidgetProperties } from "./widget-properties.js";
@@ -185,7 +186,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     ),
     "widget.dragAndDrop": validated(
         ServerRequestParamsSchemas["widget.dragAndDrop"],
-        async (ctx, { sourceWidgetId, targetWidgetId, x, y }) => {
+        async (ctx, { sourceWidgetId, targetWidgetId, x, y, hold }) => {
             if (!ctx.isHeadless) {
                 throw new Error(
                     "Only a session started with --headless can drag and drop, because a drag moves the display's " +
@@ -194,13 +195,11 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             }
 
             const testing = await ctx.loadTesting();
-            const source = requireTarget(ctx.registry, testing, sourceWidgetId);
+            const source = sourceWidgetId === undefined ? null : requireTarget(ctx.registry, testing, sourceWidgetId);
             const target = requireTarget(ctx.registry, testing, targetWidgetId);
-            const { isDropped } = await interact(ctx, testing, () =>
-                testing.userEventReports.dragAndDrop(source, target, { x, y }),
-            );
+            const outcome = await interact(ctx, testing, prepareDrag(testing, source, target, { x, y, hold }));
 
-            return { success: true, isDropped };
+            return { success: true, ...outcome };
         },
     ),
     "widget.fireEvent": widgetTargeted(

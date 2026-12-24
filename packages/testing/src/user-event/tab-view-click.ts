@@ -40,4 +40,4 @@ const applyTabViewClick = (widget: Gtk.Widget): void => {
     }
 };
 
-export { applyTabViewClick, isTabViewTab };
+export { applyTabViewClick, isTabViewTab, tabViewTabFor };

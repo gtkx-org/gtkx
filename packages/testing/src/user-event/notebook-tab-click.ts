@@ -54,4 +54,4 @@ const applyTabClick = (widget: Gtk.Widget): void => {
     tab.notebook.setCurrentPage(tab.index);
 };
 
-export { applyTabClick, isNotebookTab };
+export { applyTabClick, isNotebookTab, notebookTabFor };

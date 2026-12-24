@@ -18,6 +18,7 @@ export default defineConfig({
             project(
                 "testing-pointer-crossings",
                 [
+                    "tests/drags.test.tsx",
                     "tests/library-gestures.test.tsx",
                     "tests/pointer-crossings.test.tsx",
                     "tests/motion-event-readers.test.tsx",

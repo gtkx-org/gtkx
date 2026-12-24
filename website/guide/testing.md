@@ -236,7 +236,17 @@ expect(await screen.findByText("December")).toBeVisible();
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
 
-Use `dragAndDrop(source, target)` to drag a drag source's content onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included. That pointer does not see the modifiers held with `keyboard`, so a drop cannot carry an action chosen with them, such as a copy with Control.
+Use `dragAndDrop(source, target)` to drag a drag source's content, or a widget that begins the drag itself such as a tab, onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included. That pointer does not see the modifiers held with `keyboard`, so a drop cannot carry an action chosen with them, such as a copy with Control.
+
+To test what the app does while a drag rests on a widget, wait for it in `whileOver`, which runs before the button is released. `moveTo` takes the drag on to a widget that has appeared, such as a card list in a folder that opens under the drag:
+
+```tsx
+await userEvent.dragAndDrop(screen.getByText("Card"), screen.getByText("Archive"), undefined, {
+    whileOver: async (drag) => {
+        await drag.moveTo(await screen.findByRole(Gtk.AccessibleRole.LIST));
+    },
+});
+```
 
 ### Scrolling
 

@@ -299,10 +299,14 @@ const slideShape = {
 const dragAndDropShape = {
     ...applicationIdShape,
     ...describeParams(dragAndDropParams.shape, {
-        sourceWidgetId: `Widget to drag from. ${WIDGET_ID_DESCRIPTION}`,
-        targetWidgetId: `Widget to drop onto. ${WIDGET_ID_DESCRIPTION}`,
+        sourceWidgetId:
+            "Widget to drag from. Omit it to go on with the drag that an earlier call held. " + WIDGET_ID_DESCRIPTION,
+        targetWidgetId: `Widget to drop onto, or to hold the drag over. ${WIDGET_ID_DESCRIPTION}`,
         x: "Horizontal coordinate in the target widget to drop at, in pixels from its left edge; defaults to its middle",
         y: "Vertical coordinate in the target widget to drop at, in pixels from its top edge; defaults to its middle",
+        hold:
+            "Whether to keep the button pressed over the target instead of dropping, so that a later call without " +
+            "`sourceWidgetId` can drop there or on a widget that has appeared; defaults to false",
     }),
 };
 
@@ -541,7 +545,7 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
 }
 
 type ClickResult = { isHandled?: boolean };
-type DragAndDropResult = { isDropped?: boolean };
+type DragAndDropResult = { isDropped?: boolean; isHeld?: boolean };
 type ScrollResult = { isHandled?: boolean };
 type SlideResult = { value: number };
 type PressKeysResult = {
@@ -553,7 +557,20 @@ type PressKeysResult = {
 
 const REFUSED_DROP =
     "Dragged onto the target, but no drop target there took the drop: they refused the content's type or the drag's " +
-    "actions, or their accept or drop handler refused it.";
+    "actions, or their accept or drop handler refused it. If you dragged a column title onto another one, GTK did not " +
+    "reorder the columns.";
+
+const HELD_DRAG =
+    "Holding the drag over the target. Call gtkx_drag_and_drop again without `sourceWidgetId` to drop it there or on " +
+    "another widget. Until then, use only tools that read, as the others would move or press the same pointer.";
+
+const dragAndDropText = ({ isDropped, isHeld }: DragAndDropResult): string => {
+    if (isHeld === true) {
+        return HELD_DRAG;
+    }
+
+    return isDropped === false ? REFUSED_DROP : "Dragged and dropped";
+};
 
 const UNHANDLED_SCROLL =
     "Scrolled, but nothing on the widget or its ancestors handled the scroll: no scroll handler took it, and no " +
@@ -733,11 +750,13 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view " +
                 "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
                 "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
-                "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move " +
-                "and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that starts on an " +
-                "entry reaches no gesture around it. It fails when neither the widget nor an ancestor has a drag " +
-                "gesture, and on a slider such as a `GtkScale`, whose value `gtkx_slide` sets. To drag one widget " +
-                "onto another, use `gtkx_drag_and_drop`.",
+                "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each " +
+                "move and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that " +
+                "starts on an entry reaches no gesture around it. In a session started with --headless, dragging " +
+                "the title of a `GtkColumnView`'s column resizes the column at its edge and reorders it elsewhere. " +
+                "It fails when neither the widget nor an ancestor has a drag gesture, and on a slider such as a " +
+                "`GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
+                "`gtkx_drag_and_drop`.",
             inputSchema: dragShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);
@@ -820,9 +839,12 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "onto a folder: the headless display's pointer presses on the source widget, drags and releases " +
                 "at `x` and `y` in the target widget, or its center, and GTK runs the drag and the drop as it does " +
                 "for a user. The drag sources of the source widget, or of its nearest ancestor that has one, " +
-                "provide the content. It needs a session started with --headless, and fails when neither the " +
-                "source nor an ancestor has a drag source, neither the target nor an ancestor has a drop target, " +
-                "or the pointer cannot reach the target, as when it is scrolled out of view or in a popover. The " +
+                "provide the content. Without one, the widget must drag itself, as the tabs of an `AdwTabBar` or a " +
+                "`GtkNotebook`, the titles of a reorderable `GtkColumnView` and selected text do. To drop on a widget that shows only under a drag, such as the " +
+                "page a sidebar item opens, call it with `hold` on the item, find the widget and call it again " +
+                "without `sourceWidgetId`. It needs a session started with --headless, and fails when no drag " +
+                "begins, neither the target nor an ancestor has a drop target, or the pointer cannot reach the " +
+                "target, as when it is scrolled out of view or in a popover, which also ends a held drag. The " +
                 "result says when no drop target took the drop.",
             inputSchema: dragAndDropShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
@@ -833,7 +855,7 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                     appTimeout,
                 );
 
-                return textContent(result.isDropped === false ? REFUSED_DROP : "Dragged and dropped");
+                return textContent(dragAndDropText(result));
             },
         }),
         defineTool({

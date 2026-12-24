@@ -18,7 +18,14 @@ import {
 import { GtkTextViewOverlayChild } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { closeDisplayPointer, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
+import {
+    closeDisplayPointer,
+    getAim,
+    openDisplayPointer,
+    reach,
+    renderChildren,
+    setButton,
+} from "@gtkx/testing/internal";
 import { Component, createRef, Fragment, useImperativeHandle, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
@@ -2180,7 +2187,7 @@ describe("render - TextView - pointer selection", () => {
         const pointer = await openDisplayPointer();
 
         try {
-            await reach(pointer, view, { x, y });
+            await reach(pointer, getAim(view, { x, y }));
 
             for (let press = 0; press < 2; press++) {
                 await setButton(pointer, display, true);
