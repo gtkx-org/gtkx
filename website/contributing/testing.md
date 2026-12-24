@@ -60,7 +60,7 @@ The `glitter` configuration of the `test` and `e2e` targets turns on [`future.v3
 pnpm exec nx run @gtkx/components:test:glitter -- tests/drop-down.test.tsx
 ```
 
-A package whose tests load GTK needs a `gtkx.config.ts` that uses the base configuration. Without one, its tests stay on the system's libraries, and the job fails: in CI, each test file records the GTK and libadwaita that its process has mapped, and the Glitter jobs reject any other copy. Those jobs leave out the projects that do not use the base configuration. A test must pass on both copies of GTK.
+A package whose tests load GTK needs a `gtkx.config.ts` that uses the base configuration. Without one, its tests stay on the system's libraries, and the job fails: in CI, each test file records the GTK and libadwaita that its process has mapped, and the Glitter jobs reject any other copy. `@gtkx/runtime`, whose tests run without the Vitest plugin, passes that configuration to `resolveGlitterArgs` in its `vitest.config.ts` instead. The Glitter jobs leave out the projects that do not use the base configuration. A test must pass on both copies of GTK.
 
 ## CI environment
 
