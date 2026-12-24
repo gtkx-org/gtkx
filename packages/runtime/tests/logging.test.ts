@@ -26,10 +26,10 @@ execFileSync(resolveExecutable("gcc"), [
 ]);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-test("GLib criticals are logged without failing the call or ending the process", async () => {
+test("GLib criticals are logged without failing the call or ending the process", async ({ signal: testSignal }) => {
     const child = spawn(process.execPath, ["--import", loader, fixture, library], {
         stdio: ["ignore", "pipe", "pipe"],
-        timeout: 20_000,
+        signal: testSignal,
         killSignal: "SIGKILL",
     });
     const read = collectOutput(child);

@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { collectOutput, waitForMarker } from "./helpers/child-output.js";
 
 type SignalledExit = {
@@ -18,9 +18,17 @@ const FIXTURE_ARGS = ["--import", TSX_LOADER, FIXTURE];
 const READY_MARKER = "READY";
 const READY_SUBJECT = "the exit fixture";
 const EXIT_MARKER = "ONEXIT RAN";
-const READY_TIMEOUT_MS = 20_000;
 const HANDLED_EXIT_CODE = 7;
-const CLOSE_TIMEOUT_MS = 20_000;
+
+const startFixture = (mode?: string): ChildProcess => {
+    const args = mode === undefined ? FIXTURE_ARGS : [...FIXTURE_ARGS, mode];
+    const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+    onTestFinished(() => {
+        child.kill("SIGKILL");
+    });
+
+    return child;
+};
 
 const waitForClose = (child: ChildProcess): Promise<SignalledExit> =>
     new Promise<SignalledExit>((resolve) => {
@@ -30,42 +38,22 @@ const waitForClose = (child: ChildProcess): Promise<SignalledExit> =>
     });
 
 const runUntilSignalled = async (signal: NodeJS.Signals, mode?: string): Promise<SignalledRun> => {
-    const args = mode === undefined ? FIXTURE_ARGS : [...FIXTURE_ARGS, mode];
-    const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = startFixture(mode);
     const read = collectOutput(child);
     const closed = waitForClose(child);
+    await waitForMarker({ child, read, marker: READY_MARKER, subject: READY_SUBJECT });
+    child.kill(signal);
+    const exit = await closed;
 
-    try {
-        await waitForMarker({
-            child,
-            read,
-            marker: READY_MARKER,
-            subject: READY_SUBJECT,
-            timeoutMs: READY_TIMEOUT_MS,
-        });
-
-        child.kill(signal);
-        const exit = await closed;
-        return { output: read(), ...exit };
-    } finally {
-        child.kill("SIGKILL");
-        await closed;
-    }
+    return { output: read(), ...exit };
 };
 
 const runToCompletion = async (mode: string): Promise<SignalledRun> => {
-    const child = spawn(process.execPath, [...FIXTURE_ARGS, mode], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = startFixture(mode);
     const read = collectOutput(child);
-    const timer = setTimeout(() => {
-        child.kill("SIGKILL");
-    }, CLOSE_TIMEOUT_MS);
+    const exit = await waitForClose(child);
 
-    try {
-        const exit = await waitForClose(child);
-        return { output: read(), ...exit };
-    } finally {
-        clearTimeout(timer);
-    }
+    return { output: read(), ...exit };
 };
 
 describe("onExit for a process stopped by a signal", () => {

@@ -8,17 +8,19 @@ const fixture = fileURLToPath(new URL("./fixtures/released-objects.ts", import.m
 const finalizedHandle = fileURLToPath(new URL("./fixtures/finalized-handle.ts", import.meta.url));
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
-test("every use of an object released at exit throws, while quit runs teardown and after it returns", async () => {
-    const { stdout, stderr } = await run(process.execPath, ["--import", loader, fixture], { timeout: 20_000 });
+test("every use of an object released at exit throws, while quit runs teardown and after it returns", async ({
+    signal,
+}) => {
+    const { stdout, stderr } = await run(process.execPath, ["--import", loader, fixture], { signal });
     const returned: unknown = JSON.parse(stdout);
 
     expect(returned).toEqual({ "during quit": [], "after quit": [] });
     expect(stderr).toBe("");
 });
 
-test("a handle whose object was finalized before quit throws, as does an object quit released", async () => {
+test("a handle whose object was finalized before quit throws, as does an object quit released", async ({ signal }) => {
     const { stdout } = await run(process.execPath, ["--expose-gc", "--import", loader, finalizedHandle], {
-        timeout: 20_000,
+        signal,
     });
 
     expect(JSON.parse(stdout)).toEqual({ beforeQuit: "Error", afterQuit: "Error" });

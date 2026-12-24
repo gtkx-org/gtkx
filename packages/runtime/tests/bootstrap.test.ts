@@ -7,20 +7,20 @@ const run = promisify(execFile);
 const fixture = fileURLToPath(new URL("./fixtures/bootstrap.ts", import.meta.url));
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
-const importBeforeWorker = async (target: string): Promise<unknown> => {
-    const result = await run(process.execPath, ["--import", loader, fixture, target], { timeout: 10_000 });
+const importBeforeWorker = async (signal: AbortSignal, target: string): Promise<unknown> => {
+    const result = await run(process.execPath, ["--import", loader, fixture, target], { signal });
 
     return JSON.parse(result.stdout);
 };
 
-test("importing @gtkx/native leaves the main context available to the runtime thread", async () => {
-    expect(await importBeforeWorker("@gtkx/native")).toEqual({ typeName: "gint" });
+test("importing @gtkx/native leaves the main context available to the runtime thread", async ({ signal }) => {
+    expect(await importBeforeWorker(signal, "@gtkx/native")).toEqual({ typeName: "gint" });
 });
 
-test.each(["@gtkx/runtime", "@gtkx/runtime/internal", "leaf"])(
+test.for(["@gtkx/runtime", "@gtkx/runtime/internal", "leaf"])(
     "importing %s initializes the runtime before module-level bindings execute",
-    async (target) => {
-        expect(await importBeforeWorker(target)).toHaveProperty("error");
+    async (target, { signal }) => {
+        expect(await importBeforeWorker(signal, target)).toHaveProperty("error");
     },
 );
 
