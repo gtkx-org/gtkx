@@ -1,3 +1,4 @@
+import { PdfSurface } from "@gtkx/cairo";
 import * as Regress from "@gtkx/gi/regress";
 import {
     type ExternalObject,
@@ -8,7 +9,7 @@ import {
     writePointerField,
 } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 test("caller-allocated Cairo matrices own independent writable storage", () => {
     const matrix = Regress.testCairoMatrixOutCallerAllocates();
@@ -125,4 +126,22 @@ test("full Cairo callback returns survive source collection and expire the callb
     }
     const expired = callbackSource;
     expect(() => readPointerField(expired, t.int32, 0)).toThrow();
+});
+
+test("a Cairo surface collected without being finished writes the rest of its stream", async () => {
+    const chunks: Uint8Array[] = [];
+    (() => {
+        PdfSurface.createForStream((chunk) => chunks.push(chunk), 10, 10);
+    })();
+    expect(await didSettle(() => chunks.length > 0)).toBe(true);
+    expect(Buffer.concat(chunks).toString("latin1")).toMatch(/^%PDF-[^]*%%EOF\n$/);
+});
+
+test("a finished Cairo surface is collected although its write function refers to it", async () => {
+    await expectReleased(() => {
+        const surface: PdfSurface = PdfSurface.createForStream(() => surface, 10, 10);
+        surface.finish();
+
+        return [surface];
+    });
 });

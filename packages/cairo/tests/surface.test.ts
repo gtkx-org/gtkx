@@ -22,7 +22,7 @@ import {
 } from "@gtkx/cairo";
 import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle } from "@gtkx/runtime/internal";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -166,6 +166,43 @@ describe("ImageSurface", () => {
         expect(dimensions(loaded)).toEqual([3, 2]);
         const [blue, green, red] = loaded.getData();
         expect([red, green, blue]).toEqual([0, 255, 0]);
+    });
+
+    it("round-trips an image through a PNG stream", () => {
+        const image = createImage(3, 2);
+        const ctx = Context.create(image);
+        ctx.setSourceRgb(0, 1, 0);
+        ctx.paint();
+        const chunks: Uint8Array[] = [];
+        expect(image.writeToPngStream((chunk) => chunks.push(chunk))).toBe(Status.SUCCESS);
+        const path = join(outputDir, "stream.png");
+        writeFileSync(path, Buffer.concat(chunks));
+        const loaded = ImageSurface.createFromPng(path);
+        expect(dimensions(loaded)).toEqual([3, 2]);
+        expect(loaded.getData()).toEqual(image.getData());
+    });
+
+    it("throws the error of a PNG stream's write function, which is not called again", () => {
+        let calls = 0;
+        expect(() =>
+            createImage().writeToPngStream(() => {
+                calls += 1;
+                throw new RangeError("full");
+            }),
+        ).toThrow(RangeError);
+        expect(calls).toBe(1);
+    });
+
+    it("can be marked dirty once a recording used it as a source", () => {
+        const image = createImage();
+        const cr = Context.create(new RecordingSurface(Content.COLOR_ALPHA));
+        cr.setSourceSurface(image, 0, 0);
+        cr.paint();
+        image.markDirty();
+        cr.setSourceSurface(image, 0, 0);
+        cr.paint();
+        image.markDirtyRectangle(0, 0, 1, 1);
+        expect(image.status()).toBe(Status.SUCCESS);
     });
 
     it("exposes device offset, scale and fallback resolution", () => {
@@ -366,6 +403,56 @@ describe("ImageSurface.setData", () => {
     });
 });
 
+describe("Surface.setMimeData", () => {
+    const createJpegHeader = (): Uint8Array =>
+        new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 2, 0, 2, 1, 1, 0x11, 0, 0xff, 0xd9]);
+
+    const createPhoto = (): ImageSurface => {
+        const photo = createImage(2, 2);
+        photo.setMimeData("image/jpeg", createJpegHeader());
+
+        return photo;
+    };
+
+    const embedsJpeg = (photo: Surface): boolean => {
+        const chunks: Uint8Array[] = [];
+        const pdf = PdfSurface.createForStream((chunk) => chunks.push(chunk), 2, 2);
+        const cr = Context.create(pdf);
+        cr.setSourceSurface(photo, 0, 0);
+        cr.paint();
+        pdf.finish();
+
+        return Buffer.concat(chunks).includes(createJpegHeader());
+    };
+
+    it("embeds a copy of the bytes in a PDF that paints the surface", () => {
+        const photo = createImage(2, 2);
+        const jpeg = createJpegHeader();
+        photo.setMimeData("image/jpeg", jpeg);
+        jpeg.fill(0);
+        expect(embedsJpeg(photo)).toBe(true);
+        expect(embedsJpeg(createImage(2, 2))).toBe(false);
+    });
+
+    it.each<[string, (photo: ImageSurface) => void]>([
+        ["setData", (photo) => photo.setData(photo.getData().fill(255))],
+        ["markDirty", (photo) => photo.markDirty()],
+        ["markDirtyRectangle", (photo) => photo.markDirtyRectangle(0, 0, 1, 1)],
+        ["drawing", (photo) => Context.create(photo).paint()],
+    ])("drops the bytes once %s changes the pixels", (_name, change) => {
+        const photo = createPhoto();
+        change(photo);
+        expect(photo.status()).toBe(Status.SUCCESS);
+        expect(embedsJpeg(photo)).toBe(false);
+    });
+
+    it("throws once the surface is finished", () => {
+        const photo = createImage(2, 2);
+        photo.finish();
+        expect(() => photo.setMimeData("image/jpeg", createJpegHeader())).toThrow();
+    });
+});
+
 describe("ImageSurface pixel memory", () => {
     const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -391,9 +478,9 @@ describe("ImageSurface pixel memory", () => {
 
 describe("PdfSurface, PsSurface and SvgSurface", () => {
     const VECTOR_SURFACES = [
-        ["PdfSurface", PdfSurface, SurfaceType.PDF, "drawing.pdf", /^%PDF-1\.7\n/],
-        ["PsSurface", PsSurface, SurfaceType.PS, "drawing.ps", /^%!PS-Adobe-3\.0\n/],
-        ["SvgSurface", SvgSurface, SurfaceType.SVG, "drawing.svg", /^<\?xml [^>]*>\s*<svg /],
+        ["PdfSurface", PdfSurface, SurfaceType.PDF, "drawing.pdf", /^%PDF-1\.7\n[^]*%%EOF\n$/],
+        ["PsSurface", PsSurface, SurfaceType.PS, "drawing.ps", /^%!PS-Adobe-3\.0\n[^]*%%EOF\n$/],
+        ["SvgSurface", SvgSurface, SurfaceType.SVG, "drawing.svg", /^<\?xml [^>]*>\s*<svg [^]*<\/svg>\n$/],
     ] as const;
 
     const drawing = (cr: Context): void => {
@@ -404,16 +491,19 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
 
     const readText = (path: string): string => readFileSync(path, "latin1");
 
-    it.each(VECTOR_SURFACES)("%s writes what one drawing routine draws to a file", (_name, cls, type, file, header) => {
-        const path = join(outputDir, file);
-        const surface = new cls(path, 200, 100);
-        const cr = Context.create(surface);
-        drawing(cr);
-        expect(cr.getTarget()).toBeInstanceOf(cls);
-        surface.finish();
-        expect(surface.getType()).toBe(type);
-        expect(readText(path)).toMatch(header);
-    });
+    it.each(VECTOR_SURFACES)(
+        "%s writes what one drawing routine draws to a file",
+        (_name, cls, type, file, document) => {
+            const path = join(outputDir, file);
+            const surface = new cls(path, 200, 100);
+            const cr = Context.create(surface);
+            drawing(cr);
+            expect(cr.getTarget()).toBeInstanceOf(cls);
+            surface.finish();
+            expect(surface.getType()).toBe(type);
+            expect(readText(path)).toMatch(document);
+        },
+    );
 
     it.each(VECTOR_SURFACES)("%s creates the same surface through its static", (_name, cls, type, file) => {
         const surface = cls.create(join(outputDir, `static-${file}`), 10, 10);
@@ -432,6 +522,50 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
             surface.finish();
         }).toThrow();
         expect(surface.status()).toBe(Status.WRITE_ERROR);
+    });
+
+    it.each(VECTOR_SURFACES)(
+        "%s passes a stream what it would write to a file",
+        (_name, cls, type, _file, document) => {
+            const chunks: Uint8Array[] = [];
+            const surface = cls.createForStream((chunk) => chunks.push(chunk), 200, 100);
+            expect(surface).toBeInstanceOf(cls);
+            expect(surface.getType()).toBe(type);
+            drawing(Context.create(surface));
+            surface.finish();
+            expect(Buffer.concat(chunks).toString("latin1")).toMatch(document);
+        },
+    );
+
+    it.each(VECTOR_SURFACES)("%s throws the error of its write function from finish", (_name, cls) => {
+        let calls = 0;
+        const surface = cls.createForStream(
+            () => {
+                calls += 1;
+                throw new RangeError("full");
+            },
+            10,
+            10,
+        );
+        drawing(Context.create(surface));
+        expect(() => {
+            surface.finish();
+        }).toThrow(RangeError);
+        expect(surface.status()).toBe(Status.WRITE_ERROR);
+        expect(calls).toBe(1);
+    });
+
+    it("exits cleanly while a stream is unfinished", () => {
+        const script = [
+            'import { PdfSurface, PsSurface, SvgSurface } from "@gtkx/cairo";',
+            "globalThis.surfaces = [PdfSurface, PsSurface, SvgSurface].map((cls) => cls.createForStream(() => {}, 10, 10));",
+        ].join("\n");
+        const child = spawnSync(
+            process.execPath,
+            ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
+            { encoding: "utf8", timeout: 60_000 },
+        );
+        expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
     });
 
     it("writes a PDF page per page drawn, each at the size set before drawing on it", () => {

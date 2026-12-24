@@ -6,6 +6,7 @@ type BoxedDescriptor = ReturnType<typeof t.boxed>;
 
 const CAIRO_LIBRARY = "libcairo.so.2";
 const CAIRO_GOBJECT_LIBRARY = "libcairo-gobject.so.2";
+const GOBJECT_LIBRARY = "libgobject-2.0.so.0";
 
 const CONTEXT_T: BoxedDescriptor = t.boxed("CairoContext", {
     ownership: "borrowed",
@@ -132,6 +133,15 @@ const PATH_T: BoxedDescriptor = t.boxed("cairo_path_t", {
 
 const PATH_FULL_T: BoxedDescriptor = { ...PATH_T, ownership: "full" };
 
+const CLOSURE_T: BoxedDescriptor = t.boxed("GClosure", {
+    ownership: "borrowed",
+    sharedLibrary: GOBJECT_LIBRARY,
+    getTypeFnName: "g_closure_get_type",
+    size: 40,
+});
+
+const CLOSURE_FULL_T: BoxedDescriptor = { ...CLOSURE_T, ownership: "full" };
+
 const DOUBLE_BUFFER_T: BoxedDescriptor = t.boxed("double[]", { ownership: "borrowed", sharedLibrary: CAIRO_LIBRARY });
 
 const bindCairo = (symbol: string, args: Descriptor[], returns: Descriptor): BoundFunction =>
@@ -165,6 +175,8 @@ export {
     bindCairo,
     type BoundFunction,
     cairoGType,
+    CLOSURE_FULL_T,
+    CLOSURE_T,
     CONTEXT_FULL_T,
     CONTEXT_T,
     DEVICE_T,
@@ -175,6 +187,7 @@ export {
     FONT_OPTIONS_FULL_T,
     FONT_OPTIONS_T,
     GLYPH_T,
+    GOBJECT_LIBRARY,
     MATRIX_T,
     PATH_FULL_T,
     PATH_T,

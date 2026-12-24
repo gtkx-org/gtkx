@@ -142,6 +142,49 @@ exportCard(new PsSurface("card.ps", 200, 100));
 
 Sizes are in points, 1/72 inch. Call `cr.showPage()` to start another page of a PDF or PostScript file, and `setSize()` before drawing on a page to change its size. `finish()` completes the file. The [`PdfSurface`](/reference/@gtkx/cairo/classes/PdfSurface), [`PsSurface`](/reference/@gtkx/cairo/classes/PsSurface) and [`SvgSurface`](/reference/@gtkx/cairo/classes/SvgSurface) references cover metadata, outlines, versions and units.
 
+To get the bytes instead of a file, for the clipboard, a drag or a `Gio.File` without a local path, create the surface with `createForStream()`. It passes the output to a function as Cairo writes it:
+
+```ts
+import { Context, SvgSurface } from "@gtkx/cairo";
+
+const svgBytes = (draw: (cr: Context) => void): Uint8Array => {
+    const chunks: Uint8Array[] = [];
+    const surface = SvgSurface.createForStream(
+        (chunk) => chunks.push(chunk),
+        200,
+        100,
+    );
+    using cr = Context.create(surface);
+    draw(cr);
+    surface.finish();
+    return Buffer.concat(chunks);
+};
+```
+
+A photo painted on a PDF is stored as its pixels, which take many times the space of its JPEG file. Attach the file's bytes to the image surface with [`setMimeData()`](/reference/@gtkx/cairo/classes/Surface#setmimedata), and Cairo embeds them unchanged:
+
+```ts
+import { Context, Format, ImageSurface, PdfSurface } from "@gtkx/cairo";
+import * as Gdk from "@gtkx/gi/gdk";
+import { readFileSync } from "node:fs";
+
+const texture = Gdk.Texture.newFromFilename("photo.jpg");
+const [pixels] = new Gdk.TextureDownloader(texture).downloadBytes();
+const photo = new ImageSurface(
+    Format.ARGB32,
+    texture.getWidth(),
+    texture.getHeight(),
+);
+photo.setData(pixels.getData() ?? new Uint8Array());
+photo.setMimeData("image/jpeg", readFileSync("photo.jpg"));
+
+const pdf = new PdfSurface("photo.pdf", photo.getWidth(), photo.getHeight());
+using cr = Context.create(pdf);
+cr.setSourceSurface(photo, 0, 0);
+cr.paint();
+pdf.finish();
+```
+
 ## Print
 
 `Gtk.PrintOperation` shows GTK's print dialog and draws each page with Cairo. An operation runs once, so create one for each print. Set the page count in its `begin-print` handler, and draw each page in `draw-page`, where the print context gives you the page's Cairo context and size:
