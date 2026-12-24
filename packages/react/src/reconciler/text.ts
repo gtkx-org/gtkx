@@ -8,7 +8,7 @@ import type { ContentChild, ContentKind, ElementNode, Instance, ParentNode, Text
 import type { Props } from "./registry.js";
 import { runCommitWork } from "./commit-errors.js";
 import { ELEMENT_KIND, isUncommitted, TEXT_KIND } from "./node.js";
-import { applyMutation, applyWrite } from "./signals.js";
+import { applyMutation, applyPlacement, applyWrite } from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 
@@ -125,12 +125,12 @@ const charsIn = (text: string, from: number, to: number): number => {
 
 const charLength = (text: string): number => charsIn(text, 0, text.length);
 
-const bufferText = (buffer: Gtk.TextBuffer): string =>
-    buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false);
+const bufferText = (buffer: Gtk.TextBuffer, includesHidden: boolean): string =>
+    buffer.getText(buffer.getStartIter(), buffer.getEndIter(), includesHidden);
 
 const currentText = (object: GObject.Object): string | null => {
     if (object instanceof Gtk.TextBuffer) {
-        return bufferText(object);
+        return bufferText(object, false);
     }
 
     if (object instanceof Gtk.Editable || object instanceof Gtk.EntryBuffer) {
@@ -156,8 +156,16 @@ const holdText = (buffer: Gtk.TextBuffer, text: string): string => {
     return text;
 };
 
-/** The text of `buffer`, read from it only when something other than GTKX changed it since GTKX last wrote or read it. */
-const heldText = (buffer: Gtk.TextBuffer): string => heldTexts.get(buffer) ?? holdText(buffer, bufferText(buffer));
+/**
+ * The text of `buffer` to compare with `rendered`, read from it only when something other than GTKX changed it since GTKX
+ * last wrote or read it, or when that text differs from `rendered`. It leaves out the text that tags hide, as the
+ * buffer's own `text` does, unless `rendered` includes it.
+ */
+const heldText = (buffer: Gtk.TextBuffer, rendered: unknown): string => {
+    const held = heldTexts.get(buffer) ?? bufferText(buffer, false);
+
+    return holdText(buffer, held !== rendered && bufferText(buffer, true) === rendered ? rendered : held);
+};
 
 /** How many characters `held` and `next` share at their start. */
 const sharedStart = (held: readonly string[], next: readonly string[]): number => {
@@ -811,29 +819,42 @@ const applyEdits = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): void
     }
 };
 
-/**
- * Makes `buffer` hold `runs`, writing only the characters that differ from what it holds, so the cursor, the selection
- * and the tags on the rest stay. The write replaces the buffer's undo history, as a `text` write does; when the buffer
- * already holds the runs, such as the text the user typed, nothing is written. Returns the changes in the order they
- * appear in the buffer.
- */
-const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): TextChange[] => {
+/** Returns the edits, in the order they appear in `buffer`, that make it hold `runs`: none when it already does. */
+const diffRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): ContentEdit[] => {
     let start = 0;
-    const edits = runs.flatMap((run) => {
+
+    return runs.flatMap((run) => {
         const end = run.anchor === null ? buffer.getCharCount() : buffer.getIterAtChildAnchor(run.anchor).getOffset();
-        const runEdits = diffContent(buffer, start, end, run);
+        const edits = diffContent(buffer, start, end, run);
         start = end + 1;
 
-        return runEdits;
+        return edits;
     });
+};
 
-    if (edits.length > 0) {
-        buffer.beginIrreversibleAction();
-        applyEdits(buffer, edits);
-        buffer.endIrreversibleAction();
+/**
+ * Applies `edits` of the content children of `node` to its `buffer`, so the tags on the rest stay. As a `text` write
+ * does, it replaces the undo history and keeps the cursor and the selection, except that the first text of an empty
+ * buffer leaves the cursor after it. The handlers of the other properties it changes run after the commit.
+ */
+const writeEdits = (node: ElementNode, buffer: Gtk.TextBuffer, edits: ContentEdit[]): void => {
+    if (edits.length === 0) {
+        return;
     }
 
-    return edits;
+    const isEmpty = buffer.getCharCount() === 0;
+
+    applyPlacement(node, () => {
+        applyWrite(TEXT_PROP, () => {
+            keepingBufferSelection(buffer, () => {
+                buffer.beginIrreversibleAction();
+                applyEdits(buffer, edits);
+                buffer.endIrreversibleAction();
+
+                return isEmpty ? [] : edits;
+            });
+        });
+    });
 };
 
 /**
@@ -993,10 +1014,11 @@ const syncBuffer = (node: ElementNode): void => {
 
     const written = writtenContents.getOrInsertComputed(buffer, trackContent);
     const change = outsideChange(buffer, written);
+    const edits = diffRuns(buffer, layout.runs);
+    const changes = [...edits, change];
+    writeEdits(node, buffer, edits);
 
     applyMutation(() => {
-        const changes = [...writeRuns(buffer, layout.runs), change];
-
         for (const anchor of layout.anchors) {
             attachAnchoredWidget(node.bufferView, anchor);
         }

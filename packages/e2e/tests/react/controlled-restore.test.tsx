@@ -27,6 +27,8 @@ import { act, render, screen, type TypeOptions, userEvent } from "@gtkx/testing"
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { getBufferText } from "../helpers/buffer-text.js";
+import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.js";
 
 type Answer<V> = (proposed: V, current: V | undefined) => V | undefined;
 type FieldProps<V> = { value: V | undefined; onUserChange: (proposed: V) => void };
@@ -168,6 +170,19 @@ const BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     read: viewText,
 };
 
+const WHOLE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
+    ...BUFFER_TEXT,
+    name: "GtkTextBuffer text with what its tags hide",
+    field: ({ value, onUserChange }) => (
+        <GtkTextView
+            ref={textViewRef}
+            buffer={
+                <GtkTextBuffer text={value as string} onChanged={(buffer) => onUserChange(getBufferText(buffer))} />
+            }
+        />
+    ),
+};
+
 const CASES: ControlledCase<boolean | number | string>[] = [
     ENTRY_TEXT,
     BUFFER_TEXT,
@@ -290,6 +305,18 @@ const CASES: ControlledCase<boolean | number | string>[] = [
         read: () => mounted(notebookRef).getCurrentPage(),
     },
 ];
+
+/** Hides the text of the text view's buffer from `offset` to its end, as an editor that folds a section does. */
+const hideTextFrom = async (offset: number): Promise<Gtk.TextBuffer> => {
+    const buffer = mounted(textViewRef).getBuffer();
+    const tag = new Gtk.TextTag({ invisible: true });
+    await act(() => {
+        buffer.getTagTable().add(tag);
+        buffer.applyTag(tag, buffer.getIterAtOffset(offset), buffer.getEndIter());
+    });
+
+    return buffer;
+};
 
 const renderField = async <V,>(testCase: ControlledCase<V>, initial: V | undefined, answer: Answer<V> | null) => {
     const Field = testCase.field;
@@ -575,6 +602,26 @@ describe("controlled props", () => {
         });
     });
 
+    it("keeps an image in a buffer with hidden text whose handler renders all of its text", async () => {
+        await renderField(WHOLE_BUFFER_TEXT, "Title\nDetails", accept);
+        const buffer = await hideTextFrom(5);
+        await act(() => {
+            buffer.insertPaintable(buffer.getStartIter(), lookupIconPaintable("folder-symbolic"));
+        });
+        await userEvent.type(mounted(textViewRef), "A", { initialSelectionStart: 1 });
+        expect(getBufferText(buffer)).toBe("ATitle\nDetails");
+        expect(countPaintables(buffer)).toBe(1);
+    });
+
+    it("keeps the hidden text of a buffer whose handler renders only the text it shows", async () => {
+        await renderField(BUFFER_TEXT, "Title\nDetails", accept);
+        const buffer = await hideTextFrom(5);
+        await userEvent.type(mounted(textViewRef), "A", { initialSelectionStart: 0 });
+        expect(viewText()).toBe("ATitle");
+        expect(getBufferText(buffer)).toBe("ATitle\nDetails");
+        expect(buffer.canUndo).toBe(true);
+    });
+
     it("reads a text buffer's text once per edit and not when the app renders it again", async () => {
         const rerenders: (() => void)[] = [];
         const Editor = (): ReactNode => {
@@ -604,6 +651,15 @@ describe("controlled props", () => {
             expect(viewText()).toBe("one");
             await userEvent.keyboard(mounted(textViewRef), REDO);
             expect(viewText()).toBe("one two");
+        });
+
+        it("undoes a word typed into a buffer with hidden text whose handler renders all of it", async () => {
+            await renderField(WHOLE_BUFFER_TEXT, "Title\nDetails", accept);
+            const buffer = await hideTextFrom(5);
+            await userEvent.type(mounted(textViewRef), "Sub", { initialSelectionStart: 0 });
+            expect(getBufferText(buffer)).toBe("SubTitle\nDetails");
+            await userEvent.keyboard(mounted(textViewRef), UNDO);
+            expect(getBufferText(buffer)).toBe("Title\nDetails");
         });
 
         it("starts over when the app renders other text", async () => {
