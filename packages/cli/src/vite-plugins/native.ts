@@ -1,6 +1,6 @@
 import type { Plugin, Rollup } from "vite";
 import { GLITTER_LOADER_FILENAME } from "@gtkx/config/internal";
-import { isPathWithin } from "@gtkx/utils";
+import { isPathWithin, warn } from "@gtkx/utils";
 import { cpSync, readFileSync, realpathSync } from "node:fs";
 import { arch, platform } from "node:os";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
@@ -18,6 +18,7 @@ type AddonReferences = {
 };
 
 const GLITTER_DIRNAME = "glitter";
+const GLITTER_LOADER_PATH = `${GLITTER_DIRNAME}/${GLITTER_LOADER_FILENAME}`;
 const LOCAL_ADDON = /^\.\.?\/(?:.*\.node|(?:.*\/)?build\/(?:Release|Debug)\/[^/.]+)$/;
 const ADDON_FILE = /(?:\.node)?$/;
 const ADDON_URL = /\.node\?url$/;
@@ -151,6 +152,11 @@ const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Roll
     };
 };
 
+const hasModule = (bundle: Rollup.OutputBundle, path: string): boolean =>
+    Object.values(bundle).some(
+        (output) => output.type === "chunk" && output.moduleIds.some((id) => stripQuery(id) === path),
+    );
+
 function gtkxNative(root: string, glitterDirs: string[]): Plugin {
     let cachedLoaderPath: string | undefined;
     let addons: AddonReferences | null = null;
@@ -171,7 +177,7 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
                 glitter: glitterDirs.map((dir) =>
                     this.emitFile({
                         type: "asset",
-                        fileName: `${GLITTER_DIRNAME}/${GLITTER_LOADER_FILENAME}`,
+                        fileName: GLITTER_LOADER_PATH,
                         source: readFileSync(join(dir, GLITTER_LOADER_FILENAME)),
                     }),
                 ),
@@ -217,7 +223,23 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
             return JSON.stringify(relativePath.startsWith("../") ? relativePath : `./${relativePath}`);
         },
 
-        writeBundle() {
+        generateBundle(_options, bundle) {
+            if (!hasModule(bundle, loaderPath())) {
+                delete bundle[BINDING_FILENAME];
+                delete bundle[GLITTER_LOADER_PATH];
+            } else if (glitterDirs.length === 0) {
+                warn(
+                    "The built app loads the system's GTK and libadwaita. GTKX 3 will build it with its own copies of " +
+                        "them; set future.v3UseGlitter to do so now.",
+                );
+            }
+        },
+
+        writeBundle(_options, bundle) {
+            if (bundle[GLITTER_LOADER_PATH] === undefined) {
+                return;
+            }
+
             const outDir = resolve(root, this.environment.config.build.outDir);
 
             for (const dir of glitterDirs) {

@@ -996,7 +996,9 @@ export const cards = (count: number) =>
                 ...location,
             });
         }
-        expect(module?.["build-commands"]).toContain("cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter");
+        expect(module?.["build-commands"]).toContain(
+            "test ! -d dist/glitter || cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter",
+        );
     });
 
     it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {

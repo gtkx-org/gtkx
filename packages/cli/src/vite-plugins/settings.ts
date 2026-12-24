@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { AssetEmitter } from "./asset-emitter.js";
-import { outputRootUrlExpression, prependBanner } from "../internal/banner.js";
+import { prependBanner, searchPathBanner } from "../internal/banner.js";
 import { DEFAULT_ENTRY_BASE } from "../internal/entry-arg.js";
 import { SOURCE_ID_RE } from "../internal/source-imports.js";
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
@@ -71,15 +71,7 @@ const VIRTUAL_INSTALLED_RE = new RegExp(`^${VIRTUAL_INSTALLED_PREFIX}`);
 const INSTALLED_SCHEMA_RE = new RegExp(`^${INSTALLED_SCHEMA_PREFIX}`);
 const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
 
-const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string =>
-    [
-        "globalThis.process.env.GSETTINGS_SCHEMA_DIR = [",
-        `    ${outputRootUrlExpression(chunk)},`,
-        "    globalThis.process.env.GSETTINGS_SCHEMA_DIR,",
-        "]",
-        "    .filter(Boolean)",
-        '    .join(":");',
-    ].join("\n");
+const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string => searchPathBanner(chunk, "GSETTINGS_SCHEMA_DIR", "");
 
 const ensureSchemaEnv = (state: PluginState): SchemaEnv =>
     (state.schemaEnv ??= createSchemaEnv(state.rootDir, state.settingsSchemas));
