@@ -232,7 +232,10 @@ const wrapEvent = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
  * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: GTK has laid it out, and it is not behind
  * an open Adwaita dialog or inside a widget of its window or popover whose can-target property is off.
  */
-const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> =>
+const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> => wrapPointerSteps(widget, steps);
+
+/** Like {@link wrapPointerEvent}, for steps that depend on what the ones before them did. */
+const wrapPointerSteps = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
     dispatchWhenActionable(widget, createPointerFailureFinder(), steps);
 
 /**
@@ -247,4 +250,4 @@ const joinSteps =
         }
     };
 
-export { describeWidget, getPointerTarget, joinSteps, waitForPointer, wrapEvent, wrapPointerEvent };
+export { describeWidget, getPointerTarget, joinSteps, waitForPointer, wrapEvent, wrapPointerEvent, wrapPointerSteps };

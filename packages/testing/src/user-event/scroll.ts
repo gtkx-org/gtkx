@@ -1,9 +1,12 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
+import { turnWheel } from "./display-pointer.js";
+import { canUseDisplayPointer, useDisplayPointer } from "./display-press.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import { locateTarget } from "./pointer-target.js";
 import {
@@ -40,11 +43,13 @@ const discreteAxes: WeakMap<Gtk.EventControllerScroll, [DiscreteAxis, DiscreteAx
 
 const isOwnController = (controller: Gtk.EventControllerScroll): boolean => !hasSignalListener(controller);
 
+const isKnownController = (controller: Gtk.EventControllerScroll, owner: Gtk.Widget): boolean =>
+    !isOwnController(controller) ||
+    owner instanceof Gtk.ScrolledWindow ||
+    NOTCH_TAKERS.some((type) => owner instanceof type);
+
 const isReached = (controller: Gtk.EventControllerScroll, owner: Gtk.Widget, target: Gtk.Widget): boolean =>
-    runsFor(controller, owner, target) &&
-    (!isOwnController(controller) ||
-        owner instanceof Gtk.ScrolledWindow ||
-        NOTCH_TAKERS.some((type) => owner instanceof type));
+    runsFor(controller, owner, target) && isKnownController(controller, owner);
 
 /** The scroll controllers of a widget that a scroll on `target` reaches, in the order GTK runs them. */
 const scrollControllersFor = (owner: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerScroll[] =>
@@ -155,12 +160,14 @@ const moveBy = (adjustment: Gtk.Adjustment, delta: number): boolean => {
 const mayScroll = (scrollbar: Gtk.Widget, policy: Gtk.PolicyType): boolean =>
     scrollbar.getChildVisible() || policy === Gtk.PolicyType.EXTERNAL;
 
+type ScrolledAxis = { adjustment: Gtk.Adjustment; delta: number };
+
 /**
- * Scrolls a scrolled window by pixels where its own scroll controller scrolls it by notches. As in GTK, Shift swaps the
- * axes, it moves along each axis that shows a scrollbar, and it leaves the scroll to its ancestors when the scroll
- * runs along an axis without a scrollbar before the swap, or an axis it moves along already shows its end.
+ * The axes of a scrolled window that a scroll moves along, or null when the window leaves the scroll to its ancestors.
+ * As in GTK, Shift swaps the axes, the window moves along each axis that shows a scrollbar, and it leaves alone a
+ * scroll that runs along an axis without a scrollbar before the swap.
  */
-const scrollWindow = (window: Gtk.ScrolledWindow, { x, y, modifiers }: Scroll): boolean => {
+const findScrolledAxes = (window: Gtk.ScrolledWindow, { x, y, modifiers }: Scroll): ScrolledAxis[] | null => {
     const horizontal = {
         adjustment: window.getHadjustment(),
         isScrollable: mayScroll(window.getHscrollbar(), window.hscrollbarPolicy),
@@ -170,17 +177,28 @@ const scrollWindow = (window: Gtk.ScrolledWindow, { x, y, modifiers }: Scroll): 
         isScrollable: mayScroll(window.getVscrollbar(), window.vscrollbarPolicy),
     };
     const [dx, dy] = (modifiers & Gdk.ModifierType.SHIFT_MASK) === 0 ? [x, y] : [y, x];
-    const moved = [
+    const axes = [
         { ...horizontal, delta: dx },
         { ...vertical, delta: dy },
     ].filter(({ delta, isScrollable }) => delta !== 0 && isScrollable);
+    const isTaken = (x !== 0 || y !== 0) && (x === 0 || horizontal.isScrollable) && (y === 0 || vertical.isScrollable);
 
-    if (moved.length === 0) {
-        return (x !== 0 || y !== 0) && (x === 0 || horizontal.isScrollable) && (y === 0 || vertical.isScrollable);
-    }
-
-    return moved.map(({ adjustment, delta }) => moveBy(adjustment, delta)).every(Boolean);
+    return axes.length > 0 || isTaken ? axes : null;
 };
+
+/**
+ * Scrolls a scrolled window by pixels where its own scroll controller scrolls it by notches, and returns whether it
+ * took the scroll: it leaves the scroll to its ancestors when an axis it moves along already shows its end.
+ */
+const scrollWindow = (window: Gtk.ScrolledWindow, scroll: Scroll): boolean =>
+    findScrolledAxes(window, scroll)
+        ?.map(({ adjustment, delta }) => moveBy(adjustment, delta))
+        .every(Boolean) ?? false;
+
+const canMoveBy = ({ adjustment, delta }: ScrolledAxis): boolean =>
+    delta > 0
+        ? adjustment.getValue() < adjustment.getUpper() - adjustment.getPageSize()
+        : adjustment.getValue() > adjustment.getLower();
 
 /**
  * Runs a scroll controller and returns whether it handled the scroll. A scrolled window's own scroll controllers
@@ -220,6 +238,38 @@ const deliverScroll = (target: Gtk.Widget, scroll: Scroll): boolean => {
     );
 };
 
+const ignoresWheel = (widget: Gtk.Widget): boolean =>
+    widget instanceof Adw.Carousel && !(widget.getAllowScrollWheel() && widget.getInteractive());
+
+/**
+ * Whether the widget has a scroll controller of a widget library that takes a mouse wheel and that GTKX does not
+ * model, such as a carousel's. A swipeable widget has one more, which takes a touchpad only.
+ */
+const hasLibraryScrolling = (owner: Gtk.Widget, target: Gtk.Widget): boolean =>
+    !ignoresWheel(owner) &&
+    queryAllControllers(owner, Gtk.EventControllerScroll).filter(
+        (controller) => !isKnownController(controller, owner) && runsFor(controller, owner, target),
+    ).length > (owner instanceof Adw.Swipeable ? 1 : 0);
+
+/**
+ * Whether a scroll on `target` reaches a widget library's scroll controller that GTKX does not model before a widget
+ * of GTK's it scrolls. Its handler reads the event, so only a real one runs it.
+ */
+const reachesLibraryScrolling = (target: Gtk.Widget, scroll: Scroll): boolean => {
+    const taker = mappedPath(target).find(
+        (owner) =>
+            hasLibraryScrolling(owner, target) ||
+            (owner instanceof Gtk.ScrolledWindow
+                ? findScrolledAxes(owner, scroll)?.every(canMoveBy)
+                : NOTCH_TAKERS.some((type) => owner instanceof type)),
+    );
+
+    return taker !== undefined && hasLibraryScrolling(taker, target);
+};
+
+/** The whole notches a mouse wheel turns to scroll by a delta, rounded away from zero. */
+const toNotches = (delta: number): number => Math.sign(delta) * Math.ceil(Math.abs(delta));
+
 /** Turns the mouse wheel over a point of the widget, or its center, and returns whether anything handled the scroll. */
 const scroll = async (
     state: UserEventState,
@@ -237,12 +287,18 @@ const scroll = async (
         }),
         async () => {
             state.hideTooltip?.();
-            isHandled = deliverScroll(pressTargetFor(widget, at), {
-                x: delta.x ?? 0,
-                y: delta.y ?? 0,
-                modifiers: state.modifierState,
-            });
-            await scheduleNextFrame(widget);
+            const scrolled = { x: delta.x ?? 0, y: delta.y ?? 0, modifiers: state.modifierState };
+            const scrollTarget = pressTargetFor(widget, at);
+
+            if (reachesLibraryScrolling(scrollTarget, scrolled) && canUseDisplayPointer(state, widget, at)) {
+                isHandled = true;
+                await useDisplayPointer(state, widget, at, (pointer, display) =>
+                    turnWheel(pointer, display, { x: toNotches(scrolled.x), y: toNotches(scrolled.y) }),
+                );
+            } else {
+                isHandled = deliverScroll(scrollTarget, scrolled);
+                await scheduleNextFrame(widget);
+            }
         },
     );
 
