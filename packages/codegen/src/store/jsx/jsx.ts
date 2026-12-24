@@ -161,7 +161,7 @@ const generateJsxSection = (
         "",
         propBlocks.join("\n\n"),
         "",
-        renderJsxAugmentation(namespaceElements, links),
+        renderJsxAugmentation(namespaceElements, links, blockContext),
     ].join("\n");
 
     return { source, intrinsicCount: intrinsicElementConsts.length };
@@ -344,10 +344,34 @@ const renderInterfacePropsBlock = (
     return { block, objectPropNames };
 };
 
-const renderJsxAugmentation = (namespaceElements: GlibNamedClass[], links: DocLinks): string => {
+const renderIntrinsicElementProps = (entry: GlibNamedClass, context: RenderPropBlockContext): string => {
+    const props = `${entry.glibName}Props`;
+
+    if (
+        factoryElementPropTypeFor(entry.glibName) === undefined &&
+        !hasIntersectionProps(entry.klass, entry.namespace, context.girIndex.library)
+    ) {
+        return props;
+    }
+
+    // To relate `ComponentProps<T>` types, TypeScript intersects the props of every intrinsic element, and reports TS2590
+    // when one of them is a union.
+    context.imports.addNamed("@gtkx/react/internal", "AllUnionFields", true);
+
+    return `AllUnionFields<${props}>`;
+};
+
+const renderJsxAugmentation = (
+    namespaceElements: GlibNamedClass[],
+    links: DocLinks,
+    context: RenderPropBlockContext,
+): string => {
     const elementLines = namespaceElements
         .filter(isMountableElement)
-        .map((entry) => `${getDoc(links, entry.klass)}${entry.glibName}: ${entry.glibName}Props;`)
+        .map(
+            (entry) =>
+                `${getDoc(links, entry.klass)}${entry.glibName}: ${renderIntrinsicElementProps(entry, context)};`,
+        )
         .join("\n");
 
     const intrinsicInterface = renderBlock("interface IntrinsicElements", elementLines);

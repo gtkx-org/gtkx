@@ -7,4 +7,4 @@ function omit<T extends object, K extends keyof T>(obj: T, keys: K[]): Distribut
 
 export { omit };
 
-export type { DistributedOmit } from "type-fest";
+export type { AllUnionFields, DistributedOmit } from "type-fest";
