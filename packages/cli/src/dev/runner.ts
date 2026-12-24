@@ -2,6 +2,7 @@ import type { EnvironmentModuleGraph, EnvironmentModuleNode, InlineConfig, Plugi
 import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, warn } from "@gtkx/utils";
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
+import { linkedSourcePackages } from "../internal/linked-packages.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { type RuntimeImports, sourceLanguage } from "../internal/source-imports.js";
@@ -862,6 +863,7 @@ const watchProjectFiles = (session: DevSession): void => {
         });
     }
 
+    session.server.watcher.add(linkedSourcePackages(session.server.config.root));
     session.deps.watchWorkerSources(session.workerSources, (change) => {
         queue.enqueue(change);
     });

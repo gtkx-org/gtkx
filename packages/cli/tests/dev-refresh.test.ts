@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { startDevSession, withSession } from "./invoke.js";
@@ -582,6 +582,72 @@ describe("gtkx dev refreshes", () => {
             project.write("src/home.tsx", label("Home", "theme", `import { theme } from "./styled.ts";`));
             await expect.poll(app.value("Home")).toBe("styled");
             expect(app.probes().pid).not.toBe(pid);
+        });
+    });
+
+    it("restarts for a new module with a font that a component of a workspace package starts to import", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const root = join(project.root, "apps/recipes");
+        const probePath = join(root, "probe.json");
+        const probe = () => JSON.parse(readFileSync(probePath, "utf8")) as { pid: number; isListed: boolean };
+        const writeBadge = (family: string, imports = "") => {
+            project.write(
+                "packages/ui/src/index.tsx",
+                `import { FontMap } from "@gtkx/gi/pangocairo";
+                import { GtkLabel } from "@gtkx/jsx/gtk";
+                import { useEffect } from "react";
+                import { writeFileSync } from "node:fs";
+                ${imports}
+                export const Badge = () => {
+                    useEffect(() => {
+                        const families = FontMap.getDefault().listFamilies().map((family) => family.getName());
+                        const isListed = families.includes(${family});
+                        writeFileSync(${JSON.stringify(probePath)}, JSON.stringify({ pid: process.pid, isListed }));
+                    });
+                    return <GtkLabel label={${family}} />;
+                };`,
+            );
+        };
+        project.write(
+            "apps/recipes/package.json",
+            JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
+        );
+        project.write(
+            "apps/recipes/gtkx.config.ts",
+            'export default { applicationId: "org.gtkx.example", codegen: false };',
+        );
+        project.write(
+            "apps/recipes/src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { Badge } from "@studio/ui";
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow><Badge /></AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+        project.write(
+            "packages/ui/package.json",
+            JSON.stringify({
+                name: "@studio/ui",
+                type: "module",
+                exports: "./src/index.tsx",
+                peerDependencies: { "@gtkx/react": "*" },
+            }),
+        );
+        project.write("packages/ui/fonts/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+        writeBadge('"Unlisted"');
+        mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+        await withSession("dev", root, probePath, async () => {
+            const { pid } = probe();
+            expect(probe().isListed).toBe(false);
+            project.write("packages/ui/src/family.ts", 'export { default } from "../fonts/probe.ttf?font";');
+            writeBadge("family", 'import family from "./family.ts";');
+            await expect.poll(() => probe().isListed).toBe(true);
+            expect(probe().pid).not.toBe(pid);
         });
     });
 });
