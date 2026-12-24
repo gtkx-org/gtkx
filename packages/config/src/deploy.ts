@@ -673,7 +673,12 @@ type DeployFlatpakOptions = {
      */
     buildCommands?: string[] | undefined;
     /**
-     * Additional Flatpak manifest modules built before the application module.
+     * Additional Flatpak manifest modules built before the application module, such as those of the libraries that the
+     * runtime lacks. In source mode, codegen finds the GIR files that they install in `/app/share/gir-1.0`.
+     *
+     * Without modules and `base`, `gtkx deploy` warns about each shared library that a library in `libraries` or a
+     * packaged binary, such as a native addon, loads and that the runtime lacks. With `--print-manifests`, it does so
+     * only when the runtime is installed.
      *
      * @defaultValue `[]`
      */
