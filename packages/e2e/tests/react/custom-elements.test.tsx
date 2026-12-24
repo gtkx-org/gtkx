@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode, Ref } from "react";
+import type { ComponentProps, ReactElement, ReactNode, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
@@ -31,11 +31,12 @@ import {
     GtkLabel,
     type GtkLabelProps,
     type GtkListBoxProps,
+    type GtkViewportProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent, createPortal, rootElement, useApplication } from "@gtkx/react";
 import { defineBehavior, type ElementBehavior, ELEMENTS, type Props } from "@gtkx/react/config";
-import { callParent, registerClass, withSignals } from "@gtkx/runtime";
+import { callParent, type NativeInstance, registerClass, withSignals } from "@gtkx/runtime";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
@@ -613,6 +614,31 @@ describe("custom element rules from gtkx.config.ts", () => {
         expect(adjustment?.getValue()).toBe(5);
     });
 
+    it.each([
+        { name: "null", empty: null },
+        { name: "false", empty: false },
+        { name: "true", empty: true },
+        { name: "an empty string", empty: "" },
+        { name: "an empty array", empty: [] },
+        { name: "an array of empty values", empty: [false, null, [""]] },
+    ])("takes $name for a declared container prop as no element", async ({ empty }) => {
+        const frameRef = createRef<Gtk.Frame>();
+        const app = (label: ReactNode) => <GtkFrame ref={frameRef} labelSlot={label} />;
+        const { rerender } = await render(app(empty));
+        expect(frameRef.current?.getLabelWidget()).toBeNull();
+        await rerender(app(<GtkLabel>Section</GtkLabel>));
+        expect(frameRef.current?.getLabelWidget()).toBe(screen.getByText("Section"));
+        await rerender(app(empty));
+        expect(frameRef.current?.getLabelWidget()).toBeNull();
+        await rerender(app(null));
+        expect(frameRef.current?.getLabelWidget()).toBeNull();
+    });
+
+    it("rejects text for a declared container prop", async () => {
+        await expect(render(<GtkFrame labelSlot="Section" />)).rejects.toThrow();
+        await expect(render(<GtkFrame labelSlot={["Section"]} />)).rejects.toThrow();
+    });
+
     it("clears a declared container prop when its child unmounts", async () => {
         const frameRef = createRef<Gtk.Frame>();
 
@@ -664,6 +690,39 @@ describe("behavior props", () => {
 
                 return ["customTooltip"];
             },
+        });
+    });
+
+    it("types a prop that takes an element as the values other than elements that it takes", () => {
+        defineBehavior<Gtk.Viewport, GtkViewportProps>({
+            create: (props) => {
+                expectTypeOf(props.hadjustment).toEqualTypeOf<NativeInstance<Gtk.Adjustment> | null | undefined>();
+
+                return new Gtk.Viewport(props);
+            },
+            constructOnly: ["hadjustment"],
+            update: (viewport, prev, { hadjustment, children }) => {
+                expectTypeOf(prev.hadjustment).toEqualTypeOf<NativeInstance<Gtk.Adjustment> | null | undefined>();
+                expectTypeOf(children).toEqualTypeOf<GtkViewportProps["children"]>();
+                viewport.setHadjustment(hadjustment ?? null);
+
+                return ["hadjustment"];
+            },
+            committed: (_viewport, { hadjustment }) => {
+                expectTypeOf(hadjustment).toEqualTypeOf<NativeInstance<Gtk.Adjustment> | null | undefined>();
+            },
+        });
+    });
+
+    it("types a prop that takes only an element as an object", () => {
+        defineBehavior<Gtk.Frame, { badge?: ReactElement; count?: number }>({
+            create: ({ badge, count }) => {
+                expectTypeOf(badge).toEqualTypeOf<GObject | undefined>();
+                expectTypeOf(count).toEqualTypeOf<number | undefined>();
+
+                return new Gtk.Frame({ child: badge instanceof Gtk.Widget ? badge : null });
+            },
+            constructOnly: ["badge"],
         });
     });
 

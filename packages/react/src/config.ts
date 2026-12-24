@@ -45,6 +45,7 @@ export type {
     ElementBehavior,
     ElementConfig,
     ElementPropsExport,
+    HookProps,
     ModuleExport,
     PlaceInfo,
     Props,

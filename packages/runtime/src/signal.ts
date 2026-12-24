@@ -386,6 +386,7 @@ const buildSignalNames = (type: bigint): string[] => {
     return [...names];
 };
 
+/** The names of the signals that a GType carries, those of its ancestors and interfaces included. */
 const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertComputed(type, buildSignalNames);
 
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
@@ -855,6 +856,7 @@ export {
     borrowsEmitter,
     canonicalSignalName,
     signalForHandlerName,
+    signalNamesFor,
     getSignalBaseName,
     signalIdFor,
     connectClosureSignal,

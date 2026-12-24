@@ -14,7 +14,7 @@ import {
     TYPE_INVALID,
     typeFromName,
 } from "@gtkx/runtime";
-import { getExactWrapperClass, getObjectPropertyDefault } from "@gtkx/runtime/internal";
+import { getExactWrapperClass, getObjectPropertyDefault, isDerivedType, signalNamesFor } from "@gtkx/runtime/internal";
 import {
     camelCase,
     CONSTRUCT_ONLY_PROP_CHANGE,
@@ -143,12 +143,16 @@ const takenPageNames: Map<StackPage, { name: string; interim: string }> = new Ma
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
 
-const unknownSignalError = (typeName: string, name: string): Error =>
-    new Error(
-        `The handler prop '${name}' of <${typeName}> names no signal ${typeName} carries. Name a ` +
-            `signal the element carries, or declare the one '${name}' stands for on ${typeName} when ` +
-            "its class is registered.",
-    );
+const unknownSignalError = (typeName: string, type: bigint, name: string): Error => {
+    const nearest = nearestProp(name, signalNamesFor(type).map(handlerNameFor));
+    const declaring = isDerivedType(type)
+        ? `, or declare the one '${name}' stands for when its class is registered`
+        : "";
+    const hint =
+        nearest === undefined ? `Name a signal the element carries${declaring}.` : `Did you mean '${nearest}'?`;
+
+    return new Error(`The handler prop '${name}' of <${typeName}> names no signal ${typeName} carries. ${hint}`);
+};
 
 const FOREIGN_PROPS: Map<string, string> = new Map([
     ["child", "children"],
@@ -173,15 +177,41 @@ const nearestProp = (name: string, candidates: string[]): string | undefined => 
 const isSlotName = (info: TypeInfo, name: string): boolean =>
     info.behaviors.some((behavior) => slotNameFor(behavior) === name);
 
+/** Whether `value` is one that React renders nothing for, such as `false` or an empty array. */
+const isEmptyNode = (value: unknown): boolean =>
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    typeof value === "boolean" ||
+    (Array.isArray(value) && value.every(isEmptyNode));
+
+const wrapperPrototype = (typeName: string): object => getExactWrapperClass(typeFromName(typeName), typeName).prototype;
+
+/**
+ * Whether an element passed as `name` has a place on the type: a property or setter that holds its object, or a
+ * behavior whose `attach` can claim it. A hand-written `attach` names no slot, so it can claim any.
+ */
+const canPlaceElement = (info: TypeInfo, name: string): boolean =>
+    isKnownProp(info, wrapperPrototype(info.typeName), name) ||
+    info.behaviors.some((behavior) => behavior.attach !== undefined && (slotNameFor(behavior) ?? name) === name);
+
+const unknownPropHint = (typeName: string): string => {
+    const lead = isDerivedType(typeFromName(typeName))
+        ? "Declare a property of that name when its class is registered."
+        : `Check the element reference for the props <${typeName}> takes.`;
+
+    return (
+        `${lead} A custom prop needs the element behavior that applies it, in the module that elements.behaviors ` +
+        "names in gtkx.config.ts."
+    );
+};
+
 const unknownPropError = (typeName: string, info: TypeInfo, name: string, consumed: Set<string>): Error => {
     const candidates = [...Object.keys(info.properties), ...consumed, ...(info.isLazy ? ["children"] : [])].filter(
         (candidate) => !info.omittedProps.has(candidate),
     );
     const nearest = nearestProp(name, candidates);
-    const hint =
-        nearest === undefined
-            ? `Check the element reference for the props <${typeName}> takes.`
-            : `Did you mean '${nearest}'?`;
+    const hint = nearest === undefined ? unknownPropHint(typeName) : `Did you mean '${nearest}'?`;
 
     return new Error(`<${typeName}> has no prop '${name}'. ${hint}`);
 };
@@ -217,7 +247,7 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
                 (takesUnnamedProps ||
                     isReservedName(name, info) ||
                     consumed.has(name) ||
-                    isKnownProp(info, getExactWrapperClass(typeFromName(typeName), typeName).prototype, name));
+                    isKnownProp(info, wrapperPrototype(typeName), name));
 
             if (!isTaken && !isSlotName(info, name)) {
                 throw unknownPropError(typeName, info, name, consumed);
@@ -233,25 +263,29 @@ const unsupportedPropError = (typeName: string, name: string): Error =>
             "is set.",
     );
 
-const assertKnownProp = (
+/**
+ * Whether `target` has a property or setter to write the prop to. A slot and a prop the element does not know have
+ * none: they take a value React renders nothing for as they take `null`, and an unknown prop throws for any other.
+ */
+const isWritableProp = (
     target: SignalTarget,
     info: TypeInfo,
-    delta: Omit<PropDelta, "prevValue">,
+    { name, value }: Omit<PropDelta, "prevValue">,
     consumed: Set<string>,
-): void => {
-    const { name, value } = delta;
-
-    if (value === null || value === undefined) {
-        return;
-    }
-
-    if (info.unsupportedProps.has(name)) {
+): boolean => {
+    if (value !== null && value !== undefined && info.unsupportedProps.has(name)) {
         throw unsupportedPropError(target.typeName, name);
     }
 
-    if (!isKnownProp(info, Reflect.getPrototypeOf(target.object), name) && !isSlotName(info, name)) {
+    if (isKnownProp(info, Reflect.getPrototypeOf(target.object), name)) {
+        return true;
+    }
+
+    if (!isEmptyNode(value) && !isSlotName(info, name)) {
         throw unknownPropError(target.typeName, info, name, consumed);
     }
+
+    return false;
 };
 
 /**
@@ -283,7 +317,7 @@ const signalForHandler = (typeName: string, info: TypeInfo, name: string, object
     const signal = info.signals[name] ?? (type === TYPE_INVALID ? undefined : signalForHandlerName(type, name));
 
     if (signal === undefined) {
-        throw unknownSignalError(typeName, name);
+        throw unknownSignalError(typeName, type, name);
     }
 
     return signal;
@@ -641,9 +675,11 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
         return;
     }
 
-    assertKnownProp(node, info, delta, consumed);
-
-    if ((value === null && prevValue === undefined) || (value === undefined && isRoutedSlot(node, name))) {
+    if (
+        !isWritableProp(node, info, delta, consumed) ||
+        (value === null && prevValue === undefined) ||
+        (value === undefined && isRoutedSlot(node, name))
+    ) {
         return;
     }
 
@@ -1396,11 +1432,13 @@ const applyAdoptedProps = (
     const consumed = runBehaviorUpdates(target, info, prev, next);
 
     eachChangedName(prev, next, (name) => {
-        if (isSkippedValueName(name, info, consumed) || isSameNativeValue(prev[name], next[name])) {
+        if (
+            isSkippedValueName(name, info, consumed) ||
+            isSameNativeValue(prev[name], next[name]) ||
+            !isWritableProp(target, info, { name, value: next[name] }, consumed)
+        ) {
             return;
         }
-
-        assertKnownProp(target, info, { name, value: next[name] }, consumed);
 
         if (name === PAGE_NAME_PROP && isStackPage(object)) {
             applyPlacement(target, () => {
@@ -1971,6 +2009,8 @@ export {
     isSameNativeValue,
     findConstructOnlyChange,
     propChangeError,
+    canPlaceElement,
+    isEmptyNode,
     refuseUnknownLazyProps,
     unsupportedPropError,
 };

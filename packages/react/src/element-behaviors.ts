@@ -1610,6 +1610,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                         ? Gtk.MediaFile.newForInputStream(inputStream)
                         : Gtk.MediaFile.new();
                 },
+                constructOnly: ["file", "inputStream"],
             },
         ],
     },
