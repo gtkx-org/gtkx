@@ -215,16 +215,22 @@ const buildLibrary = async (root: string, outDir: string): Promise<void> => {
 
 /**
  * Tells whether the directory at `path` has the shape of a library build: at least one JavaScript module, each with
- * its declaration file beside it, and no TypeScript source other than declarations.
+ * its declaration file beside it, and no TypeScript source other than declarations. A script that a module imports
+ * with a query, such as `?raw`, is a copied file and counts as neither.
  */
 const isLibraryBuildDirectory = (path: string): boolean => {
     const files = new Set(listFilesRecursive(path).map(({ absPath }) => absPath));
-    const modules = [...files].filter((file) => MODULE_RE.test(file));
+    const queried = [...files]
+        .filter((file) => MODULE_RE.test(file))
+        .flatMap(importsIn)
+        .filter(({ source }) => stripQuery(source) !== source);
+    const compiled = files.difference(new Set(relativeImports(queried).map(({ target }) => target)));
+    const modules = [...compiled].filter((file) => MODULE_RE.test(file));
 
     return (
         modules.length > 0 &&
         modules.every((module) => files.has(declarationPath(module))) &&
-        ![...files].some(isTypeScriptSource)
+        ![...compiled].some(isTypeScriptSource)
     );
 };
 

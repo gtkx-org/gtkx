@@ -2643,6 +2643,23 @@ describe("gtkx build in a component library", () => {
         );
     });
 
+    it("replaces its earlier output when that holds scripts its modules import as files", async () => {
+        using project = createLibrary();
+        project.write("src/inject.js", "document.body.dataset.ready = 'true';");
+        project.write(
+            "src/scripts.ts",
+            `import inject from "./inject.js?raw";
+            import example from "./pick.ts?raw";
+            export const scripts: string[] = [inject, example];`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        project.write("src/extra.ts", 'export const extra = "extra";');
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(outputFiles(project.root)).toEqual(expect.arrayContaining(["extra.js", "inject.js", "pick.ts"]));
+    });
+
     it("refuses to replace a nonempty directory that is not a library build", async () => {
         using project = createLibrary();
         project.write("notes/plan.md", "# Plan");
