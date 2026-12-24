@@ -1,6 +1,6 @@
-import * as Gio from "@gtkx/gi/gio";
+import type * as Gio from "@gtkx/gi/gio";
 import { type ReactNode, type Ref, use, useImperativeHandle, useMemo } from "react";
-import { lookupSettingsSchema, type SettingsSchema } from "../utils/settings.js";
+import { createSettings, type SettingsSchema } from "../utils/settings.js";
 import { createSettingsStore, SettingsContext, type SettingsScope } from "./settings-context.js";
 
 type SettingsRefProps = { settings: Gio.Settings; ref?: Ref<Gio.Settings> | undefined };
@@ -13,6 +13,12 @@ type SettingsProviderProps = {
      * system.
      */
     schema: SettingsSchema;
+    /**
+     * Settings backend that stores the values, such as one `Gio.keyfileSettingsBackendNew` creates for a file; the
+     * default backend when omitted. Give the same object on every render: the hooks below follow another backend to a
+     * new `Gio.Settings` instance, while the children stay mounted.
+     */
+    backend?: Gio.SettingsBackend | undefined;
     /** Receives the `Gio.Settings` instance, for calls the hooks do not cover such as `reset` and `createAction`. */
     ref?: Ref<Gio.Settings>;
     /** Elements whose `useSetting` and `useBindSetting` calls use the instance. */
@@ -33,14 +39,14 @@ const SettingsRef = ({ settings, ref }: SettingsRefProps): ReactNode => {
  * instance of that path; a `key` made from the path remounts them instead. They are remounted when `schema` names
  * another id.
  */
-function SettingsProvider({ schema, ref, children }: SettingsProviderProps): ReactNode {
+function SettingsProvider({ schema, backend, ref, children }: SettingsProviderProps): ReactNode {
     const { id, path, source } = schema;
     const parent = use(SettingsContext);
     const instance = useMemo(() => {
-        const settings = new Gio.Settings({ settingsSchema: lookupSettingsSchema({ id, source }), path });
+        const settings = createSettings({ id, path, source }, backend);
 
         return { settings, store: createSettingsStore(settings) };
-    }, [id, path, source]);
+    }, [id, path, source, backend]);
     const scope = useMemo((): SettingsScope => ({ id, path, ...instance, parent }), [id, path, instance, parent]);
 
     return (

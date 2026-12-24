@@ -93,6 +93,19 @@ const getRuntimeValues = (schema: ParsedSchema): string => {
     return `{ ${entries.join(", ")} }`;
 };
 
+const boundLiteral = (bound: number | bigint): string =>
+    typeof bound === "bigint" ? `${String(bound)}n` : String(bound);
+
+const getRuntimeRanges = (schema: ParsedSchema): string => {
+    const entries = schema.keys.flatMap(({ name, range }) =>
+        range === null
+            ? []
+            : [`${sourceStringLiteral(name)}: { min: ${boundLiteral(range.min)}, max: ${boundLiteral(range.max)} }`],
+    );
+
+    return `{ ${entries.join(", ")} }`;
+};
+
 /**
  * Renders the module an import of `file` loads. With `sourceModule`, every schema object also carries the
  * `Gio.SettingsSchemaSource` that module exports as its default, which `SettingsProvider` looks the schema up in.
@@ -106,22 +119,22 @@ const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): str
     for (const [index, { schema, exportName }] of named.entries()) {
         const keysName = `keys_${String(index)}`;
         const valuesName = `values_${String(index)}`;
+        const rangesName = `ranges_${String(index)}`;
         const id = sourceStringLiteral(schema.id);
         lines.push(
             `const ${keysName} = ${getRuntimeKeys(schema)};`,
             `const ${valuesName} = ${getRuntimeValues(schema)};`,
+            `const ${rangesName} = ${getRuntimeRanges(schema)};`,
         );
+
+        const members = `keys: ${keysName}, values: ${valuesName}, ranges: ${rangesName}${source}`;
 
         if (schema.path === null) {
             lines.push(
-                `export const ${exportName} = { id: ${id}, keys: ${keysName}, values: ${valuesName}${source}, ` +
-                    `at: (path) => ({ id: ${id}, path, keys: ${keysName}, values: ${valuesName}${source} }) };`,
+                `export const ${exportName} = { id: ${id}, ${members}, at: (path) => ({ id: ${id}, path, ${members} }) };`,
             );
         } else {
-            lines.push(
-                `export const ${exportName} = { id: ${id}, path: null, keys: ${keysName}, ` +
-                    `values: ${valuesName}${source} };`,
-            );
+            lines.push(`export const ${exportName} = { id: ${id}, path: null, ${members} };`);
         }
     }
 
@@ -205,11 +218,30 @@ const renderValuesType = (name: string, schema: ParsedSchema): string[] => {
     return lines;
 };
 
+const renderRangesType = (name: string, schema: ParsedSchema): string[] => {
+    const lines = [`type ${name}Ranges = {`];
+
+    for (const key of schema.keys) {
+        if (key.range === null) {
+            continue;
+        }
+
+        const type = typeof key.range.min;
+
+        lines.push(`    readonly ${sourceStringLiteral(key.name)}: { readonly min: ${type}; readonly max: ${type} };`);
+    }
+
+    lines.push("};");
+
+    return lines;
+};
+
 const boundRefTypeLines = (interfaceName: string, indent: string): string[] => [
     `${indent}id: string;`,
     `${indent}path: string | null;`,
     `${indent}keys: ${interfaceName};`,
     `${indent}values: ${interfaceName}Values;`,
+    `${indent}ranges: ${interfaceName}Ranges;`,
 ];
 
 const renderSchemaConst = ({ schema, exportName }: NamedSchema, interfaceName: string, declare: string): string[] => {
@@ -227,6 +259,7 @@ const renderSchemaConst = ({ schema, exportName }: NamedSchema, interfaceName: s
         `    id: ${sourceStringLiteral(schema.id)};`,
         `    keys: ${interfaceName};`,
         `    values: ${interfaceName}Values;`,
+        `    ranges: ${interfaceName}Ranges;`,
         "    at(path: string): {",
         ...boundRefTypeLines(interfaceName, " ".repeat(8)),
         "    };",
@@ -245,6 +278,7 @@ const renderSchemaDeclarations = (file: ParsedSchemaFile, declare: string): stri
             "",
             ...renderKeysType(interfaceName, named.schema),
             ...renderValuesType(interfaceName, named.schema),
+            ...renderRangesType(interfaceName, named.schema),
             "",
             ...renderSchemaConst(named, interfaceName, declare),
         );

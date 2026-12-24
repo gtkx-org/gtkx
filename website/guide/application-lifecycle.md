@@ -224,7 +224,7 @@ if (process.argv.includes("--list")) {
 }
 ```
 
-Move the [entry point's](#the-application-element) `createRoot().render()` call to `src/main.tsx`. `src/list-tasks.ts` must import nothing that reaches GTK, though it can use `@gtkx/gi/glib` and `@gtkx/gi/gio`.
+Move the [entry point's](#the-application-element) `createRoot().render()` call to `src/main.tsx`. `src/list-tasks.ts` must import nothing that reaches GTK, though it can use `@gtkx/gi/glib` and `@gtkx/gi/gio`, and [read and write settings](/guide/settings#settings-outside-components) through `@gtkx/react/settings`.
 
 ## Running without React
 

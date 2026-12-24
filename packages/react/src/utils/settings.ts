@@ -40,6 +40,8 @@ type SettingUpdate<Value, Input = Value> = Input | ((stored: Value) => Input);
 
 type SettingsSchemaValues = Record<string, Readonly<Record<string, number>> | readonly string[]>;
 
+type SettingRange = { readonly min: number; readonly max: number } | { readonly min: bigint; readonly max: bigint };
+
 type WithChoices<T, C extends string> = T extends string
     ? C
     : T extends readonly unknown[]
@@ -69,6 +71,11 @@ type SettingsSchema<
      * them at runtime.
      */
     values?: V;
+    /**
+     * The smallest and largest value of each key with a `<range>`, as `min` and `max`: a `bigint` for an `x` or `t`
+     * key, and a `number` for any other. A bound the schema file leaves out is the limit of the key's type.
+     */
+    ranges?: Readonly<Record<string, SettingRange>>;
     /**
      * Schema source the id is looked up in, or the default source when omitted; see {@link lookupSettingsSchema}. In a
      * production build, a project schema import carries the source of the compiled schemas beside the bundle, whose
@@ -164,6 +171,9 @@ const defaultAccessor = (kind: string): SettingAccessor => {
     };
 };
 
+const settingAccessorFor = (kind: string): SettingAccessor =>
+    (ACCESSORS[kind] ?? defaultAccessor(kind)) as SettingAccessor;
+
 const getSettingKind = (schema: Pick<SettingsSchema, "id" | "keys">, key: string): string => {
     const kind = schema.keys[key];
 
@@ -195,17 +205,26 @@ const lookupSettingsSchema = (schema: Pick<SettingsSchema, "id" | "source">): Gi
     return found;
 };
 
-const reportRefusedWrite = (schemaId: string, key: string): void => {
-    const message =
+const createSettings = (
+    schema: Pick<SettingsSchema, "id" | "path" | "source">,
+    backend: Gio.SettingsBackend | undefined,
+): Gio.Settings => new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema), path: schema.path, backend });
+
+const refusedWriteError = (schemaId: string, key: string): Error =>
+    new Error(
         `GSettings refused the value written to key "${key}" of schema "${schemaId}": it is outside the ` +
-        "key's range, of another type than the installed key, or the key is not writable";
+            "key's range, of another type than the installed key, or the key is not writable",
+    );
+
+const reportRefusedWrite = (schemaId: string, key: string): void => {
+    const error = refusedWriteError(schemaId, key);
 
     if (future.v3SettingWriteErrors) {
-        throw new Error(message);
+        throw error;
     }
 
     if (process.env.NODE_ENV !== "production") {
-        log.warn(`${message}. GTKX 3 will throw here; set future.v3SettingWriteErrors to throw now.`);
+        log.warn(`${error.message}. GTKX 3 will throw here; set future.v3SettingWriteErrors to throw now.`);
     }
 };
 
@@ -217,7 +236,7 @@ const resolveSettingAccessor = (
     key: string,
     kind: string,
 ): ResolvedSettingAccessor => {
-    const accessor = (ACCESSORS[kind] ?? defaultAccessor(kind)) as SettingAccessor;
+    const accessor = settingAccessorFor(kind);
     const get = (): unknown => accessor.get(settings, key);
 
     return {
@@ -230,10 +249,89 @@ const resolveSettingAccessor = (
     };
 };
 
+/**
+ * Reads a key of a {@link TypedSettingsSchema} schema outside a component, for a function that is generic over the key.
+ *
+ * @param backend The settings backend that holds the values; the default one when omitted.
+ * @returns The stored value, or the key's default when none is stored.
+ * @throws When no schema source declares the schema's id, or the key is not declared in the schema.
+ */
+function readSetting<T extends object, P extends keyof T & string>(
+    schema: TypedSettingsSchema<T>,
+    key: P,
+    backend?: Gio.SettingsBackend,
+): T[P];
+/**
+ * Reads a key of a GSettings schema outside a component, with the type `useSetting` gives its value. It needs no
+ * `SettingsProvider`. A relocatable schema is given through its import's `at(path)`.
+ *
+ * @example
+ * ```ts
+ * const show = showSchema.at("/com/example/Podcasts/shows/42/");
+ * const intro = readSetting(show, "skip-intro-seconds");
+ * ```
+ * @param backend The settings backend that holds the values; the default one when omitted. Pass the `backend` of the
+ * schema's `SettingsProvider`, if it has one, to read what the components read.
+ * @returns The stored value, or the key's default when none is stored.
+ * @throws When no schema source declares the schema's id, or the key is not declared in the schema.
+ */
+function readSetting<
+    K extends SettingsSchemaKeys,
+    P extends keyof K,
+    V extends SettingsSchemaValues = Record<never, never>,
+>(schema: SettingsSchema<K, V>, key: P & string, backend?: Gio.SettingsBackend): SettingValue<K, P, V>;
+function readSetting(schema: SettingsSchema, key: string, backend?: Gio.SettingsBackend): unknown {
+    return settingAccessorFor(getSettingKind(schema, key)).get(createSettings(schema, backend), key);
+}
+
+/**
+ * Writes a key of a {@link TypedSettingsSchema} schema outside a component, for a function that is generic over the
+ * key.
+ *
+ * @param backend The settings backend that holds the values; the default one when omitted.
+ * @throws When GSettings refuses the write, no schema source declares the schema's id, or the key is not declared in the
+ * schema.
+ */
+function writeSetting<T extends object, P extends keyof T & string>(
+    schema: TypedSettingsSchema<T>,
+    key: P,
+    value: T[P],
+    backend?: Gio.SettingsBackend,
+): void;
+/**
+ * Writes a key of a GSettings schema outside a component, with the type the setter of `useSetting` takes. Components
+ * that read the key re-render. A relocatable schema is given through its import's `at(path)`.
+ *
+ * The default backend may store the value after the call returns, so a command that writes a key and exits must call
+ * `Gio.Settings.sync()` before it does.
+ *
+ * @example
+ * ```ts
+ * writeSetting(showSchema.at("/com/example/Podcasts/shows/42/"), "skip-intro-seconds", 30);
+ * ```
+ * @param backend The settings backend that holds the values; the default one when omitted. Pass the `backend` of the
+ * schema's `SettingsProvider`, if it has one, to write what the components read.
+ * @throws When GSettings refuses the write, such as a value outside the key's range, no schema source declares the
+ * schema's id, or the key is not declared in the schema.
+ */
+function writeSetting<
+    K extends SettingsSchemaKeys,
+    P extends keyof K,
+    V extends SettingsSchemaValues = Record<never, never>,
+>(schema: SettingsSchema<K, V>, key: P & string, value: SettingInput<K, P, V>, backend?: Gio.SettingsBackend): void;
+function writeSetting(schema: SettingsSchema, key: string, value: unknown, backend?: Gio.SettingsBackend): void {
+    if (!settingAccessorFor(getSettingKind(schema, key)).set(createSettings(schema, backend), key, value)) {
+        throw refusedWriteError(schema.id, key);
+    }
+}
+
 export {
+    createSettings,
     getSettingKind,
     lookupSettingsSchema,
+    readSetting,
     resolveSettingAccessor,
+    writeSetting,
     type SettingsSchemaKeys,
     type SettingsSchemaOf,
     type SettingsSchemaValues,

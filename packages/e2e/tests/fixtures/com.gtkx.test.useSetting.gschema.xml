@@ -135,6 +135,51 @@
       <summary>Key value pair</summary>
     </key>
   </schema>
+  <schema id="com.gtkx.test.useSetting.ranges" path="/com/gtkx/test/useSetting/ranges/">
+    <key name="unlimited" type="i">
+      <default>0</default>
+    </key>
+    <key name="font-size" type="i">
+      <range min="8" max="32"/>
+      <default>11</default>
+    </key>
+    <key name="mask" type="i">
+      <range min="-0x10" max="0100"/>
+      <default>0</default>
+    </key>
+    <key name="opacity" type="y">
+      <range min="10"/>
+      <default>255</default>
+    </key>
+    <key name="temperature" type="n">
+      <range max="50"/>
+      <default>20</default>
+    </key>
+    <key name="port" type="q">
+      <range min="1024"/>
+      <default>8080</default>
+    </key>
+    <key name="retries" type="u">
+      <range min="1"/>
+      <default>3</default>
+    </key>
+    <key name="offset" type="x">
+      <range min="-9007199254740993"/>
+      <default>0</default>
+    </key>
+    <key name="quota" type="t">
+      <range min="1"/>
+      <default>1024</default>
+    </key>
+    <key name="zoom" type="d">
+      <range min="0.5" max="3.0"/>
+      <default>1.0</default>
+    </key>
+    <key name="gain" type="d">
+      <range min="-1e2"/>
+      <default>0</default>
+    </key>
+  </schema>
   <schema id="com.gtkx.test.useSetting.profile">
     <key name="title" type="s">
       <default>'untitled'</default>

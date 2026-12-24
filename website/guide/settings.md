@@ -44,7 +44,7 @@ export const App = () => (
 );
 ```
 
-`useSetting` and `useBindSetting` find the instance by the schema they are given, and throw when no provider for that schema is rendered above them. If your app reads several schemas, or several paths of a relocatable one, nest a provider for each.
+`useSetting` and `useBindSetting` find the instance by the schema they are given, and throw when no provider for that schema is rendered above them. If your app reads several schemas, or several paths of a relocatable one, nest a provider for each. The provider's [`backend`](/reference/@gtkx/react/index/type-aliases/SettingsProviderProps#backend) prop keeps the values somewhere else, such as in a file the user names.
 
 ## Reading and writing a key
 
@@ -52,7 +52,7 @@ export const App = () => (
 
 <<< @/figures/guide/settings/src/components/dark-style-row.tsx [src/components/dark-style-row.tsx]
 
-`scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`, which the schema's [`values`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) also lists at runtime. A key the schema does not declare fails `tsc`, and so does a value of the wrong type.
+`scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`, which the schema's [`values`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) also lists at runtime, as its `ranges` lists the bounds of each `<range>`. A key the schema does not declare fails `tsc`, and so does a value of the wrong type.
 
 Like a `useState` setter, the setter also takes a function of the stored value, such as `(tags) => [...tags, "ideas"]`. Use one when the new value depends on the old, because a handler may write to the key more than once before the next render.
 
@@ -85,6 +85,14 @@ export const Window = () => {
     );
 };
 ```
+
+## Settings outside components
+
+Code outside a component, such as a timer that refreshes data or a [command without a display](/guide/application-lifecycle#commands-without-a-display), uses `readSetting` and `writeSetting` from `@gtkx/react/settings`. They check key names and value types as the hooks do, need no provider, and importing them opens no display. A component that reads the key re-renders when it changes:
+
+<<< @/figures/guide/settings/src/toggle-dark-style.ts [src/toggle-dark-style.ts]
+
+A write may reach the disk after the call returns, so a command that ends right after it calls [`Gio.Settings.sync()`](https://docs.gtk.org/gio/type_func.Settings.sync.html) first.
 
 ## Saving on confirmation
 

@@ -67,6 +67,12 @@
             "import": "./dist/register-icons.js",
             "require": null,
             "default": "./dist/register-icons.js"
+        },
+        "./settings": {
+            "types": "./dist/settings.d.ts",
+            "import": "./dist/settings.js",
+            "require": null,
+            "default": "./dist/settings.js"
         }
     },
     "sideEffects": [
