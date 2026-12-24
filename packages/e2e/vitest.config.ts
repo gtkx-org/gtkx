@@ -10,6 +10,7 @@ const CONTROLLED_RESTORE_TESTS = [
     "tests/react/default-props.test.tsx",
     "tests/react/dependent-props.test.tsx",
     "tests/react/parent-owned.test.tsx",
+    "tests/react/prop-resets.test.tsx",
 ];
 
 const COLLECT_WRAPPERS_TESTS = [

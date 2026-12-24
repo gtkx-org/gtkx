@@ -207,6 +207,24 @@ const appending = (behavior: ElementBehavior): ElementBehavior => {
 
 const appendsChildren = (behavior: ElementBehavior): boolean => appendingBehaviors.has(behavior);
 
+const replacedProps: WeakMap<object, readonly string[]> = new WeakMap();
+
+/**
+ * Marks `behavior` as placing a child where the widget otherwise shows `props`, as a button's child takes the place of
+ * its `label`. The child shows while both are rendered, and the props return to their rendered value when it leaves.
+ */
+const replacing = <P extends GObject.Object>(
+    props: readonly string[],
+    behavior: ElementBehavior<P>,
+): ElementBehavior<P> => {
+    replacedProps.set(behavior, props);
+
+    return behavior;
+};
+
+/** The props whose place a child of `behavior` takes. */
+const replacedPropsFor = (behavior: ElementBehavior): readonly string[] => replacedProps.get(behavior) ?? [];
+
 const slotNameFor = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
 
 const childMatcher =
@@ -549,6 +567,8 @@ const applicationCreator = <P extends Application, C extends Props>(base: new (p
 export {
     appending,
     appendsChildren,
+    replacedPropsFor,
+    replacing,
     applicationCreator,
     childMatcher,
     claimingSlot,

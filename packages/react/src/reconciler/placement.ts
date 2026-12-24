@@ -9,9 +9,11 @@ import { getTypeName } from "../utils/dismissal.js";
 import {
     applyAdoptedProps,
     discardAccessible,
+    isReplacedByChild,
     placeDependingProps,
     propChangeError,
     queueCommittedHooks,
+    returningProps,
     unsupportedPropError,
     writeNamedChild,
     yieldNames,
@@ -21,6 +23,7 @@ import {
     attachesOnCommit,
     claimingSlot,
     holdsOneChild,
+    replacedPropsFor,
     type SlotMoveInfo,
     slotAccepting,
     slotAcceptsType,
@@ -517,11 +520,19 @@ const wireBufferEditable = (node: PlaceableNode, parent: ElementNode): void => {
 };
 
 const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | null): void => {
-    placeDependingProps(parent, () => {
+    const info = typeInfoFor(parent.typeName);
+
+    if (isReplacedByChild(parent, info, slot)) {
+        return;
+    }
+
+    const write = (): void => {
         applyWrite(slot, () => {
             runPropWrite(parent.object, slot, value, () => Reflect.set(parent.object, slot, value));
         });
-    });
+    };
+
+    placeDependingProps(parent, write, returningProps(info, slot, value));
 };
 
 /**
@@ -937,7 +948,14 @@ const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): v
         return;
     }
 
-    behavior.detach?.(parent.object, entry.object, info);
+    const detach = (): void => behavior.detach?.(parent.object, entry.object, info);
+    const replaced = replacedPropsFor(behavior);
+
+    if (replaced.length === 0 || info.isParentRemoved) {
+        detach();
+    } else {
+        placeDependingProps(parent, detach, replaced);
+    }
 };
 
 const detachEntry = (

@@ -19,10 +19,13 @@ import {
     CONTROLLED_PROPS,
     type ControlledProp,
     defaultPropName,
+    EXCLUSIVE_PROPS,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
     mergeControlledProps,
     REQUIRED_PARENTS,
+    SET_PROPS,
+    SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
@@ -54,6 +57,9 @@ type TypeInfo = {
     unsupportedProps: Set<string>;
     unresettableProps: Set<string>;
     siblingNameProps: Set<string>;
+    exclusiveProps: Map<string, string[]>;
+    setProps: Map<string, string>;
+    shorthandProps: Map<string, string[]>;
     requiredParents: Set<string>;
     expectedParents: Set<string>;
     expectedAncestors: Set<string>;
@@ -163,6 +169,21 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
     addAll(info.siblingNameProps, SIBLING_NAME_PROPS[ancestor]);
     addAll(info.requiredParents, REQUIRED_PARENTS[ancestor]);
+
+    for (const group of EXCLUSIVE_PROPS[ancestor] ?? []) {
+        for (const name of group) {
+            info.exclusiveProps.set(name, group);
+        }
+    }
+
+    for (const [name, setProp] of Object.entries(SET_PROPS[ancestor] ?? {})) {
+        info.setProps.set(name, setProp);
+    }
+
+    for (const [name, parts] of Object.entries(SHORTHAND_PROPS[ancestor] ?? {})) {
+        info.shorthandProps.set(name, parts);
+    }
+
     addAll(info.expectedParents, EXPECTED_PARENTS[ancestor]);
     addAll(info.expectedAncestors, EXPECTED_ANCESTORS[ancestor]);
     addAll(info.showingProps, WIDGET_SHOWING_PROPS[ancestor]);
@@ -215,6 +236,15 @@ const resolveProperty = (info: TypeInfo, name: string, entry: ElementPropertyEnt
 const resolveProperties = (info: TypeInfo): void => {
     for (const [name, entry] of Object.entries(info.properties)) {
         resolveProperty(info, name, entry);
+    }
+};
+
+/** Finds the `-set` property that GTK turns on when a prop is written, such as `hexpandSet` for `hexpand`. */
+const resolveSetProps = (info: TypeInfo): void => {
+    for (const name of Object.keys(info.properties)) {
+        if (info.construct.has(`${name}Set`)) {
+            info.setProps.set(name, `${name}Set`);
+        }
     }
 };
 
@@ -283,6 +313,9 @@ const buildTypeInfo = (name: string): TypeInfo => {
         unsupportedProps: new Set(),
         unresettableProps: new Set(),
         siblingNameProps: new Set(),
+        exclusiveProps: new Map(),
+        setProps: new Map(),
+        shorthandProps: new Map(),
         requiredParents: new Set(),
         expectedParents: new Set(),
         expectedAncestors: new Set(),
@@ -317,6 +350,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
     }
 
     resolveProperties(info);
+    resolveSetProps(info);
     omitContainerConstructedProps(info);
     info.isRebuilt = isRebuiltType(info);
 
