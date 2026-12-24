@@ -85,8 +85,11 @@ const stopWhenTestEnds = (session: ChildProcess, interrupt = () => session.kill(
     return stop;
 };
 
-const startDevSession = (root: string, { hasTerminal = false }: { hasTerminal?: boolean } = {}) => {
-    const args = [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"];
+const startDevSession = (
+    root: string,
+    { hasTerminal = false, name = "dev" }: { hasTerminal?: boolean; name?: "dev" | "storybook" } = {},
+) => {
+    const args = [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), name, "--headless", "--size", "640x480"];
     const command = [process.execPath, ...args].map((part) => JSON.stringify(part)).join(" ");
     const session = spawn(
         hasTerminal ? "script" : process.execPath,

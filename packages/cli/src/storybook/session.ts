@@ -25,7 +25,7 @@ type StorybookSession = {
 type StorybookHooks = {
     log: (message: string) => void;
     isRefreshBoundary: (module: Record<string, unknown>) => boolean;
-    restartForRegistration: (changedPath: string) => Promise<void>;
+    restartForRegistration: (module: EnvironmentModuleNode, cause: unknown) => Promise<never>;
 };
 
 type StorybookState = {
@@ -34,7 +34,7 @@ type StorybookState = {
     configured: string | undefined;
     files: StorybookFiles;
     modules: Map<string, Promise<Record<string, unknown>>>;
-    reloadCauses: Map<string, string>;
+    reloaded: Set<string>;
     hasFailedLoad: boolean;
     hooks: StorybookHooks;
 };
@@ -74,10 +74,10 @@ const invalidate = ({ environments }: ViteDevServer, path: string): void => {
 };
 
 const restartForRepeatedRegistration = async (state: StorybookState, path: string, cause: unknown): Promise<never> => {
-    const changedPath = state.reloadCauses.get(path);
+    const module = state.server.environments.ssr.moduleGraph.getModuleById(path);
 
-    if (changedPath !== undefined && isRepeatedRegistration(cause)) {
-        await state.hooks.restartForRegistration(changedPath);
+    if (module !== undefined && state.reloaded.has(path) && isRepeatedRegistration(cause)) {
+        await state.hooks.restartForRegistration(module, cause);
     }
 
     throw cause;
@@ -149,7 +149,7 @@ const invalidateChangedModules = (state: StorybookState, changedPath: string): v
 
     for (const path of paths) {
         state.modules.delete(path);
-        state.reloadCauses.set(path, changedPath);
+        state.reloaded.add(path);
         invalidate(state.server, path);
     }
 };
@@ -240,7 +240,7 @@ const createStorybookSession = (
         configured: configured === "" ? undefined : configured,
         files: { configPath: undefined, previewPath: undefined, stories: [], skippedMdx: [] },
         modules: new Map(),
-        reloadCauses: new Map(),
+        reloaded: new Set(),
         hasFailedLoad: false,
         hooks,
     };

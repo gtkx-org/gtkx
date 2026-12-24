@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { withSession } from "./invoke.js";
+import { startDevSession, withSession } from "./invoke.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
 type Project = ReturnType<typeof createProject>;
@@ -243,6 +243,61 @@ describe("gtkx dev refreshes", () => {
             await expect.poll(app.value("Reader")).toBe("third");
             expect(app.probes()).toMatchObject({ pid, Reader: { token: Reader?.token } });
         });
+    });
+
+    it("names the export that is not a component when an edit remounts what the providers of a context render", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        const theme = (value: string) =>
+            `${label("Greeting", JSON.stringify(value))}
+            import { createContext } from "react";
+            export const ThemeContext = createContext("light");`;
+        project.write("src/theme.tsx", theme("first"));
+        project.write("src/counter.tsx", label("Counter", `"counter"`));
+        project.write(
+            "src/home.tsx",
+            `import { GtkBox } from "@gtkx/jsx/gtk";
+            import { Counter } from "./counter.tsx";
+            import { Greeting, ThemeContext } from "./theme.tsx";
+            export const Home = () => <ThemeContext value="dark"><GtkBox><Greeting /><Counter /></GtkBox></ThemeContext>;`,
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(app.value("Counter")).toBe("counter");
+        const { pid, Counter } = app.probes();
+        project.write("src/theme.tsx", theme("second"));
+        await expect.poll(app.value("Greeting")).toBe("second");
+        await expect.poll(() => app.probes().Counter?.token).not.toBe(Counter?.token);
+        expect(app.probes().pid).toBe(pid);
+        await session.stop();
+        expect(session.output()).toMatch(/src\/theme\.tsx.*ThemeContext/);
+    });
+
+    it("names the module that registers a GObject type when a module it imports is saved", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Panel } from "./panel.tsx";`, "<Panel />");
+        const draw = (text: string) => `export const text = ${JSON.stringify(text)};`;
+        project.write("src/draw.ts", draw("first"));
+        project.write(
+            "src/meter.ts",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { registerClass } from "@gtkx/runtime";
+            import { text } from "./draw.ts";
+            import "./panel.tsx";
+            class MeterBase extends Gtk.Widget {}
+            export const Meter = registerClass(MeterBase, { typeName: "ExampleMeter" });
+            export const meterText = text;`,
+        );
+        project.write("src/panel.tsx", label("Panel", "meterText", `import { meterText } from "./meter.ts";`));
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(app.value("Panel")).toBe("first");
+        const { pid } = app.probes();
+        project.write("src/draw.ts", draw("second"));
+        await expect.poll(app.value("Panel")).toBe("second");
+        expect(app.probes().pid).not.toBe(pid);
+        await session.stop();
+        expect(session.output().match(/\/src\/(?:draw|meter|panel)\.tsx?/g)).toEqual(["/src/draw.ts", "/src/meter.ts"]);
     });
 
     it("restarts for a component renamed after a module it imports was saved", async () => {

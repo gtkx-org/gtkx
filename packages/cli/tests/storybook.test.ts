@@ -3,7 +3,15 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, withSession, withMcpClient, callTool, queryWidgets, stopWhenTestEnds } from "./invoke.js";
+import {
+    callTool,
+    invoke,
+    queryWidgets,
+    startDevSession,
+    stopWhenTestEnds,
+    withMcpClient,
+    withSession,
+} from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -89,6 +97,41 @@ describe("gtkx storybook", () => {
                 await expect.poll(shown).toBe("second:two");
             });
         });
+    });
+
+    it("names the module that registers a GObject type when a module it imports is saved", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.txt");
+        const badgeText = (text: string) => `export const badgeText = ${JSON.stringify(text)};`;
+        project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+        project.write("stories/badge-text.ts", badgeText("one"));
+        project.write(
+            "stories/badge.ts",
+            `import { Label } from "@gtkx/gi/gtk";
+            import { registerClass } from "@gtkx/runtime";
+            class BadgeBase extends Label {}
+            export const Badge = registerClass(BadgeBase, { typeName: "NamedBadge" });
+            export { badgeText } from "./badge-text.ts";`,
+        );
+        project.write(
+            "stories/example.stories.tsx",
+            `import { writeFileSync } from "node:fs";
+            import { badgeText } from "./badge.ts";
+            writeFileSync(${JSON.stringify(readyPath)}, badgeText);
+            export default { title: "Example" }; export const Empty = { render: () => null };`,
+        );
+        const shown = () => existsSync(readyPath) && readFileSync(readyPath, "utf8");
+        const session = startDevSession(project.root, { name: "storybook" });
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(shown).toBe("one");
+        project.write("stories/badge-text.ts", badgeText("two"));
+        await expect.poll(shown).toBe("two");
+        await session.stop();
+        expect(session.output().match(/\/stories\/badge[\w-]*\.ts/g)).toEqual([
+            "/stories/badge-text.ts",
+            "/stories/badge.ts",
+        ]);
     });
 
     it("skips MDX files matched by storybook patterns with a warning", async () => {
