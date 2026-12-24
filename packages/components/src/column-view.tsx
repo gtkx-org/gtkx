@@ -1,9 +1,10 @@
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkColumnView, GtkColumnViewColumn, GtkCustomSorter } from "@gtkx/jsx/gtk";
 import { useSignal } from "@gtkx/react";
+import { applyWrite, isApplyingWrite } from "@gtkx/react/internal";
 import { omit } from "@gtkx/utils";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import type { CollectionState } from "./internal/collection.js";
 import type { ColumnViewColumn, ColumnViewProps, ExpanderDescriptions, SortProps } from "./types.js";
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
@@ -11,6 +12,7 @@ import { useControlledSync } from "./internal/controlled-sync.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useFirstHeader } from "./internal/first-header.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { watchRoot } from "./item-factory.js";
 import { useStickyEdge } from "./use-stick-to-end.js";
 
 type SortTarget = { view: Gtk.ColumnView; column: Gtk.ColumnViewColumn | null };
@@ -89,27 +91,12 @@ const getSortTarget = (view: Gtk.ColumnView | null, sortColumn: string | null | 
     return column === null ? null : { view, column };
 };
 
-const applySort = (
-    sorting: RefObject<boolean>,
-    view: Gtk.ColumnView,
-    column: Gtk.ColumnViewColumn | null,
-    order: Gtk.SortType | null | undefined,
-): void => {
-    sorting.current = true;
-
-    try {
-        view.sortByColumn(column, order ?? Gtk.SortType.ASCENDING);
-    } finally {
-        sorting.current = false;
-    }
-};
-
-const didEmitSortChanged = (
-    sorter: Gtk.ColumnViewSorter | null,
-    sorting: RefObject<boolean>,
-    sort: SortProps,
-): boolean => {
-    if (sorter === null || sorting.current) {
+/**
+ * Reports the sort that the user chose, and returns whether it did. GTK also announces the sorts that a render makes,
+ * by applying `sortColumn` or by taking out the sorted column, which are not reported.
+ */
+const didEmitSortChanged = (sorter: Gtk.ColumnViewSorter | null, sort: SortProps): boolean => {
+    if (sorter === null || isApplyingWrite()) {
         return false;
     }
 
@@ -119,7 +106,6 @@ const didEmitSortChanged = (
 };
 
 const syncSort = (
-    sorting: RefObject<boolean>,
     view: Gtk.ColumnView | null,
     sortColumn: string | null | undefined,
     sortOrder: Gtk.SortType | null | undefined,
@@ -130,7 +116,9 @@ const syncSort = (
         return;
     }
 
-    applySort(sorting, target.view, target.column, sortOrder);
+    applyWrite("sortColumn", () => {
+        target.view.sortByColumn(target.column, sortOrder ?? Gtk.SortType.ASCENDING);
+    });
 };
 
 const useColumnSorting = (
@@ -138,7 +126,6 @@ const useColumnSorting = (
     sort: SortProps,
     columns: readonly ColumnViewColumn<never>[],
 ): void => {
-    const sorting = useRef(false);
     const sorter = view?.getSorter() ?? null;
     const columnSorter = sorter instanceof Gtk.ColumnViewSorter ? sorter : null;
     const { sortColumn, sortOrder } = sort;
@@ -148,17 +135,28 @@ const useColumnSorting = (
         source: columns,
         target: view,
         apply: (value) => {
-            syncSort(sorting, view, value.sortColumn, value.sortOrder);
+            syncSort(view, value.sortColumn, value.sortOrder);
         },
     });
 
     useSignal(columnSorter, "changed", (): void => {
-        const didEmit = didEmitSortChanged(columnSorter, sorting, sort);
+        const didEmit = didEmitSortChanged(columnSorter, sort);
 
         if (sortColumn !== undefined && didEmit) {
             markDrift();
         }
     });
+};
+
+/** Follows the window that shows the view even while none of its cells shows anything. */
+const useWatchedRoot = (view: Gtk.ColumnView | null): void => {
+    const watch = (): void => {
+        if (view !== null) {
+            watchRoot(view);
+        }
+    };
+
+    useSignal(view, "realize", watch, { isImmediate: true });
 };
 
 const ColumnCells = ({
@@ -177,8 +175,9 @@ const ColumnCells = ({
         width: -1,
         height,
         shouldRecycle,
+        isFocusable: column.isFocusable === true,
     });
-    const rest = omit(column, ["id", "renderCell", "isSortable", "hasExpander"]);
+    const rest = omit(column, ["id", "renderCell", "isSortable", "isFocusable", "hasExpander"]);
 
     return (
         <>
@@ -226,6 +225,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
         hasExpander: expanderIndex !== -1,
     });
     useColumnSorting(view, { sortColumn, sortOrder, onSortChanged }, columnList);
+    useWatchedRoot(view);
 
     return (
         <>

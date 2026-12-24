@@ -1,7 +1,8 @@
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import type { ListRowProps } from "../types.js";
 import { type BoundItem, type CellRecord, type CellStore, useCellRecords } from "../item-factory.js";
+import { leaveUnfocusableRows } from "./list-focus.js";
 
 type RowHost = Gtk.ListItem | Gtk.ColumnViewRow;
 
@@ -28,20 +29,21 @@ type RowPropsProps<H extends RowHost> = {
 };
 
 /**
- * The props of a row: what `props` sets, and each row's default for the rest. A row that draws a tree expander is not
- * focusable by default, so that the keyboard focus lands on the expander, whose keys expand and collapse the row.
+ * The props of a row: what `props` sets, and the row's default for the rest. A column view cell is not focusable by
+ * default, as in GTK, and neither is a row that draws a tree expander, so that the keyboard focus lands on the
+ * expander, whose keys expand and collapse the row.
  */
-function resolveRowProps(props: ListRowProps, hasExpander: boolean): ResolvedRowProps {
+function resolveRowProps(host: RowHost, props: ListRowProps, hasExpander: boolean): ResolvedRowProps {
     return {
         accessibleLabel: props.accessibleLabel ?? null,
         accessibleDescription: props.accessibleDescription ?? null,
         isActivatable: props.isActivatable ?? true,
-        isFocusable: props.isFocusable ?? !hasExpander,
+        isFocusable: props.isFocusable ?? !(hasExpander || host instanceof Gtk.ColumnViewCell),
         isSelectable: props.isSelectable ?? true,
     };
 }
 
-const DEFAULT_ROW_PROPS = resolveRowProps({}, false);
+const startingProps = (host: RowHost): ResolvedRowProps => resolveRowProps(host, {}, false);
 
 function applyRowProps(host: RowHost, props: ResolvedRowProps, previous: ResolvedRowProps): void {
     if (previous.accessibleLabel !== props.accessibleLabel) {
@@ -98,11 +100,19 @@ function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): Reac
     const rows = records.map((record) => ({ host: record.host, props: rowPropsFor(resolutions, record, resolve) }));
 
     useLayoutEffect(() => {
+        let isAnyUnfocused = false;
+
         for (const { host, props } of rows) {
             if (props !== null) {
-                applyRowProps(host, props, applied.get(host) ?? DEFAULT_ROW_PROPS);
+                const previous = applied.get(host) ?? startingProps(host);
+                applyRowProps(host, props, previous);
                 applied.set(host, props);
+                isAnyUnfocused ||= previous.isFocusable && !props.isFocusable;
             }
+        }
+
+        if (isAnyUnfocused) {
+            leaveUnfocusableRows();
         }
     });
 
@@ -112,7 +122,7 @@ function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): Reac
                 const props = applied.get(host);
 
                 if (props !== undefined) {
-                    applyRowProps(host, DEFAULT_ROW_PROPS, props);
+                    applyRowProps(host, startingProps(host), props);
                     applied.delete(host);
                 }
             }

@@ -25,6 +25,7 @@ export default defineConfig({
                 ["tests/selection-defaults.test.tsx", "tests/list-arrow-keys.test.tsx"],
                 "gtkx.controlled-restore.config.ts",
             ),
+            project("components-real-key-events", ["tests/cell-keys.test.tsx"], "gtkx.real-key-events.config.ts"),
             project(
                 "components-kept-expanded-ids",
                 ["tests/tree-rows.test.tsx", "tests/list-view-tree.test.tsx"],

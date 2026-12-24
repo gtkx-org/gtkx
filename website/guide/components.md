@@ -66,6 +66,8 @@ A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-ali
     <figcaption>Captured from the <a href="#columnview"><code>ColumnView</code> sample</a> above, sorted by the Name column.</figcaption>
 </figure>
 
+The keyboard focus moves from row to row. To let the user reach single cells with the arrow keys, as in a spreadsheet, set [`isFocusable`](/reference/@gtkx/components/type-aliases/ColumnViewColumn#isfocusable) on their columns.
+
 ### DropDown
 
 `DropDown<T, S>` takes `items`, or `sections` plus `renderHeader`, with single controlled selection through `selectedId` and `onSelectionChanged`.

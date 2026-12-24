@@ -80,4 +80,19 @@ function keepingListFocus(change: () => void, restoreRows?: () => void): void {
     }
 }
 
-export { findFocusedRow, isKeepingListFocus, keepingListFocus };
+/**
+ * Moves the keyboard focus from a row that no longer takes it to what the row shows, such as its tree expander. GTK
+ * focuses a row as soon as it creates it, as when End jumps to it, before the row shows anything else that could take
+ * the focus.
+ */
+function leaveUnfocusableRows(): void {
+    for (const toplevel of Gtk.Window.listToplevels()) {
+        const focus = toplevel.getRoot()?.getFocus() ?? null;
+
+        if (focus?.getParent() instanceof Gtk.ListBase && !focus.getFocusable()) {
+            focus.grabFocus();
+        }
+    }
+}
+
+export { findFocusedRow, isKeepingListFocus, keepingListFocus, leaveUnfocusableRows };

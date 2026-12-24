@@ -91,7 +91,8 @@ type ListRowProps = {
     isActivatable?: boolean | undefined;
     /**
      * Whether the row takes keyboard focus. Rows are focusable by default, except the rows of a tree, whose expander
-     * takes the focus so that its keys expand and collapse the row.
+     * takes the focus so that its keys expand and collapse the row. The cells that a {@link ListItemFactory} renders in a
+     * column view are not focusable by default.
      */
     isFocusable?: boolean | undefined;
     /** Whether clicking or keying the row tries to select it; rows are selectable by default. */
@@ -438,6 +439,13 @@ type ColumnViewColumn<T = unknown> = Omit<GtkColumnViewColumnProps, "factory" | 
     renderCell: ListItemRenderer<T>;
     /** Makes the column header clickable, reporting the choice through `onSortChanged`. */
     isSortable?: boolean | undefined;
+    /**
+     * Lets the cells of this column take the keyboard focus: Left and Right then move it from cell to cell, and Up and
+     * Down keep the column. Enter still activates the row, and Space selects it. In a tree, a focusable cell in the
+     * expander's column takes the focus before the expander, whose keys expand and collapse the row: leave that column
+     * unfocusable to keep them.
+     */
+    isFocusable?: boolean | undefined;
     /**
      * Draws the tree expander and depth indentation in this column, such as the subject column of a message list
      * whose status icons come first. Without a visible column marked this way, the first visible column draws them.
