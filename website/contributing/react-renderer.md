@@ -118,7 +118,7 @@ The root implements `Gio.ListModel`. Its synchronous `get_item` callback supplie
 
 Application, window, and dialog component wrappers add lifecycle above those host operations:
 
-- The application component creates and starts an application, provides it through React context, and mounts its children after activation.
+- The application component creates and starts an application, provides it through React context, mounts its actions and startup children when it starts, and mounts its children after activation.
 - Application windows associate with the current application and use presentation behavior appropriate to windows.
 - Window and dialog wrappers manage presentation, parent-window relationships, close behavior, and their cleanup.
 

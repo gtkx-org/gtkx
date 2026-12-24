@@ -1792,6 +1792,21 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     addMainOption(application, option);
                 },
             }),
+            value<Gtk.Application, string | null>(
+                "optionContextParameterString",
+                (application, parameterString) => application.setOptionContextParameterString(parameterString),
+                null,
+            ),
+            value<Gtk.Application, string | null>(
+                "optionContextSummary",
+                (application, summary) => application.setOptionContextSummary(summary),
+                null,
+            ),
+            value<Gtk.Application, string | null>(
+                "optionContextDescription",
+                (application, description) => application.setOptionContextDescription(description),
+                null,
+            ),
         ],
     },
     GtkAboutDialog: {

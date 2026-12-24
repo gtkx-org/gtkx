@@ -41,9 +41,9 @@ export const App = () => (
 );
 ```
 
-When it mounts, the application element creates the application and runs it with the process's command-line arguments. Its `applicationId` defaults to the one in [`gtkx.config.ts`](/guide/configuration-and-codegen#the-config-file), including a `$development` override under `gtkx dev`. Its children render once the application activates, so the windows among them become the application's windows, and they unmount when it shuts down. [`useApplication()`](/guide/native-state#the-application) returns the application to any component inside. When the run ends with a nonzero status, GTKX sets it as the process's exit code.
+When it mounts, the application element creates the application and runs it with the process's command-line arguments. Its `applicationId` defaults to the one in [`gtkx.config.ts`](/guide/configuration-and-codegen#the-config-file), including a `$development` override under `gtkx dev`. The elements in its `actions` and `startupChildren` props mount when the application starts. Its children mount once the application activates, so the windows among them become the application's windows. All of them unmount when it shuts down. [`useApplication()`](/guide/native-state#the-application) returns the application to any component inside. When the run ends with a nonzero status, GTKX sets it as the process's exit code.
 
-The application ID makes the app single-instance. A second launch hands its arguments to the running instance and exits without rendering, and the running instance receives `activate` again. Present its window there, or the second launch appears to do nothing:
+The application ID makes the app single-instance. A second launch hands its arguments to the running instance and exits without starting, so it mounts neither the children nor the elements in `actions` and `startupChildren`. The running instance receives `activate` again. Present its window there, or the second launch appears to do nothing:
 
 ```tsx [src/app.tsx]
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -62,6 +62,40 @@ export const App = () => (
     </AdwApplication>
 );
 ```
+
+### Work without a window
+
+D-Bus activation and autostart launch an app with `--gapplication-service`, which starts it without activating it, so its windows wait until something asks for them. Render the components that have to run in such a launch in `startupChildren`:
+
+```tsx [src/app.tsx]
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { useApplication } from "@gtkx/react";
+import { useEffect } from "react";
+
+const BackgroundSync = () => {
+    const application = useApplication();
+
+    useEffect(() => {
+        application.hold();
+        const timer = setInterval(() => console.log("Syncing"), 60_000);
+
+        return () => {
+            clearInterval(timer);
+            application.release();
+        };
+    }, [application]);
+
+    return null;
+};
+
+export const App = () => (
+    <AdwApplication startupChildren={<BackgroundSync />}>
+        <AdwApplicationWindow title="Notes" />
+    </AdwApplication>
+);
+```
+
+The hold keeps the service running. Without one, a service that shows no window ends after about ten seconds.
 
 ### When the app ends
 
@@ -179,7 +213,7 @@ export const App = () => (
 
 A handler that answers after asynchronous work should call `setExitStatus` and `done()` when that work completes.
 
-The `mainOptions` prop declares the options the application accepts. GLib parses them in the launching process and lists them in `--help`. The `onHandleLocalOptions` handler reads them there, before the launch reaches the primary instance, and returns `-1` to continue the launch or an exit status to end it. With `HANDLES_COMMAND_LINE`, the `command-line` handler reads them from `commandLine.getOptionsDict()`. The list can't change once the application has started, and a render with a different list throws, so define it outside the component:
+The `mainOptions` prop declares the options the application accepts. GLib parses them in the launching process and lists them in `--help`. The `onHandleLocalOptions` handler reads them there, before the launch reaches the primary instance, and returns `-1` to continue the launch or an exit status to end it. With `HANDLES_COMMAND_LINE`, the `command-line` handler reads them from `commandLine.getOptionsDict()`. The list can't change once the application has started, and a render with a different list throws, so define it outside the component. The `optionContextParameterString`, `optionContextSummary` and `optionContextDescription` props set the rest of the `--help` text:
 
 ```tsx [src/app.tsx]
 import * as GLib from "@gtkx/gi/glib";
@@ -203,6 +237,7 @@ const handleLocalOptions = (options: GLib.VariantDict): number => {
 export const App = () => (
     <AdwApplication
         mainOptions={mainOptions}
+        optionContextSummary="Keep a list of tasks."
         onHandleLocalOptions={handleLocalOptions}
     >
         <AdwApplicationWindow title="Tasks" onCloseRequest={quit} />
