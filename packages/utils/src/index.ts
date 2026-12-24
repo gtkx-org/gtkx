@@ -1,6 +1,7 @@
 export { indexBeforeOrEnd, remove, sortStrings, sortStringsBy, uniqBy } from "./array/index.ts";
 export { cacheRoot } from "./cache-root.ts";
 export { type AnyClass, getParentClass, walkClassChain } from "./class/index.ts";
+export { dataDirs, XDG_DATA_DIRS_DEFAULT } from "./data-dirs.ts";
 export {
     cachedDigest,
     cacheDir,

@@ -64,8 +64,9 @@ type Config = {
      * `/opt/example/lib/girepository-1.0` for `/opt/example/share/gir-1.0`, then on `GI_TYPELIB_PATH` and in the
      * system typelib directories. Codegen fails for a library with functions to bind when it finds neither.
      *
-     * @defaultValue None: GTKX searches `/usr/share/gir-1.0` and the GIR directories pkg-config reports for
-     * `gobject-introspection-1.0`
+     * @defaultValue None: GTKX searches the directories in `GI_GIR_PATH`, the `gir-1.0` directories under
+     * `XDG_DATA_HOME`, `XDG_DATA_DIRS` and `/usr/share`, as `g-ir-scanner` does, then the GIR directories pkg-config
+     * reports for `gobject-introspection-1.0`
      */
     girPath?: string[] | undefined;
     /**

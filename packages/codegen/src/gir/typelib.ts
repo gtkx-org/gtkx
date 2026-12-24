@@ -145,4 +145,4 @@ const resolveNamespaceLibrary = (
           };
 };
 
-export { SHARED_LIBRARY_SEPARATOR, locateTypelib, resolveNamespaceLibrary };
+export { GIR_DIRECTORY, SHARED_LIBRARY_SEPARATOR, locateTypelib, resolveNamespaceLibrary };

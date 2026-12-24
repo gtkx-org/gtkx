@@ -1,19 +1,15 @@
+import { dataDirs } from "@gtkx/utils";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { XDG_DATA_DIRS_DEFAULT } from "../internal/xdg-data-dirs.js";
 import { createSchemaResolver, type ParsedSchemaFile, parseSchemaFile, type RawSchemaFile } from "./parser.js";
 
 const INSTALLED_SCHEMA_PREFIX = "gsettings:";
 const SCHEMA_DIR = join("glib-2.0", "schemas");
 const SCHEMA_FILE_RE = /\.(?:gschema|enums)\.xml$/;
 
-const searchPath = (value: string | undefined): string[] => (value ?? "").split(":").filter((dir) => dir.length > 0);
-
 const schemaDirs = (): string[] => [
-    ...searchPath(process.env.GSETTINGS_SCHEMA_DIR),
-    join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), SCHEMA_DIR),
-    ...searchPath(process.env.XDG_DATA_DIRS || XDG_DATA_DIRS_DEFAULT).map((dir) => join(dir, SCHEMA_DIR)),
+    ...(process.env.GSETTINGS_SCHEMA_DIR ?? "").split(":").filter((dir) => dir.length > 0),
+    ...dataDirs().map((dir) => join(dir, SCHEMA_DIR)),
 ];
 
 const schemaFilesIn = (dir: string): string[] =>

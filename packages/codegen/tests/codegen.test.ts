@@ -9997,6 +9997,30 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         ).toEqual([]);
     });
 
+    it.each([
+        { variable: "GI_GIR_PATH", valueFor: (prefix: string) => join(prefix, "share/gir-1.0") },
+        { variable: "XDG_DATA_HOME", valueFor: (prefix: string) => join(prefix, "share") },
+        { variable: "XDG_DATA_DIRS", valueFor: (prefix: string) => `${join(prefix, "share")}:/usr/share` },
+    ])("finds GIR files in a prefix that $variable names, before the system's", async ({ variable, valueFor }) => {
+        using directory = createProject();
+        const prefix = join(directory.path, "prefix");
+        writeUnboundGir(prefix, 'shared-library="libgio-2.0.so.0"');
+        vi.stubEnv(variable, valueFor(prefix));
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Unbound-1.0"], girPath, gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import { dbusIsName } from "@gtkx/gi/unbound"; export const isName: boolean = dbusIsName("org.gtkx");`,
+            ),
+        ).toEqual([]);
+        expect(girPath.indexOf(join(prefix, "share/gir-1.0"))).toBeLessThan(girPath.indexOf("/usr/share/gir-1.0"));
+    });
+
     it("leaves library teardown to process exit", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
