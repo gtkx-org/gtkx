@@ -159,6 +159,7 @@ const walkedClasses: Map<bigint, AnyClass | null> = new Map();
 const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
 const interfaceMemberRegistry: Map<bigint, object> = new Map();
+const installableMembers: WeakMap<AnyClass, object> = new WeakMap();
 const composedClassRegistry: Map<bigint, AnyClass> = new Map();
 const boundWrappers: WeakMap<ExternalObject<Handle>, WeakRef<object>> = new WeakMap();
 const ownedFundamentalKeys: WeakMap<ExternalObject<Handle>, number> = new WeakMap();
@@ -529,8 +530,11 @@ function defineInterfaceMethods(cls: AnyClass, type: bigint, members: object): v
  * `Interface.prototype.method.call(instance, …)` reaches the interface's method on any instance that
  * implements it, even one whose class has a method of the same name. Such a call throws a `TypeError`
  * on an object that does not implement the interface.
+ *
+ * An interface the installed library lacks gets no GType tag, so no object is an instance of it. Its methods
+ * still reach the classes generated as implementing it, and calling one throws.
  * @param cls Class carrying the interface's GType tag.
- * @param type GType of the interface.
+ * @param type GType of the interface, or the invalid type when the installed library lacks it.
  * @param mixin Mixin that applies the interface to a wrapper class.
  * @param layout The interface's vtable struct, so `registerClass` can bind the slots an
  * implementing class overrides and take over the ones it leaves alone.
@@ -542,14 +546,16 @@ function registerInterface(cls: AnyClass, type: bigint, mixin: Mixin, layout?: I
         writable: true,
     });
 
+    const members = createMixinMembers(mixin);
+    installableMembers.set(cls, members);
+    defineInterfaceMethods(cls, type, members);
+
     if (type === TYPE_INVALID) {
         return;
     }
 
     setClassType(cls, type);
-    const members = createMixinMembers(mixin);
     interfaceMemberRegistry.set(type, members);
-    defineInterfaceMethods(cls, type, members);
 
     if (layout) {
         interfaceLayoutRegistry.set(type, layout);
@@ -569,7 +575,7 @@ function installInterfaces(cls: AnyClass, interfaces: AnyClass[], inheritedOverr
     const overrides = new Set(inheritedOverrides);
 
     for (const iface of interfaces) {
-        const members = interfaceMembersFor(getClassType(iface));
+        const members = installableMembers.get(iface);
 
         if (members === undefined) {
             throw new Error(`installInterfaces: ${iface.name} is not a registered interface`);

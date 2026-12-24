@@ -9287,6 +9287,70 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(runUnbound(directory.path)).toEqual([0, true]);
     });
 
+    it("runs on a library that lacks an interface one of its classes implements", async () => {
+        using directory = createProject();
+        const counted = (name: string, method: string, prefix: string) =>
+            `<interface name="${name}" c:type="G${name}" glib:type-name="G${name}" glib:get-type="${prefix}_get_type">
+               <prerequisite name="GObject.Object"/>
+               <method name="${method}" c:identifier="${prefix}_${method}">
+                 <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
+                 <parameters>
+                   <instance-parameter name="self" transfer-ownership="none"><type name="${name}" c:type="G${name}*"/></instance-parameter>
+                 </parameters>
+               </method>
+             </interface>`;
+        writeFileSync(
+            join(directory.path, "Newer-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Newer" version="1.0" shared-library="libgio-2.0.so.0" c:identifier-prefixes="G"
+                 c:symbol-prefixes="g">
+                 ${counted("LinkModel", "get_n_links", "g_link_model")}
+                 ${counted("ListModel", "get_n_items", "g_list_model")}
+                 <class name="ListStore" c:type="GListStore" parent="GObject.Object" glib:type-name="GListStore"
+                   glib:get-type="g_list_store_get_type">
+                   <implements name="LinkModel"/>
+                   <implements name="ListModel"/>
+                   <constructor name="new" c:identifier="g_list_store_new">
+                     <return-value transfer-ownership="full"><type name="ListStore" c:type="GListStore*"/></return-value>
+                     <parameters>
+                       <parameter name="item_type" transfer-ownership="none"><type name="GType" c:type="GType"/></parameter>
+                     </parameters>
+                   </constructor>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Newer-1.0"], girPath: resolveGirPath([directory.path]), gi });
+        const consumer = `import { Object as GObject } from "@gtkx/gi/gobject";
+            import { LinkModel, ListModel, ListStore } from "@gtkx/gi/newer";
+            const store = ListStore.new(GObject);
+            const throwsFor = (call: () => unknown): boolean => {
+                try {
+                    call();
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            console.log(JSON.stringify({
+                implemented: [store instanceof LinkModel, store instanceof ListModel],
+                items: store.getNItems(),
+                refusesLinks: throwsFor(() => store.getNLinks()),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ implemented: [false, true], items: 0, refusesLinks: true });
+    });
+
     it("binds none of the functions of a namespace whose typelib names no shared library", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
