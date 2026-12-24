@@ -7,6 +7,14 @@
 import "./bootstrap.js";
 
 export { createElementComponent } from "./components/custom-element.js";
+export {
+    InPortal,
+    type InPortalProps,
+    OutPortal,
+    type OutPortalProps,
+    type PortalNode,
+    usePortalNode,
+} from "./components/portal-node.js";
 export { GtkTextViewOverlayChild } from "./components/text-view-overlay-child.js";
 export { SettingsProvider, type SettingsProviderProps } from "./components/settings-provider.js";
 export { useAfterLayout } from "./hooks/use-after-layout.js";

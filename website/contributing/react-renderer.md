@@ -114,6 +114,8 @@ The root implements `Gio.ListModel`. Its synchronous `get_item` callback supplie
 
 [`reconciler/root.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/root.ts) creates roots, submits updates, tracks mounted roots, and exposes portals. The default root container is a marker with no native object. A root can also target an existing GObject, which the renderer adopts as a container. Portals let React children target another container while retaining their React ancestry.
 
+[`components/portal-node.tsx`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/components/portal-node.tsx) builds `InPortal` and `OutPortal` on a portal into a host widget. The ref callback of an `OutPortal` takes the host out of the `OutPortal` that had it, so the host moves in the layout phase, and also when an `Activity` reveals an `OutPortal`.
+
 Application, window, and dialog component wrappers add lifecycle above those host operations:
 
 - The application component creates and starts an application, provides it through React context, and mounts its children after activation.

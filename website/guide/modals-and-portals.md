@@ -159,6 +159,43 @@ Pass `rootElement` from `@gtkx/react` as the target when the object needs React 
 
 See the [`createPortal` reference](/reference/@gtkx/react/index/functions/createPortal) for GTKX's arguments, and React's [portal documentation](https://react.dev/reference/react-dom/createPortal) for context and component lifetime.
 
+## Moving a mounted subtree
+
+Elements that render under another parent mount again, so an editor loses its cursor and undo history when a split view opens around it. Render it into a node with `InPortal`, and render an `OutPortal` with that node wherever the layout shows it:
+
+```tsx
+import { GtkPaned, GtkTextView } from "@gtkx/jsx/gtk";
+import { InPortal, OutPortal, usePortalNode } from "@gtkx/react";
+
+const Editors = ({ split }: { split: boolean }) => {
+    const first = usePortalNode();
+    const second = usePortalNode();
+
+    return (
+        <>
+            <InPortal node={first}>
+                <GtkTextView hexpand vexpand />
+            </InPortal>
+            <InPortal node={second}>
+                <GtkTextView hexpand vexpand />
+            </InPortal>
+            {split ? (
+                <GtkPaned
+                    startChild={<OutPortal node={first} />}
+                    endChild={<OutPortal node={second} />}
+                />
+            ) : (
+                <OutPortal node={first} />
+            )}
+        </>
+    );
+};
+```
+
+Both editors keep their widgets and state for as long as their `InPortal` is mounted, the second one also while the layout does not show it.
+
+See the [`InPortal`](/reference/@gtkx/react/index/functions/InPortal) and [`OutPortal`](/reference/@gtkx/react/index/functions/OutPortal) references for contexts, focus, and several `OutPortal`s with one node.
+
 ## Synchronous native callbacks
 
 Some native signals need an object returned before their handler finishes. For example, `AdwTabOverview.onCreateTab` returns the new `Adw.TabPage`, and `AdwTabView.onCreateWindow` returns the destination `Adw.TabView`.
