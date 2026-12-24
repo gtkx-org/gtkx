@@ -27,7 +27,7 @@ function findListFocus(toplevel: Gtk.Widget): ListFocus | null {
 
 /**
  * Finds the row that holds the focus in a view: the child of the list widget, the view itself or the list inside a
- * column view, that the focus is in.
+ * column view, that the focus is in. A popover of the view that holds the focus, such as the menu of its rows, is none.
  */
 function findFocusedRow(view: Gtk.Widget): Gtk.Widget | null {
     let list: Gtk.Widget = view;
@@ -38,7 +38,7 @@ function findFocusedRow(view: Gtk.Widget): Gtk.Widget | null {
         row = row.getFocusChild();
     }
 
-    return row;
+    return row instanceof Gtk.Popover ? null : row;
 }
 
 /**

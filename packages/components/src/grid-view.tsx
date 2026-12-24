@@ -4,6 +4,7 @@ import { GtkGridView } from "@gtkx/jsx/gtk";
 import { omit } from "@gtkx/utils";
 import type { GridViewProps } from "./types.js";
 import { useCollectionCells } from "./internal/collection-cells.js";
+import { RowMenu } from "./internal/row-menu.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { ViewabilityReporters } from "./internal/viewable-items.js";
@@ -25,6 +26,8 @@ const GRID_VIEW_PROPS = [
     "onStartReached",
     "onStartReachedThreshold",
     "onViewableItemsChanged",
+    "rowMenu",
+    "onSetupRowMenu",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -56,7 +59,18 @@ const GridView: GridViewComponent = function GridView(props: GridViewProps): Rea
 
     return (
         <>
-            <GtkGridView ref={refCallback} model={selection} factory={factory} {...rest} />
+            <GtkGridView
+                ref={refCallback}
+                model={selection}
+                factory={factory}
+                {...rest}
+                controllers={
+                    <>
+                        {props.controllers}
+                        <RowMenu {...props} view={view} state={collection.state} />
+                    </>
+                }
+            />
             {cells}
             <ViewabilityReporters {...props} view={view} state={collection.state} />
         </>

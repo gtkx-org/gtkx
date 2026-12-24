@@ -11,6 +11,7 @@ import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./i
 import { useControlledSync } from "./internal/controlled-sync.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useFirstHeader } from "./internal/first-header.js";
+import { RowMenu } from "./internal/row-menu.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { watchRoot } from "./item-factory.js";
@@ -56,6 +57,8 @@ const COLUMN_VIEW_PROPS = [
     "onStartReached",
     "onStartReachedThreshold",
     "onViewableItemsChanged",
+    "rowMenu",
+    "onSetupRowMenu",
     "sortColumn",
     "sortOrder",
     "onSortChanged",
@@ -241,6 +244,12 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
                 headerFactory={renderHeader == null ? null : headerFactory}
                 rowFactory={rowFactory}
                 {...rest}
+                controllers={
+                    <>
+                        {props.controllers}
+                        <RowMenu {...props} view={view} state={collection.state} />
+                    </>
+                }
             >
                 <ColumnList
                     columns={columnList}

@@ -5,6 +5,7 @@ import { omit } from "@gtkx/utils";
 import type { ListViewProps } from "./types.js";
 import { useCollectionCells, useCollectionHeaders } from "./internal/collection-cells.js";
 import { useFirstHeader } from "./internal/first-header.js";
+import { RowMenu } from "./internal/row-menu.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { ViewabilityReporters } from "./internal/viewable-items.js";
@@ -33,6 +34,8 @@ const LIST_VIEW_PROPS = [
     "onStartReached",
     "onStartReachedThreshold",
     "onViewableItemsChanged",
+    "rowMenu",
+    "onSetupRowMenu",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -77,6 +80,12 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
                 factory={factory}
                 headerFactory={renderHeader == null ? null : headerFactory}
                 {...rest}
+                controllers={
+                    <>
+                        {props.controllers}
+                        <RowMenu {...props} view={view} state={collection.state} />
+                    </>
+                }
             />
             {cells}
             {headers}

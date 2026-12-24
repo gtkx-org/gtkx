@@ -3,10 +3,10 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useSignal } from "@gtkx/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { EdgeReachedProps, ViewableItemsProps } from "../types.js";
-import type { ItemView } from "./item-view.js";
 import { findRowPosition } from "../item-factory.js";
 import { type CollectionState, idsFrom } from "./collection.js";
 import { findList, isSectionHeader } from "./first-header.js";
+import { isRowOrHeader, type ItemView } from "./item-view.js";
 import { findRowPlace, getEnd, isCountedFromRight, isOnScreen, TOLERANCE } from "./scrolling.js";
 
 type Edge = "start" | "end";
@@ -55,9 +55,9 @@ const fromEnd: Walk = {
     getOutward: (child) => child.getNextSibling(),
 };
 
-/** Whether a row or a section header of the list is on screen. The rubberband of a selection is a child of it too. */
+/** Whether the child of the list is a row or a section header that is on screen. */
 const isChildOnScreen = (child: Gtk.Widget, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean =>
-    isOnScreen(findRowPlace(child, list, list.getOrientation()), adjustment) && child.getCssName() !== "rubberband";
+    isOnScreen(findRowPlace(child, list, list.getOrientation()), adjustment) && isRowOrHeader(child);
 
 function findOutermost(
     { getInward, getOutward }: Walk,

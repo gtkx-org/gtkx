@@ -9,8 +9,8 @@ import {
     useStickToEnd,
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { useAfterLayout } from "@gtkx/react";
-import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { createPortal, useAfterLayout } from "@gtkx/react";
+import { GtkLabel, GtkListView, GtkNoSelection, GtkPopover, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -318,6 +318,30 @@ describe("shouldStickToEnd", () => {
         await rerender(messagesUpTo(14));
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(14 * 40);
+    });
+
+    it("stays where the user scrolled while a popover of the app opens in the view", async () => {
+        const popover = createRef<Gtk.Popover>();
+        const { window, viewRef, adjustment } = await renderChat(ChatList, messagesUpTo(20));
+        await render(
+            createPortal(
+                <GtkPopover ref={popover}>
+                    <GtkLabel focusable label="Details" />
+                </GtkPopover>,
+                mounted(viewRef),
+            ),
+        );
+        await userEvent.scroll(window, { y: -100 });
+        const scrolledTo = adjustment.getValue();
+
+        await act(() => {
+            mounted(popover).popup();
+        });
+        await frames(window, 3);
+
+        expect(screen.getByText("Details")).toBeVisible();
+        expect(adjustment.getValue()).toBe(scrolledTo);
+        expect(getPosition(adjustment).end).toBeGreaterThan(scrolledTo);
     });
 
     it("stops following once the app scrolls to an earlier row, and follows again at the end", async () => {
