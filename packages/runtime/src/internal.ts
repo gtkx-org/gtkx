@@ -126,6 +126,7 @@ export {
     getExactWrapperClass,
     getHandle,
     getVfuncRegistry,
+    hasHandle,
     installInterfaces,
     isDerivedType,
     keepWrapper,

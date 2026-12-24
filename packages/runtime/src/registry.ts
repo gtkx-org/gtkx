@@ -824,7 +824,7 @@ function wrapCallScopedObject(value: unknown, fallbackClass?: () => AnyClass): o
 }
 
 function existingWrapperFor(handle: ExternalObject<Handle>): object | null {
-    if (WrapperHandle.find(handle) !== undefined) {
+    if (hasHandle(handle)) {
         return handle;
     }
 
@@ -904,6 +904,11 @@ function describeValueKind(value: unknown): string {
     }
 
     return instanceClassName(value);
+}
+
+/** Whether a value wraps a native object or record. */
+function hasHandle(value: unknown): boolean {
+    return WrapperHandle.find(value) !== undefined;
 }
 
 /**
@@ -1032,6 +1037,7 @@ export {
     getHandle,
     setHandle,
     getVfuncRegistry,
+    hasHandle,
     interfaceMembersFor,
     getInterfaceProperties,
     getOrCreateWrapper,

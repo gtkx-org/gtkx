@@ -2,7 +2,8 @@ import type { Style } from "@gtkx/react";
 import type { SyncMatcherResult } from "vitest";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { describeValueKind } from "@gtkx/runtime/internal";
+import { isSameNativeValue } from "@gtkx/react/internal";
+import { describeValueKind, hasHandle } from "@gtkx/runtime/internal";
 import { format, plugins } from "@vitest/pretty-format";
 import type { ByRoleOptions, Matcher, MatcherOptions } from "./types.js";
 import {
@@ -70,10 +71,13 @@ type ClassExpectation = string | RegExp | AsymmetricTextMatcher;
 /** The outcome of a matcher: whether it passed, and the failure text built on demand. */
 type MatcherResult = Pick<SyncMatcherResult, "message" | "pass">;
 
+/** Decides whether two values are equal, or returns `undefined` to leave them to the test runner's deep equality. */
+type EqualityTester = (actual: unknown, expected: unknown) => boolean | undefined;
+
 /** The matcher state bound as `this`, supplying the test runner's deep equality check. */
 type MatcherContext = {
     /** Compares a received value against an expected one, resolving asymmetric matchers. */
-    equals: (actual: unknown, expected: unknown) => boolean;
+    equals: (actual: unknown, expected: unknown, customTesters?: EqualityTester[]) => boolean;
 };
 
 /** Compares text read from the received widget; with no expected value, asserts the text is non-empty. */
@@ -275,12 +279,19 @@ type MatcherImplementations = {
     toHaveStyle: (received: unknown, expected: Style) => MatcherResult;
     /**
      * Asserts a GObject property, named as in GObject and looked up by its camel-cased accessor, equals the
-     * expected value. With no expected value, asserts the property is set. GObject values compare by identity.
+     * expected value. With no expected value, asserts the property is set. Native objects compare by identity, or with
+     * their `equal` method when their class has one, as `Gdk.RGBA` and `Gio.File` do.
      */
     toHaveObjectProperty: (this: MatcherContext, received: unknown, ...args: unknown[]) => MatcherResult;
 };
 
-type ExpectExtend = { extend: (m: MatcherImplementations) => void };
+type ExpectExtend = {
+    extend: (m: MatcherImplementations) => void;
+    addEqualityTesters: (testers: EqualityTester[]) => void;
+};
+
+/** The room chai leaves for a value in an assertion message. */
+type InspectOptions = { truncate: number };
 
 type AttributeExpectation = {
     label: string;
@@ -462,8 +473,17 @@ const describeWidget = (widget: Gtk.Accessible): string => {
     return name === null ? `<${role}>` : `<${role} name=${JSON.stringify(name)}>`;
 };
 
+/** Shortens a description to fit a message: chai prints an object's keys in place of text that fills `length`. */
+const truncate = (description: string, length: number): string =>
+    description.length < length ? description : `${description.slice(0, Math.max(0, length - 2))}…`;
+
 const describeObject = (object: GObject.Object): string =>
     object instanceof Gtk.Widget ? describeWidget(object) : `<${getTypeTag(object)}>`;
+
+const describeValue = (value: unknown): string =>
+    value instanceof GObject.Object
+        ? describeObject(value)
+        : format(value, { min: true, plugins: [plugins.AsymmetricMatcher] });
 
 const isAsymmetricMatcher = (value: unknown): value is AsymmetricTextMatcher =>
     typeof value === "object" && value !== null && typeof Reflect.get(value, "asymmetricMatch") === "function";
@@ -606,17 +626,12 @@ const isAppearingBefore = (first: Gtk.Widget, second: Gtk.Widget): boolean => {
     return isSeparateWidget(first, second) && root === getTreeRoot(second) && isPrecedingWidget(root, first, second);
 };
 
-const isEqualValue = (context: MatcherContext, actual: unknown, expected: unknown): boolean => {
-    if (isAsymmetricMatcher(expected)) {
-        return context.equals(actual, expected);
-    }
+/** Leaves a native object and plain data to Vitest, whose `toMatchObject` compares the two by their properties. */
+const nativeEqualityTester: EqualityTester = (actual, expected) =>
+    hasHandle(actual) && hasHandle(expected) ? isSameNativeValue(actual, expected) : undefined;
 
-    if (actual instanceof GObject.Object || expected instanceof GObject.Object) {
-        return Object.is(actual, expected);
-    }
-
-    return context.equals(actual, expected);
-};
+const nativePropertyTester: EqualityTester = (actual, expected) =>
+    hasHandle(actual) || hasHandle(expected) ? isSameNativeValue(actual, expected) : undefined;
 
 const isClassMatch = (actual: string[], expected: ClassExpectation): boolean =>
     actual.some((name) => isTextMatch(name, expected, "exact"));
@@ -1090,21 +1105,35 @@ function toHaveObjectProperty(this: MatcherContext, received: unknown, ...args: 
             pass: isSet,
             message: () =>
                 `expected ${describeObject(object)} ${negationPrefix(isSet)}to have a value for property ` +
-                `"${String(name)}", but received ${JSON.stringify(actual)}`,
+                `"${String(name)}", but received ${describeValue(actual)}`,
         };
     }
 
-    const isPass = isEqualValue(this, actual, expected);
+    const isPass = this.equals(actual, expected, [nativePropertyTester]);
 
     return {
         pass: isPass,
         message: () =>
             `expected ${describeObject(object)} ${negationPrefix(isPass)}to have property "${String(name)}" ` +
-            `equal to ${JSON.stringify(expected)}, but received ${JSON.stringify(actual)}`,
+            `equal to ${describeValue(expected)}, but received ${describeValue(actual)}`,
     };
 }
 
-/** Registers the widget matchers on the global `expect`, when one is available. Safe to call more than once. */
+/** Names a widget in the messages of failed assertions, which chai builds, and leaves `console.log` as it is. */
+const registerWidgetDescription = (): void => {
+    Object.defineProperty(Gtk.Widget.prototype, Symbol.for("chai/inspect"), {
+        configurable: true,
+        value(this: Gtk.Widget, options: InspectOptions): string {
+            return truncate(describeWidget(this), options.truncate);
+        },
+    });
+};
+
+/**
+ * Registers the widget matchers on the global `expect`, when one is available. Its deep equality then compares native
+ * objects as `toHaveObjectProperty` does, and its failure messages name widgets by role and accessible name. Safe to
+ * call more than once.
+ */
 const registerMatchers = (): void => {
     if (registration.isRegistered) {
         return;
@@ -1117,6 +1146,8 @@ const registerMatchers = (): void => {
     }
 
     expect.extend(matchers);
+    expect.addEqualityTesters([nativeEqualityTester]);
+    registerWidgetDescription();
     registration.isRegistered = true;
 };
 
