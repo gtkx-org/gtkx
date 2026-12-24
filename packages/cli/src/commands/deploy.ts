@@ -4,6 +4,7 @@ import { runDeploy } from "../deploy/run-deploy.js";
 import { KNOWN_ARCH_NAMES } from "../deploy/settings/arch.js";
 import { configArg, entryArg } from "../internal/entry-arg.js";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
+import { getListOption } from "../internal/list-option.js";
 import { resolveProject } from "../internal/prepare-project.js";
 
 const DEPLOY_MODE = "production";
@@ -19,14 +20,14 @@ const deploy = defineCommand({
         target: {
             type: "string",
             description:
-                `Comma-separated package formats to build (${KNOWN_NAMES}; default: deploy.targets, otherwise ` +
-                `${DEFAULT_TARGETS.join(", ")})`,
+                `Package formats to build, comma-separated or one per --target (${KNOWN_NAMES}; default: ` +
+                `deploy.targets, otherwise ${DEFAULT_TARGETS.join(", ")})`,
         },
         arch: {
             type: "string",
             description:
-                `Comma-separated architectures to build (${KNOWN_ARCH_NAMES}; default: deploy.architectures, ` +
-                "otherwise the host)",
+                `Architectures to build, comma-separated or one per --arch (${KNOWN_ARCH_NAMES}; default: ` +
+                "deploy.architectures, otherwise the host)",
         },
         out: {
             type: "string",
@@ -43,7 +44,7 @@ const deploy = defineCommand({
                 "configuration or entry",
         },
     },
-    async run({ args }) {
+    async run({ args, rawArgs }) {
         using _signals = exitOnSignal();
         const { cwd, entry, configFile } = await resolveProject(args, DEPLOY_MODE, {
             name: "deploy",
@@ -54,8 +55,8 @@ const deploy = defineCommand({
             entry,
             cwd,
             configFile,
-            targets: args.target,
-            arches: args.arch,
+            targets: getListOption(rawArgs, "target"),
+            arches: getListOption(rawArgs, "arch"),
             outDir: args.out,
             shouldPrintManifests: args["print-manifests"] === true,
             shouldSkipBuild: args["skip-build"] === true,

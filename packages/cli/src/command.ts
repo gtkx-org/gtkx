@@ -2,7 +2,7 @@ import type { ServerOptions } from "@gtkx/mcp/server";
 import { type ArgsDef, type CommandDef, defineCommand, renderUsage } from "citty";
 import { withoutApplicationArgs } from "./internal/application-args.js";
 import { withErrorBoundary } from "./internal/errors.js";
-import { withKnownOptions } from "./internal/known-options.js";
+import { withKnownArgs } from "./internal/known-args.js";
 import { resolveValue } from "./internal/resolvable.js";
 import packageManifest from "../package.json" with { type: "json" };
 
@@ -33,7 +33,7 @@ const withSubCommands = <T extends ArgsDef>(
     return {
         ...command,
         /* TODO: citty runs a command's own `run` after the subcommand it dispatched, so `run` is skipped when the
-         * first argument names a subcommand; `withKnownOptions` rejects anything before that name. Remove once citty
+         * first argument names a subcommand; `withKnownArgs` rejects anything before that name. Remove once citty
          * skips it itself.
          * https://github.com/gtkx-org/gtkx/issues/2040
          */
@@ -94,9 +94,9 @@ const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>)
 
 const createCommand = (options: CommandOptions = {}) => {
     const forwarding = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withKnownOptions(name, command, true);
+        withKnownArgs(name, command, true);
     const standalone = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withKnownOptions(name, withoutApplicationArgs(name, command, options.applicationArgs));
+        withKnownArgs(name, withoutApplicationArgs(name, command, options.applicationArgs));
 
     const root = defineCommand({
         meta,

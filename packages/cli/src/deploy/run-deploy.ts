@@ -37,8 +37,8 @@ import type { NfpmPackager } from "./nfpm/config.js";
 import { assertPortableRuntimeSource, resolveNodeRuntime } from "./node-runtime/index.js";
 import { collectNotices } from "./notices/collect.js";
 import { type StagedMetadata, stageOverlays, stagePayload } from "./payload/stage.js";
-import { DEFAULT_TARGETS, parseTargetList, targetsFor } from "./registry.js";
-import { archesFor, hostArchName, isHostArch, parseArchList } from "./settings/arch.js";
+import { DEFAULT_TARGETS, targetsFor } from "./registry.js";
+import { archesFor, hostArchName, isHostArch } from "./settings/arch.js";
 import { readBuildManifest } from "./settings/build-manifest.js";
 import { resolveDeploySettings } from "./settings/index.js";
 import { readPackageManifest } from "./settings/package-manifest.js";
@@ -69,8 +69,8 @@ type DeployOptions = {
     entry: string;
     cwd: string;
     configFile?: string | undefined;
-    targets?: string | undefined;
-    arches?: string | undefined;
+    targets?: string[] | undefined;
+    arches?: string[] | undefined;
     outDir?: string | undefined;
     shouldPrintManifests: boolean;
     shouldSkipBuild: boolean;
@@ -406,22 +406,6 @@ const assertCrossBuild = (plan: DeployPlan): void => {
     }
 };
 
-const resolveTargetNames = (options: DeployOptions, deploy: DeployConfig): string[] => {
-    if (options.targets !== undefined) {
-        return parseTargetList(options.targets);
-    }
-
-    return deploy.targets ?? DEFAULT_TARGETS;
-};
-
-const resolveArchNames = (options: DeployOptions, deploy: DeployConfig): string[] => {
-    if (options.arches !== undefined) {
-        return parseArchList(options.arches);
-    }
-
-    return deploy.architectures ?? [hostArchName()];
-};
-
 const loadDeployConfig = async (options: DeployOptions): Promise<LoadedDeployConfig> => {
     const { config, configFile, root, translationDomain } = await loadConfig(options.cwd, {
         mode: BUILD_MODE,
@@ -450,8 +434,8 @@ const planDeploy = async (options: DeployOptions): Promise<DeployPlan> => {
 
     return {
         loaded,
-        targets: targetsFor(resolveTargetNames(options, loaded.deploy)),
-        arches: archesFor(resolveArchNames(options, loaded.deploy)),
+        targets: targetsFor(options.targets ?? loaded.deploy.targets ?? DEFAULT_TARGETS),
+        arches: archesFor(options.arches ?? loaded.deploy.architectures ?? [hostArchName()]),
         project: resolveCatalogProject(loaded.root, loaded.translationDomain),
     };
 };

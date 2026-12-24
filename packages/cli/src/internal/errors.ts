@@ -1,5 +1,6 @@
 import type { ArgsDef, CommandDef } from "citty";
 import { logger } from "@gtkx/utils";
+import { inspect } from "node:util";
 
 const ERROR_EXIT_CODE = 1;
 
@@ -10,8 +11,8 @@ const printError = (cause: unknown): never => {
     for (const error of reportedErrors(cause)) {
         logger.error(error instanceof Error ? error.message : String(error));
 
-        if (error instanceof Error && error.stack !== undefined) {
-            logger.debug(error.stack);
+        if (error instanceof Error) {
+            logger.debug(inspect(error));
         }
     }
 

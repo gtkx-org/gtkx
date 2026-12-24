@@ -4,14 +4,17 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { applicationArgsHint, splitApplicationArgs } from "./application-args.js";
 import { resolveValue } from "./resolvable.js";
 
-type OptionToken = Extract<
+type ArgumentToken = Exclude<
     ReturnType<typeof parseArgs<{ tokens: true; strict: false }>>["tokens"][number],
-    { kind: "option" }
+    { kind: "option-terminator" }
 >;
+
+type OptionToken = Extract<ArgumentToken, { kind: "option" }>;
 
 type CommandShape = Pick<CommandDef, "args" | "subCommands">;
 
-type CommandOptions = {
+type CommandArguments = {
+    positionals: string[];
     names: string[];
     config: ParseArgsOptionsConfig;
     booleans: Set<string>;
@@ -22,13 +25,15 @@ const HELP_SHORT = "h";
 
 const nameVariants = (name: string): string[] => [...new Set([name, camelCase(name), kebabCase(name)])];
 
-const commandOptions = (args: ArgsDef): CommandOptions => {
+const commandArguments = (args: ArgsDef): CommandArguments => {
+    const positionals: string[] = [];
     const names: string[] = [];
     const config: ParseArgsOptionsConfig = { [HELP_OPTION]: { type: "boolean", short: HELP_SHORT } };
     const booleans: Set<string> = new Set();
 
     for (const [name, definition] of Object.entries(args)) {
         if (definition.type === "positional") {
+            positionals.push(name.toUpperCase());
             continue;
         }
 
@@ -46,12 +51,12 @@ const commandOptions = (args: ArgsDef): CommandOptions => {
         }
     }
 
-    return { names, config, booleans };
+    return { positionals, names, config, booleans };
 };
 
-const isKnown = (token: OptionToken, options: CommandOptions): boolean =>
-    token.name in options.config ||
-    (token.rawName.startsWith("--no-") && token.value === undefined && options.booleans.has(token.name.slice(3)));
+const isKnown = (token: OptionToken, accepted: CommandArguments): boolean =>
+    token.name in accepted.config ||
+    (token.rawName.startsWith("--no-") && token.value === undefined && accepted.booleans.has(token.name.slice(3)));
 
 const editDistance = (from: string, to: string): number => {
     let previous = Array.from({ length: to.length + 1 }, (_, index) => index);
@@ -86,57 +91,62 @@ const closestOption = (name: string, names: string[]): string | undefined => {
     return ranked[0]?.candidate;
 };
 
-const describeUnknown = (token: OptionToken, options: CommandOptions): string => {
-    const closest = token.rawName.startsWith("--") ? closestOption(token.name, options.names) : undefined;
+const describeUnknown = (token: ArgumentToken, accepted: CommandArguments): string => {
+    if (token.kind === "positional") {
+        return token.value;
+    }
+
+    const closest = token.rawName.startsWith("--") ? closestOption(token.name, accepted.names) : undefined;
 
     return closest === undefined ? token.rawName : `${token.rawName} (did you mean --${closest}?)`;
 };
 
-const listOptions = (names: string[]): string => {
-    const flags = names.map((name) => `--${name}`);
-    const last = flags.pop();
+const listAccepted = ({ positionals, names }: CommandArguments): string => {
+    const accepted = [...positionals, ...names.map((name) => `--${name}`)];
+    const last = accepted.pop();
 
     if (last === undefined) {
-        return "takes no options";
+        return "takes no arguments";
     }
 
-    return `takes ${flags.length === 0 ? last : `${flags.join(", ")} and ${last}`}`;
+    return `takes ${accepted.length === 0 ? last : `${accepted.join(", ")} and ${last}`}`;
 };
 
-const unknownOptionsError = (
+const unknownArgumentsError = (
     command: string,
-    unknown: OptionToken[],
-    options: CommandOptions,
+    unknown: ArgumentToken[],
+    accepted: CommandArguments,
     applicationHint: string | undefined,
 ): Error => {
     const hint = applicationHint === undefined ? "" : ` ${applicationHint}`;
 
     return new Error(
-        `Unknown option${unknown.length === 1 ? "" : "s"} for ${command}: ` +
-            `${unknown.map((token) => describeUnknown(token, options)).join(", ")}. ` +
-            `${command} ${listOptions(options.names)}; run "${command} --help" for details.${hint}`,
+        `Unknown argument${unknown.length === 1 ? "" : "s"} for ${command}: ` +
+            `${unknown.map((token) => describeUnknown(token, accepted)).join(", ")}. ` +
+            `${command} ${listAccepted(accepted)}; run "${command} --help" for details.${hint}`,
     );
 };
 
 const misplacedOptionsError = (command: string, name: string, rawArgs: string[]): Error =>
     new Error(`Put the options of ${command} after "${name}", as in "${[command, ...rawArgs].join(" ")}".`);
 
-const assertKnownOptions = async (
+const assertKnownArgs = async (
     command: string,
     definition: CommandShape,
     rawArgs: string[],
     applicationCommand: string | undefined,
 ): Promise<void> => {
-    const options = commandOptions(await resolveValue(definition.args ?? {}));
+    const accepted = commandArguments(await resolveValue(definition.args ?? {}));
     const { tokens } = parseArgs({
         args: rawArgs,
-        options: options.config,
+        options: accepted.config,
         allowPositionals: true,
         tokens: true,
         strict: false,
     });
     const subCommands = await resolveValue(definition.subCommands ?? {});
-    const [firstPositional] = tokens.filter((token) => token.kind === "positional");
+    const positionals = tokens.filter((token) => token.kind === "positional");
+    const [firstPositional] = positionals;
     const subCommand =
         firstPositional !== undefined && Object.hasOwn(subCommands, firstPositional.value)
             ? { name: firstPositional.value, index: firstPositional.index }
@@ -146,7 +156,7 @@ const assertKnownOptions = async (
     if (subCommand !== undefined && selected !== undefined) {
         const subCommandName = `${command} ${subCommand.name}`;
         const subCommandArgs = rawArgs.toSpliced(subCommand.index, 1);
-        await assertKnownOptions(subCommandName, await resolveValue(selected), subCommandArgs, undefined);
+        await assertKnownArgs(subCommandName, await resolveValue(selected), subCommandArgs, undefined);
 
         if (subCommand.index > 0) {
             throw misplacedOptionsError(subCommandName, subCommand.name, subCommandArgs);
@@ -155,29 +165,32 @@ const assertKnownOptions = async (
         return;
     }
 
-    const unknown = tokens.filter((token): token is OptionToken => token.kind === "option" && !isKnown(token, options));
-    const [first] = unknown;
+    const takesSubCommand = Object.keys(subCommands).length > 0;
+    const unknown = [
+        ...tokens.filter((token): token is OptionToken => token.kind === "option" && !isKnown(token, accepted)),
+        ...(takesSubCommand ? [] : positionals.slice(accepted.positionals.length)),
+    ];
+    const [passed] = unknown.map((token) => rawArgs[token.index]);
 
-    if (first !== undefined) {
-        const passed = rawArgs[first.index] ?? first.rawName;
+    if (passed !== undefined) {
         const hint = applicationCommand === undefined ? undefined : applicationArgsHint(applicationCommand, passed);
 
-        throw unknownOptionsError(command, unknown, options, hint);
+        throw unknownArgumentsError(command, unknown, accepted, hint);
     }
 };
 
 /**
- * Makes a `gtkx` command reject options that neither it nor the subcommand it runs defines, and options placed
+ * Makes a `gtkx` command reject arguments that neither it nor the subcommand it runs takes, and options placed
  * before that subcommand's name, before anything runs. Arguments after `--` are left to the application.
  */
-const withKnownOptions = <T extends ArgsDef>(
+const withKnownArgs = <T extends ArgsDef>(
     name: string,
     command: CommandDef<T>,
     forwardsApplicationArgs = false,
 ): CommandDef<T> => ({
     ...command,
     setup: async (context): Promise<void> => {
-        await assertKnownOptions(
+        await assertKnownArgs(
             `gtkx ${name}`,
             command,
             splitApplicationArgs(context.rawArgs).cliArgs,
@@ -187,4 +200,4 @@ const withKnownOptions = <T extends ArgsDef>(
     },
 });
 
-export { withKnownOptions };
+export { withKnownArgs };
