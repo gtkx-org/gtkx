@@ -158,6 +158,37 @@ const expectLegendWidths = async (root: string, readyPath: string, expected: num
     }
 };
 
+/**
+ * Gives a project plugins in `gtkx.config.ts`: one that takes a `.scss` import, which GTKX refuses, to the `.css` file
+ * of the same name, and one, which refers to itself, that loads a `.note` file as its text.
+ */
+const writePluginConfig = (project: ReturnType<typeof createProject>) => {
+    project.write(
+        "gtkx.config.ts",
+        `import { defineConfig } from "@gtkx/config";
+        const stylesheets = {
+            name: "stylesheets",
+            enforce: "pre" as const,
+            resolveId(source: string, importer: string | undefined) {
+                return source.endsWith(".scss") ? this.resolve(source.replace(".scss", ".css"), importer) : null;
+            },
+        };
+        const notes = {
+            name: "notes",
+            api: {},
+            transform: (code: string, id: string) =>
+                id.endsWith(".note") ? "export default " + JSON.stringify(code) : undefined,
+        };
+        notes.api = { plugin: notes };
+        export default defineConfig({
+            applicationId: "org.gtkx.example",
+            codegen: false,
+            agents: { reference: false, rules: false },
+            vite: { plugins: [stylesheets, [notes]] },
+        });`,
+    );
+};
+
 /** An app that renders a `cli-sheet` label in a module that starts with `header`. Returns a reader of its process and size. */
 const writeSheetApp = (project: ReturnType<typeof createProject>, header: string) => {
     const probePath = join(project.root, "probe.json");
@@ -502,6 +533,145 @@ describe("gtkx dev", () => {
             await runner.close();
         }
         await expectLegendWidths(project.root, readyPath, [30]);
+    });
+
+    it("applies the Vite plugins of gtkx.config.ts before GTKX's own in development, tests and production", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "widths.json");
+        writePluginConfig(project);
+        project.write("src/theme.css", ".legend .noted-swatch { min-width: 30px; }");
+        project.write("src/swatch.note", "noted-swatch");
+        writeLegendApp(
+            project,
+            readyPath,
+            `import "./theme.scss";
+            import swatch from "./swatch.note";`,
+            ["[swatch]"],
+        );
+        project.write(
+            "tests/legend.test.tsx",
+            `import { render } from "@gtkx/testing";
+            import { expect, test } from "vitest";
+            import { Legend, widths } from "../src/legend.tsx";
+            test("loads the files that the plugins handle", async () => {
+                const mapped = Promise.withResolvers();
+                await render(<Legend onMap={mapped.resolve} />);
+                const legend = await mapped.promise;
+                await expect.poll(() => widths(legend)).toEqual([30]);
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default {
+                plugins: [gtkx({ root: import.meta.dirname })],
+                test: { include: ["tests/*.test.tsx"] },
+            };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        await expectLegendWidths(project.root, readyPath, [30]);
+    });
+
+    it("refuses to run tests from another directory without the Vite plugins of gtkx.config.ts", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        writePluginConfig(project);
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()] };`,
+        );
+        const start = createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        await expect(start).rejects.toThrow();
+    });
+
+    it("transforms cached modules again when a plugin in gtkx.config.ts changes", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const run = async (text: string) => {
+            project.write(
+                "gtkx.config.ts",
+                `const notes = {
+                    name: "notes",
+                    transform: (code, id) =>
+                        id.endsWith(".note") ? ${JSON.stringify(`export default ${JSON.stringify(text)}`)} : undefined,
+                };
+                export default { applicationId: "org.gtkx.example", codegen: false, vite: { plugins: [notes] } };`,
+            );
+            const runner = await createVitest({
+                root: project.root,
+                config: join(project.root, "vitest.config.mjs"),
+                watch: false,
+                reporters: [],
+                env: { EXPECTED_NOTE: text },
+            });
+            try {
+                const results = await runner.start();
+                return results.testModules.map((module) => module.state());
+            } finally {
+                await runner.close();
+            }
+        };
+        project.write("src/a.note", "note");
+        project.write(
+            "tests/note.test.ts",
+            `import { expect, test } from "vitest";
+            import note from "../src/a.note";
+            test("loads the note", () => expect(note).toBe(process.env.EXPECTED_NOTE));`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default {
+                plugins: [gtkx({ root: import.meta.dirname })],
+                test: { include: ["tests/*.test.ts"], fsModuleCache: true },
+            };`,
+        );
+        expect(await run("first")).toEqual(["passed"]);
+        expect(await run("second")).toEqual(["passed"]);
+    });
+
+    it.each([
+        { name: "merges and reports", future: {}, expected: "merged", isReported: true },
+        { name: "ignores", future: { v3IgnoredViteConfig: true }, expected: "ignored", isReported: false },
+    ])("$name a project's vite.config.ts in development and production with $future", async (options) => {
+        using project = createProject({ future: options.future });
+        const readyPath = join(project.root, "outcome.txt");
+        project.write("vite.config.ts", 'export default { define: { VITE_CONFIG: JSON.stringify("merged") } };');
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(readyPath)}, typeof VITE_CONFIG === "string" ? VITE_CONFIG : "ignored");
+            if (process.env.NODE_ENV !== "production") setInterval(() => {}, 1000);`,
+        );
+        linkWorkspaceBindings(project.root);
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe(options.expected);
+        await session.stop();
+        rmSync(readyPath);
+        const production = await invoke(["build", "--cwd", project.root]);
+        await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+        expect(readFileSync(readyPath, "utf8")).toBe(options.expected);
+        expect([session.output(), production].map((output) => output.includes("vite.config.ts"))).toEqual([
+            options.isReported,
+            options.isReported,
+        ]);
     });
 
     it("gives playbin silent, windowless default sinks that start at once in headless development and tests", async () => {

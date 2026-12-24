@@ -13,6 +13,7 @@ const BUILD_NOTICES_FILENAME = "BUNDLED-NOTICES";
 const BUILD_METADATA_FILENAMES: ReadonlySet<string> = new Set([BUILD_MANIFEST_FILENAME, BUILD_NOTICES_FILENAME]);
 const BUILD_MANIFEST_GENERATOR = "gtkx-build";
 const BUILD_MANIFEST_FORMAT_VERSION = 5;
+const UNRECORDED_OPTIONS: ReadonlySet<string> = new Set(["deploy", "vite"]);
 
 const recordedPackageSchema = z.object({
     name: z.string(),
@@ -50,7 +51,7 @@ const canonicalConfig = (value: unknown): unknown => {
 };
 
 const buildConfig = (config: object): object =>
-    Object.fromEntries(Object.entries(config).filter(([key]) => key !== "deploy"));
+    Object.fromEntries(Object.entries(config).filter(([key]) => !UNRECORDED_OPTIONS.has(key)));
 
 const configDigest = (config: object): string =>
     createHash("sha256")

@@ -3,6 +3,7 @@ import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, wa
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
+import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
 import type { WorkerSource } from "../internal/worker-files.js";
 import {
@@ -69,6 +70,7 @@ type DevRunnerDeps = {
     hasWrittenCatalog(path: string): boolean;
     hasUnstagedFontImport(root: string, path: string): boolean;
     deployOutDir: string | undefined;
+    projectViteOptions: ProjectViteOptions;
     plugins(entryPath: string): Plugin[];
     log(message: string): void;
     announceStarted(): void;
@@ -1131,6 +1133,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
             createDevServerConfig(
                 process.cwd(),
                 deps.deployOutDir,
+                deps.projectViteOptions,
                 [
                     trackModuleImports(tracked),
                     trackStylesheets(tracked),

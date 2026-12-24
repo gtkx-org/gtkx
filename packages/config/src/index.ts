@@ -19,6 +19,7 @@ export {
     type ModuleExport,
     type ReactCompilerOptions,
     type ResolvedConfig,
+    type ViteOptions,
 } from "./config.ts";
 export type { ControlledProp } from "./controlled-props.ts";
 export {

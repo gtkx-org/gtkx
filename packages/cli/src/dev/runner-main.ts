@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createProjectStaging } from "../internal/project-staging.js";
+import { projectViteOptions } from "../internal/project-vite-options.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
 import { writeWorkerConfig } from "../internal/worker-config.js";
 import { workerSourcesPath } from "../internal/worker-files.js";
@@ -83,6 +84,7 @@ const main = async (): Promise<void> => {
             translationDomain,
             applicationId,
             loadConfig,
+            projectViteOptions: projectViteOptions(config),
             mcpSocketPath,
             headless,
             staging,

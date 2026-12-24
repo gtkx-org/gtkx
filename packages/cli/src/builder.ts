@@ -4,6 +4,7 @@ import { warn } from "@gtkx/utils";
 import { join, posix, relative, resolve } from "node:path";
 import { type InlineConfig, mergeConfig, build as viteBuild } from "vite";
 import { configDigest, createBuildManifestCollector } from "./internal/build-manifest.js";
+import { projectViteOptions } from "./internal/project-vite-options.js";
 import { gtkxBuildManifest } from "./vite-plugins/build-manifest.js";
 import { gtkxBundleLoader } from "./vite-plugins/bundle-loader.js";
 import { BUNDLE_FILENAME, ESM_EXTENSION } from "./vite-plugins/esm-extension.js";
@@ -58,6 +59,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
         );
     }
 
+    const projectOptions = projectViteOptions(loadedConfig.config);
     const buildConfigIdentity = {
         configFile: projectRelative(root, loadedConfig.configFile),
         configDigest: configDigest(loadedConfig.config),
@@ -65,11 +67,13 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
     };
 
     return {
+        ...projectOptions,
         mode: BUILD_MODE,
         define: {
             "process.env.NODE_ENV": JSON.stringify(BUILD_MODE),
         },
         plugins: [
+            projectOptions.plugins,
             ...gtkxVitePlugins({
                 mode: BUILD_MODE,
                 entryPath: entry,

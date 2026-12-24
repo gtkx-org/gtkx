@@ -47,6 +47,7 @@ import {
     mergeConfig,
     type ModuleExport,
     type ReactCompilerOptions,
+    type ViteOptions,
 } from "../src/index.js";
 import createConfigPlugin from "../src/vite-plugin.js";
 
@@ -376,6 +377,24 @@ describe("project configuration", () => {
         }
     });
 
+    it("takes Vite plugins and no other Vite option", async () => {
+        const load = async (vite: string) => {
+            using directory = project();
+            writeFileSync(
+                join(directory.path, "gtkx.config.ts"),
+                `const notes = () => ({ name: "notes" });
+                export default { applicationId: "org.gtkx.test", codegen: false, vite: ${vite} };`,
+            );
+
+            return (await loadConfig(directory.path)).config.vite;
+        };
+
+        expect(await load("{ plugins: [notes(), [false]] }")).toEqual({ plugins: [{ name: "notes" }, [false]] });
+        await expect(load("{ plugins: [notes] }")).rejects.toThrow();
+        await expect(load("{ plugins: notes() }")).rejects.toThrow();
+        await expect(load("{ build: { minify: false } }")).rejects.toThrow();
+    });
+
     it.each(["breaks", "preDepends"])("rejects RPM entries for the Debian-only %s relation", async (relation) => {
         using rejected = project();
         using accepted = project();
@@ -511,6 +530,7 @@ describe("project configuration", () => {
         expectTypeOf<McpOptions>().toEqualTypeOf<NonNullable<Validated["mcp"]>>();
         expectTypeOf<DeprecationsOptions>().toEqualTypeOf<NonNullable<Validated["deprecations"]>>();
         expectTypeOf<FutureOptions>().toEqualTypeOf<NonNullable<Validated["future"]>>();
+        expectTypeOf<ViteOptions>().toEqualTypeOf<NonNullable<Validated["vite"]>>();
         expectTypeOf<GlitterOptions>().toEqualTypeOf<NonNullable<Validated["glitter"]>>();
         expectTypeOf<DeployOptions>().toEqualTypeOf<Deploy>();
         expectTypeOf<DeployPackageRelationOptions>().toEqualTypeOf<NonNullable<Deploy["depends"]>>();
