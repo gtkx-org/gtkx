@@ -10,6 +10,7 @@ import type {
     GtkDropDownProps,
     GtkGridViewProps,
     GtkListViewProps,
+    GtkPopoverMenuProps,
 } from "@gtkx/jsx/gtk";
 import type { ArrayProp } from "@gtkx/runtime";
 import type { Primitive } from "@gtkx/utils";
@@ -349,6 +350,22 @@ type ViewableItemsProps<I extends string = string> = {
     onViewableItemsChanged?: ((ids: I[]) => void) | null | undefined;
 };
 
+/** The context menu of the rows, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
+type RowMenuProps<I extends string = string> = {
+    /**
+     * The menu that a right-click or a long press anywhere on a row opens at the pointer, and that the Menu key and
+     * Shift+F10 open under the row that holds the keyboard focus. The rows share one menu, which `onSetupRowMenu` can
+     * fit to the row.
+     */
+    rowMenu?: GtkPopoverMenuProps["menuModel"];
+    /**
+     * Called with the id of the row's item each time `rowMenu` is about to open, such as to select the item that the
+     * menu's actions work on: opening the menu does not select it. The menu opens once React has rendered the state set
+     * here.
+     */
+    onSetupRowMenu?: ((id: I) => void) | null | undefined;
+};
+
 /** The flat-collection hint shared by {@link ListView} and {@link ColumnView}. */
 type FlatnessProps = {
     /**
@@ -504,6 +521,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     StickToStartProps &
     EdgeReachedProps &
     ViewableItemsProps<I> &
+    RowMenuProps<I> &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each carries its own cell renderer. */
         columns: readonly ColumnViewColumn<T>[];
@@ -574,7 +592,8 @@ type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     StickToEndProps &
     StickToStartProps &
     EdgeReachedProps &
-    ViewableItemsProps<I> & {
+    ViewableItemsProps<I> &
+    RowMenuProps<I> & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
         items?: readonly ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
@@ -601,7 +620,8 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     StickToEndProps &
     StickToStartProps &
     EdgeReachedProps &
-    ViewableItemsProps<I> & {
+    ViewableItemsProps<I> &
+    RowMenuProps<I> & {
         /** Renders the contents of one row. */
         renderItem: ListItemRenderer<T>;
     };
@@ -703,6 +723,7 @@ export {
     type StickToStartProps,
     type EdgeReachedProps,
     type ViewableItemsProps,
+    type RowMenuProps,
     type FlatnessProps,
     type ItemsSourceProps,
     type ScrollAlignment,

@@ -1,6 +1,7 @@
 export { ColumnView } from "./column-view.js";
 export { ComboRow } from "./combo-row.js";
 export { DropDown } from "./drop-down.js";
+export { findId } from "./find-id.js";
 export { findPosition } from "./find-position.js";
 export { useFlattenListModel } from "./flatten-list-model.js";
 export { GridView } from "./grid-view.js";
@@ -47,6 +48,7 @@ export type {
     ListViewOwnProps,
     ListViewProps,
     RecyclingProps,
+    RowMenuProps,
     RowPropsProps,
     ScrollAlignment,
     ScrollToItemOptions,

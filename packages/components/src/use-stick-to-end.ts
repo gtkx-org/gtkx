@@ -3,10 +3,10 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
-import type { ItemView } from "./internal/item-view.js";
 import type { StickToEndProps, StickToStartProps } from "./types.js";
 import { useContentFollower } from "./internal/content-follower.js";
 import { findList, isPastFirstHeader, isSectionHeader } from "./internal/first-header.js";
+import { isRowOrHeader, type ItemView } from "./internal/item-view.js";
 import { findFocusedRow, isKeepingListFocus } from "./internal/list-focus.js";
 import { findRowPlace, isAtEnd, isNear, isOnScreen, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
 
@@ -68,7 +68,13 @@ function getEdgePosition(view: ItemView, edge: Edge): number {
  */
 function findEdgeRow(list: Gtk.Widget, edge: Edge): Gtk.Widget | null {
     if (edge === "end") {
-        return list.getLastChild();
+        let last = list.getLastChild();
+
+        while (last !== null && !isRowOrHeader(last)) {
+            last = last.getPrevSibling();
+        }
+
+        return last;
     }
 
     const first = list.getFirstChild();

@@ -44,7 +44,7 @@ Collapsing a row deselects the rows inside it, as GTK does, and `onSelectionChan
 
 IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. Rows also keep their state when a list turns into a tree, when the list hides, and when it goes to another parent, as in a split view that collapses. With [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), state stays with the GTK list item instead. [Large lists](#large-lists) describes what a reorder of many rows keeps.
 
-To scroll to an item, pass the view from the component's `ref` and the item's ID to [`scrollToItem`](/reference/@gtkx/components/functions/scrollToItem), which puts the item's row at the top, in the middle or at the bottom of the view. For the view's own methods that take a position, such as `scrollTo` with a focus flag, [`findPosition`](/reference/@gtkx/components/functions/findPosition) returns the row's.
+To scroll to an item, pass the view from the component's `ref` and the item's ID to [`scrollToItem`](/reference/@gtkx/components/functions/scrollToItem), which puts the item's row at the top, in the middle or at the bottom of the view. For the view's own methods that take a position, such as `scrollTo` with a focus flag, [`findPosition`](/reference/@gtkx/components/functions/findPosition) returns the row's. [`findId`](/reference/@gtkx/components/functions/findId) goes the other way, such as from the position that `onActivate` reports to the item's ID.
 
 To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
 
@@ -83,6 +83,21 @@ To load a long list page by page, pass [`onEndReached`](/reference/@gtkx/compone
 </figure>
 
 The keyboard focus moves from row to row. To let the user reach single cells with the arrow keys, as in a spreadsheet, set [`isFocusable`](/reference/@gtkx/components/type-aliases/ColumnViewColumn#isfocusable) on their columns.
+
+### Row menus
+
+`ListView`, `GridView` and `ColumnView` open a context menu on their rows, from the pointer, touch or the keyboard. Pass the [menu](/guide/actions#menus) as [`rowMenu`](/reference/@gtkx/components/type-aliases/RowMenuProps#rowmenu). The rows share it, so use [`onSetupRowMenu`](/reference/@gtkx/components/type-aliases/RowMenuProps#onsetuprowmenu) to set the item that its actions work on, such as by selecting it:
+
+```tsx
+<ColumnView
+    items={processes}
+    columns={columns}
+    selectedIds={selected}
+    onSelectionChanged={setSelected}
+    rowMenu={<GMenu items={[{ label: "End Process", action: "win.end-process" }]} />}
+    onSetupRowMenu={(id) => setSelected([id])}
+/>
+```
 
 ### DropDown
 
