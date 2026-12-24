@@ -187,7 +187,45 @@ Name those test files so the main configuration's `include` pattern skips them, 
 gtkx build && vitest run --config vitest.i18n.config.ts
 ```
 
-The locale must be installed: `locale -a` lists it, and on Fedora 44 French comes with `glibc-langpack-fr`.
+The locale must be installed: `locale -a` lists it. French comes with `glibc-langpack-fr` on Fedora and with `language-pack-fr` on Ubuntu.
+
+### Test several locales
+
+To test more than one locale, give each a [Vitest project](https://vitest.dev/guide/projects) in the main configuration, instead of a configuration file of its own. This one runs the Arabic and German tests, each in its locale, beside the app's other tests:
+
+```ts [vitest.config.ts]
+import gtkx from "@gtkx/cli/vitest-plugin";
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+const localeDir = resolve(import.meta.dirname, "dist/locale");
+const locales = { ar: "ar_EG.UTF-8", de: "de_DE.UTF-8" };
+
+export default defineConfig({
+    test: {
+        projects: [
+            {
+                plugins: [gtkx()],
+                test: { name: "app", include: ["tests/**/*.test.{ts,tsx}"] },
+            },
+            ...Object.entries(locales).map(([language, locale]) => ({
+                plugins: [gtkx({ localeDir })],
+                test: {
+                    name: language,
+                    include: [`tests/**/*.${language}.i18n.tsx`],
+                    env: { LANG: locale, LANGUAGE: language, LC_ALL: locale },
+                },
+            })),
+        ],
+    },
+});
+```
+
+`gtkx build && vitest run` then runs every project, and `--project` picks some of them. The app's own tests need no build:
+
+```bash
+vitest run --project app
+```
 
 ## Translate a component library
 

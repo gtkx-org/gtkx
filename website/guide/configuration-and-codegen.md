@@ -166,7 +166,7 @@ In a project that turns the flag on later, remove GTK and libadwaita from `deplo
 
 Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and every other library in `libraries` still comes from there. So does GStreamer: `GtkVideo` and `GtkMediaFile` play files only where the system has GStreamer 1.24 or later.
 
-GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it, and keeps it in `~/.cache/gtkx/glitter`, where every project finds it. Cache that directory in CI. On a machine without network access, the command stops with an error that names the archive to download elsewhere and the path to place it at.
+GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it, and keeps it in `~/.cache/gtkx/glitter`, where every project finds it. In CI, [cache `~/.cache/gtkx`](/guide/testing#continuous-integration). On a machine without network access, the command stops with an error that names the archive to download elsewhere and the path to place it at.
 
 Each version of GTKX pins one release of Glitter. To use a security release that came out later, name it in [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version).
 

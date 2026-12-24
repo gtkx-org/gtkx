@@ -69,6 +69,7 @@ for the catalog workflow.
 
 Flatpak needs `flatpak` and either `flatpak-builder` or the `org.flatpak.Builder` Flatpak. AppImage needs
 `file`. GTKX downloads and verifies `nfpm` for Debian/RPM packaging and `appimagetool` for AppImage packaging.
+To build packages in CI, see [Continuous integration](/guide/testing#continuous-integration).
 
 Flatpak builds install the GNOME runtime and SDK from a remote named `flathub` in your user installation; a
 system-wide `flathub` remote is not used. Add it once:

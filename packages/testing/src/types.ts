@@ -225,7 +225,7 @@ type RenderOptions<Q extends QueryMap = Record<never, never>> = {
     queries?: Q | undefined;
 };
 
-/** Console helpers bundled with the bound queries on {@link screen} and on a render result. */
+/** Debugging helpers bundled with the bound queries on {@link screen} and on a render result. */
 type DebugUtilities = {
     /** Prints the widget tree of the given containers, or of the whole scope, to the console. */
     debug: (element?: Container | Container[], options?: PrettyWidgetOptions) => void;
@@ -233,7 +233,8 @@ type DebugUtilities = {
     logRoles: () => void;
     /**
      * Captures what is on screen, which is the active toplevel window: GTK4 exposes no position for
-     * a toplevel, so windows cannot be composited into a single image.
+     * a toplevel, so windows cannot be composited into a single image. To capture one widget, pass it to the
+     * `screenshot` function of `@gtkx/testing` instead.
      */
     screenshot: (options?: ScreenshotOptions) => Promise<ScreenshotResult>;
 };

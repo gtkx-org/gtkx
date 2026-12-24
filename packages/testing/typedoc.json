@@ -5,7 +5,6 @@
         "BoundCustomQueries",
         "BuiltinQueries",
         "ContainmentMatcher",
-        "DebugUtilities",
         "ElementOrCallback",
         "MatcherContext",
         "MatcherResult",

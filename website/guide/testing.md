@@ -31,11 +31,23 @@ export default defineConfig({
 
 In a JavaScript project, name the file `vitest.config.js` and include `tests/**/*.test.{js,jsx}` instead.
 
-The plugin gives each worker a private headless display and session bus, which need Sway and `dbus-daemon`. On Fedora 44, install these with:
+The plugin gives each worker a private headless display and session bus, which need Sway and `dbus-daemon`:
 
-```bash
+::: code-group
+
+```bash [Fedora]
 sudo dnf install sway dbus-daemon
 ```
+
+```bash [Debian and Ubuntu]
+sudo apt install sway dbus-daemon
+```
+
+```bash [Arch Linux]
+sudo pacman -S --needed sway dbus
+```
+
+:::
 
 Then run the tests:
 
@@ -51,11 +63,21 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. The display draws 60 frames a second, as a desktop monitor does. GStreamer's default audio and video sinks discard what they receive, so a test that plays media makes no sound and opens no video window.
 
-To run tests with other GTK or GStreamer settings, set variables such as `GSK_RENDERER` or `GDK_DEBUG` in Vitest's [`test.env`](https://vitest.dev/config/env): a value there replaces GTKX's default. The variables that point a worker at its display, session bus and runtime directory, such as `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, belong to GTKX: the plugin drops them from `test.env`, so every worker stays on its private display. The [plugin reference](/reference/@gtkx/vitest/) lists them.
+To run tests with other GTK or GStreamer settings, set variables such as `GSK_RENDERER` or `GDK_DEBUG` in Vitest's [`test.env`](https://vitest.dev/config/env): a value there replaces GTKX's default. The variables that point a worker at its display, session bus and runtime directory, such as `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, belong to GTKX: the plugin drops them from `test.env`, so every worker stays on its private display. The [plugin reference](/reference/@gtkx/vitest/) lists them. gettext also reads the locale from the environment, so [tests of several locales](/guide/internationalization#test-several-locales) give each locale a Vitest project with its own `env`.
+
+The display never maximizes or suspends a window. On an open window, `maximize()` and `minimize()` leave the `maximized` and `suspended` properties `false`, so a test that waits for either state times out. A window that opens with `maximized` set reports the state but does not fill the display. `fullscreen()` works.
 
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
 The private session bus has a notifications service, which shows the notifications the app sends so that a test can [act on them](#notifications). A notification daemon under test takes its place by requesting `org.freedesktop.Notifications` with the replace flag, and the service takes the name back when the daemon leaves. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus. The private bus can start no service, so GTK uses a portal that a test provides only when `GDK_DEBUG` contains `portals`: set it in `test.env`, and start the portal from a [setup file](https://vitest.dev/config/setupfiles), before GTK reads the portal's settings.
+
+A test of an app that uses the system bus, for example to talk to UPower, can start a bus of its own and name it in `DBUS_SYSTEM_BUS_ADDRESS`. Turn off `exit-on-close` on the app's connection before you stop that bus. Otherwise GLib ends the worker when the bus goes away, and Vitest reports only that the worker exited unexpectedly:
+
+```ts
+const connection = await Gio.busGet(Gio.BusType.SYSTEM);
+connection.setExitOnClose(false);
+systemBus.kill();
+```
 
 ### Test data and settings
 
@@ -75,7 +97,21 @@ afterAll(() => {
 });
 ```
 
-List it under `test.setupFiles` in `vitest.config.ts`, and clear the app's files in `beforeEach` when tests must not see each other's data.
+This file must not import `@gtkx/testing`, or any other module that loads GTK. A module's imports run before its own statements, so GTK would read the directories before the file sets them, and the tests would write to the user's own. Call `configure`, which changes the defaults of `@gtkx/testing`, in a second setup file:
+
+```ts [tests/configure.ts]
+import { configure } from "@gtkx/testing";
+
+configure({ asyncUtilTimeout: 5000 });
+```
+
+List both under `test.setupFiles` in `vitest.config.ts`, with the one that sets the variables first:
+
+```ts
+setupFiles: ["tests/setup.ts", "tests/configure.ts"],
+```
+
+Clear the app's files in `beforeEach` when tests must not see each other's data.
 
 GSettings does not use those directories in tests: GTKX runs them with GLib's in-memory settings backend, so tests never read or change the user's settings. Each test file starts from the schema defaults, and a value one test writes stays for the following tests in the same file. Reset the keys in `beforeEach` when each test should start from the defaults:
 
@@ -127,17 +163,37 @@ An application window such as `AdwApplicationWindow` must render inside an appli
 
 Automatic cleanup unmounts rendered trees after each test and closes the windows still open, such as a file chooser. When a test file ends, the roots it created itself with `createRoot` are unmounted too. For hooks, use `renderHook` and assert on `result.current`.
 
-To find effects that do not clean up after themselves, turn on React's [Strict Mode](https://react.dev/reference/react/StrictMode) for the whole suite in a [setup file](https://vitest.dev/config/setupfiles) of its own:
-
-```ts [tests/strict-mode.ts]
-import { configure } from "@gtkx/testing";
-
-configure({ isReactStrictMode: true });
-```
-
-In `test.setupFiles`, list it after the file that sets the [XDG variables](#test-data-and-settings), because importing `@gtkx/testing` makes GTK read them.
+To find effects that do not clean up after themselves, turn on React's [Strict Mode](https://react.dev/reference/react/StrictMode) for the whole suite with `configure({ isReactStrictMode: true })` in the [setup file that calls `configure`](#test-data-and-settings).
 
 <span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop; [Troubleshooting](/guide/troubleshooting#tests-fail-after-vi-resetmodules) explains why `vi.resetModules()` cannot reset it.
+
+### Command-line launches
+
+An application element starts with the arguments in `process.argv`. To test the first launch of a [command-line app](/guide/application-lifecycle#command-line-apps), add its arguments there while the app renders. A later launch reaches the running app as a `command-line` signal, so emit that signal for it:
+
+```tsx
+it("opens today's notes, then a new note from a second launch", async () => {
+    process.argv.push("--today");
+    await render(<App />, { container: rootElement });
+    process.argv.pop();
+    expect(await screen.findByText("Today")).toBeVisible();
+
+    const launch = new Gio.ApplicationCommandLine({
+        arguments_: GLib.Variant.newBytestringArray(["notes", "--new", "Shopping"]),
+    });
+    await act(() => Gio.Application.getDefault()?.emit("command-line", launch));
+    expect(screen.getByText("Shopping")).toBeVisible();
+});
+```
+
+GLib does not parse the options of an emitted launch. When the handler reads them with `getOptionsDict()`, give the launch its `options` as well:
+
+```ts
+const launch = new Gio.ApplicationCommandLine({
+    arguments_: GLib.Variant.newBytestringArray(["notes"]),
+    options: new GLib.Variant("a{sv}", { new: GLib.Variant.newString("Shopping") }),
+});
+```
 
 ## Finding widgets
 
@@ -332,13 +388,56 @@ expect(screen.getByText("80 %")).toHaveStyle({
 
 Vitest's own equality assertions, such as `toEqual` and `toHaveBeenCalledWith`, compare native objects by identity. Two objects of a class with an `equal` method, such as `Gdk.RGBA` and `Gio.File`, are equal when that method says so.
 
-`screen.debug()` prints the widget tree, and `screen.logRoles()` groups widgets by accessible role. Capture the active window with `await screen.screenshot({ path: "test.png" })`, or pass a widget to `screenshot` to capture a subtree.
+`screen.debug()` prints the widget tree, and `screen.logRoles()` groups widgets by accessible role. `screen.screenshot` captures the active window. To capture one widget, pass it to the `screenshot` function of `@gtkx/testing`:
+
+```ts
+import { screen, screenshot } from "@gtkx/testing";
+
+await screen.screenshot({ path: "window.png" });
+await screenshot(screen.getByText("80 %"), { path: "label.png" });
+```
 
 Snapshot assertions print a widget as its widget tree in the `screen.debug()` format, so `expect(container).toMatchSnapshot()` records the rendered widgets.
 
 GLib prints criticals and warnings to the test output without failing the test, and a GLib `ERROR` aborts the worker. Set GLib's `G_DEBUG` environment variable, for example to `fatal-criticals`, to make criticals abort the worker instead. See [Error Handling](/guide/error-handling#glib-criticals-and-warnings). A [native addon panic](/guide/error-handling#addon-panics) outside a binding call fails the test as an uncaught exception.
 
 A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. Pass `onCaughtError` to `render` in such a test, or GTKX prints the error and its stack in the test output. An error no boundary catches rejects `render`, or the next [`rerender`](/reference/@gtkx/testing/type-aliases/RenderResult#rerender), [`unmount`](/reference/@gtkx/testing/type-aliases/RenderResult#unmount) or cleanup, with that error.
+
+## Continuous integration
+
+A CI runner needs the [system packages](/guide/getting-started#system-packages) of a GTKX project, Sway and `dbus-daemon` for the tests, and the [build tools](/guide/deploying#build-tools) of the packages it makes. This GitHub Actions workflow tests an app and builds its Debian, RPM and AppImage packages:
+
+```yaml [.github/workflows/ci.yml]
+name: CI
+on: [push, pull_request]
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+            - uses: actions/cache@v6
+              with:
+                  path: ~/.cache/gtkx
+                  key: gtkx-${{ hashFiles('package-lock.json') }}
+            - run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libgtk-4-1 libglib2.0-dev-bin xz-utils \
+                      sway dbus-daemon desktop-file-utils appstream file
+            - run: npm ci
+            - run: npm test
+            - run: npm run deploy -- --target deb,rpm,appimage
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: packages
+                  path: build/out
+```
+
+GTKX keeps its downloads in `$XDG_CACHE_HOME/gtkx`, or `~/.cache/gtkx` when that variable is not set: Glitter, and for packages the Node.js runtime, nFPM and appimagetool. Caching that directory saves downloading them in every run. Building an AppImage needs no FUSE on the runner.
 
 ## Next
 

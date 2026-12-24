@@ -82,7 +82,11 @@ function defaultGetElementError(message: string): Error {
 const getConfig = (): Config => currentConfig;
 
 /**
- * Merges the given overrides into the global testing configuration.
+ * Merges the given overrides into the global testing configuration of the current test file.
+ *
+ * @remarks
+ * To change the configuration of every test file, call this in a file that `test.setupFiles` lists. A setup file that
+ * sets variables GTK reads as it loads, such as `XDG_DATA_HOME`, must come first and must not import `@gtkx/testing`.
  *
  * @param newConfig Either a partial config object or a function that receives
  * the current config and returns the fields to override.
