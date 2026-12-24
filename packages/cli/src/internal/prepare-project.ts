@@ -32,7 +32,7 @@ const resolveProject = async (args: ProjectArgs, mode: string, command: EntryCom
 
 const prepareProject = async (args: ProjectArgs, mode: string, command: EntryCommand): Promise<PreparedProject> => {
     const { context, ...project } = await resolveProject(args, mode, command);
-    await ensureGeneratedIn(context, { shouldAnnounce: true, mode });
+    await ensureGeneratedIn(context, { shouldAnnounce: true, shouldExitOnSignal: true, mode });
 
     return project;
 };

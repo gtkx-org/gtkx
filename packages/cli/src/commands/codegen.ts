@@ -40,21 +40,31 @@ const codegen = defineCommand({
         checkForce(isDisabled, args.force);
 
         if (isDisabled) {
-            await runCodegen({ cwd, resolved: context, lockTimeoutMs });
+            await runCodegen({ cwd, resolved: context, lockTimeoutMs, shouldExitOnSignal: true });
             info("codegen: disabled for this project; reusing an installed binding store");
 
             return;
         }
 
         if (!args.force) {
-            const isRan = await ensureGeneratedIn(context, { shouldAnnounce: true, lockTimeoutMs });
+            const isRan = await ensureGeneratedIn(context, {
+                shouldAnnounce: true,
+                lockTimeoutMs,
+                shouldExitOnSignal: true,
+            });
             info(isRan ? "codegen: bindings generated" : "codegen: bindings up to date");
 
             return;
         }
 
         const startedAt = Date.now();
-        const result = await runCodegen({ cwd, resolved: context, isForced: true, lockTimeoutMs });
+        const result = await runCodegen({
+            cwd,
+            resolved: context,
+            isForced: true,
+            lockTimeoutMs,
+            shouldExitOnSignal: true,
+        });
         const lines = formatCodegenResult(result, Date.now() - startedAt);
 
         for (const line of lines) {

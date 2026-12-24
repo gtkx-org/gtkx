@@ -26,6 +26,21 @@ const loadedLibraryPath = (name: string): string => {
     return path;
 };
 
+const gir = (functions: string[], namespace = "Probe") => `<?xml version="1.0"?>
+    <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
+      xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+      <include name="GLib" version="2.0"/>
+      <namespace name="${namespace}" version="1.0" shared-library="libglib-2.0.so.0" c:prefix="G">
+        ${functions
+            .map(
+                (name) => `<function name="${name}" c:identifier="g_get_${name}">
+                  <return-value transfer-ownership="none"><type name="utf8"/></return-value>
+                </function>`,
+            )
+            .join("\n")}
+      </namespace>
+    </repository>`;
+
 describe("gtkx dev restarts", () => {
     it("reloads imported configuration after atomic saves and missing directories are created", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
@@ -87,20 +102,6 @@ describe("gtkx dev restarts", () => {
         using project = createProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["gir"] });
         const readyPath = join(project.root, "ready.txt");
         const launchesPath = join(project.root, "launches.txt");
-        const gir = (functions: string[], namespace = "Probe") => `<?xml version="1.0"?>
-            <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
-              xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
-              <include name="GLib" version="2.0"/>
-              <namespace name="${namespace}" version="1.0" shared-library="libglib-2.0.so.0" c:prefix="G">
-                ${functions
-                    .map(
-                        (name) => `<function name="${name}" c:identifier="g_get_${name}">
-                          <return-value transfer-ownership="none"><type name="utf8"/></return-value>
-                        </function>`,
-                    )
-                    .join("\n")}
-              </namespace>
-            </repository>`;
         project.write("gir/Probe-1.0.gir", gir(["user_name"]));
         project.write(
             "src/index.ts",
@@ -138,6 +139,68 @@ describe("gtkx dev restarts", () => {
         project.write("gir/Probe-1.0.gir", gir(["user_name", "host_name", "real_name"]));
         expect(await invoke(["build", "--cwd", project.root])).toContain("generated bindings out of date");
     }, 600_000);
+
+    it("restarts once when the configuration adds a GIR directory", async () => {
+        using project = createProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["gir"] });
+        const readyPath = join(project.root, "ready.txt");
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        project.write("gir/Probe-1.0.gir", gir(["user_name"]));
+        project.write("added/Probe-1.0.gir", gir(["user_name", "host_name"]));
+        project.write(
+            "src/index.ts",
+            `import { Application } from "@gtkx/gi/gio";
+            import * as Probe from "@gtkx/gi/probe";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId: "org.gtkx.example" });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(readyPath)}, Object.keys(Probe).join(" "));`,
+        );
+
+        const output = await withSession("dev", project.root, readyPath, async () => {
+            expect(readFileSync(readyPath, "utf8")).toBe("userName");
+            project.write("gtkx.config.ts", config.replace('["gir"]', '["added","gir"]'));
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("hostName userName");
+
+            project.write("added/Probe-1.0.gir", gir(["host_name"]));
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("hostName");
+        });
+        expect(output.match(/Restarting dev runner/g)).toHaveLength(2);
+    }, 600_000);
+
+    it("restarts once when the configuration adds an import", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.txt");
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        const settings = (applicationId: string) => `export const applicationId = ${JSON.stringify(applicationId)};`;
+        project.write("settings/id.ts", settings("org.gtkx.imported"));
+        project.write(
+            "src/index.ts",
+            `import { Application } from "@gtkx/gi/gio";
+            import { applicationId } from "virtual:gtkx-config";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(readyPath)}, applicationId);`,
+        );
+
+        const output = await withSession("dev", project.root, readyPath, async () => {
+            expect(readFileSync(readyPath, "utf8")).toBe("org.gtkx.example");
+            project.write(
+                "gtkx.config.ts",
+                `import { applicationId } from "./settings/id.ts";\n${config.replace('"org.gtkx.example"', "applicationId")}`,
+            );
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.imported");
+
+            project.write("settings/id.ts", settings("org.gtkx.edited"));
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.edited");
+        });
+        expect(output.match(/Restarting dev runner/g)).toHaveLength(2);
+    });
 
     it("waits for a change when a listed library fails to load", async () => {
         using project = createProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["gir"] });

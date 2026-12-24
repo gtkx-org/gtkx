@@ -1,7 +1,7 @@
 import { error, exitCodeForSignal, info, installGracefulShutdown, isPathWithin, warn } from "@gtkx/utils";
 import { type FSWatcher, watch as watchFs } from "chokidar";
 import { type ChildProcess, fork as nodeFork } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
@@ -255,21 +255,21 @@ const resolveInputsOrPrevious = (watch: DevWatch): string[] => {
     }
 };
 
-const reconcileConfigWatchers = async (
-    state: SupervisorState,
-    paths: string[],
-    ignoreInitial = false,
-): Promise<void> => {
+/**
+ * Watches `paths` and the inputs of the bindings, and schedules a restart when one of them changed after `since`, before
+ * its watcher could report it.
+ */
+const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], since = Date.now()): Promise<void> => {
     const watch = state.watch;
 
     if (watch === undefined || state.isShuttingDown) {
         return;
     }
 
-    const added = paths.filter((path) => !watch.paths.includes(path) && existsSync(path));
     watch.paths = paths;
     watch.inputs = resolveInputsOrPrevious(watch);
-    const targets = new Set([...paths, ...watch.inputs].map(configWatchDirectory));
+    const files = [...paths, ...watch.inputs];
+    const targets = new Set(files.map(configWatchDirectory));
     const pending: Promise<void>[] = [];
 
     for (const [path, watcher] of state.watchers) {
@@ -284,7 +284,7 @@ const reconcileConfigWatchers = async (
             continue;
         }
 
-        const watcher = watchFs(path, { depth: 0, ignoreInitial });
+        const watcher = watchFs(path, { depth: 0, ignoreInitial: true });
         state.watchers.set(path, watcher);
         watcher.on("all", (event, changed) => {
             if (
@@ -305,24 +305,24 @@ const reconcileConfigWatchers = async (
         watcher.on("error", (cause) => {
             error(`Configuration watch failed for ${path}`, cause);
         });
-        if (ignoreInitial) {
-            pending.push(
-                new Promise<void>((resolve) => {
-                    watcher
-                        .once("ready", resolve)
-                        .once("error", () => resolve())
-                        .on("unlinkDir", (removed) => {
-                            if (removed === path) resolve();
-                        });
-                }),
-            );
-        }
+        pending.push(
+            new Promise<void>((resolve) => {
+                watcher
+                    .once("ready", resolve)
+                    .once("error", () => resolve())
+                    .on("unlinkDir", (removed) => {
+                        if (removed === path) resolve();
+                    });
+            }),
+        );
     }
 
     await Promise.all(pending);
 
-    if (!ignoreInitial && added.length > 0 && !state.isRestartPending && !state.isShuttingDown) {
-        scheduleRestart(state, added);
+    const changed = files.filter((path) => hasChangedSince(path, since));
+
+    if (changed.length > 0 && !state.isRestartPending && !state.isShuttingDown) {
+        scheduleRestart(state, changed);
     }
 };
 
@@ -407,14 +407,15 @@ const restart = async (state: SupervisorState): Promise<void> => {
     info(`${consumeChangedPaths(state)} changed`);
     await closeSourceWatcher(state);
     await reconcileConfigWatchers(state, watch.resolvePaths());
+    const startedAt = Date.now();
 
     try {
         const { paths, execArgv, deployOutDir } = await watch.regenerate();
         state.execArgv = execArgv;
         state.deployOutDir = deployOutDir;
-        await reconcileConfigWatchers(state, paths);
+        await reconcileConfigWatchers(state, paths, startedAt);
     } catch (error_) {
-        await reconcileConfigWatchers(state, watch.resolvePaths());
+        await reconcileConfigWatchers(state, watch.resolvePaths(), startedAt);
         error("Codegen failed, so nothing restarted. Fix the error and save again.", error_);
 
         if (state.child === null) {
@@ -461,13 +462,17 @@ const scheduleRestart = (state: SupervisorState, changedPaths: string[] = []): v
     }, CONFIG_DEBOUNCE_MS);
 };
 
-const isDirectory = (path: string): boolean => {
+const statIfReachable = (path: string): Stats | undefined => {
     try {
-        return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+        return statSync(path, { throwIfNoEntry: false });
     } catch {
-        return false;
+        return undefined;
     }
 };
+
+const isDirectory = (path: string): boolean => statIfReachable(path)?.isDirectory() === true;
+
+const hasChangedSince = (path: string, since: number): boolean => (statIfReachable(path)?.ctimeMs ?? 0) > since;
 
 const configWatchDirectory = (path: string): string => {
     let directory = dirname(path);
@@ -589,7 +594,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     const disposeShutdown = options.signal === undefined ? installShutdown(state) : undefined;
     options.signal?.addEventListener("abort", stop, { once: true });
     try {
-        await Promise.race([reconcileConfigWatchers(state, watch?.paths ?? [], true), completion.promise]);
+        await Promise.race([reconcileConfigWatchers(state, watch?.paths ?? []), completion.promise]);
         if (!state.isShuttingDown) {
             launch(state);
             runPendingRestart(state);

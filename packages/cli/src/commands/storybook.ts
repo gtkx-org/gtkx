@@ -59,7 +59,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                 defaultApplicationId: LIBRARY_APPLICATION_ID,
             };
             const context = await resolveCodegenContext(cwd, configOptions);
-            await ensureGeneratedIn(context, { shouldAnnounce: true, mode: DEV_MODE });
+            await ensureGeneratedIn(context, { shouldAnnounce: true, shouldExitOnSignal: true, mode: DEV_MODE });
             const entryPath = createStorybookEntry(cwd);
             const watch = await resolveConfigWatch(
                 cwd,
