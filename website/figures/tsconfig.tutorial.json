@@ -1,0 +1,17 @@
+{
+    "extends": "../../tutorial/tsconfig.json",
+    "compilerOptions": {
+        "paths": {
+            "@gtkx/gi/*": [
+                "../../build/tutorial-bindings/node_modules/.gtkx/gi/*/index.d.ts",
+                "../../build/tutorial-bindings/node_modules/.gtkx/gi/*.d.ts"
+            ],
+            "@gtkx/jsx/*": [
+                "../../build/tutorial-bindings/node_modules/.gtkx/jsx/*/index.d.ts",
+                "../../build/tutorial-bindings/node_modules/.gtkx/jsx/*.d.ts"
+            ]
+        }
+    },
+    "files": ["node_modules/.gtkx/env.d.ts"],
+    "include": ["tutorial/**/*.ts", "tutorial/**/*.tsx", "tutorial/*/.storybook/*.ts"]
+}

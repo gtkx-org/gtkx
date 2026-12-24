@@ -17,6 +17,7 @@
     "devDependencies": {
         "@gtkx/animated": "workspace:*",
         "@gtkx/cli": "workspace:*",
+        "@gtkx/codegen": "workspace:*",
         "@gtkx/components": "workspace:*",
         "@gtkx/css": "workspace:*",
         "@gtkx/forms": "workspace:*",

@@ -12,6 +12,7 @@
         "${configDir}/setup.ts",
         "${configDir}/recorder.ts",
         "${configDir}/check-snapshots.ts",
+        "${configDir}/generate-tutorial-bindings.ts",
         "${configDir}/guide/**/*.ts",
         "${configDir}/tutorial/**/*.ts",
         "${configDir}/tutorial/*/.storybook/*.ts",
@@ -24,6 +25,9 @@
         },
         {
             "path": "../../packages/cli/tsconfig.lib.json"
+        },
+        {
+            "path": "../../packages/codegen/tsconfig.lib.json"
         },
         {
             "path": "../../packages/components/tsconfig.lib.json"
