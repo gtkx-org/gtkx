@@ -23,11 +23,10 @@ const noticeFor = (entry: RecordedPackage): Notice => ({
     text: entry.text,
 });
 
-const bundledDependencies = (packages: RecordedPackage[]): RecordedPackage[] =>
-    packages.filter((entry) => !isGtkxPackage(entry));
-
 const warnUndeclaredDependencies = (packages: RecordedPackage[]): void => {
-    const undeclared = bundledDependencies(packages).filter((entry) => entry.license === null && entry.text === null);
+    const undeclared = packages.filter(
+        (entry) => !isGtkxPackage(entry) && entry.license === null && entry.text === null,
+    );
 
     if (undeclared.length === 0) {
         return;
@@ -44,7 +43,7 @@ const dependencyNotices = (bundleFile: string, packages: RecordedPackage[]): Not
     title: TITLE,
     files: [bundleFile],
     summary: SUMMARY,
-    notices: bundledDependencies(packages).map(noticeFor),
+    notices: packages.map(noticeFor),
 });
 
 export { dependencyNotices, warnUndeclaredDependencies };

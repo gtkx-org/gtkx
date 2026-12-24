@@ -31,4 +31,14 @@ const outputRootUrlExpression = (chunk: Rollup.RenderedChunk): string => {
     return `decodeURIComponent(new URL(${JSON.stringify(specifier)}, import.meta.url).pathname)`;
 };
 
-export { outputRootUrlExpression, prependBanner };
+/** Renders the code that puts the output root first in the search path variable `name`, unless the path holds it. */
+const searchPathBanner = (chunk: Rollup.RenderedChunk, name: string, defaultPath: string): string =>
+    [
+        `globalThis.process.env.${name} = (() => {`,
+        `    const root = ${outputRootUrlExpression(chunk)};`,
+        `    const dirs = globalThis.process.env.${name} || ${JSON.stringify(defaultPath)};`,
+        '    return dirs.split(":").includes(root) ? dirs : [root, dirs].filter(Boolean).join(":");',
+        "})();",
+    ].join("\n");
+
+export { prependBanner, searchPathBanner };

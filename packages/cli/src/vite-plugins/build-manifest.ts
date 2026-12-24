@@ -104,7 +104,9 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
             this.emitFile({
                 type: "asset",
                 fileName: BUILD_NOTICES_FILENAME,
-                source: renderNoticeSections(bundledNotices(BUNDLE_FILENAME, BINDING_FILENAME, packages)),
+                source: renderNoticeSections(
+                    bundledNotices(BUNDLE_FILENAME, bundle[BINDING_FILENAME]?.fileName, packages),
+                ),
             });
         },
     };

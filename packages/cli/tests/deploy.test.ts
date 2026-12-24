@@ -793,11 +793,14 @@ describe("gtkx deploy", () => {
         retarget(foreign);
         const { deb, rpm } = await packageDepends(
             { Studio: "libstudio.so.1" },
-            { extraFiles: { "lib/cli-example/prebuilds/foreign.node": foreign } },
+            {
+                addon: compileLinked(directory.path, "addon.node", []),
+                extraFiles: { "lib/cli-example/prebuilds/foreign.node": foreign },
+            },
         );
 
-        expect(deb).toContainEqual(expect.stringMatching(/^libc6 \(>= 2\.\d+\)$/));
-        expect(rpm).toContainEqual(expect.stringMatching(/^glibc >= 2\.\d+$/));
+        expect(deb).toContainEqual(expect.stringMatching(/^libc6 \(>= 2\.[\d.]+\)$/));
+        expect(rpm).toContainEqual(expect.stringMatching(/^glibc >= 2\.[\d.]+$/));
     });
 
     it("names the source line in a warning about a message that the metadata also uses", async () => {
@@ -996,7 +999,9 @@ export const cards = (count: number) =>
                 ...location,
             });
         }
-        expect(module?.["build-commands"]).toContain("cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter");
+        expect(module?.["build-commands"]).toContain(
+            "test ! -d dist/glitter || cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter",
+        );
     });
 
     it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {

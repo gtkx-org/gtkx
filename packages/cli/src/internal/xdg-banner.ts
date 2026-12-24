@@ -1,14 +1,8 @@
 import type { Rollup } from "vite";
 import { XDG_DATA_DIRS_DEFAULT } from "@gtkx/utils";
-import { outputRootUrlExpression } from "./banner.js";
+import { searchPathBanner } from "./banner.js";
 
 const xdgDataDirsBanner = (chunk: Rollup.RenderedChunk): string =>
-    [
-        "globalThis.process.env.XDG_DATA_DIRS = (() => {",
-        `    const root = ${outputRootUrlExpression(chunk)};`,
-        `    const dirs = globalThis.process.env.XDG_DATA_DIRS || ${JSON.stringify(XDG_DATA_DIRS_DEFAULT)};`,
-        '    return dirs.split(":").includes(root) ? dirs : `${root}:${dirs}`;',
-        "})();",
-    ].join("\n");
+    searchPathBanner(chunk, "XDG_DATA_DIRS", XDG_DATA_DIRS_DEFAULT);
 
 export { xdgDataDirsBanner };

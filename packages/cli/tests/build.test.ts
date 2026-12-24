@@ -646,6 +646,35 @@ describe("gtkx build", () => {
         expect(JSON.parse(stdout)).toEqual([11, 32]);
     });
 
+    it("adds a production bundle's directory to GSETTINGS_SCHEMA_DIR once, however many modules it loads lazily or forks", async () => {
+        using project = createProject();
+        project.write("src/page.ts", "export const schemaDirs = process.env.GSETTINGS_SCHEMA_DIR;");
+        project.write("src/child.ts", "process.send?.(process.env.GSETTINGS_SCHEMA_DIR);");
+        project.write(
+            "src/index.ts",
+            `import { fork } from "node:child_process";
+            import { once } from "node:events";
+            const app = process.env.GSETTINGS_SCHEMA_DIR;
+            const { schemaDirs: page } = await import("./page.ts");
+            const [child] = await once(fork(new URL("./child.ts", import.meta.url)), "message");
+            process.stdout.write(JSON.stringify([app, page, child]));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const dist = `${realpathSync(join(project.root, "dist"))}/`;
+        const run = async (schemaDirs?: string) => {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(dist, "bundle.mjs")], {
+                env: { ...process.env, GSETTINGS_SCHEMA_DIR: schemaDirs },
+                timeout: 30_000,
+            });
+            return JSON.parse(stdout) as string[];
+        };
+
+        expect(await run()).toEqual([dist, dist, dist]);
+        const extended = `${dist}:/opt/example/schemas`;
+        expect(await run("/opt/example/schemas")).toEqual([extended, extended, extended]);
+    });
+
     it("adds a production bundle's icons and fonts to GTK once, leaving XDG_DATA_DIRS alone under future.v3UntouchedEnvironment", async () => {
         using project = createProject({ applicationIcon: "data/icons", future: { v3UntouchedEnvironment: true } });
         using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-icons-"));
@@ -966,6 +995,52 @@ describe("gtkx build", () => {
         expect(fileModes(join(dist, "glitter"))).toEqual(
             fileModes(await resolveGlitter(GLITTER_VERSION, process.arch)),
         );
+    });
+
+    it("ships the native addon and Glitter only with a bundle that loads GTKX, be it only in a lazy module or a worker", async () => {
+        using project = createProject({ future: { v3UseGlitter: true } });
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/user.ts",
+            `import { getUserName } from "@gtkx/gi/glib";
+            import { quit } from "@gtkx/runtime";
+            export const user = typeof getUserName();
+            quit();`,
+        );
+        project.write(
+            "src/report.ts",
+            `if (process.env.NODE_ENV !== "production") {
+                await import("./user.ts");
+            }
+            process.stdout.write("report");`,
+        );
+        project.write("src/lazy.ts", 'const { user } = await import("./user.ts");\nprocess.stdout.write(user);');
+        project.write(
+            "src/owner.ts",
+            'import { parentPort } from "node:worker_threads";\nimport { user } from "./user.ts";\nparentPort?.postMessage(user);',
+        );
+        project.write(
+            "src/threaded.ts",
+            `import { once } from "node:events";
+            import { Worker } from "node:worker_threads";
+            const worker = new Worker(new URL("./owner.ts", import.meta.url));
+            const [user] = await once(worker, "message");
+            process.stdout.write(user);
+            await worker.terminate();`,
+        );
+        const build = async (name: string) => {
+            const outDir = `dist-${name}`;
+            await invoke(["build", "--cwd", project.root, `src/${name}.ts`, "--out", outDir]);
+            return {
+                stdout: await runBundle(project.root, outDir),
+                shipped: ["gtkx.node", "glitter"].filter((path) => existsSync(join(project.root, outDir, path))),
+            };
+        };
+
+        expect(await build("report")).toEqual({ stdout: "report", shipped: [] });
+        expect(readFileSync(join(project.root, "dist-report/BUNDLED-NOTICES"), "utf8")).not.toContain("gtkx.node");
+        expect(await build("lazy")).toEqual({ stdout: "string", shipped: ["gtkx.node", "glitter"] });
+        expect(await build("threaded")).toEqual({ stdout: "string", shipped: ["gtkx.node", "glitter"] });
     });
 
     it("bundles the entries of child processes started with fork from a URL or its file path", async () => {

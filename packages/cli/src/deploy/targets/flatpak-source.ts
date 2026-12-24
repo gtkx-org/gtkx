@@ -80,11 +80,12 @@ const runtimeInstallCommands = (settings: DeploySettings, nodeExtensionPath: str
     return [
         installCommand(`${nodeExtensionPath}/bin/node`, `${lib}/node`, "m755"),
         installCommand(`dist/${BUNDLE_FILENAME}`, `${lib}/${BUNDLE_FILENAME}`, "m644"),
-        installCommand(`dist/${BINDING_FILENAME}`, `${lib}/${BINDING_FILENAME}`, "m755"),
+        `test ! -f dist/${BINDING_FILENAME} || ` +
+            installCommand(`dist/${BINDING_FILENAME}`, `${lib}/${BINDING_FILENAME}`, "m755"),
         "test ! -f dist/gtkx.gresource || " + installCommand("dist/gtkx.gresource", `${lib}/gtkx.gresource`, "m644"),
         `test ! -d dist/assets || cp -a dist/assets ${lib}/assets`,
         `test ! -d dist/${WORKER_DIR} || cp -a dist/${WORKER_DIR} ${lib}/${WORKER_DIR}`,
-        ...settings.glitter.map(() => `cp -a dist/${GLITTER_DIRNAME} ${lib}/${GLITTER_DIRNAME}`),
+        `test ! -d dist/${GLITTER_DIRNAME} || cp -a dist/${GLITTER_DIRNAME} ${lib}/${GLITTER_DIRNAME}`,
         `test ! -d dist/${FONTS_DIR} || cp -a dist/${FONTS_DIR} ${lib}/${FONTS_DIR}`,
         `test ! -d dist/${LOCALE_DIRNAME} || { mkdir -p ${locale} && cp -a dist/${LOCALE_DIRNAME}/. ${locale}/; }`,
         `test ! -f dist/${I18N_RUNTIME_CONFIG_FILENAME} || ` +
