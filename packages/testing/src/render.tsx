@@ -330,6 +330,8 @@ const render = async <Q extends QueryMap = Record<never, never>>(
     addToCleanupQueue(resetUserEventState);
     addToCleanupQueue(dismissNotifications);
 
+    const isReactStrictMode = options?.isReactStrictMode ?? getConfig().isReactStrictMode;
+
     const wrap = (node: ReactNode): ReactNode => {
         const wrapped = Wrapper ? <Wrapper>{node}</Wrapper> : node;
         const hosted =
@@ -342,7 +344,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
                 </>
             );
 
-        return options?.isReactStrictMode ? <StrictMode>{hosted}</StrictMode> : hosted;
+        return isReactStrictMode ? <StrictMode>{hosted}</StrictMode> : hosted;
     };
 
     const previousApplication = Gio.Application.getDefault();

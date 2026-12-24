@@ -10,10 +10,11 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { minVersion, satisfies, subset, validRange } from "semver";
 import { stdout, stderr } from "test-console";
+import { parseJsonConfigFileContent, sys } from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { scaffoldCommand } from "../src/index.js";
@@ -358,14 +359,35 @@ describe("scaffold command", () => {
         },
     );
 
-    it("typechecks the configuration files of a TypeScript project", async () => {
-        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-tsconfig-"));
+    it.each(["--vitest", "--no-vitest"])(
+        "typechecks the configuration, tests and Storybook files of a project created with %s",
+        async (vitest) => {
+            using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-tsconfig-"));
+            const target = join(directory.path, "example");
+            expect((await create(target, ["--typescript", vitest])).status).toBe(0);
+            const added = ["vitest.config.ts", "tests/setup.ts", ".storybook/main.ts", ".storybook/preview.tsx"];
+
+            for (const file of added) {
+                mkdirSync(dirname(join(target, file)), { recursive: true });
+                writeFileSync(join(target, file), "export {};\n");
+            }
+
+            const { fileNames } = parseJsonConfigFileContent(JSON.parse(read(target, "tsconfig.json")), sys, target);
+
+            expect(fileNames.map((file) => relative(target, file))).toEqual(
+                expect.arrayContaining(["gtkx.config.ts", "src/app.tsx", "src/index.tsx", ...added]),
+            );
+        },
+    );
+
+    it.each([
+        { language: "--typescript", entry: "src/index.tsx" },
+        { language: "--no-typescript", entry: "src/index.jsx" },
+    ])("renders the app of a $language project in Strict Mode", async ({ language, entry }) => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-strict-"));
         const target = join(directory.path, "example");
-        expect((await create(target, ["--typescript", "--vitest"])).status).toBe(0);
-        expect(JSON.parse(read(target, "tsconfig.json"))).toHaveProperty(
-            "include",
-            expect.arrayContaining(["gtkx.config.ts", "vitest.config.ts"]),
-        );
+        expect((await create(target, [language])).status).toBe(0);
+        expect(read(target, entry)).toMatch(/<StrictMode>\s*<App \/>\s*<\/StrictMode>/);
     });
 
     it("declares the generated project types without a triple-slash path reference", async () => {

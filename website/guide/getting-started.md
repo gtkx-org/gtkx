@@ -139,10 +139,17 @@ Create a React root and render your application. GTKX supplies the native root c
 
 ```tsx
 import { createRoot } from "@gtkx/react";
+import { StrictMode } from "react";
 import { App } from "./app.js";
 
-createRoot().render(<App />);
+createRoot().render(
+    <StrictMode>
+        <App />
+    </StrictMode>,
+);
 ```
+
+Under `npm run dev`, React's [Strict Mode](https://react.dev/reference/react/StrictMode) runs the effects of each new component twice, with their cleanup in between, so an effect that leaves a file monitor or a socket open shows up early. The production bundle runs them once.
 
 The starter's `<AdwApplication>` gets its application ID from `gtkx.config.ts`. [The application element](/guide/application-lifecycle#the-application-element) explains the application, its windows and when the app ends.
 

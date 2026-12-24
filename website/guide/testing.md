@@ -127,6 +127,14 @@ An application window such as `AdwApplicationWindow` must render inside an appli
 
 Automatic cleanup unmounts rendered trees after each test and closes the windows still open, such as a file chooser. When a test file ends, the roots it created itself with `createRoot` are unmounted too. For hooks, use `renderHook` and assert on `result.current`.
 
+To find effects that do not clean up after themselves, turn on React's [Strict Mode](https://react.dev/reference/react/StrictMode) for the whole suite in a [setup file](https://vitest.dev/config/setupfiles):
+
+```ts [tests/setup.ts]
+import { configure } from "@gtkx/testing";
+
+configure({ isReactStrictMode: true });
+```
+
 <span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop; [Troubleshooting](/guide/troubleshooting#tests-fail-after-vi-resetmodules) explains why `vi.resetModules()` cannot reset it.
 
 ## Finding widgets
