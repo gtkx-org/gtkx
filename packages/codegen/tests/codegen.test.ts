@@ -2440,6 +2440,142 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual(["idle", "timeout"]);
     });
 
+    it("calls every callback of a function that gives them the same user data", async () => {
+        using directory = createProject();
+        const object = '<type name="GObject.Object" c:type="GObject*"/>';
+        const text = '<type name="utf8" c:type="const gchar*"/>';
+        const parameter = (name: string, type: string, attributes = "") =>
+            `<parameter name="${name}" transfer-ownership="none" ${attributes}>${type}</parameter>`;
+        const transform = '<type name="GObject.BindingTransformFunc" c:type="GBindingTransformFunc"/>';
+        writeFileSync(
+            join(directory.path, "Transforms-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="Gio" version="2.0"/>
+               <namespace name="Transforms" version="1.0" shared-library="libgobject-2.0.so.0"
+                 c:identifier-prefixes="Transforms" c:symbol-prefixes="transforms">
+                 <function name="bind" c:identifier="g_object_bind_property_full">
+                   <return-value transfer-ownership="none"><type name="GObject.Binding" c:type="GBinding*"/></return-value>
+                   <parameters>
+                     ${parameter("source", object)}
+                     ${parameter("source_property", text)}
+                     ${parameter("target", object)}
+                     ${parameter("target_property", text)}
+                     ${parameter("flags", '<type name="GObject.BindingFlags" c:type="GBindingFlags"/>')}
+                     ${parameter("transform_to", transform, 'nullable="1" scope="notified" closure="7"')}
+                     ${parameter("transform_from", transform, 'nullable="1" scope="notified" closure="7" destroy="8"')}
+                     ${parameter("user_data", '<type name="gpointer" c:type="gpointer"/>', 'nullable="1"')}
+                     ${parameter("notify", '<type name="GLib.DestroyNotify" c:type="GDestroyNotify"/>', 'scope="async"')}
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Transforms-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+        const consumer = `import { SimpleAction } from "@gtkx/gi/gio";
+            import { BindingFlags } from "@gtkx/gi/gobject";
+            import * as Transforms from "@gtkx/gi/transforms";
+            const calls: string[] = [];
+            const record = (name: string) => (): boolean => {
+                calls.push(name);
+                return false;
+            };
+            const bind = (to: (() => boolean) | null, from: (() => boolean) | null): void => {
+                const source = SimpleAction.new("source", null);
+                const target = SimpleAction.new("target", null);
+                const binding = Transforms.bind(
+                    source, "enabled", target, "enabled", BindingFlags.BIDIRECTIONAL, to, from,
+                );
+                source.setEnabled(false);
+                target.setEnabled(!target.getEnabled());
+                binding.unbind();
+            };
+            bind(record("to"), record("from"));
+            bind(record("only to"), null);
+            bind(null, record("only from"));
+            console.log(JSON.stringify(calls));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(["to", "from", "only to", "only from"]);
+    });
+
+    it("deprecates functions whose callbacks can never do their work", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "GUPnP-1.6.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="GUPnP" version="1.6" shared-library="libgupnp-1.6.so.0"
+                 c:identifier-prefixes="GUPnP" c:symbol-prefixes="gupnp">
+                 <function name="remove_raw_notify" c:identifier="gupnp_service_proxy_remove_raw_notify">
+                   <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                   <parameters>
+                     <parameter name="callback" transfer-ownership="none" scope="call" closure="1">
+                       <type name="GLib.SourceFunc" c:type="GSourceFunc"/>
+                     </parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1">
+                       <type name="gpointer" c:type="gpointer"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Gst-1.0", "GUPnP-1.6", "JavaScriptCore-6.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import { debugAddLogFunction, debugRemoveLogFunction } from "@gtkx/gi/gst";
+            import { removeRawNotify } from "@gtkx/gi/gupnp";
+            import type { Class, Value, ValuePropertyFlags } from "@gtkx/gi/javascriptcore";
+            declare const holder: Value;
+            declare const flags: ValuePropertyFlags;
+            declare const registered: Class;
+            const callback = (): void => {};
+            holder.objectDefinePropertyAccessor("answer", flags, 0n, callback, callback);
+            registered.addConstructor(null, callback, 0n, null);
+            registered.addConstructorVariadic(null, callback, 0n);
+            registered.addMethod("run", callback, 0n, null);
+            registered.addMethodVariadic("run", callback, 0n);
+            registered.addProperty("answer", 0n, callback, callback);
+            removeRawNotify(() => true);
+            debugRemoveLogFunction(callback);
+            debugRemoveLogFunction(null);
+            debugAddLogFunction(callback);
+            registered.getName();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(deprecatedCalls(directory.path, consumer)).toEqual([
+            ...Array.from({ length: 8 }, () => true),
+            false,
+            false,
+            false,
+        ]);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const markdown = (name: string): string => {
+            const page = reference.lookup(name);
+
+            return page.outcome === "page" ? page.markdown : "";
+        };
+        expect(markdown("GUPnP.removeRawNotify")).toContain("Deprecated since 2.10");
+        expect(markdown("JavaScriptCore.Class")).toContain("Deprecated since 2.10");
+        expect(markdown("JavaScriptCore.Value")).toContain("Deprecated since 2.10");
+        expect(markdown("Gst.debugRemoveLogFunction")).toContain("function debugRemoveLogFunction(func: null): number");
+        expect(markdown("Gst.debugRemoveLogFunction")).toContain("@deprecated Since 2.10.");
+    });
+
     it("binds a constructor that older GLib releases declare as a method both ways", async () => {
         using directory = createProject();
         const bytes = '<type name="Bytes" c:type="GBytes*"/>';

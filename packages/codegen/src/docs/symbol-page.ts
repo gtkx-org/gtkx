@@ -31,6 +31,8 @@ import { isSubclassOnly, requiresFactoryInitialization } from "../store/gi/const
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
+    LOOKED_UP_CALLBACK_DEPRECATION,
+    lookedUpCallbackSignature,
     methodExportName,
     READY_CALLBACK_DEPRECATION,
     renderMethodReturnType,
@@ -1010,8 +1012,13 @@ const functionSignature = ({ context, name, fn, siblings, keyword }: FunctionSig
     }
 
     const generic = `${keyword}${name}${resultClassTypeParameters(context, fn)}`;
+    const returnType = renderMethodReturnType(context, fn);
+    const signature = `${generic}(${renderMethodSignature(context, fn)}): ${returnType}`;
+    const deprecatedSignature = lookedUpCallbackSignature(context, fn);
 
-    return `${generic}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
+    return deprecatedSignature === undefined
+        ? signature
+        : `${signature}\n${LOOKED_UP_CALLBACK_DEPRECATION}${generic}(${deprecatedSignature}): ${returnType}`;
 };
 
 const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction }, library: Library): string => {

@@ -189,6 +189,20 @@ const renderMethodSignature = (
     return withNullableReceiver(context, fn, parameters);
 };
 
+/** Deprecates the overload that takes a function for a callback that the callee looks up by its address. */
+const LOOKED_UP_CALLBACK_DEPRECATION =
+    "/**\n * @deprecated Since 2.10. Pass `null`. The call never finds a function that JavaScript added. " +
+    "This overload will be removed in 3.0.\n */\n";
+
+/** The signature of the overload that takes a function for a callback `fn` looks up by its address, when it has one. */
+const lookedUpCallbackSignature = (context: ModuleContext, fn: GirFunction): string | undefined =>
+    fn.parameters.some((parameter) => parameter.isLookedUpCallback)
+        ? renderMethodSignature(context, {
+              ...fn,
+              parameters: fn.parameters.map((parameter) => ({ ...parameter, isLookedUpCallback: false })),
+          })
+        : undefined;
+
 const isValueRead = (parameter: GirParameter): boolean =>
     !isInoutParameter(parameter) && parameter.cType?.includes("const ") === true;
 
@@ -200,7 +214,11 @@ const parameterAnnotation = (
     parameter: GirParameter,
     options: ParameterAnnotationOptions = {},
 ): string => {
-    if (parameter.isForkedChildCallback || isNullOnlyHashTable(context.library, parameter)) {
+    if (
+        parameter.isForkedChildCallback ||
+        parameter.isLookedUpCallback ||
+        isNullOnlyHashTable(context.library, parameter)
+    ) {
         return "null";
     }
 
@@ -1228,6 +1246,8 @@ export {
     isCallbackParameter,
     isNullableInput,
     isRequiredParameter,
+    LOOKED_UP_CALLBACK_DEPRECATION,
+    lookedUpCallbackSignature,
     memberName,
     methodExportName,
     renderMethodSignature,
