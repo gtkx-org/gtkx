@@ -13,6 +13,7 @@ import { editableLabelClickGesture, isEditableLabelText } from "./editable-label
 import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
+import { isMenuItem } from "./menu-item.js";
 import { isClickTransparent, isColumnHeader, isFactoryRow, type NativeClick, nativeClickFor } from "./native-click.js";
 import {
     approachPress,
@@ -53,7 +54,6 @@ type ClickTarget = {
 /** How GTKX runs the handlers of one of GTK's own click gestures. */
 type GestureModel = (gesture: Gtk.GestureClick) => NativeGesture;
 
-const MENU_ITEM_TYPE_NAME = "GtkModelButton";
 const MENU_BAR_ITEM_TYPE_NAME = "GtkPopoverMenuBarItem";
 
 /**
@@ -117,8 +117,9 @@ const passiveClickGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
 
 /**
  * GTK's own click gesture of an item of a popover menu. A press focuses the item and claims the sequence, and the
- * release chooses it. When that closes the popover under the pointer, the pointer leaves the item, whose own handler
- * then drops the timer a motion over the item started to focus it.
+ * release chooses it, also when the press closed a submenu and never reached the item. When that closes the popover
+ * under the pointer, the pointer leaves the item, whose own handler then drops the timer a motion over the item started
+ * to focus it.
  */
 const menuItemClickGesture = (item: Gtk.Widget, gesture: Gtk.GestureClick): NativeGesture => ({
     ...pressClaimingGesture(gesture),
@@ -128,6 +129,9 @@ const menuItemClickGesture = (item: Gtk.Widget, gesture: Gtk.GestureClick): Nati
         for (const controller of item.getMapped() ? [] : queryAllControllers(item, Gtk.EventControllerMotion)) {
             controller.notify("contains-pointer");
         }
+    },
+    unpairedReleased: (x, y) => {
+        gesture.emit("unpaired-release", x, y, Gdk.BUTTON_PRIMARY, null);
     },
 });
 
@@ -340,13 +344,13 @@ const textGestureFor = (widget: Gtk.Widget): GestureModel | null => {
 
 /** How GTKX runs the handlers of GTK's own click gestures on a menu item, a menu bar's item or an expander's title. */
 const itemGestureFor = (widget: Gtk.Widget): GestureModel | null => {
-    const typeName = getWidgetTypeName(widget);
-
-    if (typeName === MENU_ITEM_TYPE_NAME) {
+    if (isMenuItem(widget)) {
         return (gesture) => menuItemClickGesture(widget, gesture);
     }
 
-    return typeName === MENU_BAR_ITEM_TYPE_NAME || isExpanderTitle(widget) ? passiveClickGesture : null;
+    return getWidgetTypeName(widget) === MENU_BAR_ITEM_TYPE_NAME || isExpanderTitle(widget)
+        ? passiveClickGesture
+        : null;
 };
 
 /** How GTKX runs the handlers of GTK's own click gestures on a widget whose response to a click it knows. */
