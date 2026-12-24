@@ -624,15 +624,27 @@ type GtkScaleProps = {
 /** Props of a `Gtk.ListBox` element. */
 type GtkListBoxProps = {
     /**
-     * Index of the row to select; a negative index or `null` selects none, and a non-integer throws a `RangeError`.
-     * Until that row exists, the current selection stays, and the index applies once it does. Re-applied whenever the
-     * box's own selection drifts from it, so update the value from `onRowSelected`, which reports native selection
-     * changes but not GTKX's own updates or rows a commit removes, to keep a new selection. Left alone while the prop
-     * is absent.
+     * Index of the row to select, which unselects every other; a negative index or `null` selects none, and a
+     * non-integer throws a `RangeError`. Until that row exists, the current selection stays, and the index applies once
+     * it does. Re-applied whenever the box's own selection drifts from it, so update the value from `onRowSelected`,
+     * which reports native selection changes but not GTKX's own updates or rows a commit removes, to keep a new
+     * selection. Left alone while the prop is absent.
      */
     selectedIndex?: number | null | undefined;
     /** Widget shown in place of the rows while the box has none to show. */
     placeholder?: SlotNode | null | undefined;
+} & ChildrenProps;
+
+/** Props of a `Gtk.FlowBox` element. */
+type GtkFlowBoxProps = {
+    /**
+     * Index of the child to select, which unselects every other; a negative index or `null` selects none, and a
+     * non-integer throws a `RangeError`. Until that child exists, the current selection stays, and the index applies
+     * once it does. Re-applied whenever the box's own selection drifts from it, so update the value from
+     * `onSelectedChildrenChanged`, which reports native selection changes but not GTKX's own updates or children a
+     * commit removes, to keep a new selection. Left alone while the prop is absent.
+     */
+    selectedIndex?: number | null | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.Calendar` element. */
@@ -733,6 +745,27 @@ type AdwTabPageProps = {
      * ```
      */
     selected?: boolean | undefined;
+} & ChildrenProps;
+
+/** Props of an `Adw.Carousel` element. */
+type AdwCarouselProps = {
+    /**
+     * Index of the page to show; a non-integer throws a `RangeError`. The carousel opens at it without a transition,
+     * scrolls to each new value with one, and shows the page at the index again when its pages change. While no page
+     * has that index, the carousel stays where it is, and the index applies once one does. When the user moves the
+     * carousel to another page, it scrolls back unless you update the value from `onPageChanged`, which then reports
+     * only the pages the user moves to, not the scrolls GTKX makes. Left alone while the prop is absent.
+     *
+     * @example
+     * ```tsx
+     * <AdwCarousel page={index} onPageChanged={setIndex}>
+     *     {slides.map((slide) => (
+     *         <GtkLabel key={slide.id} label={slide.title} hexpand />
+     *     ))}
+     * </AdwCarousel>
+     * ```
+     */
+    page?: number | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.Application` element, whose `children` are the windows it owns and mount once it activates. */
@@ -947,6 +980,7 @@ export {
     type GtkNotebookPageProps,
     type GtkScaleProps,
     type GtkListBoxProps,
+    type GtkFlowBoxProps,
     type GtkCalendarProps,
     type GtkLevelBarProps,
     type GtkSizeGroupProps,
@@ -965,6 +999,7 @@ export {
     type GtkDragSourceProps,
     type AlertDialogResponse,
     type AdwAlertDialogProps,
+    type AdwCarouselProps,
     type AdwPrefixSuffixRowProps,
     type AdwExpanderRowProps,
     type AdwToolbarViewProps,

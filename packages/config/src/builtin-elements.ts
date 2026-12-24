@@ -427,7 +427,8 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         component: internal("createListBoxComponent"),
     },
     GtkFlowBox: {
-        props: internal("ChildrenProps"),
+        props: internal("GtkFlowBoxProps"),
+        component: internal("createFlowBoxComponent"),
     },
     GtkOverlay: {
         props: internal("GtkOverlayProps"),
@@ -632,7 +633,8 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("ChildrenProps"),
     },
     AdwCarousel: {
-        props: internal("ChildrenProps"),
+        props: internal("AdwCarouselProps"),
+        component: internal("createCarouselComponent"),
     },
     AdwPreferencesPage: {
         acceptedChildTypes: ["AdwPreferencesGroup"],

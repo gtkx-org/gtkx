@@ -406,10 +406,12 @@ type FutureOptions = {
      * `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`, `GtkAdjustment` and `AdwSpinRow`;
      * `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`; `expanded` on `GtkExpander` and `AdwExpanderRow`;
      * `enableExpansion` on `AdwExpanderRow`; `page` on `GtkNotebook`; `visiblePageName` on `AdwPreferencesDialog` and
-     * `AdwPreferencesWindow`; `position` on `GtkPaned`; and `visible` on windows and popovers, but not on Adwaita
-     * dialogs, which are widgets. A `value` on the adjustment of a scrolled window therefore fixes its scroll position.
-     * A pane's `position` stays within the range its size allows: a position out of reach settles on the nearest one
-     * the pane accepts, and the pane returns to the rendered position once it has room.
+     * `AdwPreferencesWindow`; `position` on `GtkPaned`; `date` on `GtkCalendar`; `rgba` on `GtkColorDialogButton`;
+     * `fontDesc`, `fontFeatures` and `language` on `GtkFontDialogButton`; and `visible` on windows and popovers, but not
+     * on Adwaita dialogs, which are widgets. A `value` on the adjustment of a scrolled window therefore fixes its scroll
+     * position. A pane's `position` stays within the range its size allows: a position out of reach settles on the
+     * nearest one the pane accepts, and the pane returns to the rendered position once it has room. A calendar changes
+     * its `date` when the user turns to another month too, which `onNotifyDate` reports and `onDaySelected` does not.
      *
      * In `@gtkx/components`, leaving `selectedIds` or `expandedIds` out of `ListView`, `GridView` and `ColumnView`
      * leaves the selection or the expansion to the user, as leaving `selectedId` out of `DropDown` does.

@@ -1,11 +1,14 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type * as GObject from "@gtkx/gi/gobject";
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { applyWrite } from "../reconciler/signals.js";
+import { afterLayout } from "../utils/after-layout.js";
+import { formerIndices, getCarouselPages, shownPages } from "../utils/carousel.js";
 import { appHandlerNameFor } from "../utils/dismissal.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
@@ -62,10 +65,26 @@ const desiredIndex = (input: unknown): number | undefined => {
     }
 
     if (value !== undefined && !Number.isSafeInteger(value)) {
-        throw new RangeError("A selected index must be a whole number");
+        throw new RangeError("An index must be a whole number");
     }
 
     return value;
+};
+
+/** Selects `child` and no other through `select`, or none for a negative `index`. */
+const writeSelection = <C extends Gtk.Widget>(
+    box: Gtk.ListBox | Gtk.FlowBox,
+    index: number,
+    child: C | null,
+    select: (child: C) => void,
+): void => {
+    if (index < 0 || (child !== null && box.getSelectionMode() === Gtk.SelectionMode.MULTIPLE)) {
+        box.unselectAll();
+    }
+
+    if (child !== null) {
+        select(child);
+    }
 };
 
 const createListBoxComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
@@ -74,15 +93,26 @@ const createListBoxComponent = (Component: NamedComponent<Props>): NamedComponen
         parse: desiredIndex,
         read: (box) => box.getSelectedRow()?.getIndex() ?? -1,
         write: (box, index) => {
-            if (index < 0) {
-                box.unselectAll();
-            } else {
-                const row = box.getRowAtIndex(index);
+            writeSelection(box, index, box.getRowAtIndex(index), (row) => {
+                box.selectRow(row);
+            });
+        },
+        observe: (box) => box.observeChildren(),
+    });
 
-                if (row !== null) {
-                    box.selectRow(row);
-                }
-            }
+const createFlowBoxComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
+    createControlledComponent<Gtk.FlowBox, number>(Component, "selectedIndex", {
+        signal: "selected-children-changed",
+        parse: desiredIndex,
+        read: (box) => {
+            const [child, ...others] = box.getSelectedChildren();
+
+            return others.length > 0 ? undefined : (child?.getIndex() ?? -1);
+        },
+        write: (box, index) => {
+            writeSelection(box, index, box.getChildAtIndex(index), (child) => {
+                box.selectChild(child);
+            });
         },
         observe: (box) => box.observeChildren(),
     });
@@ -110,6 +140,71 @@ const createViewStackComponent = (Component: NamedComponent<Props>): NamedCompon
         namedChildType: "AdwViewStackPage",
         observe: (stack) => stack.getPages(),
     });
+
+const scrollAfterLayout = (carousel: Adw.Carousel, page: Gtk.Widget, isAnimated: boolean): void => {
+    afterLayout(carousel, () => {
+        if (shownPages.get(carousel) === page && page.getParent() === carousel) {
+            applyWrite("page", () => {
+                carousel.scrollTo(page, isAnimated);
+            });
+        }
+    });
+};
+
+/**
+ * Scrolls `carousel` to the page at `index` once GTK has laid out its pages. The transition is left out when the
+ * carousel opens, when the page it showed is gone, or when its pages changed around the index it shows, unless it
+ * reveals the pages it adds: libadwaita follows a page that is being revealed only with a transition.
+ */
+const scrollToPage = (carousel: Adw.Carousel, index: number): void => {
+    const page = carousel.getNthPage(index);
+    const isOnScreen = carousel.getMapped() && carousel.getWidth() > 0;
+    const isTurned = shownPages.get(carousel)?.getParent() === carousel && formerIndices.get(carousel) !== index;
+    shownPages.set(carousel, page);
+    scrollAfterLayout(carousel, page, isOnScreen && (isTurned || carousel.getRevealDuration() > 0));
+};
+
+/**
+ * Follows the pages the user moves the carousel to. With `page` given, its handler does not hear the end of a scroll
+ * that GTKX made, whether or not it was animated, and a scroll that ends before the page is fully revealed goes on.
+ */
+const followShownPage = (props: Props): Props => ({
+    ...props,
+    onPageChanged: (index: number, carousel: Adw.Carousel): void => {
+        const page = getCarouselPages(carousel)[index];
+        const report = props.onPageChanged as ((index: number, carousel: Adw.Carousel) => void) | null | undefined;
+
+        if (props.page !== undefined && page !== undefined && shownPages.get(carousel) === page) {
+            if (carousel.getPosition() !== index) {
+                scrollAfterLayout(carousel, page, true);
+            }
+
+            return;
+        }
+
+        shownPages.set(carousel, page);
+        report?.(index, carousel);
+    },
+});
+
+const createCarouselComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
+    const ControlledCarousel = createControlledComponent<Adw.Carousel, number>(Component, "page", {
+        signal: "page-changed",
+        parse: desiredIndex,
+        read: (carousel) => {
+            const page = shownPages.get(carousel);
+
+            return page === undefined ? undefined : getCarouselPages(carousel).indexOf(page);
+        },
+        write: scrollToPage,
+        canApply: (carousel, index) => index >= 0 && index < carousel.getNPages(),
+        observe: (carousel) => carousel.observeChildren(),
+    });
+
+    const Carousel = (props: object): ReactNode => ControlledCarousel(followShownPage({ ...props }));
+
+    return nameComponent(Carousel, Component.displayName);
+};
 
 const createMultiLayoutViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createControlledComponent<Adw.MultiLayoutView, string>(Component, "layoutName", {
@@ -256,6 +351,8 @@ const createBottomSheetComponent = (Component: NamedComponent<Props>): NamedComp
 export {
     createBottomSheetComponent,
     createListBoxComponent,
+    createFlowBoxComponent,
+    createCarouselComponent,
     createStackComponent,
     createViewStackComponent,
     createMultiLayoutViewComponent,
