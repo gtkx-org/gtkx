@@ -2,6 +2,7 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import type { ComponentType, ReactNode } from "react";
 import type {
     ArgsFromMeta,
+    BeforeEach as StorybookBeforeEach,
     ComponentAnnotations,
     GlobalTypes,
     Renderer,
@@ -65,6 +66,12 @@ type Decorator<TArgs extends object = Args> = (
     context: StoryContext<TArgs>,
 ) => ReactNode;
 
+/**
+ * Prepares the state a story reads, such as a store, and can return a function that restores it. Either can be
+ * asynchronous.
+ */
+type BeforeEach<TArgs extends object = Args> = (context: StoryContext<TArgs>) => ReturnType<StorybookBeforeEach>;
+
 /** Shared CSF annotations accepted at preview, component, and story scope. */
 type Annotations<TArgs extends object> = {
     /** Default args, with more specific annotation scopes taking precedence. */
@@ -81,6 +88,12 @@ type Annotations<TArgs extends object> = {
     decorators?: Decorator<TArgs>[];
     /** Custom renderer used in place of the component or a less specific render annotation. */
     render?: StoryRender<TArgs>;
+    /**
+     * Functions the explorer runs before it renders the story, those of the preview first and the story's own last.
+     * It runs the functions they return, in reverse order, when another story is selected, when this one is reset or
+     * reloaded, and when the explorer closes. A story composed with `composeStories` or `composeStory` runs neither.
+     */
+    beforeEach?: BeforeEach<TArgs> | BeforeEach<TArgs>[];
     /**
      * Storybook tags composed with tags from other annotation scopes. The explorer lists stories whose tags include
      * `dev`, which every story has by default; `tags: ["!dev"]` leaves a story out of the navigator, and
@@ -205,6 +218,7 @@ export type {
     Annotations,
     Args,
     ArgTypes,
+    BeforeEach,
     ComponentMeta,
     ComposedStories,
     ComposedStory,

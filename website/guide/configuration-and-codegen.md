@@ -42,7 +42,7 @@ export default defineConfig({
 });
 ```
 
-The app reads the resolved application ID from `virtual:gtkx-config`, a module GTKX generates from the config file. Under `gtkx dev` it holds the `$development` value. The scaffold's `src/gtkx-env.d.ts` types the module:
+The app reads the resolved application ID from `virtual:gtkx-config`, a module GTKX generates from the config file. Under `gtkx dev` it holds the `$development` value, and in the Storybook explorer [the explorer's own ID](/guide/storybook#data-shared-with-the-app). The scaffold's `src/gtkx-env.d.ts` types the module:
 
 ```ts
 import { applicationId } from "virtual:gtkx-config";

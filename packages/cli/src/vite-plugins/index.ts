@@ -18,6 +18,7 @@ import { gtkxStoreLinks } from "./store-links.js";
 import { gtkxUndeclaredLibrary } from "./undeclared-library.js";
 
 type GtkxVitePluginOptions = {
+    applicationId?: string | undefined;
     buildManifest?: BuildManifestCollector | undefined;
     configFile?: string | undefined;
     entryPath?: string | undefined;
@@ -32,6 +33,7 @@ type GtkxVitePluginOptions = {
 
 const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
     const {
+        applicationId,
         buildManifest,
         configFile,
         entryPath,
@@ -55,6 +57,7 @@ const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
             name: "gtkx:config",
             loadConfig,
             localeDir,
+            applicationId,
             namespaceDomains: (root, config) => namespaceDomains(resolveCatalogProject(root, config.translationDomain)),
         }),
         ...(entryPath === undefined

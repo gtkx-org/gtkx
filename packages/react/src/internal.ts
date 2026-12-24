@@ -3,7 +3,7 @@ import "./bootstrap.js";
 /** @internal */
 export { createApplicationWindowComponent } from "./components/application-window.js";
 /** @internal */
-export { createApplicationComponent } from "./components/application.js";
+export { createApplicationComponent, DefaultApplicationIdContext } from "./components/application.js";
 export { createConstraintLayoutComponent } from "./components/constraint-layout.js";
 export {
     createBottomSheetComponent,

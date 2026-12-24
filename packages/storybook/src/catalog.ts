@@ -1,5 +1,5 @@
 import { normalizeError } from "@gtkx/utils";
-import type { Args, ArgTypes, ComponentMeta, ComposedStory, Preview, StoryAnnotations } from "./types.js";
+import type { Args, ArgTypes, BeforeEach, ComponentMeta, ComposedStory, Preview, StoryAnnotations } from "./types.js";
 import { composeStories } from "./compose.js";
 import { storyNameFromExport } from "./upstream.js";
 
@@ -29,6 +29,8 @@ type StoryEntry = {
     story: ComposedStory;
     /** Resolved arg types with explicitly configured explorer controls. */
     controls: ArgTypes;
+    /** Functions to run in order before the story renders. */
+    beforeEach: BeforeEach[];
 };
 
 /** A source loading or composition failure displayed alongside healthy stories. */
@@ -129,6 +131,9 @@ const composeSource = (source: StorySource, module: unknown, preview: Preview): 
             source: source.id,
             story,
             controls: explicitControls(story.argTypes, annotations[exportName], annotations.default, preview),
+            beforeEach: [preview, annotations.default, annotations[exportName]].flatMap(
+                (scope) => scope?.beforeEach ?? [],
+            ),
         }));
 };
 

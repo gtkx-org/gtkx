@@ -1,9 +1,19 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { APPLICATION_ID_IN_USE, error, getProgramName, pickBy } from "@gtkx/utils";
-import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import {
-    applicationId as defaultApplicationId,
+    type Context,
+    createContext,
+    type ElementType,
+    type ReactNode,
+    type Ref,
+    use,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
+import {
+    applicationId as configuredApplicationId,
     resourceBasePath as defaultResourceBasePath,
 } from "virtual:gtkx-config";
 import { ApplicationContext } from "../hooks/use-application.js";
@@ -32,6 +42,9 @@ type ApplicationLifecycle = {
     settled: boolean;
     releaseStartup: (() => void) | null;
 };
+
+/** The ID of the application elements below that are given none. */
+const DefaultApplicationIdContext: Context<string> = createContext(configuredApplicationId);
 
 const POST_ACTIVATE_PROPS = new Set(["menubar"]);
 
@@ -253,7 +266,7 @@ const applicationChildren = (application: Gtk.Application | null, children: Reac
 
 const createApplicationElement = (Component: ElementType): ((props: ApplicationComponentProps) => ReactNode) => {
     const ApplicationElement = ({
-        applicationId = defaultApplicationId,
+        applicationId = use(DefaultApplicationIdContext),
         children,
         ref,
         resourceBasePath = defaultResourceBasePath,
@@ -293,4 +306,4 @@ const createApplicationComponent = (Component: ElementType): ((props: unknown) =
     createPortaledComponent(createApplicationElement(Component));
 
 /** @internal */
-export { createApplicationComponent };
+export { createApplicationComponent, DefaultApplicationIdContext };

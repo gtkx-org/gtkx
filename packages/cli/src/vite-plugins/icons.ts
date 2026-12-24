@@ -8,8 +8,7 @@ import { join, posix, resolve } from "node:path";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { prependBanner } from "../internal/banner.js";
 import { type EditedCode, editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
-import { relativeIconPath, resolveApplicationIcon, type ResolvedApplicationIcon } from "../internal/icon-path.js";
-import { type ListedFile, listFilesRecursive } from "../internal/list-files.js";
+import { listIconFiles, resolveApplicationIcon, type ResolvedApplicationIcon } from "../internal/icon-path.js";
 import { xdgDataDirsBanner } from "../internal/xdg-banner.js";
 import { stripQuery } from "./strip-query.js";
 
@@ -25,23 +24,6 @@ const ICONS_DIR = "icons";
 const APP_ICONS_ID = "\0gtkx-app-icons";
 const APP_ICONS_ID_RE = new RegExp(`^${APP_ICONS_ID}$`);
 const REGISTER_ICONS_SPECIFIER = "@gtkx/react/register-icons";
-
-const findIconFiles = (state: PluginState): ListedFile[] => {
-    if (state.source.kind === "theme") {
-        return listFilesRecursive(state.source.path);
-    }
-
-    if (state.source.kind === "none") {
-        return [];
-    }
-
-    return [
-        {
-            absPath: state.source.path,
-            rel: relativeIconPath(state.applicationId, state.source.path),
-        },
-    ];
-};
 
 const applyUserConfig = async (
     state: PluginState,
@@ -77,7 +59,7 @@ const renderAppIconsModule = (referenceId: string, rel: string): string =>
     ].join("\n");
 
 const emitIcons = (ctx: AssetEmitter, state: PluginState): void => {
-    const icons = findIconFiles(state);
+    const icons = listIconFiles(state.applicationId, state.source);
 
     for (const { absPath, rel } of icons) {
         const referenceId = ctx.emitFile({
@@ -153,7 +135,7 @@ function gtkxIcons(loadConfig: ConfigLoader, entryPath: string | undefined): Plu
         },
 
         outputOptions(options) {
-            if (state.isSearchPathOnly || findIconFiles(state).length === 0) {
+            if (state.isSearchPathOnly || listIconFiles(state.applicationId, state.source).length === 0) {
                 return;
             }
 

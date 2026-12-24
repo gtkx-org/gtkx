@@ -39,6 +39,7 @@ const loadVirtualModule = async (
     state: PluginState,
     localeDir: string | null | undefined,
     namespaceDomains: ((root: string, config: ResolvedConfig) => Record<string, string>) | undefined,
+    applicationId: string | undefined,
 ): Promise<string | undefined> => {
     if (id === RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID) {
         return renderElementsModule(await loadConfig.resolve(state.root));
@@ -54,6 +55,7 @@ const loadVirtualModule = async (
         config,
         localeDir == null ? null : resolve(state.root, localeDir),
         namespaceDomains?.(state.root, config),
+        applicationId,
     );
 };
 
@@ -76,6 +78,8 @@ const createConfigPlugin = (options: {
      * for the project root and its resolved configuration. Without it, every namespace uses the project's domain.
      */
     namespaceDomains?: ((root: string, config: ResolvedConfig) => Record<string, string>) | undefined;
+    /** Application ID the module exports when the project runs under one other than the configuration's. */
+    applicationId?: string | undefined;
     /** Extra Vite configuration contributed from the plugin's `config` hook, given the user's own configuration. */
     config?: (config: UserConfig) => Promise<Omit<UserConfig, "plugins">>;
 }): Plugin => {
@@ -96,7 +100,14 @@ const createConfigPlugin = (options: {
         load: {
             filter: { id: RESOLVED_VIRTUAL_ID_RE },
             handler: (id: string) =>
-                loadVirtualModule(id, loadConfig, state, options.localeDir, options.namespaceDomains),
+                loadVirtualModule(
+                    id,
+                    loadConfig,
+                    state,
+                    options.localeDir,
+                    options.namespaceDomains,
+                    options.applicationId,
+                ),
         },
     };
 };

@@ -32,9 +32,10 @@ const renderConfigModule = (
     config: ResolvedConfig,
     localeDir: string | null = null,
     namespaceDomains: Record<string, string> = {},
+    applicationId: string = config.applicationId,
 ): string => {
     return [
-        `export const applicationId = ${JSON.stringify(config.applicationId)};`,
+        `export const applicationId = ${JSON.stringify(applicationId)};`,
         `export const translationDomain = ${JSON.stringify(config.translationDomain)};`,
         `export const localeDir = ${JSON.stringify(localeDir)};`,
         `export const namespaceDomains = ${JSON.stringify(namespaceDomains)};`,

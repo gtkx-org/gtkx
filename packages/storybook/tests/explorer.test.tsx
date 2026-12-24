@@ -1,10 +1,12 @@
+/// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwAlertDialog, AdwWindow } from "@gtkx/jsx/adw";
+import { AdwAlertDialog, AdwApplication, AdwApplicationWindow, AdwWindow } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { rootElement, useApplication, useParentWindow } from "@gtkx/react";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { useState } from "react";
+import { applicationId } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import { StoryCatalog, Storybook } from "@gtkx/storybook/explorer";
 import * as counterStories from "./fixtures/counter.stories.js";
@@ -206,7 +208,7 @@ describe("native story explorer", () => {
         expect(screen.getByName("count")).toHaveTextContent(/^41$/);
     });
 
-    it("retains initial selection when earlier stories appear and persists the fallback after removal", async () => {
+    it("retains initial selection when earlier stories appear and returns to it after removal", async () => {
         const catalog = await loadCounter();
         await showExplorer(catalog);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Increment" }));
@@ -224,9 +226,41 @@ describe("native story explorer", () => {
         expect(screen.queryByName("count")).toBeNull();
         expect(screen.getByName("earlier-story")).toBeVisible();
 
-        await act(() => catalog.load([counter, earlier]));
-        expect(screen.queryByName("count")).toBeNull();
-        expect(screen.getByName("earlier-story")).toBeVisible();
+        await act(() => catalog.load([earlier, counter]));
+        expect(screen.queryByName("earlier-story")).toBeNull();
+        expect(screen.getByName("count")).toHaveTextContent(/^2$/);
+    });
+
+    it("returns to the open story once its file loads again", async () => {
+        const catalog = new StoryCatalog();
+        const selections: string[] = [];
+        const source = (title: string, load?: () => Promise<unknown>) => ({
+            id: `${title}.stories.tsx`,
+            title,
+            load:
+                load ??
+                (() =>
+                    Promise.resolve({ default: { render: () => <GtkLabel>{title} preview</GtkLabel> }, Default: {} })),
+        });
+        const broken = source("Label", () => Promise.reject(new SyntaxError("Unexpected token")));
+        await catalog.load([source("Button"), source("Label")]);
+        await render(
+            <Storybook
+                catalog={catalog}
+                onStorySelected={(id) => {
+                    selections.push(id);
+                }}
+            />,
+            { container: rootElement },
+        );
+        await userEvent.click(screen.getByName("storybook-story-label--default"));
+
+        await act(() => expect(catalog.load([source("Button"), broken])).rejects.toThrow());
+        expect(screen.getByText("Button preview")).toBeVisible();
+        await act(() => catalog.load([source("Button"), source("Label")]));
+
+        expect(screen.getByText("Label preview")).toBeVisible();
+        expect(selections).toEqual(["button--default", "label--default"]);
     });
 
     it("preserves application and parent window context and dismisses owned dialogs on unmount", async () => {
@@ -292,6 +326,45 @@ describe("native story explorer", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Story window" })).toBeVisible();
         await result.unmount();
         expect(screen.queryByRole(Gtk.AccessibleRole.WINDOW, { name: "Story window" })).toBeNull();
+    });
+
+    it("gives an application a story renders an ID of its own each time the story opens", async () => {
+        const catalog = new StoryCatalog();
+        await catalog.load([
+            {
+                id: "app.stories.tsx",
+                title: "App",
+                load: () =>
+                    Promise.resolve({
+                        default: { title: "App" },
+                        Whole: {
+                            parameters: { gtkx: { preview: "window" } },
+                            render: () => (
+                                <AdwApplication>
+                                    <AdwApplicationWindow title="Whole app">
+                                        <Presentation />
+                                    </AdwApplicationWindow>
+                                </AdwApplication>
+                            ),
+                        },
+                        Part: { render: () => <GtkLabel>Embedded content</GtkLabel> },
+                    }),
+            },
+        ]);
+        await render(<Storybook catalog={catalog} applicationId={applicationId} />, { container: rootElement });
+        const expectOwnApplication = async () => {
+            expect(await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Whole app" })).toBeVisible();
+            expect(screen.getByName("story-application")).toHaveTextContent(`${applicationId}.`);
+        };
+        await expectOwnApplication();
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Reset story" }));
+        await expectOwnApplication();
+
+        await userEvent.click(screen.getByName("storybook-story-app--part"));
+        expect(screen.queryByRole(Gtk.AccessibleRole.WINDOW, { name: "Whole app" })).toBeNull();
+        await userEvent.click(screen.getByName("storybook-story-app--whole"));
+        await expectOwnApplication();
     });
 
     it("scrolls content stories larger than the explorer window while requesting their natural size", async () => {

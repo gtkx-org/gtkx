@@ -10,6 +10,7 @@ export type {
     Annotations,
     Args,
     ArgTypes,
+    BeforeEach,
     ComponentMeta,
     ComposedStories,
     ComposedStory,
