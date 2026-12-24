@@ -207,9 +207,7 @@ type ColumnViewComponent = <T = unknown, S = unknown, I extends string = string>
  * with controlled selection, expansion, and sorting, per-column header menus,
  * section header rendering, and per-row props such as a screen-reader label.
  */
-const ColumnView: ColumnViewComponent = ColumnViewImpl as ColumnViewComponent;
-
-function ColumnViewImpl(props: ColumnViewProps): ReactNode {
+const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewProps): ReactNode {
     const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle } = props;
     const { sortColumn, sortOrder, onSortChanged, ref } = props;
     const rest = omit(props, COLUMN_VIEW_PROPS);
@@ -250,6 +248,6 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
             {rows}
         </>
     );
-}
+} as ColumnViewComponent;
 
 export { ColumnView };

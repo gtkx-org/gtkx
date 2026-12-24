@@ -1,11 +1,12 @@
 import * as Adw from "@gtkx/gi/adw";
-import { type ElementType, type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
 import { applyMutation } from "../reconciler/signals.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog>;
@@ -63,12 +64,15 @@ const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props 
     return useDialogCloseRequests(dialog, props);
 };
 
-const createDialogComponent = (Component: ElementType): ((props: DialogComponentProps) => ReactNode) => {
-    const PresentedDialog = createPresentedComponent<Adw.Dialog>(Component, {
-        usePresent: usePresentDialog,
-        dismiss: closeDialog,
-        useNativeProps: process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings,
-    });
+const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent<DialogComponentProps> => {
+    const PresentedDialog = nameComponent(
+        createPresentedComponent<Adw.Dialog>(Component, {
+            usePresent: usePresentDialog,
+            dismiss: closeDialog,
+            useNativeProps: process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings,
+        }),
+        "PresentedDialog",
+    );
 
     /**
      * Creates the dialog again when it moves to another window, because Adwaita cannot present an open dialog over a
@@ -89,11 +93,7 @@ const createDialogComponent = (Component: ElementType): ((props: DialogComponent
         );
     };
 
-    if (process.env.NODE_ENV !== "production") {
-        DialogOverWindow.displayName = typeof Component === "string" ? Component : Component.displayName;
-    }
-
-    return createPortaledComponent(DialogOverWindow);
+    return createPortaledComponent(nameComponent(DialogOverWindow, Component.displayName));
 };
 
 /** @internal */

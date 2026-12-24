@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { GtkTextViewOverlayChildProps } from "../prop-types.js";
 import { OVERLAY_CHILD_TYPE } from "../utils/text-view-overlay.js";
 import { createElementComponent } from "./element.js";
+import { nameComponent } from "./named-component.js";
 
 /**
  * Puts a widget in the `overlay` of a `GtkTextView` at a place over its text, where it scrolls with the text. The widget
@@ -24,7 +25,9 @@ import { createElementComponent } from "./element.js";
  * </GtkTextView>
  * ```
  */
-const GtkTextViewOverlayChild: (props: GtkTextViewOverlayChildProps) => ReactNode =
-    createElementComponent<GtkTextViewOverlayChildProps>(OVERLAY_CHILD_TYPE);
+const GtkTextViewOverlayChild: (props: GtkTextViewOverlayChildProps) => ReactNode = nameComponent(
+    createElementComponent<GtkTextViewOverlayChildProps>(OVERLAY_CHILD_TYPE),
+    "GtkTextViewOverlayChild",
+);
 
 export { GtkTextViewOverlayChild };

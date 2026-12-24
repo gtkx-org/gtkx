@@ -1,5 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { type ElementType, type ReactNode, use, useCallback } from "react";
+import { type ReactNode, use, useCallback } from "react";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
 import { useLatestRef } from "../hooks/use-latest-ref.js";
@@ -7,6 +7,7 @@ import { ParentWindowContext } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type WindowComponentProps = PresentedProps<Gtk.Window> & {
@@ -80,7 +81,7 @@ const useWindowCloseWarnings = (window: Gtk.Window | null, props: Props): Props 
     return props;
 };
 
-const createPresentedWindowComponent = (Component: ElementType): ((props: PresentedProps<Gtk.Window>) => ReactNode) =>
+const createPresentedWindowComponent = (Component: NamedComponent<Props>): NamedComponent<PresentedProps<Gtk.Window>> =>
     createPresentedComponent<Gtk.Window>(Component, {
         usePresent: usePresentWindow,
         ...(process.env.NODE_ENV === "production" ? {} : { useNativeProps: useWindowCloseWarnings }),
@@ -89,30 +90,24 @@ const createPresentedWindowComponent = (Component: ElementType): ((props: Presen
         ),
     });
 
-const withWindowDefaults = (Component: ElementType): ((props: WindowComponentProps) => ReactNode) => {
+const withWindowDefaults = (Component: NamedComponent<WindowComponentProps>): NamedComponent<WindowComponentProps> => {
     const WindowDefaults = (props: WindowComponentProps): ReactNode => {
         const application = use(ApplicationContext);
         const parent = use(ParentWindowContext);
         const hasDefaultApplication = props.application === undefined && application !== null;
         const hasDefaultParent = props.transientFor === undefined && parent !== null;
 
-        return (
-            <Component
-                {...props}
-                {...(hasDefaultApplication ? { application } : {})}
-                {...(hasDefaultParent ? { transientFor: parent } : {})}
-            />
-        );
+        return Component({
+            ...props,
+            ...(hasDefaultApplication ? { application } : {}),
+            ...(hasDefaultParent ? { transientFor: parent } : {}),
+        });
     };
 
-    if (process.env.NODE_ENV !== "production") {
-        WindowDefaults.displayName = typeof Component === "string" ? Component : Component.displayName;
-    }
-
-    return WindowDefaults;
+    return nameComponent(WindowDefaults, Component.displayName);
 };
 
-const createWindowComponent = (Component: ElementType): ((props: unknown) => ReactNode) =>
+const createWindowComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createPortaledComponent(withWindowDefaults(createPresentedWindowComponent(Component)));
 
 export { createPresentedWindowComponent };

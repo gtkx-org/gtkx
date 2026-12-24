@@ -30,9 +30,7 @@ type GridViewComponent = <T = unknown, I extends string = string>(props: GridVie
  * Renders a Gtk.GridView of uniform cells from declarative items, with per-cell
  * rendering and controlled selection.
  */
-const GridView: GridViewComponent = GridViewImpl as GridViewComponent;
-
-function GridViewImpl(props: GridViewProps): ReactNode {
+const GridView: GridViewComponent = function GridView(props: GridViewProps): ReactNode {
     const { renderItem, rowProps, shouldRecycle, ref } = props;
     const rest = omit(props, GRID_VIEW_PROPS);
     const [view, refCallback] = useWidgetRef<Gtk.GridView>(ref);
@@ -55,6 +53,6 @@ function GridViewImpl(props: GridViewProps): ReactNode {
             {cells}
         </>
     );
-}
+} as GridViewComponent;
 
 export { GridView };

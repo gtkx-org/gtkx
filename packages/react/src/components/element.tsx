@@ -20,6 +20,7 @@ import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { isSameNativeValue } from "../reconciler/apply-props.js";
 import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
+import { nameComponent } from "./named-component.js";
 
 const Prop = "gtkx:prop";
 const ParentOwnedProp = "gtkx:parent-owned-prop";
@@ -211,11 +212,7 @@ const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => 
         return renderElement(typeName, next);
     };
 
-    if (process.env.NODE_ENV !== "production") {
-        ElementComponent.displayName = typeName;
-    }
-
-    return ElementComponent;
+    return nameComponent(ElementComponent, typeName);
 };
 
 export { ParentOwnedProp, Prop, createElementComponent, routedPropElements };

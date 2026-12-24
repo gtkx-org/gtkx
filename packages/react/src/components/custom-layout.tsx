@@ -1,14 +1,15 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { createElement, type ElementType, type ReactNode, type Ref, useCallback, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type Ref, useCallback, useLayoutEffect, useRef } from "react";
 import type { GtkCustomLayoutElementProps } from "../prop-types.js";
+import type { Props } from "../reconciler/registry.js";
 import { useLatestRef } from "../hooks/use-latest-ref.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 type CustomLayoutProps = GtkCustomLayoutElementProps & { ref?: Ref<Gtk.CustomLayout> | undefined };
 
-const createCustomLayoutComponent =
-    (Component: ElementType) =>
-    ({ requestMode, measure, allocate, ref, ...props }: CustomLayoutProps): ReactNode => {
+const createCustomLayoutComponent = (Component: NamedComponent<Props>): NamedComponent<CustomLayoutProps> => {
+    const CustomLayout = ({ requestMode, measure, allocate, ref, ...props }: CustomLayoutProps): ReactNode => {
         const callbacks = useLatestRef({ requestMode, measure, allocate });
         const layout = useRef<Gtk.CustomLayout | null>(null);
         const mergedRef = useMergedRef(ref, layout);
@@ -29,7 +30,7 @@ const createCustomLayoutComponent =
             layout.current?.layoutChanged();
         }, [requestMode, measure, allocate]);
 
-        return createElement(Component, {
+        return Component({
             ...props,
             ref: mergedRef,
             requestMode: handleRequestMode,
@@ -37,5 +38,8 @@ const createCustomLayoutComponent =
             allocate: handleAllocate,
         });
     };
+
+    return nameComponent(CustomLayout, Component.displayName);
+};
 
 export { createCustomLayoutComponent };

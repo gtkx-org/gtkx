@@ -1,11 +1,13 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type Ref, useLayoutEffect, useRef } from "react";
 import type { GtkConstraintLayoutProps } from "../prop-types.js";
+import type { Props } from "../reconciler/registry.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
 type ConstraintLayoutProps = GtkConstraintLayoutProps & { ref?: Ref<Gtk.ConstraintLayout> | undefined };
 
-const createConstraintLayoutComponent = (Component: ElementType): ((props: ConstraintLayoutProps) => ReactNode) => {
+const createConstraintLayoutComponent = (Component: NamedComponent<Props>): NamedComponent<ConstraintLayoutProps> => {
     const ConstraintLayout = ({ vfl, ref, ...props }: ConstraintLayoutProps): ReactNode => {
         const layoutRef = useRef<Gtk.ConstraintLayout | null>(null);
         const mergedRef = useMergedRef(ref, layoutRef);
@@ -33,10 +35,10 @@ const createConstraintLayoutComponent = (Component: ElementType): ((props: Const
             };
         }, [vfl]);
 
-        return <Component {...props} ref={mergedRef} />;
+        return Component({ ...props, ref: mergedRef });
     };
 
-    return ConstraintLayout;
+    return nameComponent(ConstraintLayout, Component.displayName);
 };
 
 export { createConstraintLayoutComponent };

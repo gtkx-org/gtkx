@@ -1,5 +1,8 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { type ElementType, type ReactNode, use } from "react";
+import { use } from "react";
+import type { PresentedProps } from "../hooks/use-presented-instance.js";
+import type { Props } from "../reconciler/registry.js";
+import type { NamedComponent } from "./named-component.js";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { createPortaledComponent } from "./portaled.js";
 import { createPresentedWindowComponent } from "./window.js";
@@ -16,7 +19,9 @@ const useWindowApplication = (): Gtk.Application => {
     return application;
 };
 
-const createApplicationWindowComponent = (Component: ElementType): ((props: unknown) => ReactNode) =>
+const createApplicationWindowComponent = (
+    Component: NamedComponent<Props>,
+): NamedComponent<PresentedProps<Gtk.Window>> =>
     createPortaledComponent(createPresentedWindowComponent(Component), useWindowApplication);
 
 /** @internal */

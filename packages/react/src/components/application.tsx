@@ -1,26 +1,18 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { APPLICATION_ID_IN_USE, error, getProgramName, pickBy } from "@gtkx/utils";
-import {
-    type Context,
-    createContext,
-    type ElementType,
-    type ReactNode,
-    type Ref,
-    use,
-    useLayoutEffect,
-    useRef,
-    useState,
-} from "react";
+import { type Context, createContext, type ReactNode, type Ref, use, useLayoutEffect, useRef, useState } from "react";
 import {
     applicationId as configuredApplicationId,
     resourceBasePath as defaultResourceBasePath,
 } from "virtual:gtkx-config";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import type { Props } from "../reconciler/registry.js";
 import { reconciler } from "../reconciler/host-config.js";
 import { onQuit, quit } from "../reconciler/root.js";
 import { addAppIconSearchPath } from "../utils/app-icons.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type ApplicationComponentProps = {
@@ -264,7 +256,7 @@ const applicationChildren = (application: Gtk.Application | null, children: Reac
     return <ApplicationContext.Provider value={application}>{children}</ApplicationContext.Provider>;
 };
 
-const createApplicationElement = (Component: ElementType): ((props: ApplicationComponentProps) => ReactNode) => {
+const createApplicationElement = (Component: NamedComponent<Props>): NamedComponent<ApplicationComponentProps> => {
     const ApplicationElement = ({
         applicationId = use(DefaultApplicationIdContext),
         children,
@@ -283,26 +275,19 @@ const createApplicationElement = (Component: ElementType): ((props: ApplicationC
             throw failure.error;
         }
 
-        return (
-            <Component
-                ref={mergedRef}
-                applicationId={applicationId}
-                {...appliedProps}
-                resourceBasePath={resourceBasePath}
-            >
-                {activated ? applicationChildren(application, children) : null}
-            </Component>
-        );
+        return Component({
+            ref: mergedRef,
+            applicationId,
+            ...appliedProps,
+            resourceBasePath,
+            children: activated ? applicationChildren(application, children) : null,
+        });
     };
 
-    if (process.env.NODE_ENV !== "production") {
-        ApplicationElement.displayName = typeof Component === "string" ? Component : Component.displayName;
-    }
-
-    return ApplicationElement;
+    return nameComponent(ApplicationElement, Component.displayName);
 };
 
-const createApplicationComponent = (Component: ElementType): ((props: unknown) => ReactNode) =>
+const createApplicationComponent = (Component: NamedComponent<Props>): NamedComponent<ApplicationComponentProps> =>
     createPortaledComponent(createApplicationElement(Component));
 
 /** @internal */

@@ -1,24 +1,35 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { createElement, type ElementType, type ReactNode, useCallback } from "react";
+import { Fragment, type ReactNode, useCallback } from "react";
 import type { GtkCallbackActionElementProps, GtkShortcutTriggerElementProps } from "../prop-types.js";
+import type { Props } from "../reconciler/registry.js";
 import { useLatestRef } from "../hooks/use-latest-ref.js";
 import { dispatchEvent } from "../reconciler/host-config.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
-const createCallbackActionComponent =
-    (Component: ElementType) =>
-    ({ callback, ...props }: GtkCallbackActionElementProps): ReactNode => {
+const createCallbackActionComponent = (
+    Component: NamedComponent<Props>,
+): NamedComponent<GtkCallbackActionElementProps> => {
+    const CallbackAction = ({ callback, ...props }: GtkCallbackActionElementProps): ReactNode => {
         const callbackRef = useLatestRef(callback);
         const handleShortcut = useCallback<Gtk.ShortcutFunc>(
             (widget, args) => dispatchEvent(() => callbackRef.current(widget, args)),
             [callbackRef],
         );
 
-        return createElement(Component, { ...props, callback: handleShortcut });
+        return Component({ ...props, callback: handleShortcut });
     };
 
-const createShortcutTriggerComponent =
-    (Component: ElementType) =>
-    ({ accelerator, ...props }: GtkShortcutTriggerElementProps): ReactNode =>
-        createElement(Component, { ...props, accelerator, key: accelerator });
+    return nameComponent(CallbackAction, Component.displayName);
+};
+
+const createShortcutTriggerComponent = (
+    Component: NamedComponent<Props>,
+): NamedComponent<GtkShortcutTriggerElementProps> => {
+    const ShortcutTrigger = (props: GtkShortcutTriggerElementProps): ReactNode => (
+        <Fragment key={props.accelerator}>{Component(props)}</Fragment>
+    );
+
+    return nameComponent(ShortcutTrigger, Component.displayName);
+};
 
 export { createCallbackActionComponent, createShortcutTriggerComponent };
