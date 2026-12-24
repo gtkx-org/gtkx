@@ -439,6 +439,10 @@ const scanRequiredFiles = (id: string, code: string): string[] => {
     return files;
 };
 
+/** Lists the files that the module `id` loads by a path relative to itself, other than with an import. */
+const locatedFiles = (id: string, code: string): string[] =>
+    code.includes(MODULE_LOCATION_MARKER) ? [...scanLocations(id, code).files, ...scanRequiredFiles(id, code)] : [];
+
 const unbundledModules = (module: string, chunk: string, specifiers: Set<string>): Error =>
     new Error(
         [
@@ -614,4 +618,4 @@ function gtkxSelfContained(root: string): Plugin {
     };
 }
 
-export { gtkxSelfContained, locatedMessage, MODULE_LOCATION_MARKER, scanLocations, scanRequiredFiles };
+export { gtkxSelfContained, locatedFiles, locatedMessage };

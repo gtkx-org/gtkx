@@ -7,12 +7,7 @@ import { prepareStorybookFiles } from "../storybook/config.js";
 import { WORKER_URL_RE } from "../vite-plugins/asset-specifier.js";
 import { bundleStylesheet } from "../vite-plugins/css.js";
 import { ADDON_EXTENSION } from "../vite-plugins/is-addon.js";
-import {
-    locatedMessage,
-    MODULE_LOCATION_MARKER,
-    scanLocations,
-    scanRequiredFiles,
-} from "../vite-plugins/self-contained.js";
+import { locatedFiles, locatedMessage } from "../vite-plugins/self-contained.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
 import { addonLibraries } from "./addon-libraries.js";
 import { listFilesRecursive } from "./list-files.js";
@@ -187,18 +182,10 @@ const copyReferencedDeclarations = (root: string, outDir: string): void => {
     }
 };
 
-const locatedFiles = (module: string): string[] => {
-    const code = readFileSync(module, "utf8");
-
-    return code.includes(MODULE_LOCATION_MARKER)
-        ? [...scanLocations(module, code).files, ...scanRequiredFiles(module, code)]
-        : [];
-};
-
 /** Refuses a module in `modules` that loads, by a path relative to itself, a file of `src` that is not in `outDir`. */
 const checkLocatedFiles = (root: string, outDir: string, modules: string[]): void => {
     for (const module of modules) {
-        const leftOut = [...new Set(locatedFiles(module))]
+        const leftOut = [...new Set(locatedFiles(module, readFileSync(module, "utf8")))]
             .filter((file) => !existsSync(file))
             .map((file) => join(root, SOURCE_DIR, relative(outDir, file)))
             .filter(existsSync);
