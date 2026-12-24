@@ -64,7 +64,7 @@ Release the delegate in `vfuncUnroot`, which runs however the widget leaves its 
 
 ## Reporting a vfunc error
 
-Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`, and converts other exceptions into a native error. A virtual function without an error channel cannot report failure that way; see [Error Handling](/guide/error-handling).
+Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`, and converts other exceptions into a native error. The native caller may ignore the error, so outside production GTKX also prints an exception that is not a `GLib.Error`. A virtual function without an error channel cannot report failure that way; see [Error Handling](/guide/error-handling).
 
 ## GtkBuilder and `.ui` files
 

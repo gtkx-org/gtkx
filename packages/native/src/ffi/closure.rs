@@ -67,6 +67,13 @@ enum CallbackError {
     Infrastructure(anyhow::Error),
 }
 
+/// The `CallbackFailure` a callback threw for the `GError` of its native caller.
+struct CallbackFailure<'e> {
+    native_error: *mut glib::ffi::GError,
+    thrown: Unknown<'e>,
+    on_stored: Option<Function<'e, (), Unknown<'e>>>,
+}
+
 /// How many times native code has called a JavaScript callback on this thread.
 pub(crate) fn javascript_calls() -> u64 {
     JAVASCRIPT_CALLS.get()
@@ -955,7 +962,7 @@ impl ClosureData {
                 return;
             }
         };
-        let (native_error, original) = match callback_failure(env, thrown) {
+        let failure = match callback_failure(env, thrown) {
             Ok(Some(failure)) => failure,
             Ok(None) => {
                 CallbackErrorScope::deliver(
@@ -980,11 +987,18 @@ impl ClosureData {
         };
 
         if error_out.is_null() || !unsafe { *error_out }.is_null() {
-            CallbackErrorScope::deliver(*env, napi::Error::from_unknown_without_coercion(original));
+            CallbackErrorScope::deliver(
+                *env,
+                napi::Error::from_unknown_without_coercion(failure.thrown),
+            );
             return;
         }
 
-        unsafe { *error_out = glib::ffi::g_error_copy(native_error) };
+        unsafe { *error_out = glib::ffi::g_error_copy(failure.native_error) };
+
+        if let Some(Err(error)) = failure.on_stored.map(|on_stored| on_stored.call(())) {
+            CallbackErrorScope::deliver(*env, error);
+        }
     }
 
     /// Writes the callback's result into `result`, and returns the number of elements of an
@@ -1280,7 +1294,7 @@ impl InstanceReturn {
 fn callback_failure<'e>(
     env: &'e Env,
     thrown: Unknown<'e>,
-) -> anyhow::Result<Option<(*mut glib::ffi::GError, Unknown<'e>)>> {
+) -> anyhow::Result<Option<CallbackFailure<'e>>> {
     if thrown.get_type()? != ValueType::Object {
         return Ok(None);
     }
@@ -1297,8 +1311,12 @@ fn callback_failure<'e>(
         Ok(())
     })?;
     anyhow::ensure!(!pointer.is_null(), "Expected a non-null GError handle");
-    let original = object.get_named_property("thrown")?;
-    Ok(Some((pointer.cast(), original)))
+
+    Ok(Some(CallbackFailure {
+        native_error: pointer.cast(),
+        thrown: object.get_named_property("thrown")?,
+        on_stored: object.get_named_property("onStored")?,
+    }))
 }
 
 fn ffi_slot_count(codec: &Codec) -> usize {

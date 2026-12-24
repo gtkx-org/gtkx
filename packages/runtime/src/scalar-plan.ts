@@ -454,7 +454,7 @@ const callbackAdapter = (shape: CallbackShape, plans: DescriptorPlans): ((callba
             } catch (error) {
                 let failure: Error;
                 try {
-                    failure = callbackFailure(error);
+                    failure = callbackFailure(shape.name ?? "callback", error);
                 } catch {
                     throw error;
                 }

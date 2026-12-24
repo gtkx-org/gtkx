@@ -3,7 +3,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { ConcurrentRoot } from "react-reconciler/constants.js";
 import { injectIntoDevTools } from "./devtools.js";
-import { rethrowUncaughtError, setUncaughtErrorHandler } from "./commit-errors.js";
+import { getComponentTrace, rethrowUncaughtError, setUncaughtErrorHandler } from "./commit-errors.js";
 import { reconciler } from "./host-config.js";
 import { type Container, destroyDiscardedWindows, RenderRoot } from "./render-root.js";
 import { rootElement } from "./root-element.js";
@@ -21,13 +21,19 @@ type CaughtErrorInfo = ErrorInfo & {
 type RootOptions = {
     /**
      * Called for an error no error boundary caught while React rendered or committed the tree, including one from a
-     * write to an element already on screen that GTKX makes once the commit is in place; the error is rethrown when
-     * this is omitted.
+     * write to an element already on screen that GTKX makes once the commit is in place, which has no component stack;
+     * the error is rethrown when this is omitted, with the component stack at the end of its `stack`.
      */
     onUncaughtError?: ((error: unknown, errorInfo: ErrorInfo) => void) | undefined;
-    /** Called for a render error an error boundary caught; the error is logged when this is omitted. */
+    /**
+     * Called for a render error an error boundary caught; the error is logged with its component stack when this is
+     * omitted.
+     */
     onCaughtError?: ((error: unknown, errorInfo: CaughtErrorInfo) => void) | undefined;
-    /** Called for a render error React recovered from by rendering again; the error is logged when this is omitted. */
+    /**
+     * Called for a render error React recovered from by rendering again; the error is logged with its component
+     * stack when this is omitted.
+     */
     onRecoverableError?: ((error: unknown, errorInfo: ErrorInfo) => void) | undefined;
     /** Prefix `useId` puts in front of every identifier it generates under this root. */
     identifierPrefix?: string | undefined;
@@ -49,12 +55,12 @@ const log: Logger = createLogger("react");
 const activeRoots: Set<OpaqueRoot> = new Set();
 const quitListeners: Set<() => void> = new Set();
 
-const logCaughtRenderError = (error: unknown): void => {
-    log.error("caught render error", error);
+const logCaughtRenderError = (error: unknown, errorInfo: ErrorInfo): void => {
+    log.error("caught render error", error, getComponentTrace(errorInfo));
 };
 
-const logRecoverableRenderError = (error: unknown): void => {
-    log.error("recoverable render error", error);
+const logRecoverableRenderError = (error: unknown, errorInfo: ErrorInfo): void => {
+    log.error("recoverable render error", error, getComponentTrace(errorInfo));
 };
 
 const openContainer = (container: Container, options: RootOptions): OpaqueRoot => {

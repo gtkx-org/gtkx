@@ -30,14 +30,6 @@ type TrimmedFinish<T> = T extends readonly [boolean, infer Only]
       ? Rest
       : never;
 
-const attachCreationStack = (error: Error, creationStack: Error | undefined): void => {
-    if (creationStack === undefined || error.cause !== undefined || !Object.isExtensible(error)) {
-        return;
-    }
-
-    error.cause = creationStack;
-};
-
 const settle = <R extends object, T>(settlement: Settlement<R, T>, asyncResult: object): void => {
     const { finish, creationStack, signal, resolve, reject } = settlement;
 
@@ -49,7 +41,11 @@ const settle = <R extends object, T>(settlement: Settlement<R, T>, asyncResult: 
         resolve(finish(asyncResult as R));
     } catch (error) {
         const failure = normalizeError(error);
-        attachCreationStack(failure, creationStack);
+
+        if (creationStack !== undefined) {
+            failure.stack = `${failure.stack ?? ""}\n${creationStack.stack ?? ""}`;
+        }
+
         reject(failure);
     }
 };
@@ -92,7 +88,7 @@ const cancellableFor = (signal: AbortSignal): { cancellable: object; detach: () 
 /**
  * Wraps a GIO-style asynchronous function that takes a completion callback into a
  * promise, invoking the finish function to extract the result. Outside production,
- * the call site's stack is captured and attached as the rejection error's cause.
+ * the rejection error's `stack` ends with the stack of the call that started the operation.
  *
  * The cancellable may be an `AbortSignal`, as `fetch` takes one: the operation runs with a new `GCancellable` that the
  * signal cancels when it aborts. A signal that has already aborted rejects the promise with its `reason` without

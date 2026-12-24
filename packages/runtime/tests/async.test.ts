@@ -1,7 +1,7 @@
 import { createErrorDomain, promisify } from "@gtkx/runtime";
 import { getHandle, readPointerField, registerWrapperClass, resolveType, t, trimFinish } from "@gtkx/runtime/internal";
 import { runInNewContext } from "node:vm";
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
 
 const operation = (...args: unknown[]): void => {
     const callback = args.at(-1);
@@ -57,6 +57,22 @@ test("finish failures reject with the native GError and its domain", async () =>
 
     await expect(result).rejects.toBeInstanceOf(NativeError);
     await expect(result).rejects.toBeInstanceOf(RegexError);
+});
+
+test("a rejection has no cause and its stack names the function that started the operation", async () => {
+    const startOperation = (): Promise<never> =>
+        promisify(
+            operation,
+            () => {
+                throw new Error("finish failed");
+            },
+            null,
+        );
+    const error: unknown = await startOperation().catch((reason: unknown) => reason);
+
+    assert(error instanceof Error);
+    expect(error).not.toHaveProperty("cause");
+    expect(error.stack).toContain("startOperation");
 });
 
 test("finish failures preserve errors and their causes across realms", async () => {
