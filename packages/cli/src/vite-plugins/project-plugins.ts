@@ -31,7 +31,7 @@ const gtkxProjectPlugins = (
             name: "gtkx:project-plugins",
 
             async config(config: UserConfig) {
-                const projectRoot = resolve(viteProjectRoot(config));
+                const projectRoot = viteProjectRoot(config);
 
                 if (projectRoot === resolve(root)) {
                     return;

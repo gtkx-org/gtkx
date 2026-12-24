@@ -10,6 +10,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { format } from "oxfmt";
 import { describe, expect, it } from "vitest";
@@ -554,6 +555,44 @@ describe("gtkx codegen", () => {
         await invoke(["codegen", "--cwd", project.root]);
         expect(rules()).not.toContain(".gtkx/reference");
         expect(existsSync(join(project.root, ".gtkx/reference"))).toBe(false);
+    });
+
+    it("writes a stale reference and the agent rules in commands that start together", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gio-2.0"], agents: { rules: true } });
+        const codegen = ["codegen", "--cwd", project.root];
+        await invoke(codegen);
+        rmSync(join(project.root, ".gtkx/reference/.codegen-fingerprint.json"));
+        project.write("AGENTS.md", "# Project rules\n");
+        project.write(
+            "slow-writes.mjs",
+            `import fs from "node:fs";
+            import { syncBuiltinESMExports } from "node:module";
+            const { writeFileSync } = fs;
+            const wait = (duration) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, duration);
+            fs.writeFileSync = (path, ...rest) => {
+                if (String(path).includes("/.gtkx/reference/")) wait(5);
+                if (String(path).endsWith("/AGENTS.md")) {
+                    writeFileSync(path, "");
+                    wait(1000);
+                }
+                writeFileSync(path, ...rest);
+            };
+            syncBuiltinESMExports();`,
+        );
+        const start = () =>
+            promisify(execFile)(process.execPath, [
+                "--import",
+                join(project.root, "slow-writes.mjs"),
+                fileURLToPath(new URL("../bin/gtkx.js", import.meta.url)),
+                ...codegen,
+            ]);
+
+        await Promise.all([start(), start()]);
+
+        expect(existsSync(join(project.root, ".gtkx/reference/gtk/button.md"))).toBe(true);
+        const rules = readFileSync(join(project.root, "AGENTS.md"), "utf8");
+        expect(rules).toContain("# Project rules");
+        expect(rules).toContain("`.gtkx/reference/index.md`");
     });
 
     it("documents the methods overrides declare on the element reference pages", async () => {

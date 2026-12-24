@@ -22,7 +22,6 @@ import {
     SourceExtractionError,
     type SourceMessageScan,
 } from "../i18n/source-messages.js";
-import { emitI18nTypes } from "../i18n/types.js";
 import { editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
 import { packageForModule } from "./build-manifest.js";
 import { ESM_EXTENSION } from "./esm-extension.js";
@@ -198,7 +197,6 @@ const extractProjectMessages = async (state: I18nState, shouldPreserveMetadataMe
     state.messages = scanSourceMessages(project);
     await extractSourceCatalog(state.messages, { shouldPreserveMetadataMessages });
     state.onCatalogsWritten(synchronizeCatalogs(project));
-    await emitI18nTypes(project.root);
 };
 
 const updateProjectMessages = async (
@@ -210,9 +208,7 @@ const updateProjectMessages = async (
         return;
     }
 
-    if (await extractSourceCatalog(messages, { shouldPreserveMetadataMessages })) {
-        await emitI18nTypes(messages.project.root);
-    }
+    await extractSourceCatalog(messages, { shouldPreserveMetadataMessages });
 };
 
 const settleExtraction = async (pending: Promise<void>): Promise<void> => {

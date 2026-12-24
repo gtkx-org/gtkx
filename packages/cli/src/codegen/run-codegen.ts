@@ -1,5 +1,6 @@
 import { resolveStore } from "@gtkx/codegen";
 import {
+    acquireStoreLocks,
     generateBindings,
     getShadowingStorePaths,
     readGiStoreInputFiles,
@@ -18,17 +19,17 @@ import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { packageManagers } from "nypm";
 import { resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
-import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
-import { clearI18nTypes, emitI18nTypes } from "../i18n/types.js";
+import { emitSourceTypes, extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
+import { clearI18nTypes } from "../i18n/types.js";
 import { removeAgentRules, upsertAgentRules } from "../internal/agent-rules.js";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createSchemaEnv } from "../settings/schema.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
-import { type ReferenceResult, writeReference } from "./reference.js";
+import { REFERENCE_PATH, type ReferenceResult, writeReference } from "./reference.js";
 import { checkBindingSettings, type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
 
 type I18nOptions = {
-    shouldPreserveI18nMetadata?: boolean | undefined;
+    shouldUpdateCatalogs?: boolean | undefined;
     /**
      * Whether a signal during the message extraction removes its staging folders before it ends the process. Set it in
      * a command that does not handle signals yet. It does not cover the generation of bindings, which blocks the thread
@@ -116,39 +117,44 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
         onRegenerate: options.onRegenerate,
     });
     const { girPath, libraries, store, isForced } = result;
+    const releaseProject = await acquireStoreLocks([join(cwd, dirname(REFERENCE_PATH))], options.lockTimeoutMs);
 
-    const reference = await writeReference({
-        root: cwd,
-        config,
-        girPath,
-        libraries,
-        isForced,
-        isEnabled: isAgentReferenceEnabled(config, isApplication),
-        declarationDir: store.giStoreDir,
-    });
+    try {
+        const reference = await writeReference({
+            root: cwd,
+            config,
+            girPath,
+            libraries,
+            isForced,
+            isEnabled: isAgentReferenceEnabled(config, isApplication),
+            declarationDir: store.giStoreDir,
+        });
 
-    if (isAgentRulesEnabled(config, isApplication)) {
-        await upsertAgentRules(cwd, isAgentReferenceEnabled(config, isApplication));
-    } else {
-        removeAgentRules(cwd);
+        if (isAgentRulesEnabled(config, isApplication)) {
+            await upsertAgentRules(cwd, isAgentReferenceEnabled(config, isApplication));
+        } else {
+            removeAgentRules(cwd);
+        }
+
+        return {
+            isRegenerated: result.isRegenerated,
+            namespaces: result.namespaces,
+            intrinsicElements: result.intrinsicElements,
+            duration: result.duration,
+            girPath,
+            configFile,
+            libraries,
+            reference,
+        };
+    } finally {
+        releaseProject();
     }
-
-    return {
-        isRegenerated: result.isRegenerated,
-        namespaces: result.namespaces,
-        intrinsicElements: result.intrinsicElements,
-        duration: result.duration,
-        girPath,
-        configFile,
-        libraries,
-        reference,
-    };
 };
 
 const syncI18n = async (
     root: string,
     domain: string,
-    { shouldPreserveI18nMetadata = true, shouldExitOnSignal = false }: I18nOptions,
+    { shouldUpdateCatalogs = true, shouldExitOnSignal = false }: I18nOptions,
 ): Promise<void> => {
     using _signals = shouldExitOnSignal ? exitOnSignal() : undefined;
     const project = resolveCatalogProject(root, domain);
@@ -159,11 +165,16 @@ const syncI18n = async (
         return;
     }
 
-    await extractSourceCatalog(scanSourceMessages(project), {
-        shouldPreserveMetadataMessages: shouldPreserveI18nMetadata,
-    });
+    const messages = scanSourceMessages(project);
+
+    if (!shouldUpdateCatalogs) {
+        await emitSourceTypes(messages);
+
+        return;
+    }
+
+    await extractSourceCatalog(messages);
     synchronizeCatalogs(project);
-    await emitI18nTypes(root);
 };
 
 const announceRegeneration = (isMissing: boolean): void =>
@@ -174,7 +185,7 @@ const generate = async (context: CodegenContext, options: EnsureGeneratedOptions
         cwd: context.root,
         lockTimeoutMs: options.lockTimeoutMs,
         resolved: context,
-        shouldPreserveI18nMetadata: options.shouldPreserveI18nMetadata,
+        shouldUpdateCatalogs: options.shouldUpdateCatalogs,
         shouldExitOnSignal: options.shouldExitOnSignal,
         onRegenerate: options.shouldAnnounce ? announceRegeneration : undefined,
     });

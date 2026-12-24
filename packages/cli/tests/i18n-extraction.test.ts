@@ -16,8 +16,10 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { createServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createCommand } from "../dist/command.js";
+import gtkx from "../dist/vitest-plugin.js";
 import { createProject } from "./project.js";
 
 const extract = async (root: string): Promise<void> => {
@@ -915,6 +917,66 @@ export const deleteLists = (count: number) =>
 
         expect(untrackedPoEntries(gettext.poEntriesDuringRuns())).toEqual([]);
         expect(untrackedPoEntries(readdirSync(join(project.root, "po")))).toEqual([]);
+    });
+
+    it("leaves po untouched when a test run starts but updates the translation types", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "it\n");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("First text");`);
+        await extract(project.root);
+        const po = join(project.root, "po");
+        const contents = () => readdirSync(po).map((name) => [name, readFileSync(join(po, name), "utf8")]);
+        const previous = contents();
+        project.write("src/messages.ts", `${T_IMPORT}\n\nt("First text");\nt("Second text");`);
+
+        const server = await createServer({
+            configFile: false,
+            root: project.root,
+            plugins: gtkx(),
+            server: { middlewareMode: true, ws: false },
+            appType: "custom",
+        });
+        await server.close();
+
+        expect(contents()).toEqual(previous);
+        expect(readFileSync(join(project.root, "node_modules/.gtkx/i18n-resources.d.ts"), "utf8")).toContain(
+            '"Second text"',
+        );
+    });
+
+    it("updates the translation types in commands that start together", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "it\n");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("Source text");`);
+        project.write(
+            "slow-writes.mjs",
+            `import fs from "node:fs";
+            import { syncBuiltinESMExports } from "node:module";
+            const { writeFileSync } = fs;
+            fs.writeFileSync = (path, ...rest) => {
+                if (String(path).endsWith("/en/translation.json")) {
+                    writeFileSync(path, "");
+                    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+                }
+                writeFileSync(path, ...rest);
+            };
+            syncBuiltinESMExports();`,
+        );
+        const start = () =>
+            promisify(execFile)(process.execPath, [
+                "--import",
+                join(project.root, "slow-writes.mjs"),
+                CLI_PATH,
+                "codegen",
+                "--cwd",
+                project.root,
+            ]);
+
+        await Promise.all([start(), start()]);
+
+        expect(readFileSync(join(project.root, "node_modules/.gtkx/i18n-resources.d.ts"), "utf8")).toContain(
+            '"Source text"',
+        );
     });
 
     it("keeps a locale's catalog before the application has any messages", async () => {

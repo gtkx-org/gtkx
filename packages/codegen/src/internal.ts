@@ -5,6 +5,7 @@ export { resolveProjectGirPath } from "./gir/gir-path.js";
 export { resolveBoundLibraries } from "./gir/libraries.js";
 export { readBuiltinElementsForDocs } from "./react/element-config.js";
 export { runGlCodegen } from "./runner.js";
+export { acquireStoreLocks } from "./staging.js";
 export { getShadowingStorePaths, sweepProjectStaging } from "./store/resolve-store.js";
 export { PROJECT_LIBRARIES_FILENAME } from "./store/shared-store.js";
 export { ensureStoreLinks } from "./store/store-links.js";
