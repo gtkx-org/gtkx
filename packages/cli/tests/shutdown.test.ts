@@ -63,6 +63,10 @@ const observeChild = (child: ChildProcess) => {
     return { child, output: () => output, waitForExit, waitForFile, stop };
 };
 
+const startDisplay = async (): Promise<void> => {
+    onTestFinished(await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" })));
+};
+
 const quittingApplicationSource = (logPath: string): string =>
     `import * as Gio from "@gtkx/gi/gio";
     import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -185,24 +189,20 @@ const withDevProcess = async (
         writeFileSync(${JSON.stringify(readyPath)} + ".tmp", String(process.pid));
         renameSync(${JSON.stringify(readyPath)} + ".tmp", ${JSON.stringify(readyPath)});`,
     );
-    const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+    await startDisplay();
+    let runner: ProcessIdentity | undefined;
+    const running = observeChild(start(project.root));
     try {
-        let runner: ProcessIdentity | undefined;
-        const running = observeChild(start(project.root));
-        try {
-            await running.waitForFile(readyPath);
-            const runnerPid = Number(readFileSync(readyPath, "utf8"));
-            runner = readProcessIdentity(runnerPid);
-            expect(runner).toBeDefined();
-            stop(running.child);
-            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-            expect(readFileSync(cleanupPath, "utf8")).toBe(String(runnerPid));
-            expect(isProcessAlive(runnerPid)).toBe(false);
-        } finally {
-            await running.stop(runner);
-        }
+        await running.waitForFile(readyPath);
+        const runnerPid = Number(readFileSync(readyPath, "utf8"));
+        runner = readProcessIdentity(runnerPid);
+        expect(runner).toBeDefined();
+        stop(running.child);
+        expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+        expect(readFileSync(cleanupPath, "utf8")).toBe(String(runnerPid));
+        expect(isProcessAlive(runnerPid)).toBe(false);
     } finally {
-        stopDisplay();
+        await running.stop(runner);
     }
 };
 
@@ -222,21 +222,17 @@ describe("development process shutdown", () => {
         linkWorkspaceBindings(project.root);
         project.write("cleanup.log", "");
         project.write("src/index.tsx", quittingApplicationSource(logPath));
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
-                expect(running.child.kill(signal)).toBe(true);
-                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-                expect(loggedLines(logPath).filter((line) => line.endsWith("cleanup"))).toEqual(ALL_CLEANUPS);
-            } finally {
-                await running.stop(undefined);
-            }
+            await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
+            expect(running.child.kill(signal)).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+            expect(loggedLines(logPath).filter((line) => line.endsWith("cleanup"))).toEqual(ALL_CLEANUPS);
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -250,25 +246,21 @@ describe("development process shutdown", () => {
             appendFileSync(${JSON.stringify(launchesPath)}, "x");
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
         );
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(readyPath);
-                project.write("gtkx.config.ts", `${readFileSync(join(project.root, "gtkx.config.ts"), "utf8")}\n`);
-                await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
-                expect(running.output()).toContain("Restarting dev runner");
-                expect(running.output()).not.toContain("Received shutdown signal");
-                expect(running.child.kill("SIGTERM")).toBe(true);
-                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-                expect(running.output().match(/Received shutdown signal/g)).toHaveLength(1);
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(readyPath);
+            project.write("gtkx.config.ts", `${readFileSync(join(project.root, "gtkx.config.ts"), "utf8")}\n`);
+            await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
+            expect(running.output()).toContain("Restarting dev runner");
+            expect(running.output()).not.toContain("Received shutdown signal");
+            expect(running.child.kill("SIGTERM")).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+            expect(running.output().match(/Received shutdown signal/g)).toHaveLength(1);
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -285,21 +277,17 @@ describe("development process shutdown", () => {
                 await import(/* @vite-ignore */ specifier);
             }`,
         );
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(readyPath);
-                expect(running.child.kill("SIGINT")).toBe(true);
-                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-                expect(running.output()).not.toContain("Error when evaluating");
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(readyPath);
+            expect(running.child.kill("SIGINT")).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+            expect(running.output()).not.toContain("Error when evaluating");
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -312,30 +300,26 @@ describe("development process shutdown", () => {
             "src/index.ts",
             `import { appendFileSync, writeFileSync } from "node:fs";
             appendFileSync(${JSON.stringify(launchesPath)}, "x");
-            writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
             for (let round = 0; ; round++) {
                 const specifier = "./later.js?round=" + String(round);
                 await import(/* @vite-ignore */ specifier);
+                writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
             }`,
         );
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(readyPath);
-                project.write("src/later.ts", 'export const later = "edited";');
-                await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
-                expect(running.output()).not.toContain("Error when evaluating");
-                expect(running.output()).not.toContain("Application error");
-                expect(running.child.kill("SIGTERM")).toBe(true);
-                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(readyPath);
+            project.write("src/later.ts", 'export const later = "edited";');
+            await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
+            expect(running.output()).not.toContain("Error when evaluating");
+            expect(running.output()).not.toContain("Application error");
+            expect(running.child.kill("SIGTERM")).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -409,20 +393,16 @@ describe("development process shutdown", () => {
                 </AdwApplication>
             );`,
         );
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(readyPath);
-                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-                expect(running.output()).toContain("Timeout");
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(readyPath);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+            expect(running.output()).toContain("Timeout");
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -431,27 +411,23 @@ describe("development process shutdown", () => {
         const readyPath = join(project.root, "ready.txt");
         linkWorkspaceBindings(project.root);
         project.write("src/index.tsx", commandLineApplicationSource(readyPath));
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const primary = startCommand(project.root, "dev");
         try {
-            const primary = startCommand(project.root, "dev");
-            try {
-                await primary.waitForFile(readyPath);
-                await Promise.all(
-                    [
-                        { args: [], code: 0 },
-                        { args: ["--status", "7"], code: 7 },
-                        { args: ["--print-version"], code: 0 },
-                        { args: ["--unknown"], code: 1 },
-                    ].map(async ({ args, code }) => {
-                        const launch = startCommand(project.root, "dev", "--", ...args);
-                        expect(await launch.waitForExit()).toEqual({ code, signal: null });
-                    }),
-                );
-            } finally {
-                await primary.stop(undefined);
-            }
+            await primary.waitForFile(readyPath);
+            await Promise.all(
+                [
+                    { args: [], code: 0 },
+                    { args: ["--status", "7"], code: 7 },
+                    { args: ["--print-version"], code: 0 },
+                    { args: ["--unknown"], code: 1 },
+                ].map(async ({ args, code }) => {
+                    const launch = startCommand(project.root, "dev", "--", ...args);
+                    expect(await launch.waitForExit()).toEqual({ code, signal: null });
+                }),
+            );
         } finally {
-            stopDisplay();
+            await primary.stop(undefined);
         }
     });
 
@@ -526,29 +502,25 @@ describe("development process shutdown", () => {
                 </AdwApplication>
             );`,
         );
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const owner = observeChild(
+            spawn(process.execPath, [join(project.root, "owner.mjs")], { cwd: project.root, stdio: "pipe" }),
+        );
         try {
-            const owner = observeChild(
-                spawn(process.execPath, [join(project.root, "owner.mjs")], { cwd: project.root, stdio: "pipe" }),
+            await owner.waitForFile(ownedPath);
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
-                await owner.waitForFile(ownedPath);
-                const running = observeChild(
-                    spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-                );
-                try {
-                    expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
-                    expect(running.output()).toContain("Failed to register");
-                    expect(running.output()).toContain("could not register its ID");
-                    expect(running.output()).not.toContain("refused its command line");
-                } finally {
-                    await running.stop(undefined);
-                }
+                expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
+                expect(running.output()).toContain("Failed to register");
+                expect(running.output()).toContain("could not register its ID");
+                expect(running.output()).not.toContain("refused its command line");
             } finally {
-                await owner.stop(undefined);
+                await running.stop(undefined);
             }
         } finally {
-            stopDisplay();
+            await owner.stop(undefined);
         }
     });
 
@@ -575,26 +547,22 @@ describe("development process shutdown", () => {
             );`;
         project.write("src/index.tsx", entry);
         const effects = () => readFileSync(effectsPath, "utf8").trim().split("\n");
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(effectsPath);
-                const [mounted] = effects();
-                project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
-                await expect.poll(() => effects().filter((line) => line.startsWith("mount "))).toHaveLength(2);
-                expect(effects()).toEqual([
-                    mounted,
-                    mounted?.replace("mount", "cleanup"),
-                    expect.stringMatching(/^mount /),
-                ]);
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(effectsPath);
+            const [mounted] = effects();
+            project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
+            await expect.poll(() => effects().filter((line) => line.startsWith("mount "))).toHaveLength(2);
+            expect(effects()).toEqual([
+                mounted,
+                mounted?.replace("mount", "cleanup"),
+                expect.stringMatching(/^mount /),
+            ]);
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -623,21 +591,17 @@ describe("development process shutdown", () => {
                 </AdwApplication>
             );`;
         project.write("src/index.tsx", entry);
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(firstPath);
-                project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
-                await running.waitForFile(secondPath);
-                expect(running.child.exitCode).toBeNull();
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(firstPath);
+            project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
+            await running.waitForFile(secondPath);
+            expect(running.child.exitCode).toBeNull();
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -650,20 +614,16 @@ describe("development process shutdown", () => {
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
             setTimeout(() => process.kill(process.pid, "SIGKILL"), 100);`,
         );
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(readyPath);
-                expect(await running.waitForExit()).toEqual({ code: 137, signal: null });
-                expect(running.output()).toContain("SIGKILL");
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(readyPath);
+            expect(await running.waitForExit()).toEqual({ code: 137, signal: null });
+            expect(running.output()).toContain("SIGKILL");
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -675,21 +635,17 @@ describe("development process shutdown", () => {
             writeFileSync(existsSync(${JSON.stringify(firstPath)}) ? ${JSON.stringify(secondPath)} : ${JSON.stringify(firstPath)}, "1");
             process.once("exit", () => process.kill(process.pid, "SIGKILL"));`;
         project.write("src/index.ts", entry);
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+        );
         try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
-            );
-            try {
-                await running.waitForFile(firstPath);
-                project.write("src/index.ts", `${entry}\nconsole.log("edited");`);
-                await running.waitForFile(secondPath);
-                expect(running.child.exitCode).toBeNull();
-            } finally {
-                await running.stop(undefined);
-            }
+            await running.waitForFile(firstPath);
+            project.write("src/index.ts", `${entry}\nconsole.log("edited");`);
+            await running.waitForFile(secondPath);
+            expect(running.child.exitCode).toBeNull();
         } finally {
-            stopDisplay();
+            await running.stop(undefined);
         }
     });
 
@@ -740,21 +696,17 @@ describe("built application shutdown", () => {
             );`,
         );
         await invoke(["build", "--cwd", project.root]);
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
-        try {
-            for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
-                rmSync(readyPath, { force: true });
-                rmSync(cleanupPath, { force: true });
-                const running = observeChild(
-                    spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { stdio: "pipe" }),
-                );
-                await running.waitForFile(readyPath);
-                expect(running.child.kill(signal)).toBe(true);
-                expect(await running.waitForExit()).toEqual({ code: null, signal });
-                expect(existsSync(cleanupPath)).toBe(true);
-            }
-        } finally {
-            stopDisplay();
+        await startDisplay();
+        for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+            rmSync(readyPath, { force: true });
+            rmSync(cleanupPath, { force: true });
+            const running = observeChild(
+                spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { stdio: "pipe" }),
+            );
+            await running.waitForFile(readyPath);
+            expect(running.child.kill(signal)).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: null, signal });
+            expect(existsSync(cleanupPath)).toBe(true);
         }
     });
 
@@ -776,25 +728,21 @@ describe("built application shutdown", () => {
             await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
             return running;
         };
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
-        try {
-            for (const way of ["quit", "close", "action"]) {
-                const running = await start(way);
-                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
-                expect(cleanups()).toEqual(ALL_CLEANUPS);
-            }
-            for (const signal of ["SIGTERM", "SIGINT"] as const) {
-                const running = await start(signal);
-                expect(running.child.kill(signal)).toBe(true);
-                expect(await running.waitForExit()).toEqual({ code: null, signal });
-                expect(cleanups()).toEqual(ALL_CLEANUPS);
-            }
-            const failing = await start("error");
-            expect(await failing.waitForExit()).toEqual({ code: 1, signal: null });
-            expect(cleanups()).toEqual(["root cleanup", "content cleanup"]);
-        } finally {
-            stopDisplay();
+        await startDisplay();
+        for (const way of ["quit", "close", "action"]) {
+            const running = await start(way);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+            expect(cleanups()).toEqual(ALL_CLEANUPS);
         }
+        for (const signal of ["SIGTERM", "SIGINT"] as const) {
+            const running = await start(signal);
+            expect(running.child.kill(signal)).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: null, signal });
+            expect(cleanups()).toEqual(ALL_CLEANUPS);
+        }
+        const failing = await start("error");
+        expect(await failing.waitForExit()).toEqual({ code: 1, signal: null });
+        expect(cleanups()).toEqual(["root cleanup", "content cleanup"]);
     });
 });
 
@@ -935,22 +883,17 @@ describe("interrupted commands", () => {
         const temporary = join(project.root, "tmp");
         mkdirSync(temporary);
         project.write("vite.config.ts", blockingPluginSource("configureServer", readyPath));
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
-
-        try {
-            const running = observeChild(
-                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], {
-                    stdio: "pipe",
-                    env: { ...process.env, TMPDIR: temporary },
-                }),
-            );
-            await running.waitForFile(readyPath);
-            expect(readdirSync(temporary)).not.toEqual([]);
-            running.child.kill("SIGINT");
-            await running.waitForExit();
-            expect(readdirSync(temporary)).toEqual([]);
-        } finally {
-            stopDisplay();
-        }
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], {
+                stdio: "pipe",
+                env: { ...process.env, TMPDIR: temporary },
+            }),
+        );
+        await running.waitForFile(readyPath);
+        expect(readdirSync(temporary)).not.toEqual([]);
+        running.child.kill("SIGINT");
+        await running.waitForExit();
+        expect(readdirSync(temporary)).toEqual([]);
     });
 });
