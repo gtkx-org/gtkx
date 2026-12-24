@@ -129,6 +129,7 @@ const getOriginInTarget = (popover: Gtk.Popover, target: Gtk.Widget): Graphene.P
     return hasPoint ? point : null;
 };
 
+/** Draws a popover where it is on screen: its paintable starts at its border, outside the padding of its own CSS node. */
 const appendPopover = (snapshot: Gtk.Snapshot, target: Gtk.Widget, popover: Gtk.Popover): void => {
     const origin = getOriginInTarget(popover, target);
     const paintable = new Gtk.WidgetPaintable({ widget: popover });
@@ -139,8 +140,9 @@ const appendPopover = (snapshot: Gtk.Snapshot, target: Gtk.Widget, popover: Gtk.
         return;
     }
 
+    const [, { origin: edge }] = popover.computeBounds(popover);
     snapshot.save();
-    snapshot.translate(origin);
+    snapshot.translate(new Graphene.Point({ x: origin.x + edge.x, y: origin.y + edge.y }));
     paintable.snapshot(snapshot, width, height);
     snapshot.restore();
 };

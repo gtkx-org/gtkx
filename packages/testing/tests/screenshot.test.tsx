@@ -129,12 +129,13 @@ const Swatch = ({ color, width = 6, height = 6 }: { color: number[]; width?: num
 
 type AnchoredPopoverProps = {
     direction: Gtk.ArrowType;
+    padding?: number | undefined;
     frameRef: RefObject<Gtk.Box | null>;
     popoverRef: RefObject<Gtk.Popover | null>;
     nestedPopoverRef?: RefObject<Gtk.Popover | null>;
 };
 
-const AnchoredPopover = ({ direction, frameRef, popoverRef, nestedPopoverRef }: AnchoredPopoverProps) => (
+const AnchoredPopover = ({ direction, padding = 0, frameRef, popoverRef, nestedPopoverRef }: AnchoredPopoverProps) => (
     <GtkWindow title="Popover placement" titlebar={<GtkHeaderBar />} defaultWidth={420} defaultHeight={320}>
         <GtkBox ref={frameRef}>
             <GtkGrid halign={Gtk.Align.CENTER} valign={Gtk.Align.START} hexpand marginTop={12}>
@@ -146,7 +147,7 @@ const AnchoredPopover = ({ direction, frameRef, popoverRef, nestedPopoverRef }: 
                 </GtkGridLayoutChild>
                 <GtkGridLayoutChild column={1} row={1}>
                     <GtkMenuButton label="Open" direction={direction}>
-                        <GtkPopover ref={popoverRef} hasArrow={false}>
+                        <GtkPopover ref={popoverRef} hasArrow={false} style={{ padding }}>
                             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                                 <Swatch color={IN_POPOVER} width={40} height={20} />
                                 {nestedPopoverRef && (
@@ -164,6 +165,14 @@ const AnchoredPopover = ({ direction, frameRef, popoverRef, nestedPopoverRef }: 
         </GtkBox>
     </GtkWindow>
 );
+
+type PopoverPlacement = {
+    side: string;
+    direction: Gtk.ArrowType;
+    axis: keyof Center;
+    swatch: number[];
+    padding?: number;
+};
 
 const open = async (popoverRef: RefObject<Gtk.Popover | null>): Promise<void> => {
     await settle(() => widgetFor(popoverRef).popup());
@@ -293,16 +302,18 @@ describe("screenshot", () => {
         expect(reclosed.data).toBe(closedWindow.data);
     });
 
-    it.each([
+    it.each<PopoverPlacement>([
         { side: "below", direction: Gtk.ArrowType.DOWN, axis: "x", swatch: ABOVE_BUTTON },
         { side: "beside", direction: Gtk.ArrowType.RIGHT, axis: "y", swatch: BESIDE_BUTTON },
-    ] as const)("draws a popover that opens $side its button in line with it", async ({ direction, axis, swatch }) => {
+        { side: "with padding below", direction: Gtk.ArrowType.DOWN, axis: "x", swatch: ABOVE_BUTTON, padding: 20 },
+    ])("draws a popover that opens $side its button in line with it", async ({ direction, axis, swatch, padding }) => {
         const frameRef = createRef<Gtk.Box>();
         const popoverRef = createRef<Gtk.Popover>();
 
-        await render(<AnchoredPopover direction={direction} frameRef={frameRef} popoverRef={popoverRef} />, {
-            container: rootElement,
-        });
+        await render(
+            <AnchoredPopover direction={direction} padding={padding} frameRef={frameRef} popoverRef={popoverRef} />,
+            { container: rootElement },
+        );
         await open(popoverRef);
 
         await waitFor(async () => {

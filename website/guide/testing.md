@@ -240,7 +240,7 @@ await userEvent.keyboard(map, "{/Control}");
 await userEvent.scroll(list, { y: 600 });
 ```
 
-The wheel turns over the widget's center, or over the point you pass last. A map that zooms about the pointer reads the pointer from its motion controller, so hover the point first unless `v3PointerCrossings` is on. `zoom(widget, scale)` and `rotate(widget, angle)` pinch around the center, or around the point you pass last:
+The wheel turns over the widget's center, or over a point given as the last argument. A map that zooms about the pointer reads the pointer from its motion controller, so hover the point first unless `v3PointerCrossings` is on. `zoom(widget, scale)` and `rotate(widget, angle)` pinch around the center, or around such a point:
 
 ```ts
 await userEvent.hover(map, { x: 20, y: 20 });
