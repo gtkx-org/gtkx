@@ -147,6 +147,8 @@ const log: Logger = createLogger("components");
 const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
 /** Whether cells have changed since the last layout of a window that shows some. */
 const frame = { hasChangedCells: false };
+/** The host that GTK has set up since it last bound one, if any. */
+const latestSetup: { host: CellHost | null } = { host: null };
 const watchedRoots: WeakSet<Gtk.Root> = new WeakSet();
 const watchedWidgets: WeakSet<Gtk.Widget> = new WeakSet();
 
@@ -281,6 +283,7 @@ function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
     store.setup?.(host);
     store.prepare?.(host);
     store.records.set(host, createRecord(store, host));
+    latestSetup.host = host;
     checkOutlet(store);
     changed(store);
 }
@@ -409,11 +412,7 @@ function toBoundItem(item: GObject.Object, host: CellHost): BoundItem {
 /** The object whose content and state a cell keeps. */
 const keyFor = ({ object, section }: BoundItem): GObject.Object => section ?? object;
 
-/**
- * Takes a cell from its host, and keeps what React has rendered for the next host that GTK binds to its item. A column
- * view also binds the cells of rows it has released while JavaScript still holds them. Such a cell is in no view, and
- * leaves the place to the cell of the row that shows the item.
- */
+/** Takes a cell from its host, and keeps what React has rendered for the next host that GTK binds to its item. */
 function setAside<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     const { content, unbound } = record;
     store.records.delete(record.host);
@@ -431,7 +430,7 @@ function setAside<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
 
     const object = record.bound === null ? null : keyFor(record.bound);
 
-    if (object !== null && content.widget !== null && (content.view !== null || !store.aside.has(object))) {
+    if (object !== null && content.widget !== null) {
         store.aside.set(object, record);
     }
 
@@ -527,6 +526,44 @@ function bindCell<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>): 
     bindRecord(store, cellFor(store, own, bound), own.host, bound);
 }
 
+/**
+ * Runs `bind` once an empty cell of a column view is in a window. GTK gives no access to the widget around the cell, so
+ * a child that shows nothing tells when that widget enters the window.
+ */
+function bindInWindow(host: Gtk.ColumnViewCell, bind: () => void): void {
+    const marker = new Gtk.Box();
+    const enterWindow = (): void => {
+        if (marker.getRoot() !== null) {
+            host.setChild(null);
+            bind();
+        }
+    };
+
+    host.setChild(marker);
+    onNotify(marker, "root", enterWindow);
+    enterWindow();
+}
+
+/**
+ * Binds the cell of a host. When a column view is shown, returns to a window or gets another factory, GTK binds each
+ * cell right as it sets it up, those of the rows it has released included for as long as JavaScript holds them. A
+ * released row never enters a window again, so a cell bound that way waits until it is in one, where the cells of the
+ * view's rows already are. The only cell of a new row waits too, until GTK puts the row into the view.
+ */
+function bindHost<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const { host } = record;
+    const isBoundAtSetup = latestSetup.host === host;
+    latestSetup.host = null;
+
+    if (isBoundAtSetup && host instanceof Gtk.ColumnViewCell) {
+        bindInWindow(host, () => {
+            withRecord(store, host, bindCell);
+        });
+    } else {
+        bindCell(store, record);
+    }
+}
+
 function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     const { host, bound } = record;
     releaseRow(record);
@@ -538,10 +575,17 @@ function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<
     }
 }
 
-/** GTK tears down the host of a row that left its view, and every host of a view that hides or leaves its window. */
+/**
+ * GTK tears down the host of a row that left its view, and every host of a view that hides or leaves its window. A host
+ * whose cell still waits for a window gives up the child that would tell of it, which refers back to the host.
+ */
 function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
-    const { content } = record;
+    const { host, content } = record;
     setAside(store, record);
+
+    if (hasContent(host) && record.keyedObject === null) {
+        host.setChild(null);
+    }
 
     if (content !== null && content.widget !== null && content.view !== null) {
         followModel(store, content.view);
@@ -776,7 +820,7 @@ function createCellStore<H extends CellHost>(
                 }
             },
             onBind: (object) => {
-                withRecord(store, object, bindCell);
+                withRecord(store, object, bindHost);
             },
             onUnbind: (object) => {
                 withRecord(store, object, unbindCell);
