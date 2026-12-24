@@ -1,11 +1,24 @@
 import { resolveStore } from "@gtkx/codegen";
+import { resolveExecutable } from "@gtkx/utils";
 import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { chmodSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync } from "node:fs";
+import {
+    chmodSync,
+    closeSync,
+    constants,
+    existsSync,
+    mkdirSync,
+    mkdtempDisposableSync,
+    openSync,
+    readFileSync,
+    readdirSync,
+    symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, extname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 const invoke = async (args: string[]) => runCommand(createCommand(), { rawArgs: args });
 
@@ -43,6 +56,7 @@ describe("CLI tool options", () => {
                 tools: { nfpm: "./tools/missing-nfpm" },
             },
         });
+        linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write(
             "icon.svg",
@@ -50,6 +64,35 @@ describe("CLI tool options", () => {
         );
 
         await expect(invoke(["deploy", "--cwd", project.root, "--target", "rpm"])).rejects.toThrow();
+        expect(existsSync(join(project.root, "dist"))).toBe(false);
+    });
+
+    it("rejects a missing xz, which unpacks Node.js, before building", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "Tool Example",
+                summary: "Exercises the tools that unpack Node.js",
+                categories: ["Utility"],
+                description: ["An application used to exercise the tools that a deployment needs to unpack Node.js."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                homepage: "https://gtkx.dev",
+            },
+        });
+        linkWorkspaceBindings(project.root);
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-tools-"));
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        for (const tool of ["appstreamcli", "desktop-file-validate", "strip", "tar"]) {
+            symlinkSync(resolveExecutable(tool), join(tools.path, tool));
+        }
+        vi.stubEnv("PATH", tools.path);
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+
+        await expect(invoke(["deploy", "--cwd", project.root, "--target", "deb"])).rejects.toThrow();
         expect(existsSync(join(project.root, "dist"))).toBe(false);
     });
 
@@ -70,6 +113,7 @@ describe("CLI tool options", () => {
                 tools: { nfpm: "tools/nfpm.mjs" },
             },
         });
+        linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write(
             "icon.svg",

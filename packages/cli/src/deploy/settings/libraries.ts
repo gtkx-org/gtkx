@@ -1,11 +1,6 @@
 import type { Config } from "@gtkx/config";
-import {
-    resolveLibraries as expandLibraries,
-    type GeneratedLibraries,
-    readGeneratedLibraries,
-    resolveStore,
-} from "@gtkx/codegen";
-import { resolveBoundLibraries } from "@gtkx/codegen/internal";
+import { type GeneratedLibraries, resolveLibraries as expandLibraries } from "@gtkx/codegen";
+import { readImportedLibraries, resolveBoundLibraries } from "@gtkx/codegen/internal";
 import { basename, join } from "node:path";
 import type { GlitterRelease } from "../glitter.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
@@ -16,30 +11,25 @@ type ResolvedLibraries = {
     minimumLibraryVersions: Record<string, string>;
 };
 
-const DEFAULT_SHARED_LIBRARIES: Record<string, string> = {
-    "Adw-1": "libadwaita-1.so.0",
-    "Gtk-4.0": "libgtk-4.so.1",
-};
-
-const generatedLibraries = (root: string): GeneratedLibraries | null => {
-    try {
-        return readGeneratedLibraries(resolveStore(root).gi.storeDir);
-    } catch {
-        return null;
+/**
+ * Stops a deployment whose bindings have no record of the libraries they load, since the package would then not
+ * require those libraries.
+ */
+const assertRecordedLibraries = (root: string): void => {
+    if (readImportedLibraries(root) === null) {
+        throw new Error(
+            `Cannot deploy: the generated bindings that ${root} imports are missing, or do not record the libraries ` +
+                "that they load. Run `gtkx codegen` in the project that generates them.",
+        );
     }
 };
 
-const openedSharedLibraries = (generated: GeneratedLibraries | null): Record<string, string> => {
-    const opened = { ...DEFAULT_SHARED_LIBRARIES };
-
-    for (const [library, [name]] of Object.entries(generated?.sharedLibraries ?? {})) {
-        if (name !== undefined) {
-            opened[library] = name;
-        }
-    }
-
-    return opened;
-};
+const openedSharedLibraries = (generated: GeneratedLibraries | null): Record<string, string> =>
+    Object.fromEntries(
+        Object.entries(generated?.sharedLibraries ?? {}).flatMap(([library, [name]]) =>
+            name === undefined ? [] : [[library, name]],
+        ),
+    );
 
 const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
     new Set(glitter.flatMap(({ dir }) => listFilesRecursive(join(dir, "lib")).map((file) => basename(file.rel))));
@@ -49,7 +39,7 @@ const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
  * open: the first that its GIR names. A GIR library whose shared library the app's Glitter carries is left out.
  */
 const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[]): ResolvedLibraries => {
-    const generated = generatedLibraries(root);
+    const generated = readImportedLibraries(root);
     const sharedLibraries = openedSharedLibraries(generated);
     const libraries = resolveBoundLibraries(
         (config.codegen === false ? generated?.libraries : undefined) ?? expandLibraries(config.libraries),
@@ -70,4 +60,4 @@ const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[
     };
 };
 
-export { resolveLibraries };
+export { assertRecordedLibraries, resolveLibraries };

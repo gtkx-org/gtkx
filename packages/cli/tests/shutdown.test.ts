@@ -775,6 +775,7 @@ const DEPLOY_CONFIG = {
 
 const createDeployProject = () => {
     const project = createProject(DEPLOY_CONFIG);
+    linkWorkspaceBindings(project.root);
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
     const writeTool = (source: string): void => {

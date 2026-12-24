@@ -147,7 +147,7 @@ The publication build also refuses an addon that needs a newer glibc.
 
 Two targets package `examples/hello-world` with `gtkx.packages.config.ts`, which turns on `future.v3UseGlitter`, and start the result. The app must open its window, and its process must have mapped only the GTK and libadwaita that the package carries.
 
-- `smoke-packages` installs the deb on Debian 13 and the rpm on Fedora 44, in clean containers that must still have no GTK 4 or libadwaita afterwards. It then removes the deb and starts the AppImage on the libraries that the deb depended on. It needs Docker or Podman's `docker` command.
+- `smoke-packages` installs the deb on Debian 13 and the rpm on Fedora 44, in clean containers that must still have no GTK 4 or libadwaita afterwards. It then removes the deb and libatomic, which the AppImage carries, and starts the AppImage on the other libraries that the deb depended on. It needs Docker or Podman's `docker` command.
 - `smoke-flatpak` installs the prebuilt Flatpak for the current user, starts it in a private headless display and uninstalls it. It needs `flatpak` and `flatpak-builder`, and downloads the GNOME runtime and SDK if they are missing.
 
 ```bash

@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { StoreOptions } from "./store-fs.js";
 import { EXTERNAL_NAMESPACES } from "../gir/external-namespaces.js";
 import { sweepStagingDirs } from "../staging.js";
+import { type GeneratedLibraries, readGeneratedLibraries } from "./gi/generated-libraries.js";
 import { sharedProjectRoots } from "./shared-store.js";
 
 /**
@@ -184,6 +185,32 @@ const findStoreNodeModules = (projectRoot: string): string | null => {
     return storeNodeModules(runtime, resolvePackage(projectRoot, "@gtkx/react"));
 };
 
+/**
+ * The directories where a project may find the `@gtkx/gi` store that it imports, which another project may have
+ * generated: the package that its imports resolve to, then the store that its installed packages anchor, since a view
+ * of a shared store holds only the bindings.
+ */
+const getGiStoreDirs = (projectRoot: string): string[] => {
+    const imported = resolvePackage(projectRoot, "@gtkx/gi");
+    const nodeModules = findStoreNodeModules(projectRoot);
+
+    return [
+        ...(imported === null ? [] : [imported.directory]),
+        ...(nodeModules === null ? [] : [join(nodeModules, STORE_DIR, "gi")]),
+    ];
+};
+
+/**
+ * Reads the GIR library inventory of the `@gtkx/gi` store that a project imports, whether or not the project generated
+ * it.
+ *
+ * @returns The recorded libraries, or null when the project resolves no store with a usable inventory.
+ */
+const readImportedLibraries = (projectRoot: string): GeneratedLibraries | null =>
+    getGiStoreDirs(projectRoot)
+        .map(readGeneratedLibraries)
+        .find((generated) => generated !== null) ?? null;
+
 type SharedDependency = { name: string; ours: string; theirs: string };
 
 const sharedDependencyMessage = (nodeModules: string, other: string, dependency: SharedDependency): string =>
@@ -301,6 +328,7 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
 export {
     checkConsumers,
     getShadowingStorePaths,
+    readImportedLibraries,
     resolvePackage,
     resolveStore,
     resolvesStoreIn,

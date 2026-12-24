@@ -41,6 +41,7 @@ import { DEFAULT_TARGETS, targetsFor } from "./registry.js";
 import { archesFor, hostArchName, isHostArch } from "./settings/arch.js";
 import { readBuildManifest } from "./settings/build-manifest.js";
 import { resolveDeploySettings } from "./settings/index.js";
+import { assertRecordedLibraries } from "./settings/libraries.js";
 import { readPackageManifest } from "./settings/package-manifest.js";
 import { prepareDeployOutDir } from "./settings/paths.js";
 import { missingDeployError } from "./settings/starter.js";
@@ -63,6 +64,7 @@ import {
     TAR,
     warnMissingOptional,
     XGETTEXT,
+    XZ,
 } from "./tools.js";
 
 type DeployOptions = {
@@ -289,7 +291,7 @@ const isNodeRequired = (targets: DeployTarget[], settings: DeploySettings): bool
     !(settings.deploy.flatpak?.mode === "source" && targets.every((target) => target.name === FLATPAK_TARGET));
 
 const archiveToolsFor = (settings: DeploySettings): DeployTool[] =>
-    (settings.deploy.node?.source ?? "download") === "download" ? [TAR] : [];
+    (settings.deploy.node?.source ?? "download") === "download" ? [TAR, XZ] : [];
 
 const stripToolsFor = (settings: DeploySettings, arches: DeployArchName[]): DeployTool[] => {
     if (settings.deploy.node?.shouldStrip === false) {
@@ -338,16 +340,13 @@ const preflight = ({ plan, settings, shouldPrintManifests, shouldSkipBuild }: Pr
 
     const packagerTools = shouldPrintManifests
         ? []
-        : [
-              ...runtimeToolsFor(targets, settings, arches),
-              ...targets.flatMap((target) => target.tools),
-              ...packagingToolsFor(targets, settings),
-          ];
+        : [...targets.flatMap((target) => target.tools), ...packagingToolsFor(targets, settings)];
 
     const required = [
         DESKTOP_FILE_VALIDATE,
         APPSTREAMCLI,
         ...crossBuildToolsFor(arches),
+        ...runtimeToolsFor(targets, settings, arches),
         ...catalogTools(project, shouldSkipBuild),
         ...sourceModeTools(targets, settings),
     ];
@@ -484,18 +483,11 @@ const buildArchPayload = async ({ options, plan, settings, metadata }: BuildPayl
         paths: { ...settings.paths, schemaFiles: buildManifest.schemaFiles },
     };
 
-    const shouldIncludeNode = isNodeRequired(plan.targets, builtSettings);
-    const node = !shouldIncludeNode || options.shouldPrintManifests ? null : await resolveNodeRuntime(builtSettings);
-
+    const node = isNodeRequired(plan.targets, builtSettings) ? await resolveNodeRuntime(builtSettings) : null;
     const addon = await resolveStagedAddon(builtSettings);
     const stage = stagePayload({ settings: builtSettings, node, addon, metadata });
     info(`Staged ${String(stage.length)} files into ${displayPath(builtSettings, builtSettings.paths.stage)}`);
-    const notices = collectNotices({
-        settings: builtSettings,
-        node,
-        packages: buildManifest.packages,
-        shouldIncludeNode,
-    });
+    const notices = collectNotices({ settings: builtSettings, node, packages: buildManifest.packages });
 
     return {
         settings: builtSettings,
@@ -605,6 +597,7 @@ const runDeploy = async (options: DeployOptions): Promise<void> => {
     });
 
     const plan = await regenerate(options, planned);
+    assertRecordedLibraries(plan.loaded.root);
     const settings = await settingsFor(plan, options, plan.arches[0]);
     warnLibraryMinimums(plan.targets, settings);
     warnUnwrittenMinimums(plan.targets, settings, "deb");

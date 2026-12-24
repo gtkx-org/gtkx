@@ -202,4 +202,4 @@ const resolveNodeRuntime = async (settings: DeploySettings): Promise<NodeRuntime
     return { ...staged, version, glibcMinimum: elf.glibcMinimum, isStripped };
 };
 
-export { assertPortableRuntimeSource, resolveNodeRuntime, resolveNodeVersion, sourcePathFor };
+export { assertPortableRuntimeSource, resolveNodeRuntime };

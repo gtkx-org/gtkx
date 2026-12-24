@@ -63,13 +63,14 @@ gtkx deploy --target deb,rpm
 
 ### Build tools
 
-Every deployment needs `desktop-file-validate` and `appstreamcli`. Downloaded archives need `tar`;
+Every deployment needs `desktop-file-validate` and `appstreamcli`. Downloaded archives need `tar` and `xz`;
 applications with translation catalogs also need GNU gettext. See [Internationalization](/guide/internationalization)
 for the catalog workflow.
 
 Flatpak needs `flatpak` and either `flatpak-builder` or the `org.flatpak.Builder` Flatpak. AppImage needs
-`file`. GTKX downloads and verifies `nfpm` for Debian/RPM packaging and `appimagetool` for AppImage packaging.
-To build packages in CI, see [Continuous integration](/guide/testing#continuous-integration).
+`file` and the libatomic library, which the AppImage carries for Node.js. GTKX downloads and verifies `nfpm` for
+Debian/RPM packaging and `appimagetool` for AppImage packaging. To build packages in CI, see
+[Continuous integration](/guide/testing#continuous-integration).
 
 Flatpak builds install the GNOME runtime and SDK from a remote named `flathub` in your user installation; a
 system-wide `flathub` remote is not used. Add it once:
@@ -89,9 +90,9 @@ npm run deploy -- --target rpm --print-manifests
 
 With pnpm, run `pnpm run deploy --target rpm --print-manifests`; `pnpm deploy` is pnpm's built-in command and does not run the script.
 
-Use `--target deb` on Debian or Ubuntu. The preview builds and stages the application, writes the generated
-metadata to `build/<arch>/metadata/` and the package manifests to `build/<arch>/targets/`, and stops before
-creating packages.
+Use `--target deb` on Debian or Ubuntu. The preview builds and stages the application with its Node.js runtime, writes
+the generated metadata to `build/<arch>/metadata/` and the package manifests to `build/<arch>/targets/`, and stops
+before creating packages.
 
 GTKX validates the desktop entry and AppStream metadata. AppStream errors and unsupported tags fail every
 target. Other AppStream warnings are fatal when source-mode Flatpak is selected, including previews.
@@ -272,7 +273,7 @@ their packages, named here as on Debian:
 
 | Purpose          | Packages                                                                                                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js          | `libatomic1`, `libgcc-s1`, `libstdc++6`                                                                                                                                     |
+| Node.js          | `libgcc-s1`, `libstdc++6`                                                                                                                                                   |
 | Graphics         | `libepoxy0`, `libvulkan1`, `libegl1`, `libgles2`                                                                                                                            |
 | X11 and input    | `libx11-6`, `libxi6`, `libxext6`, `libxcursor1`, `libxdamage1`, `libxfixes3`, `libxrandr2`, `libxinerama1`, `libxrender1`, `libxcb-render0`, `libxcb-shm0`, `libxkbcommon0` |
 | Images and fonts | `libgdk-pixbuf-2.0-0`, `libpng16-16`, `libfontconfig1`, `fontconfig-config`, `shared-mime-info`                                                                             |
@@ -280,6 +281,10 @@ their packages, named here as on Debian:
 | Icons, settings  | `hicolor-icon-theme`, `adwaita-icon-theme`, `gsettings-desktop-schemas`                                                                                                     |
 
 Playing video also needs GStreamer 1.24 or later on the host.
+
+The AppImage carries libatomic, which Node.js needs and desktop installations can lack, beside the bundled Node.js, and
+sets `LD_LIBRARY_PATH` to `$ORIGIN` so that Node.js finds it. If your `launcherEnv` sets that variable, keep `$ORIGIN` in
+it.
 
 ### Settings schemas
 

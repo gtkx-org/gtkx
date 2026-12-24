@@ -134,9 +134,10 @@ type Config = {
      */
     vite?: ViteOptions | undefined;
     /**
-     * Whether GTKX generates project bindings. Set to `false` to reuse an installed binding store. In a project that
-     * sets it to `false`, the MCP server's API reference tools answer with an error, since there are no generated
-     * bindings to document; pass another project's root as `projectRoot`.
+     * Whether GTKX generates project bindings. Set to `false` to reuse an installed binding store, whose libraries the
+     * packages of `gtkx deploy` then require. In a project that sets it to `false`, the MCP server's API reference tools
+     * answer with an error, since there are no generated bindings to document; pass another project's root as
+     * `projectRoot`.
      *
      * @defaultValue `true`
      */
