@@ -1039,6 +1039,10 @@ const isUnhandledGtkPress = (widget: Gtk.Widget, state: UserEventState, action: 
 
 /** Applies the key action with the modifiers held before it, as GTK's key events carry them. */
 const isUnhandledPress = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
+    if (action.isPress) {
+        state.hideTooltip?.();
+    }
+
     if (future.v3RealKeyEvents) {
         return isUnhandledGtkPress(widget, state, action);
     }

@@ -188,11 +188,26 @@ const scrollParams: z.ZodObject<{
     widgetId: z.ZodString;
     x: z.ZodOptional<z.ZodNumber>;
     y: z.ZodOptional<z.ZodNumber>;
-}> = z.object({ widgetId: z.string(), x: z.number().optional(), y: z.number().optional() });
+    atX: z.ZodOptional<z.ZodNumber>;
+    atY: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+    widgetId: z.string(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+    atX: z.number().optional(),
+    atY: z.number().optional(),
+});
 
-const zoomParams: z.ZodObject<{ widgetId: z.ZodString; scale: z.ZodNumber }> = z.object({
+const zoomParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    scale: z.ZodNumber;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
     widgetId: z.string(),
     scale: z.number().positive(),
+    x: z.number().optional(),
+    y: z.number().optional(),
 });
 
 const slideParams: z.ZodObject<{ widgetId: z.ZodString; value: z.ZodNumber }> = z.object({

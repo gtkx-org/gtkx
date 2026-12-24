@@ -273,6 +273,8 @@ const scrollShape = {
         widgetId: WIDGET_ID_DESCRIPTION,
         x: "Wheel notches for scroll handlers and pixels for a scrolled window; positive scrolls right",
         y: "Wheel notches for scroll handlers and pixels for a scrolled window; positive scrolls down",
+        atX: POINT_X_DESCRIPTION,
+        atY: POINT_Y_DESCRIPTION,
     }),
 };
 
@@ -281,6 +283,8 @@ const zoomShape = {
     ...describeParams(zoomParams.shape, {
         widgetId: WIDGET_ID_DESCRIPTION,
         scale: "Scale the zoom gestures report: above 1 spreads the fingers to zoom in, below 1 pinches to zoom out",
+        x: POINT_X_DESCRIPTION,
+        y: POINT_Y_DESCRIPTION,
     }),
 };
 
@@ -647,8 +651,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "Move the pointer onto a widget through userEvent.hover, at `x` and `y` in it or at its center, " +
                 "with no button pressed. The motion controllers of the widget under that point and of its " +
                 "ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
-                "what it shows under a user's pointer there. A widget behind an open dialog is refused with an " +
-                "error naming the dialog.",
+                "what it shows under a user's pointer there. The widget's tooltip, if it has one, shows at once and " +
+                "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
+                "an open dialog is refused with an error naming the dialog.",
             inputSchema: widgetPointShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.hover", params, appTimeout);
@@ -744,13 +749,15 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             title: "Scroll widget",
             kind: "action",
             description:
-                "Turn the mouse wheel over a widget through userEvent.scroll, to zoom a map or canvas, change a spin " +
-                "button or scroll a list. The scroll handlers of the widget and its ancestors receive `x` and `y` " +
-                "as wheel notches, with the modifiers held by `gtkx_press_keys`, so holding {Control} first zooms " +
-                "where an app zooms on Ctrl+wheel. A scrolled window that no handler stopped, such as the one " +
-                "around a list, moves by `x` and `y` pixels, where a real notch moves it by its page size to the " +
-                "power 2/3. It fails when nothing on the widget or its ancestors receives scrolls, and the result " +
-                "says when nothing handled the scroll, as at the end of a list.",
+                "Turn the mouse wheel over a widget through userEvent.scroll, at `atX` and `atY` in it or at its " +
+                "center, to zoom a map or canvas, change a spin button or scroll a list. The scroll handlers of the " +
+                "widget and its ancestors receive `x` and `y` as wheel notches, with the modifiers held by " +
+                "`gtkx_press_keys`, so holding {Control} first zooms where an app zooms on Ctrl+wheel. An app that " +
+                "zooms about the pointer may read it from where `gtkx_hover` last put it, so hover the same point " +
+                "first. A scrolled window that no handler stopped, such as the one around a list, moves by `x` and " +
+                "`y` pixels, where a real notch moves it by its page size to the power 2/3. It fails when nothing on " +
+                "the widget or its ancestors receives scrolls, and the result says when nothing handled the scroll, " +
+                "as at the end of a list.",
             inputSchema: scrollShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<ScrollResult>(
@@ -790,9 +797,10 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             title: "Zoom widget",
             kind: "action",
             description:
-                "Pinch to zoom through userEvent.zoom: the zoom gestures of the widget, or of its nearest ancestor " +
-                "that has one, emit `begin`, then `update` and `scale-changed` with `scale`, then `end`. It fails " +
-                "when neither the widget nor an ancestor has a zoom gesture.",
+                "Pinch to zoom through userEvent.zoom, with the fingers around `x` and `y` in the widget or its " +
+                "center: the zoom gestures of the widget, or of its nearest ancestor that has one, emit `begin`, " +
+                "then `update` and `scale-changed` with `scale`, then `end`. It fails when neither the widget nor an " +
+                "ancestor has a zoom gesture.",
             inputSchema: zoomShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.zoom", params, appTimeout);

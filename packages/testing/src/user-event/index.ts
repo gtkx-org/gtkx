@@ -126,6 +126,12 @@ type UserEvent = {
      * `future.v3PointerCrossings`, the widgets the pointer leaves lose the `:hover` state and those it is over take it,
      * and a pointer that moves onto a popover or another window first leaves every widget it was over, as GTK's
      * crossings do.
+     *
+     * Then it shows the tooltip of the widget the pointer is over, or of its nearest ancestor that gives one, without
+     * the delay a user waits for: `onQueryTooltip` handlers run with the point, rounded to whole pixels, and queries
+     * find the tooltip's text or custom widget in the widget's window. A widget without `hasTooltip` shows none, and
+     * neither does a pointer with a button held. The tooltip hides when the pointer next moves, presses or scrolls, at
+     * the next key press, or when its widget leaves the screen.
      */
     hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
@@ -136,14 +142,16 @@ type UserEvent = {
     unhover: (widget: Gtk.Accessible) => Promise<void>;
     /**
      * Emits `begin`, then `update` and `angle-changed`, then `end` on the rotate gestures of the widget or its nearest
-     * ancestor that has one.
+     * ancestor that has one. The fingers are around the given point in the widget, or its center, which
+     * `getBoundingBoxCenter()` reports in the coordinates of the gesture's widget. `deltaAngle` defaults to `angle`.
      */
-    rotate: (widget: Gtk.Accessible, angle: number, deltaAngle?: number) => Promise<void>;
+    rotate: (widget: Gtk.Accessible, angle: number, deltaAngle?: number, options?: PointerOptions) => Promise<void>;
     /**
      * Emits `begin`, then `update` and `scale-changed`, then `end` on the zoom gestures of the widget or its nearest
-     * ancestor that has one.
+     * ancestor that has one. The fingers are around the given point in the widget, or its center, which
+     * `getBoundingBoxCenter()` reports in the coordinates of the gesture's widget.
      */
-    zoom: (widget: Gtk.Accessible, scale: number) => Promise<void>;
+    zoom: (widget: Gtk.Accessible, scale: number, options?: PointerOptions) => Promise<void>;
     /**
      * Presses the pointer at the widget's center, moves it as far as the velocity carries it in 100 ms, and releases
      * it. Swipe gestures report the given velocity at the release, unless GTK's own gestures take the press as for
@@ -219,16 +227,16 @@ type UserEvent = {
     /** Emits a jump `change-value` on a Gtk.Range so it moves to the given value. */
     slide: (widget: Gtk.Accessible, value: number) => Promise<void>;
     /**
-     * Turns the mouse wheel over the widget's center. The scroll lands on the widget GTK picks there and reaches the
+     * Turns the mouse wheel over a point in the widget, or its center. The scroll lands on the widget GTK picks there and reaches the
      * scroll controllers of that widget and its ancestors in GTK's order: capture-phase controllers from the window
      * down, then target-phase and bubble-phase controllers up to the window, until one handles it. Controllers receive
      * the delta in wheel notches, so `{ y: -1 }` is one notch up: their flags drop the axes they do not scroll, a
      * discrete controller emits whole notches and keeps a fraction for later scrolls, and, as with a real wheel, no
      * controller emits `scroll-begin`, `scroll-end` or `decelerate`. In their handlers, `getUnit()` reports
      * `Gdk.ScrollUnit.WHEEL` and `getCurrentEventState()` the modifiers held with `keyboard`. No real event exists, so
-     * `getCurrentEvent()` and `getCurrentEventDevice()` return `null`. The pointer moves onto the widget's center
-     * first, as `hover` moves it, only under `future.v3PointerCrossings`: otherwise hover first when a handler reads
-     * the pointer's position from a motion controller.
+     * `getCurrentEvent()` and `getCurrentEventDevice()` return `null`. The pointer moves onto the point
+     * first, as `hover` moves it, only under `future.v3PointerCrossings`: otherwise hover the point first when a handler
+     * reads the pointer's position from a motion controller.
      *
      * A scrolled window that no controller stopped moves by the delta in pixels, where a real notch moves it by its
      * page size to the power 2/3. As in GTK, Shift scrolls it along the other axis, and it leaves the scroll to its
@@ -237,7 +245,7 @@ type UserEvent = {
      * of other widgets, such as a libadwaita carousel, reads the real event and does not. Rejects when nothing on the
      * widget or its ancestors receives scrolls; a scroll that nothing handles is not an error.
      */
-    scroll: (widget: Gtk.Accessible, delta: ScrollDelta) => Promise<void>;
+    scroll: (widget: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions) => Promise<void>;
     /**
      * Presses a key sequence as a user does on the keyboard. Each key goes to the focus widget of the window, or to the
      * window itself while its focus widget is not on screen, and propagates through its ancestors as a real key does.
@@ -408,8 +416,8 @@ const userEventReports = {
     }),
     keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> =>
         reportKeyboard(defaultState, ...resolveKeyboardArgs(args)),
-    scroll: async (target: Gtk.Accessible, delta: ScrollDelta): Promise<ScrollReport> => ({
-        isHandled: await scroll(defaultState, target, delta),
+    scroll: async (target: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions): Promise<ScrollReport> => ({
+        isHandled: await scroll(defaultState, target, delta, options),
     }),
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
@@ -485,7 +493,11 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
             ),
         ),
         slide: after(onWidget(slide)),
-        scroll: after(silently((target: Gtk.Accessible, delta: ScrollDelta) => scroll(state, target, delta))),
+        scroll: after(
+            silently((target: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions) =>
+                scroll(state, target, delta, options),
+            ),
+        ),
         keyboard: after((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args))),
         pointer: after((target: Gtk.Accessible, input: PointerInput, options?: PointerOptions) =>
             pointer(state, target, input, options),

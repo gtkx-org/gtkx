@@ -354,6 +354,38 @@ describe("userEvent.scroll on scroll controllers", () => {
         expect(onScroll).toHaveBeenCalledWith(-1, true);
     });
 
+    it("userEvent.scroll turns the wheel over the given point", async () => {
+        const scrolled: string[] = [];
+        const half = (name: string) => (
+            <GtkDrawingArea
+                contentWidth={60}
+                contentHeight={40}
+                controllers={
+                    <GtkEventControllerScroll
+                        flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                        onScroll={() => {
+                            scrolled.push(name);
+
+                            return true;
+                        }}
+                    />
+                }
+            />
+        );
+        await render(
+            <GtkBox name="halves" halign={Gtk.Align.START}>
+                {half("left")}
+                {half("right")}
+            </GtkBox>,
+        );
+        const halves = screen.getByName("halves");
+
+        await userEvent.scroll(halves, { y: 1 }, { x: 10, y: 20 });
+        await userEvent.scroll(halves, { y: 1 }, { x: 110 });
+
+        expect(scrolled).toEqual(["left", "right"]);
+    });
+
     it("fireEvent on a scroll controller obtained through a ref, with Control held", async () => {
         const onScroll = vi.fn();
         const controller = createRef<Gtk.EventControllerScroll>();

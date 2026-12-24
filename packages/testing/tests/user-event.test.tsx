@@ -2379,6 +2379,43 @@ describe("userEvent.hover", () => {
 });
 
 describe("userEvent gestures", () => {
+    it("pinch at the given point, or the widget's center, in the coordinates of the gesture's widget", async () => {
+        const centers: (string | number)[][] = [];
+        await render(
+            <GtkBox
+                marginStart={30}
+                halign={Gtk.Align.START}
+                controllers={
+                    <>
+                        <GtkGestureZoom
+                            onScaleChanged={(_scale, gesture) => {
+                                centers.push(["zoom", ...gesture.getBoundingBoxCenter().slice(1).map(Number)]);
+                            }}
+                        />
+                        <GtkGestureRotate
+                            onAngleChanged={(_angle, _delta, gesture) => {
+                                centers.push(["rotate", ...gesture.getBoundingBoxCenter().slice(1).map(Number)]);
+                            }}
+                        />
+                    </>
+                }
+            >
+                <GtkDrawingArea name="timeline" marginStart={10} contentWidth={200} contentHeight={100} />
+            </GtkBox>,
+        );
+        const timeline = screen.getByName("timeline");
+
+        await userEvent.zoom(timeline, 1.5);
+        await userEvent.zoom(timeline, 1.5, { x: 160, y: 40 });
+        await userEvent.rotate(timeline, 1, undefined, { x: 20 });
+
+        expect(centers).toEqual([
+            ["zoom", 110, 50],
+            ["zoom", 170, 40],
+            ["rotate", 30, 50],
+        ]);
+    });
+
     it("emit rotate, zoom, swipe and long press on the widget's own gesture controllers", async () => {
         const angleChanges: [number, number][] = [];
         const rotateGesture = (

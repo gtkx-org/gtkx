@@ -77,14 +77,14 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_get_widget_props` | Yes       | Read a widget's state and the GObject properties you ask for           |
 | `gtkx_take_screenshot`  | Yes       | Capture a window, or the headless display, as an image, a PNG, or both |
 | `gtkx_click`            | No        | Click a widget, at a point in it or at its center                      |
-| `gtkx_hover`            | No        | Move the pointer onto a point in a widget, or its center               |
+| `gtkx_hover`            | No        | Move the pointer onto a point in a widget, and show its tooltip        |
 | `gtkx_type`             | No        | Type text into an editable widget                                      |
 | `gtkx_press_keys`       | No        | Press keys and shortcuts, such as `{Enter}` or `{Control>}s{/Control}` |
 | `gtkx_pointer`          | No        | Press, hold or release a mouse button at a point in a widget           |
 | `gtkx_drag`             | No        | Drag across a widget, as on a canvas, to draw, pan or move             |
-| `gtkx_scroll`           | No        | Turn the mouse wheel over a widget, such as a map or a list            |
+| `gtkx_scroll`           | No        | Turn the mouse wheel over a point in a widget, such as a map or a list |
 | `gtkx_slide`            | No        | Move a slider, such as a scale, to a value                             |
-| `gtkx_zoom`             | No        | Pinch a widget's zoom gestures to a scale                              |
+| `gtkx_zoom`             | No        | Pinch a widget's zoom gestures to a scale, around a point in it        |
 | `gtkx_drag_and_drop`    | No        | Drag one widget onto another, from a drag source to a drop target      |
 | `gtkx_fire_event`       | No        | Emit a GObject signal on a widget                                      |
 | `gtkx_list_api`         | Yes       | List the namespaces and symbols of the generated bindings              |

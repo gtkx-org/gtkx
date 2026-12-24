@@ -14,6 +14,8 @@ type UserEventState = {
     position: { native: Gtk.Native & Gtk.Widget; point: Point } | null;
     /** Stops re-picking the pointer when the widget it is over unmaps. */
     unwatchTarget: (() => void) | null;
+    /** Hides the tooltip the last `hover` showed, while it shows. */
+    hideTooltip: (() => void) | null;
 };
 
 const createInitialState = (): UserEventState => ({
@@ -24,6 +26,7 @@ const createInitialState = (): UserEventState => ({
     pointerFocus: new Map(),
     position: null,
     unwatchTarget: null,
+    hideTooltip: null,
 });
 
 /** The state of `userEvent` itself, rather than of an instance `userEvent.setup()` creates. */
