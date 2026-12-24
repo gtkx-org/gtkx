@@ -12,6 +12,10 @@ type ElfInfo = {
     machine: number;
     /** Its `DT_NEEDED` entries: the shared libraries it links against. */
     needed: string[];
+    /** The directories of its `DT_RPATH`, which also apply to the libraries it loads, as written. */
+    rpath: string[];
+    /** The directories of its `DT_RUNPATH`, which replace every `DT_RPATH` for the libraries it links, as written. */
+    runpath: string[];
     /** Its `DT_SONAME`, or null when it declares none. */
     soname: string | null;
     /** The newest `GLIBC_` symbol version its dynamic strings name, as `major.minor`, or null when they name none. */
@@ -24,7 +28,7 @@ type DynamicEntry = {
 };
 
 const ELF_MAGIC = "ELF";
-const ELF_MAGIC_SIZE = 4;
+const HEADER_SIZE = 64;
 const CLASS_64 = 2;
 const LITTLE_ENDIAN = 1;
 const OFFSET_CLASS = 4;
@@ -41,20 +45,22 @@ const DYNAMIC_ENTRY_SIZE = 16;
 const DT_NULL = 0;
 const DT_NEEDED = 1;
 const DT_SONAME = 14;
+const DT_RPATH = 15;
+const DT_RUNPATH = 29;
+const PATH_SEPARATOR = ":";
 const DYNAMIC_VALUE_OFFSET = 8;
 const GLIBC_VERSION = /GLIBC_(\d+)\.(\d+)/g;
 const VERSION_RADIX = 1000;
 
-const hasElfMagic = (buffer: Buffer): boolean =>
-    buffer.length >= OFFSET_CLASS && buffer.subarray(0, 4).toString("latin1") === ELF_MAGIC;
+const isElf64 = (buffer: Buffer): boolean =>
+    buffer.length >= HEADER_SIZE &&
+    buffer.subarray(0, OFFSET_CLASS).toString("latin1") === ELF_MAGIC &&
+    buffer.readUInt8(OFFSET_CLASS) === CLASS_64 &&
+    buffer.readUInt8(OFFSET_DATA) === LITTLE_ENDIAN;
 
 const assertElf64 = (buffer: Buffer, path: string): void => {
-    if (buffer.length < OFFSET_SECTION_NAME_INDEX || !hasElfMagic(buffer)) {
-        throw new Error(`Cannot read ${path}: it is not an ELF binary`);
-    }
-
-    if (buffer.readUInt8(OFFSET_CLASS) !== CLASS_64 || buffer.readUInt8(OFFSET_DATA) !== LITTLE_ENDIAN) {
-        throw new Error(`Cannot read ${path}: only little-endian 64-bit ELF binaries are supported`);
+    if (!isElf64(buffer)) {
+        throw new Error(`Cannot read ${path}: it is not a little-endian 64-bit ELF binary`);
     }
 };
 
@@ -106,6 +112,9 @@ const readDynamicEntries = (buffer: Buffer, dynamic: ElfSection): DynamicEntry[]
 const readDynamicStrings = (entries: DynamicEntry[], strings: Buffer, tag: number): string[] =>
     entries.filter((entry) => entry.tag === tag).map((entry) => readCString(strings, entry.value));
 
+const readSearchPath = (entries: DynamicEntry[], strings: Buffer, tag: number): string[] =>
+    readDynamicStrings(entries, strings, tag).flatMap((value) => value.split(PATH_SEPARATOR));
+
 const getRank = (version: number[]): number => (version[0] ?? 0) * VERSION_RADIX + (version[1] ?? 0);
 
 const highestVersion = (versions: number[][]): number[] | null => {
@@ -146,6 +155,8 @@ const readElfBuffer = (buffer: Buffer, path: string): ElfInfo => {
     return {
         machine: buffer.readUInt16LE(OFFSET_MACHINE),
         needed: readDynamicStrings(entries, strings, DT_NEEDED),
+        rpath: readSearchPath(entries, strings, DT_RPATH),
+        runpath: readSearchPath(entries, strings, DT_RUNPATH),
         soname: readDynamicStrings(entries, strings, DT_SONAME)[0] ?? null,
         glibcMinimum: readGlibcMinimum(strings),
     };
@@ -166,28 +177,29 @@ const readFilePrefix = (descriptor: number, size: number): Buffer => {
 };
 
 /**
- * Reads what a file declares if it is an ELF file.
+ * Reads what a file declares if it is a little-endian 64-bit ELF file.
  *
- * @returns What the file declares, or null when it does not start with the ELF magic number.
- * @throws If the file cannot be read, or is an ELF file that is not little-endian and 64-bit.
+ * @returns What the file declares, or null when it is any other kind of file.
+ * @throws If the file cannot be read.
  */
 const readOptionalElfInfo = (path: string): ElfInfo | null => {
     const descriptor = openSync(path, "r");
 
     try {
-        const prefix = readFilePrefix(descriptor, ELF_MAGIC_SIZE);
+        const header = readFilePrefix(descriptor, HEADER_SIZE);
 
-        return hasElfMagic(prefix) ? readElfBuffer(readFileSync(descriptor), path) : null;
+        return isElf64(header) ? readElfBuffer(readFileSync(descriptor), path) : null;
     } finally {
         closeSync(descriptor);
     }
 };
 
 /**
- * Finds the newest glibc version that the ELF files among the given files require.
+ * Finds the newest glibc version that the little-endian 64-bit ELF files among the given files require.
  *
- * @returns The version as `major.minor`, or null when none of the files is an ELF file that names one.
- * @throws If a file cannot be read, or is an ELF file that is not little-endian and 64-bit.
+ * @returns The version as `major.minor`, or null when none of the files is a little-endian 64-bit ELF file that names
+ * one.
+ * @throws If a file cannot be read.
  */
 const glibcMinimumForFiles = (paths: Iterable<string>): string | null => {
     const versions: number[][] = [];

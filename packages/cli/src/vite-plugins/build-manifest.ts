@@ -1,7 +1,7 @@
 import type { Plugin } from "vite";
 import { sortStringsBy } from "@gtkx/utils";
 import { realpathSync } from "node:fs";
-import { dirname, sep } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { BINDING_FILENAME } from "../deploy/native-addon.js";
 import { bundledNotices } from "../deploy/notices/bundled.js";
 import { warnUndeclaredDependencies } from "../deploy/notices/dependencies.js";
@@ -79,7 +79,12 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
         apply: "build",
 
         generateBundle(_options, bundle) {
-            const ids = Object.values(bundle).flatMap((output) => (output.type === "chunk" ? output.moduleIds : []));
+            const { root } = this.environment.config;
+            const ids = Object.values(bundle).flatMap((output) =>
+                output.type === "chunk"
+                    ? output.moduleIds
+                    : output.originalFileNames.map((name) => resolve(root, name)),
+            );
 
             const packages = packagesFor(ids.filter((id) => !isAddon(id)));
             warnUndeclaredDependencies(packages);

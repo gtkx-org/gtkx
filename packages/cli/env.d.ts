@@ -1,6 +1,6 @@
 /**
- * Ambient types for asset imports with the `?resource`, `?icon`, `?font`, `?url`, `?raw` and `?inline`
- * queries, and for CSS imports.
+ * Ambient types for asset imports with the `?resource`, `?icon`, `?font`, `?url`, `?worker&url`, `?raw` and
+ * `?inline` queries, and for CSS imports.
  *
  * @packageDocumentation
  */
@@ -65,6 +65,18 @@ declare module "*.css?url" {
  */
 declare module "*?url" {
     /** Absolute filesystem path of the source file under `gtkx dev` and Vitest, or of the emitted copy once built. */
+    const url: string;
+    export default url;
+}
+
+/**
+ * Provides the path of a script that runs in a worker or a child process, for a library that starts it itself.
+ * `gtkx build` bundles the script with what it imports.
+ *
+ * @module
+ */
+declare module "*?worker&url" {
+    /** Absolute filesystem path of the source script under `gtkx dev` and Vitest, or of the bundled one once built. */
     const url: string;
     export default url;
 }

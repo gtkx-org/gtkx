@@ -23,7 +23,7 @@ const NODE_MODULES = /(?:^|\/)node_modules\//;
 const NODE_MODULES_ID_RE = /^[^?]*(?:^|\/)node_modules\//;
 const VIRTUAL_PREFIX = "\0";
 const VIRTUAL_ID_RE = /^\0/;
-const URL_QUERY = "?url";
+const URL_MENTION_RE = /[?&]url\b/;
 const DEFAULT_BINDING = "default";
 const RESOURCE_BINDING = JSON.stringify(RESOURCE_PATH_EXPORT);
 
@@ -118,7 +118,7 @@ const unbackedBindingError = (path: string, binding: NamedBinding): Error =>
     );
 
 const isCheckedSource = (path: string): boolean => !path.startsWith(VIRTUAL_PREFIX) && !NODE_MODULES.test(path);
-const hasCheckedAssetMention = (code: string): boolean => ASSET_MENTION_RE.test(code) || code.includes(URL_QUERY);
+const hasCheckedAssetMention = (code: string): boolean => ASSET_MENTION_RE.test(code) || URL_MENTION_RE.test(code);
 
 const checkAssetImports = (code: string, id: string): void => {
     const path = stripQuery(id);
@@ -149,7 +149,7 @@ function gtkxAssetImports(): Plugin {
         transform: {
             filter: {
                 id: { include: SOURCE_ID_RE, exclude: [VIRTUAL_ID_RE, NODE_MODULES_ID_RE] },
-                code: { include: [ASSET_MENTION_RE, URL_QUERY] },
+                code: { include: [ASSET_MENTION_RE, URL_MENTION_RE] },
             },
 
             handler(code, id) {

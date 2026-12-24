@@ -1,7 +1,8 @@
 import type { Plugin, Rollup } from "vite";
-import { createHash } from "node:crypto";
-import { basename, extname, relative } from "node:path";
+import { basename, extname } from "node:path";
+import { WORKER_URL_RE } from "./asset-specifier.js";
 import { ESM_EXTENSION } from "./esm-extension.js";
+import { pathDigest } from "./path-digest.js";
 import { stripQuery } from "./strip-query.js";
 
 type WorkerReplacement = {
@@ -65,9 +66,8 @@ const WORKER_DIR = "workers";
 const workerFileName = (root: string, id: string): string => {
     const path = stripQuery(id);
     const stem = basename(path, extname(path));
-    const digest = createHash("sha256").update(relative(root, id)).digest("hex").slice(0, 8);
 
-    return `${WORKER_DIR}/${stem}-${digest}${ESM_EXTENSION}`;
+    return `${WORKER_DIR}/${stem}-${pathDigest(root, id)}${ESM_EXTENSION}`;
 };
 
 const nonCodeRanges = (code: string): SourceRange[] =>
@@ -95,6 +95,12 @@ const workerUrlExpression = (relativePath: string): string => {
 
     return `new URL(${JSON.stringify(specifier)}, import.meta.url)`;
 };
+
+const workerPathModule = (referenceId: string): Rollup.SourceDescription => ({
+    code: `import { fileURLToPath } from "node:url";\nexport default fileURLToPath(${workerUrlReference(referenceId)});`,
+    map: { mappings: "" },
+    moduleType: "js",
+});
 
 const inlineWorkerExample = (specifier: string): string =>
     `new Worker(new URL(${JSON.stringify(specifier)}, import.meta.url))`;
@@ -223,6 +229,15 @@ function gtkxWorker(root: string): Plugin {
     return {
         name: "gtkx:worker",
         apply: "build",
+
+        load: {
+            order: "pre",
+            filter: { id: WORKER_URL_RE },
+
+            handler(id) {
+                return workerPathModule(claimWorker({ context: this, references, root }, stripQuery(id)));
+            },
+        },
 
         transform(code, id) {
             return transformWorkerUrls({ context: this, references, root }, code, id);

@@ -1,6 +1,6 @@
-import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
+import { GLITTER_VERSION, resolveExecutable, resolveGlitter } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     existsSync,
@@ -48,12 +48,37 @@ const installPackage = (
     }
 };
 
-const runBundle = async (root: string): Promise<string> => {
-    const { stdout } = await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], {
+const runBundle = async (root: string, outDir = "dist"): Promise<string> => {
+    const { stdout } = await promisify(execFile)(process.execPath, [join(root, outDir, "bundle.mjs")], {
         timeout: 30_000,
     });
 
     return stdout;
+};
+
+const compileShared = (output: string, source: string, args: string[] = []): void => {
+    const sourcePath = `${output}.c`;
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(sourcePath, source);
+    execFileSync(resolveExecutable("gcc"), ["-shared", "-fPIC", "-o", output, sourcePath, ...args]);
+    unlinkSync(sourcePath);
+};
+
+/** Compiles an addon whose export is what the C function `callee` returns. */
+const compileAddon = (output: string, callee: string, args: string[]): void => {
+    compileShared(
+        output,
+        `typedef void *napi_env;
+        typedef void *napi_value;
+        extern int napi_create_int32(napi_env env, int value, napi_value *result);
+        extern int ${callee}(void);
+        napi_value napi_register_module_v1(napi_env env, napi_value exports) {
+            napi_value result;
+            napi_create_int32(env, ${callee}(), &result);
+            return result;
+        }`,
+        args,
+    );
 };
 
 afterEach(() => {
@@ -1631,6 +1656,52 @@ describe("gtkx build", () => {
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
+    it("ships the shared libraries an addon imported with ?url finds relative to itself, where it looks for them", async () => {
+        using project = createProject();
+        const manifest = (name: string) => JSON.stringify({ name, version: "1.0.0", license: "MIT" });
+        const libraries = join(project.root, "node_modules/@studio/codec-libs-linux/lib");
+        project.write("node_modules/@studio/codec-libs-linux/package.json", manifest("@studio/codec-libs-linux"));
+        project.write("node_modules/@studio/codec-linux/package.json", manifest("@studio/codec-linux"));
+        compileShared(join(libraries, "libstudio-base.so.1"), "int base_level(void) { return 40; }");
+        compileShared(
+            join(libraries, "libstudio-codec.so.2"),
+            "extern int base_level(void);\nint codec_level(void) { return base_level() + 2; }",
+            [`-L${libraries}`, "-l:libstudio-base.so.1"],
+        );
+        compileAddon(join(project.root, "node_modules/@studio/codec-linux/lib/codec.node"), "codec_level", [
+            `-L${libraries}`,
+            "-l:libstudio-codec.so.2",
+            `-Wl,-rpath-link,${libraries}`,
+            "-Wl,--disable-new-dtags,-rpath,$ORIGIN/../../codec-libs-linux/lib",
+        ]);
+        const vendor = join(project.root, "vendor");
+        compileShared(join(vendor, "libstudio-tone.so"), "int tone_level(void) { return 7; }");
+        compileAddon(join(vendor, "tone.node"), "tone_level", [
+            `-L${vendor}`,
+            "-l:libstudio-tone.so",
+            "-Wl,--enable-new-dtags,-rpath,${ORIGIN}",
+        ]);
+        project.write(
+            "src/index.ts",
+            `import { createRequire } from "node:module";
+            import codecPath from "../node_modules/@studio/codec-linux/lib/codec.node?url";
+            import tonePath from "../vendor/tone.node?url";
+            const require = createRequire(import.meta.url);
+            process.stdout.write([require(codecPath), require(tonePath)].join());`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const notices = readFileSync(join(project.root, "dist/BUNDLED-NOTICES"), "utf8");
+        mkdirSync(join(project.root, "installed"));
+        renameSync(join(project.root, "dist"), join(project.root, "installed/app"));
+        rmSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        rmSync(vendor, { recursive: true });
+
+        expect(await runBundle(project.root, "installed/app")).toBe("42,7");
+        expect(notices).toContain("@studio/codec-linux");
+        expect(notices).toContain("@studio/codec-libs-linux");
+    });
+
     it("fails a build whose CommonJS code loads a package left out of the bundle, but not one that handles a missing package", async () => {
         using project = createProject();
         project.write(
@@ -1864,6 +1935,21 @@ describe("gtkx build", () => {
         await invoke(["build", "--cwd", project.root]);
     });
 
+    it("emits an addon built for a 32-bit machine that a module imports with ?url", async () => {
+        using project = createProject();
+        const addon = Buffer.alloc(64);
+        addon.set([0x7f, 0x45, 0x4c, 0x46, 0x01, 0x01, 0x01]);
+        project.write("prebuilds/arm/hash.node", addon);
+        project.write(
+            "src/index.ts",
+            'import addonPath from "../prebuilds/arm/hash.node?url";\nprocess.stdout.write(addonPath);',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(readFileSync(await runBundle(project.root))).toEqual(addon);
+    });
+
     it("builds without a warning a dependency that loads an addon it imports with ?url", async () => {
         using project = createProject();
         installPackage(
@@ -1956,7 +2042,9 @@ describe("gtkx build", () => {
             import template from "../data/template.txt?raw";
             import iconData from "../data/app.svg?inline";
             import stylesheetPath from "./theme.css?url";
-            const values: string[] = [iconName, fontFamily, resourcePath, templatePath, template, iconData, stylesheetPath];
+            import workerPath from "./worker.ts?worker&url";
+            const paths: string[] = [resourcePath, templatePath, stylesheetPath, workerPath];
+            const values: string[] = [...paths, iconName, fontFamily, template, iconData];
             export const summary = [...values, import.meta.env.MODE, String(import.meta.hot === undefined)].join();`,
         );
         const tsc = fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url));
@@ -2493,6 +2581,98 @@ describe("gtkx build in a component library", () => {
         project.write("src/logo.ts", 'export { default } from "../data/logo.png?resource";');
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
         expect(outputFiles(project.root)).toEqual(built);
+    });
+
+    it("fails when a module loads a file beside it that nothing copies, keeping the earlier output", async () => {
+        using project = createLibrary();
+        await invoke(["build", "--cwd", project.root]);
+        const built = outputFiles(project.root);
+        project.write("src/data.json", '{ "tone": "warm" }');
+        project.write(
+            "src/worker.ts",
+            'import { parentPort } from "node:worker_threads";\nparentPort?.postMessage(1);',
+        );
+
+        for (const source of [
+            `import { readFileSync } from "node:fs";
+            export const data = (): string => readFileSync(new URL("./data.json", import.meta.url), "utf8");`,
+            `import { readFileSync } from "node:fs";
+            import { join } from "node:path";
+            export const data = (): string => readFileSync(join(import.meta.dirname, "data.json"), "utf8");`,
+            `import { createRequire } from "node:module";
+            const load = createRequire(import.meta.url);
+            export const data = (): unknown => load("./data.json");`,
+            `import { Worker } from "node:worker_threads";
+            export const start = (): Worker => new Worker(new URL("./worker.ts", import.meta.url));`,
+            `import workerPath from "./worker.ts?worker&url";
+            export const path: string = workerPath;`,
+        ]) {
+            project.write("src/data.ts", source);
+            await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+            expect(outputFiles(project.root)).toEqual(built);
+        }
+    });
+
+    it("accepts the files its modules load that it copies or compiles, or that the package holds outside src", async () => {
+        using project = createLibrary();
+        project.write("src/data.json", '{ "tone": "warm" }');
+        project.write(
+            "src/worker.ts",
+            'import { parentPort } from "node:worker_threads";\nparentPort?.postMessage(1);',
+        );
+        project.write(
+            "src/data.ts",
+            `import { readFileSync } from "node:fs";
+            import { Worker } from "node:worker_threads";
+            import dataPath from "./data.json?url";
+            import workerPath from "./worker.js?worker&url";
+            export const paths: string[] = [dataPath, workerPath];
+            export const start = (): Worker => new Worker(new URL("./worker.js", import.meta.url));
+            export const read = (name: "data.json" | "package.json"): string =>
+                readFileSync(
+                    name === "data.json" ? new URL("./data.json", import.meta.url) : new URL("../package.json", import.meta.url),
+                    "utf8",
+                );`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(outputFiles(project.root)).toEqual(expect.arrayContaining(["data.js", "data.json", "worker.js"]));
+    });
+
+    it("copies the shared libraries beside an addon that a module imports with ?url", async () => {
+        using project = createLibrary();
+        const vendor = join(project.root, "src/vendor");
+        compileShared(join(vendor, "libstudio-tone.so"), "int tone_level(void) { return 7; }");
+        compileAddon(join(vendor, "tone.node"), "tone_level", [
+            `-L${vendor}`,
+            "-l:libstudio-tone.so",
+            "-Wl,-rpath,$ORIGIN",
+        ]);
+        project.write("src/addon.ts", 'export { default } from "./vendor/tone.node?url";');
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(outputFiles(project.root)).toEqual(
+            expect.arrayContaining(["vendor/libstudio-tone.so", "vendor/tone.node"]),
+        );
+    });
+
+    it("replaces its earlier output when that holds scripts its modules import as files", async () => {
+        using project = createLibrary();
+        project.write("src/inject.js", "document.body.dataset.ready = 'true';");
+        project.write(
+            "src/scripts.ts",
+            `import inject from "./inject.js?raw";
+            import example from "./pick.ts?raw";
+            export const scripts: string[] = [inject, example];`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        project.write("src/extra.ts", 'export const extra = "extra";');
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(outputFiles(project.root)).toEqual(expect.arrayContaining(["extra.js", "inject.js", "pick.ts"]));
     });
 
     it("refuses to replace a nonempty directory that is not a library build", async () => {

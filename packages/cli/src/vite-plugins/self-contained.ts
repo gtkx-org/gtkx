@@ -421,6 +421,28 @@ const scanLocations = (id: string, code: string): LocationScan => {
     return scan;
 };
 
+/** Finds the files that a module loads by a path relative to itself with `createRequire` or `import.meta.resolve`. */
+const scanRequiredFiles = (id: string, code: string): string[] => {
+    const files: string[] = [];
+
+    traverse(parseModule(id, code), {
+        CallExpression: (path) => {
+            const [argument] = path.get("arguments");
+            const specifier = argument === undefined ? null : literalString(argument);
+
+            if (specifier !== null && RELATIVE_SPECIFIER.test(specifier) && isResolvingCallee(path.get("callee"))) {
+                files.push(posix.join(posix.dirname(id), specifier));
+            }
+        },
+    });
+
+    return files;
+};
+
+/** Lists the files that the module `id` loads by a path relative to itself, other than with an import. */
+const locatedFiles = (id: string, code: string): string[] =>
+    code.includes(MODULE_LOCATION_MARKER) ? [...scanLocations(id, code).files, ...scanRequiredFiles(id, code)] : [];
+
 const unbundledModules = (module: string, chunk: string, specifiers: Set<string>): Error =>
     new Error(
         [
@@ -450,6 +472,14 @@ const loadKey = (importer: string, specifier: string): string => `${specifier} f
 const locatedWarning = (root: string, importer: string, files: string[]): string =>
     `${relative(root, importer)} loads ${files.map((file) => relative(root, file)).join(", ")}, which the build ` +
     "leaves out. The app fails when that code runs.";
+
+const locatedMessage = (root: string, importer: string, files: string[]): string =>
+    [
+        locatedWarning(root, importer, files),
+        "Built code may load only the files the build emits: import a script's path with ?worker&url and another file's",
+        "with ?url, start a worker with new Worker(new URL(...)) or a child process with fork(new URL(...)), or read",
+        "the data at build time.",
+    ].join(" ");
 
 /**
  * Checks what the module `importer` loads outside the bundle. A load that a `try` block guards stays in the output with a
@@ -520,15 +550,7 @@ const checkLocatedFiles = ({ ctx, root, chunk, emitted }: Check, id: string, fil
         return;
     }
 
-    throw new Error(
-        [
-            `${relative(root, id)} loads ${missing.map((file) => relative(root, file)).join(", ")}, which the build does`,
-            `not emit beside ${chunk.fileName}. The built app fails when that code runs.`,
-            "Bundled code may load only the files the build emits: import a file with ?url,",
-            "start a worker with new Worker(new URL(...)) or a child process with fork(new URL(...)),",
-            "or read the data at build time.",
-        ].join(" "),
-    );
+    throw new Error(locatedMessage(root, id, missing));
 };
 
 const checkComputedPaths = ({ ctx, root }: Check, computed: ComputedPath[]): void => {
@@ -596,4 +618,4 @@ function gtkxSelfContained(root: string): Plugin {
     };
 }
 
-export { gtkxSelfContained };
+export { gtkxSelfContained, locatedFiles, locatedMessage };

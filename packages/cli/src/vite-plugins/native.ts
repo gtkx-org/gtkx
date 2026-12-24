@@ -1,12 +1,15 @@
 import type { Plugin, Rollup } from "vite";
 import { GLITTER_LOADER_FILENAME } from "@gtkx/config/internal";
-import { cpSync, readFileSync } from "node:fs";
+import { isPathWithin } from "@gtkx/utils";
+import { cpSync, readFileSync, realpathSync } from "node:fs";
 import { arch, platform } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { BINDING_FILENAME } from "../deploy/native-addon.js";
+import { addonLibraries } from "../internal/addon-libraries.js";
 import { resolveBinding, resolveNativeManifest } from "../internal/native-binding.js";
 import { isInstalled, packageForModule } from "./build-manifest.js";
-import { isAddon } from "./is-addon.js";
+import { ADDON_EXTENSION, isAddon } from "./is-addon.js";
+import { pathDigest } from "./path-digest.js";
 import { stripQuery } from "./strip-query.js";
 
 type AddonReferences = {
@@ -17,6 +20,7 @@ type AddonReferences = {
 const GLITTER_DIRNAME = "glitter";
 const LOCAL_ADDON = /^\.\.?\/(?:.*\.node|(?:.*\/)?build\/(?:Release|Debug)\/[^/.]+)$/;
 const ADDON_FILE = /(?:\.node)?$/;
+const ADDON_URL = /\.node\?url$/;
 const ADDON_GUIDE_URL = "https://gtkx.dev/v2/guide/advanced-packaging#additional-native-addons";
 
 function resolvePlatformBinary(root: string): Buffer {
@@ -114,6 +118,39 @@ const bundledAddonMessage = (root: string, addon: string, importer: string): str
     `${addonLoader(root, importer)} loads the native addon ${relative(root, addon)}, which gtkx build cannot ` +
     `bundle. ${addonAdvice(root, addon)}`;
 
+const commonDirectory = (directory: string, paths: string[]): string =>
+    paths.every((path) => isPathWithin(directory, path)) ? directory : commonDirectory(dirname(directory), paths);
+
+/**
+ * Emits the addon at `addon` in a directory of its own with the shared libraries it finds relative to itself, each
+ * where the addon looks for it. An addon without such libraries is left to Vite.
+ */
+const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Rollup.SourceDescription | null => {
+    const libraries = addonLibraries(addon);
+
+    if (libraries.length === 0) {
+        return null;
+    }
+
+    const base = commonDirectory(dirname(addon), libraries);
+    const { assetsDir } = ctx.environment.config.build;
+    const directory = posix.join(assetsDir, `${basename(addon, ADDON_EXTENSION)}-${pathDigest(root, addon)}`);
+    const emit = (path: string): string =>
+        ctx.emitFile({
+            type: "asset",
+            fileName: posix.join(directory, relative(base, path)),
+            originalFileName: relative(root, realpathSync(path)),
+            source: readFileSync(path),
+        });
+    libraries.forEach(emit);
+
+    return {
+        code: `export default import.meta.ROLLUP_FILE_URL_${emit(addon)};`,
+        map: { mappings: "" },
+        moduleType: "js",
+    };
+};
+
 function gtkxNative(root: string, glitterDirs: string[]): Plugin {
     let cachedLoaderPath: string | undefined;
     let addons: AddonReferences | null = null;
@@ -161,7 +198,11 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
         },
 
         load(id) {
-            return isAddon(id) ? { code: missingAddonModule(root, id), moduleType: "js" } : null;
+            if (isAddon(id)) {
+                return { code: missingAddonModule(root, id), moduleType: "js" };
+            }
+
+            return ADDON_URL.test(id) ? emitAddon(this, root, stripQuery(id)) : null;
         },
 
         transform(code, id) {

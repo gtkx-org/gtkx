@@ -6,7 +6,7 @@ import { stripQuery } from "./strip-query.js";
 type PluginState = { isBuild: boolean };
 type WatchContext = { addWatchFile: (file: string) => void };
 
-const URL_QUERY_RE = /\?url(?:&t=\d+)?$/;
+const URL_QUERY_RE = /\?(?:worker&)?url(?:&t=\d+)?$/;
 
 const fileUrlModule = (file: string): string => `export default ${JSON.stringify(file)};`;
 
