@@ -15,7 +15,7 @@ import type { HeaderOptions } from "../shared/types.js";
 
 /** Events the tab navigator emits on top of React Navigation's core events. */
 type TabNavigationEventMap = {
-    /** The user selected a tab in the view switcher. */
+    /** The user selected a tab in the view switcher; a custom `tabBar` emits it for its own tabs. */
     tabPress: {
         /** No payload. */
         data: undefined;
@@ -53,12 +53,18 @@ type TabNavigationOptions = HeaderOptions & {
 /** Props of the tab navigator beyond the options every navigator shares. */
 type TabNavigationConfig = {
     /**
-     * Where the view switcher sits: in the header bar or in a bar below the content; defaults to `"top"`. A top
-     * switcher takes the header's title widget, and a `headerTitle` replaces it, so to supply `headerTitle`, move the
-     * switcher to the bottom or place it through a custom `header`. Hiding the header leaves a top switcher visible on
-     * its own.
+     * Where the view switcher or the custom `tabBar` sits: in the header bar or in a bar below the content; defaults to
+     * `"top"`. A top switcher takes the header's title widget, and a `headerTitle` replaces it, so to supply
+     * `headerTitle`, move the switcher to the bottom or place it through a custom `header`. Hiding the header leaves a
+     * top switcher visible on its own.
      */
     tabBarPosition?: "top" | "bottom";
+    /**
+     * Renders the tabs in place of the view switcher, in the same position. To act as the view switcher does, a pressed
+     * tab must emit `tabPress` and navigate to its route unless a listener prevents it. Dragging either bar moves the
+     * window, so a drag source on a tab must claim the press, for example in its `onPrepare`.
+     */
+    tabBar?: (props: TabBarProps) => ReactNode;
 };
 
 /** Navigation object of a tab screen. */
@@ -97,8 +103,8 @@ type TabHeaderProps = {
     /** Resolved options of the focused route. */
     options: TabNavigationOptions;
     /**
-     * The view switcher to place in the header when `tabBarPosition` is `"top"`; `undefined` otherwise. Under
-     * `future.v3ExactNavigationTypes` it fits the `titleWidget` of an `AdwHeaderBar`.
+     * The view switcher or the custom `tabBar` to place in the header when `tabBarPosition` is `"top"`; `undefined`
+     * otherwise. Under `future.v3ExactNavigationTypes` it fits the `titleWidget` of an `AdwHeaderBar`.
      */
     viewSwitcher: "v3ExactNavigationTypes" extends keyof FutureTypes ? ReactElement | undefined : ReactNode;
 };
@@ -109,6 +115,16 @@ type TabNavigationHelpers = NavigationHelpers<ParamListBase, TabNavigationEventM
 type TabDescriptor = Descriptor<TabNavigationOptions, TabNavigationProp<ParamListBase>, RouteProp<ParamListBase>>;
 /** Descriptors of the tab routes, keyed by route key. */
 type TabDescriptorMap = Record<string, TabDescriptor>;
+
+/** Arguments of a custom `tabBar` renderer. */
+type TabBarProps = {
+    /** State of the tab navigator, whose `routes` follow the order of its screens. */
+    state: TabNavigationState<ParamListBase>;
+    /** Navigation helpers of the tab navigator. */
+    navigation: TabNavigationHelpers;
+    /** Descriptors of the tab routes, with the resolved options of each screen. */
+    descriptors: TabDescriptorMap;
+};
 
 /** Props of the tab `Navigator` component. */
 type TabNavigatorProps = DefaultNavigatorOptions<
@@ -123,6 +139,7 @@ type TabNavigatorProps = DefaultNavigatorOptions<
     TabNavigationConfig;
 
 export type {
+    TabBarProps,
     TabDescriptor,
     TabDescriptorMap,
     TabHeaderProps,

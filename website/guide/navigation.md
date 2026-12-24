@@ -315,6 +315,48 @@ React Navigation documents the rest of the [removal guard lifecycle](https://rea
     <figcaption>Captured from the sample above with <code>unread={3}</code>. The bottom switcher shows each screen's icon, label and badge.</figcaption>
 </figure>
 
+`tabBar` draws the tabs in place of the switcher, for example for views that the user can rename or reorder. It receives every route with its screen's options. Emit `tabPress` for a pressed tab, so that the screen's listener runs and can keep the current tab:
+
+```tsx
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
+import type { TabBarProps } from "@gtkx/navigation";
+
+const ViewTabs = ({ state, descriptors, navigation }: TabBarProps) => (
+    <GtkBox spacing={6} accessibleRole={Gtk.AccessibleRole.TAB_LIST}>
+        {state.routes.map(({ key, name, params }, index) => (
+            <GtkButton
+                key={key}
+                label={descriptors[key]?.options.tabBarLabel ?? name}
+                cssClasses={[index === state.index ? "raised" : "flat"]}
+                accessibleRole={Gtk.AccessibleRole.TAB}
+                accessibleSelected={index === state.index}
+                onClicked={() => {
+                    const event = navigation.emit({
+                        type: "tabPress",
+                        target: key,
+                        canPreventDefault: true,
+                    });
+
+                    if (!event.defaultPrevented) {
+                        navigation.navigate(name, params);
+                    }
+                }}
+            />
+        ))}
+    </GtkBox>
+);
+
+<Tabs.Navigator tabBar={(props) => <ViewTabs {...props} />}>
+    <Tabs.Screen name="Inbox" component={Inbox} />
+    <Tabs.Screen
+        name="Archive"
+        component={Archive}
+        options={{ tabBarLabel: "Archived" }}
+    />
+</Tabs.Navigator>;
+```
+
 Programmatic selection uses React Navigation's tab actions. The [tab options reference](/reference/@gtkx/navigation/type-aliases/TabNavigationOptions) covers the remaining settings.
 
 ## Drawer navigator

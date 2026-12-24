@@ -40,7 +40,7 @@ type TabTypeBag<
 const createTabScreen: StaticScreenFactory<TabTypeBag> = createScreenFactory<TabTypeBag>();
 
 /** Renders the screens of a {@link createTabNavigator} as pages of an `AdwViewStack` with a view switcher. */
-function TabNavigator({ tabBarPosition, ...options }: TabNavigatorProps): ReactNode {
+function TabNavigator({ tabBarPosition, tabBar, ...options }: TabNavigatorProps): ReactNode {
     const { state, descriptors, navigation, render } = useNavigationBuilder<
         TabNavigationState<ParamListBase>,
         TabRouterOptions,
@@ -50,7 +50,13 @@ function TabNavigator({ tabBarPosition, ...options }: TabNavigatorProps): ReactN
     >(TabRouter, options);
 
     return render(
-        <TabView tabBarPosition={tabBarPosition} state={state} navigation={navigation} descriptors={descriptors} />,
+        <TabView
+            tabBarPosition={tabBarPosition}
+            tabBar={tabBar}
+            state={state}
+            navigation={navigation}
+            descriptors={descriptors}
+        />,
     );
 }
 
