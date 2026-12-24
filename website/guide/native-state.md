@@ -1,6 +1,6 @@
 ---
 title: "Native State"
-description: "Follow GObject properties, signals and list models from components, bind properties together, run code every frame or after layout, and reach the application."
+description: "Follow GObject properties, signals and list models from components, bind properties together, run code every frame or after layout, reach the application, and connect TanStack Query."
 ---
 
 # Native State
@@ -270,6 +270,73 @@ export const useNotify = (): ((title: string) => void) => {
 ```
 
 Use it for the application's own methods: notifications, its D-Bus connection ([Exporting an object](/guide/dbus#exporting-an-object)), its windows, or a [`hold()`](/guide/application-lifecycle#when-the-app-ends) for background work.
+
+## TanStack Query
+
+[TanStack Query](https://tanstack.com/query/latest) learns about window focus and the network from the browser's `window`, which a GTKX app does not have. Connect it to GTK and GIO where you create the client:
+
+```tsx [src/query-provider.tsx]
+import * as Gio from "@gtkx/gi/gio";
+import {
+    environmentManager,
+    onlineManager,
+    QueryClient,
+    QueryClientProvider,
+} from "@tanstack/react-query";
+import { type ReactNode, useEffect } from "react";
+
+environmentManager.setIsServer(() => false);
+
+onlineManager.setEventListener((setOnline) => {
+    const monitor = Gio.NetworkMonitor.getDefault();
+    setOnline(monitor.getNetworkAvailable());
+    monitor.on("network-changed", setOnline);
+
+    return () => monitor.off("network-changed", setOnline);
+});
+
+const queryClient = new QueryClient();
+
+export const QueryProvider = ({ children }: { children: ReactNode }) => {
+    useEffect(() => () => queryClient.clear(), []);
+
+    return (
+        <QueryClientProvider client={queryClient}>
+            {children}
+        </QueryClientProvider>
+    );
+};
+```
+
+- Without `setIsServer`, TanStack Query acts as on a server: it retries no failed query and ignores `refetchInterval`.
+- `onlineManager` pauses queries and mutations while the network is down, and resumes them when it returns.
+- `queryClient.clear()` cancels the timers of the queries that no component uses any more. Otherwise, they keep the process running after the last window closes, for five minutes by default.
+
+Then refetch stale queries when a window becomes active:
+
+```tsx [src/app.tsx]
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { quit } from "@gtkx/react";
+import { focusManager } from "@tanstack/react-query";
+import { Board } from "./board.js";
+import { QueryProvider } from "./query-provider.js";
+
+export const App = () => (
+    <QueryProvider>
+        <AdwApplication>
+            <AdwApplicationWindow
+                title="Board"
+                onNotifyIsActive={(isActive) => {
+                    if (isActive) focusManager.onFocus();
+                }}
+                onCloseRequest={quit}
+            >
+                <Board />
+            </AdwApplicationWindow>
+        </AdwApplication>
+    </QueryProvider>
+);
+```
 
 ## Settings
 

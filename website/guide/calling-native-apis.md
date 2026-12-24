@@ -86,11 +86,47 @@ A `for await` loop over a `Gio.InputStream` or a `Gio.FileEnumerator` waits for 
 
 ### Loading images
 
-A `GtkPicture` or `GtkImage` decodes the file in its `file` prop on the main thread while React commits, so the window cannot draw while a scrolling list or grid decodes the images of the rows it binds. Decode the image in a GIO worker thread instead, at the size you show it:
+A `GtkPicture` or `GtkImage` decodes the file in its `file` prop on the main thread while React commits, so the window cannot draw while a scrolling list or grid decodes the images of the rows it binds. The asynchronous functions of `GdkPixbuf.Pixbuf` read the file in the background but decode it on the main thread too. Load the image with [glycin](https://gnome.pages.gitlab.gnome.org/glycin/) instead, which decodes it in another process.
 
-<<< @/figures/guide/calling-native-apis-thumbnail.ts [src/use-thumbnail.ts]
+Install glycin's development package, `glycin-gtk4-devel` on Fedora or `libglycin-gtk4-2-dev` on Ubuntu, and add `"Gly-2"` and `"GlyGtk4-2"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
 
-Pass the texture to a `GtkPicture` as `paintable={useThumbnail(path, 160)}`, and keep loaded textures in a cache keyed by path and size if the same rows are bound again.
+```ts [src/use-texture.ts]
+import type * as Gdk from "@gtkx/gi/gdk";
+import * as Gio from "@gtkx/gi/gio";
+import * as Gly from "@gtkx/gi/gly";
+import * as GlyGtk4 from "@gtkx/gi/glygtk4";
+import { useEffect, useState } from "react";
+
+const loadTexture = async (path: string, signal: AbortSignal) => {
+    const loader = Gly.Loader.new(Gio.File.newForPath(path));
+    const image = await loader.loadAsync(signal);
+
+    return GlyGtk4.frameGetTexture(await image.nextFrameAsync(signal));
+};
+
+export const useTexture = (path: string) => {
+    const [loaded, setLoaded] = useState<{
+        path: string;
+        texture: Gdk.Texture;
+    } | null>(null);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        loadTexture(path, controller.signal).then(
+            (texture) => setLoaded({ path, texture }),
+            (error: unknown) => {
+                if (!controller.signal.aborted) console.error(error);
+            },
+        );
+
+        return () => controller.abort();
+    }, [path]);
+
+    return loaded?.path === path ? loaded.texture : null;
+};
+```
+
+Pass the texture to a `GtkPicture` as `paintable={useTexture(path)}`. It has the image's full size, as with `file`, so the texture of a 12-megapixel photo takes about 36 MB for as long as a component or a cache holds it.
 
 ### Awaiting a signal
 

@@ -60,6 +60,14 @@ To animate position, use a container that exposes it. Inside a `GtkFixed`, the `
 
 Elsewhere, animate the margins, the size requests, a `Gtk.Paned`'s `position`, or a CSS `transform` through `style`, which changes the painted position without changing layout.
 
+### Sliding children into new places
+
+When a commit moves a child, the child appears at once in its new place. To slide it there, compare the place where GTK last painted it with the place where the next layout will put it, and spring a CSS `transform` from the difference to zero. A layout effect runs before GTK lays out the commit, so `computeBounds` still returns the painted position there, and the heights from `measure` add up to the new one:
+
+<<< @/figures/guide/animations-reorder.tsx [src/task-list.tsx]
+
+The sum is right for a vertical box whose children take their natural height, so don't set `vexpand` on them. A child that is new to the box, or that comes from another container, appears in place.
+
 GTKX does not animate React's [`<ViewTransition>`](https://react.dev/reference/react/ViewTransition): an update inside one appears at once, and its `onEnter`, `onExit`, `onShare` and `onUpdate` handlers do not run.
 
 ## React Spring APIs
