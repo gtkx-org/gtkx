@@ -58,11 +58,12 @@ type UserEvent = {
      * view. Gestures on the widget get the point exactly as given. `@gtkx/testing` runs GTK's own handling of buttons,
      * switches, spin buttons, text fields, label links, menu items, rows and tabs. Where a user's click does nothing,
      * neither does this one: an expander toggles only from its title, so click the text of its label. A click outside
-     * an open autohide popover, such as a menu, closes it and reaches no widget. A click on a column view header
-     * replaces the sort with that column, where a real click keeps the columns sorted before as tie-breakers, because
-     * GTK offers no public way to add a column to the sort. As in Testing Library, a click that nothing handles is not
-     * an error. Under `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless
-     * it is there already, and stays there.
+     * an open autohide popover, such as a menu, closes it and reaches no widget, except that a click on a menu item
+     * beside an open submenu still chooses the item. A click on a column view header replaces the sort with that
+     * column, where a real click keeps the columns sorted before as tie-breakers, because GTK offers no public way to
+     * add a column to the sort. As in Testing Library, a click that nothing handles is not an error. Under
+     * `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless it is there
+     * already, and stays there.
      *
      * In a list box or a flow box that does not activate its children on a single click, Control held with `keyboard`
      * adds the clicked child to the selection or removes it, and Shift extends the selection to it, as the selection
@@ -144,6 +145,10 @@ type UserEvent = {
      * `future.v3PointerCrossings`, the widgets the pointer leaves lose the `:hover` state and those it is over take it,
      * and a pointer that moves onto a popover or another window first leaves every widget it was over, as GTK's
      * crossings do.
+     *
+     * An item of a popover menu takes the focus and opens its submenu as the pointer enters it. While another submenu
+     * of the menu is open, GTK waits until the pointer has rested on the item, so find the submenu's items with a
+     * `findBy` query then. The pointer leaves the items of a menu that closes.
      *
      * Then it shows the tooltip of the widget the pointer is over, or of its nearest ancestor that gives one, without
      * the delay a user waits for: `onQueryTooltip` handlers run with the point, rounded to whole pixels, and queries

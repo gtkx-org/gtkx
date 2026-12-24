@@ -20,6 +20,7 @@ export default defineConfig({
                 [
                     "tests/drags.test.tsx",
                     "tests/library-gestures.test.tsx",
+                    "tests/menu-items.test.tsx",
                     "tests/pointer-crossings.test.tsx",
                     "tests/motion-event-readers.test.tsx",
                     "tests/stale-pointer.test.tsx",
