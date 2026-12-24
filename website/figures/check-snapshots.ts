@@ -32,6 +32,9 @@ const UNSHOWN_FILES = new Set([
 // once, so later chapters import these modules from the chapter that introduces them.
 const SHARED_MODULES = new Map([["src/editor/note-link-provider.ts", "note-links"]]);
 
+// The chapters show the next release, and tutorial/ takes these files once it moves to that release.
+const UNRELEASED_FILES = new Set(["src/editor/note-link-provider.ts"]);
+
 const tutorialChapters = (): string[] => {
     const versioning = readFileSync(join(websiteDir, ".vitepress", "versioning.ts"), "utf8");
     const items = /const tutorialGroups: DocumentationGroup\[\] = \[([\s\S]*?)\];/.exec(versioning)?.[1];
@@ -79,7 +82,7 @@ const withAppImports = (chapter: string, file: string, text: string): string =>
 const checkSources = (): void => {
     const files = execFileSync("git", ["ls-files", "-z"], { cwd: appDir, encoding: "utf8" })
         .split("\0")
-        .filter((file) => file !== "" && !UNSHOWN_FILES.has(file));
+        .filter((file) => file !== "" && !UNSHOWN_FILES.has(file) && !UNRELEASED_FILES.has(file));
     for (const file of files) {
         const chapter = chapters.findLast((candidate) => existsSync(join(snapshotsDir, candidate, file)));
         if (chapter === undefined) {
