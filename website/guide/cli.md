@@ -11,7 +11,7 @@ description: "The gtkx commands and their options, with links to the guides that
 
 <!--@include: @/.vitepress/cli/gtkx.md-->
 
-A command stops with an error on an option it does not define. A subcommand's options go after its name, as in `gtkx mcp init --client vscode --cwd ../app`. Boolean options also take a `--no-` form, as in `--no-read-only`. Only `gtkx dev` and `gtkx storybook` pass arguments to the application; put them after `--`, as described in [Application arguments](#application-arguments).
+A command stops with an error on an option or argument it does not take. A subcommand's options go after its name, as in `gtkx mcp init --client vscode --cwd ../app`. Boolean options also take a `--no-` form, as in `--no-read-only`. Only `gtkx dev` and `gtkx storybook` pass arguments to the application; put them after `--`, as described in [Application arguments](#application-arguments).
 
 <span id="selecting-another-configuration"></span>`gtkx dev`, `gtkx codegen`, `gtkx build`, `gtkx deploy` and `gtkx storybook` accept `--config` to read another configuration file:
 

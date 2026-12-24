@@ -2,6 +2,7 @@ import type { ServerOptions } from "@gtkx/mcp/server";
 import { info } from "@gtkx/utils";
 import { defineCommand } from "citty";
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
+import { getListOption } from "../internal/list-option.js";
 import { type ClientName, type ClientResult, CLIENTS, isClientName, writeClientConfig } from "../mcp/client-config.js";
 
 const clientList = CLIENTS.map((client) => client.name).join(", ");
@@ -41,8 +42,9 @@ const createMcpCommand = (options: Pick<ServerOptions, "signal" | "transport" | 
             tools: {
                 type: "string",
                 description:
-                    "Comma-separated tool name patterns to register, `*` matching any run of characters and a " +
-                    "leading `!` excluding (default: `mcp.tools` in gtkx.config.ts, otherwise every tool)",
+                    "Tool name patterns to register, comma-separated or one per --tools, `*` matching any run of " +
+                    "characters and a leading `!` excluding (default: `mcp.tools` in gtkx.config.ts, otherwise " +
+                    "every tool)",
             },
             "read-only": {
                 type: "boolean",
@@ -53,23 +55,18 @@ const createMcpCommand = (options: Pick<ServerOptions, "signal" | "transport" | 
             ...cwdArg,
         },
         subCommands: { init },
-        async run({ args }) {
+        async run({ args, rawArgs }) {
             const { runMcpServer } = await import("@gtkx/mcp/server");
+            const tools = getListOption(rawArgs, "tools");
 
             return await runMcpServer({
                 ...options,
                 cwd: resolveCwd(args),
-                ...(args.tools !== undefined && { tools: splitPatterns(args.tools) }),
+                ...(tools !== undefined && { tools }),
                 ...(args["read-only"] !== undefined && { isReadOnly: args["read-only"] }),
             });
         },
     });
-
-const splitPatterns = (value: string): string[] =>
-    value
-        .split(",")
-        .map((pattern) => pattern.trim())
-        .filter((pattern) => pattern.length > 0);
 
 const printSnippet = (snippet: string): void => {
     for (const line of snippet.split("\n")) {

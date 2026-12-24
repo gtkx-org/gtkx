@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
@@ -19,6 +19,25 @@ const runCli = (root: string, args: string[], cwd = root) => {
         encoding: "utf8",
         timeout: 30_000,
     });
+};
+
+const listMcpTools = async (root: string, args: string[]) => {
+    const controller = new AbortController();
+    const socketPath = join(root, "mcp.sock");
+    const [clientTransport, transport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "command-test", version: "1.0.0" });
+    try {
+        await invoke(
+            ["mcp", "--cwd", root, ...args],
+            createCommand({ signal: controller.signal, transport, socketPath }),
+        );
+        await client.connect(clientTransport);
+        return (await client.listTools()).tools.map((tool) => tool.name);
+    } finally {
+        controller.abort();
+        await client.close();
+        await expect.poll(() => existsSync(socketPath)).toBe(false);
+    }
 };
 
 afterEach(() => {
@@ -45,6 +64,30 @@ describe("CLI commands", () => {
         ).rejects.toThrow();
         await expect(invoke(["dev", "--cwd", project.root, "--headles", "notes.txt"])).rejects.toThrow();
         expect(readdirSync(project.root).toSorted()).toEqual(["gtkx.config.ts", "node_modules", "package.json", "src"]);
+    });
+
+    it.each([
+        ["codegen", ["nonsense"], {}],
+        ["build", ["src/index.ts", "src/other.ts"], {}],
+        ["mcp", ["init", "--client", "vscode", "notes.txt"], {}],
+        ["docs", ["website/reference"], { codegen: true }],
+    ])("rejects an argument gtkx %s does not take", async (name, args, config) => {
+        using project = createProject(config);
+        project.write("src/other.ts", "");
+
+        await expect(invoke([name, ...args, "--cwd", project.root])).rejects.toThrow();
+        expect(readdirSync(project.root).toSorted()).toEqual(["gtkx.config.ts", "node_modules", "package.json", "src"]);
+    });
+
+    it.each([
+        ["build", "gtkx.config.ts"],
+        ["storybook", ".storybook/main.ts"],
+    ])("makes gtkx %s name the file and line of an error in %s", (name, path) => {
+        using project = createProject();
+        project.write(path, "export default {\n    stories: []\n    exclude: [],\n};\n");
+        const { status, stderr } = runCli(project.root, [name]);
+        expect(status).toBe(1);
+        expect(stderr).toContain(`${join(realpathSync(project.root), path)}:3`);
     });
 
     it("accepts the spellings of defined options and rejects a stray entry", async () => {
@@ -204,25 +247,15 @@ describe("CLI commands", () => {
 
     it("runs an MCP server with parsed tool restrictions", async () => {
         using project = createProject();
-        const controller = new AbortController();
-        const [clientTransport, transport] = InMemoryTransport.createLinkedPair();
-        const selected = createCommand({
-            signal: controller.signal,
-            transport,
-            socketPath: join(project.root, "mcp.sock"),
-        });
-        const client = new Client({ name: "command-test", version: "1.0.0" });
-        try {
-            await invoke(["mcp", "--cwd", project.root, "--read-only"], selected);
-            await client.connect(clientTransport);
-            const tools = (await client.listTools()).tools.map((tool) => tool.name);
-            expect(tools).toContain("gtkx_get_widget_tree");
-            expect(tools).not.toContain("gtkx_click");
-        } finally {
-            controller.abort();
-            await client.close();
-            await expect.poll(() => existsSync(join(project.root, "mcp.sock"))).toBe(false);
-        }
+        const tools = await listMcpTools(project.root, ["--read-only"]);
+        expect(tools).toContain("gtkx_get_widget_tree");
+        expect(tools).not.toContain("gtkx_click");
+    });
+
+    it("registers the tools of every --tools option", async () => {
+        using project = createProject();
+        const tools = await listMcpTools(project.root, ["--tools", "gtkx_click", "--tools=gtkx_get_widget_tree"]);
+        expect(tools.toSorted()).toEqual(["gtkx_click", "gtkx_get_widget_tree"]);
     });
 
     it.each(["dev", "storybook"])("validates %s headless arguments before starting a session", async (name) => {

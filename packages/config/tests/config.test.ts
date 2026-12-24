@@ -209,6 +209,38 @@ describe("project configuration", () => {
         expect(result.status).toBe(0);
     });
 
+    it("names the file and line of an error in a configuration module", () => {
+        using directory = project();
+        const script = `
+            import assert from "node:assert/strict";
+            import { realpathSync, writeFileSync } from "node:fs";
+            import { join } from "node:path";
+            import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+            const root = realpathSync(${JSON.stringify(directory.path)});
+            const write = (path, lines) => writeFileSync(join(root, path), lines.join("\\n"));
+            const assertLocated = (location) =>
+                assert.rejects(loadConfig(root), (error) => error.message.includes(join(root, location)));
+            write("package.json", ['{ "type": "module" }']);
+            write("gtkx.config.ts", ["export default {", '    applicationId: "org.gtkx.test"', "    codegen: false,", "};"]);
+            await assertLocated("gtkx.config.ts:3");
+            write("gtkx.config.ts", ["const codegen = false;", "const codegen: boolean = true;", "export default { codegen };"]);
+            await assertLocated("gtkx.config.ts:2");
+            write("gtkx.config.ts", ["export default {", "    applicationId,", "};"]);
+            await assertLocated("gtkx.config.ts:2");
+            write("gtkx.config.ts", ["export default async () => ({", "    codegen: false,", "    applicationId,", "});"]);
+            await assertLocated("gtkx.config.ts:3");
+            write("gtkx.config.ts", ['import settings from "./settings.js";', "export default settings;"]);
+            write("settings.js", ["export default {", "    codegen: false", '    applicationId: "org.gtkx.test",', "};"]);
+            await assertLocated("settings.js:3");
+        `;
+        const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+            encoding: "utf8",
+            timeout: 30_000,
+        });
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+    });
+
     it("rejects CommonJS configuration entries while accepting linked external dependencies", () => {
         using directory = project();
         using external = project();

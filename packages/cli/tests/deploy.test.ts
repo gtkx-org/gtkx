@@ -328,6 +328,27 @@ describe("gtkx deploy", () => {
         ]);
     });
 
+    it("prepares the package of every --target option and checks every --arch option", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+            },
+        });
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb", "--target=rpm"];
+        await invoke(deploy);
+        expect(readdirSync(join(project.root, "build", process.arch, "targets")).toSorted()).toEqual(["deb", "rpm"]);
+        await expect(invoke([...deploy, "--arch", "unsupported", "--arch", process.arch])).rejects.toThrow();
+    });
+
     it("refuses to package with --skip-build a dist/ built from another entry", async () => {
         using project = createProject({
             applicationIcon: "icon.svg",
