@@ -19,6 +19,7 @@ export {
     formatChildProcessError,
     normalizeError,
 } from "./error/index.ts";
+export { isFastRefreshing, setFastRefreshing } from "./fast-refresh.ts";
 export { type ElfInfo, glibcMinimumForFiles, readElfInfo, readOptionalElfInfo } from "./elf.ts";
 export {
     GLITTER_VERSION,

@@ -41,7 +41,7 @@ Elements come from `@gtkx/jsx/<namespace>`, one module per library, and take the
 
 ## Run it
 
-Save `src/app.tsx`. Its imports changed, so `gtkx dev` restarts the app instead of refreshing it, and the window shows the empty state.
+Save `src/app.tsx`. It no longer has a default export, so `gtkx dev` restarts the app instead of refreshing it, and the window shows the empty state.
 
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-your-first-window-light.png" width="360" height="343" loading="lazy" alt="The Notes window: a header bar titled Notes above a status page with a new-document icon, the title No Notes, and the description Notes are Markdown files in your notes folder." />

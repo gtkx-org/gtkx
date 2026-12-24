@@ -187,6 +187,36 @@ describe("gtkx storybook", () => {
         expect(existsSync(dependencyPath)).toBe(false);
     });
 
+    it("loads stories again once the component that they failed to load with is fixed", async () => {
+        using project = createProject({ codegen: true });
+        const readyPath = join(project.root, "ready.txt");
+        const brokenPath = join(project.root, "broken.txt");
+        const attemptedPath = join(project.root, "attempted.txt");
+        const write = (path: string, text: string) =>
+            `writeFileSync(${JSON.stringify(path)}, ${JSON.stringify(text)});`;
+        const badge = (body: string) =>
+            `import { writeFileSync } from "node:fs"; ${body} export const Badge = () => null;`;
+        const stories = (text: string, imports = "") => `
+            import { writeFileSync } from "node:fs";
+            ${imports}
+            import { Badge } from "./badge.tsx";
+            ${write(readyPath, text)}
+            export default { title: "Badge", component: Badge }; export const Empty = {};`;
+        project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+        project.write("stories/attempt.ts", `import { writeFileSync } from "node:fs"; ${write(attemptedPath, "")}`);
+        project.write("stories/badge.tsx", badge(""));
+        project.write("stories/badge.stories.tsx", stories("first"));
+        await withSession("storybook", project.root, readyPath, async () => {
+            project.write("stories/badge.tsx", badge(`${write(brokenPath, "")} throw new Error("Broken");`));
+            await expect.poll(() => existsSync(brokenPath)).toBe(true);
+            project.write("stories/badge.stories.tsx", stories("second", `import "./attempt.ts";`));
+            await expect.poll(() => existsSync(attemptedPath)).toBe(true);
+            expect(readFileSync(readyPath, "utf8")).toBe("first");
+            project.write("stories/badge.tsx", badge(""));
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("second");
+        });
+    });
+
     it("rejects storybook stories outside the workspace root", async () => {
         using project = createProject();
         const app = join(project.root, "workspace/apps/timer");

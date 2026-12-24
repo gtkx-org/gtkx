@@ -1,10 +1,10 @@
-import type { InlineConfig, ModuleNode, Plugin, ViteDevServer } from "vite";
+import type { EnvironmentModuleGraph, EnvironmentModuleNode, InlineConfig, Plugin, ViteDevServer } from "vite";
 import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, warn } from "@gtkx/utils";
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
-import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
+import { type RuntimeImports, sourceLanguage } from "../internal/source-imports.js";
 import type { WorkerSource } from "../internal/worker-files.js";
 import {
     entrySchemaFiles,
@@ -17,7 +17,7 @@ import {
 } from "../settings/schema.js";
 import { createStorybookSession, type StorybookSession } from "../storybook/session.js";
 import { isUrlSpecifier } from "../vite-plugins/asset-specifier.js";
-import { INJECTED_CSS_ID_RE, injectedCssId, injectedCssPath, readStylesheetImports } from "../vite-plugins/css.js";
+import { INJECTED_CSS_ID_RE, injectedCssId, injectedCssPath } from "../vite-plugins/css.js";
 import { REFRESH_REG } from "../vite-plugins/fast-refresh/refresh-filter.js";
 import { REL_SEPARATOR, toVirtualId } from "../vite-plugins/resource-shared.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
@@ -25,6 +25,7 @@ import { WAITING_FOR_CHANGE } from "./bootstrap.js";
 import { createChangeQueue, type WatchedChange } from "./change-queue.js";
 import { createFailureTracker, type FailureTracker } from "./failure-tracker.js";
 import { checkDevCatalogs } from "./locale-dir.js";
+import { needsRestartForImports, readRuntimeImports } from "./import-changes.js";
 import { isMissingImport, missingImportName } from "./missing-import.js";
 import { createRefreshTracker, type RefreshTracker } from "./refresh-tracker.js";
 import { isRepeatedRegistration } from "./type-registration.js";
@@ -34,6 +35,7 @@ import {
     type DevLogger,
     type DevServerWatchEvent,
     isServerConfigFile,
+    keepLoadedModules,
 } from "./vite-dev-server.js";
 
 type LoadAppModule = (id: string) => Promise<Record<string, unknown>>;
@@ -95,20 +97,24 @@ type ShutdownController = {
 };
 
 type TrackedModules = {
-    imports: Map<string, Set<string>>;
+    imports: Map<string, RuntimeImports>;
     registrations: Set<string>;
+    requested: Set<string>;
     stylesheets: Set<string>;
     importScan: ImportScan;
 };
 
 type DevSession = TrackedModules & {
     server: ViteDevServer;
+    moduleGraph: EnvironmentModuleGraph;
     entryPath: string;
     deps: DevRunnerDeps;
     controller: ShutdownController;
     refreshTracker: RefreshTracker;
     failure: FailureTracker;
     pendingSaves: Map<string, string>;
+    /** The modules whose last import an edit dropped, which stay loaded until the next process. */
+    unimported: Set<EnvironmentModuleNode>;
     schemaFiles: Set<string>;
     workerSources: Map<string, WorkerSource>;
     hasPendingSchemaChange: boolean;
@@ -118,21 +124,18 @@ type DevSession = TrackedModules & {
 };
 
 type RefreshPlan = {
-    invalidated: Set<ModuleNode>;
-    boundaries: Set<ModuleNode>;
+    invalidated: Set<EnvironmentModuleNode>;
+    boundaries: Set<EnvironmentModuleNode>;
 };
 
 type RefreshWalk = {
     session: DevSession;
-    rejected: ReadonlySet<ModuleNode>;
-    visited: Set<ModuleNode>;
+    rejected: ReadonlySet<EnvironmentModuleNode>;
+    visited: Set<EnvironmentModuleNode>;
     plan: RefreshPlan;
 };
 
-type PlanLoad = {
-    loaded: Map<ModuleNode, Record<string, unknown>>;
-    isSettled: boolean;
-};
+type LoadedModules = Map<EnvironmentModuleNode, Record<string, unknown>>;
 
 const APPLICATION_MOUNT_TIMEOUT_MS = 10_000;
 const LOAD_ATTEMPT_LIMIT = 5;
@@ -145,7 +148,7 @@ const REFRESH_DROP_REASONS: ReadonlyMap<string, string> = new Map([
 ]);
 const SAVE_ACTION = "File changed";
 const RETRY_ACTION = "Retrying pending save";
-const NONE_REJECTED: ReadonlySet<ModuleNode> = new Set();
+const NONE_REJECTED: ReadonlySet<EnvironmentModuleNode> = new Set();
 
 const unreportedDetail = (server: ViteDevServer, cause: unknown): unknown =>
     cause instanceof Error && server.config.logger.hasErrorLogged(cause) ? cause.message.split("\n", 1)[0] : cause;
@@ -207,36 +210,59 @@ const parkSession = (session: DevSession): void => {
     session.deps.log(WAITING_FOR_CHANGE);
 };
 
-const registersComponents = (session: DevSession, module: ModuleNode, rejected: ReadonlySet<ModuleNode>): boolean =>
-    module.id !== null && module.importers.size > 0 && session.registrations.has(module.id) && !rejected.has(module);
+const isLoaded = (module: EnvironmentModuleNode): boolean => module.ssrModule !== null;
 
-const reachesBoundaries = (walk: RefreshWalk, module: ModuleNode): boolean => {
-    if (module.importers.size === 0) {
+const isRequested = (session: DevSession, module: EnvironmentModuleNode): boolean =>
+    isLoaded(module) || (module.id !== null && session.requested.has(module.id));
+
+/** Tells whether the application runs the module or is still loading it, perhaps with the code from before a save. */
+const isInUse = (session: DevSession, module: EnvironmentModuleNode): boolean =>
+    isLoaded(module) || (isRequested(session, module) && module.ssrError === null);
+
+const isUnused = (session: DevSession, module: EnvironmentModuleNode): boolean =>
+    !isInUse(session, module) || (module.importers.size === 0 && session.unimported.has(module));
+
+const registersComponents = ({ session, rejected }: RefreshWalk, module: EnvironmentModuleNode): boolean =>
+    isLoaded(module) &&
+    module.id !== null &&
+    module.importers.size > 0 &&
+    session.registrations.has(module.id) &&
+    !rejected.has(module);
+
+/**
+ * Lists the importers that hold what `module` last exported or threw. One that has yet to call its `import()` of the
+ * module holds neither, and loads the saved code when it does.
+ */
+const importersHolding = (session: DevSession, module: EnvironmentModuleNode): EnvironmentModuleNode[] =>
+    isRequested(session, module)
+        ? [...module.importers]
+        : [...module.importers].filter((importer) => !importer.transformResult?.dynamicDeps?.includes(module.url));
+
+const reachesBoundaries = (walk: RefreshWalk, module: EnvironmentModuleNode): boolean => {
+    const isBoundary = registersComponents(walk, module);
+
+    if (isBoundary) {
+        walk.plan.boundaries.add(module);
+    } else if (module.importers.size === 0 && !isUnused(walk.session, module)) {
         return false;
     }
 
-    for (const importer of module.importers) {
-        if (walk.visited.has(importer)) {
-            continue;
+    return importersHolding(walk.session, module).every((importer) => {
+        if (walk.visited.has(importer) || (isBoundary && isInUse(walk.session, importer))) {
+            return true;
         }
 
         walk.visited.add(importer);
         walk.plan.invalidated.add(importer);
 
-        if (registersComponents(walk.session, importer, walk.rejected)) {
-            walk.plan.boundaries.add(importer);
-        } else if (!reachesBoundaries(walk, importer)) {
-            return false;
-        }
-    }
-
-    return true;
+        return reachesBoundaries(walk, importer);
+    });
 };
 
 const planPropagation = (
     session: DevSession,
-    sources: readonly ModuleNode[],
-    rejected: ReadonlySet<ModuleNode>,
+    sources: readonly EnvironmentModuleNode[],
+    rejected: ReadonlySet<EnvironmentModuleNode>,
 ): RefreshPlan | null => {
     const walk: RefreshWalk = {
         session,
@@ -244,90 +270,86 @@ const planPropagation = (
         visited: new Set(sources),
         plan: { invalidated: new Set(), boundaries: new Set() },
     };
+    const isReached = sources.every((source) => reachesBoundaries(walk, source));
 
-    if (!sources.every((source) => reachesBoundaries(walk, source)) || walk.plan.boundaries.size === 0) {
-        return null;
-    }
-
-    return walk.plan;
+    return isReached && (walk.plan.boundaries.size > 0 || sources.every((source) => isUnused(session, source)))
+        ? walk.plan
+        : null;
 };
 
-const planChange = (session: DevSession, module: ModuleNode): RefreshPlan | null => {
-    if (registersComponents(session, module, NONE_REJECTED)) {
-        return { invalidated: new Set([module]), boundaries: new Set([module]) };
-    }
+const planChange = (session: DevSession, changed: readonly EnvironmentModuleNode[]): RefreshPlan | null => {
+    const plan = planPropagation(session, changed, NONE_REJECTED);
 
-    const plan = planPropagation(session, [module], NONE_REJECTED);
-    plan?.invalidated.add(module);
-
-    return plan;
+    return plan && { ...plan, invalidated: plan.invalidated.union(new Set(changed)) };
 };
 
-const invalidateModuleAndImporters = (session: DevSession, module: ModuleNode): void => {
-    session.server.moduleGraph.invalidateModule(module);
+const savedModules = (session: DevSession, changedPath: string): EnvironmentModuleNode[] => {
+    const modules = [...(session.moduleGraph.getModulesByFile(changedPath) ?? [])];
+    const used = modules.filter((module) => isInUse(session, module));
 
-    for (const importer of module.importers) {
-        session.server.moduleGraph.invalidateModule(importer);
+    return used.length > 0 ? used : modules;
+};
+
+const invalidatePlan = (session: DevSession, plan: RefreshPlan): void => {
+    for (const module of plan.invalidated) {
+        session.moduleGraph.invalidateModule(module);
     }
 };
 
-const evaluatedModuleFor = (session: DevSession, changedPath: string): ModuleNode | undefined => {
-    const { moduleGraph } = session.server;
-    const module = moduleGraph.getModuleById(changedPath);
+/**
+ * Loads each boundary of the plan, and throws the first error after the others loaded: a later save that fixes the
+ * failed one loads only that one.
+ */
+const loadBoundaries = async (session: DevSession, plan: RefreshPlan): Promise<LoadedModules> => {
+    const loaded: LoadedModules = new Map();
+    let failure: { cause: unknown } | undefined;
 
-    if (module?.ssrModule) {
-        return module;
+    for (const boundary of plan.boundaries) {
+        try {
+            loaded.set(boundary, await session.server.ssrLoadModule(boundary.url));
+        } catch (error_) {
+            failure ??= { cause: error_ };
+        }
     }
 
-    return (
-        moduleGraph
-            .getModulesByFile(changedPath)
-            ?.values()
-            .find((variant) => variant.ssrModule !== null) ?? module
-    );
-};
-
-const isEvaluationCurrent = (session: DevSession, changedPath: string): boolean => {
-    const evaluated = evaluatedModuleFor(session, changedPath);
-
-    if (!evaluated?.ssrTransformResult) {
-        return false;
+    if (failure !== undefined) {
+        throw failure.cause;
     }
 
-    return evaluated.ssrModule !== null;
+    return loaded;
 };
 
-const loadPlan = (session: DevSession, changedPath: string, plan: RefreshPlan): Promise<PlanLoad> =>
+const loadPlan = (session: DevSession, changedPath: string, plan: RefreshPlan): Promise<LoadedModules | null> =>
     withExclusiveLoad(session.server, async () => {
         const revision = await session.deps.readFileRevision(changedPath);
+        const imported = [...plan.invalidated].flatMap((module) => [...module.importedModules]);
 
-        for (const module of plan.invalidated) {
-            invalidateModuleAndImporters(session, module);
+        invalidatePlan(session, plan);
+
+        const loaded = await loadBoundaries(session, plan).finally(() => {
+            for (const module of imported.filter(({ importers }) => importers.size === 0)) {
+                session.unimported.add(module);
+            }
+        });
+
+        for (const { file, transformResult } of plan.invalidated) {
+            if (file !== null && transformResult !== null && session.imports.has(file)) {
+                recordImports(session.imports, file);
+            }
         }
 
-        const loaded: Map<ModuleNode, Record<string, unknown>> = new Map();
-
-        for (const boundary of plan.boundaries) {
-            loaded.set(boundary, await session.server.ssrLoadModule(boundary.url));
-        }
-
-        const settledRevision = await session.deps.readFileRevision(changedPath);
-
-        return {
-            loaded,
-            isSettled: settledRevision === revision && isEvaluationCurrent(session, changedPath),
-        };
+        return (await session.deps.readFileRevision(changedPath)) === revision ? loaded : null;
     });
 
 const loadSettledPlan = async (
     session: DevSession,
     changedPath: string,
     plan: RefreshPlan,
-): Promise<Map<ModuleNode, Record<string, unknown>> | null> => {
+): Promise<LoadedModules | null> => {
     for (let round = 0; round < LOAD_ATTEMPT_LIMIT && !session.controller.isShuttingDown(); round++) {
-        const { loaded, isSettled } = await loadPlan(session, changedPath, plan);
+        const loaded = await loadPlan(session, changedPath, plan);
 
-        if (isSettled) {
+        if (loaded) {
             return loaded;
         }
     }
@@ -371,13 +393,13 @@ const unpatchedExportReason = (
     return `renamed the component it exports as ${stale}, which the window is still rendering`;
 };
 
-const rejectedBoundaries = (session: DevSession, loaded: Map<ModuleNode, Record<string, unknown>>): ModuleNode[] =>
+const rejectedBoundaries = (session: DevSession, loaded: LoadedModules): EnvironmentModuleNode[] =>
     [...loaded].filter(([, moduleExports]) => !session.deps.isRefreshBoundary(moduleExports)).map(([module]) => module);
 
 const incompatibleExportReason = (
     session: DevSession,
-    loaded: Map<ModuleNode, Record<string, unknown>>,
-    rejected: readonly ModuleNode[],
+    loaded: LoadedModules,
+    rejected: readonly EnvironmentModuleNode[],
 ): string | null => {
     for (const module of rejected) {
         const moduleExports = loaded.get(module);
@@ -385,6 +407,22 @@ const incompatibleExportReason = (
 
         if (name !== null) {
             return `${module.file ?? module.url} exports ${name}, which is not a component; move it to another module to refresh in place`;
+        }
+    }
+
+    return null;
+};
+
+const unpatchedReason = (
+    session: DevSession,
+    previous: ReadonlyMap<EnvironmentModuleNode, Record<string, unknown> | null>,
+    loaded: LoadedModules,
+): string | null => {
+    for (const [module, moduleExports] of previous) {
+        const reason = unpatchedExportReason(session, moduleExports, loaded.get(module));
+
+        if (reason !== null) {
+            return reason;
         }
     }
 
@@ -405,17 +443,23 @@ const completeRefresh = async (session: DevSession, changedPath: string, unpatch
     session.deps.log("Fast Refresh complete");
 };
 
-const refreshChangedModule = async (
+const refreshChangedModules = async (
     session: DevSession,
     changedPath: string,
-    changedModule: ModuleNode,
-    previous: Record<string, unknown> | null,
+    changed: readonly EnvironmentModuleNode[],
 ): Promise<void> => {
-    const rejected: Set<ModuleNode> = new Set();
+    const previous = new Map(changed.map((module) => [module, module.ssrModule]));
+    const rejected: Set<EnvironmentModuleNode> = new Set();
     let blocker: string | null = null;
-    let plan = planChange(session, changedModule);
+    let plan = planChange(session, changed);
 
     while (plan !== null) {
+        if (plan.boundaries.size === 0) {
+            invalidatePlan(session, plan);
+
+            return;
+        }
+
         const loaded = await loadSettledPlan(session, changedPath, plan);
 
         if (session.controller.isShuttingDown()) {
@@ -431,11 +475,7 @@ const refreshChangedModule = async (
         const rejectedNow = rejectedBoundaries(session, loaded);
 
         if (rejectedNow.length === 0) {
-            await completeRefresh(
-                session,
-                changedPath,
-                unpatchedExportReason(session, previous, loaded.get(changedModule)),
-            );
+            await completeRefresh(session, changedPath, unpatchedReason(session, previous, loaded));
 
             return;
         }
@@ -456,9 +496,9 @@ const refreshChangedModule = async (
 };
 
 const applyModuleChange = async (session: DevSession, changedPath: string, action: string): Promise<void> => {
-    const module = evaluatedModuleFor(session, changedPath);
+    const changed = savedModules(session, changedPath);
 
-    if (!module) {
+    if (changed.length === 0) {
         return;
     }
 
@@ -470,10 +510,14 @@ const applyModuleChange = async (session: DevSession, changedPath: string, actio
         return;
     }
 
-    await refreshChangedModule(session, changedPath, module, module.ssrModule ?? null);
+    await refreshChangedModules(session, changedPath, changed);
 };
 
-const replaceStylesheet = async (session: DevSession, changedPath: string, stylesheet: ModuleNode): Promise<void> => {
+const replaceStylesheet = async (
+    session: DevSession,
+    changedPath: string,
+    stylesheet: EnvironmentModuleNode,
+): Promise<void> => {
     session.deps.log(`Stylesheet changed: ${changedPath}`);
 
     if (session.failure.isDown()) {
@@ -484,7 +528,7 @@ const replaceStylesheet = async (session: DevSession, changedPath: string, style
 
     try {
         await withExclusiveLoad(session.server, async () => {
-            session.server.moduleGraph.invalidateModule(stylesheet);
+            session.moduleGraph.invalidateModule(stylesheet);
             await session.server.ssrLoadModule(stylesheet.url);
         });
     } catch (error_) {
@@ -535,7 +579,7 @@ const savesAwaiting = (session: DevSession, createdPath: string): string[] =>
 
 const retryPendingSaves = async (session: DevSession, waiting: string[]): Promise<void> => {
     for (const changedPath of waiting) {
-        if (session.controller.isShuttingDown()) {
+        if (session.controller.isShuttingDown() || (await didRestartForImports(session, changedPath))) {
             return;
         }
 
@@ -563,7 +607,9 @@ const handleFileCreate = async (session: DevSession, createdPath: string): Promi
 };
 
 const handleFileRemove = async (session: DevSession, removedPath: string): Promise<void> => {
-    if (!session.server.moduleGraph.getModuleById(removedPath)) {
+    const module = session.moduleGraph.getModuleById(removedPath);
+
+    if (!module || (module.importers.size === 0 && isUnused(session, module))) {
         return;
     }
 
@@ -689,14 +735,11 @@ const didRestartForWorker = async (session: DevSession, change: WatchedChange): 
     return true;
 };
 
-const requestedStylesheetFor = (session: DevSession, path: string): ModuleNode | undefined =>
-    session.stylesheets.has(path) ? session.server.moduleGraph.getModuleById(injectedCssId(path)) : undefined;
+const requestedStylesheetFor = (session: DevSession, path: string): EnvironmentModuleNode | undefined =>
+    session.stylesheets.has(path) ? session.moduleGraph.getModuleById(injectedCssId(path)) : undefined;
 
 const hasLoadedFileModule = (session: DevSession, path: string): boolean =>
-    session.server.moduleGraph
-        .getModulesByFile(path)
-        ?.values()
-        .some((module) => module.ssrModule !== null) ?? false;
+    session.moduleGraph.getModulesByFile(path)?.values().some(isLoaded) ?? false;
 
 const didRestartForStylesheet = async (session: DevSession, change: WatchedChange): Promise<boolean> => {
     if (change.event === "change" || !requestedStylesheetFor(session, change.path)) {
@@ -710,9 +753,9 @@ const didRestartForStylesheet = async (session: DevSession, change: WatchedChang
 };
 
 const didRestartForAsset = async (session: DevSession, change: WatchedChange): Promise<boolean> => {
-    const fileModules = session.server.moduleGraph.getModulesByFile(change.path);
+    const fileModules = session.moduleGraph.getModulesByFile(change.path);
     const resourcePrefix = toVirtualId(change.path) + REL_SEPARATOR;
-    const isResource = session.server.moduleGraph.idToModuleMap.keys().some((id) => id.startsWith(resourcePrefix));
+    const isResource = session.moduleGraph.idToModuleMap.keys().some((id) => id.startsWith(resourcePrefix));
 
     if (isResource || fileModules?.values().some((module) => module.id !== null && isUrlSpecifier(module.id))) {
         session.deps.log(`Asset ${change.event}: ${change.path}`);
@@ -724,28 +767,24 @@ const didRestartForAsset = async (session: DevSession, change: WatchedChange): P
     return false;
 };
 
-const readImportSources = (path: string): Set<string> | null => {
-    const sources =
-        sourceLanguage(path) === undefined
-            ? readStylesheetImports(path)
-            : (parseRuntimeImportsIn(path)?.map((entry) => entry.source) ?? null);
+const recordImports = (imports: Map<string, RuntimeImports>, path: string): void => {
+    const current = readRuntimeImports(path);
 
-    return sources === null ? null : new Set(sources);
-};
-
-const recordImports = (imports: Map<string, Set<string>>, path: string): void => {
-    const sources = imports.has(path) ? null : readImportSources(path);
-
-    if (sources !== null) {
-        imports.set(path, sources);
+    if (current !== null) {
+        imports.set(path, current);
     }
 };
 
 const didRestartForImports = async (session: DevSession, path: string): Promise<boolean> => {
-    const previous = session.imports.get(path);
-    const current = previous === undefined ? null : readImportSources(path);
+    const { importScan, imports, server } = session;
+    const previous = imports.get(path);
+    const current = previous === undefined ? null : readRuntimeImports(path);
 
-    if (previous === undefined || current === null || previous.symmetricDifference(current).size === 0) {
+    if (
+        previous === undefined ||
+        current === null ||
+        !(await needsRestartForImports(server.environments.ssr, importScan.getImports(), { path, previous, current }))
+    ) {
         return false;
     }
 
@@ -1051,14 +1090,19 @@ const announceReady = (session: DevSession): void => {
     session.deps.announceStarted();
 };
 
-const trackModuleImports = ({ imports, importScan }: TrackedModules): Plugin => ({
+const trackModuleImports = ({ imports, importScan, requested }: TrackedModules): Plugin => ({
     name: "gtkx:dev-imports",
     enforce: "pre",
+    load(id) {
+        requested.add(id);
+    },
     transform(_code, id) {
         const path = stripQuery(id);
+        // Vite skips `load` above when a plugin of the project loads the module.
+        requested.add(id);
         importScan.update(path);
 
-        if (sourceLanguage(path) !== undefined) {
+        if (sourceLanguage(path) !== undefined && !imports.has(path)) {
             recordImports(imports, path);
         }
     },
@@ -1073,7 +1117,10 @@ const trackStylesheets = ({ imports, stylesheets }: TrackedModules): Plugin => (
         handler(id) {
             const path = injectedCssPath(id);
             stylesheets.add(path);
-            recordImports(imports, path);
+
+            if (!imports.has(path)) {
+                recordImports(imports, path);
+            }
         },
     },
 });
@@ -1101,6 +1148,7 @@ const createSession = (
 
     return {
         server,
+        moduleGraph: server.environments.ssr.moduleGraph,
         entryPath,
         deps: { ...deps, performRefresh: refreshTracker.performRefresh },
         controller: createShutdownController(server, deps, logger),
@@ -1110,6 +1158,7 @@ const createSession = (
             deps.reportApplicationError(cause);
         }, refreshTracker.isRefreshing),
         pendingSaves: new Map(),
+        unimported: new Set(),
         ...tracked,
         schemaFiles: new Set(projectSchemaFiles(server.config.root, tracked.importScan.getImports())),
         workerSources: new Map(),
@@ -1125,6 +1174,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
         const tracked: TrackedModules = {
             imports: new Map(),
             registrations: new Set(),
+            requested: new Set(),
             stylesheets: new Set(),
             importScan: scanProjectImports(process.cwd()),
         };
@@ -1143,6 +1193,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
                 logger.logger,
             ),
         );
+        keepLoadedModules(server, tracked.requested);
         const session = createSession(server, entryPath, logger, deps, tracked, options.storybookConfig !== undefined);
         deps.installShutdownHandlers(onShutdownSignal(session));
 

@@ -11,10 +11,11 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { createIdResolver, type Environment } from "vite";
+import type { Environment } from "vite";
 import type { SourceImport } from "../internal/source-imports.js";
 import { I18N_TYPES_FILENAME, i18nTypesPath } from "../i18n/types.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
+import { reachedModules } from "../internal/reached-modules.js";
 import {
     PROJECT_FILE_EXCLUDES,
     projectImportDirs,
@@ -129,9 +130,8 @@ const hasSeveralSchemas = (imports: SourceImport[]): boolean => {
 };
 
 /**
- * Lists the existing schema files that the module at `entry` reaches, or none if `imports` name fewer than two, whose
- * order does not matter. It resolves each import as Vite does in `environment`, and skips one that does not resolve:
- * loading its module reports that.
+ * Lists the existing schema files that the module at `entry` reaches (see {@link reachedModules}), or none if `imports`
+ * name fewer than two, whose order does not matter.
  */
 const entrySchemaFiles = async (
     environment: Environment,
@@ -142,25 +142,11 @@ const entrySchemaFiles = async (
         return [];
     }
 
-    const importsByModule = Map.groupBy(imports, ({ importer }) => importer);
-    const resolveId = createIdResolver(environment.getTopLevelConfig());
-    const resolveImport = async (source: string, importer?: string): Promise<string[]> => {
-        const id = await resolveId(environment, source, importer).catch(() => undefined);
+    const reached = await reachedModules(environment, [{ source: entry }], imports);
 
-        return id === undefined ? [] : [stripQuery(id)];
-    };
-    const reached = new Set(await resolveImport(entry));
-
-    for (const path of reached) {
-        const sources = importsByModule.get(path) ?? [];
-        const resolved = await Promise.all(sources.map(({ source, importer }) => resolveImport(source, importer)));
-
-        for (const target of resolved.flat()) {
-            reached.add(target);
-        }
-    }
-
-    return sortStrings(reached).filter((path) => path.endsWith(SCHEMA_SUFFIX) && existsSync(path));
+    return sortStrings(new Set([...reached].map(stripQuery))).filter(
+        (path) => path.endsWith(SCHEMA_SUFFIX) && existsSync(path),
+    );
 };
 
 /**

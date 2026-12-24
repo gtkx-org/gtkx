@@ -250,6 +250,7 @@ export {
     injectedCssId,
     injectedCssPath,
     readStylesheetImports,
+    STYLESHEET_RE,
     STYLESHEET_RUNTIME,
     stylesheetTargets,
 };

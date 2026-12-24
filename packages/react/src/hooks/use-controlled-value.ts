@@ -57,6 +57,38 @@ const warnRestored = (object: GObject.Object, prop: string, value: unknown, hand
     );
 };
 
+/** Keeps `handler` connected to the object that `find` returns, which can be another one after each render. */
+const useCurrentSignal = (find: () => GObject.Object | null, signal: string, handler: () => void): void => {
+    const connected = useRef<GObject.Object | null>(null);
+
+    useLayoutEffect(() => {
+        const object = find();
+
+        if (object === connected.current) {
+            return;
+        }
+
+        if (connected.current !== null) {
+            offSignal(connected.current, signal, handler);
+        }
+
+        if (object !== null) {
+            onSignal(object, signal, handler);
+        }
+
+        connected.current = object;
+    });
+    useLayoutEffect(
+        () => () => {
+            if (connected.current !== null) {
+                offSignal(connected.current, signal, handler);
+                connected.current = null;
+            }
+        },
+        [signal, handler],
+    );
+};
+
 /**
  * Keeps `prop` of the object at `value`, and returns a function that schedules another check. In development,
  * restoring a value the user dismissed warns with `dismissedThrough`, the app's prop that reports the change.
@@ -70,7 +102,6 @@ const useControlledValue = <P extends GObject.Object, V>(
 ): (() => void) => {
     const valueRef = useLatestRef(value);
     const scheduled = useRef(false);
-    const observed = useRef<Gio.ListModel | null>(null);
     const isUserChange = useRef(false);
     const isControlled = value !== undefined;
     const settle = useCallback(() => {
@@ -110,45 +141,16 @@ const useControlledValue = <P extends GObject.Object, V>(
     }, [schedule]);
 
     useLayoutEffect(settle);
-    useLayoutEffect(() => {
-        const instance = objectRef.current;
+    const controlled = () => (isControlled ? objectRef.current : null);
+    useCurrentSignal(controlled, operations.signal, onChange);
+    useCurrentSignal(
+        () => {
+            const instance = controlled();
 
-        if (instance === null || !isControlled) {
-            return;
-        }
-
-        onSignal(instance, operations.signal, onChange);
-
-        return () => {
-            offSignal(instance, operations.signal, onChange);
-        };
-    }, [objectRef, isControlled, operations, onChange]);
-    useLayoutEffect(() => {
-        const instance = objectRef.current;
-        const children = instance === null || !isControlled ? null : (operations.observe?.(instance) ?? null);
-
-        if (children === observed.current) {
-            return;
-        }
-
-        if (observed.current !== null) {
-            offSignal(observed.current, "items-changed", schedule);
-        }
-
-        if (children !== null) {
-            onSignal(children, "items-changed", schedule);
-        }
-
-        observed.current = children;
-    });
-    useLayoutEffect(
-        () => () => {
-            if (observed.current !== null) {
-                offSignal(observed.current, "items-changed", schedule);
-                observed.current = null;
-            }
+            return instance === null ? null : (operations.observe?.(instance) ?? null);
         },
-        [schedule],
+        "items-changed",
+        schedule,
     );
 
     return schedule;

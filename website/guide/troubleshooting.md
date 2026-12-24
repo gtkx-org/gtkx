@@ -154,6 +154,8 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 
 - Editing a module that exports only components refreshes it in place.
 - Editing any other module, such as a custom hook or shared styles, refreshes the component modules that import it, directly or through other modules.
+- Adding or dropping an import refreshes the edited module too, unless the import brings in a file that the app bundles.
+- An edit that changes a construct-only prop builds a new element, which resets the state of the components inside it. So does each edit to a component that passes an object from `useMemo` to such a prop, because Fast Refresh runs every `useMemo` of an edited component again.
 - A component that another React renderer draws refreshes only if that renderer calls `injectIntoDevTools()`, as the [scene renderer](/guide/cairo#draw-many-items-from-jsx) does. `react-dom/server` has no such call, so a component it renders to HTML keeps its old code until you also edit the module that renders it, or restart the app.
 - A component whose hook calls change remounts, which resets its state and the state of the components inside it.
 - A widget keeps what its `onRealize` handler built, such as a GL area's shaders and buffers; [Manage context resources](/guide/opengl#manage-context-resources) shows how to rebuild them on each edit.
@@ -162,14 +164,15 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 These changes restart the app and reset its state. The terminal usually names the cause first, such as `Module imports changed: <path>`.
 
 - an edit that reaches the entry module before a component module
-- importing or re-exporting a module that the edited module did not import before, or no longer importing one; adding a name to an existing import, or editing type-only imports, refreshes instead
+- adding or dropping an import that reaches an asset, a font, a stylesheet or a settings schema, directly or through other modules
+- dropping an import that names nothing, such as `import "./setup.js"`, because the effects of the module stay until the app restarts
 - adding an `@import` to an imported stylesheet, or removing one
 - an edit to an imported resource, icon or settings schema, a new `?font` import, or an edit to a file a [worker or forked child](/guide/workers) loaded
 - removing a module or stylesheet the app loaded
-- an edit that changes a construct-only prop, such as the `strings` of a `GtkStringList`
+- an edit that replaces the element in a construct-only prop, such as the `userContentManager` of a `WebKitWebView`
 - an edit that changes the hook calls of the component that renders the application element, since the remounted application cannot register its ID again in the same process
 - an edit to a module that registers a GObject type with `registerClass`, since a type name can be registered only once per process
-- an edit to `gtkx.config.ts` or a file it loads, an [environment file](/guide/configuration-and-codegen#environment-files), or a GIR file the bindings were generated from
+- an edit to `gtkx.config.ts` or a file it loads, a `tsconfig.json`, an [environment file](/guide/configuration-and-codegen#environment-files), or a GIR file the bindings were generated from
 - a saved PO file or `LINGUAS` ([Internationalization](/guide/internationalization#develop-and-build))
 - a lockfile change from installing or updating dependencies
 - any other change that Fast Refresh cannot patch

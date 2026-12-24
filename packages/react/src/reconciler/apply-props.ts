@@ -880,15 +880,27 @@ const isDeclaredConstructOnlyChange = (info: TypeInfo, name: string, change: Pro
     !isDeepEqual(change.prev[name], change.next[name]) &&
     !isSameNativeValue(change.prev[name], change.next[name]);
 
-const assertPropsCanChange = (typeName: string, prev: Props, next: Props): void => {
+/** Finds a prop that differs between `prev` and `next` and that only a newly built element of the type accepts. */
+const findConstructOnlyChange = (typeName: string, prev: Props, next: Props): string | undefined => {
     const info = typeInfoFor(typeName);
     const change: PropChange = { prev, next };
+    let changed: string | undefined;
 
     eachChangedName(prev, next, (name) => {
         if (isConstructOnlyChange(info, name, change) || isDeclaredConstructOnlyChange(info, name, change)) {
-            throw propChangeError(typeName, name);
+            changed ??= name;
         }
     });
+
+    return changed;
+};
+
+const assertPropsCanChange = (typeName: string, prev: Props, next: Props): void => {
+    const changed = findConstructOnlyChange(typeName, prev, next);
+
+    if (changed !== undefined) {
+        throw propChangeError(typeName, changed);
+    }
 };
 
 const collectConsumed = (ctx: BehaviorUpdateContext, behavior: ElementBehavior): void => {
@@ -1868,6 +1880,7 @@ export {
     applyAdoptedProps,
     assertPropsCanChange,
     isSameNativeValue,
+    findConstructOnlyChange,
     propChangeError,
     refuseUnknownLazyProps,
     unsupportedPropError,

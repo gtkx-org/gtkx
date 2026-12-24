@@ -1,4 +1,4 @@
-import type { ModuleNode, ViteDevServer } from "vite";
+import type { EnvironmentModuleGraph, EnvironmentModuleNode, ModuleNode, ViteDevServer } from "vite";
 import type { WatchedChange } from "../dev/change-queue.js";
 import { isRepeatedRegistration } from "../dev/type-registration.js";
 import { withExclusiveLoad } from "../internal/module-loads.js";
@@ -47,11 +47,29 @@ const explorerHandle = (module: Record<string, unknown>): StorybookHandle => {
     return module as StorybookHandle;
 };
 
-const invalidate = (server: ViteDevServer, path: string): void => {
-    const module = server.moduleGraph.getModuleById(path);
+const invalidateWithImporters = (
+    graph: EnvironmentModuleGraph,
+    module: EnvironmentModuleNode,
+    seen: Set<EnvironmentModuleNode>,
+): void => {
+    if (seen.has(module)) {
+        return;
+    }
+
+    seen.add(module);
+    graph.invalidateModule(module);
+
+    for (const importer of module.importers) {
+        invalidateWithImporters(graph, importer, seen);
+    }
+};
+
+const invalidate = ({ environments }: ViteDevServer, path: string): void => {
+    const { moduleGraph } = environments.ssr;
+    const module = moduleGraph.getModuleById(path);
 
     if (module !== undefined) {
-        server.moduleGraph.invalidateModule(module);
+        invalidateWithImporters(moduleGraph, module, new Set());
     }
 };
 
@@ -204,6 +222,8 @@ const shouldReload = (state: StorybookState, change: WatchedChange): boolean => 
         hasDependency(state, path, stories) &&
         (module?.ssrModule === undefined ||
             module.ssrModule === null ||
+            module.ssrTransformResult === null ||
+            module.ssrError !== null ||
             !state.hooks.isRefreshBoundary(module.ssrModule))
     );
 };

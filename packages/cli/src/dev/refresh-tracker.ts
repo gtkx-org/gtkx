@@ -1,25 +1,23 @@
+import { isFastRefreshing, setFastRefreshing } from "@gtkx/utils";
+
 type RefreshTracker = {
     performRefresh: () => void;
     isRefreshing: () => boolean;
 };
 
-const createRefreshTracker = (performRefresh: () => void): RefreshTracker => {
-    let isRefreshing = false;
+const createRefreshTracker = (performRefresh: () => void): RefreshTracker => ({
+    performRefresh: () => {
+        setFastRefreshing(true);
 
-    return {
-        performRefresh: () => {
-            isRefreshing = true;
-
-            try {
-                performRefresh();
-            } finally {
-                setTimeout(() => {
-                    isRefreshing = false;
-                }, 0);
-            }
-        },
-        isRefreshing: () => isRefreshing,
-    };
-};
+        try {
+            performRefresh();
+        } finally {
+            setTimeout(() => {
+                setFastRefreshing(false);
+            }, 0);
+        }
+    },
+    isRefreshing: isFastRefreshing,
+});
 
 export { createRefreshTracker, type RefreshTracker };
