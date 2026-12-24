@@ -28,7 +28,9 @@ export const useNotesStore = create<NotesState>()((set) => ({
             }
         };
 
-        set({ folder: { path }, read: load(), notes: new Map() });
+        const read = load();
+        void read.catch(() => undefined);
+        set({ folder: { path }, read, notes: new Map() });
 
         return () => {
             controller.abort();

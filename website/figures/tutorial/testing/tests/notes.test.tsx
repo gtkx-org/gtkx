@@ -76,6 +76,7 @@ describe("Notes", () => {
         Gio.Settings.new(schema.id).setString("folder", file);
         await render(<App />, {
             container: rootElement,
+            isReactStrictMode: true,
             onCaughtError: () => {},
         });
 

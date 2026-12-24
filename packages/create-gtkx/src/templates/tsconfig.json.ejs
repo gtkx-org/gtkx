@@ -17,9 +17,5 @@
         }
     },
     "files": ["node_modules/.gtkx/env.d.ts"],
-<% if (shouldIncludeTesting) { -%>
-    "include": ["src/**/*", "tests/**/*", "gtkx.config.ts", "vitest.config.ts"]
-<% } else { -%>
-    "include": ["src/**/*", "gtkx.config.ts"]
-<% } -%>
+    "include": ["src/**/*", "tests/**/*", ".storybook/**/*", "*.config.ts"]
 }

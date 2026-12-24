@@ -13,9 +13,14 @@ The entry point renders the app into a root:
 
 ```tsx [src/index.tsx]
 import { createRoot } from "@gtkx/react";
+import { StrictMode } from "react";
 import { App } from "./app.js";
 
-createRoot().render(<App />);
+createRoot().render(
+    <StrictMode>
+        <App />
+    </StrictMode>,
+);
 ```
 
 `createRoot()` without a container renders at the top level, where the application element goes. The application element is `AdwApplication`, or the element of any other `Gtk.Application` class, such as `GtkApplication`:
@@ -219,7 +224,7 @@ if (process.argv.includes("--list")) {
 }
 ```
 
-Move the [entry point's](#the-application-element) `createRoot().render(<App />)` call to `src/main.tsx`. `src/list-tasks.ts` must import nothing that reaches GTK, though it can use `@gtkx/gi/glib` and `@gtkx/gi/gio`.
+Move the [entry point's](#the-application-element) `createRoot().render()` call to `src/main.tsx`. `src/list-tasks.ts` must import nothing that reaches GTK, though it can use `@gtkx/gi/glib` and `@gtkx/gi/gio`.
 
 ## Running without React
 

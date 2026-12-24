@@ -86,7 +86,7 @@ it("saves what is typed to the note's file", async () => {
 
 - The app saves 400 milliseconds after the last edit, so `waitFor` retries the assertion until the file has the new text. It gives up after a second by default, which a busy disk can exceed, so `configure` at the top of the file lets every wait take up to ten seconds. See [Interacting and waiting](/guide/testing#interacting-and-waiting).
 - "says when a note can't be saved" makes the folder read-only with `chmodSync` and waits for the error toast. A read-only file isn't enough, because write-file-atomic replaces the file instead of writing into it. Vitest's [`onTestFinished`](https://vitest.dev/api/#ontestfinished) makes the folder writable again, so the setup can delete it before the next test.
-- The tests that expect Can’t Open Folder pass `onCaughtError` to `render`: `FolderBoundary` catches the error they cause, and without the option GTKX prints it with its stack in the test output, although the tests pass. See [Assertions and debugging](/guide/testing#assertions-and-debugging).
+- The tests that expect Can’t Open Folder pass `onCaughtError` to `render`: `FolderBoundary` catches the error they cause, and without the option GTKX prints it with its stack in the test output, although the tests pass. The first of them also passes `isReactStrictMode`, to open the folder twice as `npm run dev` does. See [Assertions and debugging](/guide/testing#assertions-and-debugging).
 
 ## Change settings
 

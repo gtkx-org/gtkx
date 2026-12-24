@@ -40,6 +40,7 @@ npm install zustand
 - `notes` maps each note's name to the note. `open` records the folder in `folder`, empties `notes`, and keeps the promise of the folder's read in `read`.
 - `useNotes` takes a selector like `useNotesStore`, but first passes `read` to React's [`use`](https://react.dev/reference/react/use). While the read runs, the component suspends, and if the read fails, `use` throws its error. Later changes to `notes` leave `read` as it is, so they never suspend the component again.
 - `open` returns a function that closes the folder: it aborts the read, so a read that finishes afterwards sets no state.
+- The scaffold's [Strict Mode](/guide/getting-started#the-entry-point-src-index-tsx) opens the folder, closes it and opens it again, so no component receives the first `read`. The empty `catch` keeps a failure of that one from stopping the app; `use` still throws the error of the second.
 
 ## Wait for the folder
 

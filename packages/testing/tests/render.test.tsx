@@ -25,6 +25,7 @@ import {
     getConfig,
     queryAllByRole,
     render,
+    renderHook,
     screen,
     userEvent,
     waitFor,
@@ -524,6 +525,32 @@ describe("configure", () => {
         expect(getConfig().throwSuggestions).toBe(true);
         configure((current) => ({ throwSuggestions: !current.throwSuggestions }));
         expect(getConfig().throwSuggestions).toBe(false);
+    });
+
+    it("turns Strict Mode on for each render that does not set its own", async () => {
+        const mounts = { rendered: 0, overridden: 0, hook: 0 };
+
+        const useMount = (name: keyof typeof mounts): void => {
+            useEffect(() => {
+                mounts[name] += 1;
+            }, [name]);
+        };
+
+        const Mounted = ({ name }: { name: keyof typeof mounts }): ReactNode => {
+            useMount(name);
+
+            return <GtkLabel>{name}</GtkLabel>;
+        };
+
+        configure({ isReactStrictMode: true });
+        await render(<Mounted name="rendered" />);
+        await render(<Mounted name="overridden" />, { isReactStrictMode: false });
+
+        await renderHook(() => {
+            useMount("hook");
+        });
+
+        expect(mounts).toEqual({ rendered: 2, overridden: 1, hook: 2 });
     });
 
     it("routes query failures through the configured error factory", async () => {

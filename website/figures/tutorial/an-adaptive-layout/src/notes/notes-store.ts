@@ -163,7 +163,9 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             );
         };
 
-        set({ folder: { path, saved, save }, read: load(), notes: new Map() });
+        const read = load();
+        void read.catch(() => undefined);
+        set({ folder: { path, saved, save }, read, notes: new Map() });
 
         return () => {
             save.flush();

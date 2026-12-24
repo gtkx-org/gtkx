@@ -204,7 +204,7 @@ type RenderOptions<Q extends QueryMap = Record<never, never>> = {
     baseElement?: Container | undefined;
     /** Component wrapped around the rendered element, such as a context provider. */
     wrapper?: WrapperComponent | undefined;
-    /** Render inside React StrictMode. */
+    /** Render inside React's `StrictMode`. Defaults to the `isReactStrictMode` set with {@link configure}. */
     isReactStrictMode?: boolean | undefined;
     /**
      * Enable widget animations during the test. Animations are disabled when it is omitted, and each `render`

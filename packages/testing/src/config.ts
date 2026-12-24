@@ -2,8 +2,8 @@ import type { Container } from "./traversal.js";
 
 /**
  * Global configuration for the testing harness, controlling query behavior,
- * error formatting, and the timeouts used by async utilities and actionability
- * checks.
+ * error formatting, Strict Mode, and the timeouts used by async utilities and
+ * actionability checks.
  */
 type Config = {
     /**
@@ -45,6 +45,14 @@ type Config = {
      * @defaultValue `5000`
      */
     windowActivationTimeout: number;
+
+    /**
+     * Whether `render` and `renderHook` render inside React's `StrictMode`. The `isReactStrictMode` option of a
+     * `render` call overrides it for that call.
+     *
+     * @defaultValue `false`
+     */
+    isReactStrictMode: boolean;
 };
 
 /**
@@ -59,6 +67,7 @@ const defaultConfig: Config = {
     asyncUtilTimeout: 1000,
     actionabilityTimeout: 500,
     windowActivationTimeout: 5000,
+    isReactStrictMode: false,
 };
 
 const currentConfig: Config = { ...defaultConfig };
