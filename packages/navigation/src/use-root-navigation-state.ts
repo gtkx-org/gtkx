@@ -1,7 +1,7 @@
 import type { ParamListBase } from "@react-navigation/core";
 import { useCallback, useSyncExternalStore } from "react";
 import type { NavigationContainerRefWithCurrent, NavigationState } from "./navigation-container.js";
-import { readRootState, subscribeToRootState } from "./shared/root-state-store.js";
+import { readRoot, subscribeToRoot } from "./shared/root-store.js";
 
 /**
  * Selects a value from the root navigation state of the {@link NavigationContainer} that `navigationRef` is
@@ -19,10 +19,10 @@ function useRootNavigationState<ParamList extends ParamListBase, T>(
     selector: (state: NavigationState<ParamList>) => T,
 ): T | undefined {
     const subscribe = useCallback(
-        (onStoreChange: () => void): (() => void) => subscribeToRootState(navigationRef, onStoreChange),
+        (onStoreChange: () => void): (() => void) => subscribeToRoot(navigationRef, onStoreChange),
         [navigationRef],
     );
-    const getSnapshot = useCallback((): NavigationState | undefined => readRootState(navigationRef), [navigationRef]);
+    const getSnapshot = useCallback((): NavigationState | undefined => readRoot(navigationRef).state, [navigationRef]);
     const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
     return state === undefined ? undefined : selector(state as NavigationState<ParamList>);

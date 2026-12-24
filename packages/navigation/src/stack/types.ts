@@ -21,6 +21,10 @@ type StackTransitionData = {
 /**
  * Events the stack navigator emits on top of React Navigation's core events. Each stack screen emits them from its
  * native page's signals, and screen `listeners` receive them whether animation is enabled or disabled.
+ *
+ * libadwaita does not report when a dialog's animation ends, so a screen presented as a dialog emits `transitionEnd`
+ * right after `transitionStart`. When it closes, it has left the navigation state, so only listeners added with
+ * `navigation.addListener` receive the events.
  */
 type StackNavigationEventMap = {
     /** A page starts showing or hiding. */
@@ -45,17 +49,39 @@ type StackHeaderBack = {
 type StackNavigationOptions = HeaderOptions & {
     /** Renders a custom top bar instead of the default `AdwHeaderBar`, in the screen's navigation and route context. */
     header?: (props: StackHeaderProps) => ReactNode;
-    /** Whether the default header bar shows Adwaita's back button; defaults to `true`. */
+    /**
+     * Whether the default header bar shows Adwaita's back button, or the close button of a screen presented as a dialog;
+     * defaults to `true`.
+     */
     headerBackVisible?: boolean;
-    /** Whether the user can pop this page with the back button, Escape, Alt+Left or a swipe; defaults to `true`. */
+    /**
+     * Whether the user can pop this page with the back button, Escape, Alt+Left or a swipe, or close the dialog it is
+     * presented as; defaults to `true`.
+     */
     canPop?: boolean;
-    /** Whether pushing and popping this page animates; defaults to `"default"`. */
+    /**
+     * Whether pushing and popping this page animates; defaults to `"default"`. A screen presented as a dialog always
+     * animates.
+     */
     animation?: "default" | "none";
+    /**
+     * How the screen is presented over the one beneath it; defaults to `"card"`, a page of the navigation view.
+     * `"modal"` presents it in an `AdwDialog` over the window, which takes the natural size of the screen's content and
+     * pops the screen when the user closes it. The first screen of a stack is always a page, and every screen above a
+     * modal one is a dialog too, since a page cannot cover a dialog. Such a screen starts again in its initial state
+     * when it turns into a page because the modal one beneath it was removed.
+     *
+     * An open dialog stays over the window when the app focuses another tab or drawer screen, so pop it first.
+     *
+     * Guard a modal screen against closing with `usePreventRemove`. A `beforeRemove` listener runs once the dialog has
+     * closed, so preventing the action there opens the screen again in its initial state.
+     */
+    presentation?: "card" | "modal";
 };
 
 /** Props of the stack navigator beyond the options every navigator shares. */
 type StackNavigationConfig = {
-    /** Whether pressing Escape pops the visible page; defaults to `true`. */
+    /** Whether pressing Escape pops the visible page or closes the visible modal screen; defaults to `true`. */
     popOnEscape?: boolean;
 };
 

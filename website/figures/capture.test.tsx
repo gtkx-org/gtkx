@@ -53,6 +53,7 @@ import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
 import { UnlockDialog } from "./guide/modals-unlock-dialog.js";
 import { App as DrawerApp } from "./guide/navigation-drawer.js";
+import { Cards } from "./guide/navigation-modal.js";
 import { Mail as SplitMail } from "./guide/navigation-split-view.js";
 import { Notes } from "./guide/navigation-stack.js";
 import * as buttonStories from "./guide/storybook/button.stories.js";
@@ -935,6 +936,18 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open note 42" }));
                 await screen.findByText("Showing note 42");
                 await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Back" });
+            },
+        },
+    ],
+    [
+        "guide-navigation-modal",
+        <NavigationWindow title="Board" width={360} height={260}>
+            <Cards />
+        </NavigationWindow>,
+        {
+            prepare: async () => {
+                await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open card 7" }));
+                await screen.findByText("Editing card 7");
             },
         },
     ],

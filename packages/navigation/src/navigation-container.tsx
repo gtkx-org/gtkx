@@ -6,7 +6,7 @@ import type {
     PartialState,
     Route,
 } from "@react-navigation/core";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 import {
     BaseNavigationContainer,
     createNavigationContainerRef as createCoreContainerRef,
@@ -14,7 +14,7 @@ import {
 } from "@react-navigation/core";
 import { useEffect } from "react";
 import type { TabViewNavigationState } from "./tab-view/types.js";
-import { publishRootState } from "./shared/root-state-store.js";
+import { clearRoot, publishRoot } from "./shared/root-store.js";
 import { useAdwaitaTheme } from "./theme.js";
 
 /** State of a navigator in the tree of a {@link NavigationContainer}. Only a tab view navigator sets `pinnedKeys` and `parents`. */
@@ -89,6 +89,14 @@ const useNavigationContainerRef: <
 /** Hosts the navigation tree: render it once at the root, around the navigators. */
 const NavigationContainer: NavigationContainerComponent = NavigationContainerInner as NavigationContainerComponent;
 
+const publishReadyRoot = (containerRef: RefObject<NavigationContainerRef<ParamListBase> | null>): void => {
+    const container = containerRef.current;
+
+    if (container?.isReady() === true) {
+        publishRoot(containerRef, { state: container.getRootState(), options: container.getCurrentOptions() });
+    }
+};
+
 function NavigationContainerInner({
     ref,
     theme,
@@ -104,12 +112,15 @@ function NavigationContainerInner({
             return undefined;
         }
 
-        if (containerRef.current?.isReady() === true) {
-            publishRootState(containerRef, containerRef.current.getRootState());
-        }
+        publishReadyRoot(containerRef);
+
+        const unsubscribe = containerRef.current?.addListener("options", ({ data }) => {
+            publishRoot(containerRef, { options: data.options });
+        });
 
         return () => {
-            publishRootState(containerRef, undefined);
+            unsubscribe?.();
+            clearRoot(containerRef);
         };
     }, [containerRef]);
 
@@ -120,14 +131,14 @@ function NavigationContainerInner({
             theme={theme ?? adwaitaTheme}
             onReady={() => {
                 if (containerRef !== null) {
-                    publishRootState(containerRef, containerRef.current?.getRootState());
+                    publishReadyRoot(containerRef);
                 }
 
                 onReady?.();
             }}
             onStateChange={(state) => {
                 if (containerRef !== null) {
-                    publishRootState(containerRef, state);
+                    publishRoot(containerRef, { state });
                 }
 
                 onStateChange?.(state);

@@ -1,7 +1,6 @@
 import type { ParamListBase, RouteProp, StackNavigationState } from "@react-navigation/core";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
-import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -12,7 +11,6 @@ import {
     AdwNavigationSplitView,
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
-import { GtkEventControllerKey } from "@gtkx/jsx/gtk";
 import { CommonActions, NavigationProvider, StackActions } from "@react-navigation/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type {
@@ -21,6 +19,7 @@ import type {
     SplitViewNavigationConfig,
     SplitViewNavigationHelpers,
 } from "./types.js";
+import { EscapeGuard } from "../shared/escape-guard.js";
 import { HeaderBar } from "../shared/header-bar.js";
 import { requireDescriptor } from "../shared/routes.js";
 import { StackView } from "../stack/stack-view.js";
@@ -39,7 +38,6 @@ type SplitViewProps = SplitViewNavigationConfig & {
 
 const PACK_TYPES = { start: Gtk.PackType.START, end: Gtk.PackType.END } as const;
 const CONTENT_TITLE = "Content";
-const ESCAPE_KEYVAL = Gdk.KEY_Escape;
 
 const hasContent = (state: { routes: readonly unknown[] }): boolean => state.routes.length > 1;
 const isContentFocused = (state: { index: number }): boolean => state.index > 0;
@@ -136,13 +134,6 @@ const useWidenedFocus = (
         }
     }, [isUnfocused, navigation]);
 };
-
-const EscapeGuard = (): ReactNode => (
-    <GtkEventControllerKey
-        propagationPhase={Gtk.PropagationPhase.BUBBLE}
-        onKeyPressed={(keyval) => keyval === ESCAPE_KEYVAL}
-    />
-);
 
 const SidebarPage = ({ descriptor }: { descriptor: SplitViewDescriptor }): ReactNode => {
     const { route, options, navigation } = descriptor;

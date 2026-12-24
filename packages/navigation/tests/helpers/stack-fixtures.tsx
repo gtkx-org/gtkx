@@ -56,6 +56,7 @@ type StackOptions = {
     home?: StackNavigationOptions;
     details?: StackNavigationOptions;
     settings?: StackNavigationOptions;
+    compose?: StackNavigationOptions;
     container?: Partial<NavigationContainerProps<RootParams>>;
     isAnimated?: boolean;
     callbacks?: Callbacks;
@@ -307,7 +308,7 @@ const buildStack = (options: StackOptions = {}): ReactNode => (
                     options={{ title: "Details Page", ...options.details }}
                 />
                 <Stack.Screen name="Settings" component={Settings} options={options.settings} />
-                <Stack.Screen name="Compose" component={Compose} />
+                <Stack.Screen name="Compose" component={Compose} options={options.compose} />
                 <Stack.Screen name="Draft" component={Draft} />
             </Stack.Navigator>
         </NavigationContainer>

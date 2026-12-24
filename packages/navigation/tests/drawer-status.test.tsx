@@ -1,5 +1,13 @@
+import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { NavigationContainer } from "@gtkx/navigation";
+import { GtkLabel, GtkToggleButton } from "@gtkx/jsx/gtk";
+import {
+    createStackNavigator,
+    DrawerActions,
+    NavigationContainer,
+    useDrawerStatus,
+    useNavigation,
+} from "@gtkx/navigation";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,6 +27,76 @@ import {
 const clickButton = async (name: string): Promise<void> => {
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name }));
 };
+
+const InnerStack = createStackNavigator();
+
+const SidebarToggle = (): ReactNode => {
+    const navigation = useNavigation();
+    const isOpen = useDrawerStatus() === "open";
+
+    return (
+        <GtkToggleButton
+            label="Sidebar"
+            active={isOpen}
+            onToggled={(button) => {
+                if (button.getActive() !== isOpen) {
+                    navigation.dispatch(DrawerActions.toggleDrawer());
+                }
+            }}
+        />
+    );
+};
+
+const StatusLabel = ({ name }: { name: string }): ReactNode => <GtkLabel label={`${name}: ${useDrawerStatus()}`} />;
+
+const StackSection = (): ReactNode => (
+    <InnerStack.Navigator screenOptions={{ headerStart: <SidebarToggle /> }}>
+        <InnerStack.Screen name="List">{() => <StatusLabel name="Nested" />}</InnerStack.Screen>
+    </InnerStack.Navigator>
+);
+
+const sidebarToggle = (): Gtk.ToggleButton =>
+    screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Sidebar", as: Gtk.ToggleButton });
+
+describe("drawer - useDrawerStatus", () => {
+    it("follows the sidebar in the screens and the header of a nested stack", async () => {
+        await render(
+            <NavigationContainer>
+                <Drawer.Navigator>
+                    <Drawer.Screen name="Notes" component={StackSection} options={{ headerShown: false }} />
+                </Drawer.Navigator>
+            </NavigationContainer>,
+        );
+
+        expect(await screen.findByText("Nested: open")).toBeVisible();
+        expect(sidebarToggle().getActive()).toBe(true);
+        await userEvent.click(sidebarToggle());
+        expect(await screen.findByText("Nested: closed")).toBeVisible();
+        expect(sidebarToggle().getActive()).toBe(false);
+        expect(querySidebarLabel("Notes")).toBeNull();
+        await userEvent.click(sidebarToggle());
+        expect(await screen.findByText("Nested: open")).toBeVisible();
+        expect(querySidebarLabel("Notes")).not.toBeNull();
+    });
+
+    it("reads the initial status in the drawer's own content", async () => {
+        await render(
+            <NavigationContainer>
+                <Drawer.Navigator defaultStatus="closed" drawerContent={() => <StatusLabel name="Sidebar" />}>
+                    <Drawer.Screen name="Notes">{() => <StatusLabel name="Screen" />}</Drawer.Screen>
+                </Drawer.Navigator>
+            </NavigationContainer>,
+        );
+
+        expect(await screen.findByText("Screen: closed")).toBeVisible();
+        await userEvent.click(toggleButton());
+        expect(await screen.findByText("Sidebar: open")).toBeVisible();
+    });
+
+    it("throws outside a drawer navigator", async () => {
+        await expect(render(<StatusLabel name="Lost" />)).rejects.toThrow();
+    });
+});
 
 describe("drawer - status", () => {
     it("closes and reopens the sidebar from the Toggle Sidebar button", async () => {

@@ -18,7 +18,7 @@ import { ScenePage } from "../shared/scene-page.js";
 import { usePopToTopOnBlur } from "../shared/use-pop-to-top-on-blur.js";
 import { DrawerCollapsedContext } from "./drawer-collapsed-context.js";
 import { DrawerItemList } from "./drawer-item-list.js";
-import { getDrawerStatus } from "./drawer-status.js";
+import { DrawerStatusContext, getDrawerStatus } from "./drawer-status.js";
 
 type DrawerViewProps = DrawerNavigationConfig & {
     state: DrawerNavigationState<ParamListBase>;
@@ -131,36 +131,39 @@ const DrawerView = ({ state, navigation, descriptors, drawerContent, ...config }
     const descriptor = requireDescriptor(descriptors, focused.key);
     const onShowSidebarChanged = useSidebarSync(navigation);
     const contentProps = { state, navigation, descriptors };
+    const status = getDrawerStatus(state);
     const sidebar = drawerContent === undefined ? <DrawerContent {...contentProps} /> : drawerContent(contentProps);
     usePopToTopOnBlur(state, descriptors, navigation);
     useCloseOnNavigate(state, navigation, collapsed);
 
     return (
         <DrawerCollapsedContext value={collapsed}>
-            <AdwOverlaySplitView
-                collapsed={collapsed}
-                showSidebar={getDrawerStatus(state) === "open"}
-                sidebarPosition={PACK_TYPES[sidebarPosition]}
-                pinSidebar={pinSidebar}
-                minSidebarWidth={minSidebarWidth}
-                maxSidebarWidth={maxSidebarWidth}
-                sidebarWidthFraction={config.sidebarWidthFraction}
-                onNotifyShowSidebar={onShowSidebarChanged}
-                sidebar={<>{sidebar}</>}
-            >
-                <AdwToolbarView top={<DrawerHeader descriptor={descriptor} navigation={navigation} />}>
-                    <AdwViewStack visibleChildName={focused.key}>
-                        {state.routes.map((route) => (
-                            <DrawerPage
-                                key={route.key}
-                                descriptor={requireDescriptor(descriptors, route.key)}
-                                isFocused={route.key === focused.key}
-                                isLoaded={route.key === focused.key || state.preloadedRouteKeys.includes(route.key)}
-                            />
-                        ))}
-                    </AdwViewStack>
-                </AdwToolbarView>
-            </AdwOverlaySplitView>
+            <DrawerStatusContext value={status}>
+                <AdwOverlaySplitView
+                    collapsed={collapsed}
+                    showSidebar={status === "open"}
+                    sidebarPosition={PACK_TYPES[sidebarPosition]}
+                    pinSidebar={pinSidebar}
+                    minSidebarWidth={minSidebarWidth}
+                    maxSidebarWidth={maxSidebarWidth}
+                    sidebarWidthFraction={config.sidebarWidthFraction}
+                    onNotifyShowSidebar={onShowSidebarChanged}
+                    sidebar={<>{sidebar}</>}
+                >
+                    <AdwToolbarView top={<DrawerHeader descriptor={descriptor} navigation={navigation} />}>
+                        <AdwViewStack visibleChildName={focused.key}>
+                            {state.routes.map((route) => (
+                                <DrawerPage
+                                    key={route.key}
+                                    descriptor={requireDescriptor(descriptors, route.key)}
+                                    isFocused={route.key === focused.key}
+                                    isLoaded={route.key === focused.key || state.preloadedRouteKeys.includes(route.key)}
+                                />
+                            ))}
+                        </AdwViewStack>
+                    </AdwToolbarView>
+                </AdwOverlaySplitView>
+            </DrawerStatusContext>
         </DrawerCollapsedContext>
     );
 };
