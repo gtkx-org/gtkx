@@ -271,39 +271,45 @@ fn query_sources(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>, poll: bool) -> 
 }
 
 /// Runs one iteration of the main context without blocking, as `g_main_context_iteration` does.
-fn iterate(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
-    let sources = query_sources(ctx, fds, true);
+/// Without `poll`, descriptors that became ready since the last iteration wait for a later one.
+fn iterate(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>, poll: bool) -> Sources {
+    let sources = query_sources(ctx, fds, poll);
     unsafe { g_main_context_dispatch(ctx) };
     sources
 }
 
 /// How long a round keeps dispatching once it has run idle work, at `G_PRIORITY_DEFAULT_IDLE` or
-/// below. `GLib` would dispatch the host's I/O, as descriptor sources at default priority, before
-/// such work, so the round returns to the host soon after it starts. The budget trades the host's
-/// latency for idle throughput: every host turn waits up to this long while idle work stays ready,
-/// and idle work gets this long per turn while the host is busy.
+/// below, or has spent its dispatch budget. `GLib` would dispatch the host's I/O, as descriptor
+/// sources at default priority, before idle work, so the round returns to the host soon after such
+/// work starts. The budget trades the host's latency for idle throughput: every host turn waits up
+/// to this long while idle work stays ready, and idle work gets this long per turn while the host
+/// is busy, also when every round spends its dispatch budget on a frame.
 const IDLE_BUDGET: Duration = Duration::from_micros(250);
 
 /// The iterations the runloop dispatches between two turns of the host's own work.
 struct Round {
     started: Instant,
-    idle_started: Option<Instant>,
+    /// When idle work's turn began: with the first iteration that ran some, or once the dispatch
+    /// budget was spent.
+    idle_turn_started: Option<Instant>,
 }
 
 impl Round {
     fn start() -> Self {
         Self {
             started: Instant::now(),
-            idle_started: None,
+            idle_turn_started: None,
         }
     }
 
-    /// Dispatches ready sources until none is left, the budget is spent, a callback tears the
-    /// runloop down, or [`IDLE_BUDGET`] has passed since the round first ran idle work. Work above
-    /// idle priority, such as GTK's frame clock and layout, keeps the whole budget. It also returns
-    /// after an iteration that called JavaScript, with `true` while the round goes on, for a host
-    /// that runs the microtasks such an iteration queues only once the dispatch returns. Node runs
-    /// them when the iteration's callback scope closes, so the libuv backend calls it again at once.
+    /// Dispatches ready sources until none is left, a callback tears the runloop down, or
+    /// [`IDLE_BUDGET`] has passed since the round first ran idle work or spent `dispatch_budget`.
+    /// Work above idle priority, such as GTK's frame clock and layout, keeps the whole budget. Past
+    /// it, an iteration polls no descriptors, so that a compositor that already asked for the next
+    /// frame does not get it before idle work has had its turn. It also returns after an iteration
+    /// that called JavaScript, with `true` while the round goes on, for a host that runs the
+    /// microtasks such an iteration queues only once the dispatch returns. Node runs them when the
+    /// iteration's callback scope closes, so the libuv backend calls it again at once.
     fn dispatch(
         &mut self,
         ctx: *mut GMainContext,
@@ -314,18 +320,20 @@ impl Round {
         loop {
             let calls = crate::ffi::closure::javascript_calls();
             let iteration_started = Instant::now();
-            let sources = crate::host::node_env::run_dispatch_scope(|| iterate(ctx, fds));
+            let poll = self.started.elapsed() < dispatch_budget;
+            let sources = crate::host::node_env::run_dispatch_scope(|| iterate(ctx, fds, poll));
             if sources
                 .priority
                 .is_some_and(|priority| priority >= G_PRIORITY_DEFAULT_IDLE)
             {
-                self.idle_started.get_or_insert(iteration_started);
+                self.idle_turn_started.get_or_insert(iteration_started);
+            } else if self.started.elapsed() >= dispatch_budget {
+                self.idle_turn_started.get_or_insert_with(Instant::now);
             }
             if !sources.ready
                 || self
-                    .idle_started
-                    .is_some_and(|idle| idle.elapsed() >= IDLE_BUDGET)
-                || self.started.elapsed() >= dispatch_budget
+                    .idle_turn_started
+                    .is_some_and(|idle_turn| idle_turn.elapsed() >= IDLE_BUDGET)
                 || !installed()
             {
                 return false;

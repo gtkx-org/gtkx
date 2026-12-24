@@ -96,7 +96,7 @@ const runBudget = async (): Promise<void> => {
     assert(calls > firstTurnCalls);
     assert.equal(remove(source), true);
     quit();
-    process.stdout.write(JSON.stringify({ firstTurnCalls, mostCallsPerTurn, timers }));
+    process.stdout.write(JSON.stringify({ mostCallsPerTurn, timers }));
 };
 
 const runContinued = async (): Promise<void> => {
@@ -230,6 +230,65 @@ const runIdleBehindRedraw = async (): Promise<void> => {
     assert.equal(remove(source), true);
     quit();
     process.stdout.write(JSON.stringify({ idleCalls, turns }));
+};
+
+const spendDispatchBudget = (): void => {
+    let now = performance.now();
+    const end = now + 5;
+    while (now < end) {
+        now = performance.now();
+    }
+};
+
+const runIdleBehindFrame = async (): Promise<void> => {
+    const { idle, quit } = await runtime();
+    let didRunIdleWork = false;
+    idle(200, () => {
+        didRunIdleWork = true;
+        return false;
+    });
+    for (let turn = 0; turn < 50; turn += 1) {
+        idle(120, () => {
+            spendDispatchBudget();
+            return false;
+        });
+        await nextTurn();
+    }
+    quit();
+    process.stdout.write(String(didRunIdleWork));
+};
+
+const runIdleBehindInput = async (): Promise<void> => {
+    const { t, idle, remove, quit } = await runtime();
+    const callback = t.callback([t.int32, t.uint32, t.buffer], t.boolean, {
+        hasUserData: true,
+        hasDestroy: true,
+        userDataIndex: 2,
+    });
+    const watch = t.bind("libglib-2.0.so.0", "g_unix_fd_add_full", [t.int32, t.int32, t.uint32, callback], t.uint32);
+    const pipe = t.bind("libc.so.6", "pipe", [t.buffer], t.int32);
+    const descriptors = new Int32Array(2);
+    assert.equal(pipe(descriptors), 0);
+    const [input, output] = descriptors;
+    assert(input !== undefined && output !== undefined);
+    writeSync(output, Buffer.from("a"));
+    let didRunIdleWork = false;
+    const source = watch(0, input, 1, () => {
+        spendDispatchBudget();
+        return true;
+    });
+    idle(200, () => {
+        didRunIdleWork = true;
+        return false;
+    });
+    for (let turn = 0; turn < 50; turn += 1) {
+        await nextTurn();
+    }
+    assert.equal(remove(source), true);
+    closeSync(input);
+    closeSync(output);
+    quit();
+    process.stdout.write(String(didRunIdleWork));
 };
 
 const runBusyRounds = async (): Promise<void> => {
@@ -492,6 +551,10 @@ if (mode === "budget") {
     await runIdleProgress();
 } else if (mode === "idle-behind-redraw") {
     await runIdleBehindRedraw();
+} else if (mode === "idle-behind-frame") {
+    await runIdleBehindFrame();
+} else if (mode === "idle-behind-input") {
+    await runIdleBehindInput();
 } else if (mode === "busy-rounds") {
     await runBusyRounds();
 } else if (mode === "microtasks") {
