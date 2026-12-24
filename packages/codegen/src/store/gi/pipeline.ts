@@ -6,7 +6,7 @@ import { isEmittableAlias } from "../../analysis/alias-admission.js";
 import { renderAliasTargetTsType } from "../../analysis/ts-type.js";
 import { getParentRef } from "../../gir/ancestry.js";
 import { ModuleContext } from "../../writer/context.js";
-import { renderBootstrapModule } from "./bootstrap.js";
+import { renderBootstrapModule, renderGeneratedClasses } from "./bootstrap.js";
 import { generateCallback } from "./callback.js";
 import { generateClass } from "./class.js";
 import { generateConstant } from "./constant.js";
@@ -27,6 +27,7 @@ type TopologicalState = {
 type NamespaceModule = {
     source: string;
     bootstrapSource: string;
+    registrationSource: string;
 };
 
 const generateNamespaceModule = (namespace: GirNamespace, library: Library): NamespaceModule => {
@@ -37,6 +38,7 @@ const generateNamespaceModule = (namespace: GirNamespace, library: Library): Nam
     return {
         source: context.module.toSource(),
         bootstrapSource: renderBootstrapModule(context),
+        registrationSource: renderGeneratedClasses(context),
     };
 };
 

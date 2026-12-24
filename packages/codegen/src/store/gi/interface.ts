@@ -151,7 +151,14 @@ const generateFoldedInterface = (
         makerName: makerName(className),
         gtypeExpr,
         layout: renderInterfaceLayout(context, iface, callables),
+        prerequisites: iface.prerequisites
+            .map((name) => resolvePrerequisiteReference(context, name))
+            .filter((ref) => ref !== undefined),
     });
+
+    if (iface.glibTypeName !== undefined) {
+        context.generatedClasses.push({ className, glibTypeName: iface.glibTypeName });
+    }
 
     appendElementMetadata(context, iface);
 

@@ -12,6 +12,8 @@ type InterfaceRegistration = {
     makerName: string;
     gtypeExpr?: string | undefined;
     layout?: string | undefined;
+    /** The classes and interfaces an object must have to implement the interface. */
+    prerequisites: string[];
 };
 
 const appendWrapperClassRegistration = (context: ModuleContext, registration: WrapperClassRegistration): void => {
@@ -28,7 +30,7 @@ const appendWrapperClassRegistration = (context: ModuleContext, registration: Wr
 };
 
 const appendInterfaceRegistration = (context: ModuleContext, registration: InterfaceRegistration): void => {
-    const { className, makerName, gtypeExpr, layout } = registration;
+    const { className, makerName, gtypeExpr, layout, prerequisites } = registration;
 
     if (gtypeExpr === undefined) {
         return;
@@ -38,6 +40,11 @@ const appendInterfaceRegistration = (context: ModuleContext, registration: Inter
     const base = `${className}, ${gtypeExpr}, ${makerName}`;
     const args = layout === undefined ? base : `${base}, ${layout}`;
     context.collectRegistration(`registerInterface(${args});`);
+
+    if (prerequisites.length > 0) {
+        context.addRuntimeInternalImport("retainWrapperClasses");
+        context.collectRegistration(`retainWrapperClasses(() => [${prerequisites.join(", ")}]);`);
+    }
 };
 
 export { appendWrapperClassRegistration, appendInterfaceRegistration };
