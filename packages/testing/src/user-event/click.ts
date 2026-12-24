@@ -1,11 +1,15 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
+import type { Step } from "../act.js";
 import { ancestors } from "../traversal.js";
 import { callBooleanGetter, getCallableMethod, getWidgetTypeName } from "../widget-getters.js";
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
+import { clickButton } from "./display-pointer.js";
+import { canUseDisplayPointer, useDisplayPointer } from "./display-press.js";
 import { editableLabelClickGesture, isEditableLabelText } from "./editable-label-click.js";
-import { joinSteps, wrapPointerEvent } from "./event-wrapper.js";
+import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
 import { selectContainerChild, unselectOtherChildren } from "./indexed-children.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
@@ -15,6 +19,8 @@ import {
     createPointerSequence,
     crossingSteps,
     isPointerHandled,
+    listensFor,
+    mappedPath,
     type NativeGesture,
     type NativeStop,
     pointerGesturesFor,
@@ -22,6 +28,7 @@ import {
     type PointerSequence,
     type PointerSequenceOptions,
     pressPointer,
+    pressTargetFor,
     releasePointer,
     restPointer,
 } from "./pointer-sequence.js";
@@ -46,11 +53,8 @@ type ClickTarget = {
 /** How GTKX runs the handlers of one of GTK's own click gestures. */
 type GestureModel = (gesture: Gtk.GestureClick) => NativeGesture;
 
-const PRIMARY_BUTTONS: Set<number> = new Set([0, Gdk.BUTTON_PRIMARY]);
 const MENU_ITEM_TYPE_NAME = "GtkModelButton";
 const MENU_BAR_ITEM_TYPE_NAME = "GtkPopoverMenuBarItem";
-
-const isPrimaryGesture = (gesture: Gtk.GestureSingle): boolean => PRIMARY_BUTTONS.has(gesture.getButton());
 
 const isMultipleSelection = (container: Gtk.Widget): boolean =>
     getCallableMethod<[], Gtk.SelectionMode>(container, "getSelectionMode")?.() === Gtk.SelectionMode.MULTIPLE;
@@ -383,10 +387,14 @@ const knownGestureFor = (widget: Gtk.Widget): GestureModel | null => {
     return textGestureFor(widget) ?? itemGestureFor(widget);
 };
 
-/** GTK's own click gestures on the widget that run for a primary press on `target`. */
-const ownClickGestures = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.GestureClick[] =>
+/** GTK's own click gestures on the widget that run for a press of the button, the primary one by default, on `target`. */
+const ownClickGestures = (
+    widget: Gtk.Widget,
+    target: Gtk.Widget,
+    button: number = Gdk.BUTTON_PRIMARY,
+): Gtk.GestureClick[] =>
     queryAllControllers(widget, Gtk.GestureClick).filter(
-        (gesture) => isPrimaryGesture(gesture) && !hasSignalListener(gesture) && runsFor(gesture, widget, target),
+        (gesture) => listensFor(gesture, button) && !hasSignalListener(gesture) && runsFor(gesture, widget, target),
     );
 
 /** GTK's own click gestures of the list box or flow box the widget is a row or child of, which handle a press on it. */
@@ -423,7 +431,9 @@ const gestureTarget = (widget: Gtk.Widget, gestures: NativeGesture[], isHandling
 });
 
 const authoredTargetFor = (widget: Gtk.Widget, target: Gtk.Widget): ClickTarget | null =>
-    pointerGesturesFor(widget, target).some(isPrimaryGesture) ? gestureTarget(widget, [], false) : null;
+    pointerGesturesFor(widget, target).some((gesture) => listensFor(gesture, Gdk.BUTTON_PRIMARY))
+        ? gestureTarget(widget, [], false)
+        : null;
 
 const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
     if (widget instanceof Gtk.WindowHandle) {
@@ -514,6 +524,44 @@ const collectHeldTargets = (target: Gtk.Widget): ClickTarget[] =>
             ),
         );
 
+/**
+ * Whether the widget's own click gesture leaves a press on `target` alone: a window and its title bar take presses to
+ * resize, move and close the window, a notebook takes them on its tabs, and a navigation view on a mouse's back button.
+ */
+const isPressedThrough = (widget: Gtk.Widget, target: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Window ||
+    widget instanceof Gtk.WindowHandle ||
+    widget instanceof Adw.NavigationView ||
+    (widget instanceof Gtk.Notebook &&
+        ancestors(target).some((ancestor) => ancestor.getParent() === widget && ancestor instanceof Gtk.Stack));
+
+/**
+ * Whether a press of the button on `target` reaches a click gesture of a widget library that GTKX does not model, such
+ * as a terminal's or a tab bar's, before one it does. Its handlers read the event, so only a real one runs them.
+ */
+const reachesLibraryGesture = (target: Gtk.Widget, clicked: Gtk.Widget, button: number): boolean => {
+    const isPrimary = button === Gdk.BUTTON_PRIMARY;
+
+    for (const owner of mappedPath(target)) {
+        if (isPressedThrough(owner, target) || (isPrimary && isClickTransparent(owner))) {
+            continue;
+        }
+
+        if (
+            isPrimary &&
+            (nativeClickFor(owner, owner === clicked) !== null || knownGesturesFor(owner, target).length > 0)
+        ) {
+            return false;
+        }
+
+        if (ownClickGestures(owner, target, button).length > 0) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 const toNativeStop = (target: ClickTarget): NativeStop => ({
     widget: target.widget,
     gestures: target.gestures,
@@ -563,6 +611,52 @@ const createHeldSequence = (
                 : undefined,
     });
 
+/**
+ * The steps that press and release a pointer's button on its widget, as often as given. A press that reaches a widget
+ * library's own click gesture is made with the headless display's pointer, whose events that gesture can read. The
+ * click gestures there are then reset, so that they stop counting presses before GTK's double-click time runs out.
+ */
+const clickSteps = function* (sequence: PointerSequence, nPress: number): Generator<Step> {
+    const { state, widget, button, point } = sequence;
+
+    yield* crossingSteps(() => {
+        approachPress(sequence);
+    });
+
+    const target = pressTargetFor(widget, point);
+
+    if (reachesLibraryGesture(target, widget, button) && canUseDisplayPointer(state, widget, point)) {
+        const gestures = mappedPath(target).flatMap((owner) => queryAllControllers(owner, Gtk.GestureClick));
+        sequence.isOnDisplay = true;
+        yield () =>
+            useDisplayPointer(state, widget, point, (pointer, display) =>
+                clickButton(pointer, display, button, nPress),
+            );
+        yield () => {
+            for (const gesture of gestures) {
+                gesture.reset();
+            }
+        };
+
+        return;
+    }
+
+    for (let press = 0; press < nPress; press++) {
+        yield joinSteps(
+            () => {
+                pressPointer(sequence);
+            },
+            () => {
+                releasePointer(sequence);
+            },
+        );
+    }
+
+    yield () => {
+        restPointer(sequence);
+    };
+};
+
 const deliverClick = async (
     state: UserEventState,
     target: Gtk.Accessible,
@@ -571,27 +665,7 @@ const deliverClick = async (
 ): Promise<boolean> => {
     const { widget, at } = await locateTarget(target, options);
     const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY, at);
-    const presses = Array.from({ length: nPress }, () =>
-        joinSteps(
-            () => {
-                pressPointer(sequence);
-            },
-            () => {
-                releasePointer(sequence);
-            },
-        ),
-    );
-
-    await wrapPointerEvent(
-        widget,
-        ...crossingSteps(() => {
-            approachPress(sequence);
-        }),
-        ...presses,
-        () => {
-            restPointer(sequence);
-        },
-    );
+    await wrapPointerSteps(widget, clickSteps(sequence, nPress));
 
     return isPointerHandled(sequence);
 };
@@ -607,4 +681,4 @@ const dblClick = (state: UserEventState, target: Gtk.Accessible, options: Pointe
 const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 3, options);
 
-export { createClickSequence, createHeldSequence, click, dblClick, tripleClick };
+export { clickSteps, createClickSequence, createHeldSequence, click, dblClick, tripleClick };

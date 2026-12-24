@@ -23,7 +23,7 @@ type PointerOptions = {
 };
 
 /** The point in the widget that pointer options give, each coordinate defaulting to the widget's middle. */
-const pointerPoint = (widget: Gtk.Widget, options: PointerOptions): Point => ({
+const pointerPoint = (widget: Gtk.Widget, options: PointerOptions = {}): Point => ({
     x: options.x ?? widget.getWidth() / 2,
     y: options.y ?? widget.getHeight() / 2,
 });
@@ -101,7 +101,8 @@ type PointerSequenceOptions = {
  * once more, as in a double click. A tablet tool's events carry the values of its axes, indexed by `Gdk.AxisUse`.
  * While GTK handles one of the events, `eventState` is the state GDK gives it; while GTK's timers fire, it is none.
  * `origin` is where the widget's top-left corner was in its native when the pointer was pressed at `at`, and `position`
- * where `pressPointer` or `movePointerOnto` last put the pointer in that native.
+ * where `pressPointer` or `movePointerOnto` last put the pointer in that native. `isOnDisplay` tells that the headless
+ * display's pointer makes the presses in its place.
  */
 type PointerSequence = {
     state: UserEventState;
@@ -124,6 +125,7 @@ type PointerSequence = {
     released: Set<NativeStop>;
     tracked: Map<Gtk.Gesture, TrackedGesture>;
     restores: (() => void)[];
+    isOnDisplay: boolean;
 };
 
 const TOP_LEFT: Point = { x: 0, y: 0 };
@@ -160,6 +162,7 @@ const createPointerSequence = (
     released: new Set(),
     tracked: new Map(),
     restores: [],
+    isOnDisplay: false,
 });
 
 /** Replaces methods on an instance until the returned function restores them. */
@@ -472,7 +475,8 @@ const patchGesture = (sequence: PointerSequence, tracked: TrackedGesture): void 
     }
 };
 
-const listensFor = (gesture: PointerGesture, button: number): boolean => {
+/** Whether a gesture handles presses of the button. */
+const listensFor = (gesture: Gtk.GestureSingle, button: number): boolean => {
     const listened = gesture.getButton();
 
     return listened === 0 || listened === button;
@@ -1209,6 +1213,33 @@ const blockHandlers = bindHandlerMatch("g_signal_handlers_block_matched");
 const unblockHandlers = bindHandlerMatch("g_signal_handlers_unblock_matched");
 
 /**
+ * Runs `move`, which moves the display's pointer, while the motion controllers that hold the pointer already receive
+ * none of the given crossings.
+ */
+const withoutCrossings = async <T>(
+    state: UserEventState,
+    crossings: ("enter" | "leave")[],
+    move: () => Promise<T>,
+): Promise<T> => {
+    const entered = [...state.pointerFocus.keys()];
+    const signalIds = crossings.map((crossing) => GObject.signalLookup(crossing, Gtk.EventControllerMotion));
+    const applyToEntered = (apply: typeof blockHandlers): void => {
+        for (const controller of entered) {
+            for (const signalId of signalIds) {
+                apply(controller, signalId);
+            }
+        }
+    };
+    applyToEntered(blockHandlers);
+
+    try {
+        return await move();
+    } finally {
+        applyToEntered(unblockHandlers);
+    }
+};
+
+/**
  * Runs `arrive`, which moves the display's pointer onto a widget. Under `future.v3PointerCrossings`, the pointer is over
  * that widget already, and GTK moves it from then on: it enters the widgets there with the display's pointer, but their
  * motion controllers have received `enter` and do not receive it again.
@@ -1218,22 +1249,34 @@ const handOverPointer = async <T>(state: UserEventState, arrive: () => Promise<T
         return arrive();
     }
 
-    const entered = [...state.pointerFocus.keys()];
-    const signalId = GObject.signalLookup("enter", Gtk.EventControllerMotion);
-
-    for (const controller of entered) {
-        blockHandlers(controller, signalId);
-    }
-
-    try {
+    return withoutCrossings(state, ["enter"], async () => {
         const arrival = await arrive();
         forgetPointer(state);
 
         return arrival;
-    } finally {
-        for (const controller of entered) {
-            unblockHandlers(controller, signalId);
-        }
+    });
+};
+
+/**
+ * Runs `use`, which moves the display's pointer onto a widget and off the window again. The widgets the pointer is over
+ * already keep it: their motion controllers receive neither crossing. Under `future.v3PointerCrossings`, the pointer
+ * then crosses onto the widget GTK picks where it is, as `use` may have hidden the one it was over, and the widgets it
+ * is over take back the `:hover` state GTK cleared.
+ */
+const lendPointer = async (state: UserEventState, use: () => Promise<void>): Promise<void> => {
+    if (!future.v3PointerCrossings) {
+        await withoutCrossings(state, ["enter", "leave"], use);
+
+        return;
+    }
+
+    state.unwatchTarget?.();
+    state.unwatchTarget = null;
+    await withoutCrossings(state, ["enter", "leave"], use);
+    repickPointer(state);
+
+    for (const owner of state.hovered) {
+        owner.setStateFlags(Gtk.StateFlags.PRELIGHT, false);
     }
 };
 
@@ -1255,14 +1298,15 @@ const locateHeldPointer = (sequence: PointerSequence): PressLocation | null => {
     return picked === null ? null : { widget: sequence.widget, point, native, target: picked };
 };
 
-/**
- * Closes the open popovers that hide on a press outside them and that the pressed target is not in, innermost first,
- * and returns whether there were any.
- */
-const dismissPopovers = (target: Gtk.Widget): boolean => {
-    const dismissed = [...traverse(TOPLEVELS)]
+/** The open popovers that hide on a press outside them and that the pressed target is not in, innermost last. */
+const findDismissedPopovers = (target: Gtk.Widget): Gtk.Popover[] =>
+    [...traverse(TOPLEVELS)]
         .filter((widget) => widget instanceof Gtk.Popover)
         .filter((popover) => popover.getAutohide() && popover !== target && !target.isAncestor(popover));
+
+/** Closes the open popovers a press on the target dismisses, innermost first, and returns whether there were any. */
+const dismissPopovers = (target: Gtk.Widget): boolean => {
+    const dismissed = findDismissedPopovers(target);
 
     for (const popover of dismissed.toReversed()) {
         popover.setVisible(false);
@@ -1394,6 +1438,7 @@ const restPointer = (sequence: PointerSequence): void => {
 
 /** Whether a gesture the app added, or GTK's own handling of a widget, received the last press. */
 const isPointerHandled = (sequence: PointerSequence): boolean =>
+    sequence.isOnDisplay ||
     [...sequence.tracked.values()].some((tracked) => tracked.native === null) ||
     [...sequence.released].some((stop) => stop.isHandling);
 
@@ -1409,6 +1454,8 @@ export {
     hoverPointer,
     isPointerHandled,
     leavePointer,
+    lendPointer,
+    listensFor,
     locatePress,
     mappedPath,
     movePointer,
@@ -1417,6 +1464,7 @@ export {
     pointerGesturesFor,
     pointerPoint,
     pointInWidget,
+    findDismissedPopovers,
     pressPointer,
     pressTargetFor,
     releasePointer,

@@ -202,7 +202,16 @@ await user.type(entry, "Replacement");
 await user.click(saveButton);
 ```
 
-Pointer helpers other than `drop` and `dragAndDrop` give legacy controllers no events, because GDK has no public constructor for pointer events; `keyboard` gives them its keys.
+Pointer helpers that do not move the headless display's pointer give legacy controllers no events, because GDK has no public constructor for pointer events; `keyboard` gives them its keys.
+
+Some widgets handle the pointer themselves and read the event, such as a `VteTerminal`, a color swatch, an entry's icon or an `AdwCarousel`. `click`, `pointer` and `scroll` reach them with the headless display's pointer, at the point you give:
+
+```ts
+await userEvent.pointer(terminal, "[MouseRight]", { x: 20, y: 10 });
+expect(await screen.findByText("Open Link")).toBeVisible();
+```
+
+That pointer does not see the buttons and modifiers you hold, and reaches only what is in view. In those cases such a widget receives nothing, so scroll it into view and release the keys first.
 
 ### Keys
 
@@ -212,7 +221,7 @@ Turn on the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/Futur
 
 ### Hover and the pointer
 
-`hover(widget)` moves the pointer onto a widget: the widgets the pointer leaves get `leave`, and the widget under it and its ancestors get `enter` and a motion. The other pointer helpers press, scroll or drop where you ask without moving the pointer, so hover handlers run only in a test that calls `hover` first. A helper is the only thing that moves the pointer. GTK itself, though, enters a widget of an autohide popover when the popover opens, in an app as in a test.
+`hover(widget)` moves the pointer onto a widget: the widgets the pointer leaves get `leave`, and the widget under it and its ancestors get `enter` and a motion. The other pointer helpers press, scroll or drop where you ask without moving the pointer, so hover handlers run only in a test that calls `hover` first, or while a helper borrows the headless display's pointer. A helper is the only thing that moves the pointer. GTK itself, though, enters a widget of an autohide popover when the popover opens, in an app as in a test.
 
 Turn on the [`v3PointerCrossings`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3pointercrossings) future flag to make every pointer helper move the pointer onto its target first, as a user's pointer does. `click(button)` then runs the button's hover handlers before it presses, `hover` followed by `click` on the same widget gives one `enter`, and a `drag` that ends over another widget leaves the dragged widget and enters the other one at the release. `hover` with a button held moves the pointer as GTK's implicit grab does: only the pressed widget gets motion, and the crossing happens at the release. The pointer stays where the last helper left it, so the widgets under it keep the `:hover` state and their motion controllers' `containsPointer()` returns `true`. When the widget under the pointer is hidden or removed, the pointer leaves it at once and enters the widget now under it.
 

@@ -602,19 +602,26 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("picks a color chooser swatch with keys through MCP and says when a click or key did nothing", async () => {
+    it("picks a color chooser swatch with a click and with keys through MCP and says when either did nothing", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
             readyPath,
-            `import { GtkColorChooserWidget } from "@gtkx/jsx/gtk";
-            export const Content = () => <GtkColorChooserWidget name="chooser" useAlpha={false} />;`,
+            `import { GtkBox, GtkColorChooserWidget, GtkLabel } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox>
+                    <GtkColorChooserWidget name="chooser" useAlpha={false} />
+                    <GtkLabel label="Idle" />
+                </GtkBox>
+            );`,
         );
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [chooser] = await queryWidgets(client, { by: "name", value: "chooser" });
+                const [idle] = await queryWidgets(client, { by: "text", value: "Idle" });
                 const [red] = await queryWidgets(client, { by: "role", value: "radio", options: { name: "Red" } });
+                const [green] = await queryWidgets(client, { by: "role", value: "radio", options: { name: "Green" } });
                 const color = async () => {
                     const { text } = await callTool(client, "gtkx_get_widget_props", {
                         widgetId: chooser?.id,
@@ -623,16 +630,17 @@ describe("gtkx mcp", () => {
                     });
                     return (JSON.parse(text) as { properties: { rgba: { value: string } } }).properties.rgba.value;
                 };
-                const click = await callTool(client, "gtkx_click", { widgetId: red?.id });
+                const click = await callTool(client, "gtkx_click", { widgetId: idle?.id });
                 expect(click.isError).toBe(false);
                 expect(click.text).not.toBe("Clicked");
-                expect(await color()).toBe("rgb(255,255,255)");
-                const ignored = await callTool(client, "gtkx_press_keys", { widgetId: red?.id, keys: "x" });
+                expect((await callTool(client, "gtkx_click", { widgetId: red?.id })).text).toBe("Clicked");
+                expect(await color()).toBe("rgb(224,27,36)");
+                const ignored = await callTool(client, "gtkx_press_keys", { widgetId: green?.id, keys: "x" });
                 expect(ignored.text).not.toBe("Pressed keys");
-                expect((await callTool(client, "gtkx_press_keys", { widgetId: red?.id, keys: "{Space}" })).text).toBe(
+                expect((await callTool(client, "gtkx_press_keys", { widgetId: green?.id, keys: "{Space}" })).text).toBe(
                     "Pressed keys",
                 );
-                expect(await color()).toBe("rgb(224,27,36)");
+                expect(await color()).toBe("rgb(51,209,122)");
             });
         });
     });

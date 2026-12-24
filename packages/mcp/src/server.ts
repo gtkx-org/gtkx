@@ -567,9 +567,9 @@ const slideText = (requested: number, value: number): string =>
 
 const UNHANDLED_CLICK =
     "Clicked, but nothing on the widget or its ancestors handled the click. If a menu or popover was open, the click " +
-    "only closed it: click again. GTK's own handling of clicks, as on a color chooser's swatch, needs a real pointer " +
-    "event, which this tool cannot send. If nothing changed, press {Space} or {Enter} on the widget with " +
-    "gtkx_press_keys.";
+    "only closed it: click again. Widgets that handle clicks themselves, such as a color chooser's swatches, need a " +
+    "real pointer, which only a session started with --headless has, while no modifier is held and the widget is in " +
+    "view. If nothing changed, press {Space} or {Enter} on the widget with gtkx_press_keys.";
 
 const focusRedirectText = ({ keyWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
     if (keyWidgetId === undefined) {
@@ -628,9 +628,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "it. A widget a pointer cannot reach, such as one behind an open dialog, is refused with an error " +
                 "naming what blocks it. A widget inside one that cannot receive pointer input, such as a tab " +
                 "overview title, is refused with the widget ID of the ancestor a pointer lands on instead; click " +
-                "that ID. The result says when nothing on the widget or its ancestors handled the click, as with " +
-                "GTK's own widgets such as a color chooser's swatches, which need a real pointer; press {Space} or " +
-                "{Enter} on them with `gtkx_press_keys` instead.",
+                "that ID. The result says when nothing on the widget or its ancestors handled the click. Outside a " +
+                "session started with --headless, that includes widgets that handle clicks themselves, such as a " +
+                "color chooser's swatches; press {Space} or {Enter} on them with `gtkx_press_keys` instead.",
             inputSchema: widgetPointShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<ClickResult>(
@@ -714,7 +714,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "`[MouseRight]` right-clicks: it reaches the click gestures on the " +
                 "widget and its ancestors that listen for the secondary button, such as a `GtkGestureClick` with " +
                 "`button={Gdk.BUTTON_SECONDARY}` that opens a context menu. `[MouseMiddle]` does the same for the " +
-                "middle button, and `[MouseLeft]` clicks like `gtkx_click`. Hold a button with `[MouseRight>]` " +
+                "middle button, and `[MouseLeft]` clicks like `gtkx_click`. In a session started with --headless, a " +
+                "click also opens the menus of text fields, terminals and other widgets that handle it themselves. Hold a button with `[MouseRight>]` " +
                 "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
                 "its center. A widget behind an open dialog is refused with an error naming the dialog.",
             inputSchema: pointerShape,
@@ -755,7 +756,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "`gtkx_press_keys`, so holding {Control} first zooms where an app zooms on Ctrl+wheel. An app that " +
                 "zooms about the pointer may read it from where `gtkx_hover` last put it, so hover the same point " +
                 "first. A scrolled window that no handler stopped, such as the one around a list, moves by `x` and " +
-                "`y` pixels, where a real notch moves it by its page size to the power 2/3. It fails when nothing on " +
+                "`y` pixels, where a real notch moves it by its page size to the power 2/3. In a session started with " +
+                "--headless, a carousel, a terminal or another widget that handles scrolls itself receives whole " +
+                "notches, not pixels. It fails when nothing on " +
                 "the widget or its ancestors receives scrolls, and the result says when nothing handled the scroll, " +
                 "as at the end of a list.",
             inputSchema: scrollShape,

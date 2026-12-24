@@ -3,8 +3,8 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import type { Step } from "../act.js";
 import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
-import { createClickSequence } from "./click.js";
-import { joinSteps, wrapPointerEvent } from "./event-wrapper.js";
+import { clickSteps, createClickSequence } from "./click.js";
+import { wrapPointerSteps } from "./event-wrapper.js";
 import { locateTarget } from "./pointer-target.js";
 import {
     approachPress,
@@ -21,7 +21,8 @@ import {
  * A pointer action token, as in Testing Library: a full click (`[MouseLeft]`, `[MouseRight]`, `[MouseMiddle]`), a
  * button press (`[MouseLeft>]`) or a button release (`[/MouseLeft]`). `click`, `down` and `up` are the left button.
  * The left button clicks the widget as `click` does; the right and middle buttons reach only the gestures listening
- * for them, such as a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` that opens a context menu.
+ * for them, such as a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` that opens a context menu, or the one with
+ * which a text field opens its own.
  */
 type PointerInput =
     | "click"
@@ -91,26 +92,24 @@ const pointerSteps = (
     widget: Gtk.Widget,
     { action, button }: PointerToken,
     options: PointerOptions,
-): Step[] => {
+): Iterable<Step> => {
     const held = state.heldButtons.get(button);
     const sequence = createClickSequence(state, widget, button, options);
-    const approach = crossingSteps(() => {
-        approachPress(sequence);
-    });
-    const press = (): void => {
-        pressPointer(sequence);
-    };
 
     if (action === "click") {
-        return [...approach, joinSteps(press, releaseStep(state, sequence, button)), restStep(sequence)];
+        state.heldButtons.delete(button);
+
+        return clickSteps(sequence, 1);
     }
 
     if (action === "press" && held === undefined) {
         return [
-            ...approach,
+            ...crossingSteps(() => {
+                approachPress(sequence);
+            }),
             () => {
                 state.heldButtons.set(button, sequence);
-                press();
+                pressPointer(sequence);
             },
         ];
     }
@@ -137,7 +136,7 @@ const pointer = async (
     const token = parsePointerInput(input);
     const { widget, at } = await locateTarget(target, options);
 
-    await wrapPointerEvent(widget, ...pointerSteps(state, widget, token, at));
+    await wrapPointerSteps(widget, pointerSteps(state, widget, token, at));
 };
 
 export { pointer, type PointerInput };

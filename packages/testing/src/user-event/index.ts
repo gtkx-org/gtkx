@@ -55,16 +55,22 @@ type UserEvent = {
     /**
      * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can be
      * targeted, as GTK picks it. A widget that is scrolled out of view or covered takes the click as if it were in
-     * view. Gestures on the widget get the point exactly as given. The click reaches GTK's own pointer handling only
-     * where `@gtkx/testing` knows its outcome, as for buttons, switches, spin buttons, text fields, label links, menu
-     * items, rows and tabs. Where a user's click does nothing, neither does this one: an expander toggles only from its
-     * title, so click the text of its label. A click outside an open autohide popover, such as a menu, closes it and
-     * reaches no widget. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or
-     * `{Enter}` on a swatch with `keyboard`, and choose a proposal with the arrow keys and `{Enter}`. A click on a
-     * column view header replaces the sort with that column, where a real click keeps the columns sorted before as
-     * tie-breakers, because GTK offers no public way to add a column to the sort. As in Testing Library, a click that
-     * nothing handles is not an error. Under `future.v3PointerCrossings`, the pointer first moves onto the point as
-     * `hover` moves it, unless it is there already, and stays there.
+     * view. Gestures on the widget get the point exactly as given. `@gtkx/testing` runs GTK's own handling of buttons,
+     * switches, spin buttons, text fields, label links, menu items, rows and tabs. Where a user's click does nothing,
+     * neither does this one: an expander toggles only from its title, so click the text of its label. A click outside
+     * an open autohide popover, such as a menu, closes it and reaches no widget. A click on a column view header
+     * replaces the sort with that column, where a real click keeps the columns sorted before as tie-breakers, because
+     * GTK offers no public way to add a column to the sort. As in Testing Library, a click that nothing handles is not
+     * an error. Under `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless
+     * it is there already, and stays there.
+     *
+     * A click that lands on another widget with a click gesture of its own, such as a color swatch, an entry's icon or
+     * a `VteTerminal`, is made with the headless display's pointer, so the gesture gets the real event it reads. That
+     * pointer moves onto the point, clicks and moves off the window: motion controllers that `hover` has not moved the
+     * pointer onto see it enter, move and leave, handlers get the nearest point Wayland's 1/256 pixel can express, and
+     * the widget's window is raised as for {@link UserEvent.drop}. The widget's own gesture receives nothing, and the
+     * others the click as usual, while a modifier or another button is held, when the point is out of view, and in an
+     * app that `@gtkx/vitest` or `gtkx dev --headless` did not start.
      */
     click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
@@ -241,9 +247,14 @@ type UserEvent = {
      * A scrolled window that no controller stopped moves by the delta in pixels, where a real notch moves it by its
      * page size to the power 2/3. As in GTK, Shift scrolls it along the other axis, and it leaves the scroll to its
      * ancestors when it shows no scrollbar along the delta's axis or already shows the end the delta goes toward. GTK's
-     * own scroll handling of spin buttons, scales, scale buttons, calendars and combo boxes receives the notches; that
-     * of other widgets, such as a libadwaita carousel, reads the real event and does not. Rejects when nothing on the
-     * widget or its ancestors receives scrolls; a scroll that nothing handles is not an error.
+     * own scroll handling of spin buttons, scales, scale buttons, calendars and combo boxes receives the notches.
+     * Rejects when nothing on the widget or its ancestors receives scrolls; a scroll that nothing handles is not an
+     * error.
+     *
+     * A scroll that first reaches another widget with a scroll handler of its own, such as an `AdwCarousel` or a
+     * `VteTerminal`, is made with the headless display's pointer where {@link UserEvent.click} would use it. The wheel
+     * then turns by whole notches, rounded up, and a scrolled window the widget leaves the scroll to moves as for a
+     * user, not in pixels. A carousel ignores the wheel for 150 ms after it turns a page.
      */
     scroll: (widget: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions) => Promise<void>;
     /**
@@ -308,18 +319,20 @@ type UserEvent = {
      * Applies a pointer token, such as `[MouseLeft]` or `[MouseRight>]`, while preserving held-button state. It takes
      * Testing Library's [button tokens](https://testing-library.com/docs/user-event/pointer). `[MouseLeft]` clicks the
      * widget as `click` does, and `[MouseRight]` and `[MouseMiddle]` press and release the other buttons for the
-     * gestures on the widget and its ancestors that listen for them, so `pointer(cell, "[MouseRight]")` opens a
-     * context menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. A trailing `>` only presses a
-     * button, as in `[MouseRight>]`, and a leading `/` releases it. The button is pressed at a point in the widget,
-     * or at its center, and released where it was pressed, whichever widget the release names. Under
+     * gestures on the widget and its ancestors that listen for them, so `pointer(cell, "[MouseRight]")` opens a context
+     * menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. When a widget there has such a gesture
+     * of its own, as a text field, a tab of an `AdwTabBar` or a `VteTerminal` does for its menu, the headless display's
+     * pointer makes the click as for {@link UserEvent.click}. A trailing `>` only presses a button, as in
+     * `[MouseRight>]`, which reaches no such gesture, and a leading `/` releases it. The button is pressed at a point
+     * in the widget, or at its center, and released where it was pressed, whichever widget the release names. Under
      * `future.v3PointerCrossings`, the pointer first moves onto the press point as `hover` moves it, and a release
      * first moves the held pointer onto the point in the widget it names, then crosses onto the widget under it as
      * `drag` does at its release.
      *
      * A gesture's handlers read the pressed button with `getCurrentButton()` and the event's state with
-     * `getCurrentEventState()`, as described for {@link userEvent}. No real pointer event exists, so
-     * `getCurrentEvent()` returns `null`: port upstream code that reads the button from the event, such as
-     * `event.get_button()`, to `getCurrentButton()`.
+     * `getCurrentEventState()`, as described for {@link userEvent}. Unless the headless display's pointer clicks, no
+     * real event exists and `getCurrentEvent()` returns `null`: port upstream code that reads the button from the
+     * event, such as `event.get_button()`, to `getCurrentButton()`.
      */
     pointer: (widget: Gtk.Accessible, input: PointerInput, options?: PointerOptions) => Promise<void>;
 };
@@ -389,8 +402,9 @@ type ScrollReport = { isHandled: boolean };
  * to the release the pressed button's mask, such as `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer,
  * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none. Legacy
  * controllers receive no pointer events from these helpers, `hover` or `scroll`, because GDK has no public
- * constructor for pointer events; they do receive the keys `keyboard` presses and the real pointer's events during
- * `drop` and `dragAndDrop`.
+ * constructor for pointer events; they do receive the keys `keyboard` presses and the events of the headless display's
+ * pointer, which `drop` and `dragAndDrop` move and which `click`, `pointer` and `scroll` use for widgets that handle
+ * the pointer themselves.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
