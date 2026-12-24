@@ -37,8 +37,8 @@ type CallbackSpec = {
     userDataIndex?: number;
 };
 
+/** How calls that a descriptor describes reach a function. Every function wrapped for the descriptor shares it. */
 type CallbackPlan = {
-    fn: Callback;
     effectiveTypes: Descriptor[];
     returnDescriptor: Descriptor;
     hasPrimary: boolean;
@@ -111,6 +111,7 @@ const CALLBACK_TRAITS: Record<CallbackKind, CallbackTraits> = {
     },
 };
 
+const callbackPlans: WeakMap<CallbackSpec, Map<CallbackKind, CallbackPlan>> = new WeakMap();
 const inlineRecords = new Map<number, ExternalObject<CompiledDescriptor>>();
 
 const fillCallerAllocatedBuffer = (descriptor: Descriptor, target: object, source: object): void => {
@@ -241,15 +242,21 @@ const collectRefSeeds = (outParams: OutParam[]): RefSeeds => {
     return seeds;
 };
 
-const applyCallback = (plan: CallbackPlan, thisArg: unknown, inputs: unknown[], outParams: OutParam[]): unknown => {
+const applyCallback = (
+    plan: CallbackPlan,
+    fn: Callback,
+    thisArg: unknown,
+    inputs: unknown[],
+    outParams: OutParam[],
+): unknown => {
     if (!plan.hasRefOutParams) {
-        return plan.fn.apply(thisArg, inputs);
+        return fn.apply(thisArg, inputs);
     }
 
     pushSeedFrame({ argDescriptors: plan.effectiveTypes, instance: thisArg, seeds: collectRefSeeds(outParams) });
 
     try {
-        return plan.fn.apply(thisArg, inputs);
+        return fn.apply(thisArg, inputs);
     } finally {
         popSeedFrame();
     }
@@ -284,22 +291,22 @@ const trimCallbackInputs = (plan: CallbackPlan, wrapped: unknown[]): unknown[] =
 const nativeReturn = (plan: CallbackPlan, primary: unknown): unknown =>
     resultToNative(plan.returnDescriptor, plan.hasPrimary ? primary : undefined);
 
-const runCallbackWithoutOutputs = (plan: CallbackPlan, thisArg: unknown, rawArgs: unknown[]): unknown => {
-    const result = plan.fn.apply(thisArg, trimCallbackInputs(plan, rawArgs));
+const runCallbackWithoutOutputs = (plan: CallbackPlan, fn: Callback, thisArg: unknown, rawArgs: unknown[]): unknown => {
+    const result = fn.apply(thisArg, trimCallbackInputs(plan, rawArgs));
 
     return result === undefined && plan.isSignal && plan.hasPrimary ? signalDefaultReturn : nativeReturn(plan, result);
 };
 
-const runCallback = (plan: CallbackPlan, rawArgs: unknown[]): unknown => {
+const runCallback = (plan: CallbackPlan, fn: Callback, rawArgs: unknown[]): unknown => {
     wrapCallbackArgs(plan, rawArgs);
     const thisArg = getThisArg(plan.isInstanceBound, rawArgs);
 
     if (!plan.hasOutParams) {
-        return runCallbackWithoutOutputs(plan, thisArg, rawArgs);
+        return runCallbackWithoutOutputs(plan, fn, thisArg, rawArgs);
     }
 
     const { inputs, outParams } = partitionCallbackArgs(plan, rawArgs);
-    const result = applyCallback(plan, thisArg, inputs, outParams);
+    const result = applyCallback(plan, fn, thisArg, inputs, outParams);
 
     if (result === undefined && plan.isSignal) {
         return signalDefaultReturn;
@@ -365,14 +372,13 @@ class CallbackMarshalError extends TypeError {
     public override name = "CallbackMarshalError";
 }
 
-function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Callback {
+const compileCallbackPlan = (spec: CallbackSpec, kind: CallbackKind): CallbackPlan => {
     const effectiveTypes = getEffectiveTypes(spec);
     const { isInstanceBound, hasInstanceArg, hasFoldedLengths, hasFoldedInputs, hasUnpackedValues, isSignal } =
         CALLBACK_TRAITS[kind];
     const start = hasInstanceArg ? 1 : 0;
 
-    const plan: CallbackPlan = {
-        fn,
+    return {
         effectiveTypes,
         returnDescriptor: spec.returnDescriptor,
         hasPrimary: spec.returnDescriptor.kind !== "void",
@@ -385,8 +391,14 @@ function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Cal
         foldedInputIndices: planFoldedInputIndices(spec, hasFoldedInputs),
         unpackedValueIndices: planUnpackedValueIndices(effectiveTypes, hasUnpackedValues),
     };
+};
 
-    return (...rawArgs: unknown[]): unknown => runCallback(plan, rawArgs);
+function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Callback {
+    const plan = callbackPlans
+        .getOrInsertComputed(spec, () => new Map())
+        .getOrInsertComputed(kind, () => compileCallbackPlan(spec, kind));
+
+    return (...rawArgs: unknown[]): unknown => runCallback(plan, fn, rawArgs);
 }
 
 export { CallbackMarshalError, isCallerAllocatedOut, wrapCallbackValue, wrapCallback };

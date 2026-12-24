@@ -2,6 +2,7 @@ import { type BoundCall, type CallOptions, type Ref } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 
 import { foldedInputLengthIndices } from "./folded-lengths.js";
+import { identity } from "./numeric-plan.js";
 import { compileDescriptors, type DescriptorPlans } from "./scalar-plan.js";
 import { withTextScope } from "./text.js";
 
@@ -40,7 +41,11 @@ const createCall = (
             throw rejectArgument === undefined ? error : rejectArgument(index, error);
         }
     };
+    const arePassThrough = encoders.every((encoder) => encoder === identity);
     const encodeAll = (values: unknown[]): unknown[] => {
+        if (arePassThrough) {
+            return values;
+        }
         const encoded = values.slice();
         for (let index = 0; index < values.length; index++) {
             encoded[index] = encode(values, index);

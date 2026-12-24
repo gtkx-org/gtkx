@@ -29,7 +29,6 @@ import { compileCallbackDescriptor, resultRejection } from "./scalar-plan.js";
  * the handler returns.
  */
 type ClosureCallback = (...args: never[]) => unknown;
-type ClosureRelease = () => void;
 type ClosureKind = "callback" | "signal";
 
 const N_PARAM_VALUES_INDEX = 2;
@@ -64,10 +63,7 @@ const MARSHAL_T = callbackT(
 
 const marshalPlan = compileCallbackDescriptor(MARSHAL_T);
 const gValueReset = bind(LIB, "g_value_reset", [VALUE_T], voidT);
-const callbackPlans = new Map<string | CallbackDescriptor, ReturnType<typeof compileCallbackDescriptor>>();
-const closureReleaseRegistry: FinalizationRegistry<ClosureRelease> = new FinalizationRegistry((release) => {
-    release();
-});
+const callbackPlans: WeakMap<CallbackDescriptor, ReturnType<typeof compileCallbackDescriptor>> = new WeakMap();
 
 const isLentInPlace = (type: bigint, isStaticScope: boolean): boolean => {
     if (type === resolveBoxedType(VALUE_T)) {
@@ -120,21 +116,15 @@ function createClosure(
     kind: ClosureKind,
     staticScopes: readonly boolean[],
     owner: string | undefined,
-    release?: ClosureRelease,
     isFloating = false,
 ): ExternalObject<Handle> {
     const marshal = marshalFor(callback, kind, staticScopes, owner);
-    const handle = createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
+
+    return createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
         genericMarshal: false,
         isFloating,
     });
-
-    if (release !== undefined) {
-        closureReleaseRegistry.register(marshal, release);
-    }
-
-    return handle;
 }
 
 /**
@@ -143,7 +133,7 @@ function createClosure(
  * implementation returns.
  */
 function newClosure(callback: ClosureCallback, isFloating = false): ExternalObject<Handle> {
-    return createClosure(callback, "callback", [], undefined, undefined, isFloating);
+    return createClosure(callback, "callback", [], undefined, isFloating);
 }
 
 /**
@@ -155,29 +145,25 @@ function newSignalClosure(
     callback: ClosureCallback,
     owner: string,
     staticScopes: readonly boolean[],
-    release?: ClosureRelease,
 ): ExternalObject<Handle> {
-    return createClosure(callback, "signal", staticScopes, owner, release);
+    return createClosure(callback, "signal", staticScopes, owner);
 }
 
-function newCCallbackClosure(
-    key: string | CallbackDescriptor,
-    callback: CallbackDescriptor,
-    fn: unknown,
-    release?: ClosureRelease,
-): ExternalObject<Handle> {
-    const plan = callbackPlans.getOrInsertComputed(key, () => compileCallbackDescriptor(callback));
-    const handle = createFunction(plan.abi.signature, plan.encode(fn), {
+/**
+ * Wraps a function in a `GClosure` that calls it as the C callback `callback` describes. Every closure for one
+ * descriptor shares its plan, so `owner`, which names the function in the error for a result its caller cannot take,
+ * must be the same for all of them.
+ */
+function newCCallbackClosure(callback: CallbackDescriptor, fn: unknown, owner?: string): ExternalObject<Handle> {
+    const plan = callbackPlans.getOrInsertComputed(callback, () =>
+        compileCallbackDescriptor(owner === undefined ? callback : { ...callback, name: owner }),
+    );
+
+    return createFunction(plan.abi.signature, plan.encode(fn), {
         kind: "closure",
         genericMarshal: true,
         isFloating: false,
     });
-
-    if (release !== undefined && typeof fn === "function") {
-        closureReleaseRegistry.register(fn, release);
-    }
-
-    return handle;
 }
 
 /**
@@ -191,7 +177,7 @@ function toClosure(value: unknown, callback?: CallbackDescriptor): ExternalObjec
     if (typeof value === "function") {
         return callback === undefined
             ? newClosure(value as ClosureCallback)
-            : newCCallbackClosure(callback, callback, wrapCallbackValue(callback, value));
+            : newCCallbackClosure(callback, wrapCallbackValue(callback, value));
     }
 
     return getHandle(value as object);

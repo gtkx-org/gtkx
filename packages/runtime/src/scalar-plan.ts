@@ -419,24 +419,19 @@ const ownedResultEncoder = (owner: string | undefined, encodeResults: ResultEnco
     };
 };
 
-const adaptCallback = (
-    shape: CallbackShape,
-    callback: Callback,
-    plans: DescriptorPlans = compileDescriptors(shape.argDescriptors, shape.returnDescriptor),
-): Callback => {
+/** Builds what every function given for `shape` goes through, which wraps one function at a time. */
+const callbackAdapter = (shape: CallbackShape, plans: DescriptorPlans): ((callback: Callback) => Callback) => {
     const args = plans.args.filter((_, index) => index !== shape.userDataIndex);
     const result = plans.returns;
     const counts = foldedOutputLengthIndices(shape);
-
-    const encodeResults = (returned: unknown, values: unknown[], decoded: unknown[]): unknown => {
+    const encode = ownedResultEncoder(shape.name, (returned, values, decoded) => {
         const encodedReturn = result.encode(returned);
         writeCallbackOutputs(args, values, decoded, counts);
 
         return encodedReturn;
-    };
-    const encode = ownedResultEncoder(shape.name, encodeResults);
+    });
 
-    const invoke: Callback = (...values) => {
+    const invoke = (callback: Callback, values: unknown[]): unknown => {
         const decoded = args.map((plan, index) => plan.decode(values[index]));
         const returned = callback(...decoded);
         if (returned === signalDefaultReturn) {
@@ -447,30 +442,25 @@ const adaptCallback = (
     };
 
     if (shape.canThrow !== true) {
-        return invoke;
+        return (callback) =>
+            (...values) =>
+                invoke(callback, values);
     }
 
-    return (...values) => {
-        try {
-            return invoke(...values);
-        } catch (error) {
-            let failure: Error;
+    return (callback) =>
+        (...values) => {
             try {
-                failure = callbackFailure(error);
-            } catch {
-                throw error;
+                return invoke(callback, values);
+            } catch (error) {
+                let failure: Error;
+                try {
+                    failure = callbackFailure(error);
+                } catch {
+                    throw error;
+                }
+                throw failure;
             }
-            throw failure;
-        }
-    };
-};
-
-const encodeCallback = (descriptor: CallbackShape, plans: DescriptorPlans, value: unknown): unknown => {
-    if (value == null) {
-        return value;
-    }
-
-    return adaptCallback(descriptor, value as Callback, plans);
+        };
 };
 
 type NestedDescriptor = Extract<Descriptor, { kind: "array" | "hashtable" | "ref" | "callback" }>;
@@ -501,6 +491,7 @@ const callbackScope = (
 
 const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition => {
     const plans = compileDescriptors(descriptor.argDescriptors, descriptor.returnDescriptor);
+    const adapt = callbackAdapter(descriptor, plans);
     return {
         abi: {
             kind: "callback",
@@ -537,7 +528,7 @@ const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition =>
                 },
             ),
         },
-        encode: (value) => encodeCallback(descriptor, plans, value),
+        encode: (value) => (value == null ? value : adapt(value as Callback)),
         decode: identity,
     };
 };
@@ -809,7 +800,7 @@ const compileDescriptors = (args: Descriptor[], returns: Descriptor): Descriptor
 });
 
 export {
-    adaptCallback,
+    callbackAdapter,
     compileCallbackDescriptor,
     compileDescriptor,
     compileDescriptors,

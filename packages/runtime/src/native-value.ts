@@ -280,6 +280,10 @@ function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unk
     ]);
 }
 
+/** Returns the handle of a native instance, or `null` for a missing one. */
+const instanceToNative = (instance: unknown): ExternalObject<Handle> | null =>
+    instance == null ? null : getHandle(instance);
+
 /**
  * Converts a JavaScript value into the raw form native code expects, unwrapping
  * object, struct, boxed, and fundamental wrappers back to their handles,
@@ -304,9 +308,7 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
         case "boxed":
         case "matchInfo":
         case "fundamental": {
-            const instance = value as object | null | undefined;
-
-            return instance == null ? null : getHandle(instance);
+            return instanceToNative(value);
         }
         case "array": {
             return collectionToNative(descriptor, value);
@@ -317,4 +319,4 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
     }
 }
 
-export { fromNative, isInstanceDescriptor, toNative };
+export { fromNative, instanceToNative, isInstanceDescriptor, toNative };
