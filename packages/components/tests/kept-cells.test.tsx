@@ -106,6 +106,21 @@ function watchRows(): string[] {
     return [watch("item", item), watch("entry", entry)];
 }
 
+/** Watches a widget and every widget in it. */
+function watchTree(widget: Gtk.Widget | null): string[] {
+    const names: string[] = [];
+
+    if (widget !== null) {
+        names.push(watch("widget", widget));
+
+        for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
+            names.push(...watchTree(child));
+        }
+    }
+
+    return names;
+}
+
 const splitView =
     (isCollapsed: boolean): Place =>
     (view) => (
@@ -276,6 +291,39 @@ describe("a list that hides", () => {
             expect(await unfinalized(names)).toEqual([]);
         },
     );
+});
+
+describe("a ColumnView whose removed rows the test holds", () => {
+    it.each<[name: string, leave: Place, isVisible: boolean]>([
+        ["hides and shows", splitView(false), false],
+        ["moves to another parent", splitView(true), true],
+    ])("mounts none of them again when it %s", async (_name, leave, isVisible) => {
+        const log: string[] = [];
+        const stay = splitView(false);
+        const { rerender } = await render(stay(drawView("ColumnView", leaves("a", "b", "c", "d"), log)));
+        const held = screen.getAllByRole(Gtk.AccessibleRole.ROW);
+        const entry = getEntry("a");
+        await rerender(stay(drawView("ColumnView", leaves("a", "b", "c"), log)));
+        await rerender(leave(drawView("ColumnView", leaves("a", "b", "c"), log, isVisible)));
+        await rerender(leave(drawView("ColumnView", leaves("a", "b", "new"), log, isVisible)));
+        await rerender(stay(drawView("ColumnView", leaves("a", "b", "new"), log)));
+
+        expect(held.filter((row) => row.getParent() === null)).toHaveLength(2);
+        expect(log.toSorted()).toEqual(["+a", "+b", "+c", "+d", "+new", "-c", "-d"]);
+        expect(getEntry("a")).toBe(entry);
+        expect(getEntry("new")).toBeRooted();
+    });
+
+    it("frees the widgets of a row the test lets go after the view hides and shows", async () => {
+        const { rerender } = await render(drawView("ColumnView", leaves("a", "b"), []));
+        const held = screen.getAllByRole(Gtk.AccessibleRole.ROW);
+        await rerender(drawView("ColumnView", leaves("a"), []));
+        await rerender(drawView("ColumnView", leaves("a"), [], false));
+        await rerender(drawView("ColumnView", leaves("a"), []));
+        const names = watchTree(held.splice(0).at(-1) ?? null);
+        expect(names).not.toEqual([]);
+        expect(await unfinalized(names)).toEqual([]);
+    });
 });
 
 describe.each(TREE_SHAPES)("the rows of a %s", (shape) => {
