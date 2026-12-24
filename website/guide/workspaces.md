@@ -61,6 +61,24 @@ Importing a namespace that only another app declared fails:
 
 A shared package should declare `@gtkx/react` as a peer dependency, and it imports `@gtkx/gi` and `@gtkx/jsx` subpaths like an app. List it in the dependencies of each app that uses it, so `gtkx dev` loads it through Vite. A shared package resolves the bindings from the workspace root, so it can import any library some app declares; each app that uses it has to declare the libraries the package imports, or `gtkx dev`, `gtkx build` and Vitest stop with an error naming the library.
 
+Export the package's source, so that apps run without building it first and `gtkx dev` refreshes the window when you save one of its components:
+
+```json [packages/ui/package.json]
+{
+    "name": "@example/ui",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "exports": "./src/index.ts",
+    "peerDependencies": {
+        "@gtkx/react": "^2.0.0",
+        "react": "^19.0.0"
+    }
+}
+```
+
+When `exports` names the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn write them into the published `package.json`, but npm does not.
+
 An app's [Storybook](/guide/storybook#stories-from-a-shared-package) configuration can list a shared package's stories with a pattern such as `../../packages/ui/src/**/*.stories.tsx`. A shared package can also run its own tests and Storybook explorer without an `applicationId`, as a [component library](#component-libraries) does.
 
 ### Workspace sources

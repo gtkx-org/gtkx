@@ -136,6 +136,69 @@ export const HelpPage = () => (
 );
 ```
 
+## Module aliases
+
+To import a module by a path that does not depend on the importing file, declare an alias in the [`imports`](https://nodejs.org/api/packages.html#subpath-imports) of `package.json`:
+
+```json [package.json]
+{
+    "imports": {
+        "#/*": "./src/*"
+    }
+}
+```
+
+```tsx [src/pages/home.tsx]
+import { TaskRow } from "#/components/task-row.js";
+```
+
+`tsc`, `gtkx dev`, `gtkx build` and Vitest all resolve it. Do not declare aliases of your own in the `paths` of `tsconfig.json`: `tsc` and `gtkx build` follow them, but `gtkx dev` and Vitest cannot find the module. In a [component library](/guide/workspaces#component-libraries), use relative imports, since the built files keep an alias that points at `src`.
+
+## Plugins from outside the project
+
+An app can load modules that are not part of its project, such as plugins in the user's configuration directory. A plugin cannot import `react` or `@gtkx/jsx` by name, because Node.js looks for packages beside the plugin, and a built app carries its copies inside its bundle. Have it export a function that receives them instead:
+
+```js [~/.config/tasks/plugins/clicks.js]
+export default ({ React, gtk }) =>
+    function Clicks() {
+        const [count, setCount] = React.useState(0);
+
+        return React.createElement(gtk.GtkButton, {
+            label: `Clicked ${count} times`,
+            onClicked: () => setCount(count + 1),
+        });
+    };
+```
+
+The app imports the plugin by its `file:` URL and calls that function. `@vite-ignore` silences Vite's warning that it cannot analyze the import:
+
+```ts [src/plugins.ts]
+import * as gtk from "@gtkx/jsx/gtk";
+import type { ComponentType } from "react";
+import * as React from "react";
+import { pathToFileURL } from "node:url";
+
+const modules = { React, gtk };
+
+type Plugin = (app: typeof modules) => ComponentType;
+
+export const loadPlugin = async (path: string): Promise<ComponentType> => {
+    const plugin: { default: Plugin } = await import(/* @vite-ignore */ pathToFileURL(path).href);
+
+    return plugin.default(modules);
+};
+```
+
+```tsx [src/index.tsx]
+import * as GLib from "@gtkx/gi/glib";
+import { join } from "node:path";
+import { loadPlugin } from "./plugins.js";
+
+const Clicks = await loadPlugin(join(GLib.getUserConfigDir(), "tasks/plugins/clicks.js"));
+```
+
+Passing a whole module, such as `gtk`, keeps every element of it in the production build, so plugins can use elements that the app does not. `gtkx dev` restarts the app when you save a plugin that it loaded.
+
 ## Future flags
 
 The `future` block opts into behavior that will become the default in the next major version, so you can move to it one change at a time.
