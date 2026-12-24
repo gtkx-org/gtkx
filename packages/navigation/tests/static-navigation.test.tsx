@@ -217,7 +217,7 @@ describe("static - nesting and gating", () => {
 
 describe("static - errors", () => {
     it("throws when the static config declares no screens", () => {
-        expect(() => createStackNavigator<Record<never, undefined>>({ screens: {} })).toThrow();
+        expect(() => createStackNavigator({ screens: {} })).toThrow();
     });
 });
 

@@ -102,4 +102,4 @@ export { withAppHandlerName } from "./utils/dismissal.js";
 /** @internal */
 export { takeTabPageOrigin } from "./utils/tab-page-origins.js";
 export type { SettingInput, SettingsSchemaKeys, SettingsSchemaValues, SettingValue } from "./utils/settings.js";
-export type { DistributedOmit } from "@gtkx/utils";
+export type { AllUnionFields, DistributedOmit } from "@gtkx/utils";

@@ -8725,6 +8725,35 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
+    it("relates the props of generic elements when the props of an element are a union", async () => {
+        using directory = createProject();
+        mkdirSync(join(directory.path, "src"));
+        writeFileSync(
+            join(directory.path, "src", "props.ts"),
+            `export type FaceProps =
+                | { face: "text"; caption: string; glyph?: never }
+                | { face: "picture"; glyph: string };`,
+        );
+        await generateBindings({
+            cwd: directory.path,
+            config: {
+                applicationId: "org.gtkx.UnionProps",
+                elements: { config: { GtkButton: { props: { module: "./src/props.ts", export: "FaceProps" } } } },
+            },
+        });
+        const consumer = `import { type ComponentProps, createElement, type ElementType } from "react";
+            import { GtkButton } from "@gtkx/jsx/gtk";
+            declare const mount: <T extends ElementType>(props: ComponentProps<T>) => void;
+            export const relay = <T extends ElementType>(props: ComponentProps<T>) => mount(props);
+            export const button: ComponentProps<"GtkButton"> = { face: "text", caption: "Hi", hexpand: true };
+            // @ts-expect-error
+            export const mistyped: ComponentProps<"GtkButton"> = { face: "text", caption: 42 };
+            export const text = createElement(GtkButton, { face: "text", caption: "Hi" });
+            // @ts-expect-error
+            export const mixed = createElement(GtkButton, { face: "text", caption: "Hi", glyph: "go-home" });`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("binds Glitter's GIR files before the project's own only under future.v3UseGlitter", async () => {
         using directory = createProject();
         const version = "50.99";
