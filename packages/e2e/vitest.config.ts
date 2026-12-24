@@ -22,6 +22,8 @@ const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
 
 const CONFIGURED_CONTROLLED_PROPS_TEST = "tests/react/configured-controlled-props.test.tsx";
 
+const DBUS_TEST = "tests/react/dbus.test.tsx";
+
 const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
 
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
@@ -73,6 +75,7 @@ export default defineConfig({
                 [MISPLACED_ELEMENTS_TEST],
                 "gtkx.child-placement-errors.config.ts",
             ),
+            project("react-e2e-closed-reply-descriptors", [DBUS_TEST], "gtkx.closed-reply-descriptors.config.ts"),
             project("react-e2e-real-key-events", [VIM_INPUT_METHOD_TEST], "gtkx.real-key-events.config.ts"),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],

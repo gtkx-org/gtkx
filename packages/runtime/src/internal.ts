@@ -120,6 +120,7 @@ export type {
     WritablePropertyValue,
 } from "./property-types.js";
 export { createRegexBindings } from "./regex.js";
+export { areReplyDescriptorsClosed, closeReplyDescriptors } from "./reply-descriptors.js";
 export {
     collectWrappers,
     describeValueKind,

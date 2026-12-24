@@ -685,6 +685,18 @@ type FutureOptions = {
      * @defaultValue `false`: the ids are any `string`
      */
     v3TypedFormChoices?: boolean | undefined;
+    /**
+     * Whether an object exported with `Gio.exportDBusObject` closes the file descriptors a method returns once its
+     * reply is sent. A descriptor that stands for a lock, such as a pipe's write end, is then released when the client
+     * closes its copy.
+     *
+     * Return a new `Gio.UnixFDList` from each call, since the reply empties the list. To keep a descriptor open, add it
+     * with `append`, which duplicates it, instead of passing it to `newFromArray`.
+     *
+     * @defaultValue `false`: the descriptors stay open until the list is garbage collected, and GTKX logs a warning in
+     * development when a method returns a list again
+     */
+    v3ClosedReplyDescriptors?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -728,6 +740,7 @@ type ResolvedConfig = {
         v3KeptExpandedIds: boolean;
         v3ExactNavigationTypes: boolean;
         v3TypedFormChoices: boolean;
+        v3ClosedReplyDescriptors: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -903,6 +916,7 @@ const futureSchema = z.strictObject({
     v3KeptExpandedIds: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactNavigationTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3TypedFormChoices: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ClosedReplyDescriptors: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1095,6 +1109,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3KeptExpandedIds: config.future?.v3KeptExpandedIds === true,
         v3ExactNavigationTypes: config.future?.v3ExactNavigationTypes === true,
         v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
+        v3ClosedReplyDescriptors: config.future?.v3ClosedReplyDescriptors === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

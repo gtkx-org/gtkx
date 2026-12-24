@@ -1,11 +1,17 @@
-import { execFile } from "node:child_process";
-import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { once as onceEmitted } from "node:events";
+import { closeSync, constants, fstatSync, mkdtempDisposableSync, openSync, readFileSync } from "node:fs";
+import { Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
+import "@gtkx/react";
 import { once } from "@gtkx/runtime";
-import { afterEach, describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
+import { future } from "virtual:gtkx-config";
+import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 
 const SHAPES_XML = `<node>
   <!-- Every argument shape the helpers pack and unpack -->
@@ -73,6 +79,29 @@ const COUNTER_XML = `<node>
   </interface>
 </node>`;
 
+const PLAYLIST_XML = `<node>
+  <interface name="com.example.Playlist">
+    <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="invalidates"/>
+    <property name="Tracks" type="as" access="read"/>
+    <property name="Title" type="s" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="true"/>
+    </property>
+  </interface>
+  <interface name="com.example.Queue">
+    <property name="Next" type="s" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="invalidates"/>
+    </property>
+  </interface>
+</node>`;
+
+const LOCKS_XML = `<node>
+  <interface name="com.example.Locks">
+    <method name="Take">
+      <arg type="h" name="lock" direction="out"/>
+    </method>
+  </interface>
+</node>`;
+
 const BUS_XML = `<node>
   <interface name="org.freedesktop.DBus">
     <method name="RequestName">
@@ -91,6 +120,8 @@ const SHAPES_PATH = "/com/example/Shapes";
 const SHAPES = "com.example.Shapes";
 const COUNTER_PATH = "/com/example/Counter";
 const COUNTER = "com.example.Counter";
+const LOCKS_PATH = "/com/example/Locks";
+const LOCKS = "com.example.Locks";
 const FAILED = "org.freedesktop.DBus.Error.Failed";
 const THIS_FILE = fileURLToPath(import.meta.url);
 const CLIENT_FIXTURE = fileURLToPath(new URL("../fixtures/dbus-client.ts", import.meta.url));
@@ -104,18 +135,22 @@ afterEach(() => {
     }
 });
 
-const connect = async (): Promise<Gio.DBusConnection> => {
+const openConnection = (): Promise<Gio.DBusConnection> => {
     const address = process.env.DBUS_SESSION_BUS_ADDRESS;
 
     if (address === undefined) {
         throw new Error("The test needs its private session bus");
     }
 
-    const connection = await Gio.DBusConnection.newForAddress(
+    return Gio.DBusConnection.newForAddress(
         address,
         Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
         null,
     );
+};
+
+const connect = async (): Promise<Gio.DBusConnection> => {
+    const connection = await openConnection();
     cleanups.push(() => {
         connection.closeSync(null);
     });
@@ -259,6 +294,42 @@ const exportCounter = (service: Gio.DBusConnection) => {
             return value;
         },
     });
+};
+
+const exportLocks = async (take: () => unknown) => {
+    const service = await connect();
+    const xml: string = LOCKS_XML;
+    disposeAfterTest(Gio.exportDBusObject(service, LOCKS_PATH, xml, LOCKS, { Take: take }));
+
+    return Gio.createDBusProxy(await connect(), service.getUniqueName(), LOCKS_PATH, LOCKS_XML, LOCKS);
+};
+
+const closeDescriptors = (fdList: Gio.UnixFDList | null): void => {
+    for (const descriptor of fdList?.stealFds() ?? []) {
+        closeSync(descriptor);
+    }
+};
+
+const openFifo = () => {
+    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-dbus-"));
+    cleanups.push(() => {
+        directory.remove();
+    });
+    const path = join(directory.path, "fifo");
+    execFileSync("mkfifo", [path]);
+    const reader = new Socket({ fd: openSync(path, constants.O_RDONLY | constants.O_NONBLOCK), writable: false });
+
+    return {
+        openWriter: () => {
+            const fdList = Gio.UnixFDList.newFromArray([openSync(path, constants.O_WRONLY)]);
+            cleanups.push(() => {
+                closeDescriptors(fdList);
+            });
+
+            return fdList;
+        },
+        writersClosed: onceEmitted(reader.resume(), "end"),
+    };
 };
 
 const connectToPeer = async (serve: (connection: Gio.DBusConnection) => void): Promise<Gio.DBusConnection> => {
@@ -649,6 +720,36 @@ describe("exportDBusObject and createDBusProxy", () => {
         await expect(gone.Increment(4)).resolves.toBe(4);
     });
 
+    it("reports a property its XML declares to be only invalidated without the value", async () => {
+        const service = await connect();
+        const client = await connect();
+        const busName = service.getUniqueName();
+        const playlist = Gio.exportDBusObject(service, "/a", PLAYLIST_XML, "com.example.Playlist", {
+            Tracks: ["first", "second"],
+            Title: "Mix",
+        });
+        const queue = Gio.exportDBusObject(service, "/a", PLAYLIST_XML, "com.example.Queue", { Next: "third" });
+        disposeAfterTest(playlist);
+        disposeAfterTest(queue);
+        const playlistProxy = await Gio.createDBusProxy(client, busName, "/a", PLAYLIST_XML, "com.example.Playlist");
+        const queueProxy = await Gio.createDBusProxy(client, busName, "/a", PLAYLIST_XML, "com.example.Queue");
+        const nextChange = async (proxy: Gio.DBusProxy) => {
+            const [properties, invalidated] = await once(proxy, "g-properties-changed");
+
+            return [properties.recursiveUnpack(), invalidated];
+        };
+
+        const tracks = nextChange(playlistProxy);
+        playlist.emitPropertyChanged("Tracks");
+        await expect(tracks).resolves.toEqual([{}, ["Tracks"]]);
+        const title = nextChange(playlistProxy);
+        playlist.emitPropertyChanged("Title");
+        await expect(title).resolves.toEqual([{ Title: "Mix" }, []]);
+        const next = nextChange(queueProxy);
+        queue.emitPropertyChanged("Next");
+        await expect(next).resolves.toEqual([{}, ["Next"]]);
+    });
+
     it("refuses a second export of the interface at the same path", async () => {
         const service = await connect();
         disposeAfterTest(exportCounter(service));
@@ -885,3 +986,71 @@ describe("D-Bus proxy and object manager constructors", () => {
         ).toThrow(Error);
     });
 });
+
+describe.skipIf(future.v3ClosedReplyDescriptors)("the descriptors an exported method returns", () => {
+    it("sends a list again and warns", async () => {
+        const fdList = Gio.UnixFDList.newFromArray([openSync(THIS_FILE, "r")]);
+        const proxy = await exportLocks(() => [0, fdList]);
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+
+        await proxy.Take();
+        expect(stderr).not.toHaveBeenCalled();
+        const [, received] = await proxy.Take();
+
+        expect(received?.getLength()).toBe(1);
+        expect(stderr).toHaveBeenCalled();
+    });
+});
+
+describe.runIf(future.v3ClosedReplyDescriptors)(
+    "the descriptors an exported method returns (future.v3ClosedReplyDescriptors)",
+    () => {
+        it("closes them once the client has them", async () => {
+            const { openWriter, writersClosed } = openFifo();
+            const proxy = await exportLocks(() => [0, openWriter()]);
+
+            const replies = await Promise.all(Array.from({ length: 20 }, () => proxy.Take()));
+
+            for (const [, received] of replies) {
+                expect(received?.getLength()).toBe(1);
+                closeDescriptors(received);
+            }
+
+            await writersClosed;
+        });
+
+        it("closes them when the value does not fit the signature", async () => {
+            const { openWriter, writersClosed } = openFifo();
+            const proxy = await exportLocks(() => ["first", openWriter()]);
+
+            await expect(getRemoteError(proxy.Take())).resolves.toBe(FAILED);
+            await writersClosed;
+        });
+
+        it("closes them when the connection closed before the reply", async () => {
+            const { openWriter, writersClosed } = openFifo();
+            const service = await openConnection();
+            disposeAfterTest(
+                Gio.exportDBusObject(service, LOCKS_PATH, LOCKS_XML, LOCKS, {
+                    async Take() {
+                        await service.close();
+                        return [0, openWriter()];
+                    },
+                }),
+            );
+            const proxy = await Gio.createDBusProxy(
+                await connect(),
+                service.getUniqueName(),
+                LOCKS_PATH,
+                LOCKS_XML,
+                LOCKS,
+            );
+
+            await expect(getRemoteError(proxy.Take())).resolves.toBe("org.freedesktop.DBus.Error.NoReply");
+            await writersClosed;
+        });
+    },
+);

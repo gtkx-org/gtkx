@@ -1,7 +1,9 @@
 import type { FutureTypes } from "@gtkx/runtime";
-import { Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
+import { areReplyDescriptorsClosed } from "@gtkx/runtime/internal";
+import { close, Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
 import {
     type Cancellable,
+    DBusAnnotationInfo,
     type DBusArgInfo,
     DBusCallFlags,
     type DBusConnection,
@@ -15,7 +17,7 @@ import {
     dbusIsInterfaceName,
     dbusIsMemberName,
     dbusIsName,
-    type UnixFDList,
+    UnixFDList,
 } from "../gio.js";
 
 type Whitespace = " " | "\n" | "\t" | "\r";
@@ -184,10 +186,11 @@ type Implementation<Description extends InterfaceDescription, Flags> = Implement
  * Each method is called with its `in` arguments, unpacked as `GLib.Variant.deepUnpack()` unpacks them, followed by the
  * `Gio.DBusMethodInvocation`, which gives the sender and the message with its file descriptors. It returns its `out`
  * arguments, or a promise of them: nothing, the one value, or an array of them. When they carry file descriptors
- * (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. Each readable property is read from
- * the object, and each writable one is assigned its unpacked value. The arrays it returns or holds are `readonly` when
- * `Flags`, the project's `future` flags unless given, includes `v3WiderPropTypes`; {@link exportDBusObject} takes them
- * `readonly` either way.
+ * (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. The descriptors in the list stay open
+ * until it is garbage collected; under `future.v3ClosedReplyDescriptors` they close once the reply is sent, so return a
+ * new list from each call. Each readable property is read from the object, and each writable one is assigned its
+ * unpacked value. The arrays it returns or holds are `readonly` when `Flags`, the project's `future` flags unless
+ * given, includes `v3WiderPropTypes`; {@link exportDBusObject} takes them `readonly` either way.
  */
 type DBusImplementation<
     Xml extends string = string,
@@ -210,7 +213,9 @@ type Exported<Description extends InterfaceDescription> = {
     ): void;
     /**
      * Emits `org.freedesktop.DBus.Properties.PropertiesChanged` with the property's current value, read from the
-     * implementation, so clients update their cached copy.
+     * implementation, so clients update their cached copy. When the XML sets the annotation
+     * `org.freedesktop.DBus.Property.EmitsChangedSignal` to `invalidates` on the property, or on the interface and not
+     * on the property, the signal only names the property, and clients drop their cached copy.
      *
      * @param name the property's name
      * @throws An `Error` when the interface declares no such property, and a `TypeError` when its value does not fit its
@@ -288,6 +293,7 @@ type DBusInterfaceProxy<Xml extends string = string, Name extends string = strin
     : DBusProxy & ProxyMembers<Described<Xml, Name>> & RemoteProperties<Described<Xml, Name>>;
 
 const PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
+const EMITS_CHANGED_SIGNAL = "org.freedesktop.DBus.Property.EmitsChangedSignal";
 const FAILED = "org.freedesktop.DBus.Error.Failed";
 
 type Arguments = { signature: string; count: number };
@@ -297,7 +303,7 @@ type Introspected = {
     name: string;
     methods: { name: string; inArgs: Arguments; outArgs: Arguments }[];
     signals: { name: string; args: Arguments }[];
-    properties: { name: string; signature: string; flags: DBusPropertyInfoFlags }[];
+    properties: { name: string; signature: string; flags: DBusPropertyInfoFlags; isOnlyInvalidated: boolean }[];
 };
 
 const parsed = <Value>(value: Value | null, field: string): Value => {
@@ -321,6 +327,8 @@ const readInterface = (xml: string, interfaceName: string): Introspected => {
         throw new Error(`The D-Bus introspection XML declares no interface ${interfaceName}`);
     }
 
+    const emitsChangedSignal = DBusAnnotationInfo.lookup(info.annotations, EMITS_CHANGED_SIGNAL);
+
     return {
         info,
         name: interfaceName,
@@ -337,6 +345,9 @@ const readInterface = (xml: string, interfaceName: string): Introspected => {
             name: parsed(property.name, "property name"),
             signature: parsed(property.signature, "property signature"),
             flags: property.flags,
+            isOnlyInvalidated:
+                (DBusAnnotationInfo.lookup(property.annotations, EMITS_CHANGED_SIGNAL) ?? emitsChangedSignal) ===
+                "invalidates",
         })),
     };
 };
@@ -416,12 +427,28 @@ const declared = <Member extends { name: string }>(
 const packProperty = (iface: Introspected, implementation: object, name: string): Variant =>
     new Variant(declared(iface, iface.properties, "property", name).signature, Reflect.get(implementation, name));
 
+const closeOnceSent = (connection: DBusConnection, fdList: UnixFDList): void => {
+    const closeDescriptors = (): void => {
+        for (const descriptor of fdList.stealFds()) {
+            close(descriptor);
+        }
+    };
+
+    void connection.flush().then(closeDescriptors, closeDescriptors);
+};
+
 const replyTo = (invocation: DBusMethodInvocation, outArgs: Arguments, result: unknown): void => {
     const { signature, count } = outArgs;
     const [value, fdList] = signature.includes("h") ? (result as [unknown, UnixFDList | null]) : [result, null];
     const values = count === 0 ? [] : count === 1 ? [value] : value;
 
-    invocation.returnValueWithUnixFdList(new Variant(`(${signature})`, values), fdList);
+    try {
+        invocation.returnValueWithUnixFdList(new Variant(`(${signature})`, values), fdList);
+    } finally {
+        if (fdList instanceof UnixFDList && areReplyDescriptorsClosed(fdList)) {
+            closeOnceSent(invocation.getConnection(), fdList);
+        }
+    }
 };
 
 const replyWithError = (invocation: DBusMethodInvocation, error: unknown): void => {
@@ -600,12 +627,14 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
             connection.emitSignal(null, objectPath, iface.name, name, new Variant(`(${signalArgs.signature})`, args));
         },
         emitPropertyChanged(name): void {
+            const { isOnlyInvalidated } = declared(iface, iface.properties, "property", name);
+            const changed = isOnlyInvalidated ? {} : { [name]: packProperty(iface, implementation, name) };
             connection.emitSignal(
                 null,
                 objectPath,
                 PROPERTIES_INTERFACE,
                 "PropertiesChanged",
-                new Variant("(sa{sv}as)", [iface.name, { [name]: packProperty(iface, implementation, name) }, []]),
+                new Variant("(sa{sv}as)", [iface.name, changed, isOnlyInvalidated ? [name] : []]),
             );
         },
         [Symbol.dispose](): void {
@@ -696,9 +725,10 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * with a `TypeError`.
  *
  * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
- * name has no owner; `g-properties-changed` reports changes. `setRemoteProperty` writes a property. Each D-Bus signal
- * is emitted as the detailed `g-signal::<name>`, so `connect`, `on`, `once` and `useSignal` subscribe to it, and its
- * parameters unpack with the signal's signature in parentheses.
+ * name has no owner or the service reported the property as invalidated; `g-properties-changed` reports changes, and
+ * the flag `Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES` loads an invalidated property again. `setRemoteProperty`
+ * writes a property. Each D-Bus signal is emitted as the detailed `g-signal::<name>`, so `connect`, `on`, `once` and
+ * `useSignal` subscribe to it, and its parameters unpack with the signal's signature in parentheses.
  *
  * @param connection the connection to the bus or peer
  * @param busName the bus name owning the remote object, unique or well-known, or `null` on a peer-to-peer connection
