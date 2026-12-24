@@ -112,7 +112,7 @@ The styles that a [component library](/guide/workspaces#component-libraries) add
 
 ## Follow appearance preferences
 
-Media queries in `css`, `injectGlobal` and imported `.css` files follow the display's [`Gtk.Settings`](https://docs.gtk.org/gtk4/class.Settings.html): its color scheme, its contrast preference and, on GTK 4.22 or later, its reduced-motion preference. In a libadwaita app, [Adw.StyleManager](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StyleManager.html) sets the color scheme from the system's preference and the application's override.
+Media queries in `css`, `injectGlobal` and imported `.css` files follow the display's [`Gtk.Settings`](https://docs.gtk.org/gtk4/class.Settings.html): its color scheme, its contrast preference and, on GTK 4.22 or later, its reduced-motion preference. `@gtkx/react` initializes libadwaita in every app, even one that renders no Adwaita widget, and libadwaita's [Adw.StyleManager](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StyleManager.html) sets the color scheme from the system's preference and the application's override.
 
 Use theme variables in custom styles so their colors follow the active appearance. When a rule needs to change by preference, place its `@media` block inside `css`:
 
@@ -137,25 +137,22 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 <GtkLabel label="Overdue" style={{ fontSize: "1.25em" }} />;
 ```
 
-See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) for an application preference that switches the scheme. An app without libadwaita sets the color scheme on the display's settings itself:
+See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) for an application preference that switches the scheme through the `styleManager` prop of `AdwApplication`. An app that renders `GtkApplication` sets the scheme on `Adw.StyleManager` itself:
 
 ```tsx
-import * as Gtk from "@gtkx/gi/gtk";
+import * as Adw from "@gtkx/gi/adw";
 import { useEffect } from "react";
 
 export const useDarkStyle = (dark: boolean): void => {
     useEffect(() => {
-        const settings = Gtk.Settings.getDefault();
-        if (settings) {
-            settings.gtkInterfaceColorScheme = dark
-                ? Gtk.InterfaceColorScheme.DARK
-                : Gtk.InterfaceColorScheme.LIGHT;
-        }
+        Adw.StyleManager.getDefault().colorScheme = dark
+            ? Adw.ColorScheme.FORCE_DARK
+            : Adw.ColorScheme.FORCE_LIGHT;
     }, [dark]);
 };
 ```
 
-To see a libadwaita app in the dark style or in high contrast without changing the desktop's settings, start `gtkx dev` or the tests with the `ADW_DEBUG_COLOR_SCHEME=prefer-dark` and `ADW_DEBUG_HIGH_CONTRAST=1` environment variables.
+To see the app in the dark style or in high contrast without changing the desktop's settings, start `gtkx dev` or the tests with the `ADW_DEBUG_COLOR_SCHEME=prefer-dark` and `ADW_DEBUG_HIGH_CONTRAST=1` environment variables.
 
 To see an app with larger text, set the text resolution on the display's settings from the app or a test. It is 96 dots per inch at the normal size, in units of 1/1024, and a value the app sets outranks the desktop's:
 
@@ -165,6 +162,20 @@ import * as Gtk from "@gtkx/gi/gtk";
 const settings = Gtk.Settings.getDefault();
 if (settings) settings.gtkXftDpi = 1.25 * 96 * 1024;
 ```
+
+### Start without libadwaita's stylesheet
+
+As it initializes, libadwaita replaces the GTK theme with its own stylesheet, unless the `GTK_THEME` environment variable is set. To keep the GTK theme, set the variable to an empty string in the entry module before you load the app:
+
+```ts [src/index.tsx]
+process.env.GTK_THEME = "";
+await import("./main.js");
+delete process.env.GTK_THEME;
+```
+
+Move the [entry point's](/guide/application-lifecycle#the-application-element) `createRoot().render()` call to `src/main.tsx`. The entry module must have no static import that reaches GTKX, since static imports load before the variable is set. Deleting the variable keeps it out of the processes that the app starts.
+
+`Adw.StyleManager` still sets the color scheme of such an app, but the app's styles cannot use Adwaita's variables, such as `--card-bg-color`.
 
 ## Use a bundled font
 
