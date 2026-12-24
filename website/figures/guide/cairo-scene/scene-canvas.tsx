@@ -4,7 +4,12 @@ import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { FiberProvider, useContextBridge } from "its-fine";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+    type ReactNode,
+    useImperativeHandle,
+    useLayoutEffect,
+    useRef,
+} from "react";
 import { createSceneRoot, type Scene, type SceneRoot } from "./renderer.js";
 
 class SceneCanvasBase extends Gtk.Widget {
@@ -35,10 +40,16 @@ type SceneCanvasProps = Omit<GtkWidgetProps<SceneCanvasWidget>, "children"> & {
     children: ReactNode;
 };
 
-const SceneView = ({ children, ...props }: SceneCanvasProps) => {
+const SceneView = ({ children, ref, ...props }: SceneCanvasProps) => {
     const canvas = useRef<SceneCanvasWidget>(null);
     const root = useRef<SceneRoot | null>(null);
     const Bridge = useContextBridge();
+
+    useImperativeHandle<SceneCanvasWidget | null, SceneCanvasWidget | null>(
+        ref,
+        () => canvas.current,
+        [],
+    );
 
     useLayoutEffect(() => {
         if (canvas.current === null) return;
@@ -54,7 +65,7 @@ const SceneView = ({ children, ...props }: SceneCanvasProps) => {
         root.current?.render(<Bridge>{children}</Bridge>);
     });
 
-    return <SceneCanvasElement ref={canvas} {...props} />;
+    return <SceneCanvasElement {...props} ref={canvas} />;
 };
 
 export const SceneCanvas = (props: SceneCanvasProps) => (

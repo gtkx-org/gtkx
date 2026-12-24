@@ -104,6 +104,7 @@ const reconciler = Reconciler({
     extraDevToolsConfig: null,
     bindToConsole: (): (() => void) => () => undefined,
 });
+reconciler.injectIntoDevTools();
 
 export type SceneRoot = {
     render: (element: ReactNode) => void;

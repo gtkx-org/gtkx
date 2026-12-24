@@ -328,6 +328,9 @@ class Context implements Disposable {
      * cr.paint();
      * ```
      *
+     * Inside a React component or hook, the declaration releases nothing, because the React Compiler
+     * turns it into a `const`. Declare the context in a function outside the component instead.
+     *
      * Every later call on the context throws. Calling it again does nothing, and on the context a
      * draw callback receives it only ends that context early, because GTKX releases it when the
      * callback returns anyway. If a native call is still drawing with the context, for example when

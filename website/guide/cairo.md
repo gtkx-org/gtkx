@@ -1,6 +1,6 @@
 ---
 title: "Cairo"
-description: "Use GTKX Cairo values in drawing callbacks, follow a widget's size, render images offscreen, print, and draw scenes from JSX."
+description: "Use GTKX Cairo values in drawing callbacks, follow a widget's size, render images offscreen, turn a widget into a picture, print, and draw scenes from JSX."
 ---
 
 # Cairo
@@ -87,6 +87,20 @@ const writeSwatch = (path: string): void => {
     if (status !== Status.SUCCESS) throw new Error(statusToString(status));
 };
 ```
+
+## Turn a widget into a picture
+
+To copy a widget as a picture or save it as a PNG, draw it into a `Gdk.Texture` with the renderer of its window. A `Gtk.WidgetPaintable` holds the last frame the widget drew:
+
+<<< @/figures/guide/cairo-widget-picture.tsx [src/components/year-card.tsx]
+
+Pass `renderTexture` a viewport: without one, it crops the picture to what the widget draws, so the empty space around a label is missing. The picture has the scale you choose, whatever the display's scale is, and is transparent where the widget has no background.
+
+Keep the paintable with the component, as here. One that you create only when you need the picture is empty while the widget waits to be drawn again, such as after a prop changed.
+
+The clipboard needs the texture in [a value declared as `Gdk.Texture`](/guide/calling-native-apis#passing-a-gvalue). To save the picture instead, call the texture's `saveToPng(path)`, or `saveToPngBytes()` for the bytes of the PNG.
+
+GTK draws only what an open window shows, so a hidden widget has no picture. Content made only for a picture must sit in an open window too, such as in a preview: a `GtkScrolledWindow` can scroll it out of sight, and the picture still holds all of it.
 
 ## Write pixels
 
@@ -197,13 +211,15 @@ With `allowAsync`, `run` returns while the dialog is open and the operation's `d
 
 A context obtained outside a draw callback holds its target surface until JavaScript garbage-collects it. This applies to the contexts from `Context.create(surface)` and from `snapshot.appendCairo(bounds)` in a widget's `vfuncSnapshot`, as well as those returned by other native calls. Declare the context with [`using`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using) so it is released when its block exits; the offscreen example above does. To release it at another point, call `cr[Symbol.dispose]()`.
 
+`using` has no effect inside a component or hook, including the event handlers and effects they declare: the React Compiler, which GTKX enables [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), turns it into a `const` without a warning. Draw in a function declared outside the component, such as `writeSwatch` above, and call it from the handler.
+
 Releasing them matters most for contexts created on every frame. Without releasing them, a widget that paints a canvas it keeps updating can grow to gigabytes before the garbage collector runs. [Subclassing](/guide/subclassing#draw-with-cairo-in-vfuncsnapshot) shows the pattern.
 
 [`Symbol.dispose`](/reference/@gtkx/cairo/classes/Context#dispose) describes what a released context does.
 
 ## Draw many items from JSX
 
-A widget that draws thousands of items, such as a diagram, a map or a design canvas, can take them as JSX children through a second React renderer. Each item is then a plain JavaScript object that the widget draws in `vfuncSnapshot`, rather than a GObject that GTKX creates and places. Install [`react-reconciler`](https://www.npmjs.com/package/react-reconciler) at the version `@gtkx/react` depends on, which `npm ls react-reconciler` shows, its types from `@types/react-reconciler`, and [`its-fine`](https://github.com/pmndrs/its-fine). The renderer keeps the items in a scene that the widget owns and asks the widget to draw again after each commit, and a declaration file adds its element to JSX:
+A widget that draws thousands of items, such as a diagram, a map or a design canvas, can take them as JSX children through a second React renderer. Each item is then a plain JavaScript object that the widget draws in `vfuncSnapshot`, rather than a GObject that GTKX creates and places. Install [`react-reconciler`](https://www.npmjs.com/package/react-reconciler) at the version `@gtkx/react` depends on, which `npm ls react-reconciler` shows, its types from `@types/react-reconciler`, and [`its-fine`](https://github.com/pmndrs/its-fine). The renderer keeps the items in a scene that the widget owns and asks the widget to draw again after each commit. Its `injectIntoDevTools()` call lets Fast Refresh update the components it draws. A declaration file adds its element to JSX:
 
 ::: code-group
 
@@ -217,7 +233,7 @@ A widget that draws thousands of items, such as a diagram, a map or a design can
 
 `SceneCanvas` renders the widget and, in a layout effect, renders its children into a root of the second renderer. The root updates synchronously, so the scene changes in the same frame as the rest of the window. A second renderer does not see the app's contexts, so `useContextBridge` from `its-fine` provides them again inside the root. The items then read props, state and contexts like any component, as each cell here reads the accent that `Board` provides outside the canvas:
 
-<<< @/figures/guide/cairo-scene/board.tsx [src/board.tsx]
+<<< @/figures/guide/cairo-scene/board.tsx [src/scene/board.tsx]
 
 Content that is rebuilt every frame from data that changes in place, such as map tiles or a large plot, stays in an imperative `vfuncSnapshot`, as in [Subclassing](/guide/subclassing#draw-with-cairo-in-vfuncsnapshot).
 
