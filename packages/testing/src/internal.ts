@@ -15,7 +15,7 @@ export { getWidgetAccessibleName, getWidgetStates, type WidgetStates } from "./w
 export { exposedAccessibles, owningWidget } from "./traversal.js";
 export { isUsageError } from "./usage-error.js";
 export { getTypeTag } from "./widget-getters.js";
-export { closeDisplayPointer, openDisplayPointer, reach, setButton } from "./user-event/display-pointer.js";
+export { closeDisplayPointer, getAim, openDisplayPointer, reach, setButton } from "./user-event/display-pointer.js";
 export { getPointerTarget } from "./user-event/event-wrapper.js";
 export {
     type ClickReport,

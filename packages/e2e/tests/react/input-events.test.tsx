@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import { GtkEventControllerLegacy, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { closeDisplayPointer, openDisplayPointer, reach } from "@gtkx/testing/internal";
+import { closeDisplayPointer, getAim, openDisplayPointer, reach } from "@gtkx/testing/internal";
 import { describe, expect, it } from "vitest";
 
 describe("real input events", () => {
@@ -23,10 +23,13 @@ describe("real input events", () => {
 
         try {
             for (const step of [0, 1, 2]) {
-                await reach(pointer, label, {
-                    x: label.getWidth() / 2 + step * 10,
-                    y: label.getHeight() / 2 + step * 5,
-                });
+                await reach(
+                    pointer,
+                    getAim(label, {
+                        x: label.getWidth() / 2 + step * 10,
+                        y: label.getHeight() / 2 + step * 5,
+                    }),
+                );
                 await waitFor(() => expect(offsets).toHaveLength(step));
             }
         } finally {
