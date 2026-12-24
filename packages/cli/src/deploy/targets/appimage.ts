@@ -9,9 +9,10 @@ import type {
     StagedFile,
 } from "../types.js";
 import { runLongCliTool } from "../../internal/run-cli-tool.js";
+import { LIBATOMIC_SONAME } from "../node-runtime/sonames.js";
 import { copyInto, copyTree, EXECUTABLE_MODE, writeInto } from "../payload/copy-tree.js";
 import { type ApplicationIconVariant, classifyApplicationIcon } from "../payload/icons.js";
-import { FILE_TOOL } from "../tools.js";
+import { FILE_TOOL, findLibatomic, LIBATOMIC } from "../tools.js";
 import { resolveAppimageTooling } from "../vendored/appimagetool.js";
 
 type RankedIcon = {
@@ -31,7 +32,7 @@ const appimageTarget: DeployTarget = {
     name: "appimage",
     prefix: PREFIX,
     isHostOnly: true,
-    tools: [FILE_TOOL],
+    tools: [FILE_TOOL, LIBATOMIC],
     render: (payload) => Promise.try(() => renderManifests(payload)),
     pack: packAppImage,
 };
@@ -47,6 +48,8 @@ const renderAppRun = (settings: DeploySettings): string =>
         'here=$(dirname "$(readlink -f "$0")")',
         'XDG_DATA_DIRS="$here/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"',
         "export XDG_DATA_DIRS",
+        'LD_LIBRARY_PATH="\\$ORIGIN${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"',
+        "export LD_LIBRARY_PATH",
         `exec "$here/usr/bin/${settings.binaryName}" "$@"`,
         "",
     ].join("\n");
@@ -96,12 +99,23 @@ const rootIconFor = (payload: DeployPayload): { rel: string; abs: string } => {
     return { rel: basename(icon.rel), abs: icon.abs };
 };
 
+const libatomicPath = (): string => {
+    const path = findLibatomic();
+
+    if (path === undefined) {
+        throw new Error(`Cannot build an AppImage without ${LIBATOMIC_SONAME}, which its Node.js loads`);
+    }
+
+    return path;
+};
+
 const buildAppDir = (payload: DeployPayload): string => {
     const settings = payload.settings;
     const appDir = appDirFor(settings);
     rmSync(appDir, { recursive: true, force: true, maxRetries: 5 });
     copyTree(appDir, USR_DIR, settings.paths.stage);
     copyTree(appDir, USR_DIR, join(settings.paths.overlay, TARGET_DIR));
+    copyInto(appDir, join(USR_DIR, "lib", settings.binaryName, LIBATOMIC_SONAME), libatomicPath());
     writeInto(appDir, APPRUN_FILENAME, renderAppRun(settings), EXECUTABLE_MODE);
 
     copyInto(

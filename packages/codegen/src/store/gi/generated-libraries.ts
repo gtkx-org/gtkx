@@ -13,9 +13,9 @@ type GeneratedLibraries = {
     /**
      * Shared libraries each bound GIR library loads, keyed by GIR identifier, from the `shared-library` attribute of
      * its GIR or, without one, from its typelib, such as `libgtk-4.so.1` for `Gtk-4.0`. A path to a file in a system
-     * library directory is recorded as the file's soname. Absent from stores generated before GTKX recorded them.
+     * library directory is recorded as the file's soname.
      */
-    sharedLibraries?: Record<string, string[]> | undefined;
+    sharedLibraries: Record<string, string[]>;
 };
 
 const LIBRARIES_FILENAME = "libraries.json";
@@ -42,8 +42,8 @@ const collectGeneratedLibraries = (
 
 const renderGeneratedLibraries = (generated: GeneratedLibraries): string => `${JSON.stringify(generated, null, 2)}\n`;
 
-const isSharedLibraries = (value: unknown): value is Record<string, string[]> | undefined =>
-    value === undefined || (isRecord(value) && Object.values(value).every(arrayGuard(isString)));
+const isSharedLibraries = (value: unknown): value is Record<string, string[]> =>
+    isRecord(value) && Object.values(value).every(arrayGuard(isString));
 
 const isGeneratedLibraries = (value: unknown): value is GeneratedLibraries =>
     hasFields<GeneratedLibraries>(value, {

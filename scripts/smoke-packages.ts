@@ -1,8 +1,8 @@
 /**
  * Packages `examples/hello-world` on Glitter as a deb, an rpm and an AppImage and starts each in a clean container: the
  * deb and the AppImage on Debian 13, the rpm on Fedora 44. Each must open its window with only the GTK and libadwaita
- * that it carries, on a system that has neither. The AppImage starts once the deb is removed, on the libraries that the
- * deb depends on. Needs Docker or Podman's `docker` command.
+ * that it carries, on a system that has neither. The AppImage starts once the deb and libatomic are removed, on the
+ * other libraries that the deb depends on. Needs Docker or Podman's `docker` command.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync, spawn } from "node:child_process";
@@ -66,7 +66,7 @@ quietly apt-get update
 quietly apt-get install -y /opt/*.deb dbus xvfb x11-utils
 open_display
 check hello-world
-quietly apt-get remove -y hello-world
+quietly dpkg --remove --force-depends hello-world libatomic1
 check /opt/*.AppImage
 `,
     },

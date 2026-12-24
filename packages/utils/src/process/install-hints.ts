@@ -61,6 +61,7 @@ const PACKAGE_FOR_TOOL: Record<string, FamilyPackages> = {
         suse: "flatpak-builder",
     },
     grim: { arch: "grim", debian: "grim", fedora: "grim", suse: "grim" },
+    "libatomic.so.1": { debian: "libatomic1", fedora: "libatomic", suse: "libatomic1" },
     msgfmt: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msginit: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msggrep: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },

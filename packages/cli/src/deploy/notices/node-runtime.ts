@@ -1,7 +1,5 @@
 import { warn } from "@gtkx/utils";
 import type { DeploySettings, NodeRuntime, NoticeSection } from "../types.js";
-import { resolveNodeVersion, sourcePathFor } from "../node-runtime/index.js";
-import { licenseBesideNode } from "../node-runtime/license.js";
 import { NODE_FILENAME } from "../payload/launcher.js";
 import { nodeLicenseDestination } from "../payload/stage.js";
 import { nodeExtensionFor } from "../targets/flatpak-sources.js";
@@ -30,27 +28,6 @@ const MISSING_LICENSE =
     'next to the binary, so point `deploy.node.path` at one, or use `deploy.node.source: "download"`, and ' +
     "the notices carry it.";
 
-const versionFor = (settings: DeploySettings, node: NodeRuntime | null): string =>
-    node?.version ?? resolveNodeVersion(settings);
-
-const licenseFileFor = (settings: DeploySettings, node: NodeRuntime | null): string | null => {
-    if (node !== null) {
-        return node.licenseFile;
-    }
-
-    if ((settings.deploy.node?.source ?? "download") === "download") {
-        return null;
-    }
-
-    return licenseBesideNode(sourcePathFor(settings));
-};
-
-const textFor = (settings: DeploySettings, node: NodeRuntime | null): string | null => {
-    const licenseFile = licenseFileFor(settings, node);
-
-    return licenseFile === null ? null : readLicenseText(licenseFile);
-};
-
 const extensionSummary = (settings: DeploySettings): string[] => [
     "The flatpak built from source copies its runtime out of the Node SDK extension in the build sandbox.",
     `That build installs the license file the extension ships as ${nodeLicenseDestination(settings)}, and`,
@@ -63,17 +40,12 @@ const summaryFor = (text: string | null): string[] => [
     ...(text === null ? MISSING_SUMMARY : CARRIED_SUMMARY),
 ];
 
-const warnMissingLicense = (node: NodeRuntime | null, text: string | null): void => {
-    if (node === null || text !== null) {
-        return;
+const nodeNotices = (settings: DeploySettings, node: NodeRuntime): NoticeSection => {
+    const text = node.licenseFile === null ? null : readLicenseText(node.licenseFile);
+
+    if (text === null) {
+        warn(MISSING_LICENSE);
     }
-
-    warn(MISSING_LICENSE);
-};
-
-const nodeNotices = (settings: DeploySettings, node: NodeRuntime | null): NoticeSection => {
-    const text = textFor(settings, node);
-    warnMissingLicense(node, text);
 
     return {
         title: TITLE,
@@ -81,7 +53,7 @@ const nodeNotices = (settings: DeploySettings, node: NodeRuntime | null): Notice
         summary: summaryFor(text),
         notices: [
             {
-                subject: `Node.js ${versionFor(settings, node)}`,
+                subject: `Node.js ${node.version}`,
                 license: LICENSE_NAME,
                 source: SOURCE_URL,
                 copyright: copyrightLines(text),

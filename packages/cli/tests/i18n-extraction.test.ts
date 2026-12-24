@@ -20,7 +20,7 @@ import { createServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createCommand } from "../dist/command.js";
 import gtkx from "../dist/vitest-plugin.js";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 const extract = async (root: string): Promise<void> => {
     await runCommand(createCommand(), { rawArgs: ["codegen", "--cwd", root] });
@@ -201,9 +201,10 @@ msgstr ""
                 description: ["An example application whose metadata shares the template with its source messages."],
                 developer: { id: "dev.gtkx", name: "GTKX" },
                 license: "MIT",
-                node: { source: "host" },
+                node: { source: "host", shouldStrip: false },
             },
         });
+        linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\n");
         project.write(
             "icon.svg",
@@ -898,9 +899,10 @@ export const deleteLists = (count: number) =>
                 description: ["An example application whose metadata shares the template with its source messages."],
                 developer: { id: "dev.gtkx", name: "GTKX" },
                 license: "MIT",
-                node: { source: "host" },
+                node: { source: "host", shouldStrip: false },
             },
         });
+        linkWorkspaceBindings(project.root);
         using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-gettext-tools-"));
         project.write("LICENSE", "MIT License\n");
         project.write(

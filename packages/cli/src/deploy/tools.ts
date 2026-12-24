@@ -1,6 +1,7 @@
 import { missingToolLines, tryResolveExecutable, warn } from "@gtkx/utils";
 import { spawnSync } from "node:child_process";
 import type { DeployTool } from "./types.js";
+import { LIBATOMIC_SONAME } from "./node-runtime/sonames.js";
 import { configuredNfpm } from "./vendored/nfpm.js";
 
 type ToolReport = {
@@ -11,6 +12,7 @@ type ToolReport = {
 const FLATPAK_BUILDER_REF = "org.flatpak.Builder";
 const FLATPAK_NODE_GENERATOR_COMMAND = "flatpak-node-generator";
 const GENERATOR_PNPM_OPTION = "--pnpm-store-version";
+const LIBATOMIC_ENTRY = /^\tlibatomic\.so\.1 \(libc6,(?:AArch64|x86-64)\) => (.+)$/m;
 
 const APPSTREAMCLI: DeployTool = {
     command: "appstreamcli",
@@ -53,6 +55,13 @@ const FLATPAK_NODE_GENERATOR: DeployTool = {
 const FLATPAK_NODE_GENERATOR_PNPM: DeployTool = {
     ...FLATPAK_NODE_GENERATOR,
     isPresent: hasGeneratorPnpmSupport,
+};
+
+const LIBATOMIC: DeployTool = {
+    command: LIBATOMIC_SONAME,
+    purpose: "goes into the AppImage, whose Node.js loads it",
+    isOptional: false,
+    isPresent: () => findLibatomic() !== undefined,
 };
 
 const MSGCAT: DeployTool = {
@@ -103,6 +112,12 @@ const TAR: DeployTool = {
     isOptional: false,
 };
 
+const XZ: DeployTool = {
+    command: "xz",
+    purpose: "decompresses the downloaded Node.js",
+    isOptional: false,
+};
+
 const configuredNfpmTool = (root: string, override: string): DeployTool => ({
     command: override,
     purpose: "packages Debian and RPM targets, as set by deploy.tools.nfpm",
@@ -122,6 +137,10 @@ const findFlatpakRef = (ref: string): string | null => {
 
     return status === 0 ? stdout.trim() : null;
 };
+
+/** Finds the 64-bit libatomic that the dynamic loader uses, or returns undefined when it is not installed. */
+const findLibatomic = (): string | undefined =>
+    LIBATOMIC_ENTRY.exec(spawnSync("/sbin/ldconfig", ["-p"], { encoding: "utf8" }).stdout)?.[1];
 
 function hasGeneratorPnpmSupport(): boolean {
     const generator = tryResolveExecutable(FLATPAK_NODE_GENERATOR_COMMAND);
@@ -181,8 +200,10 @@ export {
     DESKTOP_FILE_VALIDATE,
     FILE_TOOL,
     findFlatpakRef,
+    findLibatomic,
     FLATPAK,
     FLATPAK_BUILDER,
+    LIBATOMIC,
     MSGCAT,
     MSGFMT,
     MSGGREP,
@@ -193,4 +214,5 @@ export {
     TAR,
     warnMissingOptional,
     XGETTEXT,
+    XZ,
 };

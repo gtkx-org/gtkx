@@ -119,6 +119,7 @@ describe("runtime configuration", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+        linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         project.write("po/LINGUAS", "fr\nzh_CN\n");
