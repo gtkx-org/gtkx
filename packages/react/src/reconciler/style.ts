@@ -102,6 +102,9 @@ const createSlot = (): StyleSlot => {
 
 const styleClass = (widget: Gtk.Widget): string | null => styles.get(widget)?.className ?? null;
 
+/** The class of `widget` and the rule its `style` last applied, through a commit or an animation. */
+const styleRuleFor = (widget: Gtk.Widget): Pick<StyleSlot, "className" | "css"> | undefined => styles.get(widget);
+
 const releaseStyle = (widget: Gtk.Widget): void => {
     const slot = styles.get(widget);
 
@@ -283,4 +286,4 @@ function updateStyle(widget: Gtk.Widget, prev: Props, next: Props, state: StyleS
     }
 }
 
-export { applyStyle, commitStyle, flushStyles, releaseCssClasses, releaseStyle, updateStyle };
+export { applyStyle, commitStyle, flushStyles, releaseCssClasses, releaseStyle, styleRuleFor, updateStyle };

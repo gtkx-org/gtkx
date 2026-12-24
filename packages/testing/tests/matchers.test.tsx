@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { css } from "@gtkx/css";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -462,6 +463,74 @@ describe("toHaveClass", () => {
 
         expect(() => {
             expect(button).toHaveClass(/pill/, { exact: true });
+        }).toThrow();
+    });
+});
+
+describe("toHaveStyle", () => {
+    it("matches the declarations the style prop applied, and follows its updates", async () => {
+        const { rerender } = await render(
+            <GtkLabel style={{ backgroundColor: "rgba(53, 132, 228, 0.8)", opacity: 0.5 }}>80 %</GtkLabel>,
+        );
+        const label = screen.getByText("80 %");
+        expect(label).toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.8)" });
+        expect(label).toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.8)", opacity: 0.5 });
+        expect(label).not.toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.4)" });
+        expect(label).not.toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.8)", color: "red" });
+
+        await rerender(<GtkLabel style={{ backgroundColor: "rgba(53, 132, 228, 0.4)" }}>80 %</GtkLabel>);
+        expect(label).toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.4)" });
+        expect(label).not.toHaveStyle({ opacity: 0.5 });
+
+        await rerender(<GtkLabel>80 %</GtkLabel>);
+        expect(label).not.toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.4)" });
+    });
+
+    it("compares values and shorthands as GTK reads them", async () => {
+        await render(
+            <GtkLabel style={{ color: "#ff0000", padding: 4, paddingTop: 8, "--gap": "2px" }}>Styled</GtkLabel>,
+        );
+        const label = screen.getByText("Styled");
+        expect(label).toHaveStyle({ color: "rgb(255, 0, 0)" });
+        expect(label).toHaveStyle({ paddingLeft: "4px", paddingTop: 8 });
+        expect(label).toHaveStyle({ "--gap": "2px" });
+        expect(label).not.toHaveStyle({ padding: 4 });
+    });
+
+    it("tells the declarations of a nested block from the widget's own", async () => {
+        await render(<GtkButton label="Nested" style={{ color: "blue", "&:hover": { color: "red" } }} />);
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Nested" });
+        expect(button).toHaveStyle({ "&:hover": { color: "red" } });
+        expect(button).not.toHaveStyle({ "&:hover": { color: "blue" } });
+        expect(button).not.toHaveStyle({ color: "red" });
+    });
+
+    it("matches no style on a widget that only its classes style", async () => {
+        const button = await renderStyledButton([css({ color: "red" })]);
+        expect(button).not.toHaveStyle({ color: "red" });
+    });
+
+    it("does not match a declaration that GTK rejected", async () => {
+        await render(<GtkLabel style={{ color: "unknown-color", opacity: 0.5 }}>Rejected</GtkLabel>);
+        const label = screen.getByText("Rejected");
+        expect(label).toHaveStyle({ opacity: 0.5 });
+        expect(label).not.toHaveStyle({ color: "red" });
+    });
+
+    it("throws for an expected style that GTK rejects or that declares nothing, and for a non-widget", async () => {
+        await render(<GtkLabel style={{ opacity: 0.5 }}>Styled</GtkLabel>);
+        const label = screen.getByText("Styled");
+
+        expect(() => {
+            expect(label).not.toHaveStyle({ color: "unknown-color" });
+        }).toThrow();
+
+        expect(() => {
+            expect(label).toHaveStyle({ opacity: undefined });
+        }).toThrow();
+
+        expect(() => {
+            expect(42).not.toHaveStyle({ opacity: 0.5 });
         }).toThrow();
     });
 });
