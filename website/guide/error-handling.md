@@ -87,7 +87,7 @@ A panic in the GTKX native addon while it handles a binding call throws an ordin
 
 An error boundary can replace a failed descendant's rendered UI with a fallback. Use it around a recoverable part of the interface, and render the fallback with GTKX elements. React's [error boundary documentation](https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary) describes the component contract.
 
-A boundary also catches an error from applying an element's props or placing its children while React commits it, such as a value the widget's property refuses. GTKX applies a few props, such as accessibility props, once the whole commit is in place; when one of those writes fails for an element that was already on screen, no boundary can catch it, and the root's `onUncaughtError` receives it.
+A boundary also catches an error from applying an element's props or placing its children while React commits it, such as a value the widget's property refuses. GTKX applies a few props, such as accessibility props, once the whole commit is in place; when one of those writes fails for an element that was already on screen, no boundary can catch it, and the root's `onUncaughtError` receives an error that names the element and the prop, with the original error as its `cause`.
 
 Boundaries do not catch ordinary event-handler failures or arbitrary rejected promises. Catch those failures in the signal handler or around the awaited operation, then update application state to show an error.
 

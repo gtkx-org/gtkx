@@ -1,16 +1,65 @@
-import type { ErrorInfo } from "react";
+import type { ErrorInfo, FunctionComponent } from "react";
+import type * as GObject from "@gtkx/gi/gobject";
+import type { Fiber } from "react-reconciler";
+import { propertyWriteError } from "@gtkx/runtime/internal";
 import type { AnyNode } from "./node.js";
+import { getPropertyName } from "./metadata.js";
 import { isRendering } from "./signals.js";
 
 type UncaughtErrorHandler = (error: unknown, errorInfo: ErrorInfo) => void;
 
-type KeptError = { error: unknown; handler: UncaughtErrorHandler };
+type FailedWrite = { error: unknown; object: GObject.Object; name: string; value: unknown };
+
+/** An error end-of-commit work raised, and the one that reports it to `handler` when React does not throw it. */
+type KeptError = { error: unknown; reported: unknown; errorInfo: ErrorInfo; handler: UncaughtErrorHandler };
 
 const uncaughtErrorHandlers: WeakMap<object, UncaughtErrorHandler> = new WeakMap();
 const keptErrors: Map<AnyNode, KeptError> = new Map();
 const placementErrors: WeakMap<AnyNode, unknown> = new WeakMap();
+const fibers: WeakMap<AnyNode, Fiber | null> = new WeakMap();
 const mounting = { isInserting: false };
-const settling: { handler: UncaughtErrorHandler | null } = { handler: null };
+const settling: { handler: UncaughtErrorHandler | null; failedWrite: FailedWrite | null } = {
+    handler: null,
+    failedWrite: null,
+};
+
+/** The fiber React keeps for `node`, or `null` for the node of a container that no element created. */
+const getFiber = (node: AnyNode): Fiber | null => fibers.get(node) ?? null;
+
+/** Records `fiber` as the one React keeps for `node`, so the report of an error kept for `node` names its components. */
+const setFiber = (node: AnyNode, fiber: Fiber | null): void => {
+    fibers.set(node, fiber);
+};
+
+/** The name a component stack shows for the `type` of a fiber, or `undefined` for a fiber that is no component. */
+const getComponentName = (type: unknown): string | undefined => {
+    if (typeof type === "string") {
+        return type;
+    }
+
+    if (typeof type === "function") {
+        const { name, displayName } = type as FunctionComponent;
+
+        return name || displayName;
+    }
+
+    return typeof type === "object" && type !== null && "render" in type ? getComponentName(type.render) : undefined;
+};
+
+/** The element of `node` and the components around it, innermost first, in the format of React's component stacks. */
+const getComponentStack = (node: AnyNode): string => {
+    let stack = "";
+
+    for (let fiber = getFiber(node); fiber !== null; fiber = fiber.return) {
+        const name = getComponentName(fiber.type);
+
+        if (name) {
+            stack += `\n    at ${name} (<anonymous>)`;
+        }
+    }
+
+    return stack;
+};
 
 /** What the report of a render error adds after the error's stack to name the components React was working on. */
 const getComponentTrace = ({ componentStack }: ErrorInfo): string =>
@@ -36,9 +85,9 @@ const setUncaughtErrorHandler = (container: object, handler: UncaughtErrorHandle
 };
 
 const reportKeptErrors = (): void => {
-    for (const [node, { error, handler }] of keptErrors) {
+    for (const [node, { reported, errorInfo, handler }] of keptErrors) {
         keptErrors.delete(node);
-        handler(error, {});
+        handler(reported, errorInfo);
     }
 };
 
@@ -62,6 +111,35 @@ const settleCommit = (container: object, work: () => void): void => {
 };
 
 /**
+ * Runs `write`, which sets the prop `name` of `object` to `value`. An error it throws propagates as it is, and
+ * {@link runCommitWork} names the prop in the report of one it keeps.
+ */
+const runPropWrite = <T>(object: GObject.Object, name: string, value: unknown, write: () => T): T => {
+    try {
+        return write();
+    } catch (error) {
+        if (settling.handler !== null && settling.failedWrite?.error !== error) {
+            settling.failedWrite = { error, object, name, value };
+        }
+
+        throw error;
+    }
+};
+
+/** The error that reports `error`, naming the prop when a write of {@link runPropWrite} raised it. */
+const reportedError = (error: unknown): unknown => {
+    const { failedWrite } = settling;
+
+    if (failedWrite === null || failedWrite.error !== error) {
+        return error;
+    }
+
+    const { object, name, value } = failedWrite;
+
+    return propertyWriteError(object, getPropertyName(object, name) ?? name, value, error);
+};
+
+/**
  * Runs `work`, end-of-commit work for `node`. Inside {@link settleCommit}, the first error it throws for `node` is kept
  * for that node, unless placing the node failed already, and the commit goes on; elsewhere the error propagates.
  */
@@ -78,8 +156,11 @@ const runCommitWork = <N extends AnyNode>(node: N, work: (node: N) => void): voi
         work(node);
     } catch (error) {
         if (!keptErrors.has(node) && !placementErrors.has(node)) {
-            keptErrors.set(node, { error, handler });
+            const errorInfo = { componentStack: getComponentStack(node) };
+            keptErrors.set(node, { error, reported: reportedError(error), errorInfo, handler });
         }
+    } finally {
+        settling.failedWrite = null;
     }
 };
 
@@ -140,10 +221,13 @@ const throwPlacementError = (node: AnyNode): void => {
 
 export {
     getComponentTrace,
+    getFiber,
     keepPlacementError,
     placeMounting,
     rethrowUncaughtError,
     runCommitWork,
+    runPropWrite,
+    setFiber,
     setUncaughtErrorHandler,
     settleCommit,
     throwKeptError,

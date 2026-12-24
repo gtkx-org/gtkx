@@ -1,10 +1,12 @@
-import type * as Gtk from "@gtkx/gi/gtk";
 import type { CaughtErrorInfo, Root, RootOptions } from "@gtkx/react";
-import type { ReactNode, RefObject } from "react";
+import type { ErrorInfo, PropsWithChildren, ReactElement, ReactNode, RefObject } from "react";
+import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { createRoot, rootElement } from "@gtkx/react";
+import { createElementComponent, createRoot, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { act, waitFor } from "@gtkx/testing";
-import { Component, createRef, useId } from "react";
+import { Component, createRef, forwardRef, memo, useId } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 type LabelProps = { labelRef: RefObject<Gtk.Label | null> };
@@ -48,6 +50,67 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 const EditorPage = ({ children }: { children: ReactNode }): ReactNode => children;
+
+const missingHeader = new Error("The panel needs a header");
+
+class HeaderPanelBase extends Gtk.Widget {
+    #header: Gtk.Widget | null = null;
+
+    get header(): Gtk.Widget | null {
+        return this.#header;
+    }
+
+    set header(header: Gtk.Widget | null) {
+        if (header === null) {
+            throw missingHeader;
+        }
+
+        this.#header = header;
+    }
+}
+
+const HeaderPanel = registerClass(HeaderPanelBase, {
+    typeName: "GtkxHeaderPanel",
+    properties: {
+        header: paramSpecObject("header", null, null, Gtk.Widget, ParamFlags.READWRITE),
+    },
+});
+
+type HeaderPanel = InstanceType<typeof HeaderPanel>;
+
+const HeaderPanelElement = createElementComponent<{ header?: ReactElement | null | undefined }>(
+    "GtkxHeaderPanel",
+    HeaderPanel,
+);
+
+class PanelHolderBase extends Gtk.Widget {
+    readonly #panel = new HeaderPanel();
+
+    get panel(): HeaderPanel {
+        return this.#panel;
+    }
+}
+
+const PanelHolder = registerClass(PanelHolderBase, {
+    typeName: "GtkxPanelHolder",
+    properties: {
+        panel: paramSpecObject("panel", null, null, HeaderPanel, ParamFlags.READABLE),
+    },
+});
+
+const PanelHolderElement = createElementComponent<{ panel?: ReactElement }>("GtkxPanelHolder", PanelHolder);
+
+const HeaderPage = ({ header }: { header?: ReactElement }): ReactNode => (
+    <PanelHolderElement panel={<HeaderPanelElement header={header} />} />
+);
+
+const ForwardedPage = forwardRef<unknown, PropsWithChildren>(function ForwardedPage({ children }) {
+    return children;
+});
+
+const MemoPage = memo(function MemoPage({ children }: PropsWithChildren): ReactNode {
+    return children;
+});
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
@@ -115,6 +178,42 @@ const renderRecovering = async (options?: RootOptions): Promise<string | undefin
     });
 
     return labelRef.current?.getLabel();
+};
+
+type UncaughtReports = { root: Root; errors: unknown[]; componentStacks: ErrorInfo["componentStack"][] };
+
+const observeUncaughtErrors = (): UncaughtReports => {
+    const errors: unknown[] = [];
+    const componentStacks: ErrorInfo["componentStack"][] = [];
+    const root = openRoot({
+        onUncaughtError: (error, { componentStack }) => {
+            errors.push(error);
+            componentStacks.push(componentStack);
+        },
+    });
+
+    return { root, errors, componentStacks };
+};
+
+const renderFailingWrite = async (root: Root): Promise<void> => {
+    const labelRef = createRef<Gtk.Label>();
+    const notText: unknown = 42;
+
+    for (const accessibleLabel of ["Title", notText as string]) {
+        await act(() => {
+            root.render(
+                <EditorPage>
+                    <Boundary labelRef={labelRef}>
+                        <ForwardedPage>
+                            <MemoPage>
+                                <GtkLabel label="Title" accessibleLabel={accessibleLabel} />
+                            </MemoPage>
+                        </ForwardedPage>
+                    </Boundary>
+                </EditorPage>,
+            );
+        });
+    }
 };
 
 afterEach(async () => {
@@ -257,5 +356,76 @@ describe("createRoot options", () => {
             expect(onSecondUncaughtError).toHaveBeenCalledOnce();
         });
         expect(onFirstUncaughtError).not.toHaveBeenCalled();
+    });
+
+    it("names the components around an element already on screen to onUncaughtError when a write for it fails", async () => {
+        const { root, componentStacks } = observeUncaughtErrors();
+
+        await renderFailingWrite(root);
+
+        await waitFor(() => {
+            expect(componentStacks[0]).toMatch(/GtkLabel[^]*MemoPage[^]*ForwardedPage[^]*Boundary[^]*EditorPage/);
+        });
+    });
+
+    it("names the components around an element that configures an object its parent owns when a write for it fails", async () => {
+        const { root, componentStacks } = observeUncaughtErrors();
+
+        await act(() => {
+            root.render(<HeaderPage header={<GtkLabel label="Title" />} />);
+        });
+        await act(() => {
+            root.render(<HeaderPage />);
+        });
+
+        await waitFor(() => {
+            expect(componentStacks[0]).toContain(HeaderPage.name);
+        });
+    });
+
+    it("reports the error of a prop's setter as the cause when its write for an element already on screen fails", async () => {
+        const { root, errors } = observeUncaughtErrors();
+
+        await act(() => {
+            root.render(<HeaderPanelElement header={<GtkLabel label="Title" />} />);
+        });
+        await act(() => {
+            root.render(<HeaderPanelElement />);
+        });
+
+        await waitFor(() => {
+            expect(errors[0]).toHaveProperty("cause", missingHeader);
+        });
+        expect(errors[0]).toHaveProperty("stack", expect.stringContaining(import.meta.filename));
+    });
+
+    it("reports the native error as the cause when an accessible prop's write for an element already on screen fails", async () => {
+        const { root, errors } = observeUncaughtErrors();
+
+        await renderFailingWrite(root);
+
+        await waitFor(() => {
+            expect(errors[0]).toHaveProperty("cause.cause", expect.any(TypeError));
+        });
+    });
+
+    it("throws the error of a prop's setter itself while React mounts the element", async () => {
+        const mountWithoutHeader = async (): Promise<void> => {
+            const root = openRoot();
+
+            await act(() => {
+                root.render(<HeaderPanelElement header={null} />);
+            });
+        };
+
+        await expect(mountWithoutHeader()).rejects.toBe(missingHeader);
+    });
+
+    it("rethrows an error from a write for an element already on screen with the components around it", async () => {
+        const uncaught = nextUncaughtError();
+
+        await renderFailingWrite(openRoot());
+
+        expect(await uncaught).toHaveProperty("stack", expect.stringContaining(EditorPage.name));
     });
 });

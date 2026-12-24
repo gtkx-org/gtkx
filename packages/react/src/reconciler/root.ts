@@ -21,8 +21,9 @@ type CaughtErrorInfo = ErrorInfo & {
 type RootOptions = {
     /**
      * Called for an error no error boundary caught while React rendered or committed the tree, including one from a
-     * write to an element already on screen that GTKX makes once the commit is in place, which has no component stack;
-     * the error is rethrown when this is omitted, with the component stack at the end of its `stack`.
+     * write to an element already on screen that GTKX makes once the commit is in place. When such a write sets a
+     * prop, the error names the element and the prop, and one the write raised without naming them is its `cause`.
+     * The error is rethrown when this is omitted, with the component stack at the end of its `stack`.
      */
     onUncaughtError?: ((error: unknown, errorInfo: ErrorInfo) => void) | undefined;
     /**

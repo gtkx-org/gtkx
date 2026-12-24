@@ -104,6 +104,7 @@ export {
     getObjectPropertyDefault,
     newParamSpecOverride,
     propertyValueType,
+    propertyWriteError,
     registerInterfacePropertyTarget,
 } from "./properties.js";
 export { trimFinish } from "./promisify.js";
