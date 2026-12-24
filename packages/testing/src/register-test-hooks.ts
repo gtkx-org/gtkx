@@ -1,5 +1,6 @@
 import { quit as unmountRoots } from "@gtkx/react";
 import { quit } from "@gtkx/runtime";
+import { setRelaunchHandler } from "@gtkx/runtime/internal";
 import { act, getIsReactActEnvironment, setIsReactActEnvironment } from "./act.js";
 import { runCleanupCallbacks } from "./cleanup-registry.js";
 import { registerMatchers } from "./matchers.js";
@@ -31,6 +32,13 @@ const registerActEnvironment = (): void => {
     });
 };
 
+/** Makes `relaunch` only quit, since the process it would start again is the test runner's. */
+const registerRelaunchHandler = (): void => {
+    callRunnerHook("beforeAll", () => {
+        setRelaunchHandler(() => undefined);
+    });
+};
+
 const registerSnapshotSerializer = (): void => {
     const expect: unknown = Reflect.get(globalThis, "expect");
 
@@ -53,6 +61,7 @@ const tearDown = (): Promise<void> => runCleanupCallbacks([unmountLeftRoots, () 
 
 const registerTestRuntimeHooks = (): void => {
     registerActEnvironment();
+    registerRelaunchHandler();
     callRunnerHook("afterEach", cleanup);
     callRunnerHook("afterAll", tearDown);
     registerMatchers();

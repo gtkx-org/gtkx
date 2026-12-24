@@ -14,6 +14,7 @@ import {
     DEV_RUNNER_RESTART,
     DEV_RUNNER_STARTED,
     type DevRunnerBootstrap,
+    isDevRunnerRelaunch,
     WAITING_FOR_CHANGE,
 } from "./bootstrap.js";
 import { createWatchIgnore } from "./watch-ignore.js";
@@ -43,6 +44,7 @@ type SupervisorState = {
     execArgv: string[];
     deployOutDir: string | undefined;
     args: string[];
+    env: NodeJS.ProcessEnv;
     watch: DevWatch | undefined;
     watchers: Map<string, FSWatcher>;
     sourceWatcher: FSWatcher | null;
@@ -72,6 +74,9 @@ type DevSupervisorOptions = {
     watch?: DevWatch | undefined;
 };
 
+/** What a runner told the supervisor about how it will exit. */
+type RunnerOutcome = { hasFailed: boolean; isRelaunching: boolean };
+
 type DebounceTimer = { handle: NodeJS.Timeout | null };
 
 const DEV_RUNNER_PATH = "bin/gtkx-dev-runner.js";
@@ -81,9 +86,10 @@ const FORCE_KILL_TIMEOUT_MS = 5000;
 const CONFIG_DEBOUNCE_MS = 150;
 const UNWATCHED_DIRECTORY = /\/(?:\.git|node_modules)(?:\/|$)/;
 
-const forkRunner = ({ runnerPath, args, cwd, execArgv, workerDir }: SupervisorState): ChildProcess =>
+const forkRunner = ({ runnerPath, args, env, cwd, execArgv, workerDir }: SupervisorState): ChildProcess =>
     nodeFork(runnerPath, args, {
         cwd,
+        env,
         stdio: "inherit",
         detached: true,
         execArgv: [...process.execArgv, ...execArgv, ...workerPreloadArgs(workerDir)],
@@ -126,7 +132,7 @@ const handleChildExit = (
     state: SupervisorState,
     code: number | null,
     signal: NodeJS.Signals | null,
-    hasFailed: boolean,
+    { hasFailed, isRelaunching }: RunnerOutcome,
 ): void => {
     state.child = null;
 
@@ -148,6 +154,10 @@ const handleChildExit = (
 
     if (signal !== null) {
         error(`Application process ended by ${signal} - stopping dev runner...`);
+    } else if (isRelaunching) {
+        relaunchAfterExit(state);
+
+        return;
     }
 
     state.finish(code ?? exitCodeForSignal(signal));
@@ -169,7 +179,7 @@ const relaunchWhenStopped = (state: SupervisorState, child: ChildProcess): void 
 
 const launch = (state: SupervisorState): void => {
     const child = forkRunner(state);
-    let hasFailed = false;
+    const outcome: RunnerOutcome = { hasFailed: false, isRelaunching: false };
 
     state.child = child;
     child.once("error", state.fail);
@@ -213,12 +223,18 @@ const launch = (state: SupervisorState): void => {
         }
 
         if (message === DEV_RUNNER_FAILED) {
-            hasFailed = true;
+            outcome.hasFailed = true;
+        }
+
+        if (isDevRunnerRelaunch(message)) {
+            outcome.isRelaunching = true;
+            state.args = message.args;
+            state.env = message.env;
         }
     });
 
     child.on("exit", (code, signal) => {
-        handleChildExit(state, code, signal, hasFailed);
+        handleChildExit(state, code, signal, outcome);
     });
 };
 
@@ -565,6 +581,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         execArgv,
         deployOutDir,
         args,
+        env: process.env,
         watch,
         watchers: new Map(),
         sourceWatcher: null,

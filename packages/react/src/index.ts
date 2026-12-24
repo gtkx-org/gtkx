@@ -33,6 +33,7 @@ export {
     createRoot,
     flushSync,
     quit,
+    relaunch,
     type Root,
     type RootOptions,
 } from "./reconciler/root.js";

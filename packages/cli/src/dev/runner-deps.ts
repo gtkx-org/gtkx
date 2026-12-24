@@ -2,6 +2,7 @@ import type { ConfigLoader } from "@gtkx/config";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { onExit } from "@gtkx/runtime";
+import { setRelaunchHandler } from "@gtkx/runtime/internal";
 import { error, info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
 import { watch } from "chokidar";
 import { openSync, readFileSync, statSync, watch as watchFile } from "node:fs";
@@ -24,7 +25,12 @@ import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/swc-refresh.js";
 import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
-import { announceDevRunnerFailed, announceDevRunnerStarted, requestDevRunnerRestart } from "./bootstrap.js";
+import {
+    announceDevRunnerFailed,
+    announceDevRunnerRelaunch,
+    announceDevRunnerStarted,
+    requestDevRunnerRestart,
+} from "./bootstrap.js";
 import { type CatalogWrites, createCatalogWrites } from "./catalog-writes.js";
 import type { WatchedChange } from "./change-queue.js";
 import { disconnectDevTools } from "./devtools.js";
@@ -333,6 +339,7 @@ const createDevRunnerDeps = (
     reportApplicationError: reportMcpApplicationError,
     watchApplicationRuns,
     watchApplicationShutdown,
+    watchApplicationRelaunch: setRelaunchHandler,
     watchUncaughtErrors,
     hasApplicationErrorHandler,
     watchWorkerSources: (sources, onChange) => {
@@ -364,6 +371,7 @@ const createDevRunnerDeps = (
     plugins: devPlugins(configFile, catalogWrites, options),
     log: info,
     announceStarted: announceDevRunnerStarted,
+    announceRelaunch: announceDevRunnerRelaunch,
     exit: (code: number): never => process.exit(code),
     exitWhenIdle: createExitWhenIdle(),
     restart: requestDevRunnerRestart,

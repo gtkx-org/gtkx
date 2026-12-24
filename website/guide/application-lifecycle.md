@@ -1,6 +1,6 @@
 ---
 title: "Application Lifecycle"
-description: "Start the application from the entry point, know when it ends, end pending work, handle termination signals and the command line, and run an application without React."
+description: "Start the application from the entry point, know when it ends, start it again, end pending work, handle termination signals and the command line, and run an application without React."
 ---
 
 # Application Lifecycle
@@ -107,6 +107,21 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 - `root.unmount()` and `root.render(null)` remove the windows. The application then ends unless something holds it, and other roots stay mounted.
 
 To keep a windowless app running for background work, call `hold()` on the application and `release()` when the work finishes. Each `hold()` needs one `release()`; an extra `release()` throws a `RangeError`.
+
+### Starting the app again
+
+Some changes, such as another language, take effect only in a new process. `relaunch()` from `@gtkx/react` quits the app as `quit()` does and starts it again:
+
+```tsx
+import { GtkButton } from "@gtkx/jsx/gtk";
+import { relaunch } from "@gtkx/react";
+
+export const RestartButton = () => (
+    <GtkButton label="Restart Now" onClicked={relaunch} />
+);
+```
+
+It works in the built app, in every package that `gtkx deploy` builds and under `gtkx dev`. The new start waits for the process to end, so [work that is still pending](#ending-work-on-unmount) delays it.
 
 ## Ending work on unmount
 

@@ -10,7 +10,15 @@ type DevRunnerBootstrap = {
     devtools?: boolean | undefined;
 };
 
+/** Asks the supervisor to start the runner again with these arguments and variables once it exits. */
+type DevRunnerRelaunch = {
+    type: typeof DEV_RUNNER_RELAUNCH;
+    args: string[];
+    env: NodeJS.ProcessEnv;
+};
+
 const DEV_RUNNER_READY = "gtkx:dev-ready";
+const DEV_RUNNER_RELAUNCH = "gtkx:dev-relaunch";
 const DEV_RUNNER_RESTART = "gtkx:dev-restart";
 const DEV_RUNNER_STARTED = "gtkx:dev-started";
 const DEV_RUNNER_FAILED = "gtkx:dev-failed";
@@ -75,6 +83,14 @@ const requestDevRunnerRestart = (): Promise<never> =>
         });
     });
 
+const isDevRunnerRelaunch = (message: unknown): message is DevRunnerRelaunch =>
+    isRecord(message) && message.type === DEV_RUNNER_RELAUNCH;
+
+const announceDevRunnerRelaunch = (args: string[]): void => {
+    const relaunch: DevRunnerRelaunch = { type: DEV_RUNNER_RELAUNCH, args, env: process.env };
+    process.send?.(relaunch);
+};
+
 const announceDevRunnerStarted = (): void => {
     process.send?.(DEV_RUNNER_STARTED);
 };
@@ -85,11 +101,13 @@ const announceDevRunnerFailed = (): void => {
 
 export {
     announceDevRunnerFailed,
+    announceDevRunnerRelaunch,
     announceDevRunnerStarted,
     DEV_RUNNER_FAILED,
     DEV_RUNNER_READY,
     DEV_RUNNER_RESTART,
     DEV_RUNNER_STARTED,
+    isDevRunnerRelaunch,
     receiveDevRunnerBootstrap,
     requestDevRunnerRestart,
     type DevRunnerBootstrap,
