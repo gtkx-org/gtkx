@@ -71,15 +71,23 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
 };
 
 /** Compiles a shared library that links each soname in `needed`, whether or not the system has that library. */
-const compileLinked = (directory: string, name: string, needed: string[]): string => {
+const compileLinked = (directory: string, name: string, needed: string[], args: string[] = []): string => {
     using stubs = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-stubs-"));
     const output = join(directory, name);
     needed.forEach((soname) => {
         compileShared(join(stubs.path, soname), "", [`-Wl,-soname,${soname}`]);
     });
-    compileShared(output, "", [`-L${stubs.path}`, "-Wl,--no-as-needed", ...needed.map((soname) => `-l:${soname}`)]);
+    const links = needed.map((soname) => `-l:${soname}`);
+    compileShared(output, "", [`-L${stubs.path}`, "-Wl,--no-as-needed", ...links, ...args]);
 
     return output;
+};
+
+/** Marks a compiled library as one for the architecture that the tests do not run on. */
+const retarget = (path: string): void => {
+    const library = readFileSync(path);
+    library.writeUInt16LE(process.arch === "arm64" ? 62 : 183, 0x12);
+    writeFileSync(path, library);
 };
 
 const packageDepends = async (
@@ -752,10 +760,7 @@ describe("gtkx deploy", () => {
         const prebuilds = join(directory.path, "prebuilds");
         mkdirSync(prebuilds);
         compileLinked(prebuilds, "musl.node", ["libstudio-foreign.so.3", "libc.musl-x86_64.so.1"]);
-        const foreign = compileLinked(prebuilds, "foreign.node", ["libstudio-foreign.so.3"]);
-        const otherMachine = readFileSync(foreign);
-        otherMachine.writeUInt16LE(process.arch === "arm64" ? 62 : 183, 0x12);
-        writeFileSync(foreign, otherMachine);
+        retarget(compileLinked(prebuilds, "foreign.node", ["libstudio-foreign.so.3"]));
         const { deb, rpm, output } = await packageDepends(
             { Own: "libstudio-own.so.0" },
             {
@@ -778,6 +783,21 @@ describe("gtkx deploy", () => {
                 output.includes(name),
             ),
         ).toEqual([]);
+    });
+
+    it("requires the glibc that its own architecture's binaries need, whatever other prebuilds need", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-glibc-"));
+        const versions = join(directory.path, "versions.map");
+        writeFileSync(versions, "GLIBC_99.0 { *; };");
+        const foreign = compileLinked(directory.path, "foreign.node", [], [`-Wl,--version-script,${versions}`]);
+        retarget(foreign);
+        const { deb, rpm } = await packageDepends(
+            { Studio: "libstudio.so.1" },
+            { extraFiles: { "lib/cli-example/prebuilds/foreign.node": foreign } },
+        );
+
+        expect(deb).toContainEqual(expect.stringMatching(/^libc6 \(>= 2\.\d+\)$/));
+        expect(rpm).toContainEqual(expect.stringMatching(/^glibc >= 2\.\d+$/));
     });
 
     it("names the source line in a warning about a message that the metadata also uses", async () => {

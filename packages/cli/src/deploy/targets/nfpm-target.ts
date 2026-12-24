@@ -2,10 +2,10 @@ import { glibcMinimumForFiles, info, warn } from "@gtkx/utils";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
-import type { LibraryUser } from "../shared-libraries.js";
 import { resolveDepends, resolveSystemLibraries, uncoveredLibraries } from "../depends.js";
 import { type NfpmPackager, renderNfpmConfig, stagedFilesFor } from "../nfpm/config.js";
 import { packWithNfpm } from "../nfpm/pack.js";
+import { type LibraryUser, runnableBinaries } from "../shared-libraries.js";
 import { TAR } from "../tools.js";
 
 const MANIFEST_FILENAME = "nfpm.yaml";
@@ -36,7 +36,7 @@ const warnUncoveredLibraries = (
 const renderManifests = (payload: DeployPayload, packager: NfpmPackager): DeployManifest[] => {
     const { settings } = payload;
     const staged = stagedFilesFor(payload, packager);
-    const glibcMinimum = glibcMinimumForFiles(staged.map((file) => file.abs));
+    const glibcMinimum = glibcMinimumForFiles(runnableBinaries(settings, staged).map(({ file }) => file.abs));
     const systemLibraries = resolveSystemLibraries(settings, staged);
     const depends = resolveDepends(settings, systemLibraries, glibcMinimum);
 
