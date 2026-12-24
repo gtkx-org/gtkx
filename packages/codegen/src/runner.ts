@@ -12,6 +12,7 @@ import { Library, resolveBindingFlags } from "./gir/library.js";
 import { generateGlModules, type GlGenerationReport } from "./khronos/pipeline.js";
 import { acquireStoreLocks, sweepStagingDirs } from "./staging.js";
 import { checkConsumers, resolvesStoreIn } from "./store/resolve-store.js";
+import { hasExportedFiles } from "./store/store-exports.js";
 import { registerSharedProjects, shareStore, type SharedProject, writeProjectLibraries } from "./store/shared-store.js";
 import {
     discardPreparedStore,
@@ -82,8 +83,11 @@ type CodegenRunnerOptions = {
     isSharingForced?: boolean;
     /** Maximum wait for each generated-store lock in milliseconds. Defaults to ten minutes. */
     lockTimeoutMs?: number | undefined;
-    /** Called before the gi store is regenerated, so callers can report a step that can take a while. */
-    onRegenerate?: (() => void) | undefined;
+    /**
+     * Called before the gi store is regenerated, so callers can report a step that can take a while. Receives whether
+     * files of either store are missing, rather than out of date.
+     */
+    onRegenerate?: ((isMissing: boolean) => void) | undefined;
 };
 
 /** What a `runCodegen` run produced. */
@@ -111,8 +115,9 @@ type GiStoreResult = { isRegenerated: boolean; namespaces: number; store: Prepar
  * Use `resolveStore(projectRoot)` for store locations and versions; omit `jsx` when it is null.
  *
  * @remarks
- * GI regenerates when its inputs change; JSX regenerates when GI or element configuration
- * changes. `isForced` bypasses freshness checks. Existing stores are linked before generation,
+ * GI regenerates when its inputs change or generated files are missing; JSX regenerates when GI or element
+ * configuration changes. `isForced` bypasses freshness checks. Runs that write the same stores at the same time take
+ * turns, and each checks what the one before it published. Existing stores are linked before generation,
  * restoring links removed during dependency installation even when regeneration is unnecessary.
  *
  * @param options Libraries, GIR paths, store locations, and generation settings.
@@ -207,7 +212,7 @@ const jsxUserOptions = (options: CodegenRunnerOptions) => ({
     userControlledProps: options.userControlledProps ?? {},
 });
 
-const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library): GiStoreResult => {
+const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibrary: () => Library): GiStoreResult => {
     const { gi, libraries, girPath } = options;
     const giInputs = {
         girFiles: [],
@@ -223,7 +228,7 @@ const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library):
         return { isRegenerated, namespaces: 0, store: undefined };
     }
 
-    options.onRegenerate?.();
+    options.onRegenerate?.(isMissing);
     const result = runGiCodegen(loadLibrary(), { gi, libraries, girPath });
 
     return { isRegenerated, namespaces: result.namespaces, store: result.store };
@@ -261,7 +266,9 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
             ? null
             : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
     const libraries = shared?.libraries ?? input.libraries;
-    const options = hasStoreLayout(gi, jsx) ? { ...input, libraries } : { ...input, libraries, isForced: true };
+    const isMissing = [gi, jsx].some((store) => store !== undefined && !hasExportedFiles(store.storeDir));
+    const isForced = input.isForced === true || isMissing || !hasStoreLayout(gi, jsx);
+    const options = { ...input, libraries, isForced };
     reclaimStoreArtifacts(gi);
 
     for (const store of [gi, jsx]) {
@@ -278,7 +285,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
 
     let library: Library | undefined;
     const loadLibrary = (): Library => (library ??= Library.load(libraries, girPath, options.future));
-    const giResult = emitGiStore(options, loadLibrary);
+    const giResult = emitGiStore(options, isMissing, loadLibrary);
     let jsxStore: PreparedStore | undefined;
     let intrinsicElements = 0;
 
@@ -290,7 +297,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
                 jsx,
                 ...jsxUserOptions(options),
                 isGiRegenerated: giResult.isRegenerated,
-                isForced: options.isForced === true,
+                isForced,
             });
             jsxStore = result.store;
             intrinsicElements = result.intrinsicElementCount;
