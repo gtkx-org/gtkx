@@ -276,6 +276,32 @@ const deprecatedCalls = (root: string, source: string): boolean[] => {
     return calls;
 };
 
+const propDocumentation = (root: string, source: string, component: string): Record<string, string> => {
+    const file = join(root, "consumer.ts");
+    writeFileSync(file, source);
+    const program = ts.createProgram([file], {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    });
+    const checker = program.getTypeChecker();
+    const consumer = program.getSourceFile(file);
+    const symbol = consumer && checker.getSymbolAtLocation(consumer);
+    const exported = symbol && checker.getExportsOfModule(symbol).find(({ name }) => name === component);
+    const [signature] = exported === undefined ? [] : checker.getTypeOfSymbol(exported).getCallSignatures();
+    const [props] = signature?.getParameters() ?? [];
+
+    return Object.fromEntries(
+        (props === undefined ? [] : checker.getTypeOfSymbol(props).getProperties()).map((prop) => [
+            prop.name,
+            ts.displayPartsToString(prop.getDocumentationComment(checker)),
+        ]),
+    );
+};
+
 const signatureHelp = (root: string, source: string): { documentation: string; parameters: string[] }[] => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
@@ -9739,6 +9765,31 @@ describe("generated bindings", () => {
             export const ServiceElement = createElementComponent<GApplicationProps<Service>>("ConsumerElementService", Service);
             export const service = new Service({ applicationId: "org.example.Service" });`;
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("documents an element's props from the fields of its registered class", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const consumer = `import { Application } from "@gtkx/gi/gio";
+            import { paramSpecInt, ParamFlags } from "@gtkx/gi/gobject";
+            import type { GApplicationProps } from "@gtkx/jsx/gio";
+            import { createElementComponent } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            class ServiceBase extends Application {
+                /** Requests served at once. */
+                declare capacity: number;
+            }
+            const Service = registerClass(ServiceBase, {
+                typeName: "ConsumerDocumentedService",
+                properties: { capacity: paramSpecInt("capacity", null, null, 0, 100, 0, ParamFlags.READWRITE) },
+            });
+            export const ServiceElement = createElementComponent<GApplicationProps<InstanceType<typeof Service>>>("ConsumerDocumentedService", Service);`;
+        expect(propDocumentation(directory.path, consumer, "ServiceElement")).toHaveProperty(
+            "capacity",
+            "Requests served at once.",
+        );
     });
 
     it("finds GIR files in the gir-1.0 directory under the introspection libdir", async () => {

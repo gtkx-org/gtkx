@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
+import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import {
@@ -14,6 +15,14 @@ import {
 } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    AdwApplication,
+    type AdwApplicationProps,
+    AdwApplicationWindow,
+    type AdwApplicationWindowProps,
+    type AdwDialogProps,
+} from "@gtkx/jsx/adw";
+import { GMenuItem, type GMenuProps } from "@gtkx/jsx/gio";
+import {
     GtkAdjustment,
     GtkAspectFrame,
     type GtkEditableProps,
@@ -24,15 +33,15 @@ import {
     type GtkListBoxProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
-import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
+import { createElementComponent, createPortal, rootElement, useApplication } from "@gtkx/react";
 import { defineBehavior, type ElementBehavior, ELEMENTS, type Props } from "@gtkx/react/config";
 import { callParent, registerClass, withSignals } from "@gtkx/runtime";
-import { render, screen } from "@gtkx/testing";
-import { createRef } from "react";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { createRef, useState } from "react";
 import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { AdjustmentAdapter, type AdjustmentAdapterProps } from "../fixtures/adjustment-adapter.js";
 import { getChildLabels } from "../helpers/child-labels.js";
-import "@gtkx/jsx/adw";
+import { createAppIdFactory } from "../helpers/unique-name.js";
 
 type TaggedScaleProps = {
     name?: string;
@@ -158,6 +167,134 @@ const RegisteredListBoxElement = createElementComponent<GtkListBoxProps<Instance
     RegisteredListBox,
 );
 
+const nextAppId = createAppIdFactory("com.gtkx.test.customelements");
+
+const RegisteredApplication = registerClass(class extends Adw.Application {}, {
+    typeName: "GtkxRegisteredApplication",
+});
+
+const RegisteredApplicationElement = createElementComponent<
+    AdwApplicationProps<InstanceType<typeof RegisteredApplication>>
+>("GtkxRegisteredApplication", RegisteredApplication);
+
+const RegisteredWindow = registerClass(class extends Adw.ApplicationWindow {}, { typeName: "GtkxRegisteredWindow" });
+
+const RegisteredWindowElement = createElementComponent<
+    AdwApplicationWindowProps<InstanceType<typeof RegisteredWindow>>
+>("GtkxRegisteredWindow", RegisteredWindow);
+
+const RegisteredDialog = registerClass(class extends Adw.Dialog {}, { typeName: "GtkxRegisteredDialog" });
+
+const RegisteredDialogElement = createElementComponent<AdwDialogProps<InstanceType<typeof RegisteredDialog>>>(
+    "GtkxRegisteredDialog",
+    RegisteredDialog,
+);
+
+const DialogApp = ({ children }: { children: ReactNode }) => {
+    const [applicationId] = useState(nextAppId);
+
+    return (
+        <AdwApplication applicationId={applicationId}>
+            <AdwApplicationWindow>
+                <GtkFrame>{children}</GtkFrame>
+            </AdwApplicationWindow>
+        </AdwApplication>
+    );
+};
+
+const RegisteredMenu = registerClass(class extends Gio.Menu {}, { typeName: "GtkxRegisteredMenu" });
+
+const RegisteredMenuElement = createElementComponent<GMenuProps<InstanceType<typeof RegisteredMenu>>>(
+    "GtkxRegisteredMenu",
+    RegisteredMenu,
+);
+
+describe("the element of a registered class whose parent's element does more than its widget", () => {
+    it("runs an application and gives it to its children", async () => {
+        const ref = createRef<InstanceType<typeof RegisteredApplication>>();
+        const Identity = () => <GtkLabel label={useApplication().getApplicationId() ?? ""} />;
+        const applicationId = nextAppId();
+        await render(
+            <RegisteredApplicationElement ref={ref} applicationId={applicationId}>
+                <AdwApplicationWindow>
+                    <Identity />
+                </AdwApplicationWindow>
+            </RegisteredApplicationElement>,
+        );
+        expect(await screen.findByText(applicationId)).toBeVisible();
+        expect(ref.current).toBeInstanceOf(RegisteredApplication);
+    });
+
+    it("presents a window of its application", async () => {
+        const ref = createRef<InstanceType<typeof RegisteredWindow>>();
+        await render(
+            <AdwApplication applicationId={nextAppId()}>
+                <RegisteredWindowElement ref={ref}>
+                    <GtkLabel label="In a window" />
+                </RegisteredWindowElement>
+            </AdwApplication>,
+        );
+        expect(await screen.findByText("In a window")).toBeVisible();
+        expect(ref.current?.getApplication()).toBeInstanceOf(Adw.Application);
+    });
+
+    it("opens a dialog inside a widget and closes it when the user dismisses it", async () => {
+        const ref = createRef<InstanceType<typeof RegisteredDialog>>();
+        const App = () => {
+            const [isOpen, setIsOpen] = useState(true);
+
+            return (
+                <DialogApp>
+                    {isOpen && (
+                        <RegisteredDialogElement
+                            ref={ref}
+                            onClosed={() => {
+                                setIsOpen(false);
+                            }}
+                        >
+                            <GtkLabel label="In a dialog" />
+                        </RegisteredDialogElement>
+                    )}
+                </DialogApp>
+            );
+        };
+        await render(<App />);
+        expect(await screen.findByText("In a dialog")).toBeVisible();
+        const dialog = ref.current;
+        assert(dialog !== null);
+        await userEvent.keyboard(dialog, "{Escape}");
+        await waitFor(() => {
+            expect(ref.current).toBeNull();
+        });
+        expect(dialog).not.toBeRooted();
+    });
+
+    it("closes a dialog that the app stops rendering", async () => {
+        const ref = createRef<InstanceType<typeof RegisteredDialog>>();
+        const app = (isOpen: boolean) => <DialogApp>{isOpen && <RegisteredDialogElement ref={ref} />}</DialogApp>;
+        const { rerender } = await render(app(true));
+        const dialog = ref.current;
+        expect(dialog).toBeRooted();
+        await rerender(app(false));
+        await waitFor(() => {
+            expect(dialog).not.toBeRooted();
+        });
+    });
+
+    it("takes the props that the parent's element adds", async () => {
+        const ref = createRef<InstanceType<typeof RegisteredMenu>>();
+        await render(
+            createPortal(
+                <RegisteredMenuElement ref={ref} items={[{ label: "Open" }]}>
+                    <GMenuItem label="Quit" />
+                </RegisteredMenuElement>,
+                rootElement,
+            ),
+        );
+        expect(ref.current?.getNItems()).toBe(2);
+    });
+});
+
 describe("createElementComponent for a type codegen does not cover", () => {
     it("builds a new object when the item class of the list store it is constructed with changes", async () => {
         const ref = createRef<Catalog>();
@@ -221,6 +358,24 @@ describe("createElementComponent for a type codegen does not cover", () => {
         gauge.emit("level-cleared");
         expect(onLevelReached).toHaveBeenCalledWith(3, gauge);
         expect(onLevelCleared).toHaveBeenCalledWith(gauge);
+    });
+
+    it("reports a change of a property a registered class declares", async () => {
+        const onNotifyMaximum = vi.fn();
+        const ref = createRef<Gauge>();
+        await render(<GaugeElement ref={ref} maximum={10} onNotifyMaximum={onNotifyMaximum} />);
+        const gauge = ref.current;
+        assert(gauge !== null);
+
+        gauge.maximum = 40;
+        await waitFor(() => {
+            expect(onNotifyMaximum).toHaveBeenCalledExactlyOnceWith(40, gauge);
+        });
+        expectTypeOf<ComponentProps<typeof GaugeElement>["onNotifyMaximum"]>().toEqualTypeOf<
+            ((value: number, self: Gauge) => void) | null | undefined
+        >();
+        // @ts-expect-error minimum is not a property Gauge declares
+        void (<GaugeElement onNotifyMinimum={onNotifyMaximum} />);
     });
 
     it("rejects a prop that a registered class does not declare", async () => {

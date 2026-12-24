@@ -1,10 +1,4 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import type {
-    Camelized,
-    RegisteredPropertyName,
-    RegisteredSignalName,
-    TypedSignalHandler,
-} from "@gtkx/runtime/internal";
 import { type AnyClass, getClassType, TYPE_INVALID } from "@gtkx/runtime";
 import {
     createElement,
@@ -29,24 +23,8 @@ import { ControlledChildrenContext } from "./controlled-context.js";
 
 const Prop = "gtkx:prop";
 const ParentOwnedProp = "gtkx:parent-owned-prop";
-const NO_PROP_CHILDREN: ReactNode[] = [];
 
 type RoutedPropProps = { propName: string; children: ReactNode };
-
-/** Props for the properties and signals that registering `Self`'s class declared. */
-type RegisteredElementProps<Self> = {
-    [K in RegisteredPropertyName<Self> & keyof Self]?: Self[K] | undefined;
-} & {
-    [K in RegisteredSignalName<Self> as `on${Capitalize<Camelized<K>>}`]?: TypedSignalHandler<Self, K> | undefined;
-};
-
-/**
- * The props of a component that {@link createElementComponent} creates: `P` and, when `P` types `ref` with a class
- * `registerClass` returned, a prop for each property and signal its registration declared that `P` does not name.
- */
-type ElementComponentProps<P> = P extends { ref?: Ref<(infer Self) | null> | undefined }
-    ? P & Omit<RegisteredElementProps<Self>, keyof P>
-    : P;
 
 const hasElement = (value: unknown): boolean =>
     isValidElement(value) || (Array.isArray(value) && value.some(hasElement));
@@ -84,16 +62,9 @@ const collectPropChildren = (typeName: string, record: Props): ReactNode[] | nul
 const isRoutedPropElement = (value: unknown): value is ReactElement<RoutedPropProps> =>
     isValidElement(value) && value.type === Prop;
 
-/**
- * The routed prop children an element built by {@link createElementComponent} hands its host, which
- * come first among the host's children.
- */
-const routedPropElements = (props: Props): ReactElement<RoutedPropProps>[] => {
-    const children: unknown = props.children;
-    const routed: unknown = Array.isArray(children) ? children.at(0) : undefined;
-
-    return Array.isArray(routed) ? routed.filter(isRoutedPropElement) : [];
-};
+/** The routed prop children that an element built by {@link createElementComponent} hands its host. */
+const routedPropElements = (props: Props): ReactElement<RoutedPropProps>[] =>
+    Array.isArray(props.children) ? props.children.filter(isRoutedPropElement) : [];
 
 const hostPropsWithout = (record: Props): Props => {
     const hostProps: Props = {};
@@ -110,21 +81,12 @@ const hostPropsWithout = (record: Props): Props => {
 const buildElement = (typeName: string, record: Props): ReactElement => {
     const Host = typeName as ElementType;
     const propChildren = collectPropChildren(typeName, record);
+    const children = <Fragment key="children">{record.children as ReactNode}</Fragment>;
 
-    if (propChildren === null) {
-        return (
-            <Host {...record}>
-                {NO_PROP_CHILDREN}
-                {record.children as ReactNode}
-            </Host>
-        );
-    }
-
-    return (
-        <Host {...hostPropsWithout(record)}>
-            {propChildren}
-            {record.children as ReactNode}
-        </Host>
+    return propChildren === null ? (
+        <Host {...record}>{children}</Host>
+    ) : (
+        <Host {...hostPropsWithout(record)}>{[...propChildren, children]}</Host>
     );
 };
 
@@ -232,25 +194,13 @@ const renderElement = (typeName: string, record: Props): ReactElement => {
 };
 
 /**
- * Creates a JSX component for a GType, including custom types created with `registerClass`.
- * Generated JSX uses this factory to route element-valued props into named child slots,
- * which bare intrinsic elements cannot do.
- *
- * Supply the props type as the type argument. It cannot be inferred from the GType name;
- * the default `unknown` accepts no attributes. When the props type types `ref` with an instance of a
- * class that `registerClass` returned, as `GtkWidgetProps<Gauge>` does for a registered `Gauge`, the
- * component also takes the properties that registration declared, typed from the class, and an `on…`
- * handler for each signal it declared.
- *
- * @param typeName GType name, such as `GtkButton` or a custom `registerClass` type name.
- * @param cls Wrapper class to retain with its registration during tree shaking. Rendering
- * uses `typeName` for lookup.
- * @returns A component accepting the specified props.
+ * Creates the component of one GType, which routes element-valued props into named child slots. It adds none of the
+ * lifecycle or controlled props that the type's `component` in the element config adds; generated JSX wraps it in
+ * that `component`.
  */
-const createElementComponent: <P = unknown>(
-    typeName: string,
-    cls?: unknown,
-) => (props: ElementComponentProps<P>) => ReactNode = (typeName) => {
+const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => (props: P) => ReactNode = (
+    typeName,
+) => {
     const ElementComponent = (props: unknown): ReactNode => {
         const record = props as Props;
         const ref = record.ref as Ref<GObject.Object> | undefined;

@@ -63,6 +63,12 @@ it("applies behaviors that a module exports beside its element", async () => {
     expect(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Visits", as: Plot }).labels).toEqual(["Mon", "Tue"]);
 });
 
+it("renders the component configured for the parent type of a registered class", async () => {
+    await render(<PlotElement accessibleRole={Gtk.AccessibleRole.IMG} accessibleLabel="Visits" />);
+
+    expect(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Visits" }).getTooltipText()).toBe("Visits");
+});
+
 describe("a behavior hook that throws while React commits", () => {
     it.each([
         ["attaching a child React inserts", ["A"], ["A", "B"], "B"],

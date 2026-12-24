@@ -1,5 +1,6 @@
 import type { Config } from "@gtkx/config";
 import type * as GObject from "@gtkx/gi/gobject";
+import type { ElementType } from "react";
 
 /** The props of a host element or node, as React passes them through the reconciler. */
 type Props = Record<string, unknown>;
@@ -115,8 +116,21 @@ type ElementConfig<T extends GObject.Object = GObject.Object> = Omit<
     behaviors?: ElementBehavior<T>[];
 };
 
+/** Wraps the bare element of a type in the component that renders the type. */
+type ComponentFactory = (Component: ElementType) => ElementType;
+
+/** The component that `elements.config` in `gtkx.config.ts` names for a type. */
+type AppComponent = {
+    component: ComponentFactory;
+    /** Whether the elements of subtypes take the component as well. */
+    isInherited: boolean;
+};
+
 /** Every registered element config, keyed by GLib type name. */
 const ELEMENTS: Record<string, ElementConfig> = {};
+
+/** The app's own components, keyed by GLib type name, each of which replaces the type's built-in one. */
+const APP_COMPONENTS: Record<string, AppComponent> = {};
 
 const mergeBehaviors = (base: ElementConfig, added: ElementBehavior[], isPrepended: boolean): ElementBehavior[] => {
     const baseBehaviors = base.behaviors ?? [];
@@ -195,6 +209,7 @@ const forTypes = (types: string[], config: ElementConfig<never>): Record<string,
     Object.fromEntries(types.map((type) => [type, config]));
 
 export {
+    APP_COMPONENTS,
     ELEMENTS,
     mergeElementConfigs,
     registerElements,
@@ -205,6 +220,8 @@ export {
     type PlaceInfo,
     type DetachInfo,
     type ElementBehavior,
+    type AppComponent,
+    type ComponentFactory,
     type ModuleExport,
     type ElementPropsExport,
     type ElementConfig,

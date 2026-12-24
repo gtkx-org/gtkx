@@ -225,7 +225,9 @@ type ElementPropsExport = {
 /** Overrides for one GLib type in `elements.config`, keyed by its registered type name. */
 type ElementConfigOptions = {
     /**
-     * Component export that wraps the generated element.
+     * Component export that wraps the element of the type, and those of its subtypes, generated or registered with
+     * `registerClass`: a function that takes the element and returns the component to render in its place. Subtypes
+     * do not inherit it when `props.composition` is `factory`, or when they have a `component` of their own.
      *
      * @defaultValue None: no wrapper `component`
      */
@@ -729,6 +731,11 @@ type ResolvedConfig = {
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
+    /**
+     * The component that each type in `elements.config` names, keyed by GLib type name, and whether subtypes inherit it:
+     * they do unless `props.composition` is `factory`. The renderer wraps the type's elements in it.
+     */
+    elementComponents: Record<string, ModuleExport & { isInherited: boolean }>;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
     lazyElements: string[];
     /**
@@ -1024,6 +1031,19 @@ const resolveModuleSpecifier = <T extends { module: string }>(reference: T, root
 const resolveElementComponents = (elements: Config["elements"], root: string): Record<string, ModuleExport> =>
     elementEntryValues(elements, (entry) => entry.component && resolveModuleSpecifier(entry.component, root));
 
+const resolveAppComponents = (
+    elements: Config["elements"],
+    root: string | undefined,
+): Record<string, ModuleExport & { isInherited: boolean }> =>
+    elementEntryValues(
+        elements,
+        ({ component, props }) =>
+            component && {
+                ...(root === undefined ? component : resolveModuleSpecifier(component, root)),
+                isInherited: props?.composition !== "factory",
+            },
+    );
+
 const resolveElementProps = (elements: Config["elements"], root: string): Record<string, ElementPropsExport> =>
     elementEntryValues(elements, (entry) => entry.props && resolveModuleSpecifier(entry.props, root));
 
@@ -1077,6 +1097,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
+    elementComponents: resolveAppComponents(config.elements, root),
     lazyElements: resolveLazyElements(config.elements),
     constructOnlyProps: resolveConstructOnlyProps(config.elements),
     controlledProps: resolveControlledProps(config.elements),
