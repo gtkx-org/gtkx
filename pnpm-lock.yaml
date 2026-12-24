@@ -1238,12 +1238,18 @@ importers:
 
   packages/testing:
     dependencies:
+      '@gtkx/css':
+        specifier: workspace:*
+        version: link:../css
       '@gtkx/utils':
         specifier: workspace:*
         version: link:../utils
       '@vitest/pretty-format':
         specifier: 5.1.2
         version: 5.1.2
+      postcss:
+        specifier: ^8.5.35
+        version: 8.5.35
       react:
         specifier: ^19.3
         version: 19.3.1

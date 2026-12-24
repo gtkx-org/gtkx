@@ -280,6 +280,20 @@ describe("animated - springs inside a style object", () => {
         await expectChannel(labelRef.current, "blue");
     });
 
+    it("shows toHaveStyle the value a spring last applied", async () => {
+        const tint = new SpringValue(RED);
+        await render(<AnimatedLabel style={{ color: tint, paddingTop: 2 }} label="tinted" />, ANIMATED);
+        const label = screen.getByText("tinted");
+        expect(label).toHaveStyle({ color: RED, paddingTop: 2 });
+        void tint.start({ to: BLUE, config: SLOW });
+
+        await waitFor(() => {
+            expect(label).toHaveStyle({ color: BLUE, paddingTop: 2 });
+        }, SETTLE);
+
+        expect(label).not.toHaveStyle({ color: RED });
+    });
+
     it("animates a declaration inside a nested selector block", async () => {
         const labelRef = createRef<Gtk.Label>();
         await render(<NestedBlock labelRef={labelRef} />, ANIMATED);

@@ -59,8 +59,10 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
+        "@gtkx/css": "workspace:*",
         "@gtkx/utils": "workspace:*",
-        "@vitest/pretty-format": "5.1.2"
+        "@vitest/pretty-format": "5.1.2",
+        "postcss": "^8.5.35"
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:*",

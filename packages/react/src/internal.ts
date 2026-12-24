@@ -93,7 +93,7 @@ export { keepingFocus, regrabFocus } from "./reconciler/focus.js";
 export { isRootElement } from "./reconciler/root-element.js";
 export { commitSync } from "./reconciler/root.js";
 export { applyWrite } from "./reconciler/signals.js";
-export { applyStyle, flushStyles } from "./reconciler/style.js";
+export { applyStyle, flushStyles, styleRuleFor } from "./reconciler/style.js";
 /** @internal */
 export { withAppHandlerName } from "./utils/dismissal.js";
 /** @internal */

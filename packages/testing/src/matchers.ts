@@ -1,3 +1,4 @@
+import type { Style } from "@gtkx/react";
 import type { SyncMatcherResult } from "vitest";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -21,6 +22,7 @@ import {
     queryAllByText,
 } from "./queries.js";
 import { formatRole } from "./role-helpers.js";
+import { compareStyle } from "./style-rules.js";
 import { type Container, descendants } from "./traversal.js";
 import {
     type CheckedState,
@@ -262,6 +264,16 @@ type MatcherImplementations = {
      */
     toHaveClass: (received: unknown, ...args: unknown[]) => MatcherResult;
     /**
+     * Asserts the widget's `style` prop applied every given declaration, at the value an animation last gave it.
+     * Both styles are compared as GTK reads them, so `"#ff0000"` equals `"rgb(255, 0, 0)"` and `padding: 4` includes
+     * `paddingTop: 4`. A key starting with `&` compares the declarations of that nested block, and an `undefined`
+     * value declares nothing, as in the prop. Throws when GTK rejects an expected declaration, or when there is none.
+     *
+     * GTK reports no computed style, so the matcher reads the `style` prop alone: what the widget's classes, its
+     * ancestors or the theme declare does not count.
+     */
+    toHaveStyle: (received: unknown, expected: Style) => MatcherResult;
+    /**
      * Asserts a GObject property, named as in GObject and looked up by its camel-cased accessor, equals the
      * expected value. With no expected value, asserts the property is set. GObject values compare by identity.
      */
@@ -413,6 +425,7 @@ const matchers: MatcherImplementations = {
     toContainAnyByDisplayValue,
     toContainOneByDisplayValue,
     toHaveClass,
+    toHaveStyle,
     toHaveObjectProperty,
 };
 
@@ -1053,6 +1066,18 @@ function toHaveClass(received: unknown, ...args: unknown[]): MatcherResult {
     };
 }
 
+function toHaveStyle(received: unknown, style: Style): MatcherResult {
+    const widget = asWidget(received, "toHaveStyle");
+    const { expected, applied, isApplied } = compareStyle(widget, style);
+
+    return {
+        pass: isApplied,
+        message: () =>
+            `expected widget ${negationPrefix(isApplied)}to have style\n${expected}\n` +
+            `but its style prop applied\n${applied === "" ? "nothing\n" : applied}\n${describeWidget(widget)}`,
+    };
+}
+
 function toHaveObjectProperty(this: MatcherContext, received: unknown, ...args: unknown[]): MatcherResult {
     const object = asObject(received, "toHaveObjectProperty");
     const [name, expected] = args;
@@ -1146,6 +1171,7 @@ declare module "vitest" {
         toContainAnyByDisplayValue(...args: TextQueryArgs): R;
         toContainOneByDisplayValue(...args: TextQueryArgs): R;
         toHaveClass(...args: (ClassExpectation | { exact: boolean })[]): R;
+        toHaveStyle(expected: Style): R;
         toHaveObjectProperty(name: string, expected?: unknown): R;
     }
     /* oxlint-enable @typescript-eslint/no-unused-vars */

@@ -228,6 +228,13 @@ expect(notification.buttons).toEqual(["Mark as read"]);
 await notification.activate("Mark as read");
 ```
 
+[`queryNotification`](/reference/@gtkx/testing/functions/queryNotification) reads the shown notifications once and returns `null` when none matches. Use it to assert that the app withdrew a notification or never sent it:
+
+```ts
+await userEvent.click(screen.getByText("Mark as read"));
+expect(await queryNotification({ title: "Mention in #random" })).toBeNull();
+```
+
 The cleanup after each test dismisses the notifications the test leaves open.
 
 ### Fake timers
@@ -243,6 +250,14 @@ await waitFor(() => expect(screen.queryByText("photos/")).toBeNull());
 ## Assertions and debugging
 
 Use widget matchers such as `toHaveTextContent`, `toHaveAccessibleName`, `toBeChecked`, and `toHaveDisplayValue`. Accessible states and properties have their own matchers, `toHaveAccessibleState` and `toHaveAccessibleProperty`. See the [matcher reference](/reference/@gtkx/testing/) for the complete set.
+
+Use `toHaveStyle` to check what a widget's `style` prop applied, including the value an animation last gave it:
+
+```ts
+expect(screen.getByText("80 %")).toHaveStyle({
+    backgroundColor: "rgba(53, 132, 228, 0.8)",
+});
+```
 
 `screen.debug()` prints the widget tree, and `screen.logRoles()` groups widgets by accessible role. Capture the active window with `await screen.screenshot({ path: "test.png" })`, or pass a widget to `screenshot` to capture a subtree.
 

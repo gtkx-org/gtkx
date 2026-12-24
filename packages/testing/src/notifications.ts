@@ -36,11 +36,14 @@ type DesktopNotification = {
     dismiss: () => Promise<void>;
 };
 
-/** Options for {@link findNotification}: which notification to find, and how long to wait for it. */
-type FindNotificationOptions = WaitForOptions & {
+/** Options for {@link queryNotification}: which notification to look for. */
+type QueryNotificationOptions = {
     /** The notification's title: equal to a string, or matching a regular expression. */
     title?: string | RegExp | undefined;
 };
+
+/** Options for {@link findNotification}: which notification to find, and how long to wait for it. */
+type FindNotificationOptions = WaitForOptions & QueryNotificationOptions;
 
 type ShownNotification = { id: number; title: string; body: string; actions: string[] };
 type Button = { key: string; label: string };
@@ -106,10 +109,33 @@ const describeQuery = (title: string | RegExp | undefined): string =>
 const describeShown = (shown: ShownNotification[]): string =>
     shown.length === 0 ? "No notification is shown." : `Shown: ${shown.map(({ title }) => `'${title}'`).join(", ")}.`;
 
+const findMatch = (shown: ShownNotification[], title: string | RegExp | undefined): DesktopNotification | null => {
+    const [match, ...others] = shown.filter((notification) => isTitleMatch(notification, title));
+
+    if (others.length > 0) {
+        throw new Error(`Found ${String(others.length + 1)} notifications matching ${describeQuery(title)}.`);
+    }
+
+    return match === undefined ? null : toDesktopNotification(match);
+};
+
+/**
+ * Reads the notifications that the test's headless display shows now, without waiting, and returns the one matching
+ * the options. Use it to assert that the app withdrew a notification or never sent it. It takes into account all that
+ * the app has sent and withdrawn so far; wrap the assertion in `waitFor` when the app does so later.
+ *
+ * @param options The title to match.
+ * @returns The matching notification, or `null` when none matches.
+ * @throws When more than one notification matches.
+ */
+const queryNotification = async ({ title }: QueryNotificationOptions = {}): Promise<DesktopNotification | null> =>
+    findMatch(await readNotifications(), title);
+
 /**
  * Waits until the notifications service of the test's headless display shows exactly one notification matching the
  * options, and returns it. The service receives what the app sends through `Gio.Application.sendNotification`.
- * Notifications close after each test that rendered, and every test file starts with none.
+ * Notifications close after each test that rendered, and every test file starts with none. To assert that no
+ * notification is shown, use {@link queryNotification}.
  *
  * @param options The title to match, and how long to wait.
  * @returns The matching notification.
@@ -121,17 +147,13 @@ const findNotification = (options: FindNotificationOptions = {}): Promise<Deskto
     return waitFor(
         async () => {
             const shown = await readNotifications();
-            const [match, ...others] = shown.filter((notification) => isTitleMatch(notification, title));
+            const match = findMatch(shown, title);
 
-            if (match === undefined) {
+            if (match === null) {
                 throw new Error(`Unable to find ${describeQuery(title)}. ${describeShown(shown)}`);
             }
 
-            if (others.length > 0) {
-                throw new Error(`Found ${String(others.length + 1)} notifications matching ${describeQuery(title)}.`);
-            }
-
-            return toDesktopNotification(match);
+            return match;
         },
         { stackTraceError: new Error("STACK_TRACE_MESSAGE"), ...waitForOptions },
     );
@@ -141,4 +163,11 @@ const dismissNotifications = async (): Promise<void> => {
     await callService("DismissAll", null);
 };
 
-export { dismissNotifications, findNotification, type DesktopNotification, type FindNotificationOptions };
+export {
+    dismissNotifications,
+    findNotification,
+    queryNotification,
+    type DesktopNotification,
+    type FindNotificationOptions,
+    type QueryNotificationOptions,
+};
