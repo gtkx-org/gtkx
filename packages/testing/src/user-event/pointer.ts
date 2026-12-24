@@ -5,6 +5,7 @@ import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
 import { createClickSequence } from "./click.js";
 import { joinSteps, wrapPointerEvent } from "./event-wrapper.js";
+import { locateTarget } from "./pointer-target.js";
 import {
     approachPress,
     crossingSteps,
@@ -127,11 +128,16 @@ const pointerSteps = (
     ];
 };
 
-const pointer = (
+const pointer = async (
     state: UserEventState,
-    widget: Gtk.Widget,
+    target: Gtk.Accessible,
     input: PointerInput,
     options: PointerOptions = {},
-): Promise<void> => wrapPointerEvent(widget, ...pointerSteps(state, widget, parsePointerInput(input), options));
+): Promise<void> => {
+    const token = parsePointerInput(input);
+    const { widget, at } = await locateTarget(target, options);
+
+    await wrapPointerEvent(widget, ...pointerSteps(state, widget, token, at));
+};
 
 export { pointer, type PointerInput };

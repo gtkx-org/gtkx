@@ -1,4 +1,5 @@
-import { GtkBox, GtkCheckButton, GtkEntry } from "@gtkx/jsx/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkCheckButton, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { collectWrappers } from "@gtkx/runtime/internal";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { setFlagsFromString } from "node:v8";
@@ -35,4 +36,14 @@ it("cycles between duplicate mnemonics across collections", async () => {
     await collect();
     await userEvent.keyboard(source, "{Alt>}r{/Alt}");
     expect(next).toHaveFocus();
+});
+
+it("names a label's link after the label is removed", async () => {
+    const { rerender } = await render(<GtkLabel useMarkup label={'Read <a href="docs:1">the docs</a>'} />);
+    const link = screen.getByRole(Gtk.AccessibleRole.LINK, { as: Gtk.Accessible });
+
+    await rerender(<GtkBox />);
+    await collect();
+
+    expect(link).toHaveAccessibleName("the docs");
 });

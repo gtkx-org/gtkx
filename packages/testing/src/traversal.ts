@@ -18,6 +18,11 @@ type ChildContainer = Pick<Gtk.Widget, "getFirstChild">;
 /** Container sentinel that widens a query to every toplevel window currently open. */
 const TOPLEVELS: unique symbol = Symbol("gtkx.toplevels");
 const nativeWidgetTypes: Map<bigint, boolean> = new Map();
+/**
+ * The accessible parent of each object found that is not a widget, kept for as long as the object is: a label's link
+ * takes its name from its label, and does not keep the label itself.
+ */
+const accessibleParents: WeakMap<Gtk.Accessible, Gtk.Accessible> = new WeakMap();
 
 const isApplication = (container: Container): container is Gtk.Application => container instanceof Gtk.Application;
 const isAnyWidget = (): boolean => true;
@@ -77,9 +82,11 @@ const accessibleChildren = function* (accessible: Gtk.Accessible): Generator<Gtk
     }
 };
 
+/** The accessible objects that are not widgets which a widget or another accessible object exposes. */
 const exposedAccessibles = function* (accessible: Gtk.Accessible): Generator<Gtk.Accessible> {
     for (const child of accessibleChildren(accessible)) {
         if (!(child instanceof Gtk.Widget)) {
+            accessibleParents.set(child, accessible);
             yield child;
             yield* exposedAccessibles(child);
         }
@@ -297,6 +304,7 @@ export {
     ancestors,
     children,
     descendants,
+    exposedAccessibles,
     findAll,
     isOnScreen,
     owningWidget,

@@ -79,13 +79,13 @@ const findActionabilityFailure = (widget: Gtk.Widget): string | null => {
 
 const attribute = (key: string, value: string | null): string => (value === null ? "" : ` ${key}="${value}"`);
 
-const widgetNameAttribute = (widget: Gtk.Widget): string => {
-    const name = widget.getName();
+const widgetNameAttribute = (widget: Gtk.Accessible): string => {
+    const name = widget instanceof Gtk.Widget ? widget.getName() : null;
 
     return attribute("name", name === null || isDefaultWidgetName(widget, name) ? null : name);
 };
 
-const describeWidget = (widget: Gtk.Widget): string => {
+const describeWidget = (widget: Gtk.Accessible): string => {
     const accessibleName = attribute("accessible-name", getWidgetAccessibleName(widget));
     const role = attribute("role", formatRole(widget.getAccessibleRole()));
 
@@ -214,6 +214,10 @@ const waitForActionable = async (widget: Gtk.Widget, findFailure: FailureFinder)
     }
 };
 
+/** Waits until a pointer could reach the widget, as {@link wrapPointerEvent} does. */
+const waitForPointer = (widget: Gtk.Widget): Promise<void> =>
+    runWithActEnvironment(false, () => waitForActionable(widget, createPointerFailureFinder()));
+
 const dispatchWhenActionable = (widget: Gtk.Widget, findFailure: FailureFinder, steps: Iterable<Step>): Promise<void> =>
     runWithActEnvironment(false, async () => {
         await waitForActionable(widget, findFailure);
@@ -243,4 +247,4 @@ const joinSteps =
         }
     };
 
-export { getPointerTarget, joinSteps, wrapEvent, wrapPointerEvent };
+export { describeWidget, getPointerTarget, joinSteps, waitForPointer, wrapEvent, wrapPointerEvent };

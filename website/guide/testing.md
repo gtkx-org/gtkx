@@ -176,6 +176,17 @@ const point = screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, {
 expect(point).toHaveAccessibleName("Mon: 120");
 ```
 
+The links of a `GtkLabel` are such objects too, named by their text. The pointer helpers act on any of them at the middle of its bounds, so a test can click one of several links in a paragraph:
+
+```ts
+await userEvent.click(
+    screen.getByRole(Gtk.AccessibleRole.LINK, {
+        name: "Terms of service",
+        as: Gtk.Accessible,
+    }),
+);
+```
+
 ## Interacting and waiting
 
 Await every `userEvent` call. Helpers wait for the target to become actionable and flush React updates before resolving, and fail naming what blocks it, such as an open dialog over the target.

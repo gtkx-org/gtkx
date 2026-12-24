@@ -5,6 +5,7 @@ import { scheduleNextFrame } from "../frame-sync.js";
 import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
+import { locateTarget } from "./pointer-target.js";
 import { approachPointer, crossingSteps, mappedPath, patchMethods, pressTargetFor } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
 
@@ -213,16 +214,17 @@ const deliverScroll = (target: Gtk.Widget, scroll: Scroll): boolean => {
 };
 
 /** Turns the mouse wheel over the widget's center, and returns whether anything handled the scroll. */
-const scroll = async (state: UserEventState, widget: Gtk.Widget, delta: ScrollDelta): Promise<boolean> => {
+const scroll = async (state: UserEventState, target: Gtk.Accessible, delta: ScrollDelta): Promise<boolean> => {
+    const { widget, at } = await locateTarget(target);
     let isHandled = false;
 
     await wrapPointerEvent(
         widget,
         ...crossingSteps(() => {
-            approachPointer(state, widget);
+            approachPointer(state, widget, at);
         }),
         async () => {
-            isHandled = deliverScroll(pressTargetFor(widget), {
+            isHandled = deliverScroll(pressTargetFor(widget, at), {
                 x: delta.x ?? 0,
                 y: delta.y ?? 0,
                 modifiers: state.modifierState,

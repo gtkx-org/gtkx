@@ -1,15 +1,20 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { DEFAULT_SUBTREE_DEPTH, MAX_SUBTREE_WIDGETS, type SerializedWidget } from "@gtkx/mcp/internal";
+import {
+    DEFAULT_SUBTREE_DEPTH,
+    MAX_SUBTREE_WIDGETS,
+    type SerializedObject,
+    type SerializedWidget,
+} from "@gtkx/mcp/internal";
 import type { WidgetStates } from "@gtkx/testing/internal";
 
-type WidgetIdResolver = (widget: Gtk.Widget) => string;
+type IdResolver = (target: Gtk.Accessible) => string;
 
 type WidgetFormatting = {
     formatRole(role: Gtk.AccessibleRole): string;
-    getTypeTag(widget: Gtk.Widget): string;
-    getWidgetAccessibleName(widget: Gtk.Widget): string | null;
-    getWidgetStates(widget: Gtk.Widget): WidgetStates;
-    getWidgetText(widget: Gtk.Widget): string | null;
+    getTypeTag(widget: Gtk.Accessible): string;
+    getWidgetAccessibleName(widget: Gtk.Accessible): string | null;
+    getWidgetStates(widget: Gtk.Accessible): WidgetStates;
+    getWidgetText(widget: Gtk.Accessible): string | null;
 };
 
 type PendingWidget = {
@@ -22,7 +27,7 @@ type Expansion = {
     budget: number;
     maxDepth: number;
     pending: PendingWidget[];
-    resolveId: WidgetIdResolver;
+    resolveId: IdResolver;
     testing: WidgetFormatting;
 };
 
@@ -44,18 +49,27 @@ const readTextViewText = (view: Gtk.TextView): string => {
     return buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false);
 };
 
-const readWidgetText = (widget: Gtk.Widget, testing: WidgetFormatting): string | null =>
+const readWidgetText = (widget: Gtk.Accessible, testing: WidgetFormatting): string | null =>
     widget instanceof Gtk.TextView ? readTextViewText(widget) : testing.getWidgetText(widget);
 
+/** Summarizes any accessible object by what it has in common with a widget. */
+const serializeObject = (
+    object: Gtk.Accessible,
+    resolveId: IdResolver,
+    testing: WidgetFormatting,
+): SerializedObject => ({
+    id: resolveId(object),
+    type: testing.getTypeTag(object),
+    role: testing.formatRole(object.getAccessibleRole()),
+    name: testing.getWidgetAccessibleName(object),
+    text: readWidgetText(object, testing),
+    ...testing.getWidgetStates(object),
+});
+
 const createNode = (widget: Gtk.Widget, expansion: Expansion): SerializedWidget => ({
-    id: expansion.resolveId(widget),
-    type: expansion.testing.getTypeTag(widget),
-    role: expansion.testing.formatRole(widget.getAccessibleRole()),
-    name: expansion.testing.getWidgetAccessibleName(widget),
-    text: readWidgetText(widget, expansion.testing),
+    ...serializeObject(widget, expansion.resolveId, expansion.testing),
     isSensitive: widget.isSensitive(),
     isVisible: widget.getVisible(),
-    ...expansion.testing.getWidgetStates(widget),
     cssClasses: widget.getCssClasses(),
     children: [],
 });
@@ -79,7 +93,7 @@ const expandNode = (expansion: Expansion, parent: PendingWidget): void => {
 
 const serializeWidget = (
     widget: Gtk.Widget,
-    resolveId: WidgetIdResolver,
+    resolveId: IdResolver,
     testing: WidgetFormatting,
     maxDepth = DEFAULT_SUBTREE_DEPTH,
 ): SerializedWidget => {
@@ -102,4 +116,4 @@ const serializeWidget = (
     return root;
 };
 
-export { serializeWidget };
+export { serializeObject, serializeWidget };

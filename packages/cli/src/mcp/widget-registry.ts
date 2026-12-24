@@ -1,9 +1,13 @@
 import * as Gtk from "@gtkx/gi/gtk";
 
+/** An accessible object that is not a widget, and the widget that exposes it. */
+type ExposedObject = { object: Gtk.Accessible; widget: Gtk.Widget };
+
 class WidgetRegistry {
-    private idByWidget: WeakMap<Gtk.Widget, string> = new WeakMap();
+    private idByTarget: WeakMap<Gtk.Accessible, string> = new WeakMap();
     private nextId = 0;
     private widgetById: Map<string, Gtk.Widget> = new Map();
+    private exposedById: Map<string, ExposedObject> = new Map();
     private toplevelWindows: Gtk.Window[] = [];
 
     refresh(): void {
@@ -12,6 +16,12 @@ class WidgetRegistry {
 
         for (const window of this.toplevelWindows) {
             this.register(window);
+        }
+
+        for (const [id, { widget }] of this.exposedById) {
+            if (!this.widgetById.has(this.getOrCreateId(widget))) {
+                this.exposedById.delete(id);
+            }
         }
     }
 
@@ -30,12 +40,17 @@ class WidgetRegistry {
         }
     }
 
-    getOrCreateId(widget: Gtk.Widget): string {
-        let id = this.idByWidget.get(widget);
+    /** Keeps an accessible object that is not a widget under its ID for as long as the widget that exposes it is mounted. */
+    registerExposed(exposed: ExposedObject): void {
+        this.exposedById.set(this.getOrCreateId(exposed.object), exposed);
+    }
+
+    getOrCreateId(target: Gtk.Accessible): string {
+        let id = this.idByTarget.get(target);
 
         if (!id) {
             id = String(this.nextId++);
-            this.idByWidget.set(widget, id);
+            this.idByTarget.set(target, id);
         }
 
         return id;
@@ -43,6 +58,10 @@ class WidgetRegistry {
 
     get(id: string): Gtk.Widget | undefined {
         return this.widgetById.get(id);
+    }
+
+    getExposed(id: string): ExposedObject | undefined {
+        return this.exposedById.get(id);
     }
 }
 

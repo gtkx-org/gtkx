@@ -20,13 +20,13 @@ type NativeProperty = { type: bigint; handle: ExternalObject<Handle> };
 const SCALAR_TYPES: Set<string> = new Set(["string", "number", "boolean"]);
 
 const canonicalName = (name: string): string => kebabCase(name).replaceAll("_", "-");
-const widgetTypeName = (widget: Gtk.Widget): string => typeName(getInstanceType(widget)) ?? widget.constructor.name;
+const widgetTypeName = (widget: Gtk.Accessible): string => typeName(getInstanceType(widget)) ?? widget.constructor.name;
 const byName = (left: string, right: string): number => left.localeCompare(right);
 
 const isScalar = (value: unknown): value is string | number | boolean | null =>
     value === null || SCALAR_TYPES.has(typeof value);
 
-function prototypesFor(widget: Gtk.Widget): object[] {
+function prototypesFor(widget: Gtk.Accessible): object[] {
     const prototypes: object[] = [];
     let prototype = Object.getPrototypeOf(widget) as object | null;
 
@@ -44,13 +44,13 @@ function getReadableNames(prototype: object): string[] {
     return descriptors.filter(([, descriptor]) => descriptor.get !== undefined).map(([member]) => kebabCase(member));
 }
 
-function readablePropertyNames(widget: Gtk.Widget): string[] {
+function readablePropertyNames(widget: Gtk.Accessible): string[] {
     const names = prototypesFor(widget).flatMap(getReadableNames);
 
     return [...new Set(names)].toSorted(byName);
 }
 
-const requireReadableProperty = (widget: Gtk.Widget, property: string): void => {
+const requireReadableProperty = (widget: Gtk.Accessible, property: string): void => {
     if (isReadableProperty(getInstanceType(widget), property)) {
         return;
     }
@@ -58,7 +58,7 @@ const requireReadableProperty = (widget: Gtk.Widget, property: string): void => 
     throw propertyNotFoundError(widgetTypeName(widget), property, readablePropertyNames(widget));
 };
 
-function readNativeProperty(widget: Gtk.Widget, property: string): NativeProperty {
+function readNativeProperty(widget: Gtk.Accessible, property: string): NativeProperty {
     const value = new GObject.Value();
     widget.getProperty(property, value);
     const handle = getHandle(value);
@@ -125,7 +125,7 @@ function representNativeProperty(native: NativeProperty, registry: WidgetRegistr
     return representValue(fromValue(native.handle), registry);
 }
 
-function serializeProperty(widget: Gtk.Widget, property: string, registry: WidgetRegistry): SerializedProperty {
+function serializeProperty(widget: Gtk.Accessible, property: string, registry: WidgetRegistry): SerializedProperty {
     const native = readNativeProperty(widget, property);
     const type = typeName(native.type) ?? String(native.type);
 
@@ -137,7 +137,7 @@ function serializeProperty(widget: Gtk.Widget, property: string, registry: Widge
 }
 
 function readWidgetProperties(
-    widget: Gtk.Widget,
+    widget: Gtk.Accessible,
     properties: string[],
     registry: WidgetRegistry,
 ): Record<string, SerializedProperty> {

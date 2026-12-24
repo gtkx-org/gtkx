@@ -514,7 +514,10 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
                 "state, such as the selected rows of a list. Returns each match with its ID and the same " +
                 "fixed summary `gtkx_get_widget_props` returns, with no descendants: a match that has " +
                 "children carries `hiddenChildren`, the count of its direct children left out. Read a " +
-                "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`.",
+                "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`. With " +
+                "`options.nonWidgets`, a role also finds accessible objects that are not widgets, such as a label's " +
+                "links or the items a canvas draws, which the widget tree leaves out; " +
+                "`gtkx_get_widget_props` and the pointer tools, such as `gtkx_click`, take their IDs.",
             inputSchema: queryWidgetsShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp(

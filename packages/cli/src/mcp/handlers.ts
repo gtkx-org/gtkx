@@ -5,6 +5,8 @@ import {
     methodNotFoundError,
     type ParamsSchema,
     type Result,
+    type SerializedObject,
+    type SerializedWidget,
     type ServerInitiatedMethod,
     type ServerRequestParams,
     ServerRequestParamsSchemas,
@@ -15,7 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { WidgetRegistry } from "./widget-registry.js";
 import { captureDisplay } from "./display-capture.js";
-import { serializeWidget } from "./serialize-widget.js";
+import { serializeObject, serializeWidget } from "./serialize-widget.js";
 import type { TestingModule } from "./testing-loader.js";
 import { readWidgetProperties } from "./widget-properties.js";
 
@@ -27,14 +29,15 @@ type HandlerContext = {
 };
 
 type ValidatedHandler = (ctx: HandlerContext, params: unknown) => Promise<Result>;
+type Target = { testing: TestingModule; target: Gtk.Accessible };
 type WidgetTarget = { testing: TestingModule; widget: Gtk.Widget };
-type WidgetParams = { widgetId?: string | undefined };
-type TargetedHandler<Params> = (ctx: HandlerContext, target: WidgetTarget, params: Params) => Promise<Result>;
+type WidgetParams = { widgetId: string };
+type TargetedHandler<Params, Found> = (ctx: HandlerContext, found: Found, params: Params) => Promise<Result>;
 type QueryParams = ServerRequestParams<"widget.query">;
 type ScreenshotParams = ServerRequestParams<"widget.screenshot">;
 type Screenshot = { data: string; mimeType: string };
 type QueryBy = QueryParams["by"];
-type WindowQuery = (root: Gtk.Window) => Gtk.Widget[];
+type WindowQuery = (root: Gtk.Window) => Gtk.Accessible[];
 type QueryRunner = (testing: TestingModule, params: QueryParams) => WindowQuery;
 
 const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
@@ -63,41 +66,44 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     "widget.query": validated(ServerRequestParamsSchemas["widget.query"], handleQuery),
     "widget.getProps": targeted(
         ServerRequestParamsSchemas["widget.getProps"],
-        ({ registry }, { testing, widget }, params) =>
+        ({ registry }, { testing, target }, params) =>
             Promise.resolve({
                 ...(params.properties !== undefined && {
-                    properties: readWidgetProperties(widget, params.properties, registry),
+                    properties: readWidgetProperties(target, params.properties, registry),
                 }),
-                ...serializeWidget(widget, (target) => registry.getOrCreateId(target), testing, params.maxDepth),
+                ...serializeTarget(registry, testing, target, params.maxDepth),
             }),
     ),
-    "widget.click": targeted(ServerRequestParamsSchemas["widget.click"], async (ctx, { testing, widget }, { x, y }) => {
-        const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.click(widget, { x, y }));
+    "widget.click": targeted(ServerRequestParamsSchemas["widget.click"], async (ctx, { testing, target }, { x, y }) => {
+        const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.click(target, { x, y }));
 
         return { success: true, isHandled };
     }),
-    "widget.hover": targeted(ServerRequestParamsSchemas["widget.hover"], async (ctx, { testing, widget }, { x, y }) => {
-        await interact(ctx, testing, () => testing.userEvent.hover(widget, { x, y }));
+    "widget.hover": targeted(ServerRequestParamsSchemas["widget.hover"], async (ctx, { testing, target }, { x, y }) => {
+        await interact(ctx, testing, () => testing.userEvent.hover(target, { x, y }));
 
         return { success: true };
     }),
-    "widget.type": targeted(ServerRequestParamsSchemas["widget.type"], async (ctx, { testing, widget }, params) => {
-        const held = testing.userEventReports.heldModifiers();
+    "widget.type": widgetTargeted(
+        ServerRequestParamsSchemas["widget.type"],
+        async (ctx, { testing, widget }, params) => {
+            const held = testing.userEventReports.heldModifiers();
 
-        if (held.length > 0) {
-            throw new Error(heldModifiersTypingError(held));
-        }
-
-        await interact(ctx, testing, async () => {
-            if (params.clear) {
-                await testing.userEvent.clear(widget);
+            if (held.length > 0) {
+                throw new Error(heldModifiersTypingError(held));
             }
 
-            await testing.userEvent.type(widget, params.text.replaceAll("{", "{{"));
-        });
+            await interact(ctx, testing, async () => {
+                if (params.clear) {
+                    await testing.userEvent.clear(widget);
+                }
 
-        return { success: true };
-    }),
+                await testing.userEvent.type(widget, params.text.replaceAll("{", "{{"));
+            });
+
+            return { success: true };
+        },
+    ),
     "widget.pressKeys": validated(ServerRequestParamsSchemas["widget.pressKeys"], async (ctx, params) => {
         const testing = await ctx.loadTesting();
         const widget = params.widgetId === undefined ? null : requireWidget(ctx.registry, params.widgetId);
@@ -123,17 +129,17 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     }),
     "widget.pointer": targeted(
         ServerRequestParamsSchemas["widget.pointer"],
-        async (ctx, { testing, widget }, { input, x, y }) => {
-            await interact(ctx, testing, () => testing.userEvent.pointer(widget, input as PointerInput, { x, y }));
+        async (ctx, { testing, target }, { input, x, y }) => {
+            await interact(ctx, testing, () => testing.userEvent.pointer(target, input as PointerInput, { x, y }));
 
             return { success: true };
         },
     ),
     "widget.drag": targeted(
         ServerRequestParamsSchemas["widget.drag"],
-        async (ctx, { testing, widget }, { dx, dy, button, startX, startY, steps, offsets }) => {
+        async (ctx, { testing, target }, { dx, dy, button, startX, startY, steps, offsets }) => {
             await interact(ctx, testing, () =>
-                testing.userEvent.drag(widget, dx, dy, { button, startX, startY, steps, offsets }),
+                testing.userEvent.drag(target, dx, dy, { button, startX, startY, steps, offsets }),
             );
 
             return { success: true };
@@ -141,18 +147,18 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     ),
     "widget.scroll": targeted(
         ServerRequestParamsSchemas["widget.scroll"],
-        async (ctx, { testing, widget }, { x, y }) => {
-            const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.scroll(widget, { x, y }));
+        async (ctx, { testing, target }, { x, y }) => {
+            const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.scroll(target, { x, y }));
 
             return { success: true, isHandled };
         },
     ),
-    "widget.zoom": targeted(ServerRequestParamsSchemas["widget.zoom"], async (ctx, { testing, widget }, { scale }) => {
-        await interact(ctx, testing, () => testing.userEvent.zoom(widget, scale));
+    "widget.zoom": targeted(ServerRequestParamsSchemas["widget.zoom"], async (ctx, { testing, target }, { scale }) => {
+        await interact(ctx, testing, () => testing.userEvent.zoom(target, scale));
 
         return { success: true };
     }),
-    "widget.slide": targeted(
+    "widget.slide": widgetTargeted(
         ServerRequestParamsSchemas["widget.slide"],
         async (ctx, { testing, widget }, { value }) => {
             const range = requireRange(testing, widget);
@@ -183,8 +189,8 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             }
 
             const testing = await ctx.loadTesting();
-            const source = requireWidget(ctx.registry, sourceWidgetId);
-            const target = requireWidget(ctx.registry, targetWidgetId);
+            const source = requireTarget(ctx.registry, testing, sourceWidgetId);
+            const target = requireTarget(ctx.registry, testing, targetWidgetId);
             const { isDropped } = await interact(ctx, testing, () =>
                 testing.userEventReports.dragAndDrop(source, target, { x, y }),
             );
@@ -192,7 +198,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             return { success: true, isDropped };
         },
     ),
-    "widget.fireEvent": targeted(
+    "widget.fireEvent": widgetTargeted(
         ServerRequestParamsSchemas["widget.fireEvent"],
         async (ctx, { testing, widget }, params) => {
             const signalArgs = (params.args ?? []).map(extractSignalArg);
@@ -244,24 +250,52 @@ function validated<Params>(
     };
 }
 
+/** Handles a request that acts on a widget, or on an accessible object that a widget exposes. */
 function targeted<Params extends WidgetParams>(
     schema: ParamsSchema<Params>,
-    handler: TargetedHandler<Params>,
+    handler: TargetedHandler<Params, Target>,
 ): ValidatedHandler {
-    return validated(schema, async (ctx, params) => handler(ctx, await widgetTarget(ctx, params.widgetId), params));
+    return validated(schema, async (ctx, params) => {
+        const testing = await ctx.loadTesting();
+
+        return handler(ctx, { testing, target: requireTarget(ctx.registry, testing, params.widgetId) }, params);
+    });
 }
 
-const widgetTarget = async (
-    { registry, loadTesting }: HandlerContext,
-    widgetId: string | undefined,
-): Promise<WidgetTarget> => ({
-    testing: await loadTesting(),
-    widget: requireWidget(registry, widgetId),
-});
+/** Handles a request that only a widget can take. */
+function widgetTargeted<Params extends WidgetParams>(
+    schema: ParamsSchema<Params>,
+    handler: TargetedHandler<Params, WidgetTarget>,
+): ValidatedHandler {
+    return validated(schema, async (ctx, params) => {
+        const testing = await ctx.loadTesting();
 
-const requireWidget = (registry: WidgetRegistry, widgetId: string | undefined): Gtk.Widget => {
-    if (widgetId === undefined) {
-        throw widgetNotFoundError("undefined");
+        return handler(ctx, { testing, widget: requireWidget(ctx.registry, params.widgetId) }, params);
+    });
+}
+
+const requireTarget = (registry: WidgetRegistry, testing: TestingModule, widgetId: string): Gtk.Accessible => {
+    const exposed = registry.getExposed(widgetId);
+
+    if (exposed === undefined) {
+        return requireWidget(registry, widgetId);
+    }
+
+    if (!testing.exposedAccessibles(exposed.widget).some((object) => object === exposed.object)) {
+        throw widgetNotFoundError(widgetId);
+    }
+
+    return exposed.object;
+};
+
+const requireWidget = (registry: WidgetRegistry, widgetId: string): Gtk.Widget => {
+    const exposed = registry.getExposed(widgetId);
+
+    if (exposed !== undefined) {
+        throw invalidRequestError(
+            `ID "${widgetId}" is an accessible object that is not a widget. Use widget ID ` +
+                `"${registry.getOrCreateId(exposed.widget)}", the widget that exposes it.`,
+        );
     }
 
     const widget = registry.get(widgetId);
@@ -271,6 +305,28 @@ const requireWidget = (registry: WidgetRegistry, widgetId: string | undefined): 
     }
 
     return widget;
+};
+
+/** Summarizes a widget with its subtree, or an accessible object that a widget exposes, which then keeps its ID. */
+const serializeTarget = (
+    registry: WidgetRegistry,
+    testing: TestingModule,
+    target: Gtk.Accessible,
+    maxDepth?: number,
+): SerializedObject | SerializedWidget => {
+    const resolveId = (accessible: Gtk.Accessible): string => registry.getOrCreateId(accessible);
+
+    if (target instanceof Gtk.Widget) {
+        return serializeWidget(target, resolveId, testing, maxDepth);
+    }
+
+    const widget = testing.owningWidget(target);
+
+    if (widget !== null) {
+        registry.registerExposed({ object: target, widget });
+    }
+
+    return serializeObject(target, resolveId, testing);
 };
 
 const isFocusable = (widget: Gtk.Widget): boolean => widget.getFocusable() && widget.getCanFocus();
@@ -393,7 +449,9 @@ function runRoleQuery(testing: TestingModule, params: QueryParams): WindowQuery 
         );
     }
 
-    return (root) => testing.queryAllByRole(root, roleValue, params.options);
+    const type = params.options?.nonWidgets === true ? Gtk.Accessible : Gtk.Widget;
+
+    return (root) => testing.queryAllByRole(root, roleValue, { ...params.options, as: type });
 }
 
 function runTextQuery(testing: TestingModule, params: QueryParams): WindowQuery {
@@ -434,13 +492,13 @@ function runNameQuery(testing: TestingModule, params: QueryParams): WindowQuery 
 const emptyQueryHint = (params: QueryParams): string =>
     `Nothing matched by:"${params.by}" value:"${String(params.value)}", which compared ${SEARCHED_BY[params.by]}. ` +
     'Call gtkx_get_widget_tree to see what is mounted; by:"name" is the widest match, by:"role" accepts ' +
-    "options.name to match the accessible name of a known role, and options.exact: false matches part of the " +
-    "text in any case.";
+    "options.name to match the accessible name of a known role and options.nonWidgets to search the objects that are " +
+    "not widgets, such as a label's links, and options.exact: false matches part of the text in any case.";
 
 async function handleQuery({ registry, loadTesting }: HandlerContext, params: QueryParams): Promise<Result> {
     const testing = await loadTesting();
     const query = QUERY_RUNNERS[params.by](testing, params);
-    const matchToplevels = (): Gtk.Widget[] => {
+    const matchToplevels = (): Gtk.Accessible[] => {
         const matches = new Set(registry.toplevels().flatMap(query));
 
         if (matches.size === 0) {
@@ -449,15 +507,14 @@ async function handleQuery({ registry, loadTesting }: HandlerContext, params: Qu
 
         return [...matches];
     };
-    const widgets = await testing
+    const matches = await testing
         .waitFor(matchToplevels, { timeout: params.options?.timeout })
-        .catch((): Gtk.Widget[] => []);
-    const resolveId = (widget: Gtk.Widget): string => registry.getOrCreateId(widget);
+        .catch((): Gtk.Accessible[] => []);
 
     return {
-        widgets: widgets.map((widget) => serializeWidget(widget, resolveId, testing, 0)),
+        widgets: matches.map((match) => serializeTarget(registry, testing, match, 0)),
         searched: SEARCHED_BY[params.by],
-        ...(widgets.length === 0 && { hint: emptyQueryHint(params) }),
+        ...(matches.length === 0 && { hint: emptyQueryHint(params) }),
     };
 }
 

@@ -326,6 +326,68 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("finds and clicks accessible objects that are not widgets when an MCP query asks for them", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkLabel, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [uri, setUri] = useState<string | null>(null);
+                return (
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        <GtkStack>
+                            <GtkStackPage name="source" title="Source"><GtkLabel label="Source text" /></GtkStackPage>
+                        </GtkStack>
+                        <GtkLabel
+                            useMarkup
+                            label={uri === null
+                                ? 'Read <a href="docs:guide">the guide</a> or <a href="docs:api">the reference</a>'
+                                : "Opened " + uri}
+                            onActivateLink={(target) => { setUri(target); return true; }}
+                        />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const queryRole = (value: string, options: Record<string, unknown>) =>
+                    queryWidgets(client, { by: "role", value, options: { timeout: 0, ...options } });
+                expect(await queryRole("tab_panel", {})).toEqual([]);
+                const [page] = await queryRole("tab_panel", { nonWidgets: true });
+                expect(page).toMatchObject({ type: "StackPage", role: "tab_panel", name: "Source" });
+                expect(await queryRole("link", { nonWidgets: true })).toEqual([
+                    expect.objectContaining({ name: "the guide" }),
+                    expect.objectContaining({ name: "the reference", text: "the reference" }),
+                ]);
+                const props = await callTool(client, "gtkx_get_widget_props", {
+                    widgetId: page?.id,
+                    properties: ["title"],
+                });
+                expect(JSON.parse(props.text)).toMatchObject({
+                    id: page?.id,
+                    properties: { title: { value: "Source" } },
+                });
+
+                const [link] = await queryRole("link", { nonWidgets: true, name: "the reference" });
+                const refused = await callTool(client, "gtkx_press_keys", { widgetId: link?.id, keys: "{Enter}" });
+                const [, labelId] = /Use widget ID "(\d+)"/.exec(refused.text) ?? [];
+                expect(refused.isError).toBe(true);
+                expect((await callTool(client, "gtkx_get_widget_props", { widgetId: labelId })).text).toContain(
+                    "Read the guide or the reference",
+                );
+
+                expect((await callTool(client, "gtkx_click", { widgetId: link?.id })).isError).toBe(false);
+                expect(await queryWidgets(client, { by: "text", value: "Opened docs:api" })).toHaveLength(1);
+                expect((await callTool(client, "gtkx_click", { widgetId: link?.id })).isError).toBe(true);
+            });
+        });
+    });
+
     it("presses keys through MCP on a widget or the focused widget", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
