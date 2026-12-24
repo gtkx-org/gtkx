@@ -25,7 +25,14 @@ type CallableDocOptions = {
 
 const WHITESPACE_RUN_PATTERN = /\s+/g;
 
+const PERMANENT_CALLBACK_NOTE =
+    "The callback stays installed, because no call can remove it. When your listeners come and go, install one " +
+    "callback that forwards to them.";
+
 const FUNCTION_NOTES: Map<string, string> = new Map([
+    ["atspi_device_listener_add_callback", PERMANENT_CALLBACK_NOTE],
+    ["atspi_event_listener_register_from_callback", PERMANENT_CALLBACK_NOTE],
+    ["gst_debug_add_log_function", PERMANENT_CALLBACK_NOTE],
     [
         "gst_pad_probe_info_get_buffer",
         [
@@ -33,6 +40,8 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
             "it. To change the data, write to a copy from `buffer.copyDeep()` and pass the copy to `info.setBuffer`.",
         ].join("\n"),
     ],
+    ["gupnp_service_proxy_add_notify_full", PERMANENT_CALLBACK_NOTE],
+    ["gupnp_service_proxy_add_raw_notify", PERMANENT_CALLBACK_NOTE],
 ]);
 
 const callbackFinishNote = (

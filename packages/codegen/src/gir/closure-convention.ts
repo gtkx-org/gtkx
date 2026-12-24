@@ -82,10 +82,28 @@ const inferCallbackClosures = (library: Library, parameters: GirParameter[]): vo
     }
 };
 
+/**
+ * Leaves user data that several callbacks of a call share to the last of them, whose destroy notify releases it, and
+ * gives the others its scope, since the callee drops them together. No notify names the others, so when that scope is
+ * `notified` they stay for the life of the process.
+ */
+const separateSharedClosures = (parameters: GirParameter[]): void => {
+    for (const parameter of parameters) {
+        const owner = parameters.findLast(({ closureIndex }) => closureIndex === parameter.closureIndex);
+
+        if (parameter.closureIndex !== undefined && owner !== undefined && owner !== parameter) {
+            parameter.closureIndex = undefined;
+            parameter.destroyIndex = undefined;
+            parameter.scope = owner.scope;
+        }
+    }
+};
+
 const inferNamespaceClosures = (library: Library, namespace: GirNamespace): void => {
     for (const callable of getCallables(namespace)) {
         redirectUserDataClosures(library, callable.parameters);
         inferCallbackClosures(library, callable.parameters);
+        separateSharedClosures(callable.parameters);
     }
 };
 

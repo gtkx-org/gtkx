@@ -250,4 +250,35 @@ const HIDDEN_FIELDS: Set<string> = new Set([
     "PangoOTRulesetDescription.static_gsub_features",
 ]);
 
-export { HIDDEN_FIELDS, HIDDEN_SYMBOLS, HIDDEN_VTABLE_SLOTS };
+const DEFINE_CLASS_IN_SCRIPT = "No instance of a registered class can exist. Define the class in a script instead.";
+const KEEP_CALLBACK_INSTALLED =
+    "It never finds a callback that JavaScript added, so the callback stays installed. Have the callback ignore the " +
+    "calls you no longer need instead.";
+
+/**
+ * Functions whose callbacks can never do their work in JavaScript, keyed by C identifier, with the reason and what to
+ * do instead. They are deprecated since 2.10, and move to `HIDDEN_SYMBOLS` in 3.0.
+ */
+const UNUSABLE_CALLBACK_SYMBOLS: Map<string, string> = new Map([
+    ["atspi_device_listener_remove_callback", KEEP_CALLBACK_INSTALLED],
+    ["atspi_event_listener_deregister_from_callback", KEEP_CALLBACK_INSTALLED],
+    ["gupnp_service_proxy_remove_notify", KEEP_CALLBACK_INSTALLED],
+    ["gupnp_service_proxy_remove_raw_notify", KEEP_CALLBACK_INSTALLED],
+    ["jsc_class_add_constructor_variadic", DEFINE_CLASS_IN_SCRIPT],
+    ["jsc_class_add_constructorv", DEFINE_CLASS_IN_SCRIPT],
+    ["jsc_class_add_method_variadic", DEFINE_CLASS_IN_SCRIPT],
+    ["jsc_class_add_methodv", DEFINE_CLASS_IN_SCRIPT],
+    ["jsc_class_add_property", DEFINE_CLASS_IN_SCRIPT],
+    [
+        "jsc_value_object_define_property_accessor",
+        "Its accessors can neither return nor receive a value. Define the property in a script instead.",
+    ],
+]);
+
+/**
+ * Callback parameters, keyed by `<C identifier>:<parameter>`, that the callee looks up by address among the callbacks
+ * it holds. Each call gives a JavaScript function a new address, so the callee only ever finds `null`.
+ */
+const LOOKED_UP_CALLBACKS: ReadonlySet<string> = new Set(["gst_debug_remove_log_function:func"]);
+
+export { HIDDEN_FIELDS, HIDDEN_SYMBOLS, HIDDEN_VTABLE_SLOTS, LOOKED_UP_CALLBACKS, UNUSABLE_CALLBACK_SYMBOLS };

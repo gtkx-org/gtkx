@@ -194,8 +194,9 @@ const handlerParameters = (
     parameters.filter((parameter) => !parameter.isVarargs && !isOutParameter(parameter) && !shouldExclude(parameter));
 
 /**
- * A parameter's documentation, which for a GVariant type string also says that a call refuses an invalid one, and for
- * an ignored claim of trust, a function run in a forked child or a hash table of pointers says so in its place.
+ * A parameter's documentation, which for a GVariant type string also says that a call refuses an invalid one, for a
+ * callback looked up by its address that it must be `null`, and for an ignored claim of trust, a function run in a
+ * forked child or a hash table of pointers says so in its place.
  */
 const parameterDoc = (library: Library, parameter: GirParameter): string => {
     const doc = parameter.doc ?? "";
@@ -212,11 +213,13 @@ const parameterDoc = (library: Library, parameter: GirParameter): string => {
         return "Must be `null`: JavaScript cannot make the pointers that the hash table would hold.";
     }
 
-    if (!parameter.isVariantTypeString) {
-        return doc;
+    const sentence = doc.length === 0 ? "" : `${doc.replace(/\.?$/u, ".")} `;
+
+    if (parameter.isLookedUpCallback) {
+        return `${sentence}Must be \`null\`: the call never finds a function that JavaScript added.`;
     }
 
-    return `${doc.length === 0 ? "" : `${doc.replace(/\.?$/u, ".")} `}An invalid GVariant type string throws an \`Error\`.`;
+    return parameter.isVariantTypeString ? `${sentence}An invalid GVariant type string throws an \`Error\`.` : doc;
 };
 
 const documentedParameters = (

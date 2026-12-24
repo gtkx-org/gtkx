@@ -10,6 +10,8 @@ import { arrayLiteral, privateName, renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc } from "./callable-doc.js";
 import {
+    LOOKED_UP_CALLBACK_DEPRECATION,
+    lookedUpCallbackSignature,
     planCallArgs,
     promiseBindingName,
     renderMethodBody,
@@ -247,10 +249,19 @@ const renderNamespaceFunctionDeclaration = (options: NamespaceFunctionOptions): 
         descriptorFreeSpec === undefined ? renderedReturnType : `${descriptorFreeSpec}<${renderedReturnType}>`;
     const body = renderMethodBody(context, fn, { bindingExpression: bindingName, returnTypeOverride: returnType });
 
-    return renderBlock(
-        `export function ${exportName}${resultClassTypeParameters(context, fn)}(${signature}): ${returnType}`,
-        body,
-    );
+    const generic = `${exportName}${resultClassTypeParameters(context, fn)}`;
+    const header = (parameters: string): string => `export function ${generic}(${parameters}): ${returnType}`;
+    const deprecatedSignature = lookedUpCallbackSignature(context, fn);
+
+    if (deprecatedSignature === undefined) {
+        return renderBlock(header(signature), body);
+    }
+
+    return [
+        `${header(signature)};`,
+        `${LOOKED_UP_CALLBACK_DEPRECATION}${header(deprecatedSignature)};`,
+        renderBlock(header(deprecatedSignature), body),
+    ].join("\n");
 };
 
 const namespaceFunctionExportName = (cIdentifier: string, girName: string, symbolPrefixes: string[]): string => {

@@ -15,7 +15,7 @@ import {
 import { isNullDocumented } from "./documented-null.js";
 import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
-import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
+import { HIDDEN_SYMBOLS, LOOKED_UP_CALLBACKS, UNUSABLE_CALLBACK_SYMBOLS } from "./hidden-symbols.js";
 import { IGNORED_TRUST_PARAMETERS } from "./ignored-trust-parameters.js";
 import { NULLABILITY_OVERRIDES, V3_NULLABLE_RESULTS } from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
@@ -92,6 +92,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
         parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
         parameter.isHandedOver = HANDED_OVER_PARAMETERS.has(key);
         parameter.isForkedChildCallback = FORKED_CHILD_CALLBACKS.has(parameter.cType ?? "");
+        parameter.isLookedUpCallback = LOOKED_UP_CALLBACKS.has(key);
         parameter.optional ||= parameter.isIgnoredTrust && index === parameters.length - 1;
     }
 };
@@ -220,6 +221,20 @@ const applyClosureSignatures = (fn: GirFunction, context: ParseContext): void =>
 const isHiddenSymbol = (cIdentifier: string | undefined): boolean =>
     cIdentifier !== undefined && HIDDEN_SYMBOLS.has(cIdentifier);
 
+/** The GIR annotations of a function, or its deprecation when its callbacks can never do their work in JavaScript. */
+const annotationsFor = (cIdentifier: string | undefined, declared: GirAnnotations): GirAnnotations => {
+    const reason = UNUSABLE_CALLBACK_SYMBOLS.get(cIdentifier ?? "");
+
+    return reason === undefined
+        ? declared
+        : {
+              since: declared.since,
+              isDeprecated: true,
+              deprecatedSince: "2.10",
+              deprecationDoc: `${reason} It will be removed in 3.0.`,
+          };
+};
+
 /**
  * The length of a caller-allocated array gives the callee the array's capacity, which the scanner
  * can declare as an output: a scalar length is an input, and a length passed through a pointer is
@@ -245,6 +260,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
 
     const fn: GirFunction = {
         ...callable,
+        annotations: annotationsFor(cIdentifier, callable.annotations),
         introspectable: callable.introspectable && !isHiddenSymbol(cIdentifier),
         name: attr(node, "shadows") ?? declaredName,
         cIdentifier,

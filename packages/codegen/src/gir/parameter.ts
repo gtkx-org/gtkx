@@ -53,6 +53,8 @@ type GirParameter = {
     isIgnoredTrust: boolean;
     /** For a callback parameter, whether the call runs the callback in the child process it forks, so it takes `null`. */
     isForkedChildCallback: boolean;
+    /** For a callback parameter, whether the callee looks the callback up by its address, so it only finds `null`. */
+    isLookedUpCallback: boolean;
     /** For a record parameter, whether the call releases what the record holds, so the record ends when it returns. */
     isReleased: boolean;
     /** For a caller-allocated record, whether the call fills it only when it returns true, so it ends otherwise. */
@@ -149,6 +151,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     isVariantTypeString: false,
     isIgnoredTrust: false,
     isForkedChildCallback: false,
+    isLookedUpCallback: false,
     isReleased: false,
     isReleasedOnFailure: false,
     isHandedOver: false,
