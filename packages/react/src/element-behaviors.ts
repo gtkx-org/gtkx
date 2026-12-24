@@ -67,6 +67,7 @@ import { charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 import { watchTabPageOrigins } from "./utils/tab-page-origins.js";
+import { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer } from "./utils/text-view-overlay.js";
 
 type AdwChildSetter =
     | Adw.Bin
@@ -755,6 +756,18 @@ const textViewAnchorChildren: ElementBehavior<Gtk.TextView> = {
         }
     },
 };
+
+const textViewOverlay = slot<Gtk.TextView, Gtk.Widget>("overlay", Gtk.Widget, {
+    attach: (view, child, info) => {
+        overlayLayer(view).insertChildAfter(child, info.sibling as Gtk.Widget | null);
+    },
+    detach: (view, child) => {
+        overlayLayer(view).remove(child);
+    },
+    reorder: (view, child, info) => {
+        overlayLayer(view).reorderChildAfter(child, info.sibling as Gtk.Widget | null);
+    },
+});
 
 const scrollableWidget = {
     [Symbol.hasInstance]: (value: unknown): value is Gtk.Scrollable & Gtk.Widget =>
@@ -1497,7 +1510,16 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkTextView: {
         behaviors: [
             setterSlot<Gtk.TextView, Gtk.TextBuffer>("children", Gtk.TextBuffer, "setBuffer"),
+            textViewOverlay,
             textViewAnchorChildren,
+        ],
+    },
+    [OVERLAY_CHILD_TYPE]: {
+        behaviors: [
+            value<OverlayChild, OverlayChild["position"]>("position", (child, position) => {
+                child.position = position;
+                child.getChildWidget().queueAllocate();
+            }),
         ],
     },
     GActionMap: {

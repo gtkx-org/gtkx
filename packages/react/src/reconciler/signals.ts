@@ -387,6 +387,15 @@ const connectHandler = (
     target.handlers.set(prop, record);
 };
 
+/** Makes `object` the object of `target`, and moves the handlers of `target` to it. */
+const moveSignalTarget = (target: SignalTarget, object: GObject.Object): void => {
+    target.object = object;
+
+    for (const [prop, { signal, handler, isBlockable }] of target.handlers) {
+        connectHandler(target, prop, signal, handler, isBlockable);
+    }
+};
+
 const disconnectHandler = (target: SignalTarget, prop: string): void => {
     const record = target.handlers.get(prop);
 
@@ -436,6 +445,7 @@ export {
     applyWrite,
     connectHandler,
     disconnectHandler,
+    moveSignalTarget,
     disconnectAllHandlers,
     flushQueuedNotifies,
     isApplyingWrite,

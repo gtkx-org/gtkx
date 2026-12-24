@@ -522,6 +522,39 @@ type GtkOverlayProps = {
     overlay?: ReactNode | null | undefined;
 } & ChildrenProps;
 
+/** Props of a `Gtk.TextView` element, whose `children` is its `GtkTextBuffer`. */
+type GtkTextViewProps = {
+    /**
+     * Widgets shown over the text, which scroll with it. Each is at the place that the `GtkTextViewOverlayChild` around
+     * it gives, or at the start of the text without one.
+     */
+    overlay?: ReactNode | null | undefined;
+} & ChildrenProps;
+
+/** A place in a text view, in buffer coordinates, as `Gtk.TextView.getIterLocation` returns it. */
+type TextViewOverlayPosition = { x: number; y: number };
+
+/** Props of {@link GtkTextViewOverlayChild}. */
+type GtkTextViewOverlayChildProps = {
+    /**
+     * Returns the place for the top left corner of the widget. GTKX calls it before and after GTK lays the text out,
+     * for every frame it draws, so the widget follows its text as the user edits it. It must be quick and must not set
+     * state.
+     */
+    position: (view: Gtk.TextView) => TextViewOverlayPosition;
+    /** The widget shown over the text. */
+    children?: ReactNode;
+};
+
+/** Props of a `Gtk.TextTag` element. */
+type GtkTextTagProps = {
+    /**
+     * The text that the tag styles. Elements with the same `name` in a buffer share one native tag, which has the props
+     * of the last of them, so give each style a name when it styles many ranges of a text.
+     */
+    children?: ReactNode;
+};
+
 /** Props of a `Gtk.ConstraintLayout` element. */
 type GtkConstraintLayoutProps = {
     /** `Gtk.Constraint` elements added to the layout. */
@@ -868,6 +901,10 @@ export {
     type GtkShortcutTriggerElementProps,
     type GtkMediaFileElementProps,
     type GtkOverlayProps,
+    type GtkTextViewProps,
+    type GtkTextViewOverlayChildProps,
+    type TextViewOverlayPosition,
+    type GtkTextTagProps,
     type GtkTextChildAnchorProps,
     type GtkConstraintLayoutProps,
     type GtkHeaderBarProps,

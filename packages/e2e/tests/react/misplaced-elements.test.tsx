@@ -72,7 +72,7 @@ import {
     GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { GPropertyAction } from "@gtkx/jsx/gio";
-import { createPortal, rootElement } from "@gtkx/react";
+import { createPortal, GtkTextViewOverlayChild, rootElement } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { Activity, Component, createElement, createRef } from "react";
 import { future } from "virtual:gtkx-config";
@@ -582,6 +582,16 @@ const MISPLACED = [
                 </GtkWindow>,
                 rootElement,
             ),
+    },
+    {
+        name: "an overlay child of a text view in a box",
+        tree: () => (
+            <GtkBox>
+                <GtkTextViewOverlayChild position={() => ({ x: 0, y: 0 })}>
+                    <GtkLabel label="Shown" />
+                </GtkTextViewOverlayChild>
+            </GtkBox>
+        ),
     },
     {
         name: "a stack page in a box",

@@ -7,6 +7,7 @@
 import "./bootstrap.js";
 
 export { createElementComponent } from "./components/custom-element.js";
+export { GtkTextViewOverlayChild } from "./components/text-view-overlay-child.js";
 export { SettingsProvider, type SettingsProviderProps } from "./components/settings-provider.js";
 export { useAfterLayout } from "./hooks/use-after-layout.js";
 export { useApplication } from "./hooks/use-application.js";
@@ -36,12 +37,14 @@ export type {
     AlertDialogResponse,
     CreditSection,
     DragSourceIcon,
+    GtkTextViewOverlayChildProps,
     LevelBarOffset,
     MainOption,
     MenuItem,
     ScaleMark,
     Style,
     TabExtraDropTarget,
+    TextViewOverlayPosition,
     VflConstraints,
 } from "./prop-types.js";
 export type { AccessibleProps } from "./utils/accessible-props.js";

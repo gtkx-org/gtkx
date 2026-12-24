@@ -31,6 +31,7 @@ import {
     releaseHandovers,
     restorePageNames,
     restoreControlledProps,
+    rewriteProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
 import {
@@ -254,7 +255,7 @@ const hostConfig = {
             flushParentOwned();
             flushPlacedPositions();
             flushControlledProps();
-            flushTextHosts();
+            flushTextHosts(rewriteProps);
             flushAccessible();
             flushStyles();
             flushAdoptions();
