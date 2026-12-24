@@ -1293,6 +1293,10 @@ describe("render - AdwMultiLayoutView", () => {
         expect(await screen.findByText("Side")).toBeRooted();
         await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} />);
         expect(screen.queryByText("Side")).toBeNull();
+        await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} sidebarSlot={sidebar} />);
+        expect(screen.getByText("Side")).toBeRooted();
+        await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} sidebarSlot={false} />);
+        expect(screen.queryByText("Side")).toBeNull();
     });
 
     it.each([

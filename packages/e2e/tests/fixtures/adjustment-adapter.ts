@@ -31,7 +31,7 @@ const adaptAdjustment = defineBehavior<AdjustmentAdapter, AdjustmentAdapterProps
     create: ({ adjustment }) => {
         const adapter = new AdjustmentAdapter();
 
-        if (adjustment instanceof Gtk.Adjustment) {
+        if (adjustment !== undefined) {
             adapter.adapt(adjustment);
         }
 

@@ -26,6 +26,8 @@ import {
     flushObjectProps,
     flushPlacedPositions,
     hasControlledChanges,
+    canPlaceElement,
+    isEmptyNode,
     refuseUnknownLazyProps,
     leaveHeldValues,
     releaseHandovers,
@@ -757,19 +759,20 @@ const routedObject = (node: PropNode | undefined): GObject.Object | null => {
     return child === undefined ? null : nodeObject(child);
 };
 
-/** The names of the props given a value, the props routed to children included. */
+/** The names of the props whose value is not an empty node, the props routed to children included. */
 const givenPropNames = (props: Props): string[] => [
-    ...Object.keys(props).filter((name) => props[name] !== undefined && props[name] !== null),
+    ...Object.keys(props).filter((name) => !isEmptyNode(props[name])),
     ...routedPropElements(props).map((element) => element.props.propName),
 ];
 
 const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
-    const { constructOnly, createProps } = typeInfoFor(type);
+    const info = typeInfoFor(type);
     const objects: Props = {};
 
     for (const element of routedPropElements(props)) {
         const { propName } = element.props;
-        const isConstructed = constructOnly.has(propName) || createProps.has(propName);
+        const isConstructed =
+            info.constructOnly.has(propName) || (info.createProps.has(propName) && canPlaceElement(info, propName));
         const object = isConstructed ? routedObject(propNodes.get(element.props)) : null;
 
         if (object !== null) {

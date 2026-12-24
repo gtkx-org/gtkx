@@ -1,12 +1,25 @@
 // The behaviors module imports these modules too, so they come first (#1447).
 import "../fixtures/flow-box-selection.js";
+import { Crate, CrateElement, createdLids, OpenCrateElement } from "../fixtures/crate.js";
 import { BookElement, CornerShelfElement, type Leaf, LeafElement, TaggedElement } from "../fixtures/declared-props.js";
 import { Plot, PlotElement } from "../fixtures/plot.js";
 import { events, Reel, ReelElement, ShotElement } from "../fixtures/reel.js";
 import { REFUSED_NAME, Shelf, ShelfElement } from "../fixtures/shelf.js";
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkFlowBox, GtkLabel, GtkShortcut, GtkShortcutController, GtkShortcutTrigger } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkFlowBox,
+    GtkLabel,
+    GtkMediaFile,
+    GtkShortcut,
+    GtkShortcutController,
+    GtkShortcutTrigger,
+    GtkVideo,
+} from "@gtkx/jsx/gtk";
 import { render, screen } from "@gtkx/testing";
+import { fileURLToPath } from "node:url";
 import { Component, createRef, memo, type ReactNode, useLayoutEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -279,5 +292,62 @@ describe("a type that elements.config marks factory", () => {
                 </CornerShelfElement>,
             ),
         ).rejects.toThrow();
+    });
+});
+
+describe("the create hook of a behavior", () => {
+    beforeEach(() => {
+        createdLids.length = 0;
+    });
+
+    it("replaces the one of a built-in element, whose props are then applied", async () => {
+        const media = createRef<Gtk.MediaFile>();
+        const file = Gio.File.newForPath(fileURLToPath(new URL("../fixtures/silent.webm", import.meta.url)));
+
+        await render(<GtkVideo mediaStream={<GtkMediaFile ref={media} file={file} />} />);
+
+        expect(media.current?.getFile()?.getPath()).toBe(file.getPath());
+    });
+
+    it("leaves a prop of the built-in element that it does not list free to change", async () => {
+        const media = createRef<Gtk.MediaFile>();
+        const video = (inputStream: Gio.InputStream) => (
+            <GtkVideo mediaStream={<GtkMediaFile ref={media} inputStream={inputStream} />} />
+        );
+        const first = Gio.MemoryInputStream.newFromBytes(new GLib.Bytes([0]));
+        const second = Gio.MemoryInputStream.newFromBytes(new GLib.Bytes([1]));
+        const { rerender } = await render(video(first));
+        const created = media.current;
+
+        await rerender(video(second));
+
+        expect(media.current).toBe(created);
+        expect(created?.getInputStream()).toBe(second);
+    });
+
+    it("receives the object of an element in a custom prop that an attach hook claims", async () => {
+        const crate = createRef<Crate>();
+        const lid = createRef<Gtk.Label>();
+
+        await render(<OpenCrateElement ref={crate} lid={<GtkLabel ref={lid} label="Lid" />} />);
+
+        expect(crate.current?.builtWith).toBe(lid.current);
+        expect(crate.current?.getFirstChild()).toBe(lid.current);
+    });
+
+    it("does not receive an element in a custom prop that no attach hook claims, which throws", async () => {
+        await expect(render(<CrateElement lid={<GtkLabel label="Lid" />} />)).rejects.toThrow();
+
+        expect(createdLids).not.toHaveLength(0);
+        expect(createdLids.every((lid) => lid === undefined)).toBe(true);
+    });
+
+    it("receives an object given to a custom prop it lists", async () => {
+        const crate = createRef<Crate>();
+        const lid = new Gtk.Label({ label: "Lid" });
+
+        await render(<CrateElement ref={crate} lid={lid} />);
+
+        expect(crate.current?.builtWith).toBe(lid);
     });
 });

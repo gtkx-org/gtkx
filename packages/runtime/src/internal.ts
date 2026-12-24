@@ -149,7 +149,7 @@ export type { SignalMethodReceiver };
 export { embeddedRecords } from "./readonly-view.js";
 export { classSignalMember, naturalSignalMember, signalEmitMapOverride, signalMapOverride } from "./signal-brand.js";
 export { emitSignalByName, signalConnect, signalEmit };
-export { hasSignalListener } from "./signal.js";
+export { hasSignalListener, signalNamesFor } from "./signal.js";
 export {
     borrowsEmitter,
     canonicalSignalName,

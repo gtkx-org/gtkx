@@ -96,9 +96,39 @@ describe("unknown props", () => {
         await expect(render(<GtkLabel label="Known" {...props} />)).rejects.toThrow();
     });
 
+    it.each([
+        { name: "an element", tree: (props: object) => <GtkLabel label="Known" {...props} /> },
+        {
+            name: "a stack page with no children",
+            tree: (props: object) => (
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...props} />
+                </GtkStack>
+            ),
+        },
+        {
+            name: "a stack page",
+            tree: (props: object) => (
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...props}>
+                        <GtkLabel label="Known" />
+                    </GtkStackPage>
+                </GtkStack>
+            ),
+        },
+    ])("takes a value that React renders nothing for on $name as it takes null", async ({ tree }) => {
+        const { rerender } = await render(tree({ badge: false }));
+
+        for (const badge of [true, "", [], [null], null]) {
+            await rerender(tree({ badge }));
+        }
+
+        await expect(rerender(tree({ badge: "New" }))).rejects.toThrow();
+    });
+
     it("rejects an unknown prop added on a later render", async () => {
         const { rerender } = await render(<GtkLabel label="Known" />);
-        await expect(rerender(<GtkLabel label="Known" {...{ wrapp: true }} />)).rejects.toThrow();
+        await expect(rerender(<GtkLabel label="Known" {...{ wrapp: "word" }} />)).rejects.toThrow();
     });
 
     it.each([

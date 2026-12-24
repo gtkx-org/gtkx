@@ -268,17 +268,29 @@ const resolveBehaviorFlags = (info: TypeInfo): void => {
     }
 };
 
+/**
+ * Finds the props that the type's `create` consumes, which are not written once the object exists. The first behavior
+ * with a `create` replaces the others, such as an app's the built-in one, so a property that only they list is written
+ * like any other.
+ */
 const resolveCreateProps = (info: TypeInfo): void => {
-    const config = ELEMENTS[info.typeName];
-    const behaviors = config?.behaviors ?? [];
+    const { behaviors = [], props } = ELEMENTS[info.typeName] ?? {};
+    const [creator, ...replaced] = behaviors.filter((behavior) => behavior.create !== undefined);
 
-    for (const behavior of behaviors) {
-        if (behavior.create === undefined) {
-            continue;
+    if (creator === undefined) {
+        return;
+    }
+
+    addAll(info.createProps, props?.constructOnly);
+    addAll(info.createProps, creator.constructOnly);
+
+    for (const name of replaced.flatMap((behavior) => behavior.constructOnly ?? [])) {
+        if (hasProperty(info, name) && creator.constructOnly?.includes(name) !== true) {
+            info.createProps.delete(name);
+            info.declaredConstructOnly.delete(name);
+        } else {
+            info.createProps.add(name);
         }
-
-        addAll(info.createProps, config?.props?.constructOnly);
-        addAll(info.createProps, behavior.constructOnly);
     }
 };
 
@@ -337,7 +349,6 @@ const buildTypeInfo = (name: string): TypeInfo => {
     }
 
     resolveBehaviorFlags(info);
-    resolveCreateProps(info);
     info.hasCommittedHook = info.behaviors.some((behavior) => behavior.committed !== undefined);
     info.isLazy = chain.some((ancestor) => ELEMENTS[ancestor]?.isLazy === true);
 
@@ -350,6 +361,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
     }
 
     resolveProperties(info);
+    resolveCreateProps(info);
     resolveSetProps(info);
     omitContainerConstructedProps(info);
     info.isRebuilt = isRebuiltType(info);

@@ -149,7 +149,7 @@ Each of those props has a `default*` counterpart, such as `defaultText` or `defa
 
 ## Unknown props
 
-A prop the element does not have, such as a typo, a C-style name like `margin_top`, a prop from another toolkit or a handler for a signal or property it lacks, throws an error that names the element and, where it can, the closest prop it does have.
+A prop the element does not have, such as a typo, a C-style name like `margin_top`, a prop from another toolkit or a handler for a signal or property it lacks, throws an error that names the element and, where it can, the closest prop it does have. A value that React renders nothing for, such as `null`, `false` or an empty array, is ignored instead.
 
 An element also throws for a prop its library does not support, such as `titlebar` or `child` on `AdwWindow` and `AdwApplicationWindow`, where libadwaita aborts the process, or `child` on `GtkComboBox`, where GTK logs criticals; their props types leave these out. Pass an Adwaita window's content as `content` or as its children. A widget that builds its own content, such as `GtkEmojiChooser` or `GtkPopoverMenu`, takes no children, and its props type leaves `children` out as well.
 
@@ -336,6 +336,35 @@ export default defineElements({
 ```
 
 Any element of a `GtkWidget` subclass then accepts it, as in `<GtkButton label="Open" cursorName="pointer" />`. The `declare module` block must sit in a file with a top-level `import` or `export`; without one, it replaces `@gtkx/jsx/gtk` instead of extending it. Keep application effects and higher-level behavior in React components.
+
+### Props that take an element
+
+An element passed to a custom prop goes to the `attach` hook of a behavior, with the name of the prop as `info.slot`, and never to `update`. Return anything other than `undefined` to claim it, and take it out again in `detach`. This behavior shows a `footer` below the text of a text view:
+
+```ts [src/elements.ts]
+import * as Gtk from "@gtkx/gi/gtk";
+import { defineBehavior, defineElements } from "@gtkx/react/config";
+import type { ReactElement } from "react";
+
+declare module "@gtkx/jsx/gtk" {
+    interface GtkTextViewProps {
+        footer?: ReactElement | false;
+    }
+}
+
+const footer = defineBehavior<Gtk.TextView>({
+    attach: (view, child, { slot }) => {
+        if (slot !== "footer" || !(child instanceof Gtk.Widget)) return undefined;
+        view.setGutter(Gtk.TextWindowType.BOTTOM, child);
+        return true;
+    },
+    detach: (view) => view.setGutter(Gtk.TextWindowType.BOTTOM, null),
+});
+
+export default defineElements({ GtkTextView: { behaviors: [footer] } });
+```
+
+`<GtkTextView footer={isCounting && <GtkLabel label="12 words" />} />` then shows the label while `isCounting` is true. An element that no `attach` hook claims throws.
 
 ### Behaviors from a component library
 

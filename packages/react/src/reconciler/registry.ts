@@ -1,6 +1,6 @@
 import type { Config } from "@gtkx/config";
 import type * as GObject from "@gtkx/gi/gobject";
-import type { ElementType } from "react";
+import type { ElementType, ReactElement } from "react";
 
 /** The props of a host element or node, as React passes them through the reconciler. */
 type Props = Record<string, unknown>;
@@ -41,6 +41,24 @@ type DetachInfo = {
     isParentRemoved: boolean;
 };
 
+/**
+ * The props of an element as the hooks of its behaviors receive them. No prop but `children` holds an element there:
+ * `create` receives the object built from the element, and any other element goes to `attach`. A prop whose type names
+ * no object beside the element can hold any object.
+ *
+ * @typeParam P The element's props, such as `GtkWindowProps`.
+ */
+type HookProps<P> = {
+    [K in keyof P]: K extends "children"
+        ? P[K]
+        : | Exclude<P[K], ReactElement>
+          | ([Extract<P[K], ReactElement>] extends [never]
+                ? never
+                : [Extract<P[K], object>] extends [ReactElement]
+                  ? GObject.Object
+                  : never);
+};
+
 type ProjectElementConfig = NonNullable<NonNullable<Config["elements"]>["config"]>[string];
 
 /**
@@ -54,12 +72,17 @@ type ProjectElementConfig = NonNullable<NonNullable<Config["elements"]>["config"
  */
 type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object = Props> = {
     /**
-     * Builds the GObject from its construct props, for types whose constructor does more than set properties. A prop
-     * that `constructOnly` lists reaches it as the object of the element passed to it, even when that prop is a
-     * read-only property.
+     * Builds the GObject from its construct props, for types whose constructor does more than set properties. It
+     * replaces the `create` that GTKX has for a built-in element, and the properties it does not list in
+     * `constructOnly` are then set on the object it returns. A prop that `constructOnly` lists reaches it as the
+     * object of the element passed to it, even when that prop is a read-only property. A prop that is no property at
+     * all does so only when an `attach` hook claims the element.
      */
-    create?: (props: P & Props) => GObject.Object;
-    /** Places a child, claiming it by returning anything other than `undefined`. */
+    create?: (props: HookProps<P & Props>) => GObject.Object;
+    /**
+     * Places a child, claiming it by returning anything other than `undefined`. An element passed to a custom prop
+     * comes here too, with the name of the prop as `info.slot`, and not to `update`. One that no hook claims throws.
+     */
     attach?: (object: T, child: GObject.Object, info: PlaceInfo) => unknown;
     /**
      * Moves an already-attached child. Without it, a child inserted before the end is attached after the others, and
@@ -73,9 +96,14 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
     resolve?: (object: T, child: GObject.Object) => GObject.Object | null;
     /**
      * Applies changed props and returns the names it consumed, which are then not set as GObject properties.
-     * A prop that no behavior consumes and that is not a property of the element throws.
+     * A prop that no behavior consumes and that is not a property of the element throws, unless React renders nothing
+     * for its value, as for `false` or an empty array.
      */
-    update?: (object: T, prev: P & Props, next: P & Props) => Iterable<keyof P & string> | undefined;
+    update?: (
+        object: T,
+        prev: HookProps<P & Props>,
+        next: HookProps<P & Props>,
+    ) => Iterable<keyof P & string> | undefined;
     /**
      * Runs once per React commit for each element that the commit created or updated, or whose children it attached,
      * detached or moved, and receives the element's current props. Every call comes after the commit has written the
@@ -83,7 +111,7 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
      * call. To apply the changes of many elements at once, as GES's `Timeline.commit` does, record what changed in
      * `attach`, `detach` and `update`, and apply it in the first call that finds a change recorded.
      */
-    committed?: (object: T, props: P & Props) => void;
+    committed?: (object: T, props: HookProps<P & Props>) => void;
     /**
      * Props the behavior can only apply while the element is being built, because the library exposes no
      * counterpart to whatever applied them. Changing one after it has been applied throws instead of
@@ -217,6 +245,7 @@ export {
     defineBehavior,
     forTypes,
     type Props,
+    type HookProps,
     type PlaceInfo,
     type DetachInfo,
     type ElementBehavior,

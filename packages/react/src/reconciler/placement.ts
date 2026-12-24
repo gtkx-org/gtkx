@@ -28,6 +28,7 @@ import {
     slotAccepting,
     slotAcceptsType,
     slotChildTypeNames,
+    valuePropFor,
 } from "./behaviors.js";
 import { getFiber, keepPlacementError, runCommitWork, runPropWrite, setFiber } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
@@ -767,15 +768,20 @@ const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] =>
 };
 
 const refusedSlotReason = (parent: ElementNode, slot: string): string => {
-    const accepted = slotChildTypeNames(typeInfoFor(parent.typeName).behaviors, slot);
+    const { behaviors } = typeInfoFor(parent.typeName);
+    const accepted = slotChildTypeNames(behaviors, slot);
 
     if (accepted.length > 0) {
         return `<${parent.typeName}> takes only ${accepted.join(" or ")} elements as ${slot}.`;
     }
 
+    if (behaviors.some((behavior) => valuePropFor(behavior) === slot)) {
+        return `<${parent.typeName}> takes a value as ${slot}, such as the object in an element's ref, not an element.`;
+    }
+
     return typeof Reflect.get(parent.object, slot) === "function"
         ? `it is a method of <${parent.typeName}>, not a prop.`
-        : `<${parent.typeName}> has no prop ${slot}.`;
+        : `<${parent.typeName}> has no property ${slot}, and no attach hook of its element behaviors claims it.`;
 };
 
 const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => {
@@ -800,12 +806,16 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
     }
 
     const use = entry.object instanceof Gtk.Widget ? "shows" : "takes";
+    const custom =
+        entry.slot === DEFAULT_SLOT
+            ? "if it belongs among its children"
+            : `that places it when info.slot is "${entry.slot}", if that is a custom prop`;
 
     return new Error(
         `${placement} Pass it to the ` +
             `${parentTag} prop that ${use} it, if there is one, portal it to rootElement with createPortal ` +
             `if it does not belong inside ${parentTag}, or register an attach behavior for ` +
-            `${parentTag} with defineElements from "@gtkx/react/config" if it belongs among its children.`,
+            `${parentTag} with defineElements from "@gtkx/react/config" ${custom}.`,
     );
 };
 
