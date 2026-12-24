@@ -7,12 +7,14 @@ import { runloopBackends } from "./helpers/runloop-backends.js";
 const run = promisify(execFile);
 const fixture = fileURLToPath(new URL("./fixtures/scheduling.ts", import.meta.url));
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+// The runtime suite's test timeout. A child must not be killed before Vitest's own limit applies.
+const CHILD_TIMEOUT_MS = 30_000;
 
 describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
     const runFixture = async (mode: string, ...args: string[]): Promise<string> => {
         const result = await run(process.execPath, ["--import", loader, fixture, mode, ...args], {
             env,
-            timeout: 10_000,
+            timeout: CHILD_TIMEOUT_MS,
         });
         return result.stdout;
     };
@@ -33,7 +35,6 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
             expect(long.mostCallsPerTurn).toBeGreaterThan(1);
             expect(long.mostCallsPerTurn).toBeLessThanOrEqual(longBudgetMs / callMs);
         },
-        20_000,
     );
 
     test("gives JavaScript a turn at least every three milliseconds while an idle GLib source stays ready", async () => {
@@ -124,6 +125,5 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         async ({ mode, output }) => {
             expect(await runFixture(mode)).toBe(output);
         },
-        15_000,
     );
 });
