@@ -74,7 +74,7 @@ Focus follows the selected content route even when the sidebar remains visible. 
 
 `collapseCondition` collapses the panes while an [`Adw.BreakpointCondition`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html) holds, measured against the navigator's size. Setting `collapsed` from a breakpoint's `onApply` and `onUnapply` handlers lands after GTK has moved focus, and widening the window can then select the focused sidebar row. Use `collapsed` when the layout depends on application state rather than size.
 
-As with window breakpoints, give the window a minimum size the collapsed layout fits:
+As with [window breakpoints](/guide/native-state#window-breakpoints), give the window a minimum size the collapsed layout fits:
 
 ```tsx
 import { AdwApplicationWindow } from "@gtkx/jsx/adw";

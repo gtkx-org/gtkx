@@ -40,6 +40,7 @@ import {
     GtkSeparator,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
+import { flushSync } from "@gtkx/react";
 import { Fragment, useState } from "react";
 import { useDemo } from "../context.js";
 
@@ -437,8 +438,8 @@ const StatusStylesDialog = ({ onClose }: { onClose: () => void }) => {
             breakpoints={
                 <AdwBreakpoint
                     condition={statusCondition}
-                    onApply={() => setCollapsed(true)}
-                    onUnapply={() => setCollapsed(false)}
+                    onApply={() => flushSync(() => setCollapsed(true))}
+                    onUnapply={() => flushSync(() => setCollapsed(false))}
                 />
             }
         >
@@ -502,8 +503,8 @@ const SidebarStylesDialog = ({ onClose }: { onClose: () => void }) => {
             breakpoints={
                 <AdwBreakpoint
                     condition={sidebarCondition}
-                    onApply={() => setCollapsed(true)}
-                    onUnapply={() => setCollapsed(false)}
+                    onApply={() => flushSync(() => setCollapsed(true))}
+                    onUnapply={() => flushSync(() => setCollapsed(false))}
                 />
             }
         >
@@ -566,8 +567,8 @@ const StyleDemoDialog = ({ onClose }: { onClose: () => void }) => {
             breakpoints={
                 <AdwBreakpoint
                     condition={galleryCondition}
-                    onApply={() => setNarrow(true)}
-                    onUnapply={() => setNarrow(false)}
+                    onApply={() => flushSync(() => setNarrow(true))}
+                    onUnapply={() => flushSync(() => setNarrow(false))}
                 />
             }
             actionGroups={

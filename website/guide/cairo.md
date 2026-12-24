@@ -37,7 +37,7 @@ A component that needs an area's size outside `drawFunc`, such as to place an ov
 
 <<< @/figures/guide/cairo-ruler.tsx [src/components/ruler.tsx]
 
-Calling `getWidth()` during render does not work: the first render runs before GTK allocates the widget, and a new size does not render the component again. For a layout that changes at set widths, such as a sidebar that moves below the content, wrap it in an [`AdwBreakpointBin`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.BreakpointBin.html) whose breakpoints set state from their `onApply` and `onUnapply` handlers. A [registered widget class](/guide/subclassing) receives its size in `vfuncSizeAllocate`.
+Calling `getWidth()` during render does not work: the first render runs before GTK allocates the widget, and a new size does not render the component again. For a layout that changes at set widths, such as a sidebar that moves below the content, wrap it in an [`AdwBreakpointBin`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.BreakpointBin.html) whose breakpoints [set state from their `onApply` and `onUnapply` handlers](/guide/native-state#window-breakpoints). A [registered widget class](/guide/subclassing) receives its size in `vfuncSizeAllocate`.
 
 ## Draw text
 

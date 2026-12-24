@@ -58,31 +58,21 @@ export const EntryLength = () => {
 
 ## Following a list model
 
-`useListModelItems(model, itemClass)` returns the items of a `Gio.ListModel` as an array and re-renders when the model changes. The class checks the items and gives them their type:
+`useListModelItems(model, itemClass)` returns the items of a `Gio.ListModel` as an array and re-renders when the model changes. The class checks the items and gives them their type. The hook follows the list, not the properties of its items, so give each item a component that follows them:
 
-```tsx [src/components/monitor-list.tsx]
-import * as Gdk from "@gtkx/gi/gdk";
-import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { useListModelItems } from "@gtkx/react";
+<<< @/figures/guide/native-state-monitor-list.tsx [src/components/monitor-list.tsx]
 
-export const MonitorList = ({ display }: { display: Gdk.Display }) => {
-    const monitors = useListModelItems(display.getMonitors(), Gdk.Monitor);
-
-    return (
-        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-            {monitors.map((monitor) => (
-                <GtkLabel
-                    key={monitor.getConnector()}
-                    label={monitor.getDescription() ?? ""}
-                />
-            ))}
-        </GtkBox>
-    );
-};
-```
+GDK can add a monitor to the model before it knows the monitor's connector and description, so the row reads the description through `useProperty`, and the connector cannot be its `key`. The position can, because the row keeps no state. When an item's component keeps state or opens a window, use an ID that the item has from the start, or one that your app keeps for it in a `WeakMap`.
 
 Outside a component, every `Gio.ListModel` is iterable: `[...model]` and `for…of` read its items once. The hook copies the whole model on every change, so render a large model through a list view, as [Native models](/guide/components#native-models) shows.
+
+### One property of every item
+
+A hook cannot run in a loop, so a component that sorts, sums or compares a property across a list cannot call `useProperty` for each item. Subscribe to all the objects with React's [`useSyncExternalStore`](https://react.dev/reference/react/useSyncExternalStore) and compute the result in its snapshot:
+
+<<< @/figures/guide/native-state-refresh-rate.ts [src/hooks/use-highest-refresh-rate.ts]
+
+React renders the component again when the snapshot is no longer the same value, so return a number or a string, not a new array. To sort by the property, join the values into one string and split it while rendering.
 
 ## Binding properties
 
@@ -144,6 +134,22 @@ For a signal of an element you render, use its `on…` prop instead.
 A signal's default handler is the native code that does its work, such as inserting the text of a text buffer's `insert-text`. For a signal that [runs it last](https://docs.gtk.org/gobject/concepts.html#signal-emission), as `insert-text` does, handler props and `useSignal` run before it. To run after it, keep the element's object in state from its ref, as in [Objects that JSX creates](#objects-that-jsx-creates), and pass `isAfter: true` to `useSignal`. To change what the user types into a text buffer, handle the buffer's `onEndUserAction` instead, which runs once GTK has finished the edit; changing the buffer from `onChanged` makes GTK warn about invalid iterators:
 
 <<< @/figures/guide/native-state-shortcodes.tsx [src/components/editor.tsx]
+
+## Window breakpoints
+
+The `breakpoints` prop of an `AdwApplicationWindow`, `AdwWindow`, `AdwDialog` or `AdwBreakpointBin` takes `AdwBreakpoint` elements. Each calls `onApply` when its condition starts to hold and `onUnapply` when it stops, so a component can keep the result in state and render another layout. This window moves its view switcher from the header bar to the bottom when it is narrow:
+
+<<< @/figures/guide/native-state-breakpoint.tsx [src/components/main-window.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-native-state-breakpoint-light.png" width="360" height="294" loading="lazy" alt="A narrow window titled Music with a No Albums status page and, at the bottom, a view switcher with Albums selected beside Songs." />
+    <img class="result-dark" src="/figures/guide-native-state-breakpoint-dark.png" width="360" height="294" loading="lazy" alt="A narrow window titled Music with a No Albums status page and, at the bottom, a view switcher with Albums selected beside Songs." />
+    <figcaption>Captured from the sample above at its smallest size. A wider window shows the view switcher in the header bar.</figcaption>
+</figure>
+
+Both handlers need [`flushSync`](/reference/@gtkx/react/index/functions/flushSync). libadwaita calls them while it lays out a frame, and React would otherwise commit the state after that frame, so a window that opens narrow would show the wide layout first.
+
+Give the window a `widthRequest` and a `heightRequest` that the narrow layout fits: libadwaita lets a window with breakpoints shrink below what its content needs.
 
 ## Names no GIR declares
 
@@ -239,6 +245,12 @@ export const Results = ({ results, selected }: ResultsProps) => {
     );
 };
 ```
+
+### Opening a text view at a line
+
+GTK measures the lines of a text view in idle callbacks that follow the layout, so in a long text a scroll from `useAfterLayout` alone stops at the wrong line. Scroll from an idle callback of default priority, which GLib runs once GTK has measured them:
+
+<<< @/figures/guide/native-state-text-line.tsx [src/components/text-at-line.tsx]
 
 ## The application
 

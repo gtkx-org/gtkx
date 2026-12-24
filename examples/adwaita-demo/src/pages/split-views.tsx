@@ -12,6 +12,7 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkToggleButton } from "@gtkx/jsx/gtk";
+import { flushSync } from "@gtkx/react";
 import { type ReactNode, useMemo, useState } from "react";
 
 const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
@@ -32,8 +33,8 @@ const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNod
             breakpoints={
                 <AdwBreakpoint
                     condition={condition}
-                    onApply={() => setCollapsed(true)}
-                    onUnapply={() => setCollapsed(false)}
+                    onApply={() => flushSync(() => setCollapsed(true))}
+                    onUnapply={() => flushSync(() => setCollapsed(false))}
                 />
             }
         >
@@ -88,8 +89,8 @@ const OverlaySplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
             breakpoints={
                 <AdwBreakpoint
                     condition={condition}
-                    onApply={() => setCollapsed(true)}
-                    onUnapply={() => setCollapsed(false)}
+                    onApply={() => flushSync(() => setCollapsed(true))}
+                    onUnapply={() => flushSync(() => setCollapsed(false))}
                 />
             }
         >

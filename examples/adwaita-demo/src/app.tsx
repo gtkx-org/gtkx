@@ -18,7 +18,7 @@ import {
 } from "@gtkx/jsx/adw";
 import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
 import { GtkMenuButton, GtkSearchBar, GtkSearchEntry, GtkStringFilter, GtkToggleButton } from "@gtkx/jsx/gtk";
-import { quit } from "@gtkx/react";
+import { flushSync, quit } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
 import { useEffect, useRef, useState } from "react";
 import { DemoProvider } from "./context.js";
@@ -66,8 +66,8 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
                     breakpoints={
                         <AdwBreakpoint
                             condition={collapseCondition}
-                            onApply={() => setCollapsed(true)}
-                            onUnapply={() => setCollapsed(false)}
+                            onApply={() => flushSync(() => setCollapsed(true))}
+                            onUnapply={() => flushSync(() => setCollapsed(false))}
                         />
                     }
                     actions={

@@ -27,7 +27,7 @@ import {
     useNavigationState,
     usePreventRemove,
 } from "@gtkx/navigation";
-import { useApplication, useSignal } from "@gtkx/react";
+import { flushSync, useApplication, useSignal } from "@gtkx/react";
 import { useState, useSyncExternalStore } from "react";
 
 type TabData = {
@@ -210,8 +210,8 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
             breakpoints={
                 <AdwBreakpoint
                     condition={narrowCondition}
-                    onApply={() => setNarrow(true)}
-                    onUnapply={() => setNarrow(false)}
+                    onApply={() => flushSync(() => setNarrow(true))}
+                    onUnapply={() => flushSync(() => setNarrow(false))}
                 />
             }
             actionGroups={

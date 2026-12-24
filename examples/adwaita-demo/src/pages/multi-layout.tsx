@@ -12,6 +12,7 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { flushSync } from "@gtkx/react";
 import { type ReactNode, useMemo, useState } from "react";
 
 const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
@@ -31,8 +32,8 @@ const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =>
             breakpoints={
                 <AdwBreakpoint
                     condition={condition}
-                    onApply={() => setNarrow(true)}
-                    onUnapply={() => setNarrow(false)}
+                    onApply={() => flushSync(() => setNarrow(true))}
+                    onUnapply={() => flushSync(() => setNarrow(false))}
                 />
             }
         >

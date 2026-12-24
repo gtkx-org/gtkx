@@ -49,6 +49,7 @@ import { Editor } from "./guide/components-stack.js";
 import { Documents as TabDocuments } from "./guide/components-tabs.js";
 import { Notifications } from "./guide/components-toasts.js";
 import { About } from "./guide/modals-about-dialog.js";
+import { MainWindow } from "./guide/native-state-breakpoint.js";
 import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
 import { UnlockDialog } from "./guide/modals-unlock-dialog.js";
@@ -661,6 +662,13 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 });
             },
         },
+    ],
+    [
+        "guide-native-state-breakpoint",
+        <AdwApplication>
+            <MainWindow />
+        </AdwApplication>,
+        { prepare: () => resizeAppWindow(360, 294) },
     ],
     [
         "guide-native-state-system-appearance",

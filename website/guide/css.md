@@ -129,6 +129,14 @@ const card = css`
 `;
 ```
 
+Give font sizes in `pt`, `em` or `rem`, which grow with the desktop's Large Text setting. A size in `px` does not, and a number in `style` or `css` is a length in `px`, so a label with `fontSize: 20` keeps its size while the text around it grows:
+
+```tsx
+import { GtkLabel } from "@gtkx/jsx/gtk";
+
+<GtkLabel label="Overdue" style={{ fontSize: "1.25em" }} />;
+```
+
 See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) for an application preference that switches the scheme. An app without libadwaita sets the color scheme on the display's settings itself:
 
 ```tsx
@@ -148,6 +156,15 @@ export const useDarkStyle = (dark: boolean): void => {
 ```
 
 To see a libadwaita app in the dark style or in high contrast without changing the desktop's settings, start `gtkx dev` or the tests with the `ADW_DEBUG_COLOR_SCHEME=prefer-dark` and `ADW_DEBUG_HIGH_CONTRAST=1` environment variables.
+
+To see an app with larger text, set the text resolution on the display's settings from the app or a test. It is 96 dots per inch at the normal size, in units of 1/1024, and a value the app sets outranks the desktop's:
+
+```ts
+import * as Gtk from "@gtkx/gi/gtk";
+
+const settings = Gtk.Settings.getDefault();
+if (settings) settings.gtkXftDpi = 1.25 * 96 * 1024;
+```
 
 ## Use a bundled font
 

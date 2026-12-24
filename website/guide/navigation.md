@@ -395,7 +395,7 @@ Programmatic selection uses React Navigation's tab actions. The [tab options ref
     <figcaption>Captured from the sample above with <code>isNarrow={false}</code>. The sidebar stays beside the content and marks the focused screen.</figcaption>
 </figure>
 
-See the [drawer configuration reference](/reference/@gtkx/navigation/type-aliases/DrawerNavigationConfig) for sizing and placement.
+Keep `isNarrow` in state that a [window breakpoint](/guide/native-state#window-breakpoints) sets. See the [drawer configuration reference](/reference/@gtkx/navigation/type-aliases/DrawerNavigationConfig) for sizing and placement.
 
 `drawerContent` can wrap the default `DrawerItemList` with application-specific content:
 
