@@ -530,33 +530,44 @@ function indexOf(state: CollectionState, object: ItemObject, position: number): 
     return position;
 }
 
-function expandWanted(group: Group, tree: Tree<ListItem>, wanted: ReadonlySet<string>): void {
+/** Expands the rows of a group that show the wanted ids, each level from its first row to its last. */
+function expandWanted(
+    group: Group,
+    tree: Tree<ListItem>,
+    wanted: ReadonlySet<string>,
+    offset: number,
+    announce: Announce,
+): void {
     const levels: Level[] = [{ store: group.root, rowAt: (index) => tree.model.getChildRow(index) }];
 
     for (let level = levels.pop(); level !== undefined; level = levels.pop()) {
-        for (const id of wanted) {
-            for (const index of indexesFor(level.store, id)) {
-                const row = level.rowAt(index);
+        const { store, rowAt } = level;
+        const indexes = [...wanted].flatMap((id) => [...indexesFor(store, id)]);
 
-                if (row === null) {
-                    continue;
-                }
+        for (const index of indexes.toSorted((a, b) => a - b)) {
+            const row = rowAt(index);
+            const children = row?.isExpandable() === true ? childStore(group, row) : null;
 
-                row.setExpanded(true);
-                const store = row.getExpanded() ? childStore(group, row) : null;
-
-                if (store !== null) {
-                    group.expanded.add(row);
-                    levels.push({ store, rowAt: (child) => row.getChildRow(child) });
-                }
+            if (row === null || children === null) {
+                continue;
             }
+
+            if (!row.getExpanded()) {
+                const start = offset + row.getPosition() + 1;
+                announce({ start, removed: 0, added: children.current.keys.length }, () => {
+                    row.setExpanded(true);
+                });
+            }
+
+            group.expanded.add(row);
+            levels.push({ store: children, rowAt: (child) => row.getChildRow(child) });
         }
     }
 }
 
 /**
  * Expands the tree rows that show `ids` and collapses the others. A row expands only while its parent is expanded, and
- * rows collapse from the last one up.
+ * rows collapse from the last one up. Rows close to each other are announced as one change, as spliced rows are.
  */
 function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     const wanted = new Set(ids);
@@ -564,20 +575,27 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     state.isApplying = true;
 
     try {
-        keepingListFocus(() => {
-            for (const { row, group, id } of expandedRows(state).toReversed()) {
+        announcingSplices(state.announcer, (announce) => {
+            for (const { row, group, id, position } of expandedRows(state).toReversed()) {
                 if (!wanted.has(id)) {
-                    row.setExpanded(false);
+                    const removed = childStore(group, row)?.current.keys.length ?? 0;
+                    announce({ start: position + 1, removed, added: 0 }, () => {
+                        row.setExpanded(false);
+                    });
                     group.expanded.delete(row);
                 }
             }
-        });
 
-        for (const group of state.groups) {
-            if (group.tree !== null) {
-                expandWanted(group, group.tree, wanted);
+            let offset = 0;
+
+            for (const group of state.groups) {
+                if (group.tree !== null) {
+                    expandWanted(group, group.tree, wanted, offset, announce);
+                }
+
+                offset += groupSize(group);
             }
-        }
+        });
     } finally {
         state.isApplying = false;
     }

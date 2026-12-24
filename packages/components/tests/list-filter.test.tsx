@@ -164,3 +164,44 @@ describe.each(views)("a %s of 10,000 rows", (_name, View) => {
         },
     );
 });
+
+describe("a ListView of 100 expanded branches", () => {
+    const branches = toGroups(rows, 100).map(({ data, ...group }) => ({ ...group, children: data }));
+    const ids = branches.map(getId);
+
+    it.each<[string, { items: Row[]; expandedIds: string[] }]>([
+        ["a filter leaves its last branch", { items: branches.slice(-1), expandedIds: ids }],
+        ["every branch collapses", { items: branches, expandedIds: [] }],
+    ])("binds only the rows in view when %s and when the others return", async (_name, change) => {
+        const shown: { view: Gtk.ListView | null } = { view: null };
+        const page = (props: { items: Row[]; expandedIds: string[] }): ReactNode => (
+            <GtkScrolledWindow minContentHeight={400}>
+                <ListView
+                    ref={(view) => {
+                        shown.view = view;
+                    }}
+                    renderItem={renderText}
+                    {...props}
+                />
+            </GtkScrolledWindow>
+        );
+        const { rerender } = await render(page({ items: branches, expandedIds: ids }));
+        const { view } = shown;
+
+        if (view === null) {
+            throw new TypeError("Expected the view to be mounted");
+        }
+
+        scrollTo(view, COUNT);
+        await frames(view, 3);
+        const count = countBinds(view);
+
+        await rerender(page(change));
+        expect(count.binds).toBeLessThan(2000);
+        await frames(view, 3);
+
+        count.binds = 0;
+        await rerender(page({ items: branches, expandedIds: ids }));
+        expect(count.binds).toBeLessThan(2000);
+    });
+});
