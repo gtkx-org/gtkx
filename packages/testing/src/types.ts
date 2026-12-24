@@ -225,7 +225,7 @@ type RenderOptions<Q extends QueryMap = Record<never, never>> = {
     queries?: Q | undefined;
 };
 
-/** Console helpers bundled with the bound queries on {@link screen} and on a render result. */
+/** Debugging helpers bundled with the bound queries on {@link screen} and on a render result. */
 type DebugUtilities = {
     /** Prints the widget tree of the given containers, or of the whole scope, to the console. */
     debug: (element?: Container | Container[], options?: PrettyWidgetOptions) => void;

@@ -74,6 +74,7 @@ export type { Container } from "./traversal.js";
 export type {
     ByRoleOptions,
     ByRoleValue,
+    DebugUtilities,
     WidgetType,
     Matcher,
     MatcherFunction,
