@@ -502,12 +502,10 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     false,
 );
 
-const keepSwitchState = (): boolean => isApplyingWrite();
-
 /**
  * Writes a switch's `state` apart from its `active`, each of which GTK gives the value of the other. While the element
- * passes `state`, a handler stops `state-set` whenever GTKX writes `active`, since the element's own stays quiet then
- * and GTK would copy the value. Without it, the state follows `active`, as GTK starts it.
+ * passes `state`, a handler that returns whether GTKX is writing stops `state-set` whenever GTKX writes `active`, since
+ * the element's own handler stays quiet then and GTK would copy the value. Without `state`, it follows `active`.
  */
 const switchState: ElementBehavior<Gtk.Switch> = {
     update: (self, { state: previous }, { state }) => {
@@ -516,9 +514,9 @@ const switchState: ElementBehavior<Gtk.Switch> = {
         }
 
         if (previous === undefined) {
-            self.on("state-set", keepSwitchState);
+            self.on("state-set", isApplyingWrite);
         } else if (state === undefined) {
-            self.off("state-set", keepSwitchState);
+            self.off("state-set", isApplyingWrite);
         }
 
         applyMutation(() => {

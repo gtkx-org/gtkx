@@ -205,6 +205,7 @@ const EXCLUSIVE_PROPS: Record<string, string[][]> = {
     ],
     GtkPicture: [["file", "paintable"]],
     GtkPopoverBin: [["menuModel", "popover"]],
+    GtkWidget: [["tooltipMarkup", "tooltipText"]],
 };
 
 /**

@@ -293,6 +293,16 @@ describe("a prop that replaces another", () => {
         expect(button.current?.getMenuModel()).toBe(menu);
     });
 
+    it("returns a widget's tooltip markup once its tooltip text has gone", async () => {
+        const button = createRef<Gtk.Button>();
+        const app = (text?: string) => <GtkButton ref={button} tooltipMarkup="<b>Save</b>" tooltipText={text} />;
+        const { rerender } = await render(app());
+        await rerender(app("Saving"));
+        expect(button.current?.getTooltipText()).toBe("Saving");
+        await rerender(app());
+        expect(button.current?.getTooltipMarkup()).toBe("<b>Save</b>");
+    });
+
     it("returns a button's label once its icon has gone", async () => {
         const button = createRef<Gtk.Button>();
         const { rerender } = await render(<GtkButton ref={button} label="Save" />);
@@ -393,7 +403,7 @@ describe("a removed prop that GTK marks as set", () => {
 describe("an equal boxed value", () => {
     const calendar = (date: GLib.DateTime | null) => <GtkCalendar name="due" date={date ?? undefined} />;
     const day = (date: number) => GLib.DateTime.newUtc(2026, 12, date, 0, 0, 0);
-    const shownDay = () => (screen.getByName("due") as Gtk.Calendar).getDate().format("%F");
+    const shownDay = () => screen.getByName<Gtk.Calendar>("due").getDate().format("%F");
 
     it("leaves a calendar on the month the user moved to", async () => {
         const { rerender } = await render(calendar(day(24)));
@@ -418,7 +428,7 @@ describe("an equal boxed value", () => {
 describe("the state of a switch", () => {
     const app = (props: GtkSwitchProps) => <GtkSwitch {...props} />;
     const shown = () => {
-        const self = screen.getByRole(Gtk.AccessibleRole.SWITCH) as Gtk.Switch;
+        const self = screen.getByRole<Gtk.Switch>(Gtk.AccessibleRole.SWITCH);
 
         return { active: self.getActive(), state: self.getState() };
     };
