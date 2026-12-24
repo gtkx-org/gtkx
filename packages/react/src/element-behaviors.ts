@@ -39,6 +39,7 @@ import {
     controlledText,
     holdingOneChild,
     indexedSlot,
+    insertInOrder,
     keyedList,
     list,
     methodSlot,
@@ -47,6 +48,7 @@ import {
     setterSlot,
     type SlotPlaceInfo,
     slot,
+    unorderedSlot,
     value,
 } from "./reconciler/behaviors.js";
 import {
@@ -57,7 +59,7 @@ import {
     forTypes,
     registerElements,
 } from "./reconciler/registry.js";
-import { focusWithin, watchHiddenFocus } from "./reconciler/focus.js";
+import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
@@ -409,8 +411,70 @@ const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogRespon
     dialog.setResponseAppearance(response.id, response.appearance ?? Adw.ResponseAppearance.DEFAULT);
     dialog.setResponseEnabled(response.id, response.isEnabled ?? true);
 };
-const sidebarSections = indexedSlot<Adw.Sidebar, Adw.SidebarSection>("children", Adw.SidebarSection);
-const sidebarItems = indexedSlot<Adw.SidebarSection, Adw.SidebarItem>("children", Adw.SidebarItem);
+
+/** Runs `move`, which moves items of `sidebar`, and selects its item again: a sidebar selects another one it still has. */
+const keepingSelectedItem = (sidebar: Adw.Sidebar | null, move: () => void): void => {
+    const item = sidebar?.getSelectedItem() ?? null;
+    move();
+
+    if (item !== null) {
+        sidebar?.setSelected(item.getIndex());
+    }
+};
+
+const sidebarSections = indexedSlot<Adw.Sidebar, Adw.SidebarSection>(
+    "children",
+    Adw.SidebarSection,
+    (sidebar, _section, move) => {
+        keepingSelectedItem(sidebar, move);
+    },
+);
+
+const sidebarItems = indexedSlot<Adw.SidebarSection, Adw.SidebarItem>(
+    "children",
+    Adw.SidebarItem,
+    (section, _item, move) => {
+        keepingSelectedItem(section.getSidebar(), move);
+    },
+);
+
+/**
+ * Runs `move` and selects `row` again when it is the selected row. A list forgets its selected row when it removes it,
+ * but the row stays marked as selected, and `selectRow` does nothing for such a row.
+ */
+const keepingSelectedRow = (list: Gtk.ListBox, row: Gtk.ListBoxRow, move: () => void): void => {
+    const isSelected = list.getSelectedRow() === row;
+
+    if (isSelected) {
+        list.unselectRow(row);
+    }
+
+    move();
+
+    if (isSelected) {
+        list.selectRow(row);
+    }
+};
+
+/**
+ * Runs `move` and selects `child` again when it is the only selected one, as {@link keepingSelectedRow} does. When
+ * several are selected, the flow box does not tell which one the focus enters at, and they all stay selected.
+ */
+const keepingSelectedChild = (flow: Gtk.FlowBox, child: Gtk.FlowBoxChild, move: () => void): void => {
+    const [selected, ...others] = flow.getSelectedChildren();
+    const isSelected = selected === child && others.length === 0;
+
+    if (isSelected) {
+        flow.unselectChild(child);
+    }
+
+    move();
+
+    if (isSelected) {
+        flow.selectChild(child);
+    }
+};
+
 const isWidget = childMatcher(Gtk.Widget);
 const TEXT_CHILD_ANCHOR_PROP = "textChildAnchor";
 const ACTION_GROUP_PREFIX_PROP = "prefix";
@@ -518,20 +582,6 @@ const tabInsertionPosition = (view: Adw.TabView, info: PlaceInfo): number => {
         );
 
     return successor instanceof Gtk.Widget ? view.getPagePosition(view.getPage(successor)) : view.getNPages();
-};
-
-const isChildOf = (parent: Gtk.Widget, object: GObject.Object | null | undefined): object is Gtk.Widget =>
-    object instanceof Gtk.Widget && object.getParent() === parent;
-
-const insertInOrder = (parent: Gtk.Widget, child: Gtk.Widget, info: PlaceInfo): void => {
-    if (isChildOf(parent, info.sibling)) {
-        child.insertAfter(parent, info.sibling);
-
-        return;
-    }
-
-    const successor = info.children.slice(info.index + 1).find((next) => isChildOf(parent, next));
-    child.insertBefore(parent, successor ?? null);
 };
 
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
@@ -849,9 +899,10 @@ const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
  */
 const overlaySlot = (name: string) =>
     slot<Gtk.Overlay, Gtk.Widget>(name, Gtk.Widget, {
-        attach: (overlay, child) => {
+        attach: (overlay, child, info) => {
             const allocate = overlayAllocator(overlay);
             overlay.addOverlay(child);
+            insertInOrder(overlay, child, info);
             child.on("notify::halign", allocate).on("notify::valign", allocate);
         },
         detach: (overlay, child) => {
@@ -859,6 +910,7 @@ const overlaySlot = (name: string) =>
             child.off("notify::halign", allocate).off("notify::valign", allocate);
             overlay.removeOverlay(child);
         },
+        reorder: insertInOrder,
     });
 
 const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.Widget, {
@@ -1401,12 +1453,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkListBox: {
         behaviors: [
-            rowSlot<Gtk.ListBox>(Gtk.ListBoxRow),
+            rowSlot<Gtk.ListBox, Gtk.ListBoxRow>(Gtk.ListBoxRow, keepingSelectedRow),
             setterSlot<Gtk.ListBox, Gtk.Widget>("placeholder", Gtk.Widget, "setPlaceholder"),
         ],
     },
     GtkFlowBox: {
-        behaviors: [rowSlot<Gtk.FlowBox>(Gtk.FlowBoxChild)],
+        behaviors: [rowSlot<Gtk.FlowBox, Gtk.FlowBoxChild>(Gtk.FlowBoxChild, keepingSelectedChild)],
     },
     GtkOverlay: {
         behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay"), overlayChildPosition],
@@ -1594,24 +1646,28 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkGrid: {
         behaviors: [
             slot<Gtk.Grid, Gtk.Widget>("children", Gtk.Widget, {
-                attach: (grid, child) => {
+                attach: (grid, child, info) => {
                     grid.attach(child, 0, 0, 1, 1);
+                    insertInOrder(grid, child, info);
                 },
                 detach: (grid, child) => {
                     grid.remove(child);
                 },
+                reorder: insertInOrder,
             }),
         ],
     },
     GtkFixed: {
         behaviors: [
             slot<Gtk.Fixed, Gtk.Widget>("children", Gtk.Widget, {
-                attach: (fixed, child) => {
+                attach: (fixed, child, info) => {
                     fixed.put(child, 0, 0);
+                    insertInOrder(fixed, child, info);
                 },
                 detach: (fixed, child) => {
                     fixed.remove(child);
                 },
+                reorder: insertInOrder,
             }),
         ],
     },
@@ -1629,13 +1685,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkConstraintLayout: {
         behaviors: [
-            methodSlot<Gtk.ConstraintLayout, Gtk.Constraint>(
+            unorderedSlot<Gtk.ConstraintLayout, Gtk.Constraint>(
                 "constraints",
                 Gtk.Constraint,
                 "addConstraint",
                 "removeConstraint",
             ),
-            methodSlot<Gtk.ConstraintLayout, Gtk.ConstraintGuide>(
+            unorderedSlot<Gtk.ConstraintLayout, Gtk.ConstraintGuide>(
                 "guides",
                 Gtk.ConstraintGuide,
                 "addGuide",
@@ -1991,14 +2047,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     AdwPreferencesPage: {
         behaviors: [
-            slot<Adw.PreferencesPage, Adw.PreferencesGroup>("children", Adw.PreferencesGroup, {
-                attach: (page, group, info) => {
-                    page.insert(group, info.index);
+            indexedSlot<Adw.PreferencesPage, Adw.PreferencesGroup>(
+                "children",
+                Adw.PreferencesGroup,
+                (_page, group, move) => {
+                    keepingFocus([group], move);
                 },
-                detach: (page, group) => {
-                    page.remove(group);
-                },
-            }),
+            ),
         ],
     },
     AdwPreferencesDialog: {

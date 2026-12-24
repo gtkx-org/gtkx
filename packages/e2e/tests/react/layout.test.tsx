@@ -309,6 +309,52 @@ function VflBox({
     );
 }
 
+type GuidedLabelBoxProps = { boxRef: RefObject<Gtk.Box | null>; margin: string | null; width: number };
+
+/** A label placed after a guide `width` pixels wide, with another guide before that one when `margin` names it. */
+function GuidedLabelBox({ boxRef, margin, width }: GuidedLabelBoxProps) {
+    const [gap, setGap] = useState<Gtk.ConstraintGuide | null>(null);
+    const [label, setLabel] = useState<Gtk.Label | null>(null);
+    const guides = [
+        margin !== null && <GtkConstraintGuide key={margin} />,
+        <GtkConstraintGuide key="gap" ref={setGap} minWidth={width} natWidth={width} maxWidth={width} />,
+    ];
+    const constraints = gap &&
+        label && [
+            <GtkConstraint key="gap" target={gap} targetAttribute={A.START} sourceAttribute={A.START} />,
+            <GtkConstraint key="label" target={label} targetAttribute={A.START} source={gap} sourceAttribute={A.END} />,
+        ];
+
+    return (
+        <GtkBox
+            ref={boxRef}
+            widthRequest={500}
+            layoutManager={<GtkConstraintLayout guides={guides} constraints={constraints} />}
+        >
+            <GtkLabel ref={setLabel} label="Chart" />
+        </GtkBox>
+    );
+}
+
+type NotedBoxProps = { boxRef: RefObject<Gtk.Box | null>; width: number; hasNote: boolean };
+
+/** A box whose note keeps its constraint until the ref reports that the note is gone. */
+function NotedBox({ boxRef, width, hasNote }: NotedBoxProps) {
+    const [title, setTitle] = useState<Gtk.Label | null>(null);
+    const [note, setNote] = useState<Gtk.Label | null>(null);
+    const constraints = [
+        title && <GtkConstraint key={width} target={title} targetAttribute={A.WIDTH} constant={width} />,
+        note && <GtkConstraint key="note" target={note} targetAttribute={A.WIDTH} constant={40} />,
+    ];
+
+    return (
+        <GtkBox ref={boxRef} layoutManager={<GtkConstraintLayout constraints={constraints} />}>
+            <GtkLabel ref={setTitle} label="Title" />
+            {hasNote && <GtkLabel ref={setNote} label="Note" />}
+        </GtkBox>
+    );
+}
+
 const translate = (x: number, y: number): Gsk.Transform | null =>
     Gsk.Transform.new().translate(new Graphene.Point({ x, y }));
 
@@ -663,6 +709,18 @@ describe("render - GtkConstraint lifecycle", () => {
         await rerender(<ToggledConstraintBox boxRef={boxRef} isShown={false} />);
         expect(collectConstraints(layoutFrom(boxRef))).toHaveLength(0);
     });
+
+    it("drops the constraint of a widget that leaves while a constraint before it is replaced", async () => {
+        const boxRef = createRef<Gtk.Box>();
+        const { rerender } = await render(<NotedBox boxRef={boxRef} width={80} hasNote={true} />);
+        expect(collectConstraints(layoutFrom(boxRef))).toHaveLength(2);
+        const criticals = await collectCriticals(() =>
+            rerender(<NotedBox boxRef={boxRef} width={90} hasNote={false} />),
+        );
+
+        expect(criticals).toEqual([]);
+        expect(onlyConstraint(boxRef)).toHaveObjectProperty("constant", 90);
+    });
 });
 
 describe("render - GtkConstraintGuide", () => {
@@ -685,6 +743,24 @@ describe("render - GtkConstraintGuide", () => {
         expect(collectGuides(layoutFrom(boxRef))).toHaveLength(1);
         await rerender(<GuideBox boxRef={boxRef} isShown={false} />);
         expect(collectGuides(layoutFrom(boxRef))).toHaveLength(0);
+    });
+
+    it.each([
+        ["inserted", null],
+        ["replaced", "outer"],
+    ])("keeps the constraints on a guide when one before it is %s", async (_change, margin) => {
+        const boxRef = createRef<Gtk.Box>();
+        const expectChartAt = (start: number): Promise<void> =>
+            waitFor(() => {
+                const [, bounds] = screen
+                    .getByText("Chart", { as: Gtk.Label })
+                    .computeBounds(boxRef.current as Gtk.Box);
+                expect(bounds.getX()).toBe(start);
+            });
+        const { rerender } = await render(<GuidedLabelBox boxRef={boxRef} margin={margin} width={100} />);
+        await expectChartAt(100);
+        await rerender(<GuidedLabelBox boxRef={boxRef} margin="inner" width={120} />);
+        await expectChartAt(120);
     });
 
     it("resolves a guide passed as a constraint source", async () => {
