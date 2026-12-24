@@ -194,15 +194,21 @@ const getShownText = (widget: Gtk.Widget): string | null =>
 const isPlaceholderLabel = (widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.Label && widget.getParent() instanceof Gtk.Text;
 
-const getWidgetLabelText = (widget: Gtk.Widget): string | null => {
-    if (!(widget instanceof Gtk.Label) && widget.getAccessibleRole() !== Gtk.AccessibleRole.LABEL) {
-        return null;
-    }
+const isTextWidget = (widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Label ||
+    widget instanceof Gtk.Inscription ||
+    widget.getAccessibleRole() === Gtk.AccessibleRole.LABEL;
 
-    return isPlaceholderLabel(widget) ? null : (getShownText(widget) ?? readAccessibleTextContents(widget));
-};
+const getWidgetLabelText = (widget: Gtk.Widget): string | null =>
+    isTextWidget(widget) && !isPlaceholderLabel(widget)
+        ? (getShownText(widget) ?? readAccessibleTextContents(widget))
+        : null;
 
 const textContentParts = (widget: Gtk.Widget): string[] => {
+    if (isPlaceholderLabel(widget)) {
+        return [];
+    }
+
     const own = getWidgetText(widget);
 
     if (own !== null) {
@@ -344,14 +350,14 @@ const getWidgetPlaceholderText = (widget: Gtk.Widget): string | null => {
     );
 };
 
-const comboBoxDisplayValue = (widget: Gtk.Widget): string | null => {
+const comboBoxDisplayValue = (widget: Gtk.Widget): string => {
     if (widget instanceof Adw.ComboRow) {
         return comboRowDisplayValue(widget);
     }
 
     return widget instanceof Gtk.DropDown
-        ? (dropDownFaceText(widget) ?? getWidgetValueText(widget))
-        : (getWidgetValueText(widget) ?? dropDownFaceText(widget));
+        ? (dropDownFaceText(widget) ?? getWidgetValueText(widget) ?? "")
+        : (getWidgetValueText(widget) ?? dropDownFaceText(widget) ?? "");
 };
 
 const hasEditableValue = (widget: Gtk.Widget): widget is EditableTarget & Gtk.Widget =>
@@ -793,6 +799,7 @@ const isInaccessible = (target: Gtk.Accessible): boolean => buildInaccessibility
 export {
     buildInaccessibilityCheck,
     getShownText,
+    isTextWidget,
     getWidgetText,
     getWidgetTextContent,
     getWidgetLabelText,

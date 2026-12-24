@@ -31,6 +31,7 @@ import {
     getWidgetPressedState,
     getWidgetSelectedState,
     getWidgetValueText,
+    isTextWidget,
     isWidgetChecked,
     isWidgetValueMatch,
     type WidgetValueField,
@@ -459,7 +460,7 @@ const collectMnemonicMatch = (
 
 const labellingText = (widget: Gtk.Widget): string | null => {
     const ownLabel = getWidgetOwnLabel(widget);
-    const isOwnText = widget.getAccessibleRole() === Gtk.AccessibleRole.LABEL && ownLabel === getShownText(widget);
+    const isOwnText = isTextWidget(widget) && ownLabel === getShownText(widget);
 
     return (isOwnText ? null : ownLabel) ?? getWidgetExternalLabelText(widget);
 };
