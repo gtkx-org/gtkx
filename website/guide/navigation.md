@@ -56,48 +56,55 @@ Navigation outside the tree uses React Navigation's [container API](https://reac
 
 ### Restoring state
 
-Pass a saved state to `initialState` and save each new one from `onStateChange`. React Navigation's [state persistence](https://reactnavigation.org/docs/state-persistence/) example renders `null` until the saved state loads, but a GTKX application ends when its first render shows no window. Keep the window rendered and load the state inside it:
+Pass a saved state to `initialState` and save the container's `getState()` whenever `onStateChange` runs. Do not save the state that `onStateChange` receives: it leaves out the pages inside every tab or drawer screen that has not been opened since the launch.
+
+The sample saves with [write-file-atomic](https://github.com/npm/write-file-atomic#readme), which writes the states in order, so the newest one is on disk last:
+
+```bash
+npm install write-file-atomic
+npm install --save-dev @types/write-file-atomic
+```
+
+React Navigation's [state persistence](https://reactnavigation.org/docs/state-persistence/) example renders `null` until the saved state loads, but a GTKX application ends when its first render shows no window. Keep the window rendered and load the state inside it:
 
 ```tsx
-import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import {
     AdwApplication,
     AdwApplicationWindow,
     AdwSpinner,
 } from "@gtkx/jsx/adw";
-import { type InitialState, NavigationContainer } from "@gtkx/navigation";
+import {
+    createNavigationContainerRef,
+    type InitialState,
+    NavigationContainer,
+} from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { useEffect, useState } from "react";
+import writeFileAtomic from "write-file-atomic";
 
-const dataDir = GLib.buildFilenamev([GLib.getUserDataDir(), "notes"]);
-const stateFile = Gio.File.newForPath(
-    GLib.buildFilenamev([dataDir, "navigation.json"]),
-);
+const navigationRef = createNavigationContainerRef();
+const dataDir = join(GLib.getUserDataDir(), "notes");
+const stateFile = join(dataDir, "navigation.json");
 
 const loadState = async (): Promise<InitialState | undefined> => {
     try {
-        const [bytes] = await stateFile.loadContentsAsync(null);
-        return JSON.parse(new TextDecoder().decode(bytes));
+        await mkdir(dataDir, { recursive: true });
+        return JSON.parse(await readFile(stateFile, "utf8"));
     } catch {
         return undefined;
     }
 };
 
-const saveState = (state: object | undefined) => {
-    GLib.mkdirWithParents(dataDir, 0o755);
-    const bytes = new TextEncoder().encode(JSON.stringify(state));
-    stateFile
-        .replaceContentsAsync(
-            bytes,
-            null,
-            false,
-            Gio.FileCreateFlags.NONE,
-            null,
-        )
-        .catch((error: unknown) => {
-            console.error(error);
-        });
+const saveState = () => {
+    writeFileAtomic(
+        stateFile,
+        JSON.stringify(navigationRef.getState()),
+    ).catch((error: unknown) => {
+        console.error(error);
+    });
 };
 
 export const App = () => {
@@ -119,6 +126,7 @@ export const App = () => {
             >
                 {restored ? (
                     <NavigationContainer
+                        ref={navigationRef}
                         initialState={restored.state}
                         onStateChange={saveState}
                     >
@@ -213,6 +221,8 @@ Each screen should render one root widget; wrap several widgets in a container s
 The stack uses React Navigation's routing behavior. See the [navigation API](https://reactnavigation.org/docs/navigation-object/) for route identity and action behavior.
 
 <span id="transition-events"></span>Pushes and pops use Adwaita transitions, which screens report through the `transitionStart` and `transitionEnd` [events](/reference/@gtkx/navigation/type-aliases/StackNavigationEventMap). Replacing or resetting the stack switches pages without a transition.
+
+To run cleanup when a page closes, add the listener inside the screen with `navigation.addListener`. A screen's `listeners` prop misses the closing events of a page that code pops, for example with `goBack()`, and of every [modal screen](#modal-screens), because the route has already left the state.
 
 ### Headers
 

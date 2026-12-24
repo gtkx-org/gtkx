@@ -43,7 +43,10 @@ type InitialState = Readonly<
 type NavigationContainerRef<ParamList extends object> = {
     /** Replaces the state of the root navigator. */
     resetRoot(state: InitialState): void;
-    /** Returns the state of the navigation tree, or `undefined` before a navigator renders. */
+    /**
+     * Returns the state of the navigation tree, or `undefined` before a navigator renders. It has no nested state for a
+     * screen whose navigator is not mounted, such as a tab not opened yet; the state from `getState()` keeps it.
+     */
     getRootState(): NavigationState | undefined;
 } & CoreContainerRef<ParamList>;
 
@@ -60,7 +63,10 @@ type NavigationContainerProps<ParamList extends object = ReactNavigation.RootPar
 > & {
     /** Initial state of the navigation tree. */
     initialState?: InitialState;
-    /** Called with the latest navigation state when it changes. */
+    /**
+     * Called with the latest navigation state when it changes. The state has no nested state for a screen whose
+     * navigator is not mounted, such as a tab not opened yet, so save the ref's `getState()` to restore it later.
+     */
     onStateChange?: (state: NavigationState | undefined) => void;
     /**
      * Theme handed to `useTheme` and option callbacks; defaults to the live Adwaita style state. It does not change

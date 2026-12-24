@@ -1,8 +1,10 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { AdwTabButton } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import {
     createTabViewNavigator,
     type TabViewScreenProps,
+    useTabView,
 } from "@gtkx/navigation";
 
 type DocumentParams = { Document: { title: string } };
@@ -33,6 +35,14 @@ const Document = ({
     </GtkBox>
 );
 
+const OverviewButton = () => (
+    <AdwTabButton
+        view={useTabView().view}
+        actionName="overview.open"
+        accessibleLabel="View Open Tabs"
+    />
+);
+
 export const Documents = () => (
     <Tabs.Navigator
         overview={{
@@ -42,7 +52,10 @@ export const Documents = () => (
                 params: { title: "Untitled" },
             }),
         }}
-        screenOptions={({ route }) => ({ title: route.params.title })}
+        screenOptions={({ route }) => ({
+            title: route.params.title,
+            headerEnd: <OverviewButton />,
+        })}
     >
         <Tabs.Screen
             name="Document"
