@@ -184,6 +184,39 @@ const UNRESETTABLE_PROPS: Record<string, string[]> = {
 };
 
 /**
+ * Groups of props of which a widget shows one, keyed by GLib type name: writing one clears the others. Subtypes inherit
+ * an entry.
+ */
+const EXCLUSIVE_PROPS: Record<string, string[][]> = {
+    AdwSplitButton: [
+        ["iconName", "label"],
+        ["menuModel", "popover"],
+    ],
+    AdwStatusPage: [["iconName", "paintable"]],
+    GtkButton: [["iconName", "label"]],
+    GtkEntry: [
+        ["primaryIconGicon", "primaryIconName", "primaryIconPaintable"],
+        ["secondaryIconGicon", "secondaryIconName", "secondaryIconPaintable"],
+    ],
+    GtkImage: [["file", "gicon", "iconName", "paintable", "resource"]],
+    GtkMenuButton: [
+        ["iconName", "label"],
+        ["menuModel", "popover"],
+    ],
+    GtkPicture: [["file", "paintable"]],
+    GtkPopoverBin: [["menuModel", "popover"]],
+};
+
+/**
+ * The `-set` property that writing a prop turns on, for the props whose own name does not give it, keyed by GLib type
+ * name. Subtypes inherit an entry.
+ */
+const SET_PROPS: Record<string, Record<string, string>> = {
+    GtkCellRendererText: { alignment: "alignSet", sizePoints: "sizeSet" },
+    GtkTextTag: { sizePoints: "sizeSet" },
+};
+
+/**
  * Props that name an element among its siblings, keyed by GLib type name: the container they share refuses a name that
  * another of its children has. Subtypes inherit an entry.
  */
@@ -643,11 +676,13 @@ export {
     CONTENT_SETTER_TYPES,
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
+    EXCLUSIVE_PROPS,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
+    SET_PROPS,
     SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,

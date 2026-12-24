@@ -43,6 +43,7 @@ import {
     keyedList,
     list,
     methodSlot,
+    replacing,
     rowHooks,
     rowSlot,
     setterSlot,
@@ -64,7 +65,7 @@ import { typeInfoFor } from "./reconciler/metadata.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
-import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
+import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
@@ -500,6 +501,35 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     },
     false,
 );
+
+const keepSwitchState = (): boolean => isApplyingWrite();
+
+/**
+ * Writes a switch's `state` apart from its `active`, each of which GTK gives the value of the other. While the element
+ * passes `state`, a handler stops `state-set` whenever GTKX writes `active`, since the element's own stays quiet then
+ * and GTK would copy the value. Without it, the state follows `active`, as GTK starts it.
+ */
+const switchState: ElementBehavior<Gtk.Switch> = {
+    update: (self, { state: previous }, { state }) => {
+        if (state === previous) {
+            return ["state"];
+        }
+
+        if (previous === undefined) {
+            self.on("state-set", keepSwitchState);
+        } else if (state === undefined) {
+            self.off("state-set", keepSwitchState);
+        }
+
+        applyMutation(() => {
+            const active = self.getActive();
+            self.setState(state === undefined ? active : (state as boolean));
+            self.setActive(active);
+        });
+
+        return ["state"];
+    },
+};
 
 const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
 const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
@@ -1333,6 +1363,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             behaviors: [childSetterSlot()],
         },
     ),
+    ...forTypes(["AdwSplitButton", "GtkButton"], {
+        behaviors: [replacing(["iconName", "label"], childSetterSlot())],
+    }),
     GtkListBoxRow: {
         behaviors: [
             childSetterSlot<Gtk.ListBoxRow>((row) => !buildsOwnContent(row)),
@@ -1396,8 +1429,8 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkMenuButton: {
         behaviors: [
-            setterSlot<Gtk.MenuButton, Gtk.Popover>("children", Gtk.Popover, "setPopover"),
-            menuButtonChild,
+            replacing(["menuModel"], setterSlot<Gtk.MenuButton, Gtk.Popover>("children", Gtk.Popover, "setPopover")),
+            replacing(["iconName", "label"], menuButtonChild),
             customChildSlots,
         ],
     },
@@ -1411,7 +1444,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [customChildSlots],
     },
     GtkCheckButton: {
-        behaviors: [checkButtonUnderline, childSetterSlot<Gtk.CheckButton>()],
+        behaviors: [checkButtonUnderline, replacing(["label"], childSetterSlot<Gtk.CheckButton>())],
+    },
+    GtkSwitch: {
+        behaviors: [switchState],
     },
     GtkWidget: {
         behaviors: [

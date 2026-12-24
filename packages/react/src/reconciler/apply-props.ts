@@ -2,6 +2,7 @@ import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
 import type * as Gio from "@gtkx/gi/gio";
 import * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -30,7 +31,7 @@ import { Fragment, isValidElement, type ReactElement } from "react";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
-import { slotNameFor, valuePropFor } from "./behaviors.js";
+import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { watchHiddenFocus } from "./focus.js";
 import {
@@ -355,6 +356,30 @@ const setOrReset = (object: GObject.Object, info: TypeInfo, name: string, value:
     }
 };
 
+/**
+ * Gives the `-set` property that GTK turned on for the removed prop `name`, such as `hexpandSet`, the value `next`
+ * passes for it or its default, so the widget again follows what it follows without the prop.
+ */
+const releaseSetProp = (object: GObject.Object, info: TypeInfo, name: string, next: Props): void => {
+    const setProp = info.setProps.get(name);
+
+    if (setProp !== undefined) {
+        setOrReset(object, info, setProp, next[setProp]);
+    }
+};
+
+/** The props that `name` kept from showing and that return once `value` clears it, as a button's `label` does. */
+const returningProps = (info: TypeInfo, name: string, value: unknown): readonly string[] =>
+    (value === undefined || value === null ? info.exclusiveProps.get(name) : undefined) ?? [];
+
+/** Whether a child of `node` takes the place of what `name` shows, as a button's child does of its `label`. */
+const isReplacedByChild = (node: ElementNode, info: TypeInfo, name: string): boolean =>
+    info.behaviors.some(
+        (behavior) =>
+            replacedPropsFor(behavior).includes(name) &&
+            node.placements.get(DEFAULT_SLOT)?.some((entry) => entry.behavior === behavior) === true,
+    );
+
 const placedChildName = ({ adopted, object }: PlacedChild): unknown => Reflect.get(adopted ?? object, "name");
 
 /**
@@ -369,11 +394,15 @@ const namesMissingChild = (node: ElementNode, info: TypeInfo, name: string, valu
 
 /**
  * Writes a rendered value, leaving `true` for an anchored prop, such as a menu button's `active`, until the widget is
- * on screen and revealed, and a value that names a child the element does not hold, such as a preferences dialog's
- * `visiblePageName`, until that child is placed.
+ * on screen and revealed, a value that names a child the element does not hold, such as a preferences dialog's
+ * `visiblePageName`, until that child is placed, and a prop whose place a child takes until that child leaves.
  */
 const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
-    if (!namesMissingChild(node, info, name, value) && !isDeferredOpening(node, info, name, value)) {
+    if (
+        !namesMissingChild(node, info, name, value) &&
+        !isDeferredOpening(node, info, name, value) &&
+        !isReplacedByChild(node, info, name)
+    ) {
         setOrReset(node.object, info, name, value);
     }
 };
@@ -624,7 +653,16 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
         return;
     }
 
-    writeRendered(node, info, name, value);
+    const returning = returningProps(info, name, value);
+    const write = (): void => {
+        writeRendered(node, info, name, value);
+    };
+
+    if (returning.length === 0) {
+        write();
+    } else {
+        placeDependingProps(node, write, returning);
+    }
 };
 
 const isGroupedButton = (object: GObject.Object): boolean =>
@@ -808,7 +846,9 @@ const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevV
             heldProps.getOrInsertComputed(node, () => new Set()).add(name);
         }
 
-        applyPlacement(node, () => setOrReset(node.object, info, name, value));
+        applyPlacement(node, () => {
+            writeRendered(node, info, name, value);
+        });
     };
 
     if (isUncommitted(node)) {
@@ -821,7 +861,7 @@ const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevV
             },
         });
     } else {
-        placeDependingProps(node, place);
+        placeDependingProps(node, place, returningProps(info, name, value));
 
         if (isGroup && value !== node.object) {
             changedGroups.set(node.object, node);
@@ -829,13 +869,19 @@ const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevV
     }
 };
 
+/**
+ * Visits the names given a value in `prev` or `next`, those that `next` leaves out first: resetting a prop can clear
+ * another one, as resetting a button's `label` clears its `iconName`, which `next` may write.
+ */
 const eachChangedName = (prev: Props, next: Props, visit: (name: string) => void): void => {
     for (const name in prev) {
-        visit(name);
+        if (next[name] === undefined) {
+            visit(name);
+        }
     }
 
     for (const name in next) {
-        if (!Object.hasOwn(prev, name)) {
+        if (next[name] !== undefined) {
             visit(name);
         }
     }
@@ -861,6 +907,10 @@ const isEquatableValue = (value: unknown): value is EquatableValue =>
 const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
     prev.length === next.length && prev.every((item, index) => isSameNativeValue(item, next[index]));
 
+/** Whether two date-times, which `equal` compares as instants, also have the same local time. */
+const isSameLocalTime = (prev: unknown, next: unknown): boolean =>
+    !(prev instanceof GLib.DateTime && next instanceof GLib.DateTime) || prev.getUtcOffset() === next.getUtcOffset();
+
 /**
  * Whether two values are the same native object, or two of one class whose `equal` method finds them equal, as for
  * `Gdk.RGBA`. Arrays are the same when their items are.
@@ -871,7 +921,8 @@ const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
     (isEquatableValue(prev) &&
         isEquatableValue(next) &&
         Object.getPrototypeOf(prev) === Object.getPrototypeOf(next) &&
-        prev.equal(next));
+        prev.equal(next) &&
+        isSameLocalTime(prev, next));
 
 const isConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange): boolean =>
     info.constructOnly.has(name) && !isSlotName(info, name) && !isSameNativeValue(change.prev[name], change.next[name]);
@@ -980,12 +1031,16 @@ const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange
         if (
             isSkippedValueName(name, info, consumed) ||
             Object.hasOwn(info.defaultProps, name) ||
-            Object.is(change.prev[name], change.next[name])
+            isSameNativeValue(change.prev[name], change.next[name])
         ) {
             return;
         }
 
         applyEntry(node, info, { name, value: change.next[name], prevValue: change.prev[name] }, consumed);
+
+        if (change.next[name] === undefined) {
+            releaseSetProp(node.object, info, name, change.next);
+        }
     });
 };
 
@@ -1323,7 +1378,7 @@ const applyAdoptedProps = (
     const consumed = runBehaviorUpdates(target, info, prev, next);
 
     eachChangedName(prev, next, (name) => {
-        if (isSkippedValueName(name, info, consumed) || Object.is(prev[name], next[name])) {
+        if (isSkippedValueName(name, info, consumed) || isSameNativeValue(prev[name], next[name])) {
             return;
         }
 
@@ -1336,6 +1391,10 @@ const applyAdoptedProps = (
             });
         } else if (next[name] !== undefined || node.propertyHost === null || !isRoutedSlot(node.propertyHost, name)) {
             setOrReset(object, info, name, next[name]);
+        }
+
+        if (next[name] === undefined) {
+            releaseSetProp(object, info, name, next);
         }
     });
 
@@ -1353,30 +1412,40 @@ const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value
     !isSkippedValueName(name, info, node.behaviorProps) &&
     !Array.isArray(value);
 
+/** The objects of the elements passed as props of `node` that another prop or a child can keep from showing. */
+const routedExclusiveProps = (node: ElementNode, info: TypeInfo): [string, unknown][] =>
+    [...node.placements]
+        .filter(([slot, entries]) => info.exclusiveProps.has(slot) && entries.length > 0)
+        .map(([slot, entries]) => [slot, entries.at(-1)?.object]);
+
 const restorableProps = (node: ElementNode): [string, unknown][] => {
     const info = typeInfoFor(node.typeName);
 
-    return Object.entries(node.props).filter(([name, value]) => isRestorableProp(node, info, name, value));
+    return [...routedExclusiveProps(node, info), ...Object.entries(node.props)].filter(([name, value]) =>
+        isRestorableProp(node, info, name, value),
+    );
 };
 
 /**
- * Runs a write that places a native object on `node`, then restores the construct props that placing it changed.
+ * Runs a write that places a native object on `node`, or takes one off it, then restores the construct props that the
+ * write changed, and those named in `returning`, which another prop or a child kept from showing until this write.
  * Props that kept their value through the placement are left alone, so a value the user changed survives, while
  * controlled props return to their rendered value either way. An element React has not committed yet has all its
  * construct props restored once React commits it.
  */
-const placeDependingProps = (node: ElementNode, write: () => void): void => {
+const placeDependingProps = (node: ElementNode, write: () => void, returning: readonly string[] = []): void => {
     if (isUncommitted(node)) {
         write();
 
         return;
     }
 
-    if (!dependentValuesBefore.has(node)) {
-        dependentValuesBefore.set(
-            node,
-            Object.fromEntries(restorableProps(node).map(([name]) => [name, Reflect.get(node.object, name)])),
-        );
+    const before = dependentValuesBefore.getOrInsertComputed(node, () =>
+        Object.fromEntries(restorableProps(node).map(([name]) => [name, Reflect.get(node.object, name)])),
+    );
+
+    for (const name of returning) {
+        delete before[name];
     }
 
     write();
@@ -1652,7 +1721,7 @@ const settleControlledProps = (node: ElementNode): void => {
     for (const [name, value] of controlledValues(node, info)) {
         const prevValue = isBufferText(node, name) ? heldText(node.object, value) : shownValue(node.object, name);
 
-        if (Object.is(prevValue, value)) {
+        if (isSameNativeValue(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
         } else if (
             !isRefusedOpening(node, value) &&
@@ -1871,6 +1940,7 @@ export {
     placeDependingProps,
     releaseHandovers,
     restorePageNames,
+    returningProps,
     leaveHeldValues,
     writeNamedChild,
     yieldNames,
@@ -1878,6 +1948,7 @@ export {
     rewriteProps,
     applyAdoptedProps,
     assertPropsCanChange,
+    isReplacedByChild,
     isSameNativeValue,
     findConstructOnlyChange,
     propChangeError,
