@@ -36,7 +36,8 @@ declare module "../gobject.js" {
 
         /**
          * Connects a handler that runs on every emission of `sigName`, remembering it so `off` can
-         * take the same callback back off again.
+         * take the same callback back off again. As with `connect`, the handler stops running once the
+         * object is garbage-collected.
          *
          * @param sigName Signal to connect to.
          * @param callback Handler invoked on each emission.

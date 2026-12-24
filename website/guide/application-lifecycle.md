@@ -144,7 +144,7 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 
 `gtkx dev` waits a few seconds after the application quits. If the process is still running then, it prints a warning naming the kinds of pending work, such as `Timeout` for a timer, `TCPSocketWrap` for an open connection or `ProcessWrap` for a child process, and stops. Run the built bundle to see the same work keep a production process alive.
 
-Unmounting a widget takes it out of its parent, but GTK disposes of the widget only once JavaScript collects its object. Work that a widget ends when it is disposed keeps running until then, such as the shell that a `VteTerminal` started, so end that work in the cleanup of the effect that started it.
+Unmounting a widget takes it out of its parent, but GTK disposes of the widget only once JavaScript collects its object, a few seconds later. Work that a widget ends when it is disposed keeps running until then, such as the shell that a `VteTerminal` started, so end that work in the cleanup of the effect that started it. An object that should go on working after the unmount, such as a file monitor or a media pipeline, needs [a reference that outlives the component](/guide/native-state#connecting-a-signal).
 
 ### Cleanups while the app quits
 
@@ -184,7 +184,7 @@ Removing the last `GLibUnix.signalAdd` source for a signal, for example on unmou
 
 With `Gio.ApplicationFlags.HANDLES_COMMAND_LINE`, every launch's arguments reach the primary instance through the [`command-line`](https://docs.gtk.org/gio/signal.Application.command-line.html) signal instead of `activate`, including the first launch. GTKX renders the application's children once the application is activated or opened, so the handler must call `application.activate()` to show the window.
 
-A second launch waits for the primary instance's reply. GLib sends it when the `Gio.ApplicationCommandLine` is finalized or its [`done()`](https://docs.gtk.org/gio/method.ApplicationCommandLine.done.html) method is called. GTKX finalizes it only after JavaScript garbage-collects the wrapper, so without `done()` the second launch can wait for minutes. Set the exit status before calling `done()`, because `done()` freezes it before GLib applies the handler's return value:
+A second launch waits for the primary instance's reply. GLib sends it when the `Gio.ApplicationCommandLine` is finalized or its [`done()`](https://docs.gtk.org/gio/method.ApplicationCommandLine.done.html) method is called. GTKX finalizes it only after JavaScript garbage-collects the wrapper, so without `done()` the second launch waits for several seconds. Set the exit status before calling `done()`, because `done()` freezes it before GLib applies the handler's return value:
 
 ```tsx
 import * as Gio from "@gtkx/gi/gio";

@@ -82,7 +82,9 @@ const CONNECT_NOTE =
     "Connects `handler` to the signal named `signal` and returns the handler ID that `disconnect` takes. " +
     "The handler receives the arguments the signal lists, without the emitting instance first, and returns " +
     'the value the signal expects, if any. A detailed name such as `"notify::label"` connects to one detail ' +
-    "of the signal. With `isAfter`, the handler runs after the default handler rather than before.";
+    "of the signal. With `isAfter`, the handler runs after the default handler rather than before. " +
+    "The handler does not keep the object alive: once only JavaScript holds the object and no code can reach it any " +
+    "more, it is garbage-collected within seconds and the handler stops running.";
 
 const EMIT_NOTE =
     "Emits the signal named `sigName` with `args`, the arguments the signal lists without the emitting " +

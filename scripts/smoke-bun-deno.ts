@@ -11,7 +11,9 @@
  * font it bundles. `src/fork-check.ts`, built into `fork-check/dist`, must exit with status 0 after
  * printing the reply of the child it forks, whose entry the build emitted and which imports GTKX
  * itself. On Bun, `smoke-bun-arrays.ts` must find a new array in JavaScriptCore's fast storage once
- * wrappers can be collected. Needs `bun` and `deno` on `PATH`.
+ * wrappers can be collected. On Deno, which runs no collection while a program is idle, the runtime
+ * suite's `last-holder.ts`, built into `last-holder/dist`, must see the connections it ignored
+ * close. Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -30,10 +32,12 @@ const GLIB_EVENTS =
 const ASSETS_FOUND = '{"icon":true,"font":true}\n';
 const FORKED_REPLY = '"beach.png"\n';
 const FAST_ARRAY = "CopyOnWriteArrayWithInt32";
+const CONNECTIONS_CLOSED = "CLOSED";
 const WINDOW_TIMEOUT_MS = 30_000;
 const EXIT_TIMEOUT_MS = 15_000;
 const glibCheck = join(import.meta.dirname, "smoke-bun-deno-glib.ts");
 const arrayCheck = join(import.meta.dirname, "smoke-bun-arrays.ts");
+const lastHolderCheck = join(import.meta.dirname, "../packages/runtime/tests/fixtures/last-holder.ts");
 const bundle = resolve("dist/bundle.mjs");
 const UNTOUCHED_CONFIG = "gtkx.untouched-environment.config.ts";
 const UNTOUCHED_FLAG = "future.v3UntouchedEnvironment";
@@ -47,14 +51,15 @@ const glitterLibraries = ["libgtk-4.so.1", "libadwaita-1.so.0"].map((library) =>
 const assetCheckDir = "asset-check/dist";
 const untouchedAssetCheckDir = "untouched-environment/asset-check/dist";
 const forkCheckDir = "fork-check/dist";
+const lastHolderDir = "last-holder/dist";
 const swaymsg = resolveExecutable("swaymsg");
 const runtimes: Runtime[] = [
     { name: "Bun", executable: resolveExecutable("bun"), args: [] },
     { name: "Deno", executable: resolveExecutable("deno"), args: ["run", "--allow-all", "--node-modules-dir=manual"] },
 ];
 
-const start = (runtime: Runtime, script: string): Run => {
-    const child = spawn(runtime.executable, [...runtime.args, script], { stdio: ["ignore", "pipe", "pipe"] });
+const start = (runtime: Runtime, script: string, ...args: string[]): Run => {
+    const child = spawn(runtime.executable, [...runtime.args, script, ...args], { stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     const append = (chunk: Buffer): void => {
         output += chunk.toString();
@@ -128,6 +133,13 @@ const smoke = async (runtime: Runtime): Promise<void> => {
             throw new Error(`Bun stored a new array slowly once wrappers could be collected:\n${arrays.output()}`);
         }
         process.stdout.write("Bun: arrays kept their fast storage once wrappers could be collected\n");
+    } else {
+        const lastHolder = start(runtime, resolve(lastHolderDir, "bundle.mjs"), "ignored");
+        await expectExit(lastHolder, { code: 0, signal: null }, "Deno last holder check");
+        if (!lastHolder.output().endsWith(CONNECTIONS_CLOSED)) {
+            throw new Error(`Deno kept the connections nothing holds open:\n${lastHolder.output()}`);
+        }
+        process.stdout.write("Deno: the connections nothing held closed while the program was idle\n");
     }
 
     const closed = start(runtime, bundle);
@@ -183,6 +195,7 @@ build(
     `of src/asset-check.tsx with ${UNTOUCHED_CONFIG}`,
 );
 build(["--out", forkCheckDir, "src/fork-check.ts"], "of src/fork-check.ts");
+build(["--out", lastHolderDir, lastHolderCheck], "of last-holder.ts");
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {

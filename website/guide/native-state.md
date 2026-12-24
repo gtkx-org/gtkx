@@ -131,6 +131,25 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 
 For a signal of an element you render, use its `on…` prop instead.
 
+`useSignal` holds the object while the component is mounted. Outside a component, a handler connected with `connect` or `on` does not keep its object alive. Once only JavaScript holds an object, such as a file monitor or a D-Bus proxy, and no code can reach it any more, it is garbage-collected within seconds, and its handlers stop running without a warning. A module constant that nothing refers to later does not keep it. Keep a reference where running code still finds it, such as in the function that ends the work:
+
+```ts [src/watch-file.ts]
+import * as Gio from "@gtkx/gi/gio";
+
+export const watchFile = (path: string, onChange: () => void) => {
+    const monitor = Gio.File.newForPath(path).monitorFile(
+        Gio.FileMonitorFlags.NONE,
+        null,
+    );
+    monitor.connect("changed", onChange);
+    return () => {
+        monitor.cancel();
+    };
+};
+```
+
+The monitor reports changes for as long as the caller keeps the returned function. React keeps it when an effect returns it as its cleanup.
+
 A signal's default handler is the native code that does its work, such as inserting the text of a text buffer's `insert-text`. For a signal that [runs it last](https://docs.gtk.org/gobject/concepts.html#signal-emission), as `insert-text` does, handler props and `useSignal` run before it. To run after it, keep the element's object in state from its ref, as in [Objects that JSX creates](#objects-that-jsx-creates), and pass `isAfter: true` to `useSignal`. To change what the user types into a text buffer, handle the buffer's `onEndUserAction` instead, which runs once GTK has finished the edit; changing the buffer from `onChanged` makes GTK warn about invalid iterators:
 
 <<< @/figures/guide/native-state-shortcodes.tsx [src/components/editor.tsx]
