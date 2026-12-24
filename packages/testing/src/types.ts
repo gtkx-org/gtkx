@@ -233,7 +233,8 @@ type DebugUtilities = {
     logRoles: () => void;
     /**
      * Captures what is on screen, which is the active toplevel window: GTK4 exposes no position for
-     * a toplevel, so windows cannot be composited into a single image.
+     * a toplevel, so windows cannot be composited into a single image. To capture one widget, pass it to the
+     * `screenshot` function of `@gtkx/testing` instead.
      */
     screenshot: (options?: ScreenshotOptions) => Promise<ScreenshotResult>;
 };
