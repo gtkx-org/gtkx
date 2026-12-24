@@ -161,32 +161,33 @@ const applyStringLengthOverrides = (owner: string, parameters: GirParameter[]): 
     }
 };
 
+const applyOpaqueHandleOverrides = (owner: string, callable: GirCallable, context: ParseContext): void => {
+    const handle = RETURN_OPAQUE_HANDLE_OVERRIDES.get(owner);
+
+    if (handle !== undefined) {
+        callable.returnValue.type = context.findType(handle);
+    }
+
+    for (const parameter of callable.parameters) {
+        const parameterHandle = PARAMETER_OPAQUE_HANDLE_OVERRIDES.get(`${owner}:${parameter.name}`);
+
+        if (parameterHandle !== undefined) {
+            parameter.type = context.findType(parameterHandle);
+        }
+    }
+};
+
 /**
  * Applies the override tables to the return value of a callable that the tables name `<owner>`, such as a virtual method
  * under `<class struct C type>.<virtual method>` or a signal under `<class C type>::<signal>`, and to its parameters,
  * which they name `<owner>:<parameter>`.
  */
 const applyCallableOverrides = (owner: string, callable: GirCallable, node: RawNode, context: ParseContext): void => {
+    applyOpaqueHandleOverrides(owner, callable, context);
     applyArrayLengthOverrides(owner, callable.parameters, node, context);
     applyStringLengthOverrides(owner, callable.parameters);
     applyParameterOverrides(owner, callable.parameters, context);
     applyReturnOverrides(owner, callable.returnValue, node, context);
-};
-
-const applyOpaqueHandleOverrides = (fn: GirFunction, context: ParseContext): void => {
-    const handle = RETURN_OPAQUE_HANDLE_OVERRIDES.get(fn.cIdentifier ?? "");
-
-    if (handle !== undefined) {
-        fn.returnValue.type = context.findType(handle);
-    }
-
-    for (const parameter of fn.parameters) {
-        const parameterHandle = PARAMETER_OPAQUE_HANDLE_OVERRIDES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
-
-        if (parameterHandle !== undefined) {
-            parameter.type = context.findType(parameterHandle);
-        }
-    }
 };
 
 const applyReleasedParameters = (fn: GirFunction): void => {
@@ -252,7 +253,6 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     }
 
     normalizeCallerArrayLengths(fn, node);
-    applyOpaqueHandleOverrides(fn, context);
     applyClosureSignatures(fn, context);
     applyReleasedParameters(fn);
     applyCallableOverrides(cIdentifier ?? "", fn, node, context);

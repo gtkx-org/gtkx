@@ -12,6 +12,7 @@ import {
 } from "../gir/parameter.js";
 import { isValueTypeName } from "../store/gi/param-marshal.js";
 import { isCellInout, isVoidPrimaryReturn } from "./descriptor-render.js";
+import { isNullOnlyHashTable } from "./hash-table-admission.js";
 
 type InputParameter = {
     parameter: GirParameter;
@@ -194,9 +195,9 @@ const handlerParameters = (
 
 /**
  * A parameter's documentation, which for a GVariant type string also says that a call refuses an invalid one, and for
- * an ignored claim of trust or a function run in a forked child says so in its place.
+ * an ignored claim of trust, a function run in a forked child or a hash table of pointers says so in its place.
  */
-const parameterDoc = (parameter: GirParameter): string => {
+const parameterDoc = (library: Library, parameter: GirParameter): string => {
     const doc = parameter.doc ?? "";
 
     if (parameter.isIgnoredTrust) {
@@ -205,6 +206,10 @@ const parameterDoc = (parameter: GirParameter): string => {
 
     if (parameter.isForkedChildCallback) {
         return "Must be `null`: the call would run a function in the child process it forks, where JavaScript cannot run.";
+    }
+
+    if (isNullOnlyHashTable(library, parameter)) {
+        return "Must be `null`: JavaScript cannot make the pointers that the hash table would hold.";
     }
 
     if (!parameter.isVariantTypeString) {
@@ -224,7 +229,7 @@ const documentedParameters = (
         .filter(({ parameter }) => !shouldSkip(parameter))
         .map(({ parameter, index }) => ({
             name: renames?.get(parameter.name) ?? parameterIdentifier(parameter, index),
-            doc: parameterDoc(parameter),
+            doc: parameterDoc(library, parameter),
         }))
         .filter((entry) => entry.doc.length > 0);
 

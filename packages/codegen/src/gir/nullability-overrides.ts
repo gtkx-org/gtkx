@@ -288,6 +288,11 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      * https://github.com/gtkx-org/gtkx/issues/2125
      */
     ["GtkBuilderScopeInterface.create_closure:object", true],
+    /* TODO: Let a settings backend return NULL for a key without a value, until GIO annotates the return as nullable.
+     * Remove once every GLib release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2782
+     */
+    ["GSettingsBackendClass.read:return", true],
 ]);
 
 /**
@@ -300,6 +305,7 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
 const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
     /* Only the description of the function says when the result is NULL, or nothing does. */
     "GAppInfoIface.get_supported_types:return",
+    "GSettingsBackendClass.read_user_value:return",
     "GdkPixbufAnimationClass.get_static_image:return",
     "GstNonstreamAudioDecoderClass.get_main_tags:return",
     "GstNonstreamAudioDecoderClass.get_subsong_tags:return",

@@ -727,6 +727,7 @@ const variantParse = t.fn(LIBRARY, "g_variant_parse", () => ({
                 ownership: "borrowed",
                 sharedLibrary: LIBRARY,
                 getTypeFnName: "g_variant_type_get_gtype",
+                isConst: true,
             }),
         },
         { type: t.string("borrowed"), isRequired: true },

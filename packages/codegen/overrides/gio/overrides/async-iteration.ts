@@ -1,5 +1,5 @@
 import { PRIORITY_DEFAULT } from "@gtkx/gi/glib";
-import { FileEnumerator, type FileInfo, InputStream } from "../gio.js";
+import { type Cancellable, FileEnumerator, type FileInfo, InputStream } from "../gio.js";
 
 const CHUNK_SIZE = 65_536;
 
@@ -22,6 +22,23 @@ declare module "../gio.js" {
          * const text = new TextDecoder().decode(Buffer.concat(chunks));
          */
         [Symbol.asyncIterator](): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
+
+        /**
+         * Reads the stream as `for await` over the stream itself does, and lets `cancellable` end the loop while it
+         * waits for data. The loop then throws the signal's `reason`, or a `Gio.IOErrorEnum.CANCELLED` error for a
+         * `Gio.Cancellable`, and the stream closes.
+         *
+         * @param cancellable an `AbortSignal` or a `Gio.Cancellable` that ends the loop
+         * @returns an async iterator over the stream's chunks
+         * @throws A `GLib.Error` from the loop when a read fails.
+         * @example
+         * for await (const chunk of stream.values(controller.signal)) {
+         *     handle(chunk);
+         * }
+         */
+        values(
+            cancellable?: Cancellable | AbortSignal | null,
+        ): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
     }
 
     interface FileEnumerator {
@@ -43,15 +60,32 @@ declare module "../gio.js" {
          * }
          */
         [Symbol.asyncIterator](): AsyncGenerator<FileInfo, void, undefined>;
+
+        /**
+         * Lists the remaining files as `for await` over the enumerator itself does, and lets `cancellable` end the
+         * loop while it waits for files. The loop then throws the signal's `reason`, or a
+         * `Gio.IOErrorEnum.CANCELLED` error for a `Gio.Cancellable`, and the enumerator closes.
+         *
+         * @param cancellable an `AbortSignal` or a `Gio.Cancellable` that ends the loop
+         * @returns an async iterator over the enumerated files
+         * @throws A `GLib.Error` from the loop when a request fails.
+         * @example
+         * for await (const info of enumerator.values(controller.signal)) {
+         *     console.log(info.getName());
+         * }
+         */
+        values(cancellable?: Cancellable | AbortSignal | null): AsyncGenerator<FileInfo, void, undefined>;
     }
 }
 
-InputStream.prototype[Symbol.asyncIterator] = async function* (
+async function* readChunks(
     this: InputStream,
+    cancellable?: Cancellable | AbortSignal | null,
 ): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined> {
     try {
         for (;;) {
-            const chunk = (await this.readBytesAsync(CHUNK_SIZE, PRIORITY_DEFAULT)).getData() ?? new Uint8Array();
+            const bytes = await this.readBytesAsync(CHUNK_SIZE, PRIORITY_DEFAULT, cancellable);
+            const chunk = bytes.getData() ?? new Uint8Array();
 
             if (chunk.length === 0) {
                 return;
@@ -62,14 +96,15 @@ InputStream.prototype[Symbol.asyncIterator] = async function* (
     } finally {
         await this.closeAsync(PRIORITY_DEFAULT);
     }
-};
+}
 
-FileEnumerator.prototype[Symbol.asyncIterator] = async function* (
+async function* listFiles(
     this: FileEnumerator,
+    cancellable?: Cancellable | AbortSignal | null,
 ): AsyncGenerator<FileInfo, void, undefined> {
     try {
         for (;;) {
-            const infos = await this.nextFilesAsync(BATCH_SIZE, PRIORITY_DEFAULT);
+            const infos = await this.nextFilesAsync(BATCH_SIZE, PRIORITY_DEFAULT, cancellable);
 
             if (infos.length === 0) {
                 return;
@@ -80,4 +115,9 @@ FileEnumerator.prototype[Symbol.asyncIterator] = async function* (
     } finally {
         await this.closeAsync(PRIORITY_DEFAULT);
     }
-};
+}
+
+InputStream.prototype.values = readChunks;
+InputStream.prototype[Symbol.asyncIterator] = readChunks;
+FileEnumerator.prototype.values = listFiles;
+FileEnumerator.prototype[Symbol.asyncIterator] = listFiles;

@@ -82,6 +82,8 @@ Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogErro
 
 A `Gio.Cancellable` still works. Cancelling one rejects the promise with the library's own error: GIO operations report `Gio.IOErrorEnum.CANCELLED`, and GTK dialogs `Gtk.DialogError.CANCELLED`. A cancelled instance stays cancelled, so an operation needs a fresh one.
 
+A `for await` loop over a `Gio.InputStream` or a `Gio.FileEnumerator` waits for each read, so breaking out of it cannot end a read that never finishes. To end such a loop, for example when the component that reads a subprocess unmounts, iterate over `stream.values(signal)` and abort the signal. The loop closes the stream before it throws.
+
 ### Loading images
 
 A `GtkPicture` or `GtkImage` decodes the file in its `file` prop on the main thread while React commits, so the window cannot draw while a scrolling list or grid decodes the images of the rows it binds. Decode the image in a GIO worker thread instead, at the size you show it:

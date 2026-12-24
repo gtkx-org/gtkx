@@ -36,7 +36,11 @@ import {
     renamesWithInstance,
     renderHandlerResultType,
 } from "../../analysis/param-structure.js";
-import { hasUnsupportedInputIndirection, hasUnsupportedScalarParameter } from "../../analysis/scalar-pointer.js";
+import {
+    hasUnsupportedInputIndirection,
+    hasUnsupportedOpaquePointer,
+    hasUnsupportedScalarParameter,
+} from "../../analysis/scalar-pointer.js";
 import { renderParameterTsType, renderReceivedTsType } from "../../analysis/ts-type.js";
 import { typeKey } from "../../analysis/type-key.js";
 import {
@@ -709,7 +713,7 @@ const isVtableSlotEligible = (context: ModuleContext, callback: GirCallback): bo
             !hasInoutHandleIndirectionMismatch(context.library, parameter) &&
             !hasUnsupportedScalarParameter(context.library, parameter) &&
             !hasUnsupportedInputIndirection(context.library, parameter) &&
-            !hasPrimitivePointer(context.library, parameter.type) &&
+            !hasUnsupportedOpaquePointer(context.library, parameter.type, parameter.transferOwnership) &&
             !hasUnknownLengthArray(context.library, parameter.type) &&
             !hasInstancelessClass(context.library, parameter.type) &&
             (!hasCallbackType(context.library, parameter.type) || plan.decoded.has(parameter)),

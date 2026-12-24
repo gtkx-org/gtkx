@@ -1,4 +1,5 @@
-import { tPointerValue } from "../../analysis/descriptor.js";
+import { tOpaquePointer, tPointerValue } from "../../analysis/descriptor.js";
+import { isNullOnlyHashTable } from "../../analysis/hash-table-admission.js";
 import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
 import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
@@ -199,7 +200,7 @@ const parameterAnnotation = (
     parameter: GirParameter,
     options: ParameterAnnotationOptions = {},
 ): string => {
-    if (parameter.isForkedChildCallback) {
+    if (parameter.isForkedChildCallback || isNullOnlyHashTable(context.library, parameter)) {
         return "null";
     }
 
@@ -1108,6 +1109,17 @@ const planInoutParam = (
     };
 };
 
+/** The descriptor of a hash table that a call takes only `null` for: a handle no function hands out. */
+const nullOnlyDescriptor = (context: ModuleContext, parameter: GirParameter): string | undefined => {
+    if (!isNullOnlyHashTable(context.library, parameter)) {
+        return undefined;
+    }
+
+    context.addRuntimeInternalImport("opaquePointerT");
+
+    return tOpaquePointer("GLib.HashTable", "borrowed");
+};
+
 const planInParam = (
     context: ModuleContext,
     parameter: GirParameter,
@@ -1127,6 +1139,7 @@ const planInParam = (
 
     const base =
         callback ??
+        nullOnlyDescriptor(context, parameter) ??
         withRecordPassing(
             context,
             parameter,
