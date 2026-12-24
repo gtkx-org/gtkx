@@ -16,6 +16,8 @@ import {
     AdwClampScrollable,
     AdwHeaderBar,
     AdwEntryRow,
+    AdwLayout,
+    AdwMultiLayoutView,
     AdwNavigationPage,
     AdwNavigationSplitView,
     AdwOverlaySplitView,
@@ -35,6 +37,8 @@ import {
     AdwToggle,
     AdwToggleGroup,
     AdwToolbarView,
+    AdwViewStack,
+    AdwViewStackPage,
     AdwWrapBox,
     AdwWindow,
 } from "@gtkx/jsx/adw";
@@ -42,6 +46,8 @@ import { GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
 import {
     GtkActionBar,
     GtkAspectFrame,
+    GtkAssistant,
+    GtkAssistantPage,
     GtkBox,
     GtkButton,
     GtkCheckButton,
@@ -53,10 +59,14 @@ import {
     type GtkDropTargetProps,
     GtkEventControllerKey,
     GtkExpander,
+    GtkFixed,
+    GtkFixedLayoutChild,
     GtkFlowBox,
     GtkFlowBoxChild,
     GtkFrame,
     GtkGraphicsOffload,
+    GtkGrid,
+    GtkGridLayoutChild,
     GtkIMMulticontext,
     GtkLabel,
     GtkListBox,
@@ -65,6 +75,8 @@ import {
     GtkMediaFile,
     GtkMenuButton,
     GtkNoSelection,
+    GtkNotebook,
+    GtkNotebookPage,
     GtkPopover,
     GtkPopoverBin,
     GtkRevealer,
@@ -75,6 +87,8 @@ import {
     GtkShortcutsSection,
     GtkShortcutsShortcut,
     GtkShortcutsWindow,
+    GtkStack,
+    GtkStackPage,
     GtkStringList,
     GtkTextView,
     GtkTreeExpander,
@@ -174,6 +188,71 @@ const shortcutsLevels: {
             </GtkShortcutsWindow>
         ),
         child: (name) => <GtkShortcutsShortcut key={name} accelerator="<Control>c" title={name} />,
+    },
+];
+
+const pageContainers: { name: string; wrap: (child: ReactNode) => ReactNode }[] = [
+    {
+        name: "AdwLayout",
+        wrap: (child) => <AdwMultiLayoutView layouts={<AdwLayout name="layout">{child}</AdwLayout>} />,
+    },
+    {
+        name: "AdwTabPage",
+        wrap: (child) => (
+            <AdwTabView>
+                <AdwTabPage title="Page">{child}</AdwTabPage>
+            </AdwTabView>
+        ),
+    },
+    {
+        name: "AdwViewStackPage",
+        wrap: (child) => (
+            <AdwViewStack>
+                <AdwViewStackPage name="page">{child}</AdwViewStackPage>
+            </AdwViewStack>
+        ),
+    },
+    {
+        name: "GtkAssistantPage",
+        wrap: (child) => (
+            <GtkAssistant>
+                <GtkAssistantPage title="Page">{child}</GtkAssistantPage>
+            </GtkAssistant>
+        ),
+    },
+    {
+        name: "GtkFixedLayoutChild",
+        wrap: (child) => (
+            <GtkFixed>
+                <GtkFixedLayoutChild>{child}</GtkFixedLayoutChild>
+            </GtkFixed>
+        ),
+    },
+    {
+        name: "GtkGridLayoutChild",
+        wrap: (child) => (
+            <GtkGrid>
+                <GtkGridLayoutChild column={0} row={0}>
+                    {child}
+                </GtkGridLayoutChild>
+            </GtkGrid>
+        ),
+    },
+    {
+        name: "GtkNotebookPage",
+        wrap: (child) => (
+            <GtkNotebook>
+                <GtkNotebookPage tabLabel="Page">{child}</GtkNotebookPage>
+            </GtkNotebook>
+        ),
+    },
+    {
+        name: "GtkStackPage",
+        wrap: (child) => (
+            <GtkStack>
+                <GtkStackPage name="page">{child}</GtkStackPage>
+            </GtkStack>
+        ),
     },
 ];
 
@@ -332,6 +411,134 @@ describe("default child adapters", () => {
             />,
         );
         expect(stderr).toHaveBeenCalledTimes(2);
+    });
+
+    it("warns about a visible child before a hidden one in a child or property slot", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkScrolledWindow>
+                <GtkLabel>Answer</GtkLabel>
+                <GtkListBox visible={false} />
+            </GtkScrolledWindow>,
+        );
+        expect(stderr).toHaveBeenCalledTimes(1);
+        await render(
+            <AdwHeaderBar
+                titleWidget={
+                    <>
+                        <GtkLabel>Title</GtkLabel>
+                        <GtkLabel visible={false}>Subtitle</GtkLabel>
+                    </>
+                }
+            />,
+        );
+        expect(stderr).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        {
+            name: "a child",
+            wrap: (children: ReactNode) => <GtkScrolledWindow>{children}</GtkScrolledWindow>,
+        },
+        {
+            name: "a child of a property slot",
+            wrap: (children: ReactNode) => <AdwHeaderBar titleWidget={<>{children}</>} />,
+        },
+        ...pageContainers,
+    ])("warns when an update shows $name before a hidden one", async ({ wrap }) => {
+        const view = (isLoading: boolean) =>
+            wrap(
+                <>
+                    <GtkLabel visible={isLoading}>Loading</GtkLabel>
+                    <GtkLabel visible={!isLoading}>Content</GtkLabel>
+                </>,
+            );
+        const { rerender } = await render(view(false));
+        const stderr = observeStderr();
+        await rerender(view(true));
+        expect(stderr).toHaveBeenCalledTimes(1);
+        await rerender(view(false));
+        expect(stderr).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(pageContainers)("replaces, removes and adds the child of $name", async ({ wrap }) => {
+        const ref = createRef<Gtk.Label>();
+        const view = (name: string | null) => wrap(name !== null && <GtkLabel key={name} ref={ref} label={name} />);
+        const { rerender } = await render(view("First"));
+        const first = ref.current;
+        await rerender(view("Second"));
+        expect(first?.getRoot()).toBeNull();
+        expect(ref.current?.getLabel()).toBe("Second");
+        expect(ref.current?.getRoot()).not.toBeNull();
+        await rerender(view(null));
+        await rerender(view("Third"));
+        expect(ref.current?.getRoot()).not.toBeNull();
+    });
+
+    it.each(pageContainers)("shows the last of two children of $name and warns", async ({ wrap }) => {
+        const first = createRef<Gtk.Label>();
+        const second = createRef<Gtk.Label>();
+        const stderr = observeStderr();
+        await render(
+            wrap(
+                <>
+                    <GtkLabel ref={first}>First</GtkLabel>
+                    <GtkLabel ref={second}>Second</GtkLabel>
+                </>,
+            ),
+        );
+        expect(first.current?.getParent()).toBeNull();
+        expect(second.current?.getParent()).not.toBeNull();
+        expect(stderr).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(pageContainers)("warns when an update gives $name a child it drops", async ({ wrap }) => {
+        const last = createRef<Gtk.Label>();
+        const view = (hasFirst: boolean, isFirstVisible: boolean) =>
+            wrap(
+                <>
+                    {hasFirst && <GtkLabel visible={isFirstVisible}>First</GtkLabel>}
+                    <GtkLabel ref={last}>Last</GtkLabel>
+                </>,
+            );
+        const { rerender } = await render(view(false, true));
+        const stderr = observeStderr();
+        await rerender(view(true, false));
+        await rerender(view(false, true));
+        expect(stderr).not.toHaveBeenCalled();
+        await rerender(view(true, true));
+        expect(stderr).toHaveBeenCalledTimes(1);
+        expect(last.current?.getParent()).not.toBeNull();
+    });
+
+    it.each(pageContainers)("shows the Suspense fallback of $name, then its content again", async ({ wrap }) => {
+        const content = createRef<Gtk.Label>();
+        const fallback = createRef<Gtk.Label>();
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const Content = ({ isLoading }: { isLoading: boolean }) => {
+            if (isLoading) {
+                use(promise);
+            }
+
+            return <GtkLabel ref={content}>Content</GtkLabel>;
+        };
+        const view = (isLoading: boolean) =>
+            wrap(
+                <Suspense fallback={<GtkLabel ref={fallback}>Loading</GtkLabel>}>
+                    <Content isLoading={isLoading} />
+                </Suspense>,
+            );
+        const { rerender } = await render(view(false));
+        const label = content.current;
+        const stderr = observeStderr();
+        await rerender(view(true));
+        expect(fallback.current?.getParent()).not.toBeNull();
+        resolve();
+        await waitFor(() => expect(fallback.current).toBeNull());
+        expect(content.current).toBe(label);
+        expect(label?.getParent()).not.toBeNull();
+        expect(label?.getVisible()).toBe(true);
+        expect(stderr).not.toHaveBeenCalled();
     });
 
     it("names the slots that show a hidden child when warning about a single-child slot", async () => {

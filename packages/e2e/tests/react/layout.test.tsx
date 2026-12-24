@@ -27,7 +27,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
-import { render, screen, waitFor } from "@gtkx/testing";
+import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useMemo, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
@@ -1253,6 +1253,33 @@ describe("render - AdwMultiLayoutView", () => {
         expect(view.getLayoutName()).toBe("wide");
         await rerender("narrow");
         expect(view.getLayoutName()).toBe("narrow");
+    });
+
+    it("keeps showing the layout whose child is replaced", async () => {
+        const ref = createRef<Adw.MultiLayoutView>();
+        const view = (name: string) => (
+            <AdwMultiLayoutView
+                ref={ref}
+                layouts={
+                    <>
+                        <AdwLayout name="wide">
+                            <GtkLabel>Wide</GtkLabel>
+                        </AdwLayout>
+                        <AdwLayout name="narrow">
+                            <GtkLabel key={name}>{name}</GtkLabel>
+                        </AdwLayout>
+                    </>
+                }
+            />
+        );
+        const { rerender } = await render(view("First"));
+        await act(() => {
+            ref.current?.setLayoutName("narrow");
+        });
+        await rerender(view("Second"));
+        expect(ref.current?.getLayoutName()).toBe("narrow");
+        expect(screen.queryByText("First")).toBeNull();
+        expect(screen.getByText("Second")).toBeRooted();
     });
 
     it("takes a slot child back out of the view when its prop is dropped", async () => {

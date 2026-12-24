@@ -58,7 +58,7 @@ type LazyNode = {
     typeName: string;
     props: Props;
     children: PlaceableNode[];
-    parent: ElementNode | null;
+    parent: ElementNode | PropNode | null;
     adopted: GObject.Object | null;
     handlers: Map<string, HandlerRecord>;
     dispatch: Dispatch;
@@ -140,7 +140,7 @@ const leafElement = (node: PlaceableNode): ElementNode | null => {
         return node;
     }
 
-    const [child] = node.children;
+    const child = node.children.at(-1);
 
     return child === undefined ? null : leafElement(child);
 };

@@ -660,7 +660,13 @@ const attachTabPage = (view: Adw.TabView, child: Gtk.Widget, info: PlaceInfo): A
     return page;
 };
 
+/**
+ * Closes `page`, whose element has `props`, and takes its child out of the bin that the closed page keeps it in, so that
+ * another page can hold the child.
+ */
 const closeTabPage = (view: Adw.TabView, page: Adw.TabPage, props: Props): void => {
+    const bin = page.getChild().getParent();
+
     if (view.getSelectedPage() === page) {
         selectedReplacedPages.add(props);
     }
@@ -671,6 +677,10 @@ const closeTabPage = (view: Adw.TabView, page: Adw.TabPage, props: Props): void 
 
     if (tabViewParent(page.getChild()) === view) {
         view.closePageFinish(page, true);
+    }
+
+    if (bin instanceof Adw.Bin) {
+        bin.setChild(null);
     }
 };
 
@@ -913,16 +923,26 @@ const overlaySlot = (name: string) =>
         reorder: insertInOrder,
     });
 
+const shownReplacedLayouts: WeakSet<Props> = new WeakSet();
+
 const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.Widget, {
-    attach: (view, content) => {
+    attach: (view, content, info) => {
         const layout = new Adw.Layout({ content });
         view.addLayout(layout);
+
+        if (shownReplacedLayouts.delete(info.props)) {
+            view.setLayout(layout);
+        }
 
         return layout;
     },
     reorder: (_view, _content, info) => info.adopted,
     detach: (view, _content, info) => {
         if (info.adopted instanceof Adw.Layout) {
+            if (view.getLayout() === info.adopted) {
+                shownReplacedLayouts.add(info.props);
+            }
+
             view.removeLayout(info.adopted);
         }
     },

@@ -81,6 +81,7 @@ import {
     flushParentOwned,
     flushReattaches,
     flushSlotClears,
+    queueDroppedCheck,
     queueSlotCheck,
     readoptLayoutChildren,
     recordConstructedSlots,
@@ -618,10 +619,7 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
         containerNodes.set(node.object, node);
         commitElement(node);
         commitAttaches(node);
-
-        if (process.env.NODE_ENV !== "production") {
-            queueSlotCheck(node);
-        }
+        queueSlotCheck(node);
 
         return [node, ...inserted];
     }
@@ -654,6 +652,10 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
 
         if (prev.layoutManager !== next.layoutManager) {
             readoptLayoutChildren(instance);
+        }
+
+        if (prev.visible === false && next.visible !== false) {
+            queueDroppedCheck(instance.object);
         }
 
         return;
