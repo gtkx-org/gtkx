@@ -3,7 +3,7 @@ import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { createServer, type ViteDevServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createVitest } from "vitest/node";
@@ -46,6 +46,28 @@ const withSchemaServer = async (
     } finally {
         await server.close();
     }
+};
+
+const withTranslatedServer = async (
+    root: string,
+    run: (template: () => string, server: ViteDevServer) => Promise<void>,
+): Promise<void> => {
+    const server = await createServer({
+        configFile: false,
+        root,
+        plugins: gtkxVitePlugins({ entryPath: join(root, "src/index.ts"), mode: "development" }),
+        server: { middlewareMode: true, ws: false, watch: { ignored: ["**/unwatched/**"] } },
+        appType: "custom",
+    });
+    try {
+        await run(() => readFileSync(join(root, "po/org.gtkx.example.pot"), "utf8"), server);
+    } finally {
+        await server.close();
+    }
+};
+
+const extractWithCodegen = async (root: string): Promise<void> => {
+    await runCommand(createCommand(), { rawArgs: ["codegen", "--cwd", root] });
 };
 
 describe("runtime configuration", () => {
@@ -587,6 +609,101 @@ describe("runtime configuration", () => {
         } finally {
             await server.close();
         }
+    });
+
+    it("reads only the saved file again for its messages", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "");
+        project.write("src/index.ts", 'import { t } from "@gtkx/i18n";\nexport const label = () => t("First");');
+        project.write(
+            "src/unwatched/other.ts",
+            'import { t } from "@gtkx/i18n";\nexport const other = () => t("Kept");',
+        );
+
+        await withTranslatedServer(project.root, async (template) => {
+            project.write(
+                "src/unwatched/other.ts",
+                'import { t } from "@gtkx/i18n";\nexport const other = () => t("Unread");',
+            );
+            const save = () => {
+                project.write(
+                    "src/index.ts",
+                    'import { t } from "@gtkx/i18n";\nexport const label = () => t("Second");',
+                );
+                return template();
+            };
+
+            await expect.poll(save, { interval: 500 }).toContain('msgid "Second"');
+            expect(template()).toContain('msgid "Kept"');
+            expect(template()).not.toContain('msgid "First"');
+            expect(template()).not.toContain('msgid "Unread"');
+        });
+    });
+
+    it("keeps the messages equal to a full extraction while files are saved, broken, added and removed", async () => {
+        using project = createProject();
+        const titles = (first: string) => `export const TITLES = { first: "${first}", last: "Last" } as const;`;
+        project.write("po/LINGUAS", "");
+        project.write("src/titles.ts", titles("First"));
+        project.write(
+            "src/index.ts",
+            `import { t } from "@gtkx/i18n";
+import { TITLES } from "./titles.js";
+export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
+        );
+        project.write("src/removed.ts", 'import { t } from "@gtkx/i18n";\nexport const text = () => t("Removed");');
+
+        await withTranslatedServer(project.root, async (template) => {
+            expect(template()).toContain('msgid "First"');
+            const save = () => {
+                project.write("src/titles.ts", titles("Changed"));
+                return template();
+            };
+            await expect.poll(save, { interval: 500 }).toContain('msgid "Changed"');
+            expect(template()).not.toContain('msgid "First"');
+
+            project.write("src/broken.ts", 'import { t } from "@gtkx/i18n";\nexport const text = () => t("Added"');
+            rmSync(join(project.root, "src/removed.ts"));
+            await setTimeout(500);
+            project.write("src/broken.ts", 'import { t } from "@gtkx/i18n";\nexport const text = () => t("Added");');
+            await expect.poll(template).toContain('msgid "Added"');
+            await expect.poll(template).not.toContain('msgid "Removed"');
+
+            const extracted = template();
+            await extractWithCodegen(project.root);
+            expect(template()).toBe(extracted);
+        });
+    });
+
+    it("extracts the messages of a workspace package's new module once Vite loads it", async () => {
+        using project = createProject();
+        const root = join(project.root, "apps/recipes");
+        project.write(
+            "apps/recipes/package.json",
+            JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
+        );
+        project.write(
+            "apps/recipes/gtkx.config.ts",
+            'export default { applicationId: "org.gtkx.example", codegen: false };',
+        );
+        project.write("apps/recipes/po/LINGUAS", "");
+        project.write("apps/recipes/src/index.ts", "export {};");
+        project.write(
+            "packages/ui/package.json",
+            JSON.stringify({ name: "@studio/ui", type: "module", peerDependencies: { "@gtkx/i18n": "*" } }),
+        );
+        project.write("packages/ui/src/index.ts", "export {};");
+        mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+
+        await withTranslatedServer(root, async (template, server) => {
+            project.write(
+                "packages/ui/src/star.ts",
+                'import { t } from "@gtkx/i18n";\nexport const label = () => t("Star");',
+            );
+            await server.transformRequest(join(project.root, "packages/ui/src/star.ts"), { ssr: true });
+            expect(template()).toContain('msgid "Star"');
+        });
     });
 
     it("retains imported schema dependencies across process restarts during invalid edits", () => {

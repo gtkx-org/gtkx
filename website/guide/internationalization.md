@@ -122,7 +122,7 @@ See [react-i18next's documentation](https://react.i18next.com/latest/usetranslat
 
 ## Keep messages extractable
 
-Use ESM and the original names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`, imported from `@gtkx/i18n`. Keys, explicit `i18nKey` props, `context` and the `defaultValue` options must be string literals. Pass options as an inline object literal, without spreads or `as const`, and write `Trans` props out rather than spreading them: `t("Open", options)` fails extraction. A `Trans` component can derive its source from static children when `i18nKey` is omitted.
+Use ESM and the original names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`, imported from `@gtkx/i18n`. Keys, explicit `i18nKey` props, `context` and the `defaultValue` options must be string literals. A key without a default text can also be an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union. Pass options as an inline object literal, without spreads or `as const`, and write `Trans` props out rather than spreading them: `t("Open", options)` fails extraction. A `Trans` component can derive its source from static children when `i18nKey` is omitted.
 
 Extraction rejects aliases and member calls such as `i18n.t(...)`. CommonJS, tagged templates, and ICU MessageFormat are not extraction forms.
 

@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -649,6 +650,19 @@ function Local(t, Trans) {
         ["an optional call", `${T_IMPORT}\nt?.("key");`],
         ["a tagged template", `${T_IMPORT}\nt\`key\`;`],
         ["a dynamic key", `${T_IMPORT}\nt(key);`],
+        ["a key typed as any string", `${T_IMPORT}\nexport const translate = (key: string) => t(key);`],
+        [
+            "a union key with a default text",
+            `${T_IMPORT}\nexport const translate = (key: "Open" | "Close") => t(key, "Default");`,
+        ],
+        [
+            "a union key with plural source strings",
+            `${T_IMPORT}\nexport const translate = (key: "a" | "b") => t(key, { count, defaultValue_one: "One", defaultValue_other: "Many" });`,
+        ],
+        [
+            "a union component key with children",
+            `${TRANS_IMPORT}\nexport const Label = ({ text }: { text: "a" | "b" }) => <Trans i18nKey={text}>Default</Trans>;`,
+        ],
         ["a parenthesized key", `${T_IMPORT}\nt(("key"));`],
         ["a satisfies wrapper", `${T_IMPORT}\nt("key" satisfies string);`],
         ["a non-null wrapper", `${T_IMPORT}\nt("key"!);`],
@@ -672,6 +686,111 @@ function Local(t, Trans) {
         project.write("src/messages.tsx", source);
 
         await expect(extract(project.root)).rejects.toThrow();
+    });
+
+    it("extracts every message of a key typed as a union, also when another file declares it", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "");
+        project.write(
+            "src/alerts.ts",
+            'export const ALERTS = { full: "Disk full", offline: "Offline" } as const;\nexport type Level = "Low" | "High";',
+        );
+        project.write(
+            "src/titles.tsx",
+            `import { t, Trans } from "@gtkx/i18n";
+import { ALERTS, type Level } from "./alerts.js";
+const TITLES = { suspended: "Suspended", resumed: "Resumed" } as const;
+export const title = (code: keyof typeof TITLES): string => t(TITLES[code]);
+export const alert = (code: keyof typeof ALERTS): string => t(ALERTS[code], { context: "alert" });
+export const level = (value: Level): string => t(value);
+export const command = (isOpen: boolean): string => t(isOpen ? "Close" : "Open");
+export const Title = ({ code }: { code: keyof typeof TITLES }) => <Trans i18nKey={TITLES[code]} />;`,
+        );
+
+        await extract(project.root);
+
+        const messages = readMessages(project.root).map((message) => [
+            message.msgctxt ?? "",
+            message.msgid,
+            message.comments?.reference?.replaceAll("\n", " "),
+        ]);
+        expect(messages.toSorted((left, right) => String(left[1]).localeCompare(String(right[1])))).toEqual([
+            ["", "Close", "src/titles.tsx:7"],
+            ["alert", "Disk full", "src/titles.tsx:5"],
+            ["", "High", "src/titles.tsx:6"],
+            ["", "Low", "src/titles.tsx:6"],
+            ["alert", "Offline", "src/titles.tsx:5"],
+            ["", "Open", "src/titles.tsx:7"],
+            ["", "Resumed", "src/titles.tsx:4 src/titles.tsx:8"],
+            ["", "Suspended", "src/titles.tsx:4 src/titles.tsx:8"],
+        ]);
+    });
+
+    it("extracts the messages of files whose names hold glob syntax", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "");
+        project.write("src/pages/[id].ts", `${T_IMPORT}\nt("Details");`);
+        project.write("src/(shared)/{a,b}.ts", `${T_IMPORT}\nt("Shared");`);
+
+        await extract(project.root);
+
+        expect(
+            readMessages(project.root)
+                .map((message) => message.msgid)
+                .toSorted(),
+        ).toEqual(["Details", "Shared"]);
+    });
+
+    it("extracts the messages of a file that is saved while they are extracted", async () => {
+        using project = createProject();
+        const progress = { isExtracting: true };
+        project.write("po/LINGUAS", "");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("Hello");`);
+        const extraction = extract(project.root).finally(() => {
+            progress.isExtracting = false;
+        });
+        const save = async () => {
+            for (let line = 1; progress.isExtracting; line += 1) {
+                project.write("src/messages.ts", `${"\n".repeat(line)}${T_IMPORT}\nt("Hello");`);
+                await setImmediate();
+            }
+        };
+
+        await Promise.all([extraction, save()]);
+
+        expect(readMessages(project.root).map((message) => message.msgid)).toEqual(["Hello"]);
+    });
+
+    it("names the source lines in xgettext's warnings", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "");
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
+                <key name="value" type="b"><default>true</default><summary>Delete List</summary></key>
+            </schema></schemalist>`,
+        );
+        project.write(
+            "src/labels.ts",
+            `${T_IMPORT}
+import "../data/org.gtkx.example.gschema.xml";
+export const deleteCard = () => t("Delete Card");
+// Translators: a menu item
+export const deleteCards = (count: number) =>
+    t("Delete {{count}} Cards", { count, defaultValue_one: "Delete Card", defaultValue_other: "Delete {{count}} Cards" });
+
+export const deleteLists = (count: number) =>
+    t("Delete {{count}} Lists", { count, defaultValue_one: "Delete List", defaultValue_other: "Delete {{count}} Lists" });`,
+        );
+
+        const { stderr } = await promisify(execFile)(process.execPath, [CLI_PATH, "codegen", "--cwd", project.root]);
+
+        expect([...stderr.matchAll(/^\s+(\S+:\d+): /gm)].map((match) => match[1])).toEqual([
+            "src/labels.ts:3",
+            "src/labels.ts:6",
+            "data/org.gtkx.example.gschema.xml:2",
+            "src/labels.ts:9",
+        ]);
     });
 
     it("keeps written-out plural forms that read the same in English for languages that need two", async () => {

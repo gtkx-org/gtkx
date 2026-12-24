@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CatalogProject } from "../../i18n/catalogs.js";
 import type { StagedMetadata } from "../payload/stage.js";
+import { runGettextTool, templatePositions } from "../../i18n/gettext-tool.js";
 import { metadataTemplateFile, type MetadataTemplateKind } from "../../i18n/metadata-templates.js";
 import { runCliTool } from "../../internal/run-cli-tool.js";
 
@@ -85,7 +86,11 @@ const localizeMetadata = (metadata: StagedMetadata, project: CatalogProject | nu
     }
 };
 
-const extractMetadataMessages = (metadata: StagedMetadata, project: CatalogProject, catalogTemplate?: string): void => {
+const extractMetadataMessages = async (
+    metadata: StagedMetadata,
+    project: CatalogProject,
+    catalogTemplate?: string,
+): Promise<void> => {
     const potPath = catalogTemplate ?? join(project.poDir, `${project.domain}.pot`);
 
     if (!existsSync(potPath)) {
@@ -102,20 +107,23 @@ const extractMetadataMessages = (metadata: StagedMetadata, project: CatalogProje
             writeFileSync(path, template.contents);
         }
 
-        runCliTool({
-            tool: "xgettext",
-            args: [
-                "--join-existing",
-                "--add-comments=Translators:",
-                `--package-name=${project.domain}`,
-                "--force-po",
-                "--from-code=UTF-8",
-                `--output=${potPath}`,
-                ...templates.map((template) => template.relativePath),
-            ],
-            target: potPath,
-            options: { cwd: workDir },
-        });
+        await runGettextTool(
+            {
+                tool: "xgettext",
+                args: [
+                    "--join-existing",
+                    "--add-comments=Translators:",
+                    `--package-name=${project.domain}`,
+                    "--force-po",
+                    "--from-code=UTF-8",
+                    `--output=${potPath}`,
+                    ...templates.map((template) => template.relativePath),
+                ],
+                target: potPath,
+                options: { cwd: workDir },
+            },
+            [{ path: potPath, positions: templatePositions(potPath) }],
+        );
     } finally {
         rmSync(workDir, { recursive: true, force: true });
     }

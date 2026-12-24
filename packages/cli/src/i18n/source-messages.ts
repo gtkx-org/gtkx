@@ -1,18 +1,22 @@
-import type { ExtractedKey, ExtractedKeysMap, Logger, Plugin } from "i18next-cli";
+import type { ExtractedKey, ExtractedKeysMap, Logger, Plugin, TranslationResult } from "i18next-cli";
 import { type NodePath, parseSync as parseBabelSync, traverse, types } from "@babel/core";
 import { isPathWithin, toPosixPath } from "@gtkx/utils";
-import { type GetTextTranslation, type GetTextTranslationRecord, po } from "gettext-parser";
-import { runExtractor } from "i18next-cli";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { type GetTextTranslationRecord, po } from "gettext-parser";
+import { findKeys, getTranslations } from "i18next-cli";
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { CatalogProject } from "./catalogs.js";
-import { scanProjectImports } from "../internal/import-scan.js";
+import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
+import { installedDirectory, isLinkedSource } from "../internal/linked-packages.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
-import { runCliTool } from "../internal/run-cli-tool.js";
-import { sourceLanguage } from "../internal/source-imports.js";
+import { discoverSourceFilesIn, isSourceFileIn, readSource, sourceLanguage } from "../internal/source-imports.js";
 import { projectSchemaFiles } from "../settings/schema.js";
 import { prepareStorybookFiles } from "../storybook/config.js";
+import { isGtkxPackage } from "../upgrade/manifest.js";
 import { replaceCatalogTemplate } from "./catalog-template.js";
+import { restorePositions, runGettextTool, templatePositions } from "./gettext-tool.js";
 import { metadataTemplateFiles } from "./metadata-templates.js";
 import { clearI18nResources, i18nToolkitConfig } from "./types.js";
 
@@ -67,10 +71,30 @@ type PluralGroup = {
 
 type TranslationReferences = {
     comments: Map<string, string[]>;
+    computedKeyLocations: Set<string>;
     entryLocations: Map<string, SourcePoint[]>;
     locations: Map<string, SourcePoint>;
     masks: SourceMask[];
+    /** Whether a message depends on declarations, which other files may hold. */
+    readsDeclarations: boolean;
     writtenPluralLocations: Set<string>;
+};
+
+type SourceFile = {
+    error: SourceExtractionError | null;
+    isRead: boolean;
+    keys: ExtractedKey[];
+    references: TranslationReferences;
+    source: string;
+};
+
+/** The messages of a project's sources, kept current one file at a time. */
+type SourceMessageScan = {
+    files: Map<string, SourceFile>;
+    imports: ImportScan;
+    /** Whether the catalog template holds the messages of `files`. */
+    isCurrent: boolean;
+    project: CatalogProject;
 };
 type LocationTest = (location: SourceLocation) => boolean;
 type SourceSpan = { end: number; start: number };
@@ -98,6 +122,9 @@ const POTFILES_FILENAME = "POTFILES.in";
 const SYNTHETIC_FILENAME = "messages.js";
 const TRANSLATOR_COMMENT_TAG = "Translators:";
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/u;
+const SOURCE_EXTENSION = /\.(?:[jt]sx?|m[jt]s)$/u;
+const GLOB_SYNTAX = /[\\*?[\](){}]/gu;
+const DEFAULT_TEXT_OPTION_NAMES = ["defaultValue", "defaultValue_one", "defaultValue_other"];
 const UNSUPPORTED_PLURAL_OPTION = /^defaultValue_(few|many|two|zero)$/u;
 const STATIC_SOURCE_OPTION_NAMES: ReadonlySet<string> = new Set([
     "context",
@@ -484,35 +511,8 @@ const compareMessages = (left: SourceMessage, right: SourceMessage): number =>
     left.singular.localeCompare(right.singular) ||
     (left.plural ?? "").localeCompare(right.plural ?? "");
 
-const inferLocations = (message: SourceMessage, sources: Map<string, string>): SourceMessage => {
-    if (message.locations.length > 0) {
-        return message;
-    }
-
-    const locations: SourceLocation[] = [];
-
-    for (const [file, source] of sources) {
-        const index = source.indexOf(message.sourceKey);
-
-        if (index !== -1) {
-            locations.push({ file, line: source.slice(0, index).split("\n").length });
-        }
-    }
-
-    return { ...message, locations };
-};
-
 const isCatalogSourcePath = (project: CatalogProject, path: string): boolean =>
     [project.root, ...project.packages].some((root) => isPathWithin(root, path));
-
-const normalizedSourceFiles = (project: CatalogProject, paths: string[]): string[] => {
-    const files = paths.map((path) => resolve(project.root, path)).filter((path) => isCatalogSourcePath(project, path));
-
-    return new Set(files)
-        .values()
-        .toArray()
-        .toSorted((left, right) => left.localeCompare(right));
-};
 
 type StaticKeyWrapper =
     | types.ParenthesizedExpression
@@ -1079,9 +1079,7 @@ const registerEntryLocation = (
         return;
     }
 
-    const locations = references.entryLocations.get(key) ?? [];
-    locations.push(point);
-    references.entryLocations.set(key, locations);
+    references.entryLocations.set(key, [...(references.entryLocations.get(key) ?? []), point]);
 };
 
 const writesOutPluralForms = (options: types.ObjectExpression | null): boolean =>
@@ -1353,14 +1351,18 @@ const registerTranslatorComments = (
     }
 };
 
+const emptyReferences = (): TranslationReferences => ({
+    comments: new Map(),
+    computedKeyLocations: new Set(),
+    entryLocations: new Map(),
+    locations: new Map(),
+    masks: [],
+    readsDeclarations: false,
+    writtenPluralLocations: new Set(),
+});
+
 const translationReferences = (root: string, path: string, source: string): TranslationReferences => {
-    const references: TranslationReferences = {
-        comments: new Map(),
-        entryLocations: new Map(),
-        locations: new Map(),
-        masks: [],
-        writtenPluralLocations: new Set(),
-    };
+    const references = emptyReferences();
     const lang = sourceLanguage(path);
 
     if (lang === undefined) {
@@ -1384,6 +1386,7 @@ const translationReferences = (root: string, path: string, source: string): Tran
                     expressions.push(callPath.node);
                 }
             });
+            references.readsDeclarations ||= hasDeclaredHookNamespace(callPath);
         },
         JSXExpressionContainer(containerPath) {
             const span = sourceSpan(containerPath.node);
@@ -1420,6 +1423,8 @@ const translationReferences = (root: string, path: string, source: string): Tran
             } else {
                 assertSupportedTransElement(expression);
             }
+
+            registerDeclarationUse(expression, locatablePoint(location), references);
         });
     }
 
@@ -1429,9 +1434,22 @@ const translationReferences = (root: string, path: string, source: string): Tran
     return references;
 };
 
+const hasDefaultText = (options: types.ObjectExpression | null): boolean =>
+    DEFAULT_TEXT_OPTION_NAMES.some((name) => babelNamedProperty(options, name) !== null);
+
+const isComputedKey = (key: types.Node | null | undefined): boolean =>
+    key !== undefined && !isStaticTranslationKey(key);
+
+const assertSupportedKey = (key: types.Node | null | undefined, hasSeparateText: boolean): void => {
+    if (isComputedKey(key) && (hasSeparateText || !types.isExpression(key))) {
+        throw new Error("Translation keys with a default text must be string literals");
+    }
+};
+
 const assertSupportedTranslationCall = (node: types.CallExpression): void => {
-    assertStaticTranslationKey(node.arguments[0]);
-    assertSupportedTranslationOptions(node.arguments[1], node.arguments[2]);
+    const [key, second, third] = node.arguments;
+    assertSupportedKey(key, isStaticTranslationKey(second) || hasDefaultText(callOptions(node)));
+    assertSupportedTranslationOptions(second, third);
 };
 
 const assertSupportedTranslationOptions = (
@@ -1455,28 +1473,17 @@ const assertSupportedTranslationOptions = (
 const isNamedJsxAttribute = (attribute: types.JSXAttribute, name: string): boolean =>
     attribute.name.type === "JSXIdentifier" && attribute.name.name === name;
 
-const transOptions = (node: types.JSXOpeningElement): types.ObjectExpression | null => {
-    for (const attribute of node.attributes) {
-        if (
-            types.isJSXAttribute(attribute) &&
-            isNamedJsxAttribute(attribute, "tOptions") &&
-            types.isJSXExpressionContainer(attribute.value)
-        ) {
-            return babelObjectExpression(attribute.value.expression);
-        }
-    }
+const jsxAttributeValue = (node: types.JSXOpeningElement, name: string): types.Node | null | undefined => {
+    const attribute = node.attributes.find(
+        (candidate): candidate is types.JSXAttribute =>
+            types.isJSXAttribute(candidate) && isNamedJsxAttribute(candidate, name),
+    );
 
-    return null;
+    return types.isJSXExpressionContainer(attribute?.value) ? attribute.value.expression : attribute?.value;
 };
 
-const assertSupportedTransKey = (attribute: types.JSXAttribute): void => {
-    if (!isNamedJsxAttribute(attribute, "i18nKey")) {
-        return;
-    }
-
-    const key = attribute.value?.type === "JSXExpressionContainer" ? attribute.value.expression : attribute.value;
-    assertStaticTranslationKey(key);
-};
+const transOptions = (node: types.JSXOpeningElement): types.ObjectExpression | null =>
+    babelObjectExpression(jsxAttributeValue(node, "tOptions"));
 
 const assertSupportedTransStringAttribute = (attribute: types.JSXAttribute, name: string): void => {
     if (!isNamedJsxAttribute(attribute, name)) {
@@ -1498,7 +1505,6 @@ const assertSupportedTransAttribute = (attribute: types.JSXOpeningElement["attri
         throw new Error("Translation extraction requires explicit component properties");
     }
 
-    assertSupportedTransKey(attribute);
     assertSupportedTransStringAttribute(attribute, "context");
     assertSupportedTransStringAttribute(attribute, "defaults");
     assertSupportedTransOptions(attribute);
@@ -1508,6 +1514,35 @@ const assertSupportedTransElement = (node: types.JSXOpeningElement): void => {
     for (const attribute of node.attributes) {
         assertSupportedTransAttribute(attribute);
     }
+
+    assertSupportedKey(
+        jsxAttributeValue(node, "i18nKey"),
+        !node.selfClosing || jsxAttributeValue(node, "defaults") !== undefined || hasDefaultText(transOptions(node)),
+    );
+};
+
+const isDeclaredNamespace = (namespace: types.Node | null | undefined): boolean =>
+    namespace !== undefined &&
+    babelStaticKey(namespace) === null &&
+    !types.isIdentifier(namespace, { name: "undefined" });
+
+const hasDeclaredHookNamespace = ({ node, scope }: NodePath<types.CallExpression>): boolean =>
+    importedTranslationHook(scope, node) !== null && isDeclaredNamespace(node.arguments[0]);
+
+const registerDeclarationUse = (
+    expression: TranslationExpression,
+    point: SourcePoint | null,
+    references: TranslationReferences,
+): void => {
+    const [key, namespace] = types.isCallExpression(expression)
+        ? [expression.arguments[0], babelNamedProperty(callOptions(expression), "ns")?.value]
+        : [jsxAttributeValue(expression, "i18nKey"), jsxAttributeValue(expression, "ns")];
+
+    if (point !== null && isComputedKey(key)) {
+        references.computedKeyLocations.add(sourceLocationKey(point.line, point.column));
+    }
+
+    references.readsDeclarations ||= isComputedKey(key) || isDeclaredNamespace(namespace);
 };
 
 const extractedLocationFile = (root: string, file: string): string => resolve(root, file);
@@ -1833,7 +1868,11 @@ const assertAllReferencesExtracted = (
                 root,
                 file,
                 point,
-                new Error("A translation expression could not be extracted safely"),
+                new Error(
+                    sourceReferences.computedKeyLocations.has(sourceLocationKey(point.line, point.column))
+                        ? "Translation keys must be string literals or typed as a union of string literals"
+                        : "A translation expression could not be extracted safely",
+                ),
             );
         }
     }
@@ -1864,66 +1903,252 @@ const commentedMessage = (
     locations: message.locations.map((location) => commentedLocation(root, references, location)),
 });
 
-const findSourceMessages = async (root: string, sourceFiles: string[]): Promise<SourceMessage[]> => {
-    if (sourceFiles.length === 0) {
+const parseSourceFile = (root: string, path: string, source: string): SourceFile => {
+    try {
+        const references = translationReferences(root, path, source);
+
+        return { error: null, isRead: references.locations.size === 0, keys: [], references, source };
+    } catch (error) {
+        if (!(error instanceof SourceExtractionError)) {
+            throw error;
+        }
+
+        return { error, isRead: true, keys: [], references: emptyReferences(), source };
+    }
+};
+
+const scanSourceMessages = (project: CatalogProject): SourceMessageScan => {
+    const files: Map<string, SourceFile> = new Map();
+
+    for (const path of discoverSourceFilesIn(project.sourceDirs)) {
+        const source = readSource(path);
+
+        if (source !== null) {
+            files.set(path, parseSourceFile(project.root, path, source));
+        }
+    }
+
+    return { files, imports: scanProjectImports(project.root), isCurrent: false, project };
+};
+
+const modulePath = (path: string): string => path.replace(SOURCE_EXTENSION, "");
+
+const isProjectModule = (root: string, source: string): boolean => {
+    const name = source
+        .split("/")
+        .slice(0, source.startsWith("@") ? 2 : 1)
+        .join("/");
+
+    if (source.includes(":") || isGtkxPackage(name)) {
+        return false;
+    }
+
+    const directory = installedDirectory(root, name);
+
+    return directory === null || isLinkedSource(directory);
+};
+
+/**
+ * Returns a function that tells whether a module may import the one at `path`, directly or through others. An import
+ * through a path alias or a workspace package may lead to any module.
+ */
+const importTest = ({ imports, project }: SourceMessageScan, path: string): ((importer: string) => boolean) => {
+    const importsByModule = Map.groupBy(imports.getImports(), ({ importer }) => modulePath(importer));
+    const projectModules = new Map<string, boolean>();
+    const isUnfollowed = (source: string): boolean =>
+        projectModules.getOrInsertComputed(source, () => isProjectModule(project.root, source));
+
+    return (importer) => {
+        const reached = new Set([modulePath(importer)]);
+
+        for (const module of reached) {
+            for (const { source } of importsByModule.get(module) ?? []) {
+                if (source.startsWith(".")) {
+                    const imported = modulePath(resolve(dirname(module), source));
+                    reached.add(imported).add(join(imported, "index"));
+                } else if (isUnfollowed(source)) {
+                    return true;
+                }
+            }
+        }
+
+        return reached.has(modulePath(path));
+    };
+};
+
+const hasNoMessages = (file: SourceFile | undefined): boolean =>
+    file?.error === null && file.references.locations.size === 0;
+
+/** Reads the file at `path` again after it was added, changed or removed, and returns whether its text changed. */
+const didUpdateSourceMessages = (scan: SourceMessageScan, path: string): boolean => {
+    const { files, imports, project } = scan;
+
+    if (!project.sourceDirs.some((dir) => isSourceFileIn(dir, path))) {
+        return false;
+    }
+
+    const previous = files.get(path);
+    const source = readSource(path);
+
+    if (source === (previous?.source ?? null)) {
+        return false;
+    }
+
+    if (source === null) {
+        files.delete(path);
+    } else {
+        files.set(path, parseSourceFile(project.root, path, source));
+    }
+
+    const didChangeImports = imports.update(path);
+    const mayImport = importTest(scan, path);
+
+    for (const [importer, file] of files) {
+        file.isRead &&= !file.references.readsDeclarations || !mayImport(importer);
+    }
+
+    scan.isCurrent &&= !didChangeImports && hasNoMessages(previous) && hasNoMessages(files.get(path));
+
+    return true;
+};
+
+const stageSource = (dir: string, path: string, source: string): string => {
+    const staged = join(dir, path);
+    mkdirSync(dirname(staged), { recursive: true });
+    writeFileSync(staged, source);
+
+    return staged.replaceAll(GLOB_SYNTAX, String.raw`\$&`);
+};
+
+/**
+ * Has i18next-cli extract the keys of `files`, resolving names that `inputs` declare. It reads copies, because the
+ * positions it reports would not match the references of a file that was saved since.
+ */
+const extractKeys = async (
+    root: string,
+    files: ReadonlyMap<string, SourceFile>,
+    inputs: ReadonlyMap<string, SourceFile>,
+): Promise<Map<SourceFile, ExtractedKey[]>> => {
+    const extracted: Map<SourceFile, ExtractedKey[]> = new Map();
+
+    if (files.size === 0) {
+        return extracted;
+    }
+
+    using staging = mkdtempDisposableSync(join(tmpdir(), "gtkx-messages-"));
+    const stagedPaths = [...inputs].map(([input, { source }]) => stageSource(staging.path, input, source));
+    const { logger, reports } = quietLogger();
+    let path = "";
+    let keys: ExtractedKey[] = [];
+
+    const capture: Plugin = {
+        name: "gtkx-gettext",
+        onLoad(code, stagedPath) {
+            path = stagedPath.slice(staging.path.length);
+            const file = files.get(path);
+
+            if (file === undefined) {
+                return "";
+            }
+
+            keys = [];
+            extracted.set(file, keys);
+
+            return maskUnrecognizedTranslations(code, file.references);
+        },
+        onKeySubmitted({ locations = [], ...key }) {
+            keys.push({ ...key, locations: locations.map((location) => ({ ...location, file: path })) });
+        },
+    };
+
+    const { extract, ...config } = i18nToolkitConfig(root, stagedPaths, [capture]);
+    await findKeys({ ...config, extract: { ...extract, warnOnConflicts: false } }, logger);
+
+    if (reports.length > 0) {
+        throw new Error(reports.join("\n").replaceAll(staging.path, ""));
+    }
+
+    return extracted;
+};
+
+const readKeys = async (scan: SourceMessageScan): Promise<void> => {
+    const { files, project } = scan;
+    const unreadFiles = (readsDeclarations: boolean): Map<string, SourceFile> =>
+        new Map(
+            files
+                .entries()
+                .filter(([, file]) => !file.isRead && file.references.readsDeclarations === readsDeclarations),
+        );
+    const independent = unreadFiles(false);
+    const extracted = [
+        ...(await extractKeys(project.root, independent, independent)),
+        ...(await extractKeys(project.root, unreadFiles(true), files)),
+    ];
+
+    for (const [file, keys] of extracted) {
+        scan.isCurrent &&= isDeepStrictEqual(file.keys, keys);
+        file.isRead = true;
+        file.keys = keys;
+    }
+};
+
+const writeResources = (results: TranslationResult[]): void => {
+    for (const { newTranslations, path, updated } of results) {
+        if (updated) {
+            mkdirSync(dirname(path), { recursive: true });
+            writeFileSync(path, JSON.stringify(newTranslations));
+        }
+    }
+};
+
+const mergeSourceMessages = async ({ files, project: { root } }: SourceMessageScan): Promise<SourceMessage[]> => {
+    if (files.size === 0) {
         clearI18nResources(root);
 
         return [];
     }
 
-    const sources = new Map(sourceFiles.map((file) => [file, readFileSync(file, "utf8")]));
-    const references: Map<string, TranslationReferences> = new Map();
-
-    const errors: SourceExtractionError[] = [];
-
-    for (const [file, source] of sources) {
-        try {
-            references.set(file, translationReferences(root, file, source));
-        } catch (error) {
-            if (!(error instanceof SourceExtractionError)) {
-                throw error;
-            }
-
-            errors.push(error);
-        }
-    }
-
-    throwCollectedErrors(errors);
-
-    let extracted: ExtractedKeysMap | undefined;
+    const sorted = [...files].toSorted(([left], [right]) => left.localeCompare(right));
+    const references = new Map(
+        sorted.map(([path, file]): [string, TranslationReferences] => [
+            path,
+            { ...file.references, entryLocations: new Map(file.references.entryLocations) },
+        ]),
+    );
     const { logger, reports } = quietLogger();
 
-    const capture: Plugin = {
+    const merge: Plugin = {
         name: "gtkx-gettext",
-        onLoad(code, path) {
-            const sourceReferences = references.get(resolve(root, path));
-
-            return sourceReferences === undefined ? code : maskUnrecognizedTranslations(code, sourceReferences);
+        setup({ addKey }) {
+            for (const key of sorted.flatMap(([, { keys }]) => keys)) {
+                addKey(key);
+            }
         },
         onEnd(keys) {
             registerNestedLocations(root, references, keys);
             retainRecognizedEntries(root, references, keys);
             assertAllReferencesExtracted(root, references, keys);
-            extracted = keys;
         },
     };
 
-    const result = await runExtractor(i18nToolkitConfig(root, sourceFiles, [capture]), {
-        logger,
-        quiet: true,
-        syncPrimaryWithDefaults: true,
-        trustDerivedDefaults: true,
-    });
+    const config = i18nToolkitConfig(root, [], [merge]);
+    const { allKeys, objectKeys } = await findKeys(config, logger);
+    writeResources(
+        await getTranslations(allKeys, objectKeys, config, {
+            logger,
+            syncPrimaryWithDefaults: true,
+            trustDerivedDefaults: true,
+        }),
+    );
 
-    if (extracted === undefined || reports.length > 0 || result.hasErrors) {
-        throw new Error(reports.join("\n") || "i18next extraction failed");
+    if (reports.length > 0) {
+        throw new Error(reports.join("\n"));
     }
 
-    return sourceMessages(root, extracted.values().toArray(), (location) =>
+    return sourceMessages(root, allKeys.values().toArray(), (location) =>
         isWrittenOutPluralLocation(root, references, location),
     )
         .map((message) => commentedMessage(root, references, message))
-        .map((message) => inferLocations(message, sources))
         .toSorted(compareMessages);
 };
 
@@ -2005,65 +2230,55 @@ const catalogSources = (project: CatalogProject, messages: SourceMessage[]): Cat
     });
 };
 
-const restoreCatalogReferences = (output: string, sources: CatalogSource[]): void => {
-    const catalog = po.parse(readFileSync(output));
-    const references: Map<GetTextTranslation, { order: number; paths: Set<string> }> = new Map();
+const catalogPositions = (sources: CatalogSource[], quote: (path: string) => string): string[] =>
+    sources.flatMap((source) =>
+        renderCatalogSource(source)
+            .split("\n")
+            .map(() => `${quote(source.path)}:${String(source.line)}`),
+    );
 
-    for (const { message, path, line } of sources) {
-        const translation = catalog.translations[message.context ?? ""]?.[message.singular];
+const quoteReference = (path: string): string => (/[ \t]/u.test(path) ? `\u2068${path}\u2069` : path);
 
-        if (translation === undefined) {
-            throw new Error(`GNU gettext did not extract ${JSON.stringify(message.singular)}`);
-        }
+const extractMessages = async (
+    project: CatalogProject,
+    sources: CatalogSource[],
+    files: { calls: string; metadata: string | null; output: string; schemas: string[] },
+): Promise<void> => {
+    const { metadata, output, schemas } = files;
+    const calls = relative(project.root, files.calls);
+    const joined = metadata === null ? [] : [relative(project.root, metadata)];
+    writeFileSync(files.calls, sources.map(renderCatalogSource).join("\n"));
 
-        const entry = references.get(translation) ?? { order: references.size, paths: new Set<string>() };
-        const filename = /[ \t]/.test(path) ? `\u2068${path}\u2069` : path;
-        entry.paths.add(`${filename}:${String(line)}`);
-        references.set(translation, entry);
-    }
-
-    for (const [translation, { paths }] of references) {
-        const reference = [...paths].join(" ");
-        translation.comments = {
-            ...translation.comments,
-            reference:
-                translation.comments?.reference === undefined
-                    ? reference
-                    : `${reference} ${translation.comments.reference}`,
-        };
-    }
-
+    await runGettextTool(
+        {
+            tool: "xgettext",
+            args: [
+                "--from-code=UTF-8",
+                `--package-name=${project.domain}`,
+                "--force-po",
+                `--add-comments=${TRANSLATOR_COMMENT_TAG}`,
+                "--keyword=gettext:1",
+                "--keyword=ngettext:1,2",
+                "--keyword=pgettext:1c,2",
+                "--keyword=npgettext:1c,2,3",
+                `--output=${output}`,
+                calls,
+                ...schemas,
+                ...joined,
+            ],
+            target: output,
+            options: { cwd: project.root },
+        },
+        [
+            { path: calls, positions: catalogPositions(sources, (path) => path) },
+            ...joined.map((path) => ({ path, positions: templatePositions(resolve(project.root, path)) })),
+        ],
+    );
+    const template = readFileSync(output, "utf8").replace("charset=CHARSET", "charset=UTF-8");
     writeFileSync(
         output,
-        po.compile(catalog, {
-            foldLength: 0,
-            sort: (left, right) =>
-                (references.get(left)?.order ?? Number.MAX_SAFE_INTEGER) -
-                (references.get(right)?.order ?? Number.MAX_SAFE_INTEGER),
-        }),
+        restorePositions(template, { path: calls, positions: catalogPositions(sources, quoteReference) }),
     );
-};
-
-const extractSourceMessages = (project: CatalogProject, sources: CatalogSource[], output: string): void => {
-    runCliTool({
-        tool: "xgettext",
-        args: [
-            "--language=JavaScript",
-            "--from-code=UTF-8",
-            `--package-name=${project.domain}`,
-            "--force-po",
-            "--no-location",
-            `--add-comments=${TRANSLATOR_COMMENT_TAG}`,
-            "--keyword=gettext:1",
-            "--keyword=ngettext:1,2",
-            "--keyword=pgettext:1c,2",
-            "--keyword=npgettext:1c,2,3",
-            `--output=${output}`,
-            "-",
-        ],
-        options: { input: sources.map(renderCatalogSource).join("\n") },
-        target: output,
-    });
 };
 
 const retainMetadataReferences = (translations: GetTextTranslationRecord, metadataPaths: ReadonlySet<string>): void => {
@@ -2086,10 +2301,10 @@ const retainMetadataReferences = (translations: GetTextTranslationRecord, metada
     }
 };
 
-const extractMetadataFragment = (project: CatalogProject, input: string, output: string): void => {
+const extractMetadataFragment = async (project: CatalogProject, input: string, output: string): Promise<void> => {
     const metadataPaths = new Set(metadataTemplateFiles(project).map((file) => file.relativePath));
 
-    runCliTool({
+    await runGettextTool({
         tool: "msggrep",
         args: [
             "--force-po",
@@ -2115,72 +2330,37 @@ const extractMetadataFragment = (project: CatalogProject, input: string, output:
     );
 };
 
-const joinMetadataFragment = (project: CatalogProject, output: string, fragment: string): void => {
-    runCliTool({
-        tool: "xgettext",
-        args: [
-            "--language=PO",
-            "--join-existing",
-            `--package-name=${project.domain}`,
-            "--force-po",
-            `--output=${output}`,
-            fragment,
-        ],
-        target: output,
-    });
-};
-
-const joinSchemaMessages = (project: CatalogProject, schemaFiles: string[], output: string): void => {
-    if (schemaFiles.length === 0) {
-        return;
-    }
-
-    runCliTool({
-        tool: "xgettext",
-        args: [
-            "--join-existing",
-            `--add-comments=${TRANSLATOR_COMMENT_TAG}`,
-            `--package-name=${project.domain}`,
-            "--force-po",
-            "--from-code=UTF-8",
-            `--output=${output}`,
-            ...schemaFiles,
-        ],
-        target: output,
-        options: { cwd: project.root },
-    });
-};
-
-const formatCatalogTemplate = (input: string, output: string): void => {
-    runCliTool({
+const formatCatalogTemplate = async (input: string, output: string): Promise<void> => {
+    await runGettextTool({
         tool: "msgcat",
         args: ["--force-po", "--to-code=UTF-8", `--output-file=${output}`, input],
         target: input,
     });
 };
 
-const extractCatalogTemplate = ({
+const extractCatalogTemplate = async ({
     project,
     messages,
     schemaFiles,
     shouldPreserveMetadataMessages,
     output = project.template,
-}: CatalogTemplateExtraction): void => {
+}: CatalogTemplateExtraction): Promise<void> => {
     using workDir = createStagingDirectory(project.root, "i18n-");
     const source = join(workDir.path, "source.pot");
-    const sources = catalogSources(project, messages);
-    extractSourceMessages(project, sources, source);
-    joinSchemaMessages(project, schemaFiles, source);
+    const metadata = shouldPreserveMetadataMessages && existsSync(output) ? join(workDir.path, "metadata.pot") : null;
 
-    if (shouldPreserveMetadataMessages && existsSync(output)) {
-        const fragment = join(workDir.path, "metadata.pot");
-        extractMetadataFragment(project, output, fragment);
-        joinMetadataFragment(project, source, fragment);
+    if (metadata !== null) {
+        await extractMetadataFragment(project, output, metadata);
     }
 
-    restoreCatalogReferences(source, sources);
+    await extractMessages(project, catalogSources(project, messages), {
+        calls: join(workDir.path, SYNTHETIC_FILENAME),
+        metadata,
+        output: source,
+        schemas: schemaFiles,
+    });
     const template = join(workDir.path, "template.pot");
-    formatCatalogTemplate(source, template);
+    await formatCatalogTemplate(source, template);
     replaceCatalogTemplate(template, output);
 };
 
@@ -2203,17 +2383,17 @@ const withoutStoryLocations = (
         return locations.length === 0 && message.locations.length > 0 ? [] : [{ ...message, locations }];
     });
 
-const catalogSchemaFiles = (project: CatalogProject): string[] =>
-    projectSchemaFiles(project.root, scanProjectImports(project.root).getImports())
+const catalogSchemaFiles = ({ imports, project }: SourceMessageScan): string[] =>
+    projectSchemaFiles(project.root, imports.getImports())
         .map((path) => projectPath(project, path))
         .filter((path): path is string => path !== null);
 
-const prepareSourceCatalog = async (project: CatalogProject, paths: string[]): Promise<SourceCatalog> => {
-    const sourceFiles = normalizedSourceFiles(project, paths);
+const prepareSourceCatalog = async (scan: SourceMessageScan): Promise<SourceCatalog> => {
+    const { files, project } = scan;
     const storyFiles = await projectStoryFiles(project);
-    const messages = await findSourceMessages(project.root, sourceFiles);
-    const schemaFiles = catalogSchemaFiles(project);
-    writePotfiles(project, [...sourceFiles.filter((path) => !storyFiles.has(path)), ...schemaFiles]);
+    const messages = await mergeSourceMessages(scan);
+    const schemaFiles = catalogSchemaFiles(scan);
+    writePotfiles(project, [...[...files.keys()].filter((path) => !storyFiles.has(path)), ...schemaFiles]);
 
     return {
         messages: withoutStoryLocations(project.root, messages, storyFiles).filter((message) =>
@@ -2223,18 +2403,33 @@ const prepareSourceCatalog = async (project: CatalogProject, paths: string[]): P
     };
 };
 
-const extractSourceCatalogTo = async (project: CatalogProject, paths: string[], output: string): Promise<void> => {
-    const catalog = await prepareSourceCatalog(project, paths);
-    extractCatalogTemplate({ project, ...catalog, shouldPreserveMetadataMessages: false, output });
-};
-
+/**
+ * Writes the messages of `scan` to the catalog template, or to `output`, and returns whether they may have changed
+ * since they were last written.
+ */
 const extractSourceCatalog = async (
-    project: CatalogProject,
-    paths: string[],
-    shouldPreserveMetadataMessages = true,
-): Promise<void> => {
-    const catalog = await prepareSourceCatalog(project, paths);
-    extractCatalogTemplate({ project, ...catalog, shouldPreserveMetadataMessages });
+    scan: SourceMessageScan,
+    options: { output?: string; shouldPreserveMetadataMessages?: boolean } = {},
+): Promise<boolean> => {
+    const { shouldPreserveMetadataMessages = true, output } = options;
+    throwCollectedErrors([...scan.files.values()].flatMap(({ error }) => error ?? []));
+    await readKeys(scan);
+
+    if (scan.isCurrent) {
+        return false;
+    }
+
+    const catalog = await prepareSourceCatalog(scan);
+    await extractCatalogTemplate({ project: scan.project, ...catalog, output, shouldPreserveMetadataMessages });
+    scan.isCurrent = true;
+
+    return true;
 };
 
-export { extractSourceCatalog, extractSourceCatalogTo, SourceExtractionError };
+export {
+    didUpdateSourceMessages,
+    extractSourceCatalog,
+    scanSourceMessages,
+    SourceExtractionError,
+    type SourceMessageScan,
+};
