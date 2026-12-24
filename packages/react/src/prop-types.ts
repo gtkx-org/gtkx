@@ -729,10 +729,27 @@ type AdwTabPageProps = {
     selected?: boolean | undefined;
 } & ChildrenProps;
 
-/** Props of a `Gtk.Application` element, whose `children` are the windows it owns. */
+/** Props of a `Gtk.Application` element, whose `children` are the windows it owns and mount once it activates. */
 type GtkApplicationProps = {
+    /**
+     * `Gio.Action` elements the application exposes as `app.<name>`. They mount when the application starts, which
+     * only the primary instance does, and before `onActivate`, `onOpen` and `onCommandLine` run.
+     */
+    actions?: ActionMapProps["actions"];
     /** Accelerators bound to the application's actions. */
     actionAccels?: ArrayProp<ActionAccel> | null | undefined;
+    /**
+     * Components that mount when the application starts, before it activates and its `children` mount, and stay until
+     * it shuts down. Use it for work that needs no window, such as answering D-Bus calls or ringing an alarm: an
+     * application launched with `--gapplication-service`, as D-Bus activation and autostart do, starts without
+     * activating. A second launch hands over to the primary instance without starting, so it never mounts them.
+     *
+     * The application owns its ID on the bus before it starts. A D-Bus call that launches the application therefore
+     * fails when it is for an object that these components export; later calls reach it. Export an object that has to
+     * answer that call on `Gio.busGetSync(Gio.BusType.SESSION, null)`, from an effect of a component beside the
+     * application element.
+     */
+    startupChildren?: ReactNode;
     /**
      * Command-line options the application parses, registered before it starts. GLib offers no way to
      * unregister one, so the list cannot change once it has been applied. GLib's
@@ -740,6 +757,12 @@ type GtkApplicationProps = {
      * the fields and when each handler sees them.
      */
     mainOptions?: ArrayProp<MainOption> | null | undefined;
+    /** Arguments the application takes besides its options, such as `[FILE…]`, shown in the usage line of `--help`. */
+    optionContextParameterString?: string | null | undefined;
+    /** Text that `--help` shows above the list of options. */
+    optionContextSummary?: string | null | undefined;
+    /** Text that `--help` shows below the list of options. */
+    optionContextDescription?: string | null | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.DropTarget` element. */

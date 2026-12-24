@@ -18,15 +18,19 @@ import { createPortaledComponent } from "./portaled.js";
 type ApplicationComponentProps = {
     applicationId?: string | null | undefined;
     children?: ReactNode | undefined;
+    startupChildren?: ReactNode | undefined;
     ref?: Ref<Gtk.Application | null> | undefined;
     resourceBasePath?: string | null | undefined;
 };
 
 type ApplicationFailure = { error: unknown };
 
+/** How far the run of an application has come, which decides what its element renders. */
+type ApplicationStage = "idle" | "started" | "activated";
+
 type ApplicationLifecycle = {
     application: Gtk.Application;
-    activated: boolean;
+    stage: ApplicationStage;
     generation: number;
     hasCommitted: boolean;
     isMounted: boolean;
@@ -38,7 +42,7 @@ type ApplicationLifecycle = {
 /** The ID of the application elements below that are given none. */
 const DefaultApplicationIdContext: Context<string> = createContext(configuredApplicationId);
 
-const POST_ACTIVATE_PROPS = new Set(["menubar"]);
+const STARTUP_PROPS = new Set(["actions", "menubar"]);
 
 const holdForStartup = (lifecycle: ApplicationLifecycle): void => {
     if (lifecycle.hasCommitted || lifecycle.releaseStartup) {
@@ -123,10 +127,20 @@ const startApplication = (
     );
 };
 
+/**
+ * Runs `start` once React has ended the commit in progress, during which it commits nothing else. What mounts when the
+ * application starts is then in place before GLib activates the application, which it does right after `startup`.
+ */
+const runAfterCommit = (start: () => void): void => {
+    queueMicrotask(() => {
+        reconciler.flushSyncFromReconciler(start);
+    });
+};
+
 const useApplicationLifecycle = (
     application: Gtk.Application | null,
-    activated: boolean,
-    setActivated: (isActivated: boolean) => void,
+    stage: ApplicationStage,
+    setStage: (stage: ApplicationStage) => void,
     setFailure: (failure: ApplicationFailure) => void,
     applicationId: string | null,
 ): void => {
@@ -138,12 +152,12 @@ const useApplicationLifecycle = (
         }
 
         const previous = currentLifecycle.current;
-        const lifecycle =
+        const lifecycle: ApplicationLifecycle =
             previous?.application === application && !previous.settled
                 ? previous
                 : {
                       application,
-                      activated: false,
+                      stage: "idle",
                       generation: 0,
                       hasCommitted: false,
                       isMounted: true,
@@ -159,6 +173,11 @@ const useApplicationLifecycle = (
         currentLifecycle.current = lifecycle;
         lifecycle.isMounted = true;
 
+        const onStartup = (): void => {
+            addAppIcons();
+            lifecycle.stage = "started";
+            reconciler.flushSyncFromReconciler(() => setStage("started"));
+        };
         const onActivate = (): void => {
             if (lifecycle.settled) {
                 lifecycle.generation += 1;
@@ -166,17 +185,17 @@ const useApplicationLifecycle = (
             }
 
             holdForStartup(lifecycle);
-            lifecycle.activated = true;
-            setActivated(true);
+            lifecycle.stage = "activated";
+            setStage("activated");
         };
         const onShutdown = (): void => {
-            lifecycle.activated = false;
+            lifecycle.stage = "idle";
             lifecycle.hasCommitted = false;
             lifecycle.settled = true;
             lifecycle.releaseStartup?.();
-            reconciler.flushSyncFromReconciler(() => setActivated(false));
+            reconciler.flushSyncFromReconciler(() => setStage("idle"));
         };
-        application.on("startup", addAppIcons);
+        application.on("startup", onStartup);
         application.on("activate", onActivate);
         application.on("open", onActivate);
         application.on("shutdown", onShutdown);
@@ -185,15 +204,15 @@ const useApplicationLifecycle = (
         });
 
         if (lifecycle === previous) {
-            if (lifecycle.activated) {
+            if (lifecycle.stage === "activated") {
                 holdForStartup(lifecycle);
             }
 
-            setActivated(lifecycle.activated);
+            setStage(lifecycle.stage);
         } else {
             const settle = (): void => {
                 lifecycle.settled = true;
-                lifecycle.activated = false;
+                lifecycle.stage = "idle";
                 lifecycle.releaseStartup?.();
 
                 if (!lifecycle.isMounted) {
@@ -208,8 +227,7 @@ const useApplicationLifecycle = (
                     reconciler.flushSyncFromReconciler(quit);
                 }
             };
-
-            startApplication(lifecycle, applicationId, onComplete, (cause) => {
+            const onFailure = (cause: unknown): void => {
                 settle();
 
                 if (lifecycle.isMounted) {
@@ -218,12 +236,20 @@ const useApplicationLifecycle = (
                     process.exitCode = 1;
                     error("Application shutdown failed:", cause);
                 }
+            };
+
+            runAfterCommit(() => {
+                if (lifecycle.isMounted) {
+                    startApplication(lifecycle, applicationId, onComplete, onFailure);
+                } else {
+                    settle();
+                }
             });
         }
 
         return () => {
             lifecycle.isMounted = false;
-            application.off("startup", addAppIcons);
+            application.off("startup", onStartup);
             application.off("activate", onActivate);
             application.off("open", onActivate);
             application.off("shutdown", onShutdown);
@@ -234,26 +260,18 @@ const useApplicationLifecycle = (
                 application.quit();
             }
 
-            setActivated(false);
+            setStage("idle");
         };
-    }, [application, setActivated, setFailure, applicationId]);
+    }, [application, setStage, setFailure, applicationId]);
 
     useLayoutEffect(() => {
         const lifecycle = currentLifecycle.current;
 
-        if (activated && lifecycle?.application === application) {
+        if (stage === "activated" && lifecycle?.application === application) {
             lifecycle.hasCommitted = true;
             lifecycle.releaseStartup?.();
         }
-    }, [activated, application]);
-};
-
-const applicationChildren = (application: Gtk.Application | null, children: ReactNode): ReactNode => {
-    if (!application) {
-        return null;
-    }
-
-    return <ApplicationContext.Provider value={application}>{children}</ApplicationContext.Provider>;
+    }, [stage, application]);
 };
 
 const createApplicationElement = (Component: NamedComponent<Props>): NamedComponent<ApplicationComponentProps> => {
@@ -262,26 +280,37 @@ const createApplicationElement = (Component: NamedComponent<Props>): NamedCompon
         children,
         ref,
         resourceBasePath = defaultResourceBasePath,
+        startupChildren,
         ...rest
     }: ApplicationComponentProps): ReactNode => {
         const [application, setApplication] = useState<Gtk.Application | null>(null);
-        const [activated, setActivated] = useState(false);
+        const [stage, setStage] = useState<ApplicationStage>("idle");
         const [failure, setFailure] = useState<ApplicationFailure | null>(null);
-        useApplicationLifecycle(application, activated, setActivated, setFailure, applicationId);
+        useApplicationLifecycle(application, stage, setStage, setFailure, applicationId);
         const mergedRef = useMergedRef(ref, setApplication);
-        const appliedProps = activated ? rest : pickBy(rest, (_value, key) => !POST_ACTIVATE_PROPS.has(key));
+        const isStarted = stage !== "idle";
+        const appliedProps = isStarted ? rest : pickBy(rest, (_value, key) => !STARTUP_PROPS.has(key));
 
         if (failure) {
             throw failure.error;
         }
 
-        return Component({
-            ref: mergedRef,
-            applicationId,
-            ...appliedProps,
-            resourceBasePath,
-            children: activated ? applicationChildren(application, children) : null,
-        });
+        return (
+            <ApplicationContext.Provider value={application}>
+                {Component({
+                    ref: mergedRef,
+                    applicationId,
+                    ...appliedProps,
+                    resourceBasePath,
+                    children: (
+                        <>
+                            {isStarted && startupChildren}
+                            {stage === "activated" && children}
+                        </>
+                    ),
+                })}
+            </ApplicationContext.Provider>
+        );
     };
 
     return nameComponent(ApplicationElement, Component.displayName);

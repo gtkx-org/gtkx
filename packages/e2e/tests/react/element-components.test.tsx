@@ -46,6 +46,7 @@ const reportedAncestors = async (element: ElementType): Promise<string[]> => {
     const stacks: string[] = [];
     await render(
         <AdwApplication applicationId={nextAppId()}>
+            <AdwApplicationWindow />
             <Boundary>{createElement(element, null, <Broken />)}</Boundary>
         </AdwApplication>,
         {
