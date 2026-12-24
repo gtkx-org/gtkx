@@ -1,4 +1,12 @@
-import { alloc, type ExternalObject, getType, type Handle, readField, setValuePointer } from "./native.js";
+import {
+    alloc,
+    type ExternalObject,
+    getType,
+    type Handle,
+    type Ownership,
+    readField,
+    setValuePointer,
+} from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { bind, createBindCache } from "./bind.js";
 import {
@@ -59,7 +67,6 @@ import {
     getByteArrayType,
     getClosureType,
     getStrvType,
-    isObjectPtrArray,
     isResolvableDescriptor,
     isScalarGArray,
     isStringHashTable,
@@ -492,6 +499,9 @@ const scalarGArrayValueType = (descriptor: ArrayDescriptor): ValueType =>
 const containerValueTypes: WeakMap<Descriptor, ValueType> = new WeakMap();
 const pointerNumberValueType = bindValueType("pointer", biguint64T);
 
+const withOwnership = (descriptor: Descriptor, ownership: Ownership): Descriptor =>
+    "ownership" in descriptor ? { ...descriptor, ownership } : descriptor;
+
 const borrowDescriptor = (descriptor: Descriptor): Descriptor => {
     if (descriptor.kind === "array") {
         return { ...descriptor, ownership: "borrowed", itemDescriptor: borrowDescriptor(descriptor.itemDescriptor) };
@@ -504,25 +514,25 @@ const borrowDescriptor = (descriptor: Descriptor): Descriptor => {
             valueDescriptor: borrowDescriptor(descriptor.valueDescriptor),
         };
     }
-    return "ownership" in descriptor ? { ...descriptor, ownership: "borrowed" } : descriptor;
+    return withOwnership(descriptor, "borrowed");
 };
 
 const containerValueType = (descriptor: Descriptor): ValueType =>
     containerValueTypes.getOrInsertComputed(descriptor, () => bindValueType("boxed", borrowDescriptor(descriptor)));
 
-const objectPtrArrayValueTypes: WeakMap<ArrayDescriptor, ValueType> = new WeakMap();
+const ptrArrayValueTypes: WeakMap<ArrayDescriptor, ValueType> = new WeakMap();
 
-const objectPtrArrayValueType = (descriptor: ArrayDescriptor & { itemDescriptor: ObjectDescriptor }): ValueType =>
-    objectPtrArrayValueTypes.getOrInsertComputed(descriptor, () => {
+const ptrArrayValueType = (descriptor: ArrayDescriptor): ValueType =>
+    ptrArrayValueTypes.getOrInsertComputed(descriptor, () => {
         const borrowed: ArrayDescriptor = {
             ...descriptor,
             ownership: "borrowed",
-            itemDescriptor: { ...descriptor.itemDescriptor, ownership: "borrowed" },
+            itemDescriptor: withOwnership(descriptor.itemDescriptor, "borrowed"),
             elementOwnership: "separate",
         };
         const ownedItems: ArrayDescriptor = {
             ...borrowed,
-            itemDescriptor: { ...descriptor.itemDescriptor, ownership: "full" },
+            itemDescriptor: withOwnership(descriptor.itemDescriptor, "full"),
             elementOwnership: "container",
         };
 
@@ -536,8 +546,8 @@ const strvValueTypeFor = (descriptor: ArrayDescriptor): ValueType =>
     descriptor.preserveNull === true ? nullableStrvValueType : strvValueType;
 
 const arrayValueType = (descriptor: ArrayDescriptor): ValueType => {
-    if (isObjectPtrArray(descriptor)) {
-        return objectPtrArrayValueType(descriptor);
+    if (descriptor.arrayKind === "gptrarray") {
+        return ptrArrayValueType(descriptor);
     }
 
     if (isScalarGArray(descriptor)) {
@@ -1042,8 +1052,8 @@ const arrayValueGetterForDescriptor = (descriptor: ArrayDescriptor): ValueGetter
 };
 
 const fromArrayValueForDescriptor = (descriptor: ArrayDescriptor, value: ExternalObject<Handle>): unknown => {
-    if (isObjectPtrArray(descriptor)) {
-        return fromNative(descriptor, objectPtrArrayValueType(descriptor).get(value));
+    if (descriptor.arrayKind === "gptrarray") {
+        return fromNative(descriptor, ptrArrayValueType(descriptor).get(value));
     }
 
     const get = arrayValueGetterForDescriptor(descriptor);

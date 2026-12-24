@@ -744,6 +744,10 @@ const lentValues = `
     <implements name="Gio.Initable"/>
     ${callable("constructor", "new", "holder_new", returns("full", holder), [])}
     <property name="labels" writable="1" transfer-ownership="full">${labelTable}</property>
+    <property name="items" writable="1" transfer-ownership="none">${ptrArray(item)}</property>
+    <property name="counteds" writable="1" transfer-ownership="none">${ptrArray(counted)}</property>
+    <property name="plains" writable="1" transfer-ownership="none">${ptrArray(plain)}</property>
+    <property name="names" writable="1" transfer-ownership="none">${ptrArray(utf8)}</property>
   </class>
   <record name="HolderClass" c:type="GtkxShapesHolderClass" glib:is-gtype-struct-for="Holder">
     <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
@@ -842,7 +846,13 @@ type SenderSignals = {
     "fill-gvalue": (value: GValue) => void;
 };
 type Sender = { connect: <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => number };
-type Holder = { labels: Map<string, string> | null };
+type Holder = {
+    labels: Map<string, string> | null;
+    items: Value[] | null;
+    counteds: Value[] | null;
+    plains: Value[] | null;
+    names: string[] | null;
+};
 type HandedToHandlers =
     | "handGvalueToHandlers"
     | "handPtrArrayItemToHandlers"
@@ -938,7 +948,8 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
     Object: new () => TypedClass;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
-    getProperty: (object: object, name: string) => unknown;
+    getProperty: <T extends object, K extends keyof T>(object: T, name: K) => T[K];
+    setProperty: <T extends object, K extends keyof T>(object: T, name: K, value: T[K]) => void;
 };
 const GLib = (await import(join(linkDir, "glib", "index.js"))) as {
     LogLevelFlags: { LEVEL_CRITICAL: number };

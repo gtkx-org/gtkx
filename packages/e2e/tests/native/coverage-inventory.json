@@ -380,6 +380,7 @@
         "call.in glist<string> full",
         "call.in glist<string> none",
         "call.in glist<struct> none",
+        "call.in gptrarray<boxed-refcounted> none",
         "call.in gptrarray<boxed> container",
         "call.in gptrarray<boxed> none",
         "call.in gptrarray<gvalue> none",

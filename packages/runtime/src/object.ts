@@ -124,8 +124,8 @@ function registerConstructProperties(cls: AnyClass, bindings: ConstructBindings)
 }
 
 /**
- * Declares the readable properties of a wrapper class whose values only a descriptor can read, such as a `GPtrArray`
- * of objects, so `GObject.getProperty` reads them without one. A class inherits the declarations of its ancestors.
+ * Declares the readable properties of a wrapper class whose values only a descriptor can read, such as a `GPtrArray`,
+ * so `GObject.getProperty` reads them without one. A class inherits the declarations of its ancestors.
  *
  * @param cls The wrapper class the properties are declared on.
  * @param bindings CamelCased property names mapped to their canonical name and descriptor.

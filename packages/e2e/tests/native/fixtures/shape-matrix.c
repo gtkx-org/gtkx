@@ -176,10 +176,17 @@ variant_new (guint value)
   return g_variant_ref_sink (floating_variant_new (value));
 }
 
+static gpointer
+name_new (guint value)
+{
+  return g_strdup_printf ("%u", value);
+}
+
 static const Family items = { (gpointer (*) (guint)) gtkx_shapes_item_new, g_object_unref, 0 };
 static const Family counted = { (gpointer (*) (guint)) gtkx_shapes_counted_new,
                                 (GDestroyNotify) gtkx_shapes_counted_unref, 0 };
 static const Family plains = { (gpointer (*) (guint)) plain_new, g_free, sizeof (GtkxShapesPlain) };
+static const Family names = { name_new, g_free, 0 };
 
 static void
 release_kept (gpointer entry)
@@ -2629,23 +2636,30 @@ gtkx_shapes_hand_fill_gvalue_to_handlers (GtkxShapesSender *sender)
 }
 
 /* An object constructed through GInitable whose hash table property, annotated transfer full, hands each read a new
- * table that only the GValue owns, as g_value_take_boxed does. */
+ * table that only the GValue owns, as g_value_take_boxed does, and whose pointer array properties lend each read the
+ * array the object holds and keep a reference to the array written, elements included. */
+
+enum
+{
+  HOLDER_PROP_LABELS = 1,
+  HOLDER_PROP_ITEMS,
+  HOLDER_PROP_COUNTEDS,
+  HOLDER_PROP_PLAINS,
+  HOLDER_PROP_NAMES,
+  N_HOLDER_PROPS,
+};
 
 typedef struct
 {
   GObject parent_instance;
   GHashTable *labels;
+  GPtrArray *arrays[N_HOLDER_PROPS];
 } GtkxShapesHolder;
 
 typedef struct
 {
   GObjectClass parent_class;
 } GtkxShapesHolderClass;
-
-enum
-{
-  HOLDER_PROP_LABELS = 1,
-};
 
 static gboolean
 gtkx_shapes_holder_initable_init (GInitable *initable, GCancellable *cancellable, GError **error)
@@ -2686,9 +2700,11 @@ gtkx_shapes_holder_get_property (GObject *object, guint id, GValue *value, GPara
 {
   GtkxShapesHolder *self = (GtkxShapesHolder *) object;
 
-  (void) id;
   (void) pspec;
-  g_value_take_boxed (value, self->labels == NULL ? NULL : copy_label_table (self->labels));
+  if (id == HOLDER_PROP_LABELS)
+    g_value_take_boxed (value, self->labels == NULL ? NULL : copy_label_table (self->labels));
+  else
+    g_value_set_boxed (value, self->arrays[id]);
 }
 
 static void
@@ -2696,16 +2712,27 @@ gtkx_shapes_holder_set_property (GObject *object, guint id, const GValue *value,
 {
   GtkxShapesHolder *self = (GtkxShapesHolder *) object;
 
-  (void) id;
   (void) pspec;
-  g_clear_pointer (&self->labels, g_hash_table_unref);
-  self->labels = g_value_dup_boxed (value);
+  if (id == HOLDER_PROP_LABELS)
+    {
+      g_clear_pointer (&self->labels, g_hash_table_unref);
+      self->labels = g_value_dup_boxed (value);
+    }
+  else
+    {
+      g_clear_pointer (&self->arrays[id], g_ptr_array_unref);
+      self->arrays[id] = g_value_dup_boxed (value);
+    }
 }
 
 static void
 gtkx_shapes_holder_finalize (GObject *object)
 {
-  g_clear_pointer (&((GtkxShapesHolder *) object)->labels, g_hash_table_unref);
+  GtkxShapesHolder *self = (GtkxShapesHolder *) object;
+
+  g_clear_pointer (&self->labels, g_hash_table_unref);
+  for (guint id = HOLDER_PROP_ITEMS; id < N_HOLDER_PROPS; id++)
+    g_clear_pointer (&self->arrays[id], g_ptr_array_unref);
   G_OBJECT_CLASS (gtkx_shapes_holder_parent_class)->finalize (object);
 }
 
@@ -2719,12 +2746,24 @@ gtkx_shapes_holder_class_init (GtkxShapesHolderClass *klass)
   object_class->finalize = gtkx_shapes_holder_finalize;
   g_object_class_install_property (object_class, HOLDER_PROP_LABELS,
                                    g_param_spec_boxed ("labels", NULL, NULL, G_TYPE_HASH_TABLE, G_PARAM_READWRITE));
+  g_object_class_install_property (object_class, HOLDER_PROP_ITEMS,
+                                   g_param_spec_boxed ("items", NULL, NULL, G_TYPE_PTR_ARRAY, G_PARAM_READWRITE));
+  g_object_class_install_property (object_class, HOLDER_PROP_COUNTEDS,
+                                   g_param_spec_boxed ("counteds", NULL, NULL, G_TYPE_PTR_ARRAY, G_PARAM_READWRITE));
+  g_object_class_install_property (object_class, HOLDER_PROP_PLAINS,
+                                   g_param_spec_boxed ("plains", NULL, NULL, G_TYPE_PTR_ARRAY, G_PARAM_READWRITE));
+  g_object_class_install_property (object_class, HOLDER_PROP_NAMES,
+                                   g_param_spec_boxed ("names", NULL, NULL, G_TYPE_PTR_ARRAY, G_PARAM_READWRITE));
 }
 
 static void
 gtkx_shapes_holder_init (GtkxShapesHolder *self)
 {
   self->labels = new_label_table ();
+  self->arrays[HOLDER_PROP_ITEMS] = new_ptr_array (&items, TRANSFER_FULL);
+  self->arrays[HOLDER_PROP_COUNTEDS] = new_ptr_array (&counted, TRANSFER_FULL);
+  self->arrays[HOLDER_PROP_PLAINS] = new_ptr_array (&plains, TRANSFER_FULL);
+  self->arrays[HOLDER_PROP_NAMES] = new_ptr_array (&names, TRANSFER_FULL);
 }
 
 GtkxShapesHolder *

@@ -7174,6 +7174,78 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual(printed);
     });
 
+    it("checks the names and values Gst.ChildProxy reads and writes, under future.v3InterfaceMethodPrecedence", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath, gi, future: { v3InterfaceMethodPrecedence: true } });
+        const consumer = `import { getProperty, undeclared } from "@gtkx/gi/gobject";
+            import { Bin, ElementFactory, init } from "@gtkx/gi/gst";
+            import type { JsValue } from "@gtkx/runtime";
+            init();
+            const queue = ElementFactory.make("queue", "deep");
+            const source = ElementFactory.make("filesrc", "source");
+            if (queue === null || source === null) throw new Error("GStreamer has no core elements");
+            const inner = new Bin({ name: "inner" });
+            const outer = new Bin({ name: "outer" });
+            inner.add(queue);
+            outer.add(inner);
+            outer.add(source);
+            const size = () => getProperty(queue, undeclared("max-size-buffers"));
+            const throwsAny = (run: () => void) => {
+                try {
+                    run();
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            const refusesWrite = (name: string, value: JsValue) => throwsAny(() => outer.setProperty(name, value));
+            const refusesRead = (name: string) => throwsAny(() => outer.getProperty(name));
+            outer.setProperty("inner::deep::maxSizeBuffers", 7);
+            const written = [size(), outer.getProperty("inner::deep::maxSizeBuffers")];
+            outer.setProperty("messageForward", true);
+            const forwarded = [getProperty(outer, "messageForward"), outer.getProperty("message-forward")];
+            const locations = ["/tmp/song.ogg", null].map((location) => {
+                outer.setProperty("source::location", location);
+                return getProperty(source, undeclared("location"));
+            });
+            console.log(JSON.stringify({
+                written,
+                forwarded,
+                locations,
+                values: [
+                    refusesWrite("inner::deep::max-size-buffers", -1),
+                    refusesWrite("inner::deep::max-size-buffers", 1.5),
+                    refusesWrite("inner::deep::max-size-buffers", "many"),
+                    refusesWrite("message-forward", 42),
+                ],
+                names: [
+                    refusesWrite("inner::deep::max-size-pigeons", 1),
+                    refusesWrite("inner::shallow::max-size-buffers", 1),
+                    refusesWrite("inner::deep::src::name", "sink"),
+                    refusesRead("inner::deep::max-size-pigeons"),
+                    refusesRead("inner::shallow::max-size-buffers"),
+                ],
+                kept: [size(), outer.getProperty("message-forward")],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            written: [7, 7],
+            forwarded: [true, true],
+            locations: ["/tmp/song.ogg", null],
+            values: [true, true, true, true],
+            names: [true, true, true, true, true],
+            kept: [7, true],
+        });
+    });
+
     it.each([
         { mode: "as empty arrays by default", v3NullArrayReturns: false, printed: [[], []] },
         { mode: "as null under future.v3NullArrayReturns", v3NullArrayReturns: true, printed: [null, null] },
