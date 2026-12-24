@@ -603,10 +603,13 @@ describe("drags held over a widget", () => {
         const failure = new Error("Nothing opened");
         await render(<Folder onDrop={onDrop} />);
         const dragged = userEvent.dragAndDrop(screen.getByText("Card"), screen.getByText("Done"), undefined, {
-            whileOver: () => Promise.reject(failure),
+            whileOver: async () => {
+                await screen.findByText("Done, open");
+                throw failure;
+            },
         });
         await expect(dragged).rejects.toBe(failure);
-        await userEvent.dragAndDrop(screen.getByText("Card"), screen.getByText("Done"));
+        await userEvent.dragAndDrop(screen.getByText("Card"), screen.getByText("Done, open"));
         expect(onDrop.mock.calls).toEqual([["folder", "card"]]);
     });
 
