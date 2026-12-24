@@ -1,6 +1,6 @@
-import { GLITTER_VERSION, resolveExecutable, resolveGlitter } from "@gtkx/utils";
+import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     existsSync,
@@ -23,6 +23,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
+import { compileShared } from "./compile-shared.js";
 import { invoke } from "./invoke.js";
 
 const MAX_BUNDLE_LINE_LENGTH = 500;
@@ -54,14 +55,6 @@ const runBundle = async (root: string, outDir = "dist"): Promise<string> => {
     });
 
     return stdout;
-};
-
-const compileShared = (output: string, source: string, args: string[] = []): void => {
-    const sourcePath = `${output}.c`;
-    mkdirSync(dirname(output), { recursive: true });
-    writeFileSync(sourcePath, source);
-    execFileSync(resolveExecutable("gcc"), ["-shared", "-fPIC", "-o", output, sourcePath, ...args]);
-    unlinkSync(sourcePath);
 };
 
 /** Compiles an addon whose export is what the C function `callee` returns. */

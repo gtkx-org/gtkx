@@ -47,7 +47,9 @@ const addon = require(addonPath) as { open(path: string): unknown };
 ```
 
 The build ships the shared libraries that the addon finds by a path relative to itself, as sharp's addon finds libvips
-in a package beside its own. Every other library that the addon links must be installed on the system.
+in a package beside its own. Every other library that the addon links must be installed on the system:
+[Debian and RPM dependencies](/guide/deploying#debian-and-rpm-dependencies) and
+[Libraries a Flatpak needs](/guide/deploying#libraries-a-flatpak-needs) explain how each package gets it.
 
 Choose a prebuild matching the deployment architecture and Node.js ABI. Import the `.node` file itself, not
 the package that loads it: `gtkx build` cannot bundle a package whose entry point requires its `.node` file

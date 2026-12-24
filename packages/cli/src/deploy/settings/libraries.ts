@@ -12,13 +12,13 @@ import { listFilesRecursive } from "../../internal/list-files.js";
 
 type ResolvedLibraries = {
     libraries: string[];
-    sharedLibraries: Record<string, string[]>;
+    sharedLibraries: Record<string, string>;
     minimumLibraryVersions: Record<string, string>;
 };
 
-const DEFAULT_SHARED_LIBRARIES: Record<string, string[]> = {
-    "Adw-1": ["libadwaita-1.so.0"],
-    "Gtk-4.0": ["libgtk-4.so.1"],
+const DEFAULT_SHARED_LIBRARIES: Record<string, string> = {
+    "Adw-1": "libadwaita-1.so.0",
+    "Gtk-4.0": "libgtk-4.so.1",
 };
 
 const generatedLibraries = (root: string): GeneratedLibraries | null => {
@@ -29,37 +29,43 @@ const generatedLibraries = (root: string): GeneratedLibraries | null => {
     }
 };
 
+const openedSharedLibraries = (generated: GeneratedLibraries | null): Record<string, string> => {
+    const opened = { ...DEFAULT_SHARED_LIBRARIES };
+
+    for (const [library, [name]] of Object.entries(generated?.sharedLibraries ?? {})) {
+        if (name !== undefined) {
+            opened[library] = name;
+        }
+    }
+
+    return opened;
+};
+
 const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
     new Set(glitter.flatMap(({ dir }) => listFilesRecursive(join(dir, "lib")).map((file) => basename(file.rel))));
 
 /**
- * Lists the libraries that an app loads from the system. A shared library that the app's Glitter carries is left out,
- * and so is a GIR library whose shared libraries are all carried.
+ * Lists the libraries that an app loads from the system, and the shared library that the bindings of each GIR library
+ * open: the first that its GIR names. A GIR library whose shared library the app's Glitter carries is left out.
  */
 const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[]): ResolvedLibraries => {
     const generated = generatedLibraries(root);
-    const generatedSharedLibraries = generated?.sharedLibraries ?? {};
+    const sharedLibraries = openedSharedLibraries(generated);
     const libraries = resolveBoundLibraries(
         (config.codegen === false ? generated?.libraries : undefined) ?? expandLibraries(config.libraries),
     );
     const deploy = config.deploy ?? {};
     const carried = carriedFilenames(glitter);
-    const isCarried = (name: string): boolean => carried.has(name);
 
-    const isLoadedFromSystem = (library: string): boolean => {
-        const names = generatedSharedLibraries[library] ?? DEFAULT_SHARED_LIBRARIES[library] ?? [];
+    const isCarried = (library: string): boolean => {
+        const name = sharedLibraries[library];
 
-        return names.length === 0 || !names.every(isCarried);
+        return name !== undefined && carried.has(name);
     };
 
     return {
-        libraries: libraries.filter(isLoadedFromSystem),
-        sharedLibraries: Object.fromEntries(
-            Object.entries(generatedSharedLibraries).map(([library, names]) => [
-                library,
-                names.filter((name) => !isCarried(name)),
-            ]),
-        ),
+        libraries: libraries.filter((library) => !isCarried(library)),
+        sharedLibraries,
         minimumLibraryVersions: deploy.minimumLibraryVersions ?? {},
     };
 };

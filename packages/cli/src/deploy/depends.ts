@@ -1,6 +1,9 @@
-import type { DeploySettings } from "./types.js";
+import { basename } from "node:path";
+import type { DeploySettings, StagedFile } from "./types.js";
 import type { NfpmPackager } from "./nfpm/config.js";
-import { PACKAGED_SONAMES, type PackagedSoname } from "./node-runtime/sonames.js";
+import { GLITTER_DIRNAME } from "../vite-plugins/native.js";
+import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
+import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
 
 type Relations = {
     deb: string[];
@@ -14,10 +17,6 @@ type PackageNames = {
 
 type LibraryPackages = PackageNames & {
     extra: Relations;
-};
-
-type UncoveredLibrary = {
-    library: string;
     sharedLibraries: string[];
 };
 
@@ -30,9 +29,55 @@ const BASE_DEPENDS: Relations = {
     rpm: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
 };
 
+/** The shared libraries that `libgtk-4-1` links on both Debian and Ubuntu, so depending on that package brings them. */
+const GTK_SHARED_LIBRARIES = [
+    "libX11.so.6",
+    "libXcursor.so.1",
+    "libXdamage.so.1",
+    "libXext.so.6",
+    "libXfixes.so.3",
+    "libXi.so.6",
+    "libXinerama.so.1",
+    "libXrandr.so.2",
+    "libcairo-gobject.so.2",
+    "libcairo-script-interpreter.so.2",
+    "libcairo.so.2",
+    "libepoxy.so.0",
+    "libfontconfig.so.1",
+    "libfribidi.so.0",
+    "libgdk_pixbuf-2.0.so.0",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgmodule-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgraphene-1.0.so.0",
+    "libgtk-4.so.1",
+    "libharfbuzz-subset.so.0",
+    "libharfbuzz.so.0",
+    "libpango-1.0.so.0",
+    "libpangocairo-1.0.so.0",
+    "libpangoft2-1.0.so.0",
+    "libpng16.so.16",
+    "libtiff.so.6",
+    "libvulkan.so.1",
+    "libwayland-client.so.0",
+    "libwayland-egl.so.1",
+    "libxkbcommon.so.0",
+];
+
 const DEPENDS_BY_LIBRARY: Record<string, LibraryPackages> = {
-    "Adw-1": { deb: "libadwaita-1-0", rpm: "libadwaita", extra: NO_EXTRA },
-    "Gtk-4.0": { deb: "libgtk-4-1", rpm: "gtk4", extra: { deb: [], rpm: [GLES_SONAME] } },
+    "Adw-1": {
+        deb: "libadwaita-1-0",
+        rpm: "libadwaita",
+        extra: NO_EXTRA,
+        sharedLibraries: ["libadwaita-1.so.0"],
+    },
+    "Gtk-4.0": {
+        deb: "libgtk-4-1",
+        rpm: "gtk4",
+        extra: { deb: [], rpm: [GLES_SONAME] },
+        sharedLibraries: GTK_SHARED_LIBRARIES,
+    },
 };
 
 const RUNTIME_PACKAGES: Record<PackagedSoname, PackageNames> = {
@@ -52,10 +97,9 @@ const debRelation = (name: string, minimum: string | undefined): string =>
 const rpmRelation = (name: string, minimum: string | undefined): string =>
     minimum === undefined ? name : `${name} >= ${minimum}`;
 
-const sharedLibrariesFor = (settings: DeploySettings, library: string): string[] =>
-    settings.sharedLibraries[library] ?? [];
-
 const isSoname = (sharedLibrary: string): boolean => !sharedLibrary.includes("/");
+
+const rpmSoname = (soname: string): string => `${soname}${SONAME_SUFFIX}`;
 
 const libraryDepends = (settings: DeploySettings): Relations => {
     const deb: string[] = [];
@@ -69,29 +113,54 @@ const libraryDepends = (settings: DeploySettings): Relations => {
             deb.push(debRelation(packages.deb, minimum), ...packages.extra.deb);
             rpm.push(rpmRelation(packages.rpm, minimum), ...packages.extra.rpm);
         }
-
-        rpm.push(
-            ...sharedLibrariesFor(settings, library)
-                .filter(isSoname)
-                .map((soname) => `${soname}${SONAME_SUFFIX}`),
-        );
     }
 
     return { deb, rpm };
 };
 
-const uncoveredLibraries = (settings: DeploySettings, packager: NfpmPackager): UncoveredLibrary[] => {
+const glitterRelations = (
+    settings: DeploySettings,
+    packager: NfpmPackager,
+    relation: "depends" | "recommends",
+): string[] => settings.glitter.flatMap((release) => release.relations[packager][relation]);
+
+/**
+ * Lists the app's `libraries` and the binaries in `staged`, each with the shared libraries that the package must find
+ * on the system: neither the package contains them, nor do the packages that every app depends on bring them. The
+ * binaries of Glitter are left out, since its release lists what they need.
+ */
+const resolveSystemLibraries = (settings: DeploySettings, staged: StagedFile[]): LibraryUser[] => {
+    const glitterDir = `lib/${settings.binaryName}/${GLITTER_DIRNAME}/`;
+    const contained = new Set(staged.map((file) => basename(file.rel)));
+    const appFiles = staged.filter((file) => !file.rel.startsWith(glitterDir));
+
+    return [...listedLibraries(settings), ...stagedBinaries(settings, appFiles)].map(({ name, sharedLibraries }) => ({
+        name,
+        sharedLibraries: sharedLibraries.filter(
+            (sharedLibrary) => !contained.has(sharedLibrary) && !RUNTIME_SONAMES.has(sharedLibrary),
+        ),
+    }));
+};
+
+const isCovered = (settings: DeploySettings, packager: NfpmPackager, sharedLibrary: string): boolean =>
+    packager === "rpm"
+        ? isSoname(sharedLibrary)
+        : settings.libraries.some((library) => DEPENDS_BY_LIBRARY[library]?.sharedLibraries.includes(sharedLibrary)) ||
+          glitterRelations(settings, "rpm", "depends").includes(rpmSoname(sharedLibrary));
+
+const uncoveredLibraries = (
+    settings: DeploySettings,
+    systemLibraries: LibraryUser[],
+    packager: NfpmPackager,
+): LibraryUser[] => {
     if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
         return [];
     }
 
-    return settings.libraries
-        .filter((library) => DEPENDS_BY_LIBRARY[library] === undefined)
-        .map((library) => ({
-            library,
-            sharedLibraries: sharedLibrariesFor(settings, library).filter(
-                (sharedLibrary) => packager === "deb" || !isSoname(sharedLibrary),
-            ),
+    return systemLibraries
+        .map(({ name, sharedLibraries }) => ({
+            name,
+            sharedLibraries: sharedLibraries.filter((sharedLibrary) => !isCovered(settings, packager, sharedLibrary)),
         }))
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };
@@ -117,13 +186,11 @@ const glibcDepends = (glibcMinimum: string | null): Relations =>
 
 const dedupe = (entries: string[]): string[] => [...new Set(entries)];
 
-const glitterRelations = (
+const resolveDepends = (
     settings: DeploySettings,
-    packager: NfpmPackager,
-    relation: "depends" | "recommends",
-): string[] => settings.glitter.flatMap((release) => release.relations[packager][relation]);
-
-const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): Relations => {
+    systemLibraries: LibraryUser[],
+    glibcMinimum: string | null,
+): Relations => {
     const fromLibraries = libraryDepends(settings);
     const fromGlibc = glibcDepends(glibcMinimum);
     const extra = settings.deploy.depends ?? {};
@@ -139,6 +206,7 @@ const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): 
         ]),
         rpm: dedupe([
             ...fromLibraries.rpm,
+            ...systemLibraries.flatMap(({ sharedLibraries }) => sharedLibraries.filter(isSoname).map(rpmSoname)),
             ...BASE_DEPENDS.rpm,
             ...fromGlibc.rpm,
             ...RUNTIME_DEPENDS.rpm,
@@ -154,4 +222,4 @@ const resolveRecommends = (settings: DeploySettings, packager: NfpmPackager): st
         ...(settings.deploy.relations?.recommends?.[packager] ?? []),
     ]);
 
-export { resolveDepends, resolveRecommends, uncoveredLibraries, unwrittenMinimums };
+export { resolveDepends, resolveRecommends, resolveSystemLibraries, uncoveredLibraries, unwrittenMinimums };

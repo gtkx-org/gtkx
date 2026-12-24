@@ -1,6 +1,5 @@
-import { glibcMinimumForFiles } from "@gtkx/utils";
 import type { DeployPayload, DeploySettings, StagedFile } from "../types.js";
-import { resolveDepends, resolveRecommends } from "../depends.js";
+import { resolveRecommends } from "../depends.js";
 import { groupForCategories, sectionForCategories } from "../settings/categories.js";
 import { nfpmContents } from "./contents.js";
 import { debDescription, rpmDescription } from "./description.js";
@@ -115,9 +114,6 @@ const stagedFilesFor = (payload: DeployPayload, packager: NfpmPackager): StagedF
     ...payload.overlays[packager],
 ];
 
-const glibcMinimumForPackage = (payload: DeployPayload, packager: NfpmPackager): string | null =>
-    glibcMinimumForFiles(stagedFilesFor(payload, packager).map((file) => file.abs));
-
 const packagerSettings = (settings: DeploySettings, packager: NfpmPackager): NfpmConfig =>
     packager === "rpm" ? rpmSettings(settings) : debSettings(settings);
 
@@ -127,11 +123,10 @@ const releaseFor = (settings: DeploySettings, packager: NfpmPackager): string =>
 const descriptionFor = (settings: DeploySettings, packager: NfpmPackager): string =>
     packager === "rpm" ? rpmDescription(settings) : debDescription(settings);
 
-const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, glibcMinimum: string | null): NfpmConfig => {
+const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, depends: string[]): NfpmConfig => {
     const settings = payload.settings;
     const isRpm = packager === "rpm";
     const staged = stagedFilesFor(payload, packager);
-    const depends = resolveDepends(settings, glibcMinimum);
 
     return {
         name: packageNameFor(settings, packager),
@@ -149,7 +144,7 @@ const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, glibcM
         description: descriptionFor(settings, packager),
         umask: DEFAULT_UMASK,
         disable_globbing: true,
-        depends: depends[packager],
+        depends,
         ...relationsFor(settings, packager),
         ...optional("scripts", scriptsFor(settings)),
         [packager]: packagerSettings(settings, packager),
@@ -157,4 +152,4 @@ const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, glibcM
     };
 };
 
-export { glibcMinimumForPackage, type NfpmPackager, packageNameFor, renderNfpmConfig };
+export { type NfpmPackager, packageNameFor, renderNfpmConfig, stagedFilesFor };
