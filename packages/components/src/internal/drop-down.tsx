@@ -27,6 +27,7 @@ type ItemLabelProps = {
 };
 
 type DropDownBaseProps = DropDownOwnProps<unknown, unknown> & {
+    accessibleValueText?: string | null | undefined;
     onNotifySelected?: ((value: number | null, self: SelectableWidget) => void) | null | undefined;
     ref?: Ref<SelectableWidget | null> | undefined;
 } & Record<string, unknown>;
@@ -155,6 +156,31 @@ const useItemTextExpression = (widget: SelectableWidget | null, itemText: ItemTe
     });
 
     return expression;
+};
+
+const getSelectedText = (widget: SelectableWidget): string | null => {
+    const object = widget.getSelectedItem();
+    const value = new GObject.Value();
+
+    return object !== null && widget.getExpression()?.evaluate(object, value) === true ? value.getString() : null;
+};
+
+/**
+ * Keeps the accessible value text at `valueText`, or without one at the text of the selected item. GtkDropDown reads
+ * the item's text only when the selected position changes, and both widgets write it over the text the app gave.
+ */
+const useAccessibleValueText = (widget: SelectableWidget | null, valueText: string | null | undefined): void => {
+    useLayoutEffect(() => {
+        if (widget === null) {
+            return;
+        }
+
+        const text = valueText ?? getSelectedText(widget);
+
+        if (text !== null) {
+            widget.updateProperty([Gtk.AccessibleProperty.VALUE_TEXT], [text]);
+        }
+    });
 };
 
 /**
@@ -325,6 +351,7 @@ function DropDownBase(props: DropDownBaseProps & DropDownComponentProps): ReactN
     const listFactory = renderPopup === null ? null : popupFactory;
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height: -1 });
     useKeptFactories(widget, expression, factory, listFactory);
+    useAccessibleValueText(widget, props.accessibleValueText);
 
     return (
         <>
