@@ -27,13 +27,18 @@ import {
     GtkListBox,
     GtkListBoxRow,
     GtkMenuButton,
+    GtkPasswordEntry,
     GtkRevealer,
     GtkScale,
+    GtkSearchEntry,
+    GtkSpinButton,
     GtkStringList,
+    GtkTextBuffer,
+    GtkTextView,
     GtkToggleButton,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { render, screen, type TextExpectation, userEvent, waitFor, within } from "@gtkx/testing";
+import { act, render, screen, type TextExpectation, userEvent, waitFor, within } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -52,6 +57,8 @@ import {
 const containing = (text: string): TextExpectation => expect.stringContaining(text) as TextExpectation;
 const lacking = (text: string): TextExpectation => expect.not.stringContaining(text) as TextExpectation;
 const matching = (pattern: RegExp): TextExpectation => expect.stringMatching(pattern) as TextExpectation;
+const near = (value: number): number => expect.closeTo(value, 1) as number;
+const oneOf = <T,>(...values: T[]): T => expect.toBeOneOf(values) as T;
 
 const InvalidField = (): ReactNode => {
     const [reason, setReason] = useState<Gtk.Label | null>(null);
@@ -218,6 +225,71 @@ describe("text and value matchers", () => {
         expect(() => {
             expect(entry).not.toHaveAccessibleDescription(containing("December"));
         }).toThrow();
+    });
+
+    it("match a value through asymmetric matchers, as text or as a number", async () => {
+        const entry = await renderEntry("typed", "abc");
+        expect(entry).toHaveValue(expect.stringContaining("b") as string);
+        expect(entry).not.toHaveValue(expect.stringContaining("x") as string);
+        const slider = await renderSlider(42, 100);
+        expect(slider).toHaveValue(near(42));
+        expect(slider).not.toHaveValue(near(43));
+        await render(<GtkSpinButton adjustment={<GtkAdjustment value={5} upper={10} />} digits={2} />);
+        const spinButton = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON);
+        expect(spinButton).toHaveValue(near(5));
+        expect(spinButton).toHaveValue(expect.stringContaining("5") as string);
+        expect(spinButton).not.toHaveValue(near(6));
+        const label = await renderLabel("Plain");
+
+        expect(() => {
+            expect(label).toHaveValue(expect.stringContaining("Plain") as string);
+        }).toThrow();
+    });
+
+    it("take a missing selection or text as an empty one", async () => {
+        const entry = await renderEntry("unselected", "hello world");
+        expect(entry).toHaveSelection("");
+        expect(entry).toHaveSelection(lacking("hello"));
+        expect(entry).not.toHaveSelection();
+        expect(entry).not.toHaveSelection("hello");
+        entry.selectRegion(0, 5);
+        expect(entry).not.toHaveSelection("");
+        await render(<GtkTextView name="notes" buffer={<GtkTextBuffer text="Buffered notes" />} />);
+        expect(screen.getByName("notes")).toHaveSelection("");
+        await render(<GtkLabel name="blank" label="" />);
+        const blank = screen.getByName("blank");
+        expect(blank).toHaveTextContent("");
+        expect(blank).toHaveTextContent(/^$/);
+        expect(blank).toHaveTextContent("", { normalizeWhitespace: false });
+        expect(blank).not.toHaveTextContent();
+        expect(blank).not.toHaveTextContent("Saved");
+        expect(await renderNamedBox("childless")).toHaveTextContent("");
+        expect(await renderLabel("Saved")).not.toHaveTextContent("");
+    });
+
+    it("take the display value of a combo box that shows no text as an empty one", async () => {
+        await render(<GtkButton name="choice" accessibleRole={Gtk.AccessibleRole.COMBO_BOX} />);
+        const choice = screen.getByName("choice");
+        expect(choice).toHaveDisplayValue("");
+        expect(choice).not.toHaveDisplayValue();
+        expect(choice).not.toHaveDisplayValue("One");
+    });
+
+    it.each([
+        <GtkEntry name="field" placeholderText="Title" />,
+        <GtkPasswordEntry name="field" placeholderText="Title" />,
+        <GtkSearchEntry name="field" placeholderText="Title" />,
+    ])("leave an entry's placeholder out of its text content: %s", async (element) => {
+        await render(<GtkBox name="form">{element}</GtkBox>);
+        const field = screen.getByName("field", { as: Gtk.Editable });
+        expect(field).not.toHaveTextContent("Title");
+        expect(field).toHaveTextContent("");
+        expect(screen.getByName("form")).toHaveTextContent("");
+        await act(() => {
+            field.setText("Draft");
+        });
+        expect(field).toHaveTextContent("Draft");
+        expect(screen.getByName("form")).not.toHaveTextContent("Title");
     });
 
     it("take a missing accessible name or description as an empty one", async () => {
@@ -630,6 +702,42 @@ describe("Vitest's equality assertions", () => {
 });
 
 describe("accessible state and property matchers", () => {
+    it("match states and properties through asymmetric matchers", async () => {
+        await render(
+            <GtkBox
+                name="day"
+                accessibleDescription="December: 2 h listened"
+                accessibleValueNow={7.5}
+                accessibleHasPopup
+                accessiblePressed={Gtk.AccessibleTristate.MIXED}
+            />,
+        );
+
+        const day = screen.getByName("day");
+        const december = expect.stringContaining("December") as string;
+        const january = expect.stringContaining("January") as string;
+        expect(day).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, december);
+        expect(day).not.toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, january);
+        expect(day).not.toHaveAccessibleProperty(Gtk.AccessibleProperty.ROLE_DESCRIPTION, december);
+        expect(day).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_NOW, near(7.5));
+        expect(day).not.toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_NOW, near(8));
+        expect(day).toHaveAccessibleProperty(Gtk.AccessibleProperty.HAS_POPUP, expect.any(Boolean) as boolean);
+
+        expect(day).toHaveAccessibleState(
+            Gtk.AccessibleState.PRESSED,
+            oneOf(Gtk.AccessibleTristate.TRUE, Gtk.AccessibleTristate.MIXED),
+        );
+
+        expect(day).not.toHaveAccessibleState(
+            Gtk.AccessibleState.PRESSED,
+            oneOf(Gtk.AccessibleTristate.TRUE, Gtk.AccessibleTristate.FALSE),
+        );
+
+        expect(() => {
+            expect(day).not.toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, december);
+        }).toThrow();
+    });
+
     it("read plain, optional and tristate states", async () => {
         await render(<GtkBox name="loading" accessibleBusy={true} />);
         const box = await screen.findByName("loading");

@@ -157,6 +157,20 @@ describe("text an entry or an inscription shows", () => {
         expect(screen.queryAllByLabelText("7")).toEqual([]);
     });
 
+    it("finds a label or an inscription by its text, whatever its role is", async () => {
+        await render(
+            <GtkBox>
+                <GtkLabel name="label" accessibleRole={Gtk.AccessibleRole.HEADING} label="Chapter" />
+                <GtkInscription name="text" accessibleRole={Gtk.AccessibleRole.HEADING} text="Chapter" />
+                <GtkInscription name="markup" accessibleRole={Gtk.AccessibleRole.HEADING} markup="<b>Chapter</b>" />
+            </GtkBox>,
+        );
+        const shown = [screen.getByName("label"), screen.getByName("text"), screen.getByName("markup")];
+        expect(screen.getAllByText("Chapter")).toEqual(shown);
+        expect(screen.queryAllByLabelText("Chapter")).toEqual([]);
+        expect(shown[1]).not.toBeEmptyWidget();
+    });
+
     it("names a button from the accessible label of the inscription it contains", async () => {
         await render(
             <GtkButton>

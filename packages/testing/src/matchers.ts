@@ -145,7 +145,10 @@ type TextContentMatcher = (
 type MatcherImplementations = {
     /** Asserts the text an editable widget or combo box shows; with no argument, that it is not empty. */
     toHaveDisplayValue: TextMatcher;
-    /** Asserts the widget's own text, or its descendants' when it has none, contains or matches the expectation. */
+    /**
+     * Asserts the widget's own text, or its descendants' when it has none, contains or matches the expectation. An
+     * empty string matches only a widget without text. An entry's placeholder is not part of its text.
+     */
     toHaveTextContent: TextContentMatcher;
     /**
      * Asserts the widget's accessible name, empty when it has none; with no argument, that it has one. Under
@@ -172,26 +175,29 @@ type MatcherImplementations = {
      * Under `future.v3SpokenNames` a target gives the name GTK computes for it, or its text when that is empty.
      */
     toHaveAccessibleErrorMessage: TextMatcher;
-    /** Asserts the text currently selected in an editable widget. */
+    /** Asserts the text selected in an editable widget, empty when there is none; with no argument, that there is some. */
     toHaveSelection: TextMatcher;
     /**
-     * Asserts an accessible state GTK holds for the widget, taking the value type that state carries.
-     * With no expected value, asserts only that the state is set to something determinate.
+     * Asserts an accessible state GTK holds for the widget, taking the value type that state carries, or an
+     * asymmetric matcher, which is given a boolean state as 0 or 1. With no expected value, asserts only that the
+     * state is set to something determinate.
      */
     toHaveAccessibleState: (
+        this: MatcherContext,
         received: unknown,
         state: Gtk.AccessibleState,
         expected?: boolean | number,
     ) => MatcherResult;
     /**
      * Asserts an accessible property GTK holds for the widget, taking the value type that property
-     * carries. With no expected value, asserts only that the property is set. Numeric properties
-     * compare the way `toHaveValue` and the `value` option of the `ByRole` queries do, within 0.001.
+     * carries, or an asymmetric matcher. With no expected value, asserts only that the property is set. Numeric
+     * properties compare the way `toHaveValue` and the `value` option of the `ByRole` queries do, within 0.001.
      */
     toHaveAccessibleProperty: (
+        this: MatcherContext,
         received: unknown,
         property: Gtk.AccessibleProperty,
-        expected?: AccessibleAttributeValue,
+        expected?: AccessibleAttributeValue | AsymmetricTextMatcher,
     ) => MatcherResult;
     /** Asserts the widget's checked state is checked rather than unchecked or mixed. */
     toBeChecked: StateMatcher;
@@ -224,7 +230,8 @@ type MatcherImplementations = {
     /** Asserts the widget holds the platform focus state. */
     toHaveFocus: StateMatcher;
     /**
-     * Asserts a widget's numeric value, or its display value when a string is given.
+     * Asserts a widget's numeric value, or its display value when a string is given. An asymmetric matcher may match
+     * either value of a widget that has both, such as a `Gtk.SpinButton`.
      *
      * Numeric values come from GTK's accessibility tree, which ignores updates smaller than 0.001.
      * Only a widget that implements `Gtk.AccessibleRange`, such as `Gtk.Scale`, has one that
@@ -233,7 +240,11 @@ type MatcherImplementations = {
      * `toHaveAccessibleProperty`. For paged widgets such as scrollbars, the accessible maximum is
      * the adjustment's upper bound minus its page size.
      */
-    toHaveValue: (received: unknown, expected?: number | string) => MatcherResult;
+    toHaveValue: (
+        this: MatcherContext,
+        received: unknown,
+        expected?: number | string | AsymmetricTextMatcher,
+    ) => MatcherResult;
     /** Asserts the widget's accessible role. */
     toHaveRole: (received: unknown, expected: Gtk.AccessibleRole) => MatcherResult;
     /** Asserts the widget is, or is an ancestor of, the given widget. */
@@ -296,7 +307,7 @@ type InspectOptions = { truncate: number };
 type AttributeExpectation = {
     label: string;
     comparison: string;
-    expected: AccessibleAttributeValue;
+    expected: AccessibleAttributeValue | AsymmetricTextMatcher;
     actual: AccessibleAttributeValue | null;
     isPass: boolean;
     isReadingRounded: boolean;
@@ -328,7 +339,13 @@ const toHaveAccessibleErrorMessage: TextMatcher = textMatcher(
     "exact",
 );
 
-const toHaveSelection: TextMatcher = textMatcher("toHaveSelection", asWidget, getWidgetSelection, "exact");
+const toHaveSelection: TextMatcher = textMatcher(
+    "toHaveSelection",
+    asWidget,
+    (widget) => getWidgetSelection(widget) ?? "",
+    "exact",
+);
+
 const toBePressed: StateMatcher = booleanStateMatcher(
     "toBePressed",
     "pressed",
@@ -499,7 +516,7 @@ const isTextMatch = (actual: string, expected: TextExpectation, mode: "exact" | 
         return expected.test(actual);
     }
 
-    return mode === "exact" ? actual === expected : actual.includes(expected);
+    return mode === "exact" || expected === "" ? actual === expected : actual.includes(expected);
 };
 
 const describeExpected = (expected: TextExpectation): string =>
@@ -557,8 +574,8 @@ const focusResult = (widget: Gtk.Widget, isPass: boolean): MatcherResult => {
     };
 };
 
-const describeAttributeValue = (value: AccessibleAttributeValue | null): string =>
-    value === null ? "unset" : JSON.stringify(value);
+const describeAttributeValue = (value: AttributeExpectation["expected"] | null): string =>
+    value === null ? "unset" : describeValue(value);
 
 const attributeSetResult = (
     widget: Gtk.Accessible,
@@ -741,14 +758,8 @@ function normalizeTextContent(text: string, options?: TextContentOptions): strin
     return getDefaultNormalizer()(text);
 }
 
-function readTextContent(widget: Gtk.Widget, options?: TextContentOptions): string | null {
-    const text = getWidgetTextContent(widget);
-
-    return text === null ? null : normalizeTextContent(text, options);
-}
-
 function toHaveTextContent(received: unknown, expected?: TextExpectation, options?: TextContentOptions): MatcherResult {
-    const read = (widget: Gtk.Widget): string | null => readTextContent(widget, options);
+    const read = (widget: Gtk.Widget): string => normalizeTextContent(getWidgetTextContent(widget) ?? "", options);
 
     return textMatcher("toHaveTextContent", asWidget, read, "substring")(received, expected);
 }
@@ -808,6 +819,7 @@ function containmentMatcher<Args extends unknown[]>(
 }
 
 function toHaveAccessibleState(
+    this: MatcherContext,
     received: unknown,
     state: Gtk.AccessibleState,
     expected?: boolean | number,
@@ -827,7 +839,7 @@ function toHaveAccessibleState(
         comparison: "equal to",
         expected: wanted,
         actual,
-        isPass: actual === wanted,
+        isPass: this.equals(actual, wanted),
         isReadingRounded: false,
     });
 }
@@ -838,8 +850,9 @@ const propertyLabel = (property: Gtk.AccessibleProperty): string =>
 const propertyExpectation = (
     widget: Gtk.Accessible,
     property: Gtk.AccessibleProperty,
-    expected: AccessibleAttributeValue,
+    expected: AccessibleAttributeValue | AsymmetricTextMatcher,
     actual: AccessibleAttributeValue | null,
+    equals: MatcherContext["equals"],
 ): AttributeExpectation => {
     const label = propertyLabel(property);
 
@@ -854,13 +867,21 @@ const propertyExpectation = (
         };
     }
 
-    return { label, comparison: "equal to", expected, actual, isPass: actual === expected, isReadingRounded: false };
+    return {
+        label,
+        comparison: "equal to",
+        expected,
+        actual,
+        isPass: equals(actual, expected),
+        isReadingRounded: false,
+    };
 };
 
 function toHaveAccessibleProperty(
+    this: MatcherContext,
     received: unknown,
     property: Gtk.AccessibleProperty,
-    expected?: AccessibleAttributeValue,
+    expected?: AccessibleAttributeValue | AsymmetricTextMatcher,
 ): MatcherResult {
     const widget = asAccessible(received, "toHaveAccessibleProperty");
     const actual = readAccessibleProperty(widget, property);
@@ -869,7 +890,7 @@ function toHaveAccessibleProperty(
         return attributeSetResult(widget, propertyLabel(property), actual);
     }
 
-    return attributeValueResult(widget, propertyExpectation(widget, property, expected, actual));
+    return attributeValueResult(widget, propertyExpectation(widget, property, expected, actual, this.equals));
 }
 
 function toBePartiallyPressed(received: unknown): MatcherResult {
@@ -932,11 +953,37 @@ function toHaveDisplayValue(received: unknown, expected?: TextExpectation): Matc
 const describeValueExpectation = (expected: number | undefined): string =>
     expected === undefined ? "set" : `within ${String(ACCESSIBLE_NUMBER_TOLERANCE)} of ${String(expected)}`;
 
-function toHaveValue(received: unknown, expected?: number | string): MatcherResult {
+const readValues = (widget: Gtk.Accessible): (number | string)[] =>
+    [getWidgetValueNow(widget), widget instanceof Gtk.Widget ? getWidgetDisplayValue(widget) : null].filter(
+        (value) => value !== null,
+    );
+
+function toHaveValue(
+    this: MatcherContext,
+    received: unknown,
+    expected?: number | string | AsymmetricTextMatcher,
+): MatcherResult {
     const widget = asAccessible(received, "toHaveValue");
 
     if (typeof expected === "string") {
         return displayValueMatcher(received, expected);
+    }
+
+    if (isAsymmetricMatcher(expected)) {
+        const values = readValues(widget);
+
+        if (values.length === 0) {
+            throw notApplicable("toHaveValue", "value", widget);
+        }
+
+        const isMatch = values.some((value) => this.equals(value, expected));
+
+        return {
+            pass: isMatch,
+            message: () =>
+                `expected widget ${negationPrefix(isMatch)}to have value ${describeExpected(expected)}, ` +
+                `but received ${values.map(describeValue).join(" and ")}\n${describeWidget(widget)}`,
+        };
     }
 
     const actual = getWidgetValueNow(widget);
@@ -1164,7 +1211,7 @@ declare module "vitest" {
         toHaveAccessibleState(state: BooleanAccessibleState, expected?: boolean): R;
         toHaveAccessibleState(state: TristateAccessibleState, expected?: Gtk.AccessibleTristate): R;
         toHaveAccessibleState(state: Gtk.AccessibleState.INVALID, expected?: Gtk.AccessibleInvalidState): R;
-        toHaveAccessibleProperty(property: StringAccessibleProperty, expected?: string): R;
+        toHaveAccessibleProperty(property: StringAccessibleProperty, expected?: string | AsymmetricTextMatcher): R;
         toHaveAccessibleProperty(property: BooleanAccessibleProperty, expected?: boolean): R;
         toHaveAccessibleProperty(property: NumberAccessibleProperty, expected?: number): R;
         toHaveAccessibleProperty(
@@ -1186,7 +1233,7 @@ declare module "vitest" {
         toBeValid(): R;
         toBeRequired(): R;
         toHaveFocus(): R;
-        toHaveValue(expected?: number | string): R;
+        toHaveValue(expected?: number | string | AsymmetricTextMatcher): R;
         toHaveRole(expected: Gtk.AccessibleRole): R;
         toContainElement(descendant: Gtk.Accessible | null): R;
         toAppearBefore(other: Gtk.Accessible): R;
