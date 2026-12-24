@@ -11,7 +11,7 @@ type HeaderProps = {
     renderHeader?: ListSectionRenderer<never> | null | undefined;
 };
 
-type EndFollower = { isFollowing: boolean };
+type EdgeFollower = { isFollowing: boolean };
 
 function findInside<T extends Gtk.Widget>(widget: Gtk.Widget, type: new () => T): T | null {
     for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
@@ -39,6 +39,8 @@ function findList(widget: SectionedWidget): Gtk.ListView | null {
     return parent === null ? null : findInside(parent, Gtk.ListView);
 }
 
+const isSectionHeader = (widget: Gtk.Widget): boolean => widget.getCssName() === "header";
+
 /**
  * Whether the list starts at its first row, with that row's section header just out of view above it. GTK leaves the
  * bounds of a header further away as they were.
@@ -47,7 +49,7 @@ function isPastFirstHeader(list: Gtk.ListView): boolean {
     const header = list.getFirstChild();
     const row = header?.getNextSibling() ?? null;
 
-    if (header?.getCssName() !== "header" || !header.getChildVisible() || row === null) {
+    if (header === null || !isSectionHeader(header) || !header.getChildVisible() || row === null) {
         return false;
     }
 
@@ -58,11 +60,11 @@ function isPastFirstHeader(list: Gtk.ListView): boolean {
 }
 
 /**
- * Starts a list at its first section header, unless it follows its end or shows other rows. A list at its start may be
- * anchored at any row in view, such as one the user clicked, and GTK keeps that row in place under the headers that
- * arrive above it, so the list is anchored at its first row before GTK lays them out.
+ * Starts a list at its first section header, unless it follows an edge of its items or shows other rows. A list at its
+ * start may be anchored at any row in view, such as one the user clicked, and GTK keeps that row in place under the
+ * headers that arrive above it, so the list is anchored at its first row before GTK lays them out.
  */
-function showFirstHeader(widget: SectionedWidget | null, follower: EndFollower | undefined): void {
+function showFirstHeader(widget: SectionedWidget | null, follower: EdgeFollower | undefined): void {
     const list = widget === null ? null : findList(widget);
 
     if (list === null) {
@@ -94,7 +96,7 @@ function showFirstHeader(widget: SectionedWidget | null, follower: EndFollower |
 function useFirstHeader(
     widget: RefObject<SectionedWidget | null>,
     { sections, renderHeader }: HeaderProps,
-    follower?: EndFollower,
+    follower?: EdgeFollower,
 ): void {
     const hasHeaders = renderHeader != null && sections?.some(({ data }) => data.length > 0) === true;
     const hadHeaders = useRef(false);
@@ -108,4 +110,4 @@ function useFirstHeader(
     }, [widget, follower, hasHeaders]);
 }
 
-export { findList, isPastFirstHeader, useFirstHeader };
+export { findList, isPastFirstHeader, isSectionHeader, useFirstHeader };

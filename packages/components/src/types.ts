@@ -275,6 +275,20 @@ type RecyclingProps = {
     shouldRecycle?: boolean | undefined;
 };
 
+/** Where `scrollToItem` shows the row of an item in the viewport of its view. */
+type ScrollAlignment = "start" | "center" | "end" | "nearest";
+
+/** The options of `scrollToItem`. */
+type ScrollToItemOptions = {
+    /**
+     * Where to show the row: at the top, in the middle or at the bottom of the viewport, or with `"nearest"`, the
+     * default, wherever the least scrolling brings it, as GTK's own `scrollTo` does. In a horizontal view, `"start"` is
+     * the side that the text direction starts from. A row too near an edge of the items to get there stops as close as
+     * the view can scroll.
+     */
+    align?: ScrollAlignment | undefined;
+};
+
 /** Following the end of the items, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
 type StickToEndProps = {
     /**
@@ -284,6 +298,18 @@ type StickToEndProps = {
      * a `GtkScrolledWindow`.
      */
     shouldStickToEnd?: boolean | undefined;
+};
+
+/** Following the start of the items, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
+type StickToStartProps = {
+    /**
+     * Keeps the view at its start while items arrive or move above its first row, as a newest-first feed or a sorted
+     * table does. GTK otherwise keeps the rows it shows in place. The view stops following once the user or the app
+     * scrolls away from its start, and follows again when the user scrolls back to it or presses Home. A view that is
+     * elsewhere when this turns on stays there. A view that `shouldStickToEnd` keeps at its end ignores it. The view
+     * must sit in a `GtkScrolledWindow`.
+     */
+    shouldStickToStart?: boolean | undefined;
 };
 
 /** The flat-collection hint shared by {@link ListView} and {@link ColumnView}. */
@@ -431,6 +457,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     RowPropsProps<T> &
     RecyclingProps &
     StickToEndProps &
+    StickToStartProps &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each carries its own cell renderer. */
         columns: readonly ColumnViewColumn<T>[];
@@ -498,7 +525,8 @@ type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     SelectionProps<I> &
     RowPropsProps<T> &
     RecyclingProps &
-    StickToEndProps & {
+    StickToEndProps &
+    StickToStartProps & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
         items?: readonly ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
@@ -522,7 +550,8 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     FlatnessProps &
     RowPropsProps<T> &
     RecyclingProps &
-    StickToEndProps & {
+    StickToEndProps &
+    StickToStartProps & {
         /** Renders the contents of one row. */
         renderItem: ListItemRenderer<T>;
     };
@@ -621,8 +650,11 @@ export {
     type RowPropsProps,
     type RecyclingProps,
     type StickToEndProps,
+    type StickToStartProps,
     type FlatnessProps,
     type ItemsSourceProps,
+    type ScrollAlignment,
+    type ScrollToItemOptions,
     type SectionsSourceProps,
     type SourceProps,
     type ColumnViewOwnProps,

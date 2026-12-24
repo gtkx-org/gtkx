@@ -13,8 +13,9 @@ import { useAfterLayout } from "@gtkx/react";
 import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import { frames } from "./helpers/frames.js";
+import { recordPaints } from "./helpers/paints.js";
 
 type Message = ListItem<string>;
 type ViewProps = { messages: Message[]; viewRef: RefObject<Gtk.ListView | null>; follows?: boolean };
@@ -99,7 +100,7 @@ const viewsWith = (renderItem: (props: { item: string }) => ReactNode): Record<"
 });
 
 const { list: ChatList, grid: ChatGrid, column: ChatColumns } = viewsWith(renderMessage);
-const { list: NoteList } = viewsWith(renderNote);
+const { list: NoteList, grid: NoteGrid, column: NoteColumns } = viewsWith(renderNote);
 const { list: SizedList, grid: SizedGrid, column: SizedColumns } = viewsWith(renderSizedRow);
 
 const views: [string, View][] = [
@@ -107,6 +108,12 @@ const views: [string, View][] = [
     ["GridView", ChatGrid],
     ["ColumnView", ChatColumns],
     ["GtkListView through useStickToEnd", NativeList],
+];
+
+const noteViews: [string, View][] = [
+    ["ListView", NoteList],
+    ["GridView", NoteGrid],
+    ["ColumnView", NoteColumns],
 ];
 
 const sizedViews: [string, View][] = [
@@ -184,26 +191,6 @@ const getPosition = (adjustment: Gtk.Adjustment): Position => ({
     value: adjustment.getValue(),
     end: adjustment.getUpper() - adjustment.getPageSize(),
 });
-
-const recordPaints = (window: Gtk.ScrolledWindow, adjustment: Gtk.Adjustment): Position[] => {
-    const paints: Position[] = [];
-    const clock = window.getFrameClock();
-
-    if (clock === null) {
-        throw new Error("Expected the scrolled window to be realized");
-    }
-
-    const onPaint = (): void => {
-        paints.push(getPosition(adjustment));
-    };
-
-    clock.on("paint", onPaint);
-    onTestFinished(() => {
-        clock.off("paint", onPaint);
-    });
-
-    return paints;
-};
 
 const countLayouts = async (window: Gtk.ScrolledWindow): Promise<number> => {
     const surface = window.getNative()?.getSurface();
@@ -293,7 +280,7 @@ describe("shouldStickToEnd", () => {
         const { window, adjustment, rerender } = await renderChat(View, messagesUpTo(10));
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
 
-        const paints = recordPaints(window, adjustment);
+        const paints = recordPaints(window, () => getPosition(adjustment));
 
         for (let count = 11; count <= 16; count++) {
             await rerender(messagesUpTo(count));
@@ -304,8 +291,8 @@ describe("shouldStickToEnd", () => {
         expect(paints.filter(({ value, end }) => value !== end)).toEqual([]);
     });
 
-    it("keeps a list at its end while rows of varying heights arrive one by one and in bursts", async () => {
-        const { adjustment, rerender } = await renderChat(NoteList, notesUpTo(5));
+    it.each(noteViews)("keeps a %s at its end while rows of varying heights arrive in bursts", async (_name, View) => {
+        const { adjustment, rerender } = await renderChat(View, notesUpTo(5));
         const offsets: number[] = [];
 
         for (const count of [6, 7, 400, 401, 3000, 3001]) {
@@ -422,7 +409,7 @@ describe("shouldStickToEnd", () => {
         await focusRow(window, view, 0);
         expect(adjustment.getValue()).toBe(0);
 
-        const paints = recordPaints(window, adjustment);
+        const paints = recordPaints(window, () => getPosition(adjustment));
         await pressAsMessagesArrive("{End}", grow, messagesUpTo(2001));
         await frames(window, 3);
         await act(() => {

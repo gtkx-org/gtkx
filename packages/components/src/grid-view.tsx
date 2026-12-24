@@ -6,7 +6,7 @@ import type { GridViewProps } from "./types.js";
 import { useCollectionCells } from "./internal/collection-cells.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
-import { useStickToEnd } from "./use-stick-to-end.js";
+import { useStickyEdge } from "./use-stick-to-end.js";
 
 const GRID_VIEW_PROPS = [
     "items",
@@ -18,6 +18,7 @@ const GRID_VIEW_PROPS = [
     "selectionMode",
     "shouldRecycle",
     "shouldStickToEnd",
+    "shouldStickToStart",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -45,7 +46,7 @@ const GridView: GridViewComponent = function GridView(props: GridViewProps): Rea
         isRow: true,
         rowProps,
     });
-    useStickToEnd(props.shouldStickToEnd === true ? view : null);
+    useStickyEdge(view, props);
 
     return (
         <>

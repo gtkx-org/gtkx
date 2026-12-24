@@ -7,7 +7,7 @@ import { useCollectionCells, useCollectionHeaders } from "./internal/collection-
 import { useFirstHeader } from "./internal/first-header.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
-import { useFollower } from "./use-stick-to-end.js";
+import { useStickyEdge } from "./use-stick-to-end.js";
 
 const LIST_VIEW_PROPS = [
     "items",
@@ -26,6 +26,7 @@ const LIST_VIEW_PROPS = [
     "expanderDescriptions",
     "shouldRecycle",
     "shouldStickToEnd",
+    "shouldStickToStart",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -46,7 +47,7 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
     const height = props.estimatedItemHeight ?? -1;
     const rest = omit(props, LIST_VIEW_PROPS);
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
-    const follower = useFollower(props.shouldStickToEnd === true ? view : null);
+    const follower = useStickyEdge(view, props);
     useFirstHeader(viewRef, props, follower);
     const { collection, selection } = useCollection({ ...props, componentName: "ListView", view });
     const [factory, cells] = useCollectionCells({
