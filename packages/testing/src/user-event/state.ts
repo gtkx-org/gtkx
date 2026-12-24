@@ -8,7 +8,7 @@ type UserEventState = {
     heldButtons: Map<number, PointerSequence>;
     /** The widgets the pointer is over after a `hover`, innermost first: the widget GTK picked there, then its ancestors. */
     hovered: Gtk.Widget[];
-    /** The motion controllers that hold the pointer, each with what restores its `containsPointer` and `isPointer`. */
+    /** The motion controllers that hold the pointer, each with what makes it report the values GTK keeps again. */
     pointerFocus: Map<Gtk.EventControllerMotion, () => void>;
     /** Where the pointer is over `hovered`: a point of a native widget, in that widget's coordinates. */
     position: { native: Gtk.Native & Gtk.Widget; point: Point } | null;

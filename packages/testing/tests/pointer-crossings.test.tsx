@@ -21,6 +21,7 @@ import {
     GtkOverlay,
     GtkPopover,
 } from "@gtkx/jsx/gtk";
+import { useProperty } from "@gtkx/react";
 import { queryAllControllers, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
 import { createRef, useState } from "react";
@@ -125,6 +126,82 @@ const withElsewhere = (body: (elsewhere: Gtk.Widget) => Promise<void>): Promise<
         });
         await body(elsewhere);
     });
+
+const notifying = (events: string[], name: string): ReactNode => (
+    <GtkEventControllerMotion
+        onEnter={() => events.push(`${name} enter`)}
+        onLeave={() => events.push(`${name} leave`)}
+        onNotifyContainsPointer={(isContaining) => events.push(`${name} contains ${isContaining}`)}
+        onNotifyIsPointer={(isPointer) => events.push(`${name} is ${isPointer}`)}
+    />
+);
+
+describe("the pointer properties of motion controllers", () => {
+    it("notify as the pointer enters a widget and as it leaves", async () => {
+        const values: boolean[] = [];
+        await render(
+            <GtkButton
+                label="Save"
+                controllers={<GtkEventControllerMotion onNotifyContainsPointer={(value) => values.push(value)} />}
+            />,
+        );
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
+
+        await userEvent.hover(button);
+        await userEvent.unhover(button);
+
+        expect(values).toEqual([true, false]);
+    });
+
+    it("notify after leave and before enter as the pointer moves between a widget and its child", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkBox name="board" spacing={40} controllers={notifying(events, "board")}>
+                <GtkLabel label="Left" controllers={notifying(events, "left")} />
+                <GtkLabel label="Right" />
+            </GtkBox>,
+        );
+        const left = screen.getByText("Left", { as: Gtk.Label });
+
+        await userEvent.hover(left);
+        expect(events.splice(0)).toEqual([
+            "board contains true",
+            "board enter",
+            "left contains true",
+            "left is true",
+            "left enter",
+        ]);
+
+        await userEvent.hover(screen.getByName("board"), { x: left.getWidth() + 20, y: 1 });
+        expect(events.splice(0)).toEqual(["left leave", "left contains false", "left is false", "board is true"]);
+
+        await userEvent.hover(left);
+        expect(events).toEqual(["board is false", "left contains true", "left is true", "left enter"]);
+    });
+
+    it("re-render a component that reads them with useProperty", async () => {
+        const Status = () => {
+            const [motion, setMotion] = useState<Gtk.EventControllerMotion | null>(null);
+            const isHovered = useProperty(motion, "containsPointer") ?? false;
+
+            return (
+                <GtkLabel
+                    name="status"
+                    label={isHovered ? "Hovered" : "Idle"}
+                    controllers={<GtkEventControllerMotion ref={setMotion} />}
+                />
+            );
+        };
+        await render(<Status />);
+        const status = screen.getByName("status");
+
+        await userEvent.hover(status);
+        expect(status).toHaveTextContent("Hovered");
+
+        await userEvent.unhover(status);
+        expect(status).toHaveTextContent("Idle");
+    });
+});
 
 describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3PointerCrossings", () => {
     const helperEvents: string[] = [];
@@ -595,6 +672,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
                 <GtkBox
                     controllers={
                         <GtkEventControllerMotion
+                            onNotifyContainsPointer={(isContaining) => events.push(`row contains ${isContaining}`)}
                             onEnter={() => {
                                 events.push("row enter");
                                 setIsHovered(true);
@@ -645,7 +723,14 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         await userEvent.hover(screen.getByText("Row"));
         await userEvent.dragAndDrop(await screen.findByText("Handle"), screen.getByText("Target"));
 
-        expect(events).toEqual(["row enter", "drag begin", "row leave", "dropped"]);
+        expect(events).toEqual([
+            "row contains true",
+            "row enter",
+            "drag begin",
+            "row leave",
+            "row contains false",
+            "dropped",
+        ]);
     });
 });
 

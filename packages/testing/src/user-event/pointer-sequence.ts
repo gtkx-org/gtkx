@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
+import { emitSignalByName, emulatedProperties, hasSignalListener } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { ancestors, TOPLEVELS, traverse } from "../traversal.js";
 import { blockHandlers, unblockHandlers } from "./blocked-handlers.js";
@@ -177,9 +177,9 @@ const createPointerSequence = (
     isOnDisplay: false,
 });
 
-/** Replaces methods on an instance until the returned function restores them. */
+/** Replaces members of an instance, such as methods, until the returned function restores them. */
 const patchMethods = <T extends object>(instance: T, methods: Partial<T>): (() => void) => {
-    const saved = Object.keys(methods).map((key) => ({
+    const saved = Reflect.ownKeys(methods).map((key) => ({
         key,
         descriptor: Object.getOwnPropertyDescriptor(instance, key),
     }));
@@ -941,41 +941,61 @@ const crossedControllersFor = (owner: Gtk.Widget, targets: (Gtk.Widget | undefin
         : [];
 
 /**
+ * Makes a motion controller report that it holds the pointer, through its methods and to what reads its properties from
+ * JavaScript, until the returned function restores it.
+ */
+const emulatePointerFocus = (controller: Gtk.EventControllerMotion, isPointer: boolean): (() => void) =>
+    patchMethods<Gtk.EventControllerMotion & { [emulatedProperties]?: ReadonlyMap<string, unknown> }>(controller, {
+        containsPointer: () => true,
+        isPointer: () => isPointer,
+        [emulatedProperties]: new Map([
+            ["contains-pointer", true],
+            ["is-pointer", isPointer],
+        ]),
+    });
+
+/**
  * Sets a motion controller's pointer focus as GTK's `update_pointer_focus` does: it receives `leave` before it stops
- * holding the pointer and `enter` after it starts to. While it holds the pointer, its `containsPointer` and `isPointer`
- * report it. GTK's own handlers read the property as it changes when the pointer leaves, as a menu item's does to drop
- * the timer a motion over the item started. They do not see it change when the pointer enters, as GTK keeps the property
- * for real pointers only, so `enterMenuItem` does what a menu item's does then.
+ * holding the pointer and `enter` after it starts to, and in between it notifies `contains-pointer` and `is-pointer`
+ * when they change. GTK's own handlers read the values GTK keeps, which only a real pointer sets. So they are notified
+ * only when the pointer leaves, when a menu item's drops the timer a motion over the item started, and `enterMenuItem`
+ * does what a menu item's does when the pointer enters.
  */
 const updatePointerFocus = (
     state: UserEventState,
     controller: Gtk.EventControllerMotion,
     focus: PointerFocus | null,
 ): void => {
-    const wasContaining = state.pointerFocus.has(controller);
+    const isHeld = state.pointerFocus.has(controller);
+    const wasContaining = controller.containsPointer();
+    const wasPointer = controller.isPointer();
 
-    if (focus === null && wasContaining) {
+    if (focus === null && isHeld) {
         controller.emit("leave");
     }
 
     state.pointerFocus.get(controller)?.();
     state.pointerFocus.delete(controller);
 
-    if (focus === null) {
-        controller.notify("contains-pointer");
-
-        return;
+    if (focus !== null) {
+        state.pointerFocus.set(controller, emulatePointerFocus(controller, focus.isPointer));
     }
 
-    state.pointerFocus.set(
-        controller,
-        patchMethods<Gtk.EventControllerMotion>(controller, {
-            containsPointer: () => true,
-            isPointer: () => focus.isPointer,
-        }),
-    );
+    if (focus === null || hasSignalListener(controller)) {
+        controller.freezeNotify();
 
-    if (!wasContaining) {
+        if (controller.isPointer() !== wasPointer) {
+            controller.notify("is-pointer");
+        }
+
+        if (controller.containsPointer() !== wasContaining) {
+            controller.notify("contains-pointer");
+        }
+
+        controller.thawNotify();
+    }
+
+    if (focus !== null && !isHeld) {
         const owner = controller.getWidget();
 
         if (owner !== null && isMenuItem(owner)) {
@@ -1297,7 +1317,7 @@ const leavePointer = (state: UserEventState): void => {
 
 /**
  * Runs `move`, which moves the display's pointer, while the motion controllers that hold the pointer already receive
- * none of the given crossings.
+ * none of the given crossings and no notification.
  */
 const withoutCrossings = async <T>(
     state: UserEventState,
@@ -1305,7 +1325,7 @@ const withoutCrossings = async <T>(
     move: () => Promise<T>,
 ): Promise<T> => {
     const entered = [...state.pointerFocus.keys()];
-    const signalIds = crossings.map((crossing) => GObject.signalLookup(crossing, Gtk.EventControllerMotion));
+    const signalIds = ["notify", ...crossings].map((signal) => GObject.signalLookup(signal, Gtk.EventControllerMotion));
     const applyToEntered = (apply: typeof blockHandlers): void => {
         for (const controller of entered) {
             for (const signalId of signalIds) {
