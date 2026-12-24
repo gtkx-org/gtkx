@@ -1026,6 +1026,22 @@ const flushCommittedHooks = (): void => {
     });
 };
 
+/**
+ * Writes a prop that sets others, such as a text tag's `font`, and then the ones the element also passes, such as
+ * `weight`, once the first changed or one of the others was removed.
+ */
+const rewriteShorthands = (node: ElementNode, info: TypeInfo, { prev, next }: PropChange): void => {
+    for (const [name, parts] of info.shorthandProps) {
+        const isPartRemoved = parts.some((part) => prev[part] !== undefined && next[part] === undefined);
+
+        if (isPartRemoved || !isSameNativeValue(prev[name], next[name])) {
+            for (const given of [name, ...parts].filter((entry) => next[entry] !== undefined)) {
+                setOrReset(node.object, info, given, next[given]);
+            }
+        }
+    }
+};
+
 const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange, consumed: Set<string>): void => {
     eachChangedName(change.prev, change.next, (name) => {
         if (
@@ -1042,6 +1058,8 @@ const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange
             releaseSetProp(node.object, info, name, change.next);
         }
     });
+
+    rewriteShorthands(node, info, change);
 };
 
 /** Writes the props of `node` to its object, which has those in `prev`. */
@@ -1409,6 +1427,7 @@ const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value
     value !== undefined &&
     isReadableProperty(info, name) &&
     info.construct.has(name) &&
+    !info.shorthandProps.has(name) &&
     !isSkippedValueName(name, info, node.behaviorProps) &&
     !Array.isArray(value);
 

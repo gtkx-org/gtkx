@@ -313,6 +313,64 @@ describe("a prop that replaces another", () => {
     });
 });
 
+type FontProps = Pick<GtkTextTagProps, "font" | "size" | "sizePoints" | "weight">;
+type FontRef = (object: Gtk.TextTag | Gtk.CellRendererText | null) => void;
+
+describe("a font that sets what other props name", () => {
+    const elements: [string, (props: FontProps, ref: FontRef) => ReactNode][] = [
+        ["text tag", (props, ref) => <GtkTextTag ref={ref} {...props} />],
+        ["text cell", (props, ref) => <GtkCellRendererText ref={ref} {...props} />],
+    ];
+
+    const renderFont = async (element: (props: FontProps, ref: FontRef) => ReactNode, given: FontProps) => {
+        const ref = createRef<Gtk.TextTag | Gtk.CellRendererText>();
+        const app = (props: FontProps) =>
+            createPortal(
+                element(props, (object) => {
+                    ref.current = object;
+                }),
+                rootElement,
+            );
+        const { rerender } = await render(app(given));
+
+        return { ref, rerender: (props: FontProps) => rerender(app(props)) };
+    };
+
+    it.each(elements)("keeps the weight of a %s when the font changes or goes", async (_name, element) => {
+        const { ref, rerender } = await renderFont(element, { font: "Sans 12", weight: 700 });
+        await rerender({ font: "Monospace 14", weight: 700 });
+        expect(ref.current?.family).toBe("Monospace");
+        expect(ref.current?.sizePoints).toBe(14);
+        expect(ref.current?.weight).toBe(700);
+        await rerender({ weight: 700 });
+        expect(ref.current?.weight).toBe(700);
+        expect(ref.current?.weightSet).toBe(true);
+        expect(ref.current?.sizeSet).toBe(false);
+    });
+
+    it.each(elements)("keeps the weight of a %s that passes it before the font", async (_name, element) => {
+        const { ref } = await renderFont(element, { weight: 700, font: "Sans 12" });
+        expect(ref.current?.weight).toBe(700);
+        expect(ref.current?.family).toBe("Sans");
+    });
+
+    it.each(elements)("returns a %s to the weight of its font once the weight has gone", async (_name, element) => {
+        const { ref, rerender } = await renderFont(element, { font: "Sans Bold 12", weight: 300 });
+        expect(ref.current?.weight).toBe(300);
+        await rerender({ font: "Sans Bold 12" });
+        expect(ref.current?.weight).toBe(700);
+        expect(ref.current?.weightSet).toBe(true);
+    });
+
+    it.each(elements)("returns a %s to its size once its size in points has gone", async (_name, element) => {
+        const { ref, rerender } = await renderFont(element, { size: 10240, sizePoints: 20 });
+        expect(ref.current?.sizePoints).toBe(20);
+        await rerender({ size: 10240 });
+        expect(ref.current?.sizePoints).toBe(10);
+        expect(ref.current?.sizeSet).toBe(true);
+    });
+});
+
 describe("a removed prop that GTK marks as set", () => {
     it.each(["hexpand", "vexpand"] as const)("follows a child's expansion again once %s is removed", async (name) => {
         const box = createRef<Gtk.Box>();

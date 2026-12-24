@@ -194,6 +194,7 @@ const EXCLUSIVE_PROPS: Record<string, string[][]> = {
     ],
     AdwStatusPage: [["iconName", "paintable"]],
     GtkButton: [["iconName", "label"]],
+    GtkCellRendererText: [["size", "sizePoints"]],
     GtkEntry: [
         ["primaryIconGicon", "primaryIconName", "primaryIconPaintable"],
         ["secondaryIconGicon", "secondaryIconName", "secondaryIconPaintable"],
@@ -205,7 +206,16 @@ const EXCLUSIVE_PROPS: Record<string, string[][]> = {
     ],
     GtkPicture: [["file", "paintable"]],
     GtkPopoverBin: [["menuModel", "popover"]],
+    GtkTextTag: [["size", "sizePoints"]],
     GtkWidget: [["tooltipMarkup", "tooltipText"]],
+};
+
+const FONT_PARTS: string[] = ["family", "size", "sizePoints", "stretch", "style", "variant", "weight"];
+
+/** Props whose value sets those listed for them, keyed by GLib type name. Subtypes inherit an entry. */
+const SHORTHAND_PROPS: Record<string, Record<string, string[]>> = {
+    GtkCellRendererText: { font: FONT_PARTS, fontDesc: FONT_PARTS },
+    GtkTextTag: { font: FONT_PARTS, fontDesc: FONT_PARTS },
 };
 
 /**
@@ -684,6 +694,7 @@ export {
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
     SET_PROPS,
+    SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,

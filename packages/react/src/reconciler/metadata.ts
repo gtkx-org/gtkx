@@ -25,6 +25,7 @@ import {
     mergeControlledProps,
     REQUIRED_PARENTS,
     SET_PROPS,
+    SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
@@ -58,6 +59,7 @@ type TypeInfo = {
     siblingNameProps: Set<string>;
     exclusiveProps: Map<string, string[]>;
     setProps: Map<string, string>;
+    shorthandProps: Map<string, string[]>;
     requiredParents: Set<string>;
     expectedParents: Set<string>;
     expectedAncestors: Set<string>;
@@ -176,6 +178,10 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
 
     for (const [name, setProp] of Object.entries(SET_PROPS[ancestor] ?? {})) {
         info.setProps.set(name, setProp);
+    }
+
+    for (const [name, parts] of Object.entries(SHORTHAND_PROPS[ancestor] ?? {})) {
+        info.shorthandProps.set(name, parts);
     }
 
     addAll(info.expectedParents, EXPECTED_PARENTS[ancestor]);
@@ -309,6 +315,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         siblingNameProps: new Set(),
         exclusiveProps: new Map(),
         setProps: new Map(),
+        shorthandProps: new Map(),
         requiredParents: new Set(),
         expectedParents: new Set(),
         expectedAncestors: new Set(),
