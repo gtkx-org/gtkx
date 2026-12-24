@@ -15,6 +15,7 @@ import {
 } from "../list-model.js";
 import { createTree, syncChildren, type Tree } from "../tree-list-model.js";
 import { type Announce, type Announcer, announcingSplices, createAnnouncer, spliceNow } from "./announcer.js";
+import type { ItemView } from "./item-view.js";
 import { joinParts } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
@@ -332,9 +333,26 @@ function createCollectionState(componentName: string): CollectionState {
     return state;
 }
 
-/** The collection whose model is `model`, if a component created it. */
-function stateFor(model: GObject.Object | null): CollectionState | undefined {
-    return model instanceof Gtk.FlattenListModel ? states.get(model) : undefined;
+/**
+ * Returns the collection that a component shows in the view.
+ *
+ * @param caller The public function that takes the view, for the error.
+ */
+function getViewState(view: ItemView, caller: string): CollectionState {
+    const selection = view.getModel();
+    const model =
+        selection instanceof Gtk.SingleSelection ||
+        selection instanceof Gtk.MultiSelection ||
+        selection instanceof Gtk.NoSelection
+            ? selection.getModel()
+            : null;
+    const state = model instanceof Gtk.FlattenListModel ? states.get(model) : undefined;
+
+    if (state === undefined) {
+        throw new Error(`${caller} takes a view that ListView, GridView or ColumnView renders.`);
+    }
+
+    return state;
 }
 
 function isIdle(state: CollectionState): boolean {
@@ -659,13 +677,13 @@ export {
     applyExpansion,
     createCollectionState,
     expandedIds,
+    getViewState,
     idAt,
     idsAt,
     indexOf,
     isIdle,
     positionFor,
     rowsFor,
-    stateFor,
     syncCollection,
     toggleRow,
     watchToggles,

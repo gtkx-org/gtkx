@@ -1,5 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { positionFor, stateFor } from "./internal/collection.js";
+import { getViewState, positionFor } from "./internal/collection.js";
 
 /**
  * Returns the position of the row that shows an item in a view rendered by {@link ListView}, {@link GridView} or
@@ -13,20 +13,7 @@ import { positionFor, stateFor } from "./internal/collection.js";
  * @throws When no `ListView`, `GridView` or `ColumnView` rendered the view.
  */
 function findPosition(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView, id: string): number {
-    const selection = view.getModel();
-    const state = stateFor(
-        selection instanceof Gtk.SingleSelection ||
-            selection instanceof Gtk.MultiSelection ||
-            selection instanceof Gtk.NoSelection
-            ? selection.getModel()
-            : null,
-    );
-
-    if (state === undefined) {
-        throw new Error("findPosition takes a view that ListView, GridView or ColumnView renders.");
-    }
-
-    const position = positionFor(state, id);
+    const position = positionFor(getViewState(view, "findPosition"), id);
 
     return position === -1 ? Gtk.INVALID_LIST_POSITION : position;
 }

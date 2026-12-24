@@ -8,6 +8,7 @@ export { useHeaderFactory, useItemFactory } from "./item-factory.js";
 export { ListItemFactory } from "./list-item-factory.js";
 export { ItemObject, useListModel } from "./list-model.js";
 export { ListView } from "./list-view.js";
+export { scrollToItem } from "./scroll-to-item.js";
 export { StatefulAction } from "./stateful-action.js";
 export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
 export { useTreeListModel } from "./tree-list-model.js";
@@ -46,11 +47,14 @@ export type {
     ListViewProps,
     RecyclingProps,
     RowPropsProps,
+    ScrollAlignment,
+    ScrollToItemOptions,
     SectionsSourceProps,
     SelectionProps,
     SortProps,
     SourceProps,
     StickToEndProps,
+    StickToStartProps,
     StatefulActionBaseProps,
     StatefulActionProps,
     ToastController,

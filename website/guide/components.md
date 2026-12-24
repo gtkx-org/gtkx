@@ -44,11 +44,11 @@ Collapsing a row deselects the rows inside it, as GTK does, and `onSelectionChan
 
 IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. Rows also keep their state when a list turns into a tree, when the list hides, and when it goes to another parent, as in a split view that collapses. With [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), state stays with the GTK list item instead. [Large lists](#large-lists) describes what a reorder of many rows keeps.
 
-To scroll to an item, pass the view from the component's `ref` and the item's ID to [`findPosition`](/reference/@gtkx/components/functions/findPosition), and give the position it returns to the view's `scrollTo`.
+To scroll to an item, pass the view from the component's `ref` and the item's ID to [`scrollToItem`](/reference/@gtkx/components/functions/scrollToItem), which puts the item's row at the top, in the middle or at the bottom of the view. For the view's own methods that take a position, such as `scrollTo` with a focus flag, [`findPosition`](/reference/@gtkx/components/functions/findPosition) returns the row's.
 
 To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
 
-A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#shouldsticktoend) to stay at its newest row while rows arrive, until the user scrolls away; `GridView` and `ColumnView` take it too, and [`useStickToEnd`](/reference/@gtkx/components/functions/useStickToEnd) does the same for a `GtkListView` rendered directly.
+A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#shouldsticktoend) to stay at its newest row while rows arrive, until the user scrolls away. A newest-first feed or a sorted table passes [`shouldStickToStart`](/reference/@gtkx/components/type-aliases/StickToStartProps#shouldsticktostart) to stay at its first row while others arrive or move above it. `GridView` and `ColumnView` take both. [`useStickToEnd`](/reference/@gtkx/components/functions/useStickToEnd) does the same for a `GtkListView` rendered directly and for a `GtkScrolledWindow` whose content grows, such as a log in a `GtkTextView`.
 
 ### GridView
 

@@ -11,7 +11,7 @@ import { useControlledSync } from "./internal/controlled-sync.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useFirstHeader } from "./internal/first-header.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
-import { useFollower } from "./use-stick-to-end.js";
+import { useStickyEdge } from "./use-stick-to-end.js";
 
 type SortTarget = { view: Gtk.ColumnView; column: Gtk.ColumnViewColumn | null };
 type SortRequest = Pick<SortProps, "sortColumn" | "sortOrder">;
@@ -47,6 +47,7 @@ const COLUMN_VIEW_PROPS = [
     "expanderDescriptions",
     "shouldRecycle",
     "shouldStickToEnd",
+    "shouldStickToStart",
     "sortColumn",
     "sortOrder",
     "onSortChanged",
@@ -213,7 +214,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
     const rest = omit(props, COLUMN_VIEW_PROPS);
     const height = props.estimatedItemHeight ?? -1;
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
-    const follower = useFollower(props.shouldStickToEnd === true ? view : null);
+    const follower = useStickyEdge(view, props);
     useFirstHeader(viewRef, props, follower);
     const { collection, selection } = useCollection({ ...props, componentName: "ColumnView", view });
     const columnList = columns as readonly ColumnViewColumn<never>[];
