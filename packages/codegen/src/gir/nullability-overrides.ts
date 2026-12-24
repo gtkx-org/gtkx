@@ -251,17 +251,15 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["poppler_annot_callout_line_copy:return", false],
     ["poppler_annot_callout_line_new:return", false],
     ["pseudo_tcp_socket_new:return", false],
-    /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
-     * callee stores a value through them that is never NULL.
+    /* GIR leaves this pointer without a direction and marks it nullable because the caller may pass NULL. The callee
+     * stores a string through it that is never NULL.
      */
-    ["flatpak_installation_update_appstream_full_sync:out_changed", false],
-    ["flatpak_installation_update_appstream_sync:out_changed", false],
-    ["g_io_channel_read_line_string:terminator_pos", false],
-    ["nm_wireguard_peer_get_allowed_ip:out_is_valid", false],
-    ["vte_event_context_get_coordinates:x", false],
-    ["vte_event_context_get_coordinates:y", false],
     ["xdp_portal_dynamic_launcher_get_icon:out_icon_format", false],
-    ["xdp_portal_dynamic_launcher_get_icon:out_icon_size", false],
+    /* These calls set their output even when they return FALSE. */
+    ["g_get_charset:charset", false],
+    ["g_get_console_charset:charset", false],
+    ["g_regex_match:match_info", false],
+    ["g_regex_match_all:match_info", false],
     /* A tag demuxer that asks for more data stores no tags. */
     ["GstTagDemuxClass.parse_tag:tags", true],
     /* TODO: Type these constructors as nullable, since they return NULL for input they cannot use or a service they

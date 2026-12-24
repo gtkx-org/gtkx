@@ -76,4 +76,4 @@ const normalizeCallerAllocations = (library: Library, namespace: GirNamespace): 
     }
 };
 
-export { normalizeCallerAllocations };
+export { getParameterizedCallables, normalizeCallerAllocations };

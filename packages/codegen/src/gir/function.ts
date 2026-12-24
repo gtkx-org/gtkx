@@ -7,7 +7,11 @@ import {
 import { PARAMETER_C_TYPE_OVERRIDES } from "./c-type-overrides.js";
 import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
-import { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
+import {
+    type DirectionOverride,
+    PARAMETER_DIRECTION_OVERRIDES,
+    V3_PARAMETER_DIRECTION_OVERRIDES,
+} from "./direction-overrides.js";
 import { isNullDocumented } from "./documented-null.js";
 import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
@@ -75,9 +79,12 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
         const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.cType = PARAMETER_C_TYPE_OVERRIDES.get(key) ?? parameter.cType;
-        const direction = PARAMETER_DIRECTION_OVERRIDES.get(key);
+        const direction =
+            PARAMETER_DIRECTION_OVERRIDES.get(key) ??
+            (context.hasExactOutputs ? V3_PARAMETER_DIRECTION_OVERRIDES.get(key) : undefined);
         parameter.direction = direction === undefined ? parameter.direction : OVERRIDDEN_DIRECTIONS[direction];
         parameter.callerAllocates ||= direction?.endsWith(" caller-allocates") === true;
+        parameter.isNeverNull = NULLABILITY_OVERRIDES.get(key) === false;
         parameter.nullable =
             NULLABILITY_OVERRIDES.get(key) ??
             (parameter.nullable || (context.hasNullableReturns && V3_NULLABLE_RESULTS.has(key)));

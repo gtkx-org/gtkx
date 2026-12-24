@@ -15,6 +15,7 @@ import {
     parseNamespaceHeader,
     populateNamespaceBody,
 } from "./namespace.js";
+import { normalizeOutputNullability } from "./output-nullability.js";
 import { parseGirFile, type RawNode } from "./parse.js";
 import { checkFallbackArguments, checkFallbackFunctions } from "./return-overrides.js";
 import { splitOptionalNamespace } from "./type-ref.js";
@@ -51,6 +52,7 @@ const BINDING_FLAGS = [
     "v3NullableReturns",
     "v3ExactNavigationTypes",
     "v3TypedFormChoices",
+    "v3ExactOutputTypes",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -67,6 +69,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3NullableReturns: future?.v3NullableReturns === true,
     v3ExactNavigationTypes: future?.v3ExactNavigationTypes === true,
     v3TypedFormChoices: future?.v3TypedFormChoices === true,
+    v3ExactOutputTypes: future?.v3ExactOutputTypes === true,
 });
 
 const INTERNAL_NS_ID = 0;
@@ -97,6 +100,7 @@ class Library {
         for (const { shell } of discovered) {
             inferNamespaceClosures(library, shell);
             normalizeCallerAllocations(library, shell);
+            normalizeOutputNullability(library, shell);
             markInstancelessFundamentals(library, shell);
             checkFallbackFunctions(shell);
             checkFallbackArguments(shell);
@@ -237,6 +241,7 @@ class Library {
         const context: ParseContext = {
             nsId,
             hasNullableReturns: this.futureValue.v3NullableReturns,
+            hasExactOutputs: this.futureValue.v3ExactOutputTypes,
             findType: (name) => this.findTypeByName(nsId, name),
             addPrimitive: (category) => this.addPrimitive(category),
             addVarargs: () => this.addVarargs(),

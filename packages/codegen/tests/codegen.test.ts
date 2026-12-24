@@ -1227,6 +1227,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3NullableReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactNavigationTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3TypedFormChoices: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3ExactOutputTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -3516,7 +3517,7 @@ describe("generated bindings", () => {
             gi,
         });
         const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
-            export const script = (face: HarfBuzz.face_t): [HarfBuzz.bool_t, number | null, HarfBuzz.tag_t | null] =>
+            export const script = (face: HarfBuzz.face_t): [HarfBuzz.bool_t, number, HarfBuzz.tag_t] =>
                 HarfBuzz.otLayoutTableSelectScript(face, 0x47535542, [0x6c61746e]);
             export const normalized = (face: HarfBuzz.face_t): number[] => HarfBuzz.otVarNormalizeCoords(face, [400]);
             export const glyphName = (font: HarfBuzz.font_t, glyph: number): [HarfBuzz.bool_t, Uint8Array] =>
@@ -7147,6 +7148,151 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual(printed);
+    });
+
+    it.each([
+        {
+            mode: "as GIR annotates them by default",
+            v3ExactOutputTypes: false,
+            reads: `lookupExtended(table, "missing") satisfies [boolean, string, DateTime];
+                stealExtended(table, "missing") satisfies [boolean, Map<string, string>, string[]];
+                openPipe([0, 0], 0) satisfies boolean;`,
+            overrides: `class CounterBase extends Counter {
+                    override vfuncReadCount(): [boolean, string, number | null] {
+                        return [true, "count", null];
+                    }
+                }
+                const read: ReadCountFunc = () => [true, "count", null];`,
+            pipe: "[openPipe(descriptors, 0), [...descriptors]]",
+        },
+        {
+            mode: "exactly under future.v3ExactOutputTypes",
+            v3ExactOutputTypes: true,
+            reads: `// @ts-expect-error a string is null when the call returns false
+                lookupExtended(table, "missing")[1] satisfies string;
+                // @ts-expect-error a record is null when the call returns false
+                lookupExtended(table, "missing")[2] satisfies DateTime;
+                // @ts-expect-error a hash table is null when the call returns false
+                stealExtended(table, "missing")[1] satisfies Map<string, string>;
+                stealExtended(table, "missing")[2] satisfies string[];
+                openPipe(0) satisfies [boolean, number[]];`,
+            overrides: `class CounterBase extends Counter {
+                    override vfuncReadCount(): [boolean, string | null, number] {
+                        return [false, null, 0];
+                    }
+                }
+                class SkippingCounterBase extends Counter {
+                    // @ts-expect-error the native caller refuses null for a number
+                    override vfuncReadCount(): [boolean, string | null, number | null] {
+                        return [false, null, null];
+                    }
+                }
+                // @ts-expect-error the native caller refuses null for a number
+                const read: ReadCountFunc = () => [false, null, null];`,
+            pipe: "openPipe(0)",
+        },
+    ])("types output values $mode", async ({ v3ExactOutputTypes, reads, overrides, pipe }) => {
+        using directory = createProject();
+        const text = `<type name="utf8" c:type="const gchar*"/>`;
+        const returnsSuccess = `<return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>`;
+        const name = `<type name="utf8" c:type="gchar**"/>`;
+        const moment = `<type name="GLib.DateTime" c:type="GDateTime**"/>`;
+        const table = (pointer: string) =>
+            `<type name="GLib.HashTable" c:type="GHashTable${pointer}"><type name="utf8"/><type name="utf8"/></type>`;
+        const lookUp = (symbol: string, key: string, value: string, attributes = "") => `
+            <function name="${symbol}" c:identifier="g_hash_table_${symbol}"${attributes}>
+              ${returnsSuccess}
+              <parameters>
+                <parameter name="hash_table" transfer-ownership="none">${table("*")}</parameter>
+                <parameter name="lookup_key" transfer-ownership="none">${text}</parameter>
+                <parameter name="orig_key" direction="out" caller-allocates="0" transfer-ownership="none" optional="1">${key}</parameter>
+                <parameter name="value" direction="out" caller-allocates="0" transfer-ownership="none" optional="1">${value}</parameter>
+              </parameters>
+            </function>`;
+        const counts = `
+            <parameter name="unit" direction="out" caller-allocates="0" transfer-ownership="full"><type name="utf8" c:type="gchar**"/></parameter>
+            <parameter name="count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1" optional="1"><type name="guint" c:type="guint*"/></parameter>`;
+        const counter = `<type name="Counter" c:type="OutputsCounter*"/>`;
+        writeFileSync(
+            join(directory.path, "Outputs-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Outputs" version="1.0" shared-library="libglib-2.0.so.0" c:identifier-prefixes="Outputs"
+                 c:symbol-prefixes="outputs">
+                 ${lookUp("lookup_extended", name, moment)}
+                 ${lookUp("steal_extended", table("**"), `<array c:type="gchar***"><type name="utf8"/></array>`)}
+                 ${lookUp("lookup_checked", name, moment, ` throws="1"`)}
+                 <function name="get_charset" c:identifier="g_get_charset">
+                   ${returnsSuccess}
+                   <parameters>
+                     <parameter name="charset" direction="out" caller-allocates="0" transfer-ownership="none" optional="1">${name}</parameter>
+                   </parameters>
+                 </function>
+                 <function name="read_count" c:identifier="outputs_read_count">${returnsSuccess}<parameters>${counts}</parameters></function>
+                 <function name="open_pipe" c:identifier="g_unix_open_pipe" throws="1">
+                   ${returnsSuccess}
+                   <parameters>
+                     <parameter name="fds" transfer-ownership="none">
+                       <array zero-terminated="0" c:type="gint*" fixed-size="2"><type name="gint" c:type="gint"/></array>
+                     </parameter>
+                     <parameter name="flags" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
+                   </parameters>
+                 </function>
+                 <callback name="ReadCountFunc" c:type="OutputsReadCountFunc">${returnsSuccess}<parameters>${counts}</parameters></callback>
+                 <class name="Counter" c:type="OutputsCounter" parent="GObject.Object" glib:type-name="OutputsCounter"
+                   glib:get-type="outputs_counter_get_type" glib:type-struct="CounterClass">
+                   <virtual-method name="read_count">
+                     ${returnsSuccess}
+                     <parameters><instance-parameter name="self" transfer-ownership="none">${counter}</instance-parameter>${counts}</parameters>
+                   </virtual-method>
+                 </class>
+                 <record name="CounterClass" c:type="OutputsCounterClass" glib:is-gtype-struct-for="Counter">
+                   <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+                   <field name="read_count"><callback name="read_count">
+                     ${returnsSuccess}
+                     <parameters><parameter name="self" transfer-ownership="none">${counter}</parameter>${counts}</parameters>
+                   </callback></field>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Outputs-1.0"], girPath, gi, future: { v3ExactOutputTypes } });
+        const consumer = `import { fstatSync } from "node:fs";
+            import type { DateTime } from "@gtkx/gi/glib";
+            import { Counter, getCharset, type lookupChecked, lookupExtended, openPipe, type readCount, type ReadCountFunc, stealExtended } from "@gtkx/gi/outputs";
+            const table = new Map([["name", "value"]]);
+            export const check = (count: typeof readCount, lookupOrThrow: typeof lookupChecked): unknown[] => {
+                ${reads}
+                count()[2] satisfies number;
+                lookupOrThrow(table, "name") satisfies [boolean, string, DateTime];
+                getCharset() satisfies [boolean, string];
+                ${overrides}
+                return [CounterBase, read];
+            };
+            const descriptors = new Int32Array(2);
+            const [opened, ends]: [boolean, number[]] = ${pipe};
+            console.log(JSON.stringify({
+                missing: [lookupExtended(table, "missing"), stealExtended(table, "missing")],
+                pipe: [opened, ends.map((end) => fstatSync(end).isFIFO())],
+            }));`;
+        expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            missing: [
+                [false, null, null],
+                [false, null, []],
+            ],
+            pipe: [true, [true, true]],
+        });
     });
 
     it("adds and removes tables of action entries on every action map like GJS", async () => {

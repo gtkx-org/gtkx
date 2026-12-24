@@ -35,6 +35,8 @@ type GirParameter = {
     direction: ParameterDirection;
     transferOwnership: ParameterTransfer;
     nullable: boolean;
+    /** Whether an override records that the parameter is never null. */
+    isNeverNull: boolean;
     optional: boolean;
     callerAllocates: boolean;
     scope: CallbackScope | undefined;
@@ -135,6 +137,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     direction: parseEnumAttr(attr(node, "direction"), DIRECTIONS, "in", "direction"),
     transferOwnership: transferOwnership(node),
     nullable: hasNullableAttr(node),
+    isNeverNull: false,
     optional: hasOptionalAttr(node),
     callerAllocates: isAttrTrue(node, "caller-allocates"),
     scope: parseEnumAttr(attr(node, "scope"), SCOPES, undefined, "scope"),
