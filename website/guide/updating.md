@@ -52,13 +52,15 @@ The [GHSA-cwg3-qj6g-x67g](https://github.com/gtkx-org/gtkx/security/advisories/G
 
 ## What the command changes
 
-The command rewrites every GTKX package version in the project, or in each package of its workspace, including pnpm catalog entries, and keeps their range operators. A `peerDependencies` range, such as a shared package's `@gtkx/react`, moves only when it does not accept the new version, so a range like `^1.6.0 || ^2.0.0` stays as written. It then installs and deduplicates with the project's package manager.
+The command rewrites every GTKX package version in the project, or in each package of its workspace, including pnpm and Yarn catalog entries, and keeps their range operators. Where a range would select a release newer than the one you name, as `^2.4.0` does once 2.5 is out, the command writes the exact version instead. A `peerDependencies` range, such as a shared package's `@gtkx/react`, moves only when it does not accept the new version, so a range like `^1.6.0 || ^2.0.0` stays as written. It then installs and deduplicates with the project's package manager.
 
-Before it changes any file, the command refuses a release older than the installed one, and a peer range it cannot rewrite that excludes the new version. To go back to an earlier release, restore `package.json` and the lockfile from version control.
+npm and pnpm install the peer dependencies of GTKX packages, such as `react-hook-form` for `@gtkx/forms`, on their own, but Yarn does not. In a Yarn project, the command adds each one that a `package.json` lacks, with the range the GTKX package declares.
 
-When the install leaves some GTKX packages on another version, for example through a Yarn catalog, `overrides` or `resolutions`, the command fails and names them. Change those and install again.
+Before it changes any file, the command refuses a release older than the installed one, and a peer range it cannot rewrite that excludes the new version. It also refuses a release that is still being published, because its packages reach the registry one at a time; try again once they are all there. To go back to an earlier release, restore `package.json` and the lockfile from version control.
 
-<span id="release-days"></span>Before installing, the command exempts GTKX's own packages from the package manager's [release-age gate](/guide/cli#release-age-gates) at the project or workspace root, so a release published that day installs. If the install still fails, it restores each `package.json`, the lockfile and those settings, so the project stays on its previous release.
+When the install leaves some GTKX packages on another version, for example through `overrides`, `resolutions` or a library that depends on GTKX, the command fails and names them. Change those, or list the packages in `package.json` at the new version, and run it again.
+
+<span id="release-days"></span>Before installing, the command exempts GTKX's own packages from the package manager's [release-age gate](/guide/cli#release-age-gates) at the project or workspace root, so a release published that day installs. If the upgrade still fails, it restores each `package.json`, the lockfile and those settings, and installs the previous packages again if they were replaced, so the project stays on its previous release.
 
 If you change the version of only some GTKX packages by hand, npm stops with `ERESOLVE`, and pnpm and Yarn warn about unmet peer dependencies. `gtkx dev`, `gtkx build` and the other project commands then warn that the installed GTKX packages are not all on one version. Run `gtkx upgrade` to move them together.
 

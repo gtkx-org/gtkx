@@ -1,13 +1,39 @@
 import { getIndent } from "@gtkx/utils";
-import { readFileSync, writeFileSync } from "node:fs";
-import { satisfies, valid, validRange } from "semver";
-import { isMap, isScalar, parseDocument, type Document } from "yaml";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { maxSatisfying, satisfies, valid, validRange } from "semver";
+import { isMap, isScalar, parseDocument, type Document, type Scalar } from "yaml";
 import { z } from "zod";
-import { type DependencyField, isGtkxPackage, manifestPath, parseManifest } from "./manifest.js";
+import { ALL_FIELDS, PROJECT_FIELDS } from "../internal/linked-packages.js";
+import {
+    type DependencyField,
+    dependencyNames,
+    isGtkxPackage,
+    type Manifest,
+    manifestPath,
+    parseManifest,
+    readManifest,
+} from "./manifest.js";
+import type { Installer } from "./package-manager.js";
 import type { Workspace } from "./workspace.js";
 
-type SpecChange = { file: string; location: string; name: string; from: string; to: string };
+/**
+ * A spec that an upgrade writes: in place of `from`, or as a new dependency when `from` is null.
+ */
+type SpecChange = { file: string; location: string; name: string; from: string | null; to: string };
 type KeptSpec = { file: string; name: string; spec: string };
+
+/**
+ * The release an upgrade moves to, the versions the registry holds, and the peer dependencies that each GTKX
+ * package needs the project to list.
+ */
+type UpgradeTarget = {
+    version: string;
+    publishedVersions: string[];
+    peers: Map<string, Record<string, string>>;
+};
+
+type CatalogSpec = { location: string; name: string; spec: string; value: Scalar };
 
 type UpgradePlan = {
     changes: SpecChange[];
@@ -16,43 +42,88 @@ type UpgradePlan = {
     write: () => void;
 };
 
-const UPGRADED_FIELDS: readonly DependencyField[] = [
-    "dependencies",
-    "devDependencies",
-    "optionalDependencies",
-    "peerDependencies",
-];
 const PEER_FIELD: DependencyField = "peerDependencies";
 const VERSION_SPEC = /^(?<operator>\^|~|>=|=)?(?<version>\d\S*)$/;
 const CATALOG_PROTOCOL = "catalog:";
+const CATALOG_FILES: Record<Installer["name"], string | null> = {
+    npm: null,
+    pnpm: "pnpm-workspace.yaml",
+    yarn: ".yarnrc.yml",
+};
 const DEFAULT_INDENT = "  ";
 const CatalogsSchema = z.looseObject({ catalogs: z.record(z.string(), z.unknown()).optional() }).nullable();
 
 /**
- * The spec that pins `version` with the range operator of `spec`, or null for specs that do not name a
- * registry version, such as `workspace:`, `catalog:`, `file:` or a dist-tag.
+ * The range operator of a spec that names one registry version, or null for other specs, such as `workspace:`,
+ * `catalog:`, `file:`, a dist-tag or a range that combines several versions.
  */
-const upgradedSpec = (spec: string, version: string): string | null => {
+const getRangeOperator = (spec: string): string | null => {
     const groups = VERSION_SPEC.exec(spec)?.groups;
 
-    if (groups?.version === undefined || valid(groups.version) === null) {
-        return null;
-    }
-
-    return `${groups.operator ?? ""}${version}`;
+    return groups?.version === undefined || valid(groups.version) === null ? null : (groups.operator ?? "");
 };
 
 const acceptsVersion = (range: string, version: string): boolean =>
     satisfies(version, range, { includePrerelease: true });
 
 /**
- * The spec `planManifest` writes for `spec` in `field`: peer ranges that already accept `version` stay as
- * they are, so a deliberately wide range is never narrowed.
+ * The spec that installs `version` with the range operator of `spec`, or `version` itself when the registry holds a
+ * newer release that the operator would select instead. Null for specs without a range operator to keep.
  */
-const targetSpec = (field: DependencyField, spec: string, version: string): string | null =>
-    field === PEER_FIELD && acceptsVersion(spec, version) ? null : upgradedSpec(spec, version);
+const installedSpec = (spec: string, { version, publishedVersions }: UpgradeTarget): string | null => {
+    const operator = getRangeOperator(spec);
 
-const planManifest = (directory: string, version: string): UpgradePlan => {
+    if (operator === null) {
+        return null;
+    }
+
+    const range = `${operator}${version}`;
+
+    return maxSatisfying(publishedVersions, range) === version ? range : version;
+};
+
+/**
+ * The peer range that accepts `version` with the range operator of `spec`, or null for a range that stays: one that
+ * already accepts `version`, so that a deliberately wide range is never narrowed, or one without an operator to keep.
+ */
+const peerSpec = (spec: string, { version }: UpgradeTarget): string | null => {
+    const operator = getRangeOperator(spec);
+
+    return operator === null || acceptsVersion(spec, version) ? null : `${operator}${version}`;
+};
+
+/**
+ * Lists the peer dependencies of the GTKX packages in `manifest` that it does not list, each for the field of the
+ * package that needs it.
+ */
+const missingPeers = (
+    manifest: Manifest,
+    peers: UpgradeTarget["peers"],
+): { field: DependencyField; name: string; range: string }[] => {
+    const listed = new Set(dependencyNames(manifest, ALL_FIELDS));
+
+    return PROJECT_FIELDS.flatMap((field) => {
+        const missing: Map<string, string> = new Map();
+        const dependents = dependencyNames(manifest, [field]);
+
+        for (const dependent of dependents) {
+            for (const [name, range] of Object.entries(peers.get(dependent) ?? {})) {
+                if (!listed.has(name)) {
+                    listed.add(name);
+                    missing.set(name, range);
+                    dependents.push(name);
+                }
+            }
+        }
+
+        return [...missing].map(([name, range]) => ({ field, name, range }));
+    });
+};
+
+const withDependency = (specs: Record<string, string>, name: string, range: string): Record<string, string> =>
+    Object.fromEntries(Object.entries({ ...specs, [name]: range }).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+const planManifest = (directory: string, target: UpgradeTarget): UpgradePlan => {
     const file = manifestPath(directory);
     const text = readFileSync(file, "utf8");
     const document = z.record(z.string(), z.unknown()).parse(JSON.parse(text));
@@ -61,18 +132,18 @@ const planManifest = (directory: string, version: string): UpgradePlan => {
     const kept: KeptSpec[] = [];
     const excludingPeers: KeptSpec[] = [];
 
-    for (const field of UPGRADED_FIELDS) {
+    for (const field of ALL_FIELDS) {
         const specs = manifest[field] ?? {};
 
         for (const [name, spec] of Object.entries(specs).filter(([name]) => isGtkxPackage(name))) {
-            const to = targetSpec(field, spec, version);
+            const to = field === PEER_FIELD ? peerSpec(spec, target) : installedSpec(spec, target);
 
             if (to === null) {
                 if (!spec.startsWith(CATALOG_PROTOCOL)) {
                     kept.push({ file, name, spec });
                 }
 
-                if (field === PEER_FIELD && validRange(spec) !== null && !acceptsVersion(spec, version)) {
+                if (field === PEER_FIELD && validRange(spec) !== null && !acceptsVersion(spec, target.version)) {
                     excludingPeers.push({ file, name, spec });
                 }
             } else if (to !== spec) {
@@ -81,6 +152,12 @@ const planManifest = (directory: string, version: string): UpgradePlan => {
                 changes.push({ file, location: field, name, from: spec, to });
             }
         }
+    }
+
+    for (const { field, name, range } of missingPeers(manifest, target.peers)) {
+        manifest[field] = withDependency(manifest[field] ?? {}, name, range);
+        document[field] = manifest[field];
+        changes.push({ file, location: field, name, from: null, to: range });
     }
 
     return {
@@ -102,35 +179,31 @@ const catalogPaths = (document: Document): string[][] => {
     return [["catalog"], ...names.map((name) => ["catalogs", name])];
 };
 
-const planCatalogs = (file: string, version: string): UpgradePlan => {
-    const document = parseDocument(readFileSync(file, "utf8"));
-    const changes: SpecChange[] = [];
-
-    for (const path of catalogPaths(document)) {
+const gtkxCatalogSpecs = (document: Document): CatalogSpec[] =>
+    catalogPaths(document).flatMap((path) => {
         const catalog = document.getIn(path);
 
-        if (!isMap(catalog)) {
-            continue;
-        }
+        return (isMap(catalog) ? catalog.items : []).flatMap(({ key, value }) => {
+            const name = isScalar(key) ? String(key.value) : "";
 
-        for (const item of catalog.items) {
-            if (!isScalar(item.key) || !isScalar(item.value)) {
-                continue;
-            }
+            return isGtkxPackage(name) && isScalar(value) && typeof value.value === "string"
+                ? [{ location: path.join("."), name, spec: value.value, value }]
+                : [];
+        });
+    });
 
-            const name = String(item.key.value);
-            const spec = item.value.value;
+const readCatalogs = (file: string): Document => parseDocument(readFileSync(file, "utf8"));
 
-            if (!isGtkxPackage(name) || typeof spec !== "string") {
-                continue;
-            }
+const planCatalogs = (file: string, target: UpgradeTarget): UpgradePlan => {
+    const document = readCatalogs(file);
+    const changes: SpecChange[] = [];
 
-            const to = upgradedSpec(spec, version);
+    for (const { location, name, spec, value } of gtkxCatalogSpecs(document)) {
+        const to = installedSpec(spec, target);
 
-            if (to !== null && to !== spec) {
-                item.value.value = to;
-                changes.push({ file, location: path.join("."), name, from: spec, to });
-            }
+        if (to !== null && to !== spec) {
+            value.value = to;
+            changes.push({ file, location, name, from: spec, to });
         }
     }
 
@@ -145,14 +218,48 @@ const planCatalogs = (file: string, version: string): UpgradePlan => {
 };
 
 /**
- * Rewrites every GTKX spec of the workspace's manifests and pnpm catalogs to `version`, keeping each spec's
- * range operator. Peer ranges move only when they do not accept `version`; `excludingPeers` lists those it
- * cannot move, such as a range combining several versions. Nothing is written until `write` runs.
+ * Finds the file in which the package manager keeps the catalogs of the workspace.
  */
-const planUpgrade = (workspace: Workspace, version: string): UpgradePlan => {
+const findCatalogFile = ({ name, root }: Installer): string | null => {
+    const file = CATALOG_FILES[name];
+
+    return file !== null && existsSync(join(root, file)) ? join(root, file) : null;
+};
+
+/**
+ * Lists the GTKX packages that the workspace's manifests and catalogs request by version, which are the ones an
+ * upgrade moves.
+ */
+const upgradedPackages = (workspace: Workspace, installer: Installer): string[] => {
+    const catalogFile = findCatalogFile(installer);
+    const manifests = workspace.members.map(readManifest);
+    const specs = [
+        ...manifests.flatMap((manifest) => ALL_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}))),
+        ...(catalogFile === null ? [] : gtkxCatalogSpecs(readCatalogs(catalogFile))).map(
+            ({ name, spec }) => [name, spec] as const,
+        ),
+    ];
+
+    return [
+        ...new Set(
+            specs
+                .filter(([name, spec]) => isGtkxPackage(name) && getRangeOperator(spec) !== null)
+                .map(([name]) => name),
+        ),
+    ];
+};
+
+/**
+ * Rewrites every GTKX spec of the workspace's manifests and catalogs to the target version, keeping each spec's
+ * range operator unless it would select a newer release, and adds the peer dependencies the target needs listed. Peer
+ * ranges move only when they do not accept the version; `excludingPeers` lists those it cannot move, such as a range
+ * combining several versions. Nothing is written until `write` runs.
+ */
+const planUpgrade = (workspace: Workspace, installer: Installer, target: UpgradeTarget): UpgradePlan => {
+    const catalogFile = findCatalogFile(installer);
     const plans = [
-        ...workspace.members.map((member) => planManifest(member, version)),
-        ...(workspace.catalogFile === null ? [] : [planCatalogs(workspace.catalogFile, version)]),
+        ...workspace.members.map((member) => planManifest(member, target)),
+        ...(catalogFile === null ? [] : [planCatalogs(catalogFile, target)]),
     ];
     const changed = plans.filter((plan) => plan.changes.length > 0);
 
@@ -168,4 +275,4 @@ const planUpgrade = (workspace: Workspace, version: string): UpgradePlan => {
     };
 };
 
-export { planUpgrade, type UpgradePlan };
+export { planUpgrade, upgradedPackages, type UpgradePlan };

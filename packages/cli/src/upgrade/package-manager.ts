@@ -1,61 +1,45 @@
+import {
+    assertCompleteRelease,
+    type PackageReleases,
+    readPublishedPackage,
+    readReleases,
+    type RegistryClient,
+} from "create-gtkx";
 import { dedupeDependencies, detectPackageManager, installDependencies, type PackageManager } from "nypm";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { gt, lt, prerelease, valid } from "semver";
+import { gt, lt, prerelease, rsort, valid } from "semver";
 import { z } from "zod";
 import { isGtkxPackage } from "./manifest.js";
 
-type SupportedName = "npm" | "pnpm" | "yarn";
+type SupportedName = RegistryClient["name"];
 
-type Installer = {
-    name: SupportedName;
-    root: string;
-    packageManager: PackageManager;
-    isYarnClassic: boolean;
-};
+type Installer = RegistryClient & { packageManager: PackageManager };
 
 const SUPPORTED_NAMES: readonly string[] = ["npm", "pnpm", "yarn"] satisfies SupportedName[];
 const RELEASE_PACKAGE = "@gtkx/cli";
-const QUERY_OUTPUT_LIMIT = 64 * 1024 * 1024;
+const PEER_FIELDS = ["peerDependencies", "peerDependenciesMeta"];
 const NPM_LOCKFILE = "package-lock.json";
 const NODE_MODULES_SEGMENT = "node_modules/";
 
-const RegistryDocumentSchema = z.object({
-    "dist-tags": z.record(z.string(), z.string()),
-    versions: z.array(z.string()),
+const PeersSchema = z.object({
+    peerDependencies: z.record(z.string(), z.string()).default({}),
+    peerDependenciesMeta: z.record(z.string(), z.object({ optional: z.boolean().optional() })).default({}),
 });
 
-const RegistryOutputSchema = z.union([
-    RegistryDocumentSchema,
-    z.tuple([RegistryDocumentSchema]).transform(([document]) => document),
-]);
-
-const YarnClassicLineSchema = z.object({ type: z.literal("inspect"), data: RegistryDocumentSchema });
-
 const NpmLockfileSchema = z.looseObject({ packages: z.record(z.string(), z.unknown()).optional() });
-
-type RegistryDocument = z.infer<typeof RegistryDocumentSchema>;
 
 const execFileAsync = promisify(execFile);
 
 const isSupportedName = (name: string): name is SupportedName => SUPPORTED_NAMES.includes(name);
 
-const runQuiet = async (command: string, args: string[], cwd: string, signal?: AbortSignal): Promise<string> => {
-    const { stdout } = await execFileAsync(command, args, {
-        cwd,
-        encoding: "utf8",
-        maxBuffer: QUERY_OUTPUT_LIMIT,
-        signal,
-    });
-
-    return stdout;
-};
-
 const majorVersion = async (packageManager: PackageManager, root: string): Promise<string | undefined> =>
     packageManager.majorVersion ??
-    (packageManager.name === "yarn" ? (await runQuiet("yarn", ["--version"], root)).trim().split(".")[0] : undefined);
+    (packageManager.name === "yarn"
+        ? (await execFileAsync("yarn", ["--version"], { cwd: root, encoding: "utf8" })).stdout.trim().split(".")[0]
+        : undefined);
 
 /**
  * Detects the package manager that installs the workspace at `root` from its `packageManager` field or lockfile.
@@ -79,49 +63,61 @@ const detectInstaller = async (root: string): Promise<Installer> => {
 
     return {
         name,
+        command: [name],
         root,
         packageManager: { ...detected, ...(major !== undefined && { majorVersion: major }) },
         isYarnClassic: name === "yarn" && major === "1",
     };
 };
 
-const registryQuery = (installer: Installer): string[] => {
-    if (installer.isYarnClassic) {
-        return ["info", RELEASE_PACKAGE, "--json"];
-    }
+/**
+ * Reads the releases of the GTKX packages in `names`, and of the CLI, whose releases a project follows, from the
+ * registry. Aborting `signal` stops the queries.
+ */
+const readGtkxReleases = async (
+    installer: Installer,
+    names: string[],
+    signal?: AbortSignal,
+): Promise<PackageReleases[]> => readReleases(installer, [...new Set([RELEASE_PACKAGE, ...names])], signal);
 
-    if (installer.name === "yarn") {
-        return ["npm", "info", RELEASE_PACKAGE, "--fields", "dist-tags,versions", "--json"];
-    }
+const readRequiredPeers = async (installer: Installer, spec: string): Promise<Record<string, string>> => {
+    const { peerDependencies, peerDependenciesMeta } = PeersSchema.parse(
+        await readPublishedPackage(installer, spec, PEER_FIELDS),
+    );
 
-    return ["view", RELEASE_PACKAGE, "dist-tags", "versions", "--json"];
+    return Object.fromEntries(
+        Object.entries(peerDependencies).filter(([name]) => peerDependenciesMeta[name]?.optional !== true),
+    );
 };
 
-const parseRegistryOutput = (installer: Installer, output: string): RegistryDocument => {
-    if (!installer.isYarnClassic) {
-        return RegistryOutputSchema.parse(JSON.parse(output));
-    }
+/**
+ * Reads the peer dependencies that the project must list itself for `version` of the GTKX packages in `names`, and of
+ * the GTKX packages those require in turn, keyed by the package that requires them. npm and pnpm install peers on
+ * their own, so only Yarn has any.
+ */
+const readUninstalledPeers = async (
+    installer: Installer,
+    names: string[],
+    version: string,
+): Promise<Map<string, Record<string, string>>> => {
+    const peers: Map<string, Record<string, string>> = new Map();
+    let pending = installer.name === "yarn" ? names : [];
 
-    for (const line of output.split("\n").filter((entry) => entry.trim().length > 0)) {
-        const parsed = YarnClassicLineSchema.safeParse(JSON.parse(line));
-
-        if (parsed.success) {
-            return parsed.data.data;
-        }
-    }
-
-    throw new Error(`yarn info printed no release information for ${RELEASE_PACKAGE}`);
-};
-
-const readReleases = async (installer: Installer, signal?: AbortSignal): Promise<RegistryDocument> => {
-    try {
-        return parseRegistryOutput(
-            installer,
-            await runQuiet(installer.name, registryQuery(installer), installer.root, signal),
+    while (pending.length > 0) {
+        const required = await Promise.all(
+            pending.map(async (name) => [name, await readRequiredPeers(installer, `${name}@${version}`)] as const),
         );
-    } catch (error) {
-        throw new Error(`Cannot read the ${RELEASE_PACKAGE} releases through ${installer.name}.`, { cause: error });
+
+        for (const [name, ranges] of required) {
+            peers.set(name, ranges);
+        }
+
+        pending = [...new Set(required.flatMap(([, ranges]) => Object.keys(ranges)))].filter(
+            (name) => isGtkxPackage(name) && !peers.has(name),
+        );
     }
+
+    return peers;
 };
 
 /**
@@ -138,13 +134,20 @@ const getDistTag = (version: string): string => {
 };
 
 /**
+ * The newest release that the dist-tag names for any of the packages, which move to it one at a time while it is
+ * being published.
+ */
+const findTaggedRelease = (releases: PackageReleases[], tag: string): string | undefined =>
+    rsort(releases.flatMap(({ distTags }) => distTags[tag] ?? []))[0];
+
+/**
  * The newest release a project on `currentVersion` follows: the newest on its own dist-tag, or the `latest`
  * release once that one is newer, so that a prerelease moves on to the stable release superseding it.
  */
-const newestFollowedRelease = (releases: RegistryDocument, currentVersion: string): string => {
+const newestFollowedRelease = (releases: PackageReleases[], currentVersion: string): string => {
     const tag = getDistTag(currentVersion);
-    const newest = releases["dist-tags"][tag];
-    const stable = releases["dist-tags"].latest;
+    const newest = findTaggedRelease(releases, tag);
+    const stable = findTaggedRelease(releases, "latest");
 
     if (stable !== undefined && gt(stable, currentVersion) && (newest === undefined || gt(stable, newest))) {
         return stable;
@@ -163,33 +166,37 @@ const newestFollowedRelease = (releases: RegistryDocument, currentVersion: strin
     return newest;
 };
 
-/**
- * Resolves the release an upgrade moves to: `requested` when it names a published version or a dist-tag,
- * otherwise the newest release that `currentVersion` follows. Aborting `signal` stops the registry query.
- */
-const resolveTargetVersion = async (
-    installer: Installer,
-    requested: string | undefined,
-    currentVersion: string,
-    signal?: AbortSignal,
-): Promise<string> => {
-    const releases = await readReleases(installer, signal);
-
-    if (requested === undefined) {
-        return newestFollowedRelease(releases, currentVersion);
-    }
-
-    if (valid(requested) !== null && releases.versions.includes(requested)) {
+const requestedRelease = (releases: PackageReleases[], requested: string): string => {
+    if (valid(requested) !== null && releases.some(({ versions }) => versions.includes(requested))) {
         return requested;
     }
 
-    const tagged = releases["dist-tags"][requested];
+    const tagged = findTaggedRelease(releases, requested);
 
     if (tagged === undefined) {
         throw new Error(`GTKX has no release or dist-tag ${requested}.`);
     }
 
     return tagged;
+};
+
+/**
+ * Resolves the release an upgrade moves to: `requested` when it names a published version or a dist-tag,
+ * otherwise the newest release that `currentVersion` follows. Throws when the registry lacks that release of one of
+ * the packages.
+ */
+const resolveTargetVersion = (
+    releases: PackageReleases[],
+    requested: string | undefined,
+    currentVersion: string,
+): string => {
+    const version =
+        requested === undefined
+            ? newestFollowedRelease(releases, currentVersion)
+            : requestedRelease(releases, requested);
+    assertCompleteRelease(releases, version);
+
+    return version;
 };
 
 const isGtkxLockEntry = (path: string): boolean =>
@@ -225,14 +232,21 @@ const commandOptions = (installer: Installer) => ({
 });
 
 /**
- * Installs the workspace with its package manager.
+ * Installs the versions that the workspace's lockfile selects.
+ */
+const installLockedWorkspace = async (installer: Installer): Promise<void> => {
+    await installDependencies(commandOptions(installer));
+};
+
+/**
+ * Installs the workspace with its package manager after its GTKX versions changed.
  */
 const installWorkspace = async (installer: Installer): Promise<void> => {
     if (installer.name === "npm") {
         releaseNpmLocks(installer.root);
     }
 
-    await installDependencies(commandOptions(installer));
+    await installLockedWorkspace(installer);
 };
 
 /**
@@ -245,4 +259,13 @@ const dedupeWorkspace = async (installer: Installer): Promise<void> => {
     }
 };
 
-export { dedupeWorkspace, detectInstaller, installWorkspace, type Installer, resolveTargetVersion };
+export {
+    dedupeWorkspace,
+    detectInstaller,
+    installLockedWorkspace,
+    installWorkspace,
+    type Installer,
+    readGtkxReleases,
+    readUninstalledPeers,
+    resolveTargetVersion,
+};

@@ -2,15 +2,28 @@ import * as p from "@clack/prompts";
 import { APPLICATION_ID_MAX_LENGTH, isValidApplicationId } from "@gtkx/config/internal";
 import { errorMessage, HEADLESS_DISPLAY_TOOLS, missingToolLines, tryResolveExecutable, upperFirst } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    lstatSync,
+    mkdirSync,
+    mkdtempDisposableSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { addDependency, detectPackageManager as nypmDetectPackageManager } from "nypm";
+import { maxSatisfying } from "semver";
 import { x } from "tinyexec";
 import packageManifest from "../package.json" with { type: "json" };
 import {
     PACKAGE_MANAGER_CONFIG_FILES,
     enclosingWorkspace,
+    isClassicYarn,
+    isClassicYarnPin,
+    nearestDirectory,
     packageManagerPin,
     type Workspace,
     writePackageManagerSettings,
@@ -24,6 +37,7 @@ import {
     type PackageManager,
 } from "./package-managers.js";
 import { isValidPackageName, packageNameFromDirectory, withoutAccents } from "./project-name.js";
+import { assertCompleteRelease, readReleases, type RegistryClient } from "./registry.js";
 import { listTemplates, renderFile, type TemplateContext } from "./templates.js";
 import { addWorkspaceMcpServer } from "./workspace-mcp.js";
 
@@ -78,6 +92,7 @@ type SpinnerStep = {
 };
 
 const selfVersion = packageManifest.version;
+const GTKX_RANGE = `^${selfVersion}`;
 const ICON_TEMPLATE_NAME = "icon.svg";
 const TYPESCRIPT_VERSION = "^6.0.3";
 const DEPENDENCY_RANGES: Record<string, string | undefined> = {
@@ -688,11 +703,13 @@ const withoutInheritedScriptPolicy = async (run: () => Promise<void>): Promise<v
     }
 };
 
+const isGtkxPackage = (name: string): boolean => name.startsWith("@gtkx/");
+
 const dependencyVersions = (names: string[]): Record<string, string> =>
     Object.fromEntries(
         names.map((dependency) => {
-            if (dependency.startsWith("@gtkx/")) {
-                return [dependency, `^${selfVersion}`];
+            if (isGtkxPackage(dependency)) {
+                return [dependency, GTKX_RANGE];
             }
 
             const range = DEPENDENCY_RANGES[dependency];
@@ -881,6 +898,61 @@ const printNextSteps = (resolved: ResolvedOptions): void => {
     p.note(`${installStep}${devCmd}${testingNote}`, `Run in ${resolved.root}`);
 };
 
+const packageManagerCommand = (name: PackageManager): RegistryClient["command"] =>
+    name !== "npm" && tryResolveExecutable("corepack") !== undefined ? ["corepack", name] : [name];
+
+const assertInstallableRelease = async (client: RegistryClient, names: string[]): Promise<void> => {
+    const releases = await readReleases(client, names);
+    const published = releases.flatMap(({ versions }) => versions);
+    assertCompleteRelease(releases, maxSatisfying(published, GTKX_RANGE) ?? selfVersion);
+};
+
+/**
+ * Checks that the registry holds every GTKX package of the release the project will install, reading the registry
+ * settings that apply where the project goes. Yarn 2 and newer answer only inside a project, so outside a workspace
+ * they are asked from a temporary one there.
+ */
+const checkRelease = async (
+    { packageManager, root, workspace }: ResolvedOptions,
+    pin: string | null,
+    names: string[],
+): Promise<void> => {
+    const isYarnClassic =
+        packageManager === "yarn" && (workspace === null ? isClassicYarnPin(pin) : isClassicYarn(workspace.root));
+    const client: RegistryClient = {
+        name: packageManager,
+        command: packageManagerCommand(packageManager),
+        root: workspace?.root ?? nearestDirectory(root),
+        isYarnClassic,
+    };
+
+    if (packageManager !== "yarn" || isYarnClassic || workspace !== null) {
+        await assertInstallableRelease(client, names);
+
+        return;
+    }
+
+    using project = mkdtempDisposableSync(join(client.root, ".create-gtkx-"));
+    writeFileSync(join(project.path, "package.json"), JSON.stringify({ packageManager: pin }));
+    await assertInstallableRelease({ ...client, root: project.path }, names);
+};
+
+const checkInstallableRelease = async (
+    resolved: ResolvedOptions,
+    pin: string | null,
+    devDependencies: string[],
+): Promise<void> => {
+    await runWithSpinner({
+        pending: "Checking the GTKX release...",
+        done: "GTKX release found",
+        failed: "Cannot install GTKX",
+        run: () => checkRelease(resolved, pin, [...DEPENDENCIES, ...devDependencies].filter(isGtkxPackage)),
+        explain: () => {
+            p.log.info("No project was created. To create one without installing it, pass --skip-install.");
+        },
+    });
+};
+
 const createProjectStructure = async (root: string, resolved: ResolvedOptions, plan: ScaffoldPlan): Promise<void> => {
     await runWithSpinner({
         pending: "Creating project structure...",
@@ -905,6 +977,11 @@ const scaffold = async (options: CreateOptions = {}): Promise<void> => {
     assertTargetIsDirectory(root, resolved.target);
     const plan = await planScaffoldProject(root, resolved);
     await validateTargetAvailability(root, resolved.target, options, plan.changes);
+
+    if (resolved.shouldInstallDependencies) {
+        await checkInstallableRelease(resolved, plan.packageManagerPin, devDeps);
+    }
+
     await createProjectStructure(root, resolved, plan);
     writeDependencies(root, devDeps);
     reportCompletedChanges(plan.changes);

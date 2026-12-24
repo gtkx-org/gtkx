@@ -1,6 +1,13 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { type DependencyField, isGtkxPackage, type Manifest, manifestPath, readManifest } from "../upgrade/manifest.js";
+import {
+    type DependencyField,
+    dependencyNames,
+    isGtkxPackage,
+    type Manifest,
+    manifestPath,
+    readManifest,
+} from "../upgrade/manifest.js";
 
 const PROJECT_FIELDS: readonly DependencyField[] = ["dependencies", "devDependencies", "optionalDependencies"];
 const PACKAGE_FIELDS: readonly DependencyField[] = ["dependencies", "optionalDependencies", "peerDependencies"];
@@ -25,6 +32,10 @@ const installedDirectory = (from: string, name: string): string | null => {
     }
 };
 
+/**
+ * Whether the resolved `directory` of a dependency lies outside any `node_modules`, so that the package manager
+ * linked it from source.
+ */
 const isLinkedSource = (directory: string): boolean => !directory.split(sep).includes("node_modules");
 
 /**
@@ -39,7 +50,7 @@ const linkedSourcePackages = (root: string): string[] => {
     const sources: Set<string> = new Set([project]);
 
     const visit = (directory: string, manifest: Manifest, fields: readonly DependencyField[]): void => {
-        for (const name of new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {})))) {
+        for (const name of dependencyNames(manifest, fields)) {
             const linked = isGtkxPackage(name) ? null : installedDirectory(directory, name);
 
             if (linked !== null && isLinkedSource(linked) && !sources.has(linked)) {
@@ -88,7 +99,7 @@ const libraryPackages = (root: string): string[] => {
         for (const [directory, fields] of level) {
             const manifest = readManifest(directory);
 
-            for (const name of new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {})))) {
+            for (const name of dependencyNames(manifest, fields)) {
                 const library = isGtkxPackage(name) ? null : installedDirectory(directory, name);
 
                 if (library !== null && !found.has(library) && usesApplicationSources(readManifest(library))) {
@@ -107,6 +118,7 @@ const libraryPackages = (root: string): string[] => {
 };
 
 export {
+    ALL_FIELDS,
     applicationSourcePackages,
     installedDirectory,
     isLinkedSource,
