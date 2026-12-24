@@ -15,8 +15,8 @@ const IN_NATIVE: u64 = 1;
 
 /// How long one turn of the main loop runs queued work before it leaves the rest to a later turn, so
 /// that frames and input go on while a large batch is released. The turn after one that left work
-/// may run as long as the rest of the program ran in between, so that work queued faster than one
-/// budget a turn can release does not pile up. A single piece of work, such as the release of a
+/// may run half as long as the rest of the program ran in between, so that work queued faster than
+/// one budget a turn can release does not pile up. A single piece of work, such as the release of a
 /// window with many children, is never split.
 const CLEANUP_BUDGET: Duration = Duration::from_millis(1);
 
@@ -292,7 +292,7 @@ fn run_attached() {
                 .yielded_at
                 .take()
                 .map_or(CLEANUP_BUDGET, |yielded_at| {
-                    yielded_at.elapsed().max(CLEANUP_BUDGET)
+                    (yielded_at.elapsed() / 2).max(CLEANUP_BUDGET)
                 });
             Some((std::mem::take(&mut queue.pending), budget))
         }

@@ -22,16 +22,22 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         async () => {
             const longBudgetMs = 12;
             const callMs = 0.5;
-            const short: unknown = JSON.parse(await runFixture("budget", "0.1"));
-            const long: unknown = JSON.parse(await runFixture("budget", String(longBudgetMs)));
+            const callsInIdleTurn = 1;
+            const measureCallsPerTurn = async (budgetMs: number): Promise<number> => {
+                const measured: unknown = JSON.parse(await runFixture("budget", String(budgetMs)));
+                expect(measured).toHaveProperty("timers", 3);
+                if (typeof measured !== "object" || measured === null || !("mostCallsPerTurn" in measured)) {
+                    throw new Error("The scheduler fixture did not return a dispatch count");
+                }
 
-            expect(short).toEqual({ firstTurnCalls: 1, mostCallsPerTurn: 1, timers: 3 });
-            expect(long).toHaveProperty("timers", 3);
-            if (typeof long !== "object" || long === null || !("mostCallsPerTurn" in long)) {
-                throw new Error("The scheduler fixture did not return a dispatch count");
-            }
-            expect(long.mostCallsPerTurn).toBeGreaterThan(1);
-            expect(long.mostCallsPerTurn).toBeLessThanOrEqual(longBudgetMs / callMs);
+                return Number(measured.mostCallsPerTurn);
+            };
+            const short = await measureCallsPerTurn(0.1);
+            const long = await measureCallsPerTurn(longBudgetMs);
+
+            expect(short).toBeLessThanOrEqual(1 + callsInIdleTurn);
+            expect(long).toBeGreaterThan(1 + callsInIdleTurn);
+            expect(long).toBeLessThanOrEqual(longBudgetMs / callMs + callsInIdleTurn);
         },
         20_000,
     );
@@ -78,6 +84,16 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
             mode: "timeout",
             title: "dispatches idle and delayed GLib sources",
             output: '["idle","timeout"]',
+        },
+        {
+            mode: "idle-behind-frame",
+            title: "runs idle GLib work behind a frame that spends the dispatch budget on every turn",
+            output: "true",
+        },
+        {
+            mode: "idle-behind-input",
+            title: "runs idle GLib work while a descriptor that takes the dispatch budget to handle stays ready",
+            output: "true",
         },
         {
             mode: "continued",

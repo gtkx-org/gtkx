@@ -156,11 +156,14 @@ describe("cancelling a promisified method with an AbortSignal", () => {
 
     it("aborts a GTK dialog", async () => {
         const controller = new AbortController();
+        const reason = new Error("stopped the dialog");
         const choice = new Gtk.ColorDialog().chooseRgba(null, null, controller.signal);
-        await act(() => {
-            controller.abort();
-        });
 
-        await expect(choice).rejects.toBe(controller.signal.reason);
+        await Promise.all([
+            expect(choice).rejects.toBe(reason),
+            act(() => {
+                controller.abort(reason);
+            }),
+        ]);
     });
 });

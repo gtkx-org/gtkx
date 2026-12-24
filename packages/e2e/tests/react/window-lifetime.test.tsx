@@ -403,6 +403,22 @@ it("releases a collected object while an idle callback at default priority stays
     }
 });
 
+it("releases a collected object while a callback spends the dispatch budget on every turn of a busy host", async () => {
+    const witness = finalizationWitness(new GObject.Object());
+
+    for (let turn = 0; turn < 50; turn++) {
+        GLib.idleAdd(GLib.PRIORITY_DEFAULT, () => {
+            GLib.usleep(5_000);
+
+            return GLib.SOURCE_REMOVE;
+        });
+        await settle();
+        collectGarbage();
+    }
+
+    expect(isNativeHandleAlive(witness)).toBe(false);
+});
+
 it("gives an idle callback turns while it releases a large batch of collected objects", async () => {
     const labels = Array.from({ length: 10_000 }, () => new Gtk.Label());
     const handles = labels.map(getHandle);
