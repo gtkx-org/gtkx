@@ -48,8 +48,8 @@ const unreadableFontError = (filePath: string): string =>
 
 const unstagedFontError = (filePath: string, importer: string): string =>
     `${filePath} was not staged before the toolkit started, so ${importer} would resolve its family to a ` +
-    "fallback font. Fonts are staged from ?font imports found in source files under the project root; move " +
-    "the import there, or restart to pick it up.";
+    "fallback font. Fonts are staged from ?font imports found in source files under the project root and in the " +
+    "packages it depends on; move the import there, or restart to pick it up.";
 
 const resolveFontId = async (
     ctx: ResolveContext,

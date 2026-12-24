@@ -54,11 +54,11 @@ const sourceDirFor = (root: string): string => {
     return existsSync(sourceDir) ? sourceDir : root;
 };
 
-const discoverSourceFiles = (dir: string): string[] =>
+const discoverSourceFiles = (dir: string, exclude: readonly string[] = PROJECT_FILE_EXCLUDES): string[] =>
     sortStringsBy(
         globSync(PROJECT_FILES, {
             cwd: dir,
-            exclude: PROJECT_FILE_EXCLUDES,
+            exclude,
             withFileTypes: true,
         })
             .filter((entry) => entry.isFile())
@@ -107,7 +107,7 @@ const projectImportDirs = (root: string): string[] => [
 ];
 
 const discoverSourceFilesIn = (dirs: readonly string[]): string[] =>
-    sortStringsBy([...new Set(dirs.flatMap(discoverSourceFiles))], (path) => path);
+    sortStringsBy([...new Set(dirs.flatMap((dir) => discoverSourceFiles(dir)))], (path) => path);
 
 const staticImportSources = (module: ParsedModule): string[] => [
     ...module.staticImports.map((statement) => statement.moduleRequest.value),

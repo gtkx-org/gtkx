@@ -4,12 +4,20 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseFontSpecifier } from "../vite-plugins/asset-specifier.js";
 import { fontFileName, FONTS_DIR } from "./font-path.js";
-import { discoverSourceFiles, importsIn, type SourceImport, sourceLanguage } from "./source-imports.js";
+import { isLinkedSource, libraryPackages, linkedSourcePackages } from "./linked-packages.js";
+import {
+    discoverSourceFiles,
+    discoverSourceFilesIn,
+    importsIn,
+    type SourceImport,
+    sourceLanguage,
+} from "./source-imports.js";
 import type { RetainedStagingDir } from "./staging-dir.js";
 
 type FontStagingStatus = "absent" | "staged" | "unmanaged";
 
 const FONT_QUERY = "?font";
+const INSTALLED_PACKAGE_EXCLUDES = ["**/node_modules/**"];
 
 const isRelativeImport = (source: string): boolean => source.startsWith("./") || source.startsWith("../");
 
@@ -60,8 +68,13 @@ const hasFontImportMention = (filePath: string): boolean => {
     }
 };
 
+const installedLibraryFiles = (root: string): string[] =>
+    libraryPackages(root)
+        .filter((directory) => !isLinkedSource(directory))
+        .flatMap((directory) => discoverSourceFiles(directory, INSTALLED_PACKAGE_EXCLUDES));
+
 const projectFontFiles = (root: string): string[] => {
-    const files = discoverSourceFiles(root)
+    const files = [...discoverSourceFilesIn([root, ...linkedSourcePackages(root)]), ...installedLibraryFiles(root)]
         .filter(hasFontImportMention)
         .flatMap(importsIn)
         .map((entry) => fontFileFor(root, entry))
