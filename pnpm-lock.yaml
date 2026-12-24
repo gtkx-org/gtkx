@@ -642,6 +642,9 @@ importers:
       nypm:
         specifier: ^0.6.12
         version: 0.6.12
+      oxc-parser:
+        specifier: 0.163.0
+        version: 0.163.0
       postcss:
         specifier: ^8.5.35
         version: 8.5.35
