@@ -158,9 +158,14 @@ const sendButton = (pointer: DisplayPointer, button: number, isPressed: boolean)
     pointer.client.request(pointer.device, FRAME, []);
 };
 
-/** Presses or releases the primary button where the pointer is. */
-const setButton = async (pointer: DisplayPointer, display: Gdk.Display, isPressed: boolean): Promise<void> => {
-    sendButton(pointer, Gdk.BUTTON_PRIMARY, isPressed);
+/** Presses or releases a button, the primary one by default, where the pointer is. */
+const setButton = async (
+    pointer: DisplayPointer,
+    display: Gdk.Display,
+    isPressed: boolean,
+    button: number = Gdk.BUTTON_PRIMARY,
+): Promise<void> => {
+    sendButton(pointer, button, isPressed);
     await settle(pointer, display);
 };
 
@@ -285,6 +290,15 @@ const isPointerTarget = (widget: Gtk.Widget, point: Point): boolean => {
     return picked !== null && (picked === widget || picked.isAncestor(widget));
 };
 
+/** The widget GTK picks under the display's pointer, or null when the pointer is over no window of the app. */
+const pickUnderPointer = (display: Gdk.Display): Gtk.Widget | null => {
+    const [surface, x, y] = getPointerDevice(display).getSurfaceAtPosition();
+    const native = surface === null ? null : nativeWidgetFor(surface);
+    const [shadowX, shadowY] = native?.getSurfaceTransform() ?? [0, 0];
+
+    return native?.pick(x - shadowX, y - shadowY, Gtk.PickFlags.DEFAULT) ?? null;
+};
+
 /** The compositor's handles for the windows on the display, by title. */
 const listWindowHandles = async ({ client }: DisplayPointer): Promise<Map<string, number>> => {
     const handles: Map<string, number> = new Map();
@@ -339,6 +353,24 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
 const isReachable = (widget: Gtk.Widget, point: Point): boolean =>
     isPointerTarget(widget, point) && isOnDisplay(widget.getDisplay(), estimateDisplayPoint(widget, point));
 
+/** Where a point of a widget is: on its surface, in the nearest point Wayland can express, and probably on the display. */
+type Aim = SurfacePoint & { estimate: Point };
+
+/** Aims at a point of a widget where it is now. Rejects when a pointer there would land on another widget. */
+const getAim = (widget: Gtk.Widget, point: Point): Aim => {
+    if (!isPointerTarget(widget, point)) {
+        throw usageError(new Error(NOT_POINTER_TARGET));
+    }
+
+    const target = toSurfacePoint(widget, point);
+
+    return {
+        surface: target.surface,
+        point: { x: toSubpixel(target.point.x), y: toSubpixel(target.point.y) },
+        estimate: clampToDisplay(widget.getDisplay(), estimateDisplayPoint(widget, point)),
+    };
+};
+
 /**
  * The most moves it takes to reach a point of a window that grew behind another one: to where the point probably is and
  * to the middle of the monitor, to both again once the window is raised, and to where GDK's report puts the point.
@@ -357,18 +389,11 @@ const REACH_MOVES = 5;
  * the pointer has not landed on the point after `actionabilityTimeout` and at least `REACH_MOVES` moves, as each move
  * waits for a frame, which takes long on a slow machine.
  */
-const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
-    if (!isPointerTarget(widget, point)) {
-        throw usageError(new Error(NOT_POINTER_TARGET));
-    }
-
-    const display = widget.getDisplay();
+const reach = async (pointer: DisplayPointer, { surface: goalSurface, point: aim, estimate }: Aim): Promise<Point> => {
+    const display = goalSurface.getDisplay();
     const device = getPointerDevice(display);
-    const target = toSurfacePoint(widget, point);
-    const aim = { x: toSubpixel(target.point.x), y: toSubpixel(target.point.y) };
-    const monitor = getMonitorArea(target.surface);
+    const monitor = getMonitorArea(goalSurface);
     const middle = { x: monitor.x + monitor.width / 2, y: monitor.y + monitor.height / 2 };
-    const estimate = clampToDisplay(display, estimateDisplayPoint(widget, point));
     let at = estimate;
     const deadline = now() + getConfig().actionabilityTimeout;
 
@@ -376,7 +401,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
         await moveTo(pointer, display, at);
         const [surface, x, y] = device.getSurfaceAtPosition();
 
-        if (surface === target.surface && isOnPoint(x, aim.x) && isOnPoint(y, aim.y)) {
+        if (surface === goalSurface && isOnPoint(x, aim.x) && isOnPoint(y, aim.y)) {
             return at;
         }
 
@@ -385,7 +410,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
         }
 
         const landed = surface === null ? null : toToplevelPoint({ surface, point: { x, y } });
-        const goal = toToplevelPoint({ surface: target.surface, point: aim });
+        const goal = toToplevelPoint({ surface: goalSurface, point: aim });
 
         if (landed?.surface === goal.surface) {
             at = { x: at.x + goal.point.x - landed.point.x, y: at.y + goal.point.y - landed.point.y };
@@ -436,14 +461,17 @@ const closeDisplayPointer = async (pointer: DisplayPointer, display: Gdk.Display
 };
 
 export {
+    clampToDisplay,
     clickButton,
     estimateDisplayPoint,
     closeDisplayPointer,
+    getAim,
     isHeadlessDisplay,
     isReachable,
     moveTo,
     openDisplayPointer,
     getPointerDevice,
+    pickUnderPointer,
     reach,
     setButton,
     turnWheel,

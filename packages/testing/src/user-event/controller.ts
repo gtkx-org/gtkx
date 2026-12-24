@@ -117,10 +117,14 @@ const runsFor = (controller: Gtk.EventController, owner: Gtk.Widget, target: Gtk
     controller.getPropagationPhase() !== Gtk.PropagationPhase.NONE &&
     receivesEventsFor(owner, controller.getPropagationLimit(), target);
 
-const findControllerOwner = <T extends Gtk.EventController>(
+/**
+ * Returns the controllers of the given type that GTK runs for an event on the target, on the target or its nearest
+ * ancestor that has one, or null when there are none.
+ */
+const queryControllerOwner = <T extends Gtk.EventController>(
     target: Gtk.Accessible,
     controllerType: ControllerConstructor<T>,
-): ControllerOwner<T> => {
+): ControllerOwner<T> | null => {
     const origin = requireWidget(target);
     let widget: Gtk.Widget | null = origin;
 
@@ -137,13 +141,27 @@ const findControllerOwner = <T extends Gtk.EventController>(
         widget = widget.getParent();
     }
 
-    throw usageError(new Error(`No ${controllerType.name} controller is attached to the widget or its ancestors`));
+    return null;
+};
+
+const findControllerOwner = <T extends Gtk.EventController>(
+    target: Gtk.Accessible,
+    controllerType: ControllerConstructor<T>,
+): ControllerOwner<T> => {
+    const owner = queryControllerOwner(target, controllerType);
+
+    if (owner === null) {
+        throw usageError(new Error(`No ${controllerType.name} controller is attached to the widget or its ancestors`));
+    }
+
+    return owner;
 };
 
 export {
     controllersOn,
     queryAllControllers,
     queryController,
+    queryControllerOwner,
     getAllControllers,
     getController,
     findControllerOwner,

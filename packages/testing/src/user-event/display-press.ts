@@ -3,6 +3,7 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import {
     closeDisplayPointer,
     type DisplayPointer,
+    getAim,
     isHeadlessDisplay,
     isReachable,
     openDisplayPointer,
@@ -12,6 +13,7 @@ import {
     findDismissedPopovers,
     lendPointer,
     type PointerOptions,
+    type Point,
     pointerPoint,
     pressTargetFor,
 } from "./pointer-sequence.js";
@@ -30,14 +32,15 @@ const canUseDisplayPointer = (state: UserEventState, widget: Gtk.Widget, at: Poi
     findDismissedPopovers(pressTargetFor(widget, at)).length === 0;
 
 /**
- * Moves the headless display's pointer onto a point of the widget, or its center, runs `act` there and moves the
- * pointer off the window again. GTK handles its input as a user's, so handlers read a real event.
+ * Moves the headless display's pointer onto a point of the widget, or its center, runs `act` there, with that point
+ * of the display, and moves the pointer off the window again. GTK handles its input as a user's, so handlers read a
+ * real event.
  */
 const useDisplayPointer = async (
     state: UserEventState,
     widget: Gtk.Widget,
     at: PointerOptions | undefined,
-    act: (pointer: DisplayPointer, display: Gdk.Display) => Promise<void>,
+    act: (pointer: DisplayPointer, display: Gdk.Display, from: Point) => Promise<void>,
 ): Promise<void> => {
     const pointer = await openDisplayPointer();
     const display = widget.getDisplay();
@@ -45,8 +48,8 @@ const useDisplayPointer = async (
 
     await lendPointer(state, async () => {
         try {
-            await reach(pointer, widget, pointerPoint(widget, at));
-            await act(pointer, display);
+            const from = await reach(pointer, getAim(widget, pointerPoint(widget, at)));
+            await act(pointer, display, from);
         } finally {
             await closeDisplayPointer(pointer, display);
         }

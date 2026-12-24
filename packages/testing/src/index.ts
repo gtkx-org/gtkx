@@ -95,6 +95,7 @@ export type {
     DragOptions,
     DropContent,
     DropOptions,
+    HeldDrag,
     PointerInput,
     PointerOptions,
     ScrollDelta,

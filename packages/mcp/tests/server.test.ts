@@ -88,6 +88,8 @@ describe("MCP server", () => {
             if (request.method === "app.getWindows")
                 return Promise.resolve({ windows: [{ id: "window", title: "Example" }] });
             if (request.method === "widget.getTree") return Promise.resolve({ tree: "Application > Button" });
+            if (request.method === "widget.dragAndDrop" && request.params?.hold === true)
+                return Promise.resolve({ success: true, isHeld: true });
             return Promise.resolve({ clicked: request.params?.widgetId });
         };
         try {
@@ -110,6 +112,16 @@ describe("MCP server", () => {
                     targetWidgetId: "label",
                 }),
             ).toBe("Dragged and dropped");
+            expect(
+                await textResult(session.client, "gtkx_drag_and_drop", {
+                    sourceWidgetId: "button",
+                    targetWidgetId: "label",
+                    hold: true,
+                }),
+            ).not.toBe("Dragged and dropped");
+            expect(await textResult(session.client, "gtkx_drag_and_drop", { targetWidgetId: "label" })).toBe(
+                "Dragged and dropped",
+            );
             expect(
                 await textResult(session.client, "gtkx_pointer", { widgetId: "button", input: "[MouseRight]" }),
             ).toBe("Applied [MouseRight]");

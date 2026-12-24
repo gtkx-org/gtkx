@@ -216,15 +216,17 @@ const slideParams: z.ZodObject<{ widgetId: z.ZodString; value: z.ZodNumber }> = 
 });
 
 const dragAndDropParams: z.ZodObject<{
-    sourceWidgetId: z.ZodString;
+    sourceWidgetId: z.ZodOptional<z.ZodString>;
     targetWidgetId: z.ZodString;
     x: z.ZodOptional<z.ZodNumber>;
     y: z.ZodOptional<z.ZodNumber>;
+    hold: z.ZodOptional<z.ZodBoolean>;
 }> = z.object({
-    sourceWidgetId: z.string(),
+    sourceWidgetId: z.string().optional(),
     targetWidgetId: z.string(),
     x: z.number().optional(),
     y: z.number().optional(),
+    hold: z.boolean().optional(),
 });
 
 const fireEventParams: z.ZodObject<{

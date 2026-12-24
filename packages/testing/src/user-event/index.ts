@@ -171,20 +171,23 @@ type UserEvent = {
      */
     longPress: (widget: Gtk.Accessible, x?: number, y?: number) => Promise<void>;
     /**
-     * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so drag
-     * gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
+     * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
+     * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
      * pressed button run. GTK's own click gestures take a primary press as they do for a user: an entry, a selectable
-     * label or a spin button's button claims it at once, so the gestures around it receive nothing, and a button claims
-     * the release, so they emit `cancel` before `drag-end`. A drag that starts outside an open autohide popover only
-     * closes it. The drags of GTK's own widgets, such as a text selection or a pane's handle, do not run. As the press
-     * grabs the pointer, the motion controllers of the widget it lands on and of its ancestors receive `motion` at each
-     * offset, even past the widget's edge, and those of other widgets receive nothing. GTK lays the window out after
-     * each motion and reports the next one from where the widget is by then, so a widget that moves by the offsets it
-     * receives falls behind the pointer, as it does for a user. No widget receives `enter` or `leave`, so hover the
-     * start point first when a handler needs the pointer inside the widget. Under `future.v3PointerCrossings`, the
-     * pointer first moves onto the start point as `hover` moves it, and at the release it crosses from the widget it
-     * was pressed on onto the widget under it, before the gestures receive the release. Rejects when neither the widget
-     * nor an ancestor has a drag gesture.
+     * label or a spin button's button claims it at once, so the gestures around it receive nothing, and a button
+     * claims the release, so they emit `cancel` before `drag-end`. A drag that starts outside an open autohide popover
+     * only closes it. The drags of GTK's own widgets, such as a text selection or a pane's handle, do not run, except
+     * for those of a `GtkColumnView`'s titles: on the headless display, while no button or modifier is held and the
+     * start point is in view, its pointer drags the title, which resizes the column at its edge and reorders it
+     * elsewhere. The columns stay in place where GTK does not let a user reorder them either, because the title claims
+     * the press. As the press grabs the pointer, the motion controllers of the widget it lands on and of its ancestors
+     * receive `motion` at each offset, even past the widget's edge, and those of other widgets receive nothing. GTK
+     * lays the window out after each motion and reports the next one from where the widget is by then, so a widget
+     * that moves by the offsets it receives falls behind the pointer, as it does for a user. No widget receives
+     * `enter` or `leave`, so hover the start point first when a handler needs the pointer inside the widget. Under
+     * `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the
+     * release it crosses from the widget it was pressed on onto the widget under it, before the gestures receive the
+     * release. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
@@ -202,27 +205,34 @@ type UserEvent = {
     /**
      * Drops the content on a point of the widget, or its center, with the headless display's pointer, as a drag from
      * another app that allows every action: the pointer moves to the point and presses there, a press no widget
-     * receives, a drag of the content begins and the button is released. GTK runs the drop as it does for a user, so
-     * drop targets get a `Gdk.Drop` and run `accept`, and motion controllers there see the pointer enter. Resolves
-     * once the drop ends, whether a target took it or refused it. The display's pointer does not see the modifiers
-     * held with `keyboard`, so the drop cannot carry an action chosen with them, such as a copy with Control. When
-     * another window of the app covers the point, the widget's window is raised and becomes active. Rejects when
-     * neither the widget nor an ancestor has a drop target, or the pointer cannot reach the point, as when the widget
-     * is scrolled out of view or in a popover.
+     * receives, a drag of the content begins and the button is released. A `Gdk.ContentProvider` drops content by MIME
+     * type, such as a link from a web browser. GTK runs the drop as it does for a user, so drop targets get a
+     * `Gdk.Drop` and run `accept`, and motion controllers there see the pointer enter. Resolves once the drop ends,
+     * whether a target took it or refused it. With `whileOver`, the drag rests on the widget before the button is
+     * released, and can go on to another one. The display's pointer does not see the modifiers held with `keyboard`,
+     * so the drop cannot carry an action chosen with them, such as a copy with Control. When another window of the app
+     * covers the point, the widget's window is raised and becomes active. Rejects when no drop target is attached to
+     * the widget the drag ends on or an ancestor, or the pointer cannot reach the point, as when the widget is scrolled
+     * out of view or in a popover.
      */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
      * Drags from the source widget's center to a point of the target, or its center, with the headless display's
      * pointer and releases the button there. The pointer rests after the press until GTK's drag sources take a motion,
-     * so an item can be dragged out of a list that selects with a rubber band. The drag sources of the source widget or
-     * its nearest ancestor that has one begin the drag with their content, or with the given content when they provide
-     * none, and GTK runs the drag and the drop as it does for a user. Resolves once the drag ends, whether the target
-     * took the drop or refused it. As with `drop`, the drop cannot carry an action chosen with modifiers held with
-     * `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves onto the source as `hover` moves it, and
-     * leaves the widgets there once the drag has begun, so a handle that shows only on hover can be dragged. The window
-     * of either widget is raised as for {@link UserEvent.drop}. Rejects when neither the source nor an ancestor has a drag source, no drag begins, content is given to drag sources that
-     * provide their own, neither the target nor an ancestor has a drop target, or the pointer cannot reach the target
-     * as for {@link UserEvent.drop}.
+     * so an item can be dragged out of a list that selects with a rubber band. The drag sources of the source widget
+     * or its nearest ancestor that has one begin the drag with their content, or with the given content when they
+     * provide none, and GTK runs the drag and the drop as it does for a user. A widget can also begin the drag itself,
+     * as a tab of an `AdwTabBar` or a `GtkNotebook` and the selected text of an entry do. A tab dragged onto another
+     * one of the same tab bar or notebook is reordered, as is a title dragged onto another one of the same reorderable
+     * `GtkColumnView`, which GTK does without a drag. The columns stay in place where GTK does not let a user reorder
+     * them either, because the title claims the press. Resolves once the drag ends, whether the target took the drop
+     * or refused it. With `whileOver`, the drag rests on the target before the button is released, and can go on to a
+     * widget that has appeared meanwhile. As with `drop`, the drop cannot carry an action chosen with modifiers held
+     * with `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves onto the source as `hover` moves it,
+     * and leaves the widgets there once the drag has begun, so a handle that shows only on hover can be dragged. The
+     * window of either widget is raised as for {@link UserEvent.drop}. Rejects when no drag begins, content is given
+     * without a drag source or to drag sources that provide their own, no drop target is attached to the widget the
+     * drag ends on or an ancestor, or the pointer cannot reach the target as for {@link UserEvent.drop}.
      */
     dragAndDrop: (
         source: Gtk.Accessible,
@@ -367,7 +377,7 @@ const silently =
 /** Whether anything on the widget or its ancestors is known to have handled a click. */
 type ClickReport = { isHandled: boolean };
 
-/** Whether a drop target took the drop at the end of a drag, rather than refusing it. */
+/** Whether a drop target took the drop at the end of a drag, or GTK reordered the dragged tab or column. */
 type DragAndDropReport = { isDropped: boolean };
 
 /** Whether a scroll controller or a scrolled window on the widget or its ancestors handled a scroll. */
@@ -520,6 +530,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
 }
 
 export type { ScrollDelta } from "./scroll.js";
+export { endActiveDrags, type HeldDrag } from "./display-drag.js";
 export type { DragOffset, DragOptions, DropContent, DropOptions, StylusOptions, StylusSample } from "./gesture.js";
 export type { TabOptions } from "./keyboard.js";
 export type { PointerInput } from "./pointer.js";

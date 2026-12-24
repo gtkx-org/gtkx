@@ -23,7 +23,7 @@ import { logRoles } from "./role-helpers.js";
 import { clearScreen, setScreen } from "./screen.js";
 import { captureScreen } from "./screenshot.js";
 import { type Container, roots, TOPLEVELS } from "./traversal.js";
-import { resetClipboard, resetUserEventState } from "./user-event/index.js";
+import { endActiveDrags, resetClipboard, resetUserEventState } from "./user-event/index.js";
 import { waitFor } from "./wait-for.js";
 import { requireWidget } from "./widget-target.js";
 import {
@@ -323,6 +323,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 
     const active: ActiveRender = { root, window: resolved.window, errors, application: null };
     activeRenders.add(active);
+    addToCleanupQueue(endActiveDrags);
     addToCleanupQueue(disposeAllActiveRenders);
     addToCleanupQueue(closeOpenWindows);
     addToCleanupQueue(clearScreen);
