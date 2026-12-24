@@ -8667,7 +8667,7 @@ describe("generated bindings", () => {
                <namespace name="Fragments" version="1.0" shared-library="libglib-2.0.so.0"
                  c:identifier-prefixes="Fragments" c:symbol-prefixes="fragments">
                  <function name="name" c:identifier="g_get_prgname">
-                   <doc xml:space="preserve">${sentence.replace("<", "&lt;").replace(">", "&gt;")}</doc>
+                   <doc xml:space="preserve">${sentence.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</doc>
                    <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
                  </function>
                </namespace>
