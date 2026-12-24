@@ -50,16 +50,18 @@ type ContentSetter<C extends Gtk.Widget> = GObject.Object & { setContent: (conte
 type MatchingKey<P, F> = keyof P & string & { [K in keyof P]: P[K] extends F ? K : never }[keyof P];
 type MethodKey<P, A> = MatchingKey<P, (argument: A) => unknown>;
 
-type BoxLike = GObject.Object & {
+type BoxLike = Gtk.Widget & {
     remove: (child: Gtk.Widget) => void;
     insertChildAfter: (child: Gtk.Widget, sibling: Gtk.Widget | null) => unknown;
-    reorderChildAfter: (child: Gtk.Widget, sibling: Gtk.Widget | null) => void;
 };
 
 type IndexedChildHost<C extends GObject.Object> = GObject.Object & {
     remove: (child: C) => void;
     insert: (child: C, position: number) => unknown;
 };
+
+/** Runs `move`, which takes `child` out of `parent` and inserts it again, and keeps the state GTK would drop. */
+type KeepingState<P, C> = (parent: P, child: C, move: () => void) => void;
 
 type RowHost = Gtk.Widget & { remove: (row: Gtk.Widget) => void };
 type RowClass = typeof Gtk.ListBoxRow | typeof Gtk.FlowBoxChild;
@@ -384,36 +386,88 @@ const contentSetterSlot = <P extends ContentSetter<C>, C extends Gtk.Widget = Gt
         }),
     );
 
+const isChildOf = (parent: Gtk.Widget, object: GObject.Object | null | undefined): object is Gtk.Widget =>
+    object instanceof Gtk.Widget && object.getParent() === parent;
+
+/**
+ * Moves `child`, the first child of `parent`, after `sibling` by moving the widgets up to `sibling` before it.
+ *
+ * TODO: GTK 4.22 tells a model from `observeChildren()` that a first child it moves was added, so the model counts one
+ * child too many. Remove once a GTK release reports the move and GTKX requires it.
+ * https://github.com/GNOME/gtk/blob/4.22.5/gtk/gtkwidget.c#L6327
+ * https://github.com/gtkx-org/gtkx/issues/3035
+ */
+const moveFirstChildAfter = (parent: Gtk.Widget, child: Gtk.Widget, sibling: Gtk.Widget): void => {
+    for (
+        let next = child.getNextSibling();
+        next !== null && child.getPrevSibling() !== sibling;
+        next = child.getNextSibling()
+    ) {
+        next.insertBefore(parent, child);
+    }
+};
+
+/**
+ * Places `child` among the children of `parent` after the sibling React gives it, or before the next one when it has
+ * none. A child that `parent` holds already stays in it, so it keeps its window, its GL context and its gestures.
+ */
+const insertInOrder = (parent: Gtk.Widget, child: Gtk.Widget, info: PlaceInfo): void => {
+    const sibling = isChildOf(parent, info.sibling) ? info.sibling : null;
+
+    if (parent.getFirstChild() === child) {
+        if (sibling !== null) {
+            moveFirstChildAfter(parent, child, sibling);
+        }
+
+        return;
+    }
+
+    if (sibling !== null) {
+        child.insertAfter(parent, sibling);
+
+        return;
+    }
+
+    const successor = info.children.slice(info.index + 1).find((next) => isChildOf(parent, next));
+    child.insertBefore(parent, successor ?? null);
+};
+
 const boxSlot = <P extends BoxLike>(): ElementBehavior<P> =>
     slot<P, Gtk.Widget>("children", Gtk.Widget, {
         attach: (box, child, info) => box.insertChildAfter(child, info.sibling as Gtk.Widget | null),
         detach: (box, child) => {
             box.remove(child);
         },
-        reorder: (box, child, info) => {
-            box.reorderChildAfter(child, info.sibling as Gtk.Widget | null);
-        },
+        reorder: insertInOrder,
     });
 
 const callMethod = <P extends GObject.Object, A>(parent: P, method: MethodKey<P, A>, argument: A): unknown =>
     (parent[method] as (argument: A) => unknown)(argument);
 
+const methodHooks = <P extends GObject.Object, C extends GObject.Object>(
+    add: MethodKey<P, C>,
+    remove: MethodKey<P, C>,
+): SlotHooks<P, C> => ({
+    attach: (parent, child) => callMethod(parent, add, child),
+    detach: (parent, child) => {
+        callMethod(parent, remove, child);
+    },
+});
+
 const methodSlot = <P extends GObject.Object, C extends GObject.Object>(
     slotName: string,
     childClass: ChildClass<C> | undefined,
     add: MethodKey<P, C>,
-    remove?: MethodKey<P, C>,
-): ElementBehavior => {
-    const hooks: SlotHooks<P, C> = { attach: (parent, child) => callMethod(parent, add, child) };
+    remove: MethodKey<P, C>,
+): ElementBehavior => appending(slot<P, C>(slotName, childClass, methodHooks(add, remove)));
 
-    if (remove !== undefined) {
-        hooks.detach = (parent, child) => {
-            callMethod(parent, remove, child);
-        };
-    }
-
-    return appending(slot<P, C>(slotName, childClass, hooks));
-};
+/** A slot of a parent that keeps its children in no order, so adding or moving a child leaves the others as they are. */
+const unorderedSlot = <P extends GObject.Object, C extends GObject.Object>(
+    slotName: string,
+    childClass: ChildClass<C>,
+    add: MethodKey<P, C>,
+    remove: MethodKey<P, C>,
+): ElementBehavior => slot<P, C>(slotName, childClass, { ...methodHooks<P, C>(add, remove), reorder: () => undefined });
 
 const setterSlot = <P extends GObject.Object, C extends GObject.Object>(
     slotName: string,
@@ -434,6 +488,7 @@ const setterSlot = <P extends GObject.Object, C extends GObject.Object>(
 const indexedSlot = <P extends IndexedChildHost<C>, C extends GObject.Object>(
     slotName: string,
     childClass: ChildClass<C> | undefined,
+    keepingState: KeepingState<P, C>,
 ): ElementBehavior<P> =>
     slot<P, C>(slotName, childClass, {
         attach: (parent, child, info) => {
@@ -443,8 +498,10 @@ const indexedSlot = <P extends IndexedChildHost<C>, C extends GObject.Object>(
             parent.remove(child);
         },
         reorder: (parent, child, info) => {
-            parent.remove(child);
-            parent.insert(child, info.index);
+            keepingState(parent, child, () => {
+                parent.remove(child);
+                parent.insert(child, info.index);
+            });
         },
     });
 
@@ -462,14 +519,19 @@ const rowHooks = <P extends RowHost>(
     },
 });
 
-const rowSlot = <P extends RowHost & IndexedChildHost<Gtk.Widget>>(rowClass: RowClass): ElementBehavior<P> =>
+const rowSlot = <P extends RowHost & IndexedChildHost<Gtk.Widget>, R extends Gtk.Widget>(
+    rowClass: RowClass,
+    keepingState: KeepingState<P, R>,
+): ElementBehavior<P> =>
     slot<P, Gtk.Widget>("children", Gtk.Widget, {
         ...rowHooks<P>(rowClass, (parent, row, index) => parent.insert(row, index)),
         reorder: (parent, _child, info) => {
-            const row = info.adopted as Gtk.Widget;
+            const row = info.adopted as R;
             keepingFocus([row], () => {
-                parent.remove(row);
-                parent.insert(row, info.index);
+                keepingState(parent, row, () => {
+                    parent.remove(row);
+                    parent.insert(row, info.index);
+                });
             });
 
             return row;
@@ -498,7 +560,9 @@ export {
     childSetterSlot,
     contentSetterSlot,
     boxSlot,
+    insertInOrder,
     methodSlot,
+    unorderedSlot,
     setterSlot,
     indexedSlot,
     rowHooks,

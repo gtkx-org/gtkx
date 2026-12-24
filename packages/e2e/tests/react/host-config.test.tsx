@@ -1,4 +1,4 @@
-import type { FragmentInstance, ReactNode, RefObject } from "react";
+import type { FragmentInstance, ReactNode, Ref, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -22,13 +22,17 @@ import {
     GtkColumnView,
     GtkColumnViewColumn,
     GtkEntry,
+    GtkFixed,
     GtkFlowBox,
     GtkFrame,
+    GtkGLArea,
+    GtkGrid,
     GtkGridLayout,
     GtkGridLayoutChild,
     GtkLabel,
     GtkListBox,
     GtkNotebook,
+    GtkOverlay,
     GtkPaned,
     GtkPopover,
     GtkScrolledWindow,
@@ -270,6 +274,30 @@ const expectRebuiltTitles = async (initial: string[], rebuilt: string[]): Promis
     expect(getRowTitles(ref)).toEqual(rebuilt);
 };
 
+type Wrap = (children: ReactNode) => ReactNode;
+
+const IN_PLACE_CONTAINERS: [string, Wrap][] = [
+    ["GtkBox", (children) => <GtkBox>{children}</GtkBox>],
+    ["AdwWrapBox", (children) => <AdwWrapBox>{children}</AdwWrapBox>],
+    ["GtkOverlay", (children) => <GtkOverlay overlay={children} />],
+    ["GtkFixed", (children) => <GtkFixed>{children}</GtkFixed>],
+    ["GtkGrid", (children) => <GtkGrid>{children}</GtkGrid>],
+];
+
+const INSERTING_CONTAINERS: [string, Wrap][] = [
+    ...IN_PLACE_CONTAINERS,
+    ["AdwPreferencesPage", (children) => <AdwPreferencesPage>{children}</AdwPreferencesPage>],
+];
+
+const buildGroups = (wrap: Wrap, ref: Ref<Gtk.Box>) => (titles: string[]) => (
+    <GtkBox ref={ref}>{wrap(titles.map((title) => <AdwPreferencesGroup key={title} title={title} />))}</GtkBox>
+);
+
+const getGroups = (container: Gtk.Widget): Adw.PreferencesGroup[] =>
+    [...walk(container)].filter((widget) => widget instanceof Adw.PreferencesGroup);
+
+const getGroupTitles = (container: Gtk.Widget): string[] => getGroups(container).map((group) => group.getTitle());
+
 type OrderCheck = (initial: string[], next: string[]) => Promise<string[][]>;
 
 class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
@@ -348,6 +376,20 @@ const POPOVER_CASES: [string, OrderCheck][] = [
         "AdwWrapBox",
         checkOrder<Adw.WrapBox>({
             build: (ref) => (items) => <AdwWrapBox ref={ref}>{withPopovers(items, labelChild)}</AdwWrapBox>,
+            read: directLabels,
+        }),
+    ],
+    [
+        "GtkFixed",
+        checkOrder<Gtk.Fixed>({
+            build: (ref) => (items) => <GtkFixed ref={ref}>{withPopovers(items, labelChild)}</GtkFixed>,
+            read: directLabels,
+        }),
+    ],
+    [
+        "GtkGrid",
+        checkOrder<Gtk.Grid>({
+            build: (ref) => (items) => <GtkGrid ref={ref}>{withPopovers(items, labelChild)}</GtkGrid>,
             read: directLabels,
         }),
     ],
@@ -859,6 +901,107 @@ describe("reorder op - containers with native index reorder", () => {
         it("reorders and removes together", async () => {
             expect(await reorderAndRead(TAB_VIEW_CASE, ["A", "B", "C", "D"], ["D", "A", "C"])).toEqual(["D", "A", "C"]);
         });
+    });
+});
+
+describe("reorder op - containers whose children stay in the window", () => {
+    it.each(INSERTING_CONTAINERS)("keeps the later children of %s in it when one is added", async (_name, wrap) => {
+        const ref = createRef<Gtk.Box>();
+        const { rerender } = await renderChildren(["B", "D"], buildGroups(wrap, ref));
+        const container = ref.current as Gtk.Box;
+        const parentNotifications = getGroups(container).map(countParentNotifications);
+        await rerender(["A", "B", "C", "D"]);
+
+        expect(getGroupTitles(container)).toEqual(["A", "B", "C", "D"]);
+        expect(parentNotifications.map((count) => count())).toEqual([0, 0]);
+    });
+
+    describe.each(IN_PLACE_CONTAINERS)("%s", (_name, wrap) => {
+        it.each([[["B", "C", "D", "A"]], [["D", "A", "B", "C"]], [["D", "C", "B", "A"]], [["D", "X", "C", "Y", "A"]]])(
+            "keeps the children it moves for %j",
+            async (next) => {
+                const ref = createRef<Gtk.Box>();
+                const { rerender } = await renderChildren(["A", "B", "C", "D"], buildGroups(wrap, ref));
+                const container = ref.current as Gtk.Box;
+                const kept = getGroups(container).filter((group) => next.includes(group.getTitle()));
+                const parentNotifications = kept.map(countParentNotifications);
+                await rerender(next);
+
+                expect(getGroupTitles(container)).toEqual(next);
+                expect(parentNotifications.map((count) => count())).toEqual(kept.map(() => 0));
+            },
+        );
+
+        it("counts its children the same in a model of them once the first one moves", async () => {
+            const ref = createRef<Gtk.Box>();
+            const { rerender } = await renderChildren(["A", "B", "C"], buildGroups(wrap, ref));
+            const [first] = getGroups(ref.current as Gtk.Box);
+            const children = first?.getParent()?.observeChildren();
+            expect(children?.getNItems()).toBe(3);
+            await rerender(["B", "C", "A"]);
+
+            expect(children?.getNItems()).toBe(3);
+        });
+    });
+
+    it("takes only the group that moves out of a preferences page, and keeps the focus in it", async () => {
+        const ref = createRef<Adw.PreferencesPage>();
+        const { rerender } = await renderChildren(["A", "B", "C"], (titles) => (
+            <AdwPreferencesPage ref={ref}>
+                {titles.map((title) => (
+                    <AdwPreferencesGroup key={title} title={title}>
+                        <GtkButton label={`Edit ${title}`} />
+                    </AdwPreferencesGroup>
+                ))}
+            </AdwPreferencesPage>
+        ));
+        const page = ref.current as Adw.PreferencesPage;
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Edit A" });
+        button.grabFocus();
+        const parentNotifications = getGroups(page).slice(1).map(countParentNotifications);
+        await rerender(["B", "C", "A"]);
+
+        expect(getGroupTitles(page)).toEqual(["B", "C", "A"]);
+        expect(parentNotifications.map((count) => count())).toEqual([0, 0]);
+        expect(page.getRoot()?.getFocus()).toBe(button);
+    });
+
+    it("keeps an overlay's child below the overlays added and moved before others", async () => {
+        const ref = createRef<Gtk.Overlay>();
+        const { rerender } = await renderChildren(["B", "C"], (items) => (
+            <GtkOverlay ref={ref} overlay={items.map(labelChild)}>
+                <GtkLabel label="Base" />
+            </GtkOverlay>
+        ));
+        await rerender(["C", "A", "B"]);
+
+        expect(directLabels(ref.current as Gtk.Overlay)).toEqual(["Base", "C", "A", "B"]);
+    });
+
+    it("keeps the context of a GL area when an overlay is added below it", async () => {
+        const log: string[] = [];
+        const { rerender } = await renderChildren(["Area"], (items) => (
+            <GtkOverlay
+                overlay={items.map((item) =>
+                    item === "Area" ? (
+                        <GtkGLArea
+                            key={item}
+                            onRealize={() => {
+                                log.push("realize");
+                            }}
+                            onUnrealize={() => {
+                                log.push("unrealize");
+                            }}
+                        />
+                    ) : (
+                        labelChild(item)
+                    ),
+                )}
+            />
+        ));
+        await rerender(["Ruler", "Area"]);
+
+        expect(log).toEqual(["realize"]);
     });
 });
 
