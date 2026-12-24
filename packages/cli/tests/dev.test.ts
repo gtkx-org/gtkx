@@ -915,6 +915,95 @@ describe("gtkx dev", () => {
         }
     });
 
+    it("gives a library the path of a worker imported with ?worker&url in development, tests and production, restarting for its edits", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.json");
+        const workerPath = join(project.root, "src/workers/power.ts");
+        const poolSource = `import { Worker } from "node:worker_threads";
+            export const run = (path, value) =>
+                new Promise((resolve, reject) => {
+                    const worker = new Worker(path, { workerData: value });
+                    worker.once("message", resolve);
+                    worker.once("error", reject);
+                });`;
+
+        for (const [name, source] of [
+            ["pool", poolSource],
+            ["math", "export const power = (base, exponent) => base ** exponent;"],
+        ]) {
+            project.write(
+                `node_modules/@studio/${name}/package.json`,
+                JSON.stringify({ name: `@studio/${name}`, version: "1.0.0", type: "module", exports: "./index.js" }),
+            );
+            project.write(`node_modules/@studio/${name}/index.js`, source ?? "");
+        }
+
+        project.write("src/workers/exponent.ts", "export const exponent = 2;");
+        project.write(
+            "src/workers/power.ts",
+            `import { parentPort, workerData } from "node:worker_threads";
+            import { power } from "@studio/math";
+            import { exponent } from "./exponent.js";
+            import ownPath from "./power.ts?worker&url";
+            parentPort?.postMessage({ path: ownPath, result: power(workerData, exponent) });`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { run } from "@studio/pool";
+            import powerPath from "./workers/power.js?worker&url";
+            run(powerPath, 7).then((reply) =>
+                writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({ ...reply, imported: powerPath })),
+            );`,
+        );
+        project.write(
+            "tests/power.test.ts",
+            `import { fileURLToPath } from "node:url";
+            import { run } from "@studio/pool";
+            import { expect, test } from "vitest";
+            import powerPath from "../src/workers/power.ts?worker&url";
+            test("runs the worker", async () => {
+                const path = fileURLToPath(new URL("../src/workers/power.ts", import.meta.url));
+                expect(powerPath).toBe(path);
+                expect(await run(powerPath, 7)).toEqual({ path, result: 49 });
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const reply = () => JSON.parse(readFileSync(readyPath, "utf8")) as Record<string, unknown>;
+
+        await withSession("dev", project.root, readyPath, async () => {
+            await expect.poll(reply).toEqual({ path: workerPath, imported: workerPath, result: 49 });
+            project.write("src/workers/exponent.ts", "export const exponent = 3;");
+            await expect.poll(reply).toMatchObject({ result: 343 });
+            project.write("src/workers/exponent.ts", "export const exponent = 2;");
+            await expect.poll(reply).toMatchObject({ result: 49 });
+        });
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", project.root]);
+        rmSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+        const { path, imported, result } = reply();
+        expect(result).toBe(49);
+        expect(path).toBe(imported);
+        expect(imported).toMatch(new RegExp(`^${RegExp.escape(join(project.root, "dist"))}/`));
+    });
+
     it("restarts a worker whose source changed after the worker read it but before the dev server watched it", async () => {
         using project = createProject();
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));

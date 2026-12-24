@@ -9,7 +9,7 @@ import { runCliTool } from "../internal/run-cli-tool.js";
 import { sourceLanguage } from "../internal/source-imports.js";
 import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { ASSET_RE } from "./asset-extensions.js";
-import { isBareRelativeAsset, parseIconSpecifier, parseResourceSpecifier } from "./asset-specifier.js";
+import { isBareRelativeAsset, parseIconSpecifier, parseResourceSpecifier, WORKER_URL_RE } from "./asset-specifier.js";
 import { stylesheetTargets } from "./css.js";
 import { renderInitModule } from "./resource-init-module.js";
 import {
@@ -691,10 +691,11 @@ const rejectInvalidSpecifier = (source: string): void => {
         );
     }
 
-    if (WEB_WORKER_QUERY_RE.test(source)) {
+    if (WEB_WORKER_QUERY_RE.test(source) && !WORKER_URL_RE.test(source)) {
         throw new Error(
             `${JSON.stringify(source)} imports a web worker, which Node.js cannot run; start it with ` +
-                `new Worker(new URL(${JSON.stringify(stripQuery(source))}, import.meta.url)) from node:worker_threads`,
+                `new Worker(new URL(${JSON.stringify(stripQuery(source))}, import.meta.url)) from node:worker_threads, ` +
+                "or import its path with ?worker&url",
         );
     }
 };

@@ -20,6 +20,7 @@ const RESOURCE_QUERY_RE = /^resource(?:=([^&#]+))?$/;
 const ICON_QUERY_RE = /^icon(?:=([^&#]+))?$/;
 const FONT_QUERY_RE = /^font$/;
 const URL_QUERY_RE = /(?:^|&)url(?:&|$)/;
+const WORKER_URL_RE = /\?worker&url$/;
 
 const getQuery = (source: string): string | null => {
     const queryIndex = source.indexOf("?");
@@ -90,4 +91,5 @@ export {
     parseFontSpecifier,
     parseIconSpecifier,
     parseResourceSpecifier,
+    WORKER_URL_RE,
 };

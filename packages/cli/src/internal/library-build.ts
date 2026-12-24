@@ -4,8 +4,17 @@ import { createRequire } from "node:module";
 import { dirname, extname, join, matchesGlob, relative, resolve } from "node:path";
 import { z } from "zod";
 import { prepareStorybookFiles } from "../storybook/config.js";
+import { WORKER_URL_RE } from "../vite-plugins/asset-specifier.js";
 import { bundleStylesheet } from "../vite-plugins/css.js";
+import { ADDON_EXTENSION } from "../vite-plugins/is-addon.js";
+import {
+    locatedMessage,
+    MODULE_LOCATION_MARKER,
+    scanLocations,
+    scanRequiredFiles,
+} from "../vite-plugins/self-contained.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
+import { addonLibraries } from "./addon-libraries.js";
 import { listFilesRecursive } from "./list-files.js";
 import { createStagingDirectory } from "./output-directory.js";
 import { runLongCliTool } from "./run-cli-tool.js";
@@ -28,6 +37,8 @@ const VITEST_DEFAULT_INCLUDE = "**/*.{test,spec}.?(c|m)[jt]s?(x)";
 const RELATIVE_SPECIFIER_RE = /^\.\.?\//;
 const CSS_RE = /\.css$/i;
 const MODULE_RE = /\.(m?)js$/;
+
+const SCRIPT_NAME_ADVICE = "A component library names its scripts by the .js names that tsc gives them.";
 
 const MISSING_TYPESCRIPT_MESSAGE =
     "gtkx build compiles a component library with the project's own TypeScript, which is not installed. " +
@@ -104,6 +115,17 @@ const stylesheetImports = (stylesheet: string): AssetImport[] => {
     return [...imports, ...urls].map((target) => ({ importer: stylesheet, target }));
 };
 
+const addonImports = (addon: string, target: string): AssetImport[] =>
+    addonLibraries(addon).map((library) => ({ importer: target, target: join(target, relative(addon, library)) }));
+
+const assetImports = (source: string, target: string): AssetImport[] => {
+    if (CSS_RE.test(target)) {
+        return stylesheetImports(target);
+    }
+
+    return target.endsWith(ADDON_EXTENSION) ? addonImports(source, target) : [];
+};
+
 const copyAsset = (root: string, outDir: string, { importer, target }: AssetImport): AssetImport[] => {
     const source = join(root, SOURCE_DIR, relative(outDir, target));
     const subject = `${relative(root, importer)} imports ${relative(root, source)}`;
@@ -123,13 +145,23 @@ const copyAsset = (root: string, outDir: string, { importer, target }: AssetImpo
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);
 
-    return CSS_RE.test(target) ? stylesheetImports(target) : [];
+    return assetImports(source, target);
 };
 
+const isMisnamedWorker = ({ source }: SourceImport): boolean =>
+    WORKER_URL_RE.test(source) && isTypeScriptSource(stripQuery(source));
+
 const copyImportedAssets = (root: string, outDir: string): void => {
-    const pending = listFilesRecursive(outDir, (name) => sourceLanguage(name) !== undefined).flatMap(({ absPath }) =>
-        relativeImports(importsIn(absPath)),
+    const imports = listFilesRecursive(outDir, (name) => sourceLanguage(name) !== undefined).flatMap(({ absPath }) =>
+        importsIn(absPath),
     );
+    const misnamed = imports.find(isMisnamedWorker);
+
+    if (misnamed !== undefined) {
+        throw new Error(`${relative(root, misnamed.importer)} imports ${misnamed.source}. ${SCRIPT_NAME_ADVICE}`);
+    }
+
+    const pending = relativeImports(imports);
 
     for (let request = pending.pop(); request !== undefined; request = pending.pop()) {
         pending.push(...copyAsset(root, outDir, request));
@@ -155,16 +187,43 @@ const copyReferencedDeclarations = (root: string, outDir: string): void => {
     }
 };
 
+const locatedFiles = (module: string): string[] => {
+    const code = readFileSync(module, "utf8");
+
+    return code.includes(MODULE_LOCATION_MARKER)
+        ? [...scanLocations(module, code).files, ...scanRequiredFiles(module, code)]
+        : [];
+};
+
+/** Refuses a module in `modules` that loads, by a path relative to itself, a file of `src` that is not in `outDir`. */
+const checkLocatedFiles = (root: string, outDir: string, modules: string[]): void => {
+    for (const module of modules) {
+        const leftOut = [...new Set(locatedFiles(module))]
+            .filter((file) => !existsSync(file))
+            .map((file) => join(root, SOURCE_DIR, relative(outDir, file)))
+            .filter(existsSync);
+
+        if (leftOut.length > 0) {
+            const advice = leftOut.some(isTypeScriptSource) ? ` ${SCRIPT_NAME_ADVICE}` : "";
+            throw new Error(locatedMessage(root, module, leftOut) + advice);
+        }
+    }
+};
+
 /**
  * Builds the component library at `root` into `outDir`: the project's own `tsc` compiles each module under `src`,
  * except tests and stories, into a JavaScript file and a declaration file, and the files those modules import, and
  * the declaration files under `src` their declarations refer to, are copied to the same place relative to them.
  * Imports stay as written.
+ *
+ * @throws If a module loads a file in another way, such as `new URL("./file", import.meta.url)`, and nothing copies it.
  */
 const buildLibrary = async (root: string, outDir: string): Promise<void> => {
     await compileModules(root, await libraryModules(root), outDir);
+    const modules = listFilesRecursive(outDir, (name) => MODULE_RE.test(name)).map(({ absPath }) => absPath);
     copyImportedAssets(root, outDir);
     copyReferencedDeclarations(root, outDir);
+    checkLocatedFiles(root, outDir, modules);
 };
 
 /**

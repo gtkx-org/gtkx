@@ -12,6 +12,10 @@ type ElfInfo = {
     machine: number;
     /** Its `DT_NEEDED` entries: the shared libraries it links against. */
     needed: string[];
+    /** The directories of its `DT_RPATH`, which also apply to the libraries it loads, as written. */
+    rpath: string[];
+    /** The directories of its `DT_RUNPATH`, which replace every `DT_RPATH` for the libraries it links, as written. */
+    runpath: string[];
     /** Its `DT_SONAME`, or null when it declares none. */
     soname: string | null;
     /** The newest `GLIBC_` symbol version its dynamic strings name, as `major.minor`, or null when they name none. */
@@ -41,6 +45,9 @@ const DYNAMIC_ENTRY_SIZE = 16;
 const DT_NULL = 0;
 const DT_NEEDED = 1;
 const DT_SONAME = 14;
+const DT_RPATH = 15;
+const DT_RUNPATH = 29;
+const PATH_SEPARATOR = ":";
 const DYNAMIC_VALUE_OFFSET = 8;
 const GLIBC_VERSION = /GLIBC_(\d+)\.(\d+)/g;
 const VERSION_RADIX = 1000;
@@ -106,6 +113,9 @@ const readDynamicEntries = (buffer: Buffer, dynamic: ElfSection): DynamicEntry[]
 const readDynamicStrings = (entries: DynamicEntry[], strings: Buffer, tag: number): string[] =>
     entries.filter((entry) => entry.tag === tag).map((entry) => readCString(strings, entry.value));
 
+const readSearchPath = (entries: DynamicEntry[], strings: Buffer, tag: number): string[] =>
+    readDynamicStrings(entries, strings, tag).flatMap((value) => value.split(PATH_SEPARATOR));
+
 const getRank = (version: number[]): number => (version[0] ?? 0) * VERSION_RADIX + (version[1] ?? 0);
 
 const highestVersion = (versions: number[][]): number[] | null => {
@@ -146,6 +156,8 @@ const readElfBuffer = (buffer: Buffer, path: string): ElfInfo => {
     return {
         machine: buffer.readUInt16LE(OFFSET_MACHINE),
         needed: readDynamicStrings(entries, strings, DT_NEEDED),
+        rpath: readSearchPath(entries, strings, DT_RPATH),
+        runpath: readSearchPath(entries, strings, DT_RUNPATH),
         soname: readDynamicStrings(entries, strings, DT_SONAME)[0] ?? null,
         glibcMinimum: readGlibcMinimum(strings),
     };
