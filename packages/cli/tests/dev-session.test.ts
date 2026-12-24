@@ -578,6 +578,36 @@ describe("gtkx dev sessions", () => {
         }
     });
 
+    it.each([
+        ["a component", "export const Content = () => load();"],
+        ["a module", "load(); export const Content = () => null;"],
+    ])("prints the cause of an error that %s throws, at the source line that threw it", async (_thrower, content) => {
+        using project = createProject();
+        writeWidgetApp(
+            project,
+            join(project.root, "ready.txt"),
+            [
+                `const read = (): never => {`,
+                `    throw new Error("The disk is locked");`,
+                `};`,
+                `const load = (): never => {`,
+                `    try {`,
+                `        return read();`,
+                `    } catch (error) {`,
+                `        throw new Error("Loading the card failed", { cause: error });`,
+                `    }`,
+                `};`,
+                content,
+            ].join("\n"),
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("Waiting for a change");
+        await session.stop();
+        const output = session.output();
+        expect(output.match(/The disk is locked/g)).toHaveLength(1);
+        expect(output).toMatch(/at read \(.*\/src\/content\.tsx:2:\d+\)/);
+    });
+
     it("reports each function the React Compiler skips by name, where it stopped, after each save and in a build", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

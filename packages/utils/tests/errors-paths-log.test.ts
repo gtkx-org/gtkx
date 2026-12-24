@@ -54,6 +54,18 @@ describe("paths", () => {
     });
 });
 
+const logged = (error: Error): string => {
+    let output = "";
+    const stream = {
+        write: (message: string): void => {
+            output += message;
+        },
+    };
+    new Logger({ stream }).error("failed", error);
+
+    return output;
+};
+
 describe("Logger", () => {
     it("writes namespaced messages and respects explicit debug settings", () => {
         const output: string[] = [];
@@ -74,6 +86,39 @@ describe("Logger", () => {
             "[gtkx:test] error failed\n",
             "[gtkx:test] visible\n",
         ]);
+    });
+
+    it("prints each cause of an error below it", () => {
+        const denied = new TypeError("access denied", { cause: { path: "/data" } });
+        const unread = new Error("file unreadable", { cause: denied });
+        const output = logged(new Error("settings missing", { cause: unread }));
+
+        expect(output.match(/settings missing|file unreadable|TypeError: access denied|\{"path":"\/data"\}/g)).toEqual([
+            "settings missing",
+            "file unreadable",
+            "TypeError: access denied",
+            '{"path":"/data"}',
+        ]);
+    });
+
+    it("prints a reason once when an error repeats the message of its cause", () => {
+        const cause = new Error("access denied", { cause: "disk locked" });
+        const output = logged(new Error(`Cannot read the settings: ${cause.message}`, { cause }));
+
+        expect(output.match(/access denied|disk locked/g)).toEqual(["access denied", "disk locked"]);
+    });
+
+    it("prints a cause without a message by its name", () => {
+        const cause = new DOMException("", "AbortError");
+
+        expect(logged(new Error("settings missing", { cause }))).toContain("AbortError");
+    });
+
+    it("prints errors that cause each other", () => {
+        const first = new Error("first failure");
+        first.cause = new Error("second failure", { cause: first });
+
+        expect(logged(first)).toContain("second failure");
     });
 });
 
