@@ -18,6 +18,7 @@ type GirEnum = {
     name: string;
     doc: string | undefined;
     annotations: GirAnnotations;
+    cType: string | undefined;
     glibTypeName: string | undefined;
     glibGetType: string | undefined;
     errorDomain: string | undefined;
@@ -34,6 +35,7 @@ const enumMemberFromNode = (node: RawNode): EnumMember => ({
 const enumFromNode = (node: RawNode, kind: EnumKind): GirEnum => ({
     kind,
     ...documentedFromNode(node),
+    cType: attr(node, "c:type"),
     glibTypeName: attr(node, "glib:type-name"),
     glibGetType: attr(node, "glib:get-type"),
     errorDomain: attr(node, "glib:error-domain"),

@@ -7,7 +7,7 @@ import type { ImportsBuilder } from "../../writer/imports.js";
 import type { GirIndex } from "./gir-index.js";
 import { externalPackageFor } from "../../gir/external-namespaces.js";
 import { renderBlock } from "../../writer/emit.js";
-import { docLinksFor } from "../gi/doc-links.js";
+import { elementDocLinksFor } from "../gi/doc-links.js";
 import { getDoc } from "../gi/doc-spec.js";
 import {
     constructOnlyPropNames,
@@ -113,7 +113,7 @@ const generateJsxSection = (
     const { excludeNames, imports, intrinsicElements, intrinsicElementByGlibName } = options;
     const namespaceElements = intrinsicElements.filter((entry) => entry.namespace.name === targetNamespace.name);
     const intrinsicElementConsts = namespaceElements.filter((entry) => !excludeNames.has(entry.glibName));
-    const links = docLinksFor(library, targetNamespace);
+    const links = elementDocLinksFor(library, targetNamespace);
 
     const constLines = intrinsicElementConsts.map(
         (entry) =>
@@ -334,7 +334,7 @@ const renderInterfacePropsBlock = (
 
     addGiNamespace(imports, iface.namespace.name, giNamespaceAlias(iface.namespace.name));
     const selfDefault = `${giNamespaceAlias(iface.namespace.name)}.${sanitizeTypeIdentifier(iface.klass.name)}`;
-    const block = `${getDoc(docLinksFor(library, iface.namespace), iface.klass)}${renderPropsDeclaration(
+    const block = `${getDoc(elementDocLinksFor(library, iface.namespace), iface.klass)}${renderPropsDeclaration(
         `${glib}Props<Self = ${selfDefault}>`,
         prerequisiteExtends,
         ownerLines.join("\n"),
@@ -405,7 +405,7 @@ const renderNamedProps = (
     context: RenderPropBlockContext,
 ): string => {
     const factory = factoryElementPropTypeFor(entry.glibName);
-    const doc = getDoc(docLinksFor(context.girIndex.library, entry.namespace), entry.klass);
+    const doc = getDoc(elementDocLinksFor(context.girIndex.library, entry.namespace), entry.klass);
 
     if (factory === undefined) {
         return `${doc}${inherited}`;

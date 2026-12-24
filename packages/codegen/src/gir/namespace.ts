@@ -16,6 +16,7 @@ type GirConstant = {
     name: string;
     doc: string | undefined;
     annotations: GirAnnotations;
+    cIdentifier: string | undefined;
     value: string;
     type: TypeId | undefined;
     cType: string | undefined;
@@ -139,10 +140,12 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
     shell.constants = getChildren(namespaceNode, "constant")
         .filter((constant) => !HIDDEN_SYMBOLS.has(attr(constant, "c:type") ?? ""))
         .map((constant) => {
-            const typeOverride = CONSTANT_TYPE_OVERRIDES.get(attr(constant, "c:type") ?? "");
+            const cIdentifier = attr(constant, "c:type");
+            const typeOverride = CONSTANT_TYPE_OVERRIDES.get(cIdentifier ?? "");
 
             return {
                 ...documentedFromNode(constant),
+                cIdentifier,
                 value: rawAttr(constant, "value") ?? "",
                 type: typeOverride === undefined ? typeRefFromNode(constant, context) : context.findType(typeOverride),
                 cType: typeCTypeFromNode(constant),

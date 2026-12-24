@@ -25,6 +25,7 @@ import {
     renderInstanceMethodSignature,
     renderStaticSignature,
 } from "../store/gi/callables.js";
+import { elementDocLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec, selfHandlerSpec, signalHandlerSpec } from "../store/gi/doc-spec.js";
 import { methodExportName } from "../store/gi/method.js";
 import { ModuleContext } from "../writer/context.js";
@@ -100,6 +101,13 @@ class DocsSignatureContext extends ModuleContext {
 
     override qualifyType(namespaceName: string, name: string): string {
         return this.qualify(namespaceName, name);
+    }
+}
+
+/** A context for the page of an element, whose documentation names a signal by the prop that handles it. */
+class ElementSignatureContext extends DocsSignatureContext {
+    override get docLinks(): DocLinks {
+        return elementDocLinksFor(this.library, this.namespace);
     }
 }
 
@@ -193,13 +201,7 @@ const convertDocMarkdown = (
     doc: string,
     sanitize: (markdown: string) => string,
     identifiers: Map<string, string> | undefined,
-): string => {
-    const markdown = gtkDocToMarkdown(doc, links, identifiers);
-    const withoutMedia = stripDocMedia(markdown);
-    const demoted = demoteHeadings(withoutMedia);
-
-    return sanitize(demoted);
-};
+): string => gtkDocToMarkdown(doc, links, (markdown) => sanitize(demoteHeadings(stripDocMedia(markdown))), identifiers);
 
 const docMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
     doc === undefined || doc.length === 0
@@ -444,6 +446,9 @@ const namespaceOrder = (name: string): string => {
 const docsSignatureContext = (namespace: GirNamespace, library: Library): ModuleContext =>
     new DocsSignatureContext(namespace, library);
 
+const elementSignatureContext = (namespace: GirNamespace, library: Library): ModuleContext =>
+    new ElementSignatureContext(namespace, library);
+
 const originSignatureMembers = (entries: OriginSignatureEntry[]): SectionMember[] =>
     sortStringsBy(entries, (item) => item.name).map((item) =>
         sectionMember(item, (entry) =>
@@ -523,8 +528,10 @@ export {
     sortedMetaBlocks,
     namespaceOrder,
     docsSignatureContext,
+    elementSignatureContext,
     originSignatureBlocks,
     classMethodEntries,
+    instanceMethodEntries,
     qualifiedClassName,
     tagNotes,
     type MetaDocEntry,

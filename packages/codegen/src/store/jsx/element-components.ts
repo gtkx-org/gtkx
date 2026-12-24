@@ -6,7 +6,7 @@ import type { DocLinks } from "../../writer/gtk-doc.js";
 import type { ImportsBuilder } from "../../writer/imports.js";
 import type { LazyElementSpec } from "./element-prop-types.js";
 import { externalPackageFor } from "../../gir/external-namespaces.js";
-import { docLinksFor } from "../gi/doc-links.js";
+import { elementDocLinksFor } from "../gi/doc-links.js";
 import { getDoc } from "../gi/doc-spec.js";
 import { factoryElementPropTypeFor } from "./element-prop-imports.js";
 import { isMountableElement } from "./generated-elements.js";
@@ -53,7 +53,7 @@ const generateElementComponentsSection = (
         components: options.components,
     });
 
-    collectLazyElementExports(collector, lazyElements, docLinksFor(library, targetNamespace));
+    collectLazyElementExports(collector, lazyElements, elementDocLinksFor(library, targetNamespace));
 
     const source = collector.exportLines.join("\n\n");
 
@@ -166,7 +166,7 @@ const renderCandidateExport = (
     const specifier = externalPackageFor(namespace.name) ?? `@gtkx/gi/${namespace.name.toLowerCase()}`;
     imports.addNamespace(specifier, alias, false);
     const classRef = `${alias}.${sanitizeTypeIdentifier(klass.name)}`;
-    const doc = getDoc(docLinksFor(library, namespace), klass);
+    const doc = getDoc(elementDocLinksFor(library, namespace), klass);
 
     const args = [sourceStringLiteral(glibName), classRef].join(", ");
     const element = renderElementComponent(imports, component, args);

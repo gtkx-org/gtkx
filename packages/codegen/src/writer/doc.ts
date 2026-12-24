@@ -6,11 +6,10 @@ type DocSanitizer = (markdown: string) => string;
 
 const escapeCommentTerminators = (doc: string): string => doc.replaceAll("*/", String.raw`*\/`);
 
-const convertDoc = (doc: string, spec: JsDocSpec, sanitize: DocSanitizer): string => {
-    const markdown = stripDocMedia(gtkDocToMarkdown(doc, spec.links, spec.identifiers));
-
-    return escapeCommentTerminators(sanitize(markdown));
-};
+const convertDoc = (doc: string, spec: JsDocSpec, sanitize: DocSanitizer): string =>
+    escapeCommentTerminators(
+        gtkDocToMarkdown(doc, spec.links, (markdown) => sanitize(stripDocMedia(markdown)), spec.identifiers),
+    );
 
 const docConverters = (spec: JsDocSpec): DocConverters => ({
     description: (text) => convertDoc(text, spec, stripStandaloneMemoryManagement),
