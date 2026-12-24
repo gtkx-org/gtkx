@@ -6,12 +6,13 @@ import {
     resolveLazyElements,
     resolveOmittedProps,
 } from "@gtkx/config/internal";
-import { type CodegenRunnerResult, runCodegen } from "../runner.js";
+import { type CodegenRunnerOptions, type CodegenRunnerResult, runCodegen } from "../runner.js";
 import { type CodegenInputs, isCodegenStale, resolveCodegenInputs } from "./freshness.js";
 
 type GenerateBindingsOptions = {
     cwd: string;
     config: Config;
+    configFile?: string | undefined;
     isForced?: boolean;
     lockTimeoutMs?: number | undefined;
     /** Runs before the bindings are written, and receives whether they are missing rather than out of date. */
@@ -24,6 +25,20 @@ const GIR_PATH_MISSING_MESSAGE =
     "No GIR search paths available. Install gobject-introspection " +
     "(Linux: `sudo dnf install gobject-introspection-devel` or `sudo apt install libgirepository1.0-dev`), " +
     "or set `girPath` in gtkx.config.ts.";
+
+const userElementOptions = (
+    { elements }: Config,
+    root: string,
+): Pick<
+    CodegenRunnerOptions,
+    "userComponents" | "userProps" | "userLazyElements" | "userOmittedProps" | "userControlledProps"
+> => ({
+    userComponents: resolveElementComponents(elements, root),
+    userProps: resolveElementProps(elements, root),
+    userLazyElements: resolveLazyElements(elements),
+    userOmittedProps: resolveOmittedProps(elements),
+    userControlledProps: resolveControlledProps(elements),
+});
 
 const generateBindings = async (options: GenerateBindingsOptions): Promise<GenerateBindingsResult> => {
     const { config } = options;
@@ -56,11 +71,8 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
                       owner: store.owner,
                       dependencies: store.jsxDependencies,
                   },
-        userComponents: resolveElementComponents(config.elements, options.cwd),
-        userProps: resolveElementProps(config.elements, options.cwd),
-        userLazyElements: resolveLazyElements(config.elements),
-        userOmittedProps: resolveOmittedProps(config.elements),
-        userControlledProps: resolveControlledProps(config.elements),
+        configFile: options.configFile,
+        ...userElementOptions(config, options.cwd),
         future: config.future,
         isForced,
         isSharingForced: options.isForced === true,
@@ -71,4 +83,4 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
     return { ...result, ...inputs, isForced };
 };
 
-export { generateBindings };
+export { generateBindings, userElementOptions };

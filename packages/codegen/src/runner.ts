@@ -12,7 +12,7 @@ import { Library, resolveBindingFlags } from "./gir/library.js";
 import { generateGlModules, type GlGenerationReport } from "./khronos/pipeline.js";
 import { acquireStoreLocks, sweepStagingDirs } from "./staging.js";
 import { checkConsumers, resolvesStoreIn } from "./store/resolve-store.js";
-import { registerSharedProject, shareStore, type SharedProject } from "./store/shared-store.js";
+import { registerSharedProjects, shareStore, type SharedProject, writeProjectLibraries } from "./store/shared-store.js";
 import {
     discardPreparedStore,
     ensureStoreLink,
@@ -46,6 +46,11 @@ type CodegenRunnerOptions = {
      * not hold the store gets a view there that exports only the namespaces of its libraries.
      */
     gi: StoreOptions;
+    /**
+     * The project's configuration file. The project shares the store for as long as this file or a default one exists,
+     * or when this is omitted for as long as its `package.json` does.
+     */
+    configFile?: string | undefined;
     /** Where to write and link the `@gtkx/jsx` store; omit to generate the gi store alone. */
     jsx?: StoreOptions | undefined;
     /** Component wrappers the project layers over the built-ins, keyed by GLib type name. */
@@ -225,6 +230,7 @@ const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library):
 };
 
 const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
+    configFile: options.configFile,
     libraries: options.libraries,
     girPath: options.girPath,
     future: resolveBindingFlags(options.future),
@@ -253,7 +259,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
     const shared =
         owner === undefined
             ? null
-            : { owner, ...shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true) };
+            : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
     const libraries = shared?.libraries ?? input.libraries;
     const options = hasStoreLayout(gi, jsx) ? { ...input, libraries } : { ...input, libraries, isForced: true };
     reclaimStoreArtifacts(gi);
@@ -290,13 +296,17 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
             intrinsicElements = result.intrinsicElementCount;
         }
 
+        if (shared !== null) {
+            writeProjectLibraries(giResult.store?.dir ?? gi.storeDir, shared.projects);
+        }
+
         if (giResult.store !== undefined || jsxStore !== undefined) {
             publishStores({ gi: giResult.store, giLink: gi, jsx: jsxStore, jsxLink: jsx });
         }
 
         if (shared !== null) {
-            registerSharedProject(gi.storeDir, shared.owner, project, shared);
-            writeSharedStoreViews(gi, jsx ?? null, [[shared.owner, project], ...shared.others]);
+            registerSharedProjects(gi.storeDir, shared.projects);
+            writeSharedStoreViews(gi, jsx ?? null, shared.projects);
         }
 
         return {

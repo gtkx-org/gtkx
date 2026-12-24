@@ -1,13 +1,17 @@
 import { sortStrings } from "@gtkx/utils";
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { configCandidatePaths } from "@gtkx/config/internal";
+import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
-import { getNamespace } from "../gir/libraries.js";
+import { getNamespace, listedLibraries } from "../gir/libraries.js";
 import { BINDING_FLAGS } from "../gir/library.js";
+import { SHARED_LIBRARY_SEPARATOR } from "../gir/typelib.js";
 import { readJsonFile } from "../json.js";
+import { readGeneratedLibraries } from "./gi/generated-libraries.js";
+import { writeFileIfChanged } from "./store-fs.js";
 
 const sharedProjectSchema = z.object({
+    configFile: z.string().optional(),
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
     future: z.record(z.enum(BINDING_FLAGS), z.boolean()),
@@ -21,6 +25,9 @@ type SharedProject = z.infer<typeof sharedProjectSchema>;
 
 const PROJECTS_FILENAME = "projects.json";
 
+/** The file of a generated `@gtkx/gi` package that lists the shared libraries each project's processes open. */
+const PROJECT_LIBRARIES_FILENAME = "project-libraries.json";
+
 const sharedProjectsPath = (storeDir: string): string =>
     join(dirname(storeDir), `.${basename(storeDir)}-store`, PROJECTS_FILENAME);
 
@@ -30,9 +37,14 @@ const readSharedProjects = (storeDir: string): Record<string, SharedProject> =>
 /** Whether the project at `root` resolves the store, rather than one beside its own runtime or renderer copy. */
 type ResolvesStore = (root: string) => boolean;
 
+const isPresent = (root: string, { configFile }: SharedProject): boolean =>
+    (configFile === undefined ? [join(root, "package.json")] : [configFile, ...configCandidatePaths(root)]).some(
+        existsSync,
+    );
+
 const otherProjects = (storeDir: string, owner: string, resolvesStore: ResolvesStore): [string, SharedProject][] =>
     Object.entries(readSharedProjects(storeDir)).filter(
-        ([root]) => root !== owner && existsSync(root) && resolvesStore(root),
+        ([root, project]) => root !== owner && isPresent(root, project) && resolvesStore(root),
     );
 
 const sharingError = (storeDir: string, other: string, difference: string): Error =>
@@ -81,12 +93,13 @@ const describeDifference = (project: SharedProject, required: SharedProject): st
     return conflictingLibrary(project, required);
 };
 
-/** The other projects a store is shared with and the libraries it has to provide for all of them. */
-type SharedStore = { libraries: string[]; others: [string, SharedProject][] };
+/** The projects a store is shared by and the libraries it has to provide for all of them. */
+type SharedStore = { libraries: string[]; projects: [string, SharedProject][] };
 
 /**
- * Resolves what a store shared with other live projects that still resolve it has to provide: the project's own
- * libraries when it is alone, otherwise the union of every project's libraries.
+ * Resolves what a store has to provide for the project and the others that share it: the union of their libraries. A
+ * recorded project counts while it has a configuration file, or a `package.json` when it was recorded without one, and
+ * while it still resolves the store.
  *
  * @param isForced Leaves out the other projects whose requirements conflict instead of failing.
  * @throws If another project that shares the store needs a different GIR search path, `future` flag that changes
@@ -100,31 +113,41 @@ const shareStore = (
     project: SharedProject,
     isForced: boolean,
 ): SharedStore => {
-    const others: [string, SharedProject][] = [];
+    const projects: [string, SharedProject][] = [[owner, project]];
 
     for (const [other, required] of otherProjects(storeDir, owner, resolvesStore)) {
         const difference = describeDifference(project, required);
 
         if (difference === null) {
-            others.push([other, required]);
+            projects.push([other, required]);
         } else if (!isForced) {
             throw sharingError(storeDir, other, difference);
         }
     }
 
-    const libraries = new Set([...project.libraries, ...others.flatMap(([, required]) => required.libraries)]);
+    const libraries = new Set(projects.flatMap(([, required]) => required.libraries));
 
-    return { libraries: others.length === 0 ? project.libraries : sortStrings([...libraries]), others };
+    return { libraries: sortStrings(libraries), projects };
 };
 
-/** Records what a project needs from a shared store beside the other projects that still share it. */
-const registerSharedProject = (storeDir: string, owner: string, project: SharedProject, shared: SharedStore): void => {
+const sharedLibrariesFor = (project: SharedProject, sharedLibraries: Record<string, string[]>): string[] =>
+    listedLibraries(project.libraries)
+        .map((library) => (sharedLibraries[library] ?? []).join(SHARED_LIBRARY_SEPARATOR))
+        .filter((candidates) => candidates.length > 0);
+
+/** Records what each project needs from the store it shares. */
+const registerSharedProjects = (storeDir: string, projects: [string, SharedProject][]): void => {
     const path = sharedProjectsPath(storeDir);
-    const projects = Object.fromEntries([...shared.others, [owner, project]]);
-    const temporary = `${path}.${String(process.pid)}-${randomUUID()}`;
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(temporary, `${JSON.stringify({ projects }, null, 2)}\n`);
-    renameSync(temporary, path);
+    writeFileIfChanged(path, `${JSON.stringify({ projects: Object.fromEntries(projects) }, null, 2)}\n`);
+};
+
+/** Lists in a generated `@gtkx/gi` package the shared libraries that each project's processes open. */
+const writeProjectLibraries = (giDir: string, projects: [string, SharedProject][]): void => {
+    const sharedLibraries = readGeneratedLibraries(giDir)?.sharedLibraries ?? {};
+    const roots = new Map(projects.map(([root, project]) => [root, sharedLibrariesFor(project, sharedLibraries)]));
+    const libraries = Object.fromEntries(sortStrings(roots.keys()).map((root) => [root, roots.get(root)]));
+    writeFileIfChanged(join(giDir, PROJECT_LIBRARIES_FILENAME), `${JSON.stringify(libraries, null, 2)}\n`);
 };
 
 /** Roots of the other live projects recorded as sharing the store at `storeDir` that still resolve it. */
@@ -135,4 +158,12 @@ const sharedProjectRoots = (storeDir: string, owner: string, resolvesStore: Reso
 const readSharedProject = (storeDir: string, owner: string): SharedProject | undefined =>
     readSharedProjects(storeDir)[owner];
 
-export { readSharedProject, registerSharedProject, shareStore, sharedProjectRoots, type SharedProject };
+export {
+    PROJECT_LIBRARIES_FILENAME,
+    readSharedProject,
+    registerSharedProjects,
+    shareStore,
+    sharedProjectRoots,
+    writeProjectLibraries,
+    type SharedProject,
+};

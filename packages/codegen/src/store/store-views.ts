@@ -1,15 +1,4 @@
-import { randomUUID } from "node:crypto";
-import {
-    existsSync,
-    lstatSync,
-    mkdirSync,
-    readdirSync,
-    readFileSync,
-    readlinkSync,
-    renameSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { getNamespace } from "../gir/libraries.js";
@@ -17,7 +6,7 @@ import { readJsonFile } from "../json.js";
 import { type NamespaceIncludes, readNamespaceIncludes } from "./gi/namespace-includes.js";
 import { resolvesStoreIn } from "./resolve-store.js";
 import { readSharedProject, type SharedProject } from "./shared-store.js";
-import { realpathOrNull, type StoreOptions, symlinkRelative } from "./store-fs.js";
+import { realpathOrNull, type StoreOptions, symlinkRelative, writeFileIfChanged } from "./store-fs.js";
 
 type ViewedStore = Pick<StoreOptions, "storeDir" | "linkDir">;
 
@@ -90,16 +79,6 @@ const stubSource = (specifier: string): string =>
     " * gtkx.config.ts, although another project sharing the generated bindings declares it.\n" +
     " */\n" +
     "export {};\n";
-
-const writeFileIfChanged = (path: string, content: string): void => {
-    if (existsSync(path) && readFileSync(path, "utf8") === content) {
-        return;
-    }
-
-    const temporary = join(dirname(path), `.${basename(path)}.${String(process.pid)}-${randomUUID()}`);
-    writeFileSync(temporary, content);
-    renameSync(temporary, path);
-};
 
 const linkNamespace = (view: NamespaceView, directory: string): void => {
     const path = join(view.viewDir, directory);

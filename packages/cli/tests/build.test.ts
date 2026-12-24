@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
-import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
+import { createPnpmWorkspace, createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import { compileShared } from "./compile-shared.js";
 import { invoke } from "./invoke.js";
 
@@ -468,6 +468,86 @@ describe("gtkx build", () => {
             });
 
             expect(JSON.parse(stdout)).toEqual({ isSupported: true, isLayerWindow: true });
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("opens the libraries that each app of a workspace lists, in its order", { timeout: 900_000 }, async () => {
+        const libraries = ["Gtk4LayerShell-1.0", "GdkWayland-4.0"];
+        using workspace = createPnpmWorkspace({
+            panel: { applicationId: "org.gtkx.panel", libraries },
+            dock: { applicationId: "org.gtkx.dock", libraries },
+            notes: { applicationId: "org.gtkx.notes" },
+        });
+        const childEnv = () =>
+            Object.fromEntries(
+                Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && name !== "NODE_ENV"),
+            );
+        const run = async (app: string, args: string[]) => {
+            const { stdout } = await promisify(execFile)(process.execPath, args, {
+                cwd: join(workspace.root, "apps", app),
+                env: childEnv(),
+                timeout: 180_000,
+                killSignal: "SIGKILL",
+            });
+            return stdout;
+        };
+        const vitest = "node_modules/vitest/vitest.mjs";
+        workspace.write(
+            "apps/panel/src/panel.ts",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import * as LayerShell from "@gtkx/gi/gtk4layershell";
+            Gtk.init();
+            const window = new Gtk.Window();
+            LayerShell.initForWindow(window);
+            export const isLayerWindow = LayerShell.isLayerWindow(window);
+            window.destroy();`,
+        );
+        workspace.write(
+            "apps/notes/src/panel.ts",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { readFileSync } from "node:fs";
+            Gtk.init();
+            export const isLayerWindow = readFileSync("/proc/self/maps", "utf8").includes("libgtk4-layer-shell");`,
+        );
+        for (const app of ["panel", "notes"]) {
+            workspace.write(
+                `apps/${app}/src/index.ts`,
+                'import { isLayerWindow } from "./panel.ts";\nprocess.stdout.write(String(isLayerWindow));',
+            );
+            workspace.write(
+                `apps/${app}/src/panel.test.ts`,
+                `import { expect, test } from "vitest";
+                import { isLayerWindow } from "./panel.ts";
+                test("opens the libraries of the app", () => expect(isLayerWindow).toBe(${String(app === "panel")}));`,
+            );
+            workspace.write(
+                `apps/${app}/vitest.config.mjs`,
+                `import gtkx from "@gtkx/cli/vitest-plugin";
+                export default { plugins: [gtkx()], test: { include: ["src/*.test.ts"] } };`,
+            );
+        }
+
+        for (const app of ["panel", "notes", "dock"]) {
+            await run(app, [workspace.cli(app), "codegen"]);
+        }
+
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            for (const app of ["panel", "notes"]) {
+                const isLayerWindow = String(app === "panel");
+                await run(app, [workspace.cli(app), "build"]);
+                expect(await run(app, ["dist/bundle.mjs"])).toBe(isLayerWindow);
+                expect(await run(app, ["src/index.ts"])).toBe(isLayerWindow);
+                await run(app, [vitest, "run"]);
+                await run("dock", [
+                    join(workspace.root, "apps", app, vitest),
+                    "run",
+                    "--root",
+                    join(workspace.root, "apps", app),
+                ]);
+            }
         } finally {
             stopDisplay();
         }

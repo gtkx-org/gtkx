@@ -281,6 +281,16 @@ const adoptGeneration = (root: string, staged: string): string => {
     return generation;
 };
 
+const writeFileIfChanged = (path: string, content: string): void => {
+    if (existsSync(path) && readFileSync(path, "utf8") === content) {
+        return;
+    }
+
+    const temporary = join(dirname(path), `.${basename(path)}.${String(process.pid)}-${randomUUID()}`);
+    writeFileSync(temporary, content);
+    renameSync(temporary, path);
+};
+
 const reclaimStoreArtifacts = (gi: StoreLink): void => {
     const root = storeRoot(gi);
     const current = realpathOrNull(join(root, "current"));
@@ -455,6 +465,7 @@ export {
     realpathOrNull,
     reclaimStoreArtifacts,
     symlinkRelative,
+    writeFileIfChanged,
     type PreparedStore,
     type StoreOptions,
     type RawFile,

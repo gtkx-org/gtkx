@@ -11,7 +11,14 @@ const bindings = realpathSync(fileURLToPath(new URL("../../../node_modules/@gtkx
 test("importing a second copy of the generated bindings throws and keeps the first copy's classes", async () => {
     using copy = mkdtempDisposableSync(join(tmpdir(), "gtkx-gi-copy-"));
 
-    for (const entry of ["package.json", "bootstrap.js", "glib", "gobject"]) {
+    for (const entry of [
+        "package.json",
+        "bootstrap.js",
+        "shared-libraries.js",
+        "project-libraries.json",
+        "glib",
+        "gobject",
+    ]) {
         cpSync(join(bindings, entry), join(copy.path, entry), { recursive: true });
     }
 

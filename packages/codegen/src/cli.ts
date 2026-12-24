@@ -12,11 +12,11 @@ const { values } = parseArgs({
     },
 });
 const cwd = resolve(values.cwd ?? process.cwd());
-const { config } = await loadConfig(cwd, { configFile: values.config });
+const { config, configFile } = await loadConfig(cwd, { configFile: values.config });
 
 if (config.codegen === false) {
     info("codegen: disabled for this project; reusing an installed binding store");
 } else {
-    const result = await generateBindings({ cwd, config, isForced: values.force });
+    const result = await generateBindings({ cwd, config, configFile, isForced: values.force });
     info(result.isRegenerated ? "codegen: regenerated bindings" : "codegen: bindings up to date");
 }

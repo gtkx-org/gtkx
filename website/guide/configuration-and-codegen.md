@@ -48,6 +48,8 @@ The app reads the resolved application ID from `virtual:gtkx-config`, a module G
 import { applicationId } from "virtual:gtkx-config";
 ```
 
+A project has one set of generated bindings, which `tsc` and your editor read too. A block must therefore leave alone the settings that change them: `libraries`, `girPath`, `glitter.version`, `elements` and [the `future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Otherwise the command that runs in that mode stops with an error that names the setting and the block. The same holds for a config that depends on the mode in another way.
+
 For shared configuration, `mergeConfig(base, override)` applies the override over the base.
 
 <span id="selecting-another-configuration"></span>To pick another configuration file for one command or for tests, pass [`--config`](/guide/cli#selecting-another-configuration).

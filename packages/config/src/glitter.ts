@@ -45,4 +45,10 @@ const resolveGlitterGirPath = async (config: Config): Promise<string[]> => {
     return version === null ? [] : [await resolveGlitterGir(version)];
 };
 
-export { GLITTER_LOADER_FILENAME, resolveGlitterArgs, resolveGlitterDirs, resolveGlitterGirPath };
+export {
+    GLITTER_LOADER_FILENAME,
+    resolveGlitterArgs,
+    resolveGlitterDirs,
+    resolveGlitterGirPath,
+    resolveGlitterVersion,
+};

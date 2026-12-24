@@ -52,6 +52,9 @@ type Config = {
      * without `LD_PRELOAD`; list it before any other library that depends on GTK. An app fails to start when one of
      * these libraries is missing.
      *
+     * Apps that share bindings, as those of a workspace do, each open only their own list. A script that Node runs
+     * without `gtkx dev`, `gtkx build` or Vitest opens the list of the app whose directory it runs in.
+     *
      * @defaultValue None: GTKX binds `Adw-1`, `Gtk-4.0` and the libraries they depend on
      */
     libraries?: string[] | undefined;
