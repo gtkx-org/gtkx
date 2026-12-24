@@ -104,5 +104,12 @@ declare module "./index.js" {
         collect: Collector | undefined,
         ...values: unknown[]
     ) => unknown;
-    export type CallbackFailure = { nativeError: ExternalObject<Handle>; thrown: unknown };
+    /** What a callback throws to report `nativeError` through the `GError` argument of its native caller. */
+    export type CallbackFailure = {
+        nativeError: ExternalObject<Handle>;
+        /** Thrown in place of the failure when the native caller takes no error. */
+        thrown: unknown;
+        /** Called once the native caller's `GError` argument holds a copy of `nativeError`. */
+        onStored?: (() => void) | undefined;
+    };
 }

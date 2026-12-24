@@ -8,8 +8,13 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { assert, expect, test } from "vitest";
+import { registerClass } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
+import { assert, expect, onTestFinished, test, vi } from "vitest";
+import { createTypeNameFactory } from "../helpers/unique-name.js";
 import { collectLogMessages } from "./helpers/log.js";
+
+const uniqueName = createTypeNameFactory("Errors");
 
 const marshallingDomain = () => GLib.quarkFromString(GIMarshallingTests.CONSTANT_GERROR_DOMAIN);
 
@@ -24,6 +29,73 @@ const thrownBy = (run: () => unknown): unknown => {
 
     return undefined;
 };
+
+const createFailing = (vfuncInit: () => boolean) => {
+    class Failing extends GObject.Object {}
+    Object.assign(Failing.prototype, { vfuncInit });
+    const Registered = registerClass(Failing, { typeName: uniqueName("Failing"), implements: [Gio.Initable] });
+
+    return new Registered();
+};
+
+const errorAndOutput = (run: () => unknown): { error: unknown; output: string } => {
+    const write = vi.spyOn(process.stderr, "write");
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+    const error = thrownBy(run);
+
+    return { error, output: write.mock.calls.map(([chunk]) => String(chunk)).join("") };
+};
+
+const initIgnoringErrors = t.fn("libgio-2.0.so.0", "g_initable_init", {
+    args: [{ type: t.object("borrowed") }, { type: t.object("borrowed") }, { type: t.object("borrowed") }],
+    returns: t.boolean,
+});
+
+test("an exception a virtual function reports as a GError is printed with its stack", () => {
+    const readMissing = (): boolean => {
+        throw new TypeError("missing");
+    };
+    const { error, output } = errorAndOutput(() => createFailing(readMissing).init(null));
+
+    expect(error).toBeInstanceOf(GLib.Error);
+    expect(output).toContain("readMissing");
+});
+
+test("a virtual function result its native caller cannot take is printed", () => {
+    const returnNothing: () => unknown = () => undefined;
+    const { error, output } = errorAndOutput(() => createFailing(returnNothing as () => boolean).init(null));
+
+    expect(error).toBeInstanceOf(GLib.Error);
+    expect(output).not.toBe("");
+});
+
+test("a GLib.Error a virtual function throws is not printed", () => {
+    const refuse = (): boolean => {
+        throw new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "read-only");
+    };
+    const { error, output } = errorAndOutput(() => createFailing(refuse).init(null));
+
+    expect(error).toBeInstanceOf(GLib.Error);
+    expect(output).toBe("");
+});
+
+test("an exception a virtual function throws to a native caller that takes no GError is not printed", () => {
+    const missing = new TypeError("missing");
+    const { error, output } = errorAndOutput(() =>
+        initIgnoringErrors(
+            createFailing(() => {
+                throw missing;
+            }),
+            null,
+            null,
+        ),
+    );
+
+    expect(error).toBe(missing);
+    expect(output).toBe("");
+});
 
 test("a failing call throws", () => {
     expect(() => {

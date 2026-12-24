@@ -12,11 +12,19 @@ const placementErrors: WeakMap<AnyNode, unknown> = new WeakMap();
 const mounting = { isInserting: false };
 const settling: { handler: UncaughtErrorHandler | null } = { handler: null };
 
+/** What the report of a render error adds after the error's stack to name the components React was working on. */
+const getComponentTrace = ({ componentStack }: ErrorInfo): string =>
+    componentStack ? `\nThe error occurred in:${componentStack}` : "";
+
 /**
  * Rethrows `error` outside React, which is what a root without an `onUncaughtError` of its own does with an error no
- * error boundary caught.
+ * error boundary caught. Its `stack` then also names the components it came from.
  */
-const rethrowUncaughtError = (error: unknown): void => {
+const rethrowUncaughtError = (error: unknown, errorInfo: ErrorInfo): void => {
+    if (error instanceof Error) {
+        error.stack = `${error.stack ?? ""}${getComponentTrace(errorInfo)}`;
+    }
+
     queueMicrotask(() => {
         throw error;
     });
@@ -131,6 +139,7 @@ const throwPlacementError = (node: AnyNode): void => {
 };
 
 export {
+    getComponentTrace,
     keepPlacementError,
     placeMounting,
     rethrowUncaughtError,

@@ -5,7 +5,7 @@ import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
 import { createRoot, rootElement } from "@gtkx/react";
 import { act, waitFor } from "@gtkx/testing";
 import { Component, createRef, useId } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 type LabelProps = { labelRef: RefObject<Gtk.Label | null> };
 type BoundaryProps = LabelProps & { children: ReactNode };
@@ -47,6 +47,25 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
     }
 }
 
+const EditorPage = ({ children }: { children: ReactNode }): ReactNode => children;
+
+const observeStderr = () => {
+    const write = vi.spyOn(process.stderr, "write");
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+
+    return write;
+};
+
+const nextUncaughtError = (): Promise<unknown> =>
+    new Promise((resolve) => {
+        process.setUncaughtExceptionCaptureCallback((error) => {
+            process.setUncaughtExceptionCaptureCallback(null);
+            resolve(error);
+        });
+    });
+
 const openRoot = (options?: RootOptions): Root => {
     const root = createRoot({ ...rootElement }, options);
     mounted.push(root);
@@ -72,7 +91,9 @@ const renderBoundary = async (options?: RootOptions): Promise<string | undefined
     await act(() => {
         root.render(
             <Boundary labelRef={labelRef}>
-                <Exploding />
+                <EditorPage>
+                    <Exploding />
+                </EditorPage>
             </Boundary>,
         );
     });
@@ -86,7 +107,11 @@ const renderRecovering = async (options?: RootOptions): Promise<string | undefin
     flaky.attempts = 0;
 
     await act(() => {
-        root.render(<Flaky labelRef={labelRef} />);
+        root.render(
+            <EditorPage>
+                <Flaky labelRef={labelRef} />
+            </EditorPage>,
+        );
     });
 
     return labelRef.current?.getLabel();
@@ -162,8 +187,11 @@ describe("createRoot options", () => {
         expect(caught.boundary).toBeInstanceOf(Boundary);
     });
 
-    it("still recovers through the boundary when no callbacks are given", async () => {
+    it("logs a caught error with the components it came from when no callbacks are given", async () => {
+        const stderr = observeStderr();
+
         expect(await renderBoundary()).toBe("recovered");
+        expect(stderr).toHaveBeenCalledWith(expect.stringContaining(EditorPage.name));
     });
 
     it("hands an error React recovered from to onRecoverableError", async () => {
@@ -176,8 +204,23 @@ describe("createRoot options", () => {
         expect(recoverableErrorCount).toBe(1);
     });
 
-    it("still commits the retried tree when no callbacks are given", async () => {
+    it("logs a recovered error with the components it came from when no callbacks are given", async () => {
+        const stderr = observeStderr();
+
         expect(await renderRecovering()).toBe("recovered");
+        expect(stderr).toHaveBeenCalledWith(expect.stringContaining(EditorPage.name));
+    });
+
+    it("rethrows an uncaught error with the components it came from when no callbacks are given", async () => {
+        const uncaught = nextUncaughtError();
+
+        openRoot().render(
+            <EditorPage>
+                <Exploding />
+            </EditorPage>,
+        );
+
+        expect(await uncaught).toHaveProperty("stack", expect.stringContaining(EditorPage.name));
     });
 
     it("hands an uncaught render error to onUncaughtError instead of rethrowing it", async () => {
