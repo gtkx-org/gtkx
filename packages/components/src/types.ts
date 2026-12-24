@@ -313,6 +313,42 @@ type StickToStartProps = {
     shouldStickToStart?: boolean | undefined;
 };
 
+/**
+ * The approach of the ends of the items, for loading more of them page by page, shared by {@link ListView},
+ * {@link GridView} and {@link ColumnView}. The view must sit in a `GtkScrolledWindow`.
+ */
+type EdgeReachedProps = {
+    /**
+     * Called when the view comes within `onEndReachedThreshold` of the end of its items, such as to load the next page.
+     * It is called once, also when the view opens there because its rows do not fill it, and again when items arrive or
+     * leave while the end is still that near, or when the user scrolls away and back. It can therefore be called while
+     * a page is still loading. A view without items does not call it.
+     */
+    onEndReached?: (() => void) | null | undefined;
+    /**
+     * How near the end `onEndReached` is called, in heights of the viewport, or in widths of it in a horizontal view:
+     * `0.5` is half a viewport before the end. Defaults to `2`.
+     */
+    onEndReachedThreshold?: number | undefined;
+    /**
+     * Called when the view comes within `onStartReachedThreshold` of the start of its items, as `onEndReached` is at
+     * their end, such as to load the older messages of a chat. A view that opens at its start calls it at once.
+     */
+    onStartReached?: (() => void) | null | undefined;
+    /** How near the start `onStartReached` is called, in the unit of `onEndReachedThreshold`. Defaults to `2`. */
+    onStartReachedThreshold?: number | undefined;
+};
+
+/** The items on screen, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
+type ViewableItemsProps<I extends string = string> = {
+    /**
+     * Called with the ids of the items that are at least partly on screen, in order, when the view first shows items
+     * and each time scrolling, resizing or a change of the items alters them. It runs once GTK has painted the frame
+     * that shows them. A hidden view reports nothing until it shows again. The view must sit in a `GtkScrolledWindow`.
+     */
+    onViewableItemsChanged?: ((ids: I[]) => void) | null | undefined;
+};
+
 /** The flat-collection hint shared by {@link ListView} and {@link ColumnView}. */
 type FlatnessProps = {
     /**
@@ -466,6 +502,8 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     RecyclingProps &
     StickToEndProps &
     StickToStartProps &
+    EdgeReachedProps &
+    ViewableItemsProps<I> &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each carries its own cell renderer. */
         columns: readonly ColumnViewColumn<T>[];
@@ -534,7 +572,9 @@ type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     RowPropsProps<T> &
     RecyclingProps &
     StickToEndProps &
-    StickToStartProps & {
+    StickToStartProps &
+    EdgeReachedProps &
+    ViewableItemsProps<I> & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
         items?: readonly ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
@@ -559,7 +599,9 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     RowPropsProps<T> &
     RecyclingProps &
     StickToEndProps &
-    StickToStartProps & {
+    StickToStartProps &
+    EdgeReachedProps &
+    ViewableItemsProps<I> & {
         /** Renders the contents of one row. */
         renderItem: ListItemRenderer<T>;
     };
@@ -659,6 +701,8 @@ export {
     type RecyclingProps,
     type StickToEndProps,
     type StickToStartProps,
+    type EdgeReachedProps,
+    type ViewableItemsProps,
     type FlatnessProps,
     type ItemsSourceProps,
     type ScrollAlignment,

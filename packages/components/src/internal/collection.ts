@@ -497,6 +497,12 @@ function positionFor(state: CollectionState, id: string): number {
     return rowsFor(state, [id]).positions[0] ?? -1;
 }
 
+function groupItemAt({ root, tree }: Group, index: number): ListItem | null {
+    return tree === null
+        ? (root.current.items[index] ?? null)
+        : getListItem(tree.model.getRow(index)?.getItem() ?? null);
+}
+
 function itemAt(state: CollectionState, position: number): ListItem | null {
     let offset = 0;
 
@@ -505,9 +511,7 @@ function itemAt(state: CollectionState, position: number): ListItem | null {
         const index = position - offset;
 
         if (index < size) {
-            return group.tree === null
-                ? (group.root.current.items[index] ?? null)
-                : getListItem(group.tree.model.getRow(index)?.getItem() ?? null);
+            return groupItemAt(group, index);
         }
 
         offset += size;
@@ -522,6 +526,33 @@ function idAt(state: CollectionState, position: number): string | null {
 
 function idsAt(state: CollectionState, positions: number[]): string[] {
     return positions.flatMap((position) => itemAt(state, position)?.id ?? []);
+}
+
+/** The ids of as many items as `count`, from the one at the position on. */
+function idsFrom(state: CollectionState, position: number, count: number): string[] {
+    const ids: string[] = [];
+    const end = position + count;
+    let offset = 0;
+
+    for (const group of state.groups) {
+        const size = groupSize(group);
+
+        for (let index = Math.max(position - offset, 0); index < Math.min(size, end - offset); index++) {
+            const item = groupItemAt(group, index);
+
+            if (item !== null) {
+                ids.push(item.id);
+            }
+        }
+
+        offset += size;
+
+        if (offset >= end) {
+            break;
+        }
+    }
+
+    return ids;
 }
 
 /**
@@ -680,6 +711,7 @@ export {
     getViewState,
     idAt,
     idsAt,
+    idsFrom,
     indexOf,
     isIdle,
     positionFor,

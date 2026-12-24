@@ -12,6 +12,7 @@ import { useControlledSync } from "./internal/controlled-sync.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useFirstHeader } from "./internal/first-header.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { watchRoot } from "./item-factory.js";
 import { useStickyEdge } from "./use-stick-to-end.js";
 
@@ -50,6 +51,11 @@ const COLUMN_VIEW_PROPS = [
     "shouldRecycle",
     "shouldStickToEnd",
     "shouldStickToStart",
+    "onEndReached",
+    "onEndReachedThreshold",
+    "onStartReached",
+    "onStartReachedThreshold",
+    "onViewableItemsChanged",
     "sortColumn",
     "sortOrder",
     "onSortChanged",
@@ -247,6 +253,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
             </GtkColumnView>
             {headers}
             {rows}
+            <ViewabilityReporters {...props} view={view} state={collection.state} />
         </>
     );
 } as ColumnViewComponent;

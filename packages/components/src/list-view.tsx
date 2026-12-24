@@ -7,6 +7,7 @@ import { useCollectionCells, useCollectionHeaders } from "./internal/collection-
 import { useFirstHeader } from "./internal/first-header.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { useStickyEdge } from "./use-stick-to-end.js";
 
 const LIST_VIEW_PROPS = [
@@ -27,6 +28,11 @@ const LIST_VIEW_PROPS = [
     "shouldRecycle",
     "shouldStickToEnd",
     "shouldStickToStart",
+    "onEndReached",
+    "onEndReachedThreshold",
+    "onStartReached",
+    "onStartReachedThreshold",
+    "onViewableItemsChanged",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -74,6 +80,7 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
             />
             {cells}
             {headers}
+            <ViewabilityReporters {...props} view={view} state={collection.state} />
         </>
     );
 } as ListViewComponent;

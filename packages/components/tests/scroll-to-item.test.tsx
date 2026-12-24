@@ -354,6 +354,28 @@ describe("scrollToItem", () => {
         expectAligned("row 40", "center");
     });
 
+    it("aligns a row of a ColumnView whose first cell is empty", async () => {
+        const shown: { view: Gtk.ColumnView | null } = { view: null };
+        await render(
+            <GtkScrolledWindow name="scrolled" minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
+                <ColumnView
+                    ref={(view) => {
+                        shown.view = view;
+                    }}
+                    items={rowsUpTo(300)}
+                    columns={[
+                        { id: "flag", title: "Flag", renderCell: () => null },
+                        { id: "name", title: "Name", renderCell: renderRow },
+                    ]}
+                />
+            </GtkScrolledWindow>,
+        );
+        const window = screen.getByName("scrolled");
+        await frames(window, 3);
+        await scrollTo(window, required(shown.view), "row 150", "start");
+        expectAligned("row 150", "start");
+    });
+
     it("throws for a view that no component renders", async () => {
         const shown: { view: Gtk.ListView | null } = { view: null };
         await render(

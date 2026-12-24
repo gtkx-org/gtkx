@@ -6,6 +6,7 @@ import type { GridViewProps } from "./types.js";
 import { useCollectionCells } from "./internal/collection-cells.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { useStickyEdge } from "./use-stick-to-end.js";
 
 const GRID_VIEW_PROPS = [
@@ -19,6 +20,11 @@ const GRID_VIEW_PROPS = [
     "shouldRecycle",
     "shouldStickToEnd",
     "shouldStickToStart",
+    "onEndReached",
+    "onEndReachedThreshold",
+    "onStartReached",
+    "onStartReachedThreshold",
+    "onViewableItemsChanged",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -52,6 +58,7 @@ const GridView: GridViewComponent = function GridView(props: GridViewProps): Rea
         <>
             <GtkGridView ref={refCallback} model={selection} factory={factory} {...rest} />
             {cells}
+            <ViewabilityReporters {...props} view={view} state={collection.state} />
         </>
     );
 } as GridViewComponent;
