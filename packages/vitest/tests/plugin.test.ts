@@ -279,6 +279,42 @@ describe("headless Vitest integration", () => {
         expect(report["XDG_RUNTIME_DIR"]).toMatch(/[/]gtkx-xdg-[A-Za-z0-9]{6}$/);
     });
 
+    it("gives the text and path of a stylesheet imported with a query", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-css-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { include: ["*.test.mjs"] } };`,
+        );
+        writeFileSync(join(directory.path, "theme.css"), ".theme { color: red; }");
+        writeFileSync(
+            join(directory.path, "theme.test.mjs"),
+            `import { expect, test } from "vitest";
+            import inline from "./theme.css?inline";
+            import raw from "./theme.css?raw";
+            import url from "./theme.css?url";
+            test("imports the stylesheet", () => {
+                expect([raw, inline]).toEqual([".theme { color: red; }", ".theme { color: red; }"]);
+                expect(url).toContain("theme.css");
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("loads Glitter into the workers and forked children of a package under future.v3UseGlitter", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-glitter-"));
         mkdirSync(join(directory.path, "node_modules"));

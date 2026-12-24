@@ -2,7 +2,7 @@ import type { Plugin } from "vite";
 import { isPathInside, isPathWithin, isRecord } from "@gtkx/utils";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import postcss from "postcss";
+import postcss, { type Root, type SourceMapOptions } from "postcss";
 import { libraryPackages } from "../internal/linked-packages.js";
 import { moduleRequests, replaceRequests } from "./module-requests.js";
 import { RESOURCE_RESOLVE_OPTION } from "./resource-shared.js";
@@ -12,7 +12,8 @@ type CssResolveContext = Parameters<typeof resolveToVirtual>[0];
 type CssResolveRequest = Parameters<typeof resolveToVirtual>[1];
 type CssLoadContext = { addWatchFile: (file: string) => void; warn: (message: string) => void };
 
-const CSS_RE = /\.css$/i;
+const STYLESHEET_RE = /\.(?:css|less|pcss|postcss|sass|scss|sss|styl|stylus)$/i;
+const PLAIN_CSS_RE = /(?<!\.module)\.css$/i;
 const STYLESHEET_RUNTIME = "@gtkx/cli/stylesheet-runtime";
 const CSS_PACKAGE = "@gtkx/css";
 const LIBRARY_CSS = "@gtkx/css/library";
@@ -24,6 +25,7 @@ const CSS_URL_RE = /(?<=^|[^\w\-\u0080-\uffff])url\(\s*(?:"([^"]*)"|'([^']*)'|([
 const CSS_IMPORT_TARGET_RE = /^\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^'")\s]+))\s*\)|"([^"]*)"|'([^']*)')\s*$/;
 const NON_RELATIVE_URL_RE = /^(?:[a-z][a-z\d+.-]*:|\/|#|$)/i;
 const ABSOLUTE_PATH_RE = /^\//;
+const SOURCE_MAP_OPTIONS: SourceMapOptions = { inline: true, sourcesContent: false, absolute: true };
 const URL_PLACEHOLDER_RE = /\0gtkx-css-url:(\d+)\0/;
 const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
 
@@ -34,10 +36,13 @@ type BundledStylesheet = {
     imports: string[];
     urls: string[];
     absolutePaths: string[];
-    css: string;
+    root: Root;
 };
 
+type CssPluginState = { isLibraryModule: LibraryModuleTest; isServing: boolean };
+
 const injectedCssId = (filePath: string): string => toVirtualId(filePath) + INJECT_SUFFIX;
+const injectedCssPath = (id: string): string => fromVirtualId(id.slice(0, -INJECT_SUFFIX.length));
 
 const isResourceResolve = (options: CssResolveRequest["options"]): boolean => {
     const custom = options?.["custom"];
@@ -49,7 +54,7 @@ const resolveCssId = async (
     ctx: CssResolveContext,
     request: CssResolveRequest,
 ): Promise<{ id: string; moduleSideEffects: true } | undefined> => {
-    if (!CSS_RE.test(request.source) || isResourceResolve(request.options)) {
+    if (!STYLESHEET_RE.test(request.source) || isResourceResolve(request.options)) {
         return;
     }
 
@@ -99,7 +104,15 @@ const bundleStylesheet = (filePath: string, content: string): BundledStylesheet 
         });
     });
 
-    return { imports, urls, absolutePaths, css: root.toString() };
+    return { imports, urls, absolutePaths, root };
+};
+
+const readStylesheetImports = (filePath: string): string[] | null => {
+    try {
+        return bundleStylesheet(filePath, readFileSync(filePath, "utf8")).imports;
+    } catch {
+        return null;
+    }
 };
 
 const stylesheetTargets = (filePath: string, content: string): string[] => {
@@ -142,15 +155,28 @@ const libraryModuleTest = (root: string): LibraryModuleTest => {
         );
 };
 
-const loadInjectedCss = (ctx: CssLoadContext, id: string, isLibraryModule: LibraryModuleTest): string | undefined => {
+const loadInjectedCss = (
+    ctx: CssLoadContext,
+    id: string,
+    { isLibraryModule, isServing }: CssPluginState,
+): string | undefined => {
     if (!isVirtual(id) || !id.endsWith(INJECT_SUFFIX)) {
         return;
     }
 
-    const filePath = fromVirtualId(id.slice(0, -INJECT_SUFFIX.length));
-    const { imports, urls, absolutePaths, css } = bundleStylesheet(filePath, readFileSync(filePath, "utf8"));
-    const inject = isLibraryModule(filePath) ? "injectLibraryGlobal" : "injectGlobal";
+    const filePath = injectedCssPath(id);
     ctx.addWatchFile(filePath);
+
+    if (!PLAIN_CSS_RE.test(filePath)) {
+        throw new Error(
+            `${JSON.stringify(filePath)} must be a plain .css file; GTKX runs no preprocessor and scopes no CSS ` +
+                "module. Rules in a .css file can nest, and css from @gtkx/css generates class names",
+        );
+    }
+
+    const { imports, urls, absolutePaths, root } = bundleStylesheet(filePath, readFileSync(filePath, "utf8"));
+    const css = isServing ? root.toResult({ map: SOURCE_MAP_OPTIONS }).css : root.toString();
+    const inject = isLibraryModule(filePath) ? "injectLibraryGlobal" : "injectGlobal";
 
     for (const path of absolutePaths) {
         ctx.warn(
@@ -160,11 +186,11 @@ const loadInjectedCss = (ctx: CssLoadContext, id: string, isLibraryModule: Libra
     }
 
     return [
-        `import { ${inject} } from ${JSON.stringify(STYLESHEET_RUNTIME)};`,
         ...imports.map((target) => `import ${JSON.stringify(target)};`),
         ...urls.map(
             (target, index) => `import stylesheetUrl${String(index)} from ${JSON.stringify(`${target}?resource`)};`,
         ),
+        `import { ${inject} } from ${JSON.stringify(STYLESHEET_RUNTIME)};`,
         `${inject}(${injectedCssExpression(css)});`,
     ].join("\n");
 };
@@ -180,7 +206,7 @@ const rewriteLibraryCssImports = (code: string, id: string, isLibraryModule: Lib
 };
 
 function gtkxCss(): Plugin {
-    const state: { isLibraryModule: LibraryModuleTest } = { isLibraryModule: () => false };
+    const state: CssPluginState = { isLibraryModule: () => false, isServing: false };
 
     return {
         name: "gtkx:css",
@@ -188,10 +214,11 @@ function gtkxCss(): Plugin {
 
         configResolved(config) {
             state.isLibraryModule = libraryModuleTest(config.root);
+            state.isServing = config.command === "serve";
         },
 
         resolveId: {
-            filter: { id: CSS_RE },
+            filter: { id: STYLESHEET_RE },
 
             handler(source, importer, options) {
                 return resolveCssId(this, { source, importer, options });
@@ -202,7 +229,7 @@ function gtkxCss(): Plugin {
             filter: { id: VIRTUAL_ID_RE },
 
             handler(id) {
-                return loadInjectedCss(this, id, state.isLibraryModule);
+                return loadInjectedCss(this, id, state);
             },
         },
 
@@ -216,4 +243,13 @@ function gtkxCss(): Plugin {
     };
 }
 
-export { bundleStylesheet, gtkxCss, INJECTED_CSS_ID_RE, injectedCssId, STYLESHEET_RUNTIME, stylesheetTargets };
+export {
+    bundleStylesheet,
+    gtkxCss,
+    INJECTED_CSS_ID_RE,
+    injectedCssId,
+    injectedCssPath,
+    readStylesheetImports,
+    STYLESHEET_RUNTIME,
+    stylesheetTargets,
+};

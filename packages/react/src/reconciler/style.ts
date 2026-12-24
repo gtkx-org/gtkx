@@ -1,5 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { attachParsingErrorLogger, registerProviderForDefaultDisplay, scopedRule } from "@gtkx/css/internal";
+import { createRuleLoader, scopedRule } from "@gtkx/css/internal";
 import { STYLE_PROVIDER_PRIORITY_APPLICATION } from "@gtkx/gi/gtk";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
 import type { Props } from "./registry.js";
@@ -13,7 +13,7 @@ type StyleState = SignalTarget & { ownedClasses: Set<string> };
  * faster than its rule count, so a changed rule reloads only its own sheet. Every provider also adds to the cost of each
  * style lookup, so slots share one per group rather than having one each.
  */
-type StyleSheet = { provider: Gtk.CssProvider | null; slots: StyleSlot[] };
+type StyleSheet = { load: ((rules: string[]) => void) | null; slots: StyleSlot[] };
 
 /**
  * The class of one widget and its rule: `css` is the text its sheet holds, and `renderedCss` the text a new element was
@@ -34,20 +34,10 @@ const pool: StyleSlot[] = [];
 const counter: { next: number } = { next: 0 };
 const flush: { isScheduled: boolean } = { isScheduled: false };
 
-const ensureProvider = (sheet: StyleSheet): Gtk.CssProvider => {
-    if (sheet.provider !== null) {
-        return sheet.provider;
-    }
-
-    sheet.provider = registerProviderForDefaultDisplay({ priority: STYLE_PRIORITY, followsPreferences: false });
-    attachParsingErrorLogger(sheet.provider, log, "a style prop");
-
-    return sheet.provider;
-};
-
 const flushStyles = (): void => {
     drain(dirtySheets, (sheet) => {
-        ensureProvider(sheet).loadFromString(sheet.slots.map((slot) => slot.css).join("\n"));
+        sheet.load ??= createRuleLoader(log, "a style prop", { priority: STYLE_PRIORITY, followsPreferences: false });
+        sheet.load(sheet.slots.map((slot) => slot.css));
     });
 };
 
@@ -85,7 +75,7 @@ const openSheet = (): StyleSheet => {
         return last;
     }
 
-    const sheet: StyleSheet = { provider: null, slots: [] };
+    const sheet: StyleSheet = { load: null, slots: [] };
     sheets.push(sheet);
 
     return sheet;

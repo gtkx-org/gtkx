@@ -93,6 +93,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * When that directory's path leaves too little room for the display's sockets, `/tmp`
  * takes its place.
  *
+ * `test.css` defaults to `true`, so a stylesheet imported with `?raw`, `?inline` or `?url` gives its text or path, as
+ * it does in the app.
+ *
  * Test files always run in isolated workers: Vitest fails to start when a project
  * sets `isolate: false`, because GTKX shuts each worker's runtime down after its file.
  *
@@ -131,6 +134,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
             return {
                 test: {
                     globals: true,
+                    css: config.test?.css ?? true,
                     execArgv: [
                         "--disable-sigusr1",
                         ...(await resolveGlitterArgs(projectConfig)),

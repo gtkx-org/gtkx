@@ -13,6 +13,6 @@ const injectLibraryGlobal: Css["injectGlobal"] = libraryInstance.injectGlobal;
  */
 const injectLibraryGlobalFor: Css["injectGlobalFor"] = libraryInstance.injectGlobalFor;
 
-export { attachParsingErrorLogger, registerProviderForDefaultDisplay } from "./provider.js";
+export { createRuleLoader } from "./provider.js";
 export { scopedRule } from "./scoped-rule.js";
 export { injectGlobalFor, injectLibraryGlobal, injectLibraryGlobalFor };

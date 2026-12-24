@@ -163,6 +163,7 @@ These changes restart the app and reset its state. The terminal usually names th
 
 - an edit that reaches the entry module before a component module
 - importing or re-exporting a module that the edited module did not import before, or no longer importing one; adding a name to an existing import, or editing type-only imports, refreshes instead
+- adding an `@import` to an imported stylesheet, or removing one
 - an edit to an imported resource, icon or settings schema, a new `?font` import, or an edit to a file a [worker or forked child](/guide/workers) loaded
 - removing a module or stylesheet the app loaded
 - an edit that changes a construct-only prop, such as the `strings` of a `GtkStringList`

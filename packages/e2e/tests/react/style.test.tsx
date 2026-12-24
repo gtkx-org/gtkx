@@ -217,6 +217,29 @@ describe("style prop reloads", () => {
         expect(parsed).toContain(String(CHANGED_WIDTH));
         expect(parsed).not.toContain(String(LAST_WIDTH));
     });
+
+    it("report a declaration GTK rejects once while the styles of other widgets change", async () => {
+        const ref = createRef<Gtk.Label>();
+        const Labels = ({ width }: { width: number }): ReactNode => (
+            <GtkBox>
+                <GtkLabel style={{ color: "gtkx-unknown" }}>rejected</GtkLabel>
+                <GtkLabel ref={ref} style={{ minWidth: width }}>
+                    changed
+                </GtkLabel>
+            </GtkBox>
+        );
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+
+        const { rerender } = await render(<Labels width={1} />);
+        await rerender(<Labels width={WIDE} />);
+        await rerender(<Labels width={WIDE + 1} />);
+
+        expect(getMinWidth(ref.current)).toBe(WIDE + 1);
+        expect(stderr).toHaveBeenCalledOnce();
+    });
 });
 
 describe("style prop of elements React has not committed", () => {

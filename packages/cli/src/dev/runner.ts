@@ -16,7 +16,7 @@ import {
 } from "../settings/schema.js";
 import { createStorybookSession, type StorybookSession } from "../storybook/session.js";
 import { isUrlSpecifier } from "../vite-plugins/asset-specifier.js";
-import { injectedCssId } from "../vite-plugins/css.js";
+import { INJECTED_CSS_ID_RE, injectedCssId, injectedCssPath, readStylesheetImports } from "../vite-plugins/css.js";
 import { REFRESH_REG } from "../vite-plugins/fast-refresh/refresh-filter.js";
 import { REL_SEPARATOR, toVirtualId } from "../vite-plugins/resource-shared.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
@@ -95,6 +95,7 @@ type ShutdownController = {
 type TrackedModules = {
     imports: Map<string, Set<string>>;
     registrations: Set<string>;
+    stylesheets: Set<string>;
     importScan: ImportScan;
 };
 
@@ -686,11 +687,8 @@ const didRestartForWorker = async (session: DevSession, change: WatchedChange): 
     return true;
 };
 
-const loadedStylesheetFor = (session: DevSession, path: string): ModuleNode | undefined => {
-    const stylesheet = session.server.moduleGraph.getModuleById(injectedCssId(path));
-
-    return stylesheet?.ssrModule ? stylesheet : undefined;
-};
+const requestedStylesheetFor = (session: DevSession, path: string): ModuleNode | undefined =>
+    session.stylesheets.has(path) ? session.server.moduleGraph.getModuleById(injectedCssId(path)) : undefined;
 
 const hasLoadedFileModule = (session: DevSession, path: string): boolean =>
     session.server.moduleGraph
@@ -699,7 +697,7 @@ const hasLoadedFileModule = (session: DevSession, path: string): boolean =>
         .some((module) => module.ssrModule !== null) ?? false;
 
 const didRestartForStylesheet = async (session: DevSession, change: WatchedChange): Promise<boolean> => {
-    if (change.event === "change" || !loadedStylesheetFor(session, change.path)) {
+    if (change.event === "change" || !requestedStylesheetFor(session, change.path)) {
         return false;
     }
 
@@ -724,17 +722,28 @@ const didRestartForAsset = async (session: DevSession, change: WatchedChange): P
     return false;
 };
 
+const readImportSources = (path: string): Set<string> | null => {
+    const sources =
+        sourceLanguage(path) === undefined
+            ? readStylesheetImports(path)
+            : (parseRuntimeImportsIn(path)?.map((entry) => entry.source) ?? null);
+
+    return sources === null ? null : new Set(sources);
+};
+
+const recordImports = (imports: Map<string, Set<string>>, path: string): void => {
+    const sources = imports.has(path) ? null : readImportSources(path);
+
+    if (sources !== null) {
+        imports.set(path, sources);
+    }
+};
+
 const didRestartForImports = async (session: DevSession, path: string): Promise<boolean> => {
     const previous = session.imports.get(path);
-    const current = previous === undefined ? null : parseRuntimeImportsIn(path);
+    const current = previous === undefined ? null : readImportSources(path);
 
-    if (previous === undefined || current === null) {
-        return false;
-    }
-
-    const specifiers = new Set(current.map((entry) => entry.source));
-
-    if (previous.symmetricDifference(specifiers).size === 0) {
+    if (previous === undefined || current === null || previous.symmetricDifference(current).size === 0) {
         return false;
     }
 
@@ -802,7 +811,7 @@ const applyChange = async (session: DevSession, change: WatchedChange): Promise<
         return;
     }
 
-    const stylesheet = loadedStylesheetFor(session, change.path);
+    const stylesheet = requestedStylesheetFor(session, change.path);
 
     if (!stylesheet || hasLoadedFileModule(session, change.path)) {
         await applySave(session, change.path, SAVE_ACTION);
@@ -1047,13 +1056,23 @@ const trackModuleImports = ({ imports, importScan }: TrackedModules): Plugin => 
         const path = stripQuery(id);
         importScan.update(path);
 
-        if (!imports.has(path) && sourceLanguage(path) !== undefined) {
-            const entries = parseRuntimeImportsIn(path);
-
-            if (entries !== null) {
-                imports.set(path, new Set(entries.map((entry) => entry.source)));
-            }
+        if (sourceLanguage(path) !== undefined) {
+            recordImports(imports, path);
         }
+    },
+});
+
+const trackStylesheets = ({ imports, stylesheets }: TrackedModules): Plugin => ({
+    name: "gtkx:dev-stylesheets",
+    enforce: "pre",
+    load: {
+        filter: { id: INJECTED_CSS_ID_RE },
+
+        handler(id) {
+            const path = injectedCssPath(id);
+            stylesheets.add(path);
+            recordImports(imports, path);
+        },
     },
 });
 
@@ -1104,6 +1123,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
         const tracked: TrackedModules = {
             imports: new Map(),
             registrations: new Set(),
+            stylesheets: new Set(),
             importScan: scanProjectImports(process.cwd()),
         };
         const logger = createDevLogger();
@@ -1111,7 +1131,12 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
             createDevServerConfig(
                 process.cwd(),
                 deps.deployOutDir,
-                [trackModuleImports(tracked), ...deps.plugins(entryPath), trackRefreshRegistrations(tracked)],
+                [
+                    trackModuleImports(tracked),
+                    trackStylesheets(tracked),
+                    ...deps.plugins(entryPath),
+                    trackRefreshRegistrations(tracked),
+                ],
                 logger.logger,
             ),
         );
