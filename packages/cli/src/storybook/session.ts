@@ -1,7 +1,7 @@
 import type { EnvironmentModuleGraph, EnvironmentModuleNode, ModuleNode, ViteDevServer } from "vite";
 import type { WatchedChange } from "../dev/change-queue.js";
 import { isRepeatedRegistration } from "../dev/type-registration.js";
-import { withExclusiveLoad } from "../internal/module-loads.js";
+import { type ModuleLoader, withExclusiveLoad } from "../internal/module-loads.js";
 import {
     discoverStorybookFiles,
     isStorybookConfigCandidate,
@@ -30,6 +30,7 @@ type StorybookHooks = {
 
 type StorybookState = {
     server: ViteDevServer;
+    loader: ModuleLoader;
     handle: StorybookHandle;
     configured: string | undefined;
     files: StorybookFiles;
@@ -85,7 +86,7 @@ const restartForRepeatedRegistration = async (state: StorybookState, path: strin
 
 const loadModule = (state: StorybookState, path: string): Promise<Record<string, unknown>> =>
     state.modules.getOrInsertComputed(path, () =>
-        state.server.ssrLoadModule(path).catch((cause: unknown) => restartForRepeatedRegistration(state, path, cause)),
+        state.loader.load(path).catch((cause: unknown) => restartForRepeatedRegistration(state, path, cause)),
     );
 
 const pruneModules = (state: StorybookState): void => {
@@ -156,7 +157,7 @@ const invalidateChangedModules = (state: StorybookState, changedPath: string): v
 
 const reload = async (state: StorybookState, changedPath?: string): Promise<void> => {
     try {
-        await withExclusiveLoad(state.server, async () => {
+        await withExclusiveLoad(state.loader, async () => {
             if (changedPath !== undefined) {
                 invalidateChangedModules(state, changedPath);
             }
@@ -230,12 +231,14 @@ const shouldReload = (state: StorybookState, change: WatchedChange): boolean => 
 
 const createStorybookSession = (
     server: ViteDevServer,
+    loader: ModuleLoader,
     entry: Record<string, unknown>,
     configured: string,
     hooks: StorybookHooks,
 ): StorybookSession => {
     const state: StorybookState = {
         server,
+        loader,
         handle: explorerHandle(entry),
         configured: configured === "" ? undefined : configured,
         files: { configPath: undefined, previewPath: undefined, stories: [], skippedMdx: [] },

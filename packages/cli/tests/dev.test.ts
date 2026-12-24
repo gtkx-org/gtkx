@@ -1928,6 +1928,53 @@ describe("gtkx dev", () => {
         }
     });
 
+    it("imports everything that CommonJS packages export by name in development and production", async () => {
+        using project = createProject();
+        const resultPath = join(project.root, "result.json");
+        const install = (name: string, source: string) => {
+            project.write(`node_modules/${name}/package.json`, JSON.stringify({ name, main: "index.js" }));
+            project.write(`node_modules/${name}/index.js`, source);
+        };
+        install(
+            "asn1",
+            `for (const name of ["BerReader", "BerWriter"]) {
+                module.exports[name] = () => name;
+            }`,
+        );
+        install("server-settings", "module.exports = new (class { get port() { return 8080; } })();");
+        install("database", 'module.exports = Promise.resolve("opened");');
+        project.write("src/asn1.ts", 'export * from "asn1";');
+        project.write(
+            "src/index.ts",
+            `import asn1, { BerWriter } from "asn1";
+            import * as names from "asn1";
+            import database from "database";
+            import { writeFileSync } from "node:fs";
+            import { port } from "server-settings";
+            import { BerReader } from "./asn1.ts";
+            const { BerWriter: Imported } = await import("asn1");
+            writeFileSync(
+                ${JSON.stringify(resultPath)},
+                JSON.stringify([
+                    BerWriter(),
+                    BerReader(),
+                    [asn1.BerWriter, names.BerWriter, Imported].every((value) => value === BerWriter),
+                    port,
+                    await database,
+                ]),
+            );`,
+        );
+        const expected = JSON.stringify(["BerWriter", "BerReader", true, 8080, "opened"]);
+        await withSession("dev", project.root, resultPath, () => {
+            expect(readFileSync(resultPath, "utf8")).toBe(expected);
+            return Promise.resolve();
+        });
+        rmSync(resultPath);
+        await invoke(["build", "--cwd", project.root]);
+        await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")]);
+        expect(readFileSync(resultPath, "utf8")).toBe(expected);
+    });
+
     it("loads an installed package that imports the bindings without @gtkx/react once in tests", async () => {
         using project = createProject({ codegen: true });
         project.write(

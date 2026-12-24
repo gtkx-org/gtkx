@@ -84,6 +84,52 @@ const writeProbedApp = (project: Project, imports: string, content: string) => {
     };
 };
 
+/** Starts an application that opens a lazy page, and holds the transform of the page until the file `loaded` exists. */
+const openLoadingPage = async (project: Project, page: string) => {
+    const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+    const loadingPath = join(project.root, "loading");
+    project.write(
+        "gtkx.config.ts",
+        `import { existsSync, writeFileSync } from "node:fs";
+        import { setTimeout } from "node:timers/promises";
+        const transform = async (code, id) => {
+            if (!id.endsWith("/page.tsx")) return;
+            writeFileSync(${JSON.stringify(loadingPath)}, "");
+            while (!existsSync(${JSON.stringify(join(project.root, "loaded"))})) await setTimeout(20);
+        };
+        export default {
+            applicationId: "org.gtkx.example",
+            codegen: false,
+            vite: { plugins: [{ name: "gate", transform }] },
+        };`,
+    );
+    project.write("src/page.tsx", page);
+    project.write(
+        "src/home.tsx",
+        `import { Component, lazy, Suspense } from "react";
+        import { useFlag, useProbe } from "./probe.ts";
+        const Page = lazy(async () => ({ default: (await import("./page.tsx")).Page }));
+        const Failure = () => { useProbe("Failure", true); return null; };
+        class Boundary extends Component {
+            state = { hasFailed: false };
+            static getDerivedStateFromError = () => ({ hasFailed: true });
+            render() { return this.state.hasFailed ? <Failure /> : this.props.children; }
+        }
+        export const Home = () => {
+            const isOpen = useFlag("open");
+            useProbe("Home", isOpen);
+            return isOpen ? <Boundary><Suspense><Page /></Suspense></Boundary> : null;
+        };`,
+    );
+    const session = startDevSession(project.root);
+    await expect.poll(() => existsSync(app.path) && app.value("Home")()).toBe(false);
+    await expect.poll(session.output).toContain("HMR enabled");
+    project.write("open", "");
+    await expect.poll(() => existsSync(loadingPath)).toBe(true);
+
+    return { app, session };
+};
+
 describe("gtkx dev refreshes", () => {
     it("restarts for a saved tsconfig.json, so that the next edit finds the providers of its contexts", async () => {
         using project = createProject();
@@ -185,6 +231,33 @@ describe("gtkx dev refreshes", () => {
             await expect.poll(app.value("Page")).toBe("third");
             expect(app.probes().pid).toBe(pid);
         });
+    });
+
+    it.each([
+        ["runs", label("Page", `"first"`)],
+        ["does not load", label("Page", "missing", `import { missing } from "./missing.ts";`)],
+    ])("opens a lazy page with the code saved while it loaded, when the older code %s", async (_name, page) => {
+        using project = createProject();
+        const { app, session } = await openLoadingPage(project, page);
+        project.write("src/page.tsx", label("Page", `"saved"`));
+        await expect.poll(session.output).toContain("Fast Refresh complete");
+        project.write("loaded", "");
+        await expect.poll(app.value("Page")).toBe("saved");
+        await session.stop();
+    });
+
+    it("opens a lazy page that was saved while it loaded, once an error in it is fixed", async () => {
+        using project = createProject();
+        const broken = label("Page", `"broken"`, `throw new Error("Broken page");`);
+        const { app, session } = await openLoadingPage(project, broken);
+        project.write("src/page.tsx", `${broken}\n`);
+        await expect.poll(session.output).toContain("Fast Refresh complete");
+        project.write("loaded", "");
+        await expect.poll(app.value("Failure")).toBe(true);
+
+        project.write("src/page.tsx", label("Page", `"fixed"`));
+        await expect.poll(app.value("Page")).toBe("fixed");
+        await session.stop();
     });
 
     it("runs an import() again in the components that use it when the module it loaded is saved", async () => {

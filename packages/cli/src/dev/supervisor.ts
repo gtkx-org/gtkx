@@ -108,7 +108,7 @@ const waitForChange = (state: SupervisorState): void => {
     const watcher = watchFs([state.cwd, ...linkedSourcePackages(state.cwd)], {
         ignoreInitial: true,
         ignorePermissionErrors: true,
-        ignored: (path) => UNWATCHED_DIRECTORY.test(path) || isIgnored(path),
+        ignored: (path, stats) => UNWATCHED_DIRECTORY.test(path) || isIgnored(path, stats),
     });
     state.sourceWatcher = watcher;
     watcher.on("all", (_event, path) => {

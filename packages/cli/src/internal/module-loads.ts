@@ -1,8 +1,10 @@
+type ModuleExports = Record<string, unknown>;
+
 type ModuleLoader = {
-    ssrLoadModule(id: string): Promise<Record<string, unknown>>;
+    load: (url: string) => Promise<ModuleExports>;
 };
 
-const loadChains: WeakMap<object, Promise<void>> = new WeakMap();
+const loadChains: WeakMap<ModuleLoader, Promise<void>> = new WeakMap();
 
 const settled = async (load: Promise<unknown>): Promise<void> => {
     try {
@@ -12,8 +14,8 @@ const settled = async (load: Promise<unknown>): Promise<void> => {
     }
 };
 
-const withExclusiveLoad = <T>(server: object, run: () => Promise<T>): Promise<T> => {
-    const pending = loadChains.get(server) ?? Promise.resolve();
+const withExclusiveLoad = <T>(loader: ModuleLoader, run: () => Promise<T>): Promise<T> => {
+    const pending = loadChains.get(loader) ?? Promise.resolve();
 
     const result = (async (): Promise<T> => {
         await pending;
@@ -21,12 +23,12 @@ const withExclusiveLoad = <T>(server: object, run: () => Promise<T>): Promise<T>
         return run();
     })();
 
-    loadChains.set(server, settled(result));
+    loadChains.set(loader, settled(result));
 
     return result;
 };
 
-const loadModuleExclusively = (server: ModuleLoader, id: string): Promise<Record<string, unknown>> =>
-    withExclusiveLoad(server, () => server.ssrLoadModule(id));
+const loadModuleExclusively = (loader: ModuleLoader, url: string): Promise<ModuleExports> =>
+    withExclusiveLoad(loader, () => loader.load(url));
 
-export { loadModuleExclusively, withExclusiveLoad };
+export { loadModuleExclusively, type ModuleExports, type ModuleLoader, withExclusiveLoad };
