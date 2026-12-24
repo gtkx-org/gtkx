@@ -21,7 +21,10 @@ import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testi
 import { createRef, useLayoutEffect, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import schema, { com_gtkx_test_useSetting_profile as profile } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
+import schema, {
+    com_gtkx_test_useSetting_profile as profile,
+    com_gtkx_test_useSetting_ranges as ranged,
+} from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
 import {
     expectSettingRoundTrip,
     renderHookWithSettings,
@@ -882,6 +885,83 @@ describe("SettingsProvider (schema sources)", () => {
         ).toBe("from the source");
         expect(new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema) }).getInt("count")).toBe(0);
         expect(() => lookupSettingsSchema({ id: "com.gtkx.test.notInstalled" })).toThrow();
+    });
+});
+
+describe("SettingsProvider (backends)", () => {
+    const EnabledSetting = () => {
+        const [enabled, setEnabled] = useSetting(schema, "enabled");
+        const [bound, setBound] = useState<Gtk.Switch | null>(null);
+        useBindSetting({ schema, key: "enabled", object: bound, property: "active" });
+
+        return (
+            <GtkBox>
+                <GtkButton label={enabled ? "On" : "Off"} onClicked={() => setEnabled((stored) => !stored)} />
+                <GtkSwitch ref={setBound} />
+            </GtkBox>
+        );
+    };
+    const tree = (backend: Gio.SettingsBackend) => (
+        <SettingsProvider schema={schema} backend={backend}>
+            <EnabledSetting />
+        </SettingsProvider>
+    );
+    const createSettings = (backend: Gio.SettingsBackend): Gio.Settings =>
+        new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema), backend });
+
+    it("reads, writes and binds the values of the backend it is given", async () => {
+        await resetSettingsKey(SCHEMA_ID, "enabled");
+        const shared = await renderSettings(SCHEMA_ID);
+        const backend = Gio.memorySettingsBackendNew();
+        const stored = createSettings(backend);
+        await render(tree(backend));
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Off" }));
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "On" })).toBeVisible();
+        expect(screen.getByRole(Gtk.AccessibleRole.SWITCH)).toBeChecked();
+        expect(stored.getBoolean("enabled")).toBe(true);
+        expect(shared.getBoolean("enabled")).toBe(false);
+    });
+
+    it("follows another backend while its children stay mounted", async () => {
+        const first = Gio.memorySettingsBackendNew();
+        const second = Gio.memorySettingsBackendNew();
+        const stored = createSettings(second);
+        stored.setBoolean("enabled", true);
+        const { rerender } = await render(tree(first));
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Off" });
+
+        await rerender(tree(second));
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "On" })).toBe(button);
+        expect(screen.getByRole(Gtk.AccessibleRole.SWITCH)).toBeChecked();
+        await userEvent.click(button);
+        expect(stored.getBoolean("enabled")).toBe(false);
+    });
+});
+
+describe("schema imports (ranges)", () => {
+    it("carries the range of each key that has one, as GSettings reports it", () => {
+        const settingsSchema = lookupSettingsSchema(ranged);
+        const reported = Object.keys(ranged.keys).flatMap((key) => {
+            const [kind, bounds] = settingsSchema.getKey(key).getRange().recursiveUnpack() as [string, unknown];
+
+            return kind === "range" ? [[key, bounds]] : [];
+        });
+
+        expect(Object.entries(ranged.ranges).map(([key, { min, max }]) => [key, [min, max]])).toEqual(reported);
+        expect(reported).toHaveLength(Object.keys(ranged.keys).length - 1);
+    });
+
+    it("types each bound as the key's value and leaves out a key without a range", () => {
+        expect(ranged.ranges["font-size"]).toEqual({ min: 8, max: 32 });
+        expect(ranged.ranges.offset.min).toBe(-9_007_199_254_740_993n);
+        expect(ranged.ranges).not.toHaveProperty("unlimited");
+        expectTypeOf(ranged.ranges["font-size"].min).toEqualTypeOf<number>();
+        expectTypeOf(ranged.ranges.offset.max).toEqualTypeOf<bigint>();
+        expectTypeOf(ranged.ranges).not.toHaveProperty("unlimited");
+        expect(profile.at("/com/gtkx/test/useSetting/ranges/a/").ranges).toEqual({});
     });
 });
 

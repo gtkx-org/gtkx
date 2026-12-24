@@ -585,6 +585,74 @@ describe("gtkx build", () => {
         }
     });
 
+    it("reads and writes a production bundle's settings without a display under future.v3UntouchedEnvironment", async () => {
+        using project = createProject({ future: { v3UntouchedEnvironment: true } });
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            `<schemalist>
+                <schema id="org.gtkx.example" path="/org/gtkx/example/">
+                    <key name="font-size" type="i"><range min="8" max="32"/><default>11</default></key>
+                </schema>
+            </schemalist>`,
+        );
+        project.write(
+            "src/zoom.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            import { lookupSettingsSchema, readSetting, writeSetting } from "@gtkx/react/settings";
+            import schema from "../data/org.gtkx.example.gschema.xml";
+            const backend = Gio.memorySettingsBackendNew();
+            const settings = new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema), backend });
+            const { max } = schema.ranges["font-size"];
+            const before = readSetting(schema, "font-size", backend);
+            writeSetting(schema, "font-size", max, backend);
+            process.stdout.write(JSON.stringify([before, settings.getInt("font-size")]));`,
+        );
+        project.write(
+            "src/main.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot, quit, SettingsProvider, useSetting } from "@gtkx/react";
+            import schema from "../data/org.gtkx.example.gschema.xml";
+            const Window = () => {
+                const [size] = useSetting(schema, "font-size");
+                return <AdwApplicationWindow title={String(size)} onCloseRequest={quit} />;
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <SettingsProvider schema={schema}>
+                        <Window />
+                    </SettingsProvider>
+                </AdwApplication>
+            );`,
+        );
+        project.write(
+            "src/index.tsx",
+            `if (process.argv.includes("--zoom")) {
+                await import("./zoom.js");
+            } else {
+                await import("./main.js");
+            }`,
+        );
+
+        await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+        const { stdout } = await promisify(execFile)(
+            process.execPath,
+            [join(project.root, "dist/bundle.mjs"), "--zoom"],
+            {
+                env: {
+                    ...process.env,
+                    DISPLAY: undefined,
+                    WAYLAND_DISPLAY: undefined,
+                    XDG_RUNTIME_DIR: project.root,
+                    GSETTINGS_SCHEMA_DIR: undefined,
+                },
+                timeout: 30_000,
+            },
+        );
+
+        expect(JSON.parse(stdout)).toEqual([11, 32]);
+    });
+
     it("adds a production bundle's icons and fonts to GTK once, leaving XDG_DATA_DIRS alone under future.v3UntouchedEnvironment", async () => {
         using project = createProject({ applicationIcon: "data/icons", future: { v3UntouchedEnvironment: true } });
         using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-icons-"));

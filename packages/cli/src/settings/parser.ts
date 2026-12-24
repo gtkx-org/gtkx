@@ -3,11 +3,14 @@ import { isRecord } from "@gtkx/utils";
 
 type KeyValues = Record<string, number> | string[];
 
+type KeyRange = { min: number | bigint; max: number | bigint };
+
 type ParsedKey = {
     name: string;
     kind: string;
     summary: string | null;
     values: KeyValues | null;
+    range: KeyRange | null;
 };
 
 type ParsedSchema = {
@@ -39,6 +42,16 @@ const INTEGER_LITERAL = /^[+-]?(?:0[xX][\da-fA-F]+|0[0-7]*|[1-9]\d*)$/;
 const MIN_ENUM_VALUE = -2_147_483_648;
 const MAX_ENUM_VALUE = 2_147_483_647;
 const MAX_FLAGS_VALUE = 4_294_967_295;
+const TYPE_LIMITS: Record<string, readonly [min: string, max: string] | undefined> = {
+    y: ["0", "255"],
+    n: ["-32768", "32767"],
+    q: ["0", "65535"],
+    i: ["-2147483648", "2147483647"],
+    u: ["0", "4294967295"],
+    x: ["-9223372036854775808", "9223372036854775807"],
+    t: ["0", "18446744073709551615"],
+    d: ["-inf", "inf"],
+};
 
 const rawAttr = (node: RawNode, name: string): string | null => {
     const value = node[`@_${name}`];
@@ -102,17 +115,65 @@ const parseChoices = (key: RawNode): string[] | null => {
     });
 };
 
-const parseEnumNumber = (value: string, kind: "enum" | "flags"): number => {
-    const magnitude = value.replace(/^[+-]/, "").replace(/^0(?=[0-7]+$)/, "0o");
-    const numeric = Number(magnitude) * (value.startsWith("-") ? -1 : 1);
-    const min = kind === "enum" ? MIN_ENUM_VALUE : 0;
-    const max = kind === "enum" ? MAX_ENUM_VALUE : MAX_FLAGS_VALUE;
+const parseInteger = (value: string): bigint => {
+    if (!INTEGER_LITERAL.test(value)) {
+        throw new Error(`Invalid GSettings integer ${JSON.stringify(value)}`);
+    }
 
-    if (!INTEGER_LITERAL.test(value) || numeric < min || numeric > max) {
-        throw new Error(`Invalid GSettings ${kind} value ${JSON.stringify(value)}`);
+    const magnitude = BigInt(value.replace(/^[+-]/, "").replace(/^0(?=[0-7]+$)/, "0o"));
+
+    return value.startsWith("-") ? -magnitude : magnitude;
+};
+
+const parseDouble = (value: string): number => {
+    const numeric = Number(value.replace(/^([+-]?)inf(?:inity)?$/, "$1Infinity"));
+
+    if (Number.isNaN(numeric)) {
+        throw new Error(`Invalid GSettings double ${JSON.stringify(value)}`);
     }
 
     return numeric;
+};
+
+const parseEnumNumber = (value: string, kind: "enum" | "flags"): number => {
+    const numeric = parseInteger(value);
+    const min = kind === "enum" ? MIN_ENUM_VALUE : 0;
+    const max = kind === "enum" ? MAX_ENUM_VALUE : MAX_FLAGS_VALUE;
+
+    if (numeric < min || numeric > max) {
+        throw new Error(`Invalid GSettings ${kind} value ${JSON.stringify(value)}`);
+    }
+
+    return Number(numeric);
+};
+
+const parseBound = (value: string, kind: string): number | bigint => {
+    if (kind === "d") {
+        return parseDouble(value);
+    }
+
+    const integer = parseInteger(value);
+
+    return kind === "x" || kind === "t" ? integer : Number(integer);
+};
+
+const parseRange = (key: RawNode, kind: string): KeyRange | null => {
+    if (!isRecord(key.range)) {
+        return null;
+    }
+
+    const limits = TYPE_LIMITS[kind];
+
+    if (limits === undefined) {
+        throw new Error(`A GSettings key of type ${kind} cannot have a range`);
+    }
+
+    const [min, max] = limits;
+
+    return {
+        min: parseBound(attr(key.range, "min") ?? min, kind),
+        max: parseBound(attr(key.range, "max") ?? max, kind),
+    };
 };
 
 const parseEnum = (node: RawNode, kind: "enum" | "flags"): RawEnum => {
@@ -145,11 +206,14 @@ const parseKey = (key: RawNode, fileName: string): RawKey => {
         throw new Error(`A <key> in ${fileName} has no name attribute`);
     }
 
+    const kind = keyKind(key, fileName);
+
     return {
         name,
-        kind: keyKind(key, fileName),
+        kind,
         summary: text(key, "summary"),
         values: attr(key, "enum") ?? attr(key, "flags") ?? parseChoices(key),
+        range: parseRange(key, kind),
     };
 };
 

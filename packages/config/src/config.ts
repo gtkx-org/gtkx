@@ -484,10 +484,10 @@ type FutureOptions = {
     /**
      * Whether a production build leaves the environment alone: the bundle no longer prepends its own directory to
      * `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS` as it starts. The app still finds what it bundles. It finds its
-     * settings schemas through the schema source each schema import carries, which `SettingsProvider` and
-     * `lookupSettingsSchema` from `@gtkx/react` look them up in; the icons it bundles from `applicationIcon` through
-     * the search path an application element adds to the icon theme as the application starts up; and the fonts it
-     * imports with `?font` through the files those imports add to Pango's font map.
+     * settings schemas through the schema source each schema import carries, which `SettingsProvider` and the functions
+     * of `@gtkx/react/settings` look them up in; the icons it bundles from `applicationIcon` through the search path an
+     * application element adds to the icon theme as the application starts up; and the fonts it imports with `?font`
+     * through the files those imports add to Pango's font map.
      *
      * Code that relied on the variables must change. Code that creates `Gio.Settings` itself passes
      * `settingsSchema: lookupSettingsSchema(schema)` instead of `schemaId`, because

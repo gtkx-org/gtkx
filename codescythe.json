@@ -29,6 +29,7 @@
         "packages/react/src/program-name.ts",
         "packages/react/src/register-elements.ts",
         "packages/react/src/register-icons.ts",
+        "packages/react/src/settings.ts",
         "packages/storybook/src/{config,explorer}.ts",
         "packages/**/tests/**/*.{test,spec}.{ts,tsx}",
         "**/gtkx.config.ts",
