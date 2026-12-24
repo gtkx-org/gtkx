@@ -1,8 +1,9 @@
-import { existsSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
+import { constants, existsSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
+import { errorCode } from "@gtkx/utils";
 import { lookup } from "mrmime";
 import { workerConfigPath, type WorkerSource, workerSourcesPath } from "./internal/worker-files.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
@@ -74,6 +75,18 @@ const markForkedChildren = (preloadUrl: URL): void => {
     process.execArgv = process.execArgv.map((argument) => (argument === preloadUrl.href ? childUrl.href : argument));
 };
 
+const openExisting = (path: string): number | undefined => {
+    try {
+        return openSync(path, constants.O_WRONLY | constants.O_APPEND);
+    } catch (error) {
+        if (errorCode(error) === "ENOENT") {
+            return undefined;
+        }
+
+        throw error;
+    }
+};
+
 registerHooks({
     resolve(specifier, context, nextResolve) {
         try {
@@ -96,8 +109,7 @@ markForkedChildren(preloadUrl);
 
 if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
     const workerDir = fileURLToPath(preloadUrl.hash.slice(1));
-    const sourcesPath = workerSourcesPath(workerDir);
-    const sources = existsSync(sourcesPath) ? openSync(sourcesPath, "a") : undefined;
+    const sources = openExisting(workerSourcesPath(workerDir));
 
     registerHooks({
         resolve(specifier, context, nextResolve) {
