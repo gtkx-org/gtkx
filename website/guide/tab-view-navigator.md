@@ -10,8 +10,8 @@ description: "Open any number of documents as tabs, with context menus and windo
 <<< @/figures/guide/navigation-tab-view.tsx [src/documents.tsx]
 
 <figure class="result">
-    <img class="result-light" src="/figures/guide-navigation-tab-view-light.png" width="440" height="280" loading="lazy" alt="A window titled Documents with a tab bar holding an Untitled tab and a selected Related tab, above a page showing Related and an Open related button." />
-    <img class="result-dark" src="/figures/guide-navigation-tab-view-dark.png" width="440" height="280" loading="lazy" alt="A window titled Documents with a tab bar holding an Untitled tab and a selected Related tab, above a page showing Related and an Open related button." />
+    <img class="result-light" src="/figures/guide-navigation-tab-view-light.png" width="440" height="280" loading="lazy" alt="A window titled Documents with a button counting 2 tabs in its header, a tab bar holding an Untitled tab and a selected Related tab, and a page showing Related and an Open related button." />
+    <img class="result-dark" src="/figures/guide-navigation-tab-view-dark.png" width="440" height="280" loading="lazy" alt="A window titled Documents with a button counting 2 tabs in its header, a tab bar holding an Untitled tab and a selected Related tab, and a page showing Related and an Open related button." />
     <figcaption>Captured from the sample above after clicking <strong>Open related</strong> in the first tab.</figcaption>
 </figure>
 
@@ -28,6 +28,8 @@ Tabs are addressed by route key. The navigation object adds [tab actions](/refer
 Native interaction flows back into the state: selecting a tab emits a cancellable `tabPress`, dragging reorders the route, and the close button dispatches `closeTab`, which `usePreventRemove` can refuse.
 
 Closing the last tab is left unhandled, so a parent navigator or the container's `onUnhandledAction` decides whether the window closes. A tab view inside a section of the app has no window to close; set `replaceLastTab` there, and closing the last tab replaces it with a new tab of the initial route.
+
+An `AdwTabButton` shows the number of tabs and opens the overview with the `overview.open` action, as in the sample above. It needs the navigator's native view, which `useTabView` returns inside the navigator.
 
 The overview's `open` follows the same rule as other [open-state props](/guide/modals-and-portals#closing): when given, update it from `onOpenChange`, or leave it out to let the overview open and close on its own. The [tab view configuration reference](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig) lists the settings of the bars, the overview, the menu and the drop target.
 
@@ -122,29 +124,148 @@ import * as GObject from "@gtkx/gi/gobject";
 
 Pass `onCreateWindow` to open a window for a tab dragged out: create an `Adw.TabView`, store it, and return it. Render the new window with its own `NavigationContainer` and a navigator that receives that view through the `view` prop; the transferred page becomes its initial route.
 
-A tab dragged into another window moves to that navigator with its params, and its screen stays mounted: it reads the contexts around the new navigator, and its dialogs present over the new window. It also keeps its route key, unless a tab there already has that key: the tab that arrives then gets a new one. The move asks no `usePreventRemove` or `beforeRemove` listener, and moving a window's last tab out ends in an unhandled `CLOSE_TAB`, as closing it does. A tab whose screen the other navigator does not have goes back to the view it came from, as does one dropped on an `AdwTabView` that no navigator renders.
+To move a tab from its [context menu](#tab-context-menu) instead, transfer its native page to the view of the new window with [`transferPage`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/method.TabView.transfer_page.html). The page has the same position in the view as its route has in the state. Every window passes its navigator a `view` here, the first one included, so each can transfer its tabs. `Tabs`, `Document` and `DocumentParams` are those of the sample at the top of this page:
+
+```tsx [src/document-window.tsx]
+import type * as Adw from "@gtkx/gi/adw";
+import { AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
+import {
+    NavigationContainer,
+    useNavigationContainerRef,
+} from "@gtkx/navigation";
+import { useRef } from "react";
+
+type DocumentWindowProps = {
+    view: Adw.TabView;
+    openWindow: () => Adw.TabView;
+    onClose: () => void;
+};
+
+export const DocumentWindow = ({
+    view,
+    openWindow,
+    onClose,
+}: DocumentWindowProps) => {
+    const navigation = useNavigationContainerRef<DocumentParams>();
+    const menuTab = useRef<string | null>(null);
+
+    const moveTab = () => {
+        const routes = navigation.getRootState()?.routes ?? [];
+        const position = routes.findIndex(({ key }) => key === menuTab.current);
+        view.transferPage(view.getNthPage(position), openWindow(), 0);
+    };
+
+    return (
+        <AdwApplicationWindow
+            title="Documents"
+            defaultWidth={800}
+            defaultHeight={600}
+            onCloseRequest={() => {
+                onClose();
+                return true;
+            }}
+            actions={<GSimpleAction name="move-tab" onActivate={moveTab} />}
+        >
+            <NavigationContainer
+                ref={navigation}
+                onUnhandledAction={({ type }) => {
+                    if (type === "CLOSE_TAB") onClose();
+                }}
+            >
+                <Tabs.Navigator
+                    view={view}
+                    onCreateWindow={openWindow}
+                    onSetupMenu={(route) => {
+                        menuTab.current = route?.key ?? null;
+                    }}
+                    renderMenu={(ref) => (
+                        <GMenu
+                            ref={ref}
+                            items={[
+                                {
+                                    label: "Move to New Window",
+                                    action: "win.move-tab",
+                                },
+                            ]}
+                        />
+                    )}
+                    screenOptions={({ route }) => ({
+                        title: route.params.title,
+                    })}
+                >
+                    <Tabs.Screen
+                        name="Document"
+                        component={Document}
+                        initialParams={{ title: "Untitled" }}
+                    />
+                </Tabs.Navigator>
+            </NavigationContainer>
+        </AdwApplicationWindow>
+    );
+};
+```
+
+```tsx [src/app.tsx]
+import * as Adw from "@gtkx/gi/adw";
+import { AdwApplication } from "@gtkx/jsx/adw";
+import { useState } from "react";
+import { DocumentWindow } from "./document-window.js";
+
+const createWindow = () => ({
+    id: crypto.randomUUID(),
+    view: new Adw.TabView(),
+});
+
+export const App = () => {
+    const [windows, setWindows] = useState(() => [createWindow()]);
+
+    const openWindow = () => {
+        const opened = createWindow();
+        setWindows((current) => [...current, opened]);
+        return opened.view;
+    };
+
+    const closeWindow = (id: string) => {
+        setWindows((current) => current.filter((window) => window.id !== id));
+    };
+
+    return (
+        <AdwApplication>
+            {windows.map(({ id, view }) => (
+                <DocumentWindow
+                    key={id}
+                    view={view}
+                    openWindow={openWindow}
+                    onClose={() => closeWindow(id)}
+                />
+            ))}
+        </AdwApplication>
+    );
+};
+```
+
+A tab that moves to another window, by a drag or with `transferPage`, joins that navigator with its params, and its screen stays mounted: it reads the contexts around the new navigator, and its dialogs present over the new window. It also keeps its route key, unless a tab there already has that key: the tab that arrives then gets a new one. The move asks no `usePreventRemove` or `beforeRemove` listener, and moving a window's last tab out ends in an unhandled `CLOSE_TAB`, as closing it does. A tab whose screen the other navigator does not have goes back to the view it came from, as does one dropped on an `AdwTabView` that no navigator renders.
 
 A screen lives as long as the window that opened it. When that window closes, the screens of the tabs that moved out of it mount again where they are, so keep state that must outlast it in params or an external store.
 
-To keep those screens mounted instead, such as a terminal with a running shell, render one [`TabViewScreenOwner`](/reference/@gtkx/navigation/functions/TabViewScreenOwner) above the windows of the app. `DocumentWindow` here renders its own `NavigationContainer` and navigator:
+To keep those screens mounted instead, such as a terminal with a running shell, render one [`TabViewScreenOwner`](/reference/@gtkx/navigation/functions/TabViewScreenOwner) above the windows of the app, here in the `App` above:
 
 ```tsx
-import type * as Adw from "@gtkx/gi/adw";
-import { AdwApplication } from "@gtkx/jsx/adw";
 import { TabViewScreenOwner } from "@gtkx/navigation";
-import { DocumentWindow } from "./document-window.js";
 
-type DocumentsAppProps = { windows: { id: string; view: Adw.TabView }[] };
-
-export const DocumentsApp = ({ windows }: DocumentsAppProps) => (
-    <AdwApplication>
-        <TabViewScreenOwner>
-            {windows.map(({ id, view }) => (
-                <DocumentWindow key={id} view={view} />
-            ))}
-        </TabViewScreenOwner>
-    </AdwApplication>
-);
+<AdwApplication>
+    <TabViewScreenOwner>
+        {windows.map(({ id, view }) => (
+            <DocumentWindow
+                key={id}
+                view={view}
+                openWindow={openWindow}
+                onClose={() => closeWindow(id)}
+            />
+        ))}
+    </TabViewScreenOwner>
+</AdwApplication>;
 ```
 
 Every screen below the owner belongs to it, including those whose tabs never move. Its errors and suspensions therefore reach the boundaries around the owner, not those inside the window, and a boundary there replaces or hides every window. Give the navigator a `screenLayout` that renders the boundaries around each screen, here with the `ErrorBoundary` of [react-error-boundary](https://github.com/bvaughn/react-error-boundary):

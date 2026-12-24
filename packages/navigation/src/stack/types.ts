@@ -20,11 +20,14 @@ type StackTransitionData = {
 
 /**
  * Events the stack navigator emits on top of React Navigation's core events. Each stack screen emits them from its
- * native page's signals, and screen `listeners` receive them whether animation is enabled or disabled.
+ * native page's signals, whether animation is enabled or disabled.
+ *
+ * A listener that the screen adds with `navigation.addListener` receives every event. Screen `listeners` receive only
+ * those of a route in the navigation state, so they miss the closing events of a page that code pops, with `goBack()`,
+ * `pop()`, `popToTop()`, `replace()` or `reset()`, and of every screen presented as a dialog.
  *
  * libadwaita does not report when a dialog's animation ends, so a screen presented as a dialog emits `transitionEnd`
- * right after `transitionStart`. When it closes, it has left the navigation state, so only listeners added with
- * `navigation.addListener` receive the events.
+ * right after `transitionStart`.
  */
 type StackNavigationEventMap = {
     /** A page starts showing or hiding. */
