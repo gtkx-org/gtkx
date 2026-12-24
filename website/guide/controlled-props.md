@@ -11,6 +11,8 @@ The `v3ControlledRestore` [future flag](/guide/configuration-and-codegen#future-
 
 <span id="covered-props"></span><span id="text-buffers-and-undo"></span>When the user, or GTK itself, changes the value of [a prop the flag covers](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3controlledrestore), GTKX restores the rendered value before the next frame, unless a handler renders the new value or another one, such as uppercased text. Rendering the element again also resets a widget that holds another value. Leaving the prop out, or passing `undefined`, leaves the value to the widget; removing the prop keeps the value the widget holds.
 
+The flag covers the `text` prop of a text buffer, but not text given to the buffer [as children](/guide/jsx-elements#text-tags), because GTK cannot take back a child anchor that the user deleted. That text stays as the user edits it, even when a handler refuses the edit, until the app renders different text.
+
 ## Updating from a handler
 
 Render the new value while the handler runs. An update made later, after an `await`, inside `startTransition`, or from a signal GTK delays, comes after the restore, so the widget shows the old value until it commits. On a `GtkSearchEntry`, update `text` from `onChanged`: `onSearchChanged` runs after GTK's search delay, so every keystroke is restored before it arrives.

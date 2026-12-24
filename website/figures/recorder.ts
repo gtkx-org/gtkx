@@ -1,6 +1,6 @@
 import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -20,22 +20,8 @@ type ClipFiles = { video: string; poster: string };
 
 type OutputWatch = { next: (marker: string, timeout: number) => Promise<void> };
 
-const swaySocket = (): string => {
-    const runtimeDir = process.env.XDG_RUNTIME_DIR;
-    const socket =
-        runtimeDir === undefined
-            ? undefined
-            : readdirSync(runtimeDir).find((name) => /^sway-ipc\..*\.sock$/.test(name));
-
-    if (runtimeDir === undefined || socket === undefined) {
-        throw new Error("The headless display has no Sway IPC socket");
-    }
-
-    return join(runtimeDir, socket);
-};
-
 const sway = (command: string): void => {
-    execFileSync("swaymsg", ["-s", swaySocket(), command], { stdio: "pipe" });
+    execFileSync("swaymsg", [command], { stdio: "pipe" });
 };
 
 /**
