@@ -292,8 +292,11 @@ function describeValue(value: unknown): string {
 /** The name of an object's GType, or of its JavaScript class while no native instance is bound, as during construction. */
 const ownerLabel = (instance: object): string => typeName(getInstanceType(instance)) ?? instanceClassName(instance);
 
+/** Names the object and the property or prop that an error about them starts with. */
+const propertyLabel = (instance: object, name: string): string => `${ownerLabel(instance)}.${name}`;
+
 function propertyMessage(instance: object, check: PropertyCheck, tail: string): string {
-    return `${ownerLabel(instance)}.${check.name}: ${tail}`;
+    return `${propertyLabel(instance, check.name)}: ${tail}`;
 }
 
 function refusalTail(check: PropertyCheck, value: unknown, reason: string): string {
@@ -302,7 +305,35 @@ function refusalTail(check: PropertyCheck, value: unknown, reason: string): stri
 
 /** The error for `null` given to the property named `name` of `instance`, which a write of the property refuses. */
 function nullRefusal(instance: object, name: string): TypeError {
-    return new TypeError(`${ownerLabel(instance)}.${name}: cannot set property '${name}' to null; ${NULL_REASON}`);
+    return new TypeError(`${propertyLabel(instance, name)}: cannot set property '${name}' to null; ${NULL_REASON}`);
+}
+
+/** The frames of `error`, which show where it was thrown, or an empty string for a value without any. */
+function stackFrames(error: unknown): string {
+    const stack = error instanceof Error ? (error.stack ?? "") : "";
+    const start = stack.indexOf("\n    at ");
+
+    return start === -1 ? "" : stack.slice(start);
+}
+
+/**
+ * The error that reports `error`, raised setting the property or prop named `name` of `instance` to `value`. It names
+ * both, keeps the frames of `error` and has it as its cause, unless `error` is a refusal of the property, which names
+ * them itself. It is a `TypeError` or a `RangeError` when `error` is one.
+ */
+function propertyWriteError(instance: object, name: string, value: unknown, error: unknown): Error {
+    const label = `${propertyLabel(instance, name)}: `;
+
+    if (error instanceof Error && error.message.startsWith(label)) {
+        return error;
+    }
+
+    const message = `${label}cannot set property '${name}' to ${describeValue(value)}; ${errorMessage(error)}`;
+    const ErrorClass = [TypeError, RangeError].find((errorClass) => error instanceof errorClass) ?? Error;
+    const report = new ErrorClass(message, { cause: error });
+    report.stack = `${report.name}: ${message}${stackFrames(error)}`;
+
+    return report;
 }
 
 /** The error for constructing `instance` without any of the properties named `names`, which its library needs one of. */
@@ -1278,6 +1309,7 @@ export {
     nullRefusal,
     readableObjectPropertyFor,
     propertyValueType,
+    propertyWriteError,
     registerInterfacePropertyTarget,
     SET_PROPERTY_VFUNC,
     installClassProperties,

@@ -31,7 +31,7 @@ import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { slotNameFor, valuePropFor } from "./behaviors.js";
-import { runCommitWork } from "./commit-errors.js";
+import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { watchHiddenFocus } from "./focus.js";
 import {
     getPropertyName,
@@ -308,11 +308,13 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
     }
 
     applyWrite(name, () => {
-        if (name === TEXT_PROP && object instanceof Gtk.Editable && typeof value === "string") {
-            writeEditableText(object, value);
-        } else {
-            Reflect.set(object, name, coerceProperty(object, name, value));
-        }
+        runPropWrite(object, name, value, () => {
+            if (name === TEXT_PROP && object instanceof Gtk.Editable && typeof value === "string") {
+                writeEditableText(object, value);
+            } else {
+                Reflect.set(object, name, coerceProperty(object, name, value));
+            }
+        });
     });
 };
 
@@ -1520,13 +1522,10 @@ const isDeferredOpening = (node: ElementNode, info: TypeInfo, name: string, valu
     return true;
 };
 
-const isAppliedByBehavior = (node: ElementNode, info: TypeInfo, change: PropDelta): boolean =>
-    runBehaviorUpdates(
-        node,
-        info,
-        { ...node.props, [change.name]: change.prevValue },
-        { ...node.props, [change.name]: change.value },
-    ).has(change.name);
+const isAppliedByBehavior = (node: ElementNode, info: TypeInfo, { name, value, prevValue }: PropDelta): boolean =>
+    runPropWrite(node.object, name, value, () =>
+        runBehaviorUpdates(node, info, { ...node.props, [name]: prevValue }, { ...node.props, [name]: value }),
+    ).has(name);
 
 const writeControlledValue = (node: ElementNode, name: string, value: unknown): void => {
     if (isBufferText(node, name)) {

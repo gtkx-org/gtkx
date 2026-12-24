@@ -51,6 +51,8 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
 
 const EditorPage = ({ children }: { children: ReactNode }): ReactNode => children;
 
+const missingHeader = new Error("The panel needs a header");
+
 class HeaderPanelBase extends Gtk.Widget {
     #header: Gtk.Widget | null = null;
 
@@ -60,7 +62,7 @@ class HeaderPanelBase extends Gtk.Widget {
 
     set header(header: Gtk.Widget | null) {
         if (header === null) {
-            throw new Error("The panel needs a header");
+            throw missingHeader;
         }
 
         this.#header = header;
@@ -76,7 +78,7 @@ const HeaderPanel = registerClass(HeaderPanelBase, {
 
 type HeaderPanel = InstanceType<typeof HeaderPanel>;
 
-const HeaderPanelElement = createElementComponent<{ header?: ReactElement | undefined }>(
+const HeaderPanelElement = createElementComponent<{ header?: ReactElement | null | undefined }>(
     "GtkxHeaderPanel",
     HeaderPanel,
 );
@@ -178,15 +180,19 @@ const renderRecovering = async (options?: RootOptions): Promise<string | undefin
     return labelRef.current?.getLabel();
 };
 
-const observeComponentStacks = (): { root: Root; componentStacks: ErrorInfo["componentStack"][] } => {
+type UncaughtReports = { root: Root; errors: unknown[]; componentStacks: ErrorInfo["componentStack"][] };
+
+const observeUncaughtErrors = (): UncaughtReports => {
+    const errors: unknown[] = [];
     const componentStacks: ErrorInfo["componentStack"][] = [];
     const root = openRoot({
-        onUncaughtError: (_error, { componentStack }) => {
+        onUncaughtError: (error, { componentStack }) => {
+            errors.push(error);
             componentStacks.push(componentStack);
         },
     });
 
-    return { root, componentStacks };
+    return { root, errors, componentStacks };
 };
 
 const renderFailingWrite = async (root: Root): Promise<void> => {
@@ -353,7 +359,7 @@ describe("createRoot options", () => {
     });
 
     it("names the components around an element already on screen to onUncaughtError when a write for it fails", async () => {
-        const { root, componentStacks } = observeComponentStacks();
+        const { root, componentStacks } = observeUncaughtErrors();
 
         await renderFailingWrite(root);
 
@@ -363,7 +369,7 @@ describe("createRoot options", () => {
     });
 
     it("names the components around an element that configures an object its parent owns when a write for it fails", async () => {
-        const { root, componentStacks } = observeComponentStacks();
+        const { root, componentStacks } = observeUncaughtErrors();
 
         await act(() => {
             root.render(<HeaderPage header={<GtkLabel label="Title" />} />);
@@ -375,6 +381,44 @@ describe("createRoot options", () => {
         await waitFor(() => {
             expect(componentStacks[0]).toContain(HeaderPage.name);
         });
+    });
+
+    it("reports the error of a prop's setter as the cause when its write for an element already on screen fails", async () => {
+        const { root, errors } = observeUncaughtErrors();
+
+        await act(() => {
+            root.render(<HeaderPanelElement header={<GtkLabel label="Title" />} />);
+        });
+        await act(() => {
+            root.render(<HeaderPanelElement />);
+        });
+
+        await waitFor(() => {
+            expect(errors[0]).toHaveProperty("cause", missingHeader);
+        });
+        expect(errors[0]).toHaveProperty("stack", expect.stringContaining(import.meta.filename));
+    });
+
+    it("reports the native error as the cause when an accessible prop's write for an element already on screen fails", async () => {
+        const { root, errors } = observeUncaughtErrors();
+
+        await renderFailingWrite(root);
+
+        await waitFor(() => {
+            expect(errors[0]).toHaveProperty("cause.cause", expect.any(TypeError));
+        });
+    });
+
+    it("throws the error of a prop's setter itself while React mounts the element", async () => {
+        const mountWithoutHeader = async (): Promise<void> => {
+            const root = openRoot();
+
+            await act(() => {
+                root.render(<HeaderPanelElement header={null} />);
+            });
+        };
+
+        await expect(mountWithoutHeader()).rejects.toBe(missingHeader);
     });
 
     it("rethrows an error from a write for an element already on screen with the components around it", async () => {

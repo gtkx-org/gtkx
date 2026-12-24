@@ -26,7 +26,7 @@ import {
     slotAcceptsType,
     slotChildTypeNames,
 } from "./behaviors.js";
-import { getFiber, keepPlacementError, runCommitWork, setFiber } from "./commit-errors.js";
+import { getFiber, keepPlacementError, runCommitWork, runPropWrite, setFiber } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
 import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
@@ -476,7 +476,7 @@ const wireBufferEditable = (node: PlaceableNode, parent: ElementNode): void => {
 const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | null): void => {
     placeDependingProps(parent, () => {
         applyWrite(slot, () => {
-            Reflect.set(parent.object, slot, value);
+            runPropWrite(parent.object, slot, value, () => Reflect.set(parent.object, slot, value));
         });
     });
 };

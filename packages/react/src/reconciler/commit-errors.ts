@@ -1,18 +1,27 @@
 import type { ErrorInfo, FunctionComponent } from "react";
+import type * as GObject from "@gtkx/gi/gobject";
 import type { Fiber } from "react-reconciler";
+import { propertyWriteError } from "@gtkx/runtime/internal";
 import type { AnyNode } from "./node.js";
+import { getPropertyName } from "./metadata.js";
 import { isRendering } from "./signals.js";
 
 type UncaughtErrorHandler = (error: unknown, errorInfo: ErrorInfo) => void;
 
-type KeptError = { error: unknown; errorInfo: ErrorInfo; handler: UncaughtErrorHandler };
+type FailedWrite = { error: unknown; object: GObject.Object; name: string; value: unknown };
+
+/** An error end-of-commit work raised, and the one that reports it to `handler` when React does not throw it. */
+type KeptError = { error: unknown; reported: unknown; errorInfo: ErrorInfo; handler: UncaughtErrorHandler };
 
 const uncaughtErrorHandlers: WeakMap<object, UncaughtErrorHandler> = new WeakMap();
 const keptErrors: Map<AnyNode, KeptError> = new Map();
 const placementErrors: WeakMap<AnyNode, unknown> = new WeakMap();
 const fibers: WeakMap<AnyNode, Fiber | null> = new WeakMap();
 const mounting = { isInserting: false };
-const settling: { handler: UncaughtErrorHandler | null } = { handler: null };
+const settling: { handler: UncaughtErrorHandler | null; failedWrite: FailedWrite | null } = {
+    handler: null,
+    failedWrite: null,
+};
 
 /** The fiber React keeps for `node`, or `null` for the node of a container that no element created. */
 const getFiber = (node: AnyNode): Fiber | null => fibers.get(node) ?? null;
@@ -76,9 +85,9 @@ const setUncaughtErrorHandler = (container: object, handler: UncaughtErrorHandle
 };
 
 const reportKeptErrors = (): void => {
-    for (const [node, { error, errorInfo, handler }] of keptErrors) {
+    for (const [node, { reported, errorInfo, handler }] of keptErrors) {
         keptErrors.delete(node);
-        handler(error, errorInfo);
+        handler(reported, errorInfo);
     }
 };
 
@@ -102,6 +111,35 @@ const settleCommit = (container: object, work: () => void): void => {
 };
 
 /**
+ * Runs `write`, which sets the prop `name` of `object` to `value`. An error it throws propagates as it is, and
+ * {@link runCommitWork} names the prop in the report of one it keeps.
+ */
+const runPropWrite = <T>(object: GObject.Object, name: string, value: unknown, write: () => T): T => {
+    try {
+        return write();
+    } catch (error) {
+        if (settling.handler !== null && settling.failedWrite?.error !== error) {
+            settling.failedWrite = { error, object, name, value };
+        }
+
+        throw error;
+    }
+};
+
+/** The error that reports `error`, naming the prop when a write of {@link runPropWrite} raised it. */
+const reportedError = (error: unknown): unknown => {
+    const { failedWrite } = settling;
+
+    if (failedWrite === null || failedWrite.error !== error) {
+        return error;
+    }
+
+    const { object, name, value } = failedWrite;
+
+    return propertyWriteError(object, getPropertyName(object, name) ?? name, value, error);
+};
+
+/**
  * Runs `work`, end-of-commit work for `node`. Inside {@link settleCommit}, the first error it throws for `node` is kept
  * for that node, unless placing the node failed already, and the commit goes on; elsewhere the error propagates.
  */
@@ -118,8 +156,11 @@ const runCommitWork = <N extends AnyNode>(node: N, work: (node: N) => void): voi
         work(node);
     } catch (error) {
         if (!keptErrors.has(node) && !placementErrors.has(node)) {
-            keptErrors.set(node, { error, errorInfo: { componentStack: getComponentStack(node) }, handler });
+            const errorInfo = { componentStack: getComponentStack(node) };
+            keptErrors.set(node, { error, reported: reportedError(error), errorInfo, handler });
         }
+    } finally {
+        settling.failedWrite = null;
     }
 };
 
@@ -185,6 +226,7 @@ export {
     placeMounting,
     rethrowUncaughtError,
     runCommitWork,
+    runPropWrite,
     setFiber,
     setUncaughtErrorHandler,
     settleCommit,

@@ -1,6 +1,7 @@
 import type { ArrayProp } from "@gtkx/runtime";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { Props } from "../reconciler/registry.js";
+import { runPropWrite } from "../reconciler/commit-errors.js";
 
 /**
  * Accessibility props available on every widget. Each member maps to a GTK4 accessible attribute
@@ -255,7 +256,9 @@ const applyChangedProps = (widget: Gtk.Accessible, newProps: Props, isChanged: (
             continue;
         }
 
-        applyChangedProp(widget, name, newProps[name]);
+        runPropWrite(widget, name, newProps[name], () => {
+            applyChangedProp(widget, name, newProps[name]);
+        });
     }
 };
 
