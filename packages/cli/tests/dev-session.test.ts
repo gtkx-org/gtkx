@@ -711,7 +711,7 @@ describe("gtkx dev sessions", () => {
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
                 project.write(".gtkx/fail", "fail");
                 await expect.poll(() => existsSync(handledPath)).toBe(true);
-                expect((await listedApp(client))?.windows).toBeDefined();
+                await expect.poll(async () => (await listedApp(client))?.windows).toBeDefined();
             });
         });
     });
