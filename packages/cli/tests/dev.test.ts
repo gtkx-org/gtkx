@@ -674,6 +674,106 @@ describe("gtkx dev", () => {
         ]);
     });
 
+    it("makes the fonts that installed and linked packages import available in development, tests and production", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const root = join(project.root, "apps/recipes");
+        const readyPath = join(root, "families.json");
+        project.write(
+            "apps/recipes/gtkx.config.ts",
+            'export default { applicationId: "org.gtkx.example", codegen: false };',
+        );
+        project.write(
+            "apps/recipes/package.json",
+            JSON.stringify({
+                name: "recipes",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "installed-theme": "1.0.0", "linked-theme": "*" },
+            }),
+        );
+        const theme = (directory: string, name: string, entry: string, manifest: Record<string, unknown>) => {
+            project.write(
+                `${directory}/package.json`,
+                JSON.stringify({ name, version: "1.0.0", type: "module", exports: `./${entry}`, ...manifest }),
+            );
+            project.write(`${directory}/${entry}`, `export { default } from "../fonts/${name}.ttf?font";`);
+            project.write(
+                `${directory}/fonts/${name}.ttf`,
+                readFileSync(new URL("fixtures/probe.ttf", import.meta.url)),
+            );
+        };
+        theme("node_modules/installed-theme", "installed-theme", "dist/index.js", {
+            peerDependencies: { "@gtkx/react": "*" },
+        });
+        theme("packages/theme", "linked-theme", "src/index.ts", {});
+        symlinkSync("../packages/theme", join(project.root, "node_modules/linked-theme"), "dir");
+        project.write(
+            "apps/recipes/src/fonts.ts",
+            `import { FontMap } from "@gtkx/gi/pangocairo";
+            import installed from "installed-theme";
+            import linked from "linked-theme";
+            export const areListed = () => {
+                const families = FontMap.getDefault().listFamilies().map((family) => family.getName());
+                return [installed, linked].map((family) => families.includes(family));
+            };`,
+        );
+        project.write(
+            "apps/recipes/src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { writeFileSync } from "node:fs";
+            import { areListed } from "./fonts.ts";
+            const report = () => {
+                writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(areListed()));
+                if (process.env.NODE_ENV === "production") process.exit(0);
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow onMap={report} />
+                </AdwApplication>
+            );`,
+        );
+        project.write(
+            "apps/recipes/tests/fonts.test.ts",
+            `import { expect, test } from "vitest";
+            import { areListed } from "../src/fonts.ts";
+            test("lists the fonts", () => {
+                expect(areListed()).toEqual([true, true]);
+            });`,
+        );
+        project.write(
+            "apps/recipes/vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const runner = await createVitest({
+            root,
+            config: join(root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        const listed = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+        await withSession("dev", root, readyPath, async () => {
+            await expect.poll(listed).toEqual([true, true]);
+        });
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], { timeout: 30_000 });
+            expect(listed()).toEqual([true, true]);
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("gives playbin silent, windowless default sinks that start at once in headless development and tests", async () => {
         using project = createProject({ codegen: true, libraries: ["Gst-1.0"] });
         const reportPath = (name: string) => join(project.root, `${name}.json`);
