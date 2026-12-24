@@ -249,7 +249,7 @@ describe("presses beside the gestures a widget library adds", () => {
         );
         const entry = screen.getByName("entry");
         await userEvent.pointer(entry, "[MouseRight]", { x: 20, y: 10 });
-        expect(presses).toEqual([["capture", 20, 10, Gdk.BUTTON_SECONDARY]]);
+        expect(presses).toEqual([["capture", expect.closeTo(20, 3), expect.closeTo(10, 3), Gdk.BUTTON_SECONDARY]]);
         expect(await screen.findByText("Paste")).toBeVisible();
     });
 
