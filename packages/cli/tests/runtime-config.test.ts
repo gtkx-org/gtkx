@@ -1,8 +1,8 @@
 import { createConfigLoader } from "@gtkx/config/internal";
 import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { join, relative } from "node:path";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { createServer, type ViteDevServer } from "vite";
 import { describe, expect, it } from "vitest";
@@ -350,6 +350,25 @@ describe("runtime configuration", () => {
             expect(value("org.gtkx.example")).toBe("'app'");
         } finally {
             await server.close();
+        }
+    });
+
+    it("starts from a relative root beside files that cannot be read", async () => {
+        using project = createProject();
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            exampleSchema("org.gtkx.example", "<default>'app'</default>"),
+        );
+        project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
+        project.write("scratch/unreadable.tmp", "");
+        const scratch = join(project.root, "scratch");
+        chmodSync(scratch, 0o444);
+        try {
+            await withSchemaServer(relative(process.cwd(), project.root), (_server, value) => {
+                expect(value()).toBe("'app'");
+            });
+        } finally {
+            chmodSync(scratch, 0o755);
         }
     });
 

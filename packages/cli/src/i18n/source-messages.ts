@@ -18,7 +18,7 @@ import { isGtkxPackage } from "../upgrade/manifest.js";
 import { replaceCatalogTemplate } from "./catalog-template.js";
 import { restorePositions, runGettextTool, templatePositions } from "./gettext-tool.js";
 import { metadataTemplateFiles } from "./metadata-templates.js";
-import { clearI18nResources, i18nToolkitConfig } from "./types.js";
+import { emitI18nTypes, i18nToolkitConfig } from "./types.js";
 
 type SourceLocation = {
     file: string;
@@ -2061,7 +2061,7 @@ const extractKeys = async (
         },
     };
 
-    const { extract, ...config } = i18nToolkitConfig(root, stagedPaths, [capture]);
+    const { extract, ...config } = i18nToolkitConfig(root, staging.path, stagedPaths, [capture]);
     await findKeys({ ...config, extract: { ...extract, warnOnConflicts: false } }, logger);
 
     if (reports.length > 0) {
@@ -2073,6 +2073,7 @@ const extractKeys = async (
 
 const readKeys = async (scan: SourceMessageScan): Promise<void> => {
     const { files, project } = scan;
+    throwCollectedErrors([...files.values()].flatMap(({ error }) => error ?? []));
     const unreadFiles = (readsDeclarations: boolean): Map<string, SourceFile> =>
         new Map(
             files
@@ -2101,10 +2102,11 @@ const writeResources = (results: TranslationResult[]): void => {
     }
 };
 
-const mergeSourceMessages = async ({ files, project: { root } }: SourceMessageScan): Promise<SourceMessage[]> => {
+const mergeKeys = async (
+    { files, project: { root } }: SourceMessageScan,
+    resourceDir: string,
+): Promise<SourceMessage[]> => {
     if (files.size === 0) {
-        clearI18nResources(root);
-
         return [];
     }
 
@@ -2131,7 +2133,7 @@ const mergeSourceMessages = async ({ files, project: { root } }: SourceMessageSc
         },
     };
 
-    const config = i18nToolkitConfig(root, [], [merge]);
+    const config = i18nToolkitConfig(root, resourceDir, [], [merge]);
     const { allKeys, objectKeys } = await findKeys(config, logger);
     writeResources(
         await getTranslations(allKeys, objectKeys, config, {
@@ -2150,6 +2152,15 @@ const mergeSourceMessages = async ({ files, project: { root } }: SourceMessageSc
     )
         .map((message) => commentedMessage(root, references, message))
         .toSorted(compareMessages);
+};
+
+const mergeSourceMessages = async (scan: SourceMessageScan): Promise<SourceMessage[]> => {
+    const { root } = scan.project;
+    using resources = createStagingDirectory(root, "i18n-types-");
+    const messages = await mergeKeys(scan, resources.path);
+    await emitI18nTypes(root, resources.path);
+
+    return messages;
 };
 
 const projectPath = (project: CatalogProject, path: string): string | null => {
@@ -2403,31 +2414,31 @@ const prepareSourceCatalog = async (scan: SourceMessageScan): Promise<SourceCata
     };
 };
 
-/**
- * Writes the messages of `scan` to the catalog template, or to `output`, and returns whether they may have changed
- * since they were last written.
- */
+/** Writes the messages of `scan` to the catalog template, or to `output`, unless they are already there. */
 const extractSourceCatalog = async (
     scan: SourceMessageScan,
     options: { output?: string; shouldPreserveMetadataMessages?: boolean } = {},
-): Promise<boolean> => {
+): Promise<void> => {
     const { shouldPreserveMetadataMessages = true, output } = options;
-    throwCollectedErrors([...scan.files.values()].flatMap(({ error }) => error ?? []));
     await readKeys(scan);
 
     if (scan.isCurrent) {
-        return false;
+        return;
     }
 
     const catalog = await prepareSourceCatalog(scan);
     await extractCatalogTemplate({ project: scan.project, ...catalog, output, shouldPreserveMetadataMessages });
     scan.isCurrent = true;
+};
 
-    return true;
+const emitSourceTypes = async (scan: SourceMessageScan): Promise<void> => {
+    await readKeys(scan);
+    await mergeSourceMessages(scan);
 };
 
 export {
     didUpdateSourceMessages,
+    emitSourceTypes,
     extractSourceCatalog,
     scanSourceMessages,
     SourceExtractionError,

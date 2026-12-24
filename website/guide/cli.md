@@ -118,7 +118,7 @@ Packages are written to `build/out`. Manifests and staged files are under `build
 
 ## `gtkx codegen`
 
-Generates the project's bindings, translation catalogs and TypeScript declarations. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date. See [Generated bindings](/guide/configuration-and-codegen#generated-bindings).
+Generates the project's bindings, translation catalogs and TypeScript declarations. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date, but a test run leaves the catalogs alone. See [Generated bindings](/guide/configuration-and-codegen#generated-bindings).
 
 <!--@include: @/.vitepress/cli/gtkx-codegen.md-->
 

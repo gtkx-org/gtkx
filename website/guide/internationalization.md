@@ -132,7 +132,7 @@ Generated declarations under `node_modules/.gtkx` extend the upstream translatio
 
 ## Develop and build
 
-Saving source files updates the template and translation types before Fast Refresh without modifying PO files. Run codegen or a build to merge source changes into those files. Saving a PO file or `LINGUAS` restarts the application because gettext caches catalogs for the lifetime of the process.
+Saving source files updates the template and translation types before Fast Refresh without modifying PO files. Run codegen or a build to merge source changes into those files. A test run updates the translation types and leaves `po/` as it is. Saving a PO file or `LINGUAS` restarts the application because gettext caches catalogs for the lifetime of the process.
 
 A GNOME-style development profile gives the development build its own application ID, so it can run beside the installed app:
 
