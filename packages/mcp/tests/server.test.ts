@@ -158,6 +158,7 @@ describe("MCP server", () => {
             const keys = await textResult(session.client, "gtkx_press_keys", { widgetId: "label", keys: " a" });
             expect(keys).not.toBe("Pressed keys");
             expect(keys).toContain("{Space}, a");
+            expect(keys).toContain("v3RealKeyEvents");
             expect(await textResult(session.client, "gtkx_scroll", { widgetId: "button", y: 1 })).toBe("Scrolled");
             expect(await textResult(session.client, "gtkx_scroll", { widgetId: "list", y: 1 })).not.toBe("Scrolled");
         } finally {

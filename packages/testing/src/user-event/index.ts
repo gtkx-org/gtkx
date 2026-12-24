@@ -87,10 +87,12 @@ type UserEvent = {
     tab: (widget: Gtk.Accessible, options?: TabOptions) => Promise<void>;
     /**
      * Types into an editable widget one character at a time, committing each as an input method commits a typed key, so
-     * a character typed over a selection replaces it as a key press does. Keys named in braces, such as `{Enter}`,
-     * `{Backspace}` or `{Tab}`, are pressed as `keyboard` presses them, and a doubled opening brace types a literal
-     * `{`. Once a key moves focus out of the widget, as `{Tab}` does, or a character makes the app remove it, the rest
-     * of the text goes to the widget that has the focus by then.
+     * a character typed over a selection replaces it as a key press does. No key is pressed for a character, unless a
+     * modifier such as Control is held, so key, shortcut and legacy controllers receive nothing for it, also under
+     * `future.v3RealKeyEvents`: use `keyboard` to test them. Keys named in braces, such as `{Enter}`, `{Backspace}` or
+     * `{Tab}`, are pressed as `keyboard` presses them, and a doubled opening brace types a literal `{`. Once a key moves
+     * focus out of the widget, as `{Tab}` does, or a character makes the app remove it, the rest of the text goes to
+     * the widget that has the focus by then.
      */
     type: (widget: Gtk.Accessible, text: string, options?: TypeOptions) => Promise<void>;
     /** Deletes all text from an editable widget. */
@@ -119,15 +121,15 @@ type UserEvent = {
      */
     deselectOptions: (widget: Gtk.Accessible, values: number | number[]) => Promise<void>;
     /**
-     * Moves the pointer onto a point in the widget, or its center, with no button pressed, from where the last `hover`
-     * left it, or under `future.v3PointerCrossings` the last pointer helper, or from outside the window. As in GTK, the
-     * motion controllers of the widgets the pointer leaves receive `leave`, innermost first, and those of the widgets
-     * it enters, the widget GTK picks there and its ancestors, receive `enter`, outermost first; then those on the
-     * picked widget's path receive `motion` in GTK's propagation order. A stylus gesture on the path that is not for
-     * styluses only emits `proximity`, as GTK's does for a mouse, and stops the motion there, so the widgets it would
-     * reach next receive none. Each gets the point in its widget's coordinates, and those on the widget get it exactly
-     * as given. While the pointer is over a widget, the `containsPointer` and `isPointer` of its motion controllers
-     * report it as GTK's do. `motion` and `proximity` handlers read the modifiers held with `keyboard` from
+     * Moves the pointer onto a point in the widget, or its center, from where the last `hover` left it, or under
+     * `future.v3PointerCrossings` the last pointer helper, or from outside the window. As in GTK, the motion
+     * controllers of the widgets the pointer leaves receive `leave`, innermost first, and those of the widgets it
+     * enters, the widget GTK picks there and its ancestors, receive `enter`, outermost first; then those on the picked
+     * widget's path receive `motion` in GTK's propagation order. A stylus gesture on the path that is not for styluses
+     * only emits `proximity`, as GTK's does for a mouse, and stops the motion there, so the widgets it would reach next
+     * receive none. Each gets the point in its widget's coordinates, and those on the widget get it exactly as given.
+     * While the pointer is over a widget, the `containsPointer` and `isPointer` of its motion controllers report it as
+     * GTK's do. `motion` and `proximity` handlers read the modifiers held with `keyboard` from
      * `getCurrentEventState()`, and `enter` and `leave` handlers read none, as GTK's crossings carry no event. Under
      * `future.v3PointerCrossings`, the widgets the pointer leaves lose the `:hover` state and those it is over take it,
      * and a pointer that moves onto a popover or another window first leaves every widget it was over, as GTK's
@@ -138,12 +140,18 @@ type UserEvent = {
      * find the tooltip's text or custom widget in the widget's window. A widget without `hasTooltip` shows none, and
      * neither does a pointer with a button held. The tooltip hides when the pointer next moves, presses or scrolls, at
      * the next key press, or when its widget leaves the screen.
+     *
+     * The pointer moves with no button pressed, except under `future.v3PointerCrossings` while `pointer` holds one. The
+     * motion then reaches only the widget that took the press and its ancestors, so their drag gestures emit
+     * `drag-update`, and the pointer crosses onto the widget under it at the release. The drag rests at the point until
+     * the next helper moves or releases the pointer.
      */
     hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
      * Moves the pointer out of the window. When the pointer is over the widget, the motion controllers of the widgets
      * it is over receive `leave`, innermost first; otherwise those of the widget GTK picks at the widget's center and
-     * of its ancestors do.
+     * of its ancestors do. While `pointer` holds a button under `future.v3PointerCrossings`, the widget that took the
+     * press receives a motion instead, as in `hover`, and the crossings wait for the release.
      */
     unhover: (widget: Gtk.Accessible) => Promise<void>;
     /**
@@ -187,7 +195,8 @@ type UserEvent = {
      * `enter` or `leave`, so hover the start point first when a handler needs the pointer inside the widget. Under
      * `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the
      * release it crosses from the widget it was pressed on onto the widget under it, before the gestures receive the
-     * release. Rejects when neither the widget nor an ancestor has a drag gesture.
+     * release. To rest at a point during a drag, press with `pointer` and move with `hover` under that flag. Rejects
+     * when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
@@ -203,17 +212,18 @@ type UserEvent = {
      */
     stylus: (widget: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) => Promise<void>;
     /**
-     * Drops the content on a point of the widget, or its center, with the headless display's pointer, as a drag from
-     * another app that allows every action: the pointer moves to the point and presses there, a press no widget
-     * receives, a drag of the content begins and the button is released. A `Gdk.ContentProvider` drops content by MIME
-     * type, such as a link from a web browser. GTK runs the drop as it does for a user, so drop targets get a
-     * `Gdk.Drop` and run `accept`, and motion controllers there see the pointer enter. Resolves once the drop ends,
-     * whether a target took it or refused it. With `whileOver`, the drag rests on the widget before the button is
-     * released, and can go on to another one. The display's pointer does not see the modifiers held with `keyboard`,
-     * so the drop cannot carry an action chosen with them, such as a copy with Control. When another window of the app
-     * covers the point, the widget's window is raised and becomes active. Rejects when no drop target is attached to
-     * the widget the drag ends on or an ancestor, or the pointer cannot reach the point, as when the widget is scrolled
-     * out of view or in a popover.
+     * Drops the content on a point of the widget, or its center, with the headless display's pointer, as a drag that
+     * allows every action: the pointer moves to the point and presses there, a press no widget receives, a drag of the
+     * content begins and the button is released. A `Gdk.ContentProvider` drops content by MIME type, such as a link
+     * from a web browser. GTK runs the drop as it does for a user, so drop targets get a `Gdk.Drop` and run `accept`,
+     * and motion controllers there see the pointer enter. The drag is an in-app one, so `getDrag()` on the `Gdk.Drop`
+     * returns it, where a drop from another app gives `null`. Resolves once the drop ends, whether a target took it or
+     * refused it. With `whileOver`, the drag rests on the widget before the button is released, and can go on to
+     * another one. The display's pointer does not see the modifiers held with `keyboard`, so the drop cannot carry an
+     * action chosen with them, such as a copy with Control. When another window of the app covers the point, the
+     * widget's window is raised and becomes active. Rejects when no drop target is attached to the widget the drag ends
+     * on or an ancestor, or the pointer cannot reach the point, as when the widget is scrolled out of view or in a
+     * popover.
      */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
@@ -309,6 +319,7 @@ type UserEvent = {
      * - The key capture of a `GtkSearchEntry` or `GtkSearchBar` that has a key capture widget.
      * - A file chooser's key forwarding.
      * - The interactive search of the deprecated `GtkTreeView`.
+     * - A `VteTerminal`, so its shell receives nothing.
      * - A WebKit web view.
      *
      * With `future.v3RealKeyEvents`, the window's surface emits each key as GDK emits a key from the compositor, and
@@ -335,9 +346,9 @@ type UserEvent = {
      * pointer makes the click as for {@link UserEvent.click}. A trailing `>` only presses a button, as in
      * `[MouseRight>]`, which reaches no such gesture, and a leading `/` releases it. The button is pressed at a point
      * in the widget, or at its center, and released where it was pressed, whichever widget the release names. Under
-     * `future.v3PointerCrossings`, the pointer first moves onto the press point as `hover` moves it, and a release
-     * first moves the held pointer onto the point in the widget it names, then crosses onto the widget under it as
-     * `drag` does at its release.
+     * `future.v3PointerCrossings`, the pointer first moves onto the press point as `hover` moves it, `hover` moves the
+     * held pointer, and a release first moves it onto the point in the widget it names, then crosses onto the widget
+     * under it as `drag` does at its release.
      *
      * A gesture's handlers read the pressed button with `getCurrentButton()` and the event's state with
      * `getCurrentEventState()`, as described for {@link userEvent}. Unless the headless display's pointer clicks, no
