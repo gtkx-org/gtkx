@@ -1,7 +1,7 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
-import { onSignal } from "@gtkx/runtime";
-import { collectWrappers, getHandle } from "@gtkx/runtime/internal";
+import { onSignal, registerClass } from "@gtkx/runtime";
+import { collectWrappers, getHandle, t } from "@gtkx/runtime/internal";
 import { afterEach, expect, test } from "vitest";
 import {
     CALLBACK_WRITES,
@@ -37,6 +37,31 @@ afterEach(() => {
     release();
 });
 
+const seriesSpec = GObject.paramSpecJsobject("series", null, null, GObject.ParamFlags.READWRITE);
+const Chart = registerClass(
+    class Chart extends GObject.Object {
+        declare series: Map<string, number> | null;
+    },
+    { typeName: "GtkxE2eCollectedChart", properties: { series: seriesSpec } },
+);
+const propertyCall = (symbol: string) =>
+    t.fn("libgobject-2.0.so.0", symbol, {
+        args: [
+            { type: t.object("borrowed") },
+            { type: t.string("borrowed") },
+            {
+                type: t.boxed("GValue", {
+                    sharedLibrary: "libgobject-2.0.so.0",
+                    getTypeFnName: "g_value_get_type",
+                    size: 24,
+                }),
+            },
+        ],
+        returns: t.void,
+    });
+const readProperty = propertyCall("g_object_get_property");
+const writeProperty = propertyCall("g_object_set_property");
+
 const handOver = <T extends GObject.Object>(object: T): WeakRef<T> => {
     holdNatively(object);
 
@@ -67,6 +92,19 @@ test("a property assigned to a wrapper keeps it while native code holds its obje
     await drainGC(6);
     expect(wrapper.deref()).toBe(heldAt(0));
     expect((heldAt(0) as LifetimeProbe & { label?: string }).label).toBe("kept");
+});
+
+test("a JavaScript value stays while only native code holds it", async () => {
+    const value = new GObject.Value();
+    value.init(seriesSpec.valueType);
+    (() => {
+        readProperty(new Chart({ series: new Map([["monday", 3]]) }), "series", value);
+    })();
+
+    await drainGC(6);
+    const chart = new Chart();
+    writeProperty(chart, "series", value);
+    expect(chart.series).toEqual(new Map([["monday", 3]]));
 });
 
 test("an instance of a registered class keeps its fields and overrides while native code holds it", async () => {

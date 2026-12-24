@@ -1,6 +1,6 @@
 ---
 title: "Advanced Subclassing"
-description: "Construction order, disposal, inherited properties, class setup, interface delegation and vfunc errors for registered GObject classes."
+description: "Construction order, disposal, JavaScript-valued and inherited properties, class setup, interface delegation and vfunc errors for registered GObject classes."
 ---
 
 # Advanced Subclassing
@@ -18,6 +18,36 @@ Objects created by native code do not run the JavaScript constructor or its fiel
 As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive, such as after `runDispose()` or when a window is destroyed. An object released by GTK is usually disposed after its JavaScript object has been garbage-collected; GTKX then skips the override, which could no longer reach the instance's JavaScript state, and runs the parent implementation. Stop timers and other JavaScript-driven work where it is started, such as in `vfuncUnmap` or an effect cleanup, rather than relying on `vfuncDispose`. The same goes for a [default handler](/guide/subclassing#default-handlers) such as `onDestroy`. Signal handlers and emission hooks are not called for such an object either. For a widget that JavaScript never referenced, `onDestroy` receives an instance that is valid only until the handler returns.
 
 A widget is never collected while an object it keeps holds a callback that refers to the widget, such as an event controller the constructor adds with a handler that calls `this.queueDraw()`, or an animation in a field whose target updates `this`. Every instance React mounts then stays in memory after it unmounts. In a controller's handler, reach the widget through the controller, as in `click.getWidget()`, or add the controller in `vfuncRoot` and remove it in `vfuncUnroot`. Skip an animation and clear its field in `vfuncUnmap`. Handlers connected to the widget's own signals do not keep it alive.
+
+## Holding a JavaScript value
+
+Declare a property with `GObject.paramSpecJsobject` when its value has no GType, such as the array a chart draws. Its element then takes the value as a prop, with no [element behavior](/guide/jsx-elements#custom-props) for an app to configure:
+
+```tsx
+import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
+
+class SparklineBase extends Gtk.Widget {
+    declare values: number[] | null;
+}
+
+const Sparkline = registerClass(SparklineBase, {
+    typeName: "ExampleSparkline",
+    properties: { values: GObject.paramSpecJsobject("values", null, null, GObject.ParamFlags.READWRITE) },
+});
+
+const SparklineElement = createElementComponent<GtkWidgetProps<InstanceType<typeof Sparkline>>>(
+    "ExampleSparkline",
+    Sparkline,
+);
+
+const Week = () => <SparklineElement values={[1, 3, 2]} />;
+```
+
+The property is `null` until it is set and after a render omits the prop. It notifies when it is set to another value, not when the value changes in place, so pass a new array for new data. The value may refer to the object that holds it without keeping the object in memory.
 
 ## Overriding an inherited property
 

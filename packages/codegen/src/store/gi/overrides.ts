@@ -82,7 +82,7 @@ const OVERRIDES: Record<string, Override[]> = {
     gobject: [
         { module: "object", exports: "*", needsBootstrap: true },
         { module: "object-class", exports: ["ObjectClass"] },
-        { module: "param-spec", exports: ["ParamSpec"], needsBootstrap: true },
+        { module: "param-spec", exports: ["ParamSpec", "paramSpecJsobject"], needsBootstrap: true },
         { module: "param-spec-getters", exports: "*", needsBootstrap: true },
         { module: "value", exports: "*", needsBootstrap: true },
     ],

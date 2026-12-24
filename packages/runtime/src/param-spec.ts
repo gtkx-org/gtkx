@@ -2,6 +2,7 @@ import type { ExternalObject, Handle } from "./native.js";
 import { bind } from "./bind.js";
 import { biguint64T, booleanT, fundamentalT, stringT, uint32T } from "./descriptors.js";
 import { readPointerField } from "./field.js";
+import { isJsObjectType } from "./js-object.js";
 import { LIB, PARAM_T, VALUE_T } from "./library.js";
 import { getInstanceType } from "./registry.js";
 import {
@@ -191,6 +192,10 @@ function wrappedGuardFor(valueType: bigint): ValueGuard {
 function exactGuardFor(valueType: bigint): ValueGuard | undefined {
     if (valueType === TYPE_GTYPE) {
         return isWideUnsignedValue;
+    }
+
+    if (isJsObjectType(valueType)) {
+        return isAnyValue;
     }
 
     return valueType === getStrvType() ? isStrvValue : undefined;

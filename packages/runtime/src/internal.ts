@@ -82,6 +82,7 @@ export {
     writePointerField,
 } from "./field.js";
 export { markSyntheticSignalMembers };
+export { getJsObjectType } from "./js-object.js";
 export { fromNative, toNative } from "./native-value.js";
 export { awaitInitialization, runInitialization } from "./initialization.js";
 export { installMixins } from "./mixin.js";
