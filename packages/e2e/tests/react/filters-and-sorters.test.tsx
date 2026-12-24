@@ -75,6 +75,27 @@ describe("custom filter and sorter functions", () => {
         );
         expect(getStrings(model.current)).toEqual(["delta", "alpha", ".hidden", "charlie", "bravo"]);
     });
+
+    it("never lists an item that neither the removed filter nor the one in its place lets through", async () => {
+        const model = createRef<Gtk.FilterListModel>();
+        const filtered = (key: string) =>
+            atRoot(
+                <GtkFilterListModel
+                    ref={model}
+                    model={words}
+                    filter={<GtkCustomFilter key={key} filterFunc={(item) => !text(item).startsWith(".")} />}
+                />,
+            );
+        const { rerender } = await render(filtered("first"));
+        const listed: string[][] = [];
+        model.current?.on("items-changed", () => {
+            listed.push(getStrings(model.current));
+        });
+        await rerender(filtered("second"));
+
+        expect(listed.flat()).not.toContain(".hidden");
+        expect(getStrings(model.current)).toEqual(["delta", "alpha", "charlie", "bravo"]);
+    });
 });
 
 describe("filters and sorters composed from children", () => {

@@ -848,6 +848,23 @@ const leaveHeldValues = (node: ElementNode): void => {
     }
 };
 
+/**
+ * Takes the functions that props such as `drawFunc` gave the object of `node`, which React removes, out of it: GTK
+ * holds them until it finalizes the object, which never happens to one that its function refers to. It waits for the
+ * end of the commit, so a model that takes another filter or sorter does not first list its items without one.
+ */
+const releaseFunctions = (node: ElementNode): void => {
+    for (const behavior of typeInfoFor(node.typeName).behaviors) {
+        const prop = valuePropFor(behavior);
+
+        if (prop !== undefined && typeof node.props[prop] === "function") {
+            queueMicrotask(() => {
+                behavior.update?.(node.object, node.props, {});
+            });
+        }
+    }
+};
+
 /** Takes `value` out of the removed elements that {@link leaveHeldValues} recorded for it. */
 const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
     for (const { holder, name } of leftHolders.get(value) ?? []) {
@@ -1999,6 +2016,7 @@ export {
     restorePageNames,
     returningProps,
     leaveHeldValues,
+    releaseFunctions,
     writeNamedChild,
     yieldNames,
     applyElementProps,

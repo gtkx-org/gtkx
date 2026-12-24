@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkDragSource, GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
-import { type ComponentProps, createRef, type RefObject } from "react";
+import { type ComponentProps, createRef, type RefObject, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type Icon = ComponentProps<typeof GtkDragSource>["icon"];
@@ -37,7 +37,86 @@ describe("drag source icons", () => {
     });
 });
 
+type BoardProps = {
+    /** The callback of the source or the target that moves the card, which unmounts the source. */
+    movesOn: "begin" | "drop";
+    isAccepted: boolean;
+    log: (event: string) => void;
+};
+
+const Board = ({ movesOn, isAccepted, log }: BoardProps) => {
+    const [isMoved, setMoved] = useState(false);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL} homogeneous>
+            <GtkBox>
+                {!isMoved && (
+                    <GtkLabel
+                        hexpand
+                        controllers={
+                            <GtkDragSource
+                                actions={Gdk.DragAction.MOVE}
+                                onPrepare={() => Gdk.ContentProvider.newForValue("card")}
+                                onDragBegin={() => {
+                                    log("begin");
+                                    setMoved(movesOn === "begin");
+                                }}
+                                onDragCancel={() => {
+                                    log("cancel");
+
+                                    return false;
+                                }}
+                                onDragEnd={(_drag, deleteData) => {
+                                    log(`end delete=${String(deleteData)}`);
+                                }}
+                            />
+                        }
+                    >
+                        Card
+                    </GtkLabel>
+                )}
+            </GtkBox>
+            <GtkLabel
+                controllers={
+                    <GtkDropTarget
+                        types={[GObject.TYPE_STRING]}
+                        actions={Gdk.DragAction.MOVE}
+                        onDrop={() => {
+                            log("drop");
+                            setMoved(true);
+
+                            return isAccepted;
+                        }}
+                    />
+                }
+            >
+                Done
+            </GtkLabel>
+        </GtkBox>
+    );
+};
+
 describe("live drag session", () => {
+    it.each<Omit<BoardProps, "log"> & { events: string[] }>([
+        { movesOn: "drop", isAccepted: true, events: ["begin", "drop", "end delete=true"] },
+        { movesOn: "begin", isAccepted: true, events: ["begin", "drop", "end delete=true"] },
+        { movesOn: "begin", isAccepted: false, events: ["begin", "drop", "cancel", "end delete=false"] },
+    ])(
+        "ends the drag of a source that unmounts on $movesOn, with the drop accepted: $isAccepted",
+        async ({ movesOn, isAccepted, events: expected }) => {
+            const events: string[] = [];
+            const log = (event: string): void => {
+                events.push(event);
+            };
+            await render(<Board movesOn={movesOn} isAccepted={isAccepted} log={log} />);
+            const card = screen.getByText("Card");
+            await userEvent.dragAndDrop(card, screen.getByText("Done"));
+
+            expect(card).not.toBeRooted();
+            expect(events).toEqual(expected);
+        },
+    );
+
     it("carries a value from a drag source to a drop target under a real pointer", async () => {
         const events: string[] = [];
         await render(

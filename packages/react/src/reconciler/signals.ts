@@ -9,11 +9,13 @@ type NotifyBinding = { property: string | null };
 
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
 
+/** The signals that end the work an object still does for an element React removed, the `last` of them after the rest. */
+type EndSignals = { names: ReadonlySet<string>; last: string };
+
 type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
 
 const NOTIFY_SIGNAL = "notify";
 const NOTIFY_DETAIL_PREFIX = "notify::";
-const SHUTDOWN_SIGNAL = "shutdown";
 const CHILD_PLACEMENT = Symbol("child placement");
 const pendingWrites: PendingWrite[] = [];
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
@@ -21,7 +23,7 @@ const queuedSignals: QueuedSignal[] = [];
 const heldNotifies: WeakMap<SignalTarget, Map<HandlerRecord, Map<string, () => unknown>>> = new WeakMap();
 const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
-const retainedShutdownHandlers: Set<HandlerRecord> = new Set();
+const retainedHandlers: Set<HandlerRecord> = new Set();
 const silencedHandlers: Set<HandlerRecord> = new Set();
 const insertedHandlers: Set<HandlerRecord> = new Set();
 let isFlushScheduled = false;
@@ -408,29 +410,39 @@ const disconnectHandler = (target: SignalTarget, prop: string): void => {
     target.handlers.delete(prop);
 };
 
-const retainUntilShutdown = (record: HandlerRecord): void => {
+/** Disconnects the handlers of `target`, except those of the signals in `kept`. */
+const disconnectHandlersExcept = (target: SignalTarget, kept: ReadonlySet<string>): void => {
+    for (const [prop, { signal }] of target.handlers) {
+        if (!kept.has(getSignalBaseName(signal))) {
+            disconnectHandler(target, prop);
+        }
+    }
+};
+
+const retainUntil = (record: HandlerRecord, last: string): void => {
     const release = (): undefined => {
         offSignal(record.object, record.signal, record.wrapped);
-        offSignal(record.object, SHUTDOWN_SIGNAL, release);
-        retainedShutdownHandlers.delete(record);
+        offSignal(record.object, last, release);
+        retainedHandlers.delete(record);
 
         return undefined;
     };
 
-    retainedShutdownHandlers.add(record);
-    onSignal(record.object, SHUTDOWN_SIGNAL, release);
+    retainedHandlers.add(record);
+    onSignal(record.object, last, release);
 };
 
 /**
- * Disconnects every handler `target` holds. With `isShuttingDown`, a `shutdown` handler stays connected until the
- * object emits `shutdown` once, so an application unmounted by `quit()` still runs it when GLib shuts it down.
+ * Disconnects every handler `target` holds. With `ending`, the handlers of the signals it names stay connected until
+ * the object emits the last of them once, so an application unmounted by `quit()` still runs its `shutdown` handler
+ * when GLib shuts it down, and a drag source removed during a drag its `drag-end` handler when the drag ends.
  */
-const disconnectAllHandlers = (target: SignalTarget, isShuttingDown = false): void => {
+const disconnectAllHandlers = (target: SignalTarget, ending: EndSignals | null = null): void => {
     for (const record of target.handlers.values()) {
         queuedNotifies.delete(record);
 
-        if (isShuttingDown && getSignalBaseName(record.signal) === SHUTDOWN_SIGNAL) {
-            retainUntilShutdown(record);
+        if (ending?.names.has(getSignalBaseName(record.signal)) === true) {
+            retainUntil(record, ending.last);
         } else {
             offSignal(record.object, record.signal, record.wrapped);
         }
@@ -445,6 +457,8 @@ export {
     applyWrite,
     connectHandler,
     disconnectHandler,
+    disconnectHandlersExcept,
+    type EndSignals,
     moveSignalTarget,
     disconnectAllHandlers,
     flushQueuedNotifies,
