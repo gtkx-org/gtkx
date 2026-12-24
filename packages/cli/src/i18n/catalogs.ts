@@ -1,9 +1,9 @@
 import { declaredTranslationDomain } from "@gtkx/config/internal";
 import { isPathInside, warn } from "@gtkx/utils";
-import { type GetTextTranslationRecord, po } from "gettext-parser";
+import { type GetTextTranslationRecord, type GetTextTranslations, po } from "gettext-parser";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readPackageManifest } from "../deploy/settings/package-manifest.js";
 import { libraryPackages } from "../internal/linked-packages.js";
@@ -41,6 +41,7 @@ type PreparedCatalog = {
     content: Buffer;
     isChanged: boolean;
     output: string;
+    source: Buffer | null;
     target: string;
 };
 
@@ -85,6 +86,26 @@ const requireFile = (path: string): void => {
     if (!existsSync(path) || !statSync(path).isFile()) {
         throw new Error(`Missing translation catalog: ${path}`);
     }
+};
+
+const readCatalog = (path: string): Buffer | null => {
+    if (!existsSync(path)) {
+        return null;
+    }
+
+    requireFile(path);
+
+    return readFileSync(path);
+};
+
+const parseCatalog = (path: string, content: Buffer): GetTextTranslations => {
+    const catalog = po.parse(content);
+
+    if (catalog.translations[""]?.[""] === undefined) {
+        throw new Error(`Missing header entry in translation catalog: ${path}`);
+    }
+
+    return catalog;
 };
 
 const requiresCatalogInitialization = (project: CatalogProject): boolean =>
@@ -198,7 +219,7 @@ const hasTranslatedPlural = (translations: GetTextTranslationRecord): boolean =>
     );
 
 const catalogChecks = (path: string): string[] => {
-    const catalog = po.parse(readFileSync(path));
+    const catalog = parseCatalog(path, readFileSync(path));
     const isAwaitingPluralRule =
         catalog.headers["Plural-Forms"] === PLURAL_FORMS_PLACEHOLDER && !hasTranslatedPlural(catalog.translations);
 
@@ -260,11 +281,13 @@ const initializationTemplate = (template: string, stagingDir: string): string =>
     return output;
 };
 
-const withPluralForms = (catalog: Catalog, initialization: string, output: string): string => {
-    const existing = po.parse(readFileSync(catalog.path));
+const writeMergeSource = (catalog: Catalog, content: Buffer, initialization: string, output: string): void => {
+    const existing = parseCatalog(catalog.path, content);
 
     if (existing.headers["Plural-Forms"] !== undefined) {
-        return catalog.path;
+        writeFileSync(output, content);
+
+        return;
     }
 
     initializeCatalog(catalog, initialization, output);
@@ -273,17 +296,23 @@ const withPluralForms = (catalog: Catalog, initialization: string, output: strin
         output,
         po.compile({ ...existing, headers: { ...existing.headers, "Plural-Forms": pluralForms } }, { foldLength: 0 }),
     );
-
-    return output;
 };
 
-const mergeCatalog = (catalog: Catalog, template: string, initialization: string, output: string): void => {
-    requireFile(catalog.path);
-    const source = withPluralForms(catalog, initialization, `${output}.source`);
+const mergeCatalog = (
+    catalog: Catalog,
+    content: Buffer,
+    template: string,
+    initialization: string,
+    output: string,
+): void => {
+    const stagingDir = dirname(output);
+    const source = join(PO_DIRNAME, basename(catalog.path));
+    writeMergeSource(catalog, content, initialization, join(stagingDir, source));
 
     runCliTool({
         tool: "msgmerge",
         args: ["--quiet", "--no-wrap", "--force-po", `--output-file=${output}`, source, template],
+        options: { cwd: stagingDir },
         target: catalog.path,
     });
 
@@ -292,28 +321,34 @@ const mergeCatalog = (catalog: Catalog, template: string, initialization: string
 
 const prepareCatalog = (
     catalog: Catalog,
-    index: number,
     template: string,
     initialization: string,
     stagingDir: string,
 ): PreparedCatalog => {
-    const output = join(stagingDir, `${String(index)}.po`);
-    const isExisting = existsSync(catalog.path);
+    const output = join(stagingDir, basename(catalog.path));
+    const source = readCatalog(catalog.path);
 
-    if (isExisting) {
-        mergeCatalog(catalog, template, initialization, output);
-    } else {
+    if (source === null) {
         initializeCatalog(catalog, initialization, output);
+    } else {
+        mergeCatalog(catalog, source, template, initialization, output);
     }
 
     const content = readFileSync(output);
 
     return {
         content,
-        isChanged: !isExisting || !isUnchangedCatalog(readFileSync(catalog.path, "latin1"), content.toString("latin1")),
+        isChanged: source === null || !isUnchangedCatalog(source.toString("latin1"), content.toString("latin1")),
         output,
+        source,
         target: catalog.path,
     };
+};
+
+const isSavedSinceRead = ({ source, target }: PreparedCatalog): boolean => {
+    const current = readCatalog(target);
+
+    return current === null || source === null ? current !== source : !current.equals(source);
 };
 
 const replaceCatalog = (catalog: PreparedCatalog): WrittenCatalog => {
@@ -329,12 +364,17 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
 
     requireFile(project.template);
     using stagingDir = createStagingDirectory(project.root, "catalog-");
+    mkdirSync(join(stagingDir.path, PO_DIRNAME));
     const initialization = initializationTemplate(project.template, stagingDir.path);
-    const merged = project.catalogs.map((catalog, index) =>
-        prepareCatalog(catalog, index, project.template, initialization, stagingDir.path),
+    const merged = project.catalogs.map((catalog) =>
+        prepareCatalog(catalog, project.template, initialization, stagingDir.path),
     );
 
-    return merged.filter((catalog) => catalog.isChanged).map(replaceCatalog);
+    return merged
+        .values()
+        .filter((catalog) => catalog.isChanged && !isSavedSinceRead(catalog))
+        .map(replaceCatalog)
+        .toArray();
 };
 
 const isCatalogSource = (root: string, path: string): boolean => {
