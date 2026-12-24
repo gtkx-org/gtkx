@@ -76,6 +76,24 @@ When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes
 - Windows and Adwaita dialogs are never children of another widget. Their components present them wherever you render them, and a window's or dialog's type name given to `createElement` inside a widget throws.
 - A `GtkShortcutsWindow` takes only `GtkShortcutsSection` children, a section places its `GtkShortcutsGroup` children in its pages, and a group places its `GtkShortcutsShortcut` children under its title. GTK can only add each of these after the others, so removing or moving one, or adding one before another, throws; give the window a key that changes with its content instead.
 
+### Content that scrolls
+
+A `GtkScrolledWindow` puts a child that cannot scroll by itself, such as a `GtkBox`, in a `GtkViewport`. Once the content is taller than the window, that viewport gives the content its minimum height. A `GtkPicture` has none, so the pictures of a long page disappear. Render the viewport yourself, with the policy that gives the content its natural height:
+
+```tsx
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkScrolledWindow, GtkViewport } from "@gtkx/jsx/gtk";
+import type { ReactNode } from "react";
+
+export const Page = ({ children }: { children: ReactNode }) => (
+    <GtkScrolledWindow>
+        <GtkViewport vscrollPolicy={Gtk.ScrollablePolicy.NATURAL}>
+            {children}
+        </GtkViewport>
+    </GtkScrolledWindow>
+);
+```
+
 ## Event controllers
 
 A widget handles input that none of its signals reports, such as a click, a drag or a scroll on a `GtkDrawingArea`, through event controller elements in its `controllers` prop. This canvas adds a dot where it is clicked and zooms when it is scrolled:

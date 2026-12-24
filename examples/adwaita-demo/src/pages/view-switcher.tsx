@@ -12,6 +12,7 @@ import {
     AdwViewSwitcherBar,
 } from "@gtkx/jsx/adw";
 import { GtkButton } from "@gtkx/jsx/gtk";
+import { flushSync } from "@gtkx/react";
 import { type ReactNode, useMemo, useState } from "react";
 
 const ViewSwitcherDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
@@ -33,8 +34,8 @@ const ViewSwitcherDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
             breakpoints={
                 <AdwBreakpoint
                     condition={condition}
-                    onApply={() => setNarrow(true)}
-                    onUnapply={() => setNarrow(false)}
+                    onApply={() => flushSync(() => setNarrow(true))}
+                    onUnapply={() => flushSync(() => setNarrow(false))}
                 />
             }
         >
