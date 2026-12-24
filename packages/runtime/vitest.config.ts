@@ -1,4 +1,6 @@
+import { resolveGlitterArgs } from "@gtkx/config/internal";
 import { defineConfig, mergeConfig } from "vitest/config";
+import base from "../../gtkx.config.base.js";
 import { sourceResolveConfig } from "../../vitest.config.base.js";
 
 export default mergeConfig(
@@ -9,7 +11,7 @@ export default mergeConfig(
             pool: "forks",
             fsModuleCache: true,
             setupFiles: ["./tests/setup.ts"],
-            execArgv: ["--expose-gc"],
+            execArgv: ["--expose-gc", ...(await resolveGlitterArgs(base))],
             testTimeout: 30_000,
         },
     }),

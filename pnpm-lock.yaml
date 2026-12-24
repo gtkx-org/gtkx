@@ -1195,6 +1195,9 @@ importers:
         specifier: workspace:*
         version: link:../utils
     devDependencies:
+      '@gtkx/config':
+        specifier: workspace:*
+        version: link:../config
       signal-exit:
         specifier: ^4.1.0
         version: 4.1.0

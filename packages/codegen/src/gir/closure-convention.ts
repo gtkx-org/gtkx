@@ -36,6 +36,21 @@ const takesUserData = (library: Library, parameter: GirParameter): boolean => {
 };
 
 /**
+ * Ties a callback parameter to its user data when GIR points the user data's `closure` at the callback, as
+ * g-ir-scanner writes a `closure` annotation on the user data in the GIR files of older distributions.
+ */
+const redirectUserDataClosures = (library: Library, parameters: GirParameter[]): void => {
+    for (const [index, parameter] of parameters.entries()) {
+        const callback = parameter.closureIndex === undefined ? undefined : parameters[parameter.closureIndex];
+
+        if (callback !== undefined && underlying(library, callback.type)?.kind === "callback") {
+            callback.closureIndex = index;
+            parameter.closureIndex = undefined;
+        }
+    }
+};
+
+/**
  * Ties each callback parameter that GIR leaves without a `closure` annotation to the untyped pointer
  * next to it, following GLib's `callback, user_data` and `user_data, GDestroyNotify` conventions, so
  * the binding fills that pointer with its own closure data as it does for annotated callbacks. A
@@ -69,6 +84,7 @@ const inferCallbackClosures = (library: Library, parameters: GirParameter[]): vo
 
 const inferNamespaceClosures = (library: Library, namespace: GirNamespace): void => {
     for (const callable of getCallables(namespace)) {
+        redirectUserDataClosures(library, callable.parameters);
         inferCallbackClosures(library, callable.parameters);
     }
 };
