@@ -18,6 +18,7 @@ import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } fr
 import {
     TYPE_INVALID,
     TYPE_OBJECT,
+    isTypedClass,
     isTypedEnum,
     type TypedClass,
     typeFundamental,
@@ -261,6 +262,15 @@ function getInstanceType(instance: object): bigint {
     return handle === undefined ? TYPE_INVALID : getType(handle);
 }
 
+const classLabel = (cls: AnyClass): string => (cls.name === "" ? "an anonymous class" : `class ${cls.name}`);
+
+/** Names a class {@link isUnregisteredClass} accepts, and what it lacks, in an error. */
+const unregisteredLabel = (cls: AnyClass): string => `${classLabel(cls)}, which registerClass has not registered`;
+
+/** Whether `value` is a subclass of a generated or registered class that was never registered itself. */
+const isUnregisteredClass = (value: unknown): value is AnyClass =>
+    typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID && isTypedClass(value.prototype);
+
 function coerceGType(value: unknown): unknown {
     if (isTypedEnum(value)) {
         return value.__type__;
@@ -272,7 +282,15 @@ function coerceGType(value: unknown): unknown {
 
     const type = getClassType(value as AnyClass);
 
-    return type === TYPE_INVALID ? value : type;
+    if (type !== TYPE_INVALID) {
+        return type;
+    }
+
+    if (isUnregisteredClass(value)) {
+        throw new TypeError(`Cannot take the GType of ${unregisteredLabel(value)}`);
+    }
+
+    return value;
 }
 
 function registerClassType(cls: AnyClass, type: bigint): void {
@@ -664,7 +682,10 @@ function getWrapperClass(type: bigint): AnyClass {
 
 function getExactWrapperClass(type: bigint, label?: string): AnyClass {
     if (type === TYPE_INVALID) {
-        throw new Error(`No GType is registered under '${label ?? String(type)}'`);
+        throw new Error(
+            `No GType is registered under '${label ?? String(type)}'; ` +
+                "registerClass registers a class under the typeName it is given",
+        );
     }
 
     const cls = classRegistry.get(type);
@@ -775,6 +796,7 @@ function chooseWrapBase(walked: AnyClass | null, fallback: AnyClass | undefined,
 }
 
 function stampComposedClass(composed: AnyClass, runtimeType: bigint): AnyClass {
+    Object.defineProperty(composed, "name", { value: typeName(runtimeType) });
     setClassType(composed, runtimeType);
     wrapperClasses.add(composed);
     composedClassRegistry.set(runtimeType, composed);
@@ -1013,6 +1035,7 @@ function getInterfaceProperties(type: bigint): Record<string, InterfaceProperty>
 }
 
 export {
+    classLabel,
     coerceGType,
     collectWrappers,
     describeValueKind,
@@ -1045,10 +1068,12 @@ export {
     instanceClassName,
     isCallScopedWrapper,
     isDerivedType,
+    isUnregisteredClass,
     keepWrapper,
     registerWrapper,
     reportDroppedInstanceClass,
     resolveWrapperType,
+    unregisteredLabel,
     wrapCallScopedObject,
     wrapObject,
     type InterfaceClass,

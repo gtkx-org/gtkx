@@ -130,6 +130,7 @@ export {
     hasHandle,
     installInterfaces,
     isDerivedType,
+    isUnregisteredClass,
     keepWrapper,
     peekTypeClass,
     registerClassStruct,
@@ -139,6 +140,7 @@ export {
     reportDroppedInstanceClass,
     resolveWrapperClass,
     setHandle,
+    unregisteredLabel,
     wrapHandle,
     type WrapperClassResolver,
 } from "./registry.js";

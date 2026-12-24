@@ -1581,10 +1581,13 @@ describe("gtkx dev", () => {
         project.write("src/format.ts", 'import { suffix } from "./suffix.ts"; export const format = () => suffix;');
         project.write("src/title.ts", 'export const title = "a";');
         project.write("src/greeting.glsl", "hello");
+        project.write(
+            "src/badge-base.ts",
+            'import { Label } from "@gtkx/gi/gtk"; export class BadgeBase extends Label {}',
+        );
         const badge = (text: string) => `
-            import { Label } from "@gtkx/gi/gtk";
             import { registerClass } from "@gtkx/runtime";
-            class BadgeBase extends Label {}
+            import { BadgeBase } from "./badge-base.ts";
             export const Badge = registerClass(BadgeBase, { typeName: "ProbeBadge" });
             export const badgeText = ${JSON.stringify(text)};
         `;

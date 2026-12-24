@@ -68,3 +68,9 @@ test("an object created where a finalized one lived gets a new wrapper", async (
     expect(reused).toBeDefined();
     expect(reused?.label).toBeUndefined();
 });
+
+test("the class of an object whose type no GIR describes is named after its GType", () => {
+    const file = Gio.File.newForPath("/tmp");
+
+    expect(file.constructor.name).toBe(GObject.typeNameFromInstance(file));
+});

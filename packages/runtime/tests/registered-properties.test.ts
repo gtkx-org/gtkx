@@ -75,3 +75,23 @@ test("a getter that throws fails the native read of its property", () => {
 
     expect(() => GObject.getProperty(note, "broken")).toThrow();
 });
+
+test("declaring a ParamSpec that another class installed throws a TypeError", () => {
+    const label = GObject.paramSpecString("label", null, null, "", GObject.ParamFlags.READWRITE);
+    registerClass(class extends GObject.Object {}, { typeName: "GtkxRuntimeLabelOwner", properties: { label } });
+
+    expect(() =>
+        registerClass(class extends GObject.Object {}, { typeName: "GtkxRuntimeLabelBorrower", properties: { label } }),
+    ).toThrow(TypeError);
+});
+
+test("declaring one property under two keys throws a TypeError", () => {
+    const newSpec = () => GObject.paramSpecString("full-name", null, null, "", GObject.ParamFlags.READWRITE);
+
+    expect(() =>
+        registerClass(class extends GObject.Object {}, {
+            typeName: "GtkxRuntimeRepeatedProperty",
+            properties: { fullName: newSpec(), "full-name": newSpec() },
+        }),
+    ).toThrow(TypeError);
+});
