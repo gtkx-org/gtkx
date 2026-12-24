@@ -1,0 +1,532 @@
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { withSession } from "./invoke.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
+
+type Project = ReturnType<typeof createProject>;
+type Probe = { value: unknown; token: string };
+type Probes = { pid: number } & Record<string, Probe | undefined>;
+
+const label = (name: string, value: string, imports = "", hooks = "") => `
+    import { GtkLabel } from "@gtkx/jsx/gtk";
+    import { useProbe } from "./probe.ts";
+    ${imports}
+    export const ${name} = () => {
+        ${hooks}
+        useProbe(${JSON.stringify(name)}, ${value});
+        return <GtkLabel label=${JSON.stringify(name)} />;
+    };`;
+
+const themed = (name: string, value: string, source: string) =>
+    label(
+        name,
+        value,
+        `import { use } from "react"; import { ThemeContext } from ${JSON.stringify(source)};`,
+        `if (use(ThemeContext) === null) throw new Error("No ThemeContext provider");`,
+    );
+
+const themeContext = `
+    import { createContext } from "react";
+    export const ThemeContext = createContext<string | null>(null);`;
+
+/**
+ * Writes an app that shows `content`. In its modules `useProbe` reports a value together with a token that lasts as
+ * long as the state of the component, and `useFlag` returns whether the test wrote the file it names.
+ */
+const writeProbedApp = (project: Project, imports: string, content: string) => {
+    linkWorkspaceBindings(project.root);
+    const probesPath = join(project.root, "probes.json");
+    project.write(
+        "src/probe.ts",
+        `import { randomUUID } from "node:crypto";
+        import { existsSync, renameSync, writeFileSync } from "node:fs";
+        import { join } from "node:path";
+        import { useEffect, useState } from "react";
+        const path = ${JSON.stringify(probesPath)};
+        const probes = { pid: process.pid };
+        export const useProbe = (name, value) => {
+            const [token] = useState(() => randomUUID());
+            useEffect(() => {
+                probes[name] = { value, token };
+                writeFileSync(path + ".tmp", JSON.stringify(probes));
+                renameSync(path + ".tmp", path);
+            });
+        };
+        export const useFlag = (name) => {
+            const [isSet, setIsSet] = useState(false);
+            useEffect(() => {
+                const timer = setInterval(() => setIsSet(existsSync(join(${JSON.stringify(project.root)}, name))), 50);
+                return () => clearInterval(timer);
+            }, [name]);
+            return isSet;
+        };`,
+    );
+    project.write(
+        "src/index.tsx",
+        `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+        import { GtkBox } from "@gtkx/jsx/gtk";
+        import { createRoot } from "@gtkx/react";
+        ${imports}
+        createRoot().render(
+            <AdwApplication applicationId="org.gtkx.example">
+                <AdwApplicationWindow><GtkBox>${content}</GtkBox></AdwApplicationWindow>
+            </AdwApplication>
+        );`,
+    );
+    const probes = () => JSON.parse(readFileSync(probesPath, "utf8")) as Probes;
+
+    return {
+        path: probesPath,
+        probes,
+        value: (name: string) => () => probes()[name]?.value,
+        run: (verify: () => Promise<void>) => withSession("dev", project.root, probesPath, verify),
+    };
+};
+
+describe("gtkx dev refreshes", () => {
+    it("restarts for a saved tsconfig.json, so that the next edit finds the providers of its contexts", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Greeting } from "./greeting.tsx"; import { ThemeContext } from "./theme.ts";`,
+            `<ThemeContext value="dark"><Greeting /></ThemeContext>`,
+        );
+        project.write("tsconfig.json", "{}");
+        project.write("src/theme.ts", themeContext);
+        project.write("src/greeting.tsx", themed("Greeting", `"first"`, "./theme.ts"));
+        await app.run(async () => {
+            const { pid } = app.probes();
+            project.write("tsconfig.json", "{ }");
+            await expect.poll(() => app.probes().pid).not.toBe(pid);
+
+            project.write("src/greeting.tsx", themed("Greeting", `"second"`, "./theme.ts"));
+            await expect.poll(app.value("Greeting")).toBe("second");
+        });
+    });
+
+    it("leaves the app alone when a lazy page that is not open is saved, and opens it with the saved code", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Home, ThemeContext } from "./home.tsx"; import { Status } from "./status.tsx";`,
+            `<ThemeContext value="dark"><Status /><Home /></ThemeContext>`,
+        );
+        project.write("src/status.tsx", label("Status", `"first"`));
+        project.write("src/page.tsx", label("Page", `"first"`));
+        project.write(
+            "src/home.tsx",
+            `import { createContext, lazy, Suspense, use } from "react";
+            import { useFlag, useProbe } from "./probe.ts";
+            const Page = lazy(async () => ({ default: (await import("./page.tsx")).Page }));
+            export const ThemeContext = createContext<string | null>(null);
+            export const Home = () => {
+                if (use(ThemeContext) === null) throw new Error("No ThemeContext provider");
+                useProbe("Home", "home");
+                return useFlag("open") ? <Suspense><Page /></Suspense> : null;
+            };`,
+        );
+        await app.run(async () => {
+            await expect.poll(app.value("Home")).toBe("home");
+            const { pid, Home } = app.probes();
+            project.write("src/page.tsx", label("Page", `"second"`));
+            project.write("src/status.tsx", label("Status", `"second"`));
+            await expect.poll(app.value("Status")).toBe("second");
+            expect(app.probes().Page).toBeUndefined();
+
+            project.write("open", "");
+            await expect.poll(app.value("Page")).toBe("second");
+            const { Page } = app.probes();
+            project.write("src/page.tsx", label("Page", `"third"`));
+            await expect.poll(app.value("Page")).toBe("third");
+            expect(app.probes()).toMatchObject({ pid, Home, Page: { token: Page?.token } });
+        });
+    });
+
+    it("keeps refreshing the app while a lazy page fails to load, and opens the page once it is fixed", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Home } from "./home.tsx"; import { Status } from "./status.tsx";`,
+            `<Status /><Home />`,
+        );
+        const shared = `import { shared } from "./shared.ts";`;
+        project.write("src/shared.ts", `export const shared = "first";`);
+        project.write("src/status.tsx", label("Status", "shared", shared));
+        project.write("src/page.tsx", label("Page", "shared", `${shared} throw new Error("Broken page");`));
+        project.write(
+            "src/home.tsx",
+            `import { Component, lazy, Suspense } from "react";
+            import { useFlag, useProbe } from "./probe.ts";
+            const Page = lazy(async () => ({ default: (await import("./page.tsx")).Page }));
+            class Boundary extends Component {
+                state = { hasFailed: false };
+                static getDerivedStateFromError = () => ({ hasFailed: true });
+                render() { return this.state.hasFailed ? null : this.props.children; }
+            }
+            export const Home = () => {
+                const isOpen = useFlag("open");
+                const isOpenAgain = useFlag("again");
+                useProbe("Home", isOpen);
+                return isOpen ? <Boundary key={String(isOpenAgain)}><Suspense><Page /></Suspense></Boundary> : null;
+            };`,
+        );
+        await app.run(async () => {
+            const { pid } = app.probes();
+            project.write("open", "");
+            await expect.poll(app.value("Home")).toBe(true);
+            project.write("src/shared.ts", `export const shared = "second";`);
+            await expect.poll(app.value("Status")).toBe("second");
+
+            project.write("src/page.tsx", label("Page", "shared", shared));
+            project.write("src/shared.ts", `export const shared = "third";`);
+            await expect.poll(app.value("Status")).toBe("third");
+            project.write("again", "");
+            await expect.poll(app.value("Page")).toBe("third");
+            expect(app.probes().pid).toBe(pid);
+        });
+    });
+
+    it("runs an import() again in the components that use it when the module it loaded is saved", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        const report = (text: string) => `export const report = ${JSON.stringify(text)};`;
+        project.write("src/report.ts", report("first"));
+        project.write(
+            "src/home.tsx",
+            `import { useEffect, useState } from "react";
+            import { useProbe } from "./probe.ts";
+            export const Home = () => {
+                const [report, setReport] = useState("");
+                useEffect(() => { void import("./report.ts").then((module) => setReport(module.report)); }, []);
+                useProbe("Home", report);
+                return null;
+            };`,
+        );
+        await app.run(async () => {
+            await expect.poll(app.value("Home")).toBe("first");
+            const { pid, Home } = app.probes();
+            project.write("src/report.ts", report("second"));
+            await expect.poll(app.value("Home")).toBe("second");
+            expect(app.probes()).toMatchObject({ pid, Home: { token: Home?.token } });
+        });
+    });
+
+    it("keeps the modules that import a saved component or stylesheet, and the contexts they export", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Home, ThemeContext } from "./home.tsx"; import { Reader } from "./reader.tsx";`,
+            `<ThemeContext value="dark"><Reader /><Home /></ThemeContext>`,
+        );
+        project.write("src/home.css", ".home { color: red; }");
+        project.write("src/greeting.tsx", label("Greeting", `"first"`));
+        project.write("src/reader.tsx", themed("Reader", `"first"`, "./home.tsx"));
+        project.write(
+            "src/home.tsx",
+            `import { createContext } from "react";
+            import { Greeting } from "./greeting.tsx";
+            import "./home.css";
+            export const ThemeContext = createContext<string | null>(null);
+            export const Home = () => <Greeting />;`,
+        );
+        await app.run(async () => {
+            await expect.poll(app.value("Greeting")).toBe("first");
+            const { pid, Reader } = app.probes();
+            project.write("src/greeting.tsx", label("Greeting", `"second"`));
+            await expect.poll(app.value("Greeting")).toBe("second");
+            project.write("src/reader.tsx", themed("Reader", `"second"`, "./home.tsx"));
+            await expect.poll(app.value("Reader")).toBe("second");
+
+            project.write("src/home.css", ".home { color: blue; }");
+            project.write("src/reader.tsx", themed("Reader", `"third"`, "./home.tsx"));
+            await expect.poll(app.value("Reader")).toBe("third");
+            expect(app.probes()).toMatchObject({ pid, Reader: { token: Reader?.token } });
+        });
+    });
+
+    it("restarts for a component renamed after a module it imports was saved", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        const home = (name: string) => `
+            import { Greeting } from "./greeting.tsx";
+            import { useProbe } from "./probe.ts";
+            const ${name} = () => { useProbe("Home", ${JSON.stringify(name)}); return <Greeting />; };
+            export { ${name} as Home };`;
+        project.write("src/greeting.tsx", label("Greeting", `"first"`));
+        project.write("src/home.tsx", home("First"));
+        await app.run(async () => {
+            project.write("src/greeting.tsx", label("Greeting", `"second"`));
+            await expect.poll(app.value("Greeting")).toBe("second");
+            project.write("src/home.tsx", home("Second"));
+            await expect.poll(app.value("Home")).toBe("Second");
+        });
+    });
+
+    it("refreshes every component that uses a saved module, also after one of them failed to load with it", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Failing } from "./failing.tsx"; import { Status } from "./status.tsx";`,
+            "<Failing /><Status />",
+        );
+        const format = `import { format } from "./format.ts";`;
+        project.write("src/format.ts", `export const format = () => "first";`);
+        project.write("src/failing.tsx", label("Failing", "text", `${format} const text = format().toUpperCase();`));
+        project.write("src/status.tsx", label("Status", "format()", format));
+        await app.run(async () => {
+            await expect.poll(app.value("Status")).toBe("first");
+            const { pid } = app.probes();
+            project.write("src/format.ts", "export const format = () => 2;");
+            project.write("src/failing.tsx", label("Failing", "text", `${format} const text = format();`));
+            await expect.poll(app.value("Failing")).toBe(2);
+            await expect.poll(app.value("Status")).toBe(2);
+
+            const loadedPath = join(project.root, "loaded");
+            project.write("src/failing.tsx", "export const Failing = (;");
+            project.write(
+                "src/format.ts",
+                `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(loadedPath)}, "");
+                export const format = () => "third";`,
+            );
+            await expect.poll(() => existsSync(loadedPath)).toBe(true);
+            project.write("src/failing.tsx", label("Failing", "format()", format));
+            await expect.poll(app.value("Failing")).toBe("third");
+            await expect.poll(app.value("Status")).toBe("third");
+            expect(app.probes().pid).toBe(pid);
+        });
+    });
+
+    it("builds a new element for an edit that changes a construct-only prop and keeps the component's state", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Shortcuts } from "./shortcuts.tsx";`, "<Shortcuts />");
+        const shortcuts = (cssName: string) => `
+            import * as Gio from "@gtkx/gi/gio";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkLabel, GtkShortcutController } from "@gtkx/jsx/gtk";
+            import { useEffect, useMemo, useRef } from "react";
+            import { useProbe } from "./probe.ts";
+            export const Shortcuts = () => {
+                const model = useMemo(() => Gio.ListStore.new(Gtk.Shortcut), []);
+                const labelRef = useRef<Gtk.Label>(null);
+                const controllerRef = useRef<Gtk.ShortcutController>(null);
+                useProbe("Shortcuts", ${JSON.stringify(cssName)});
+                useEffect(() => {
+                    if (labelRef.current?.getCssName() !== ${JSON.stringify(cssName)}) throw new Error("Stale label");
+                    if (controllerRef.current?.getWidget() !== labelRef.current) throw new Error("Stale controller");
+                });
+                return (
+                    <GtkLabel
+                        ref={labelRef}
+                        cssName=${JSON.stringify(cssName)}
+                        controllers={<GtkShortcutController ref={controllerRef} model={model} />}
+                    />
+                );
+            };`;
+        project.write("src/shortcuts.tsx", shortcuts("first"));
+        await app.run(async () => {
+            const { pid, Shortcuts } = app.probes();
+            project.write("src/shortcuts.tsx", shortcuts("second"));
+            await expect.poll(app.value("Shortcuts")).toBe("second");
+            project.write("src/shortcuts.tsx", shortcuts("third"));
+            await expect.poll(app.value("Shortcuts")).toBe("third");
+            expect(app.probes()).toMatchObject({ pid, Shortcuts: { token: Shortcuts?.token } });
+        });
+    });
+
+    it("keeps the elements whose construct-only props an edit leaves alone", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Choices } from "./choices.tsx";`, "<Choices />");
+        const choices = (text: string) => `
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { GListStore } from "@gtkx/jsx/gio";
+            import { GtkBox, GtkDropDown, GtkLabel, GtkShortcutController, GtkStringList } from "@gtkx/jsx/gtk";
+            import { useEffect, useRef, useState } from "react";
+            import { useProbe } from "./probe.ts";
+            export const Choices = () => {
+                const [strings, setStrings] = useState(["one"]);
+                const [isKept, setIsKept] = useState(true);
+                const listRef = useRef(null);
+                const controllerRef = useRef(null);
+                const kept = useRef(null);
+                useProbe("Choices", ${JSON.stringify(text)} + " " + strings.length + " " + isKept);
+                useEffect(() => setStrings(["one", "two"]), []);
+                useEffect(() => {
+                    if (strings.length === 1) return;
+                    kept.current ??= [listRef.current, controllerRef.current];
+                    setIsKept(kept.current[0] === listRef.current && kept.current[1] === controllerRef.current);
+                });
+                return (
+                    <GtkBox
+                        controllers={
+                            <GtkShortcutController
+                                ref={controllerRef}
+                                model={<GListStore itemType={Gtk.Shortcut} onItemsChanged={() => undefined} />}
+                            />
+                        }
+                    >
+                        <GtkLabel label=${JSON.stringify(text)} />
+                        <GtkDropDown model={<GtkStringList ref={listRef} strings={strings} />} />
+                    </GtkBox>
+                );
+            };`;
+        project.write("src/choices.tsx", choices("first"));
+        await app.run(async () => {
+            await expect.poll(app.value("Choices")).toBe("first 2 true");
+            const { pid, Choices } = app.probes();
+            project.write("src/choices.tsx", choices("second"));
+            await expect.poll(app.value("Choices")).toBe("second 2 true");
+            project.write("src/choices.tsx", choices("third"));
+            await expect.poll(app.value("Choices")).toBe("third 2 true");
+            expect(app.probes()).toMatchObject({ pid, Choices: { token: Choices?.token } });
+        });
+    });
+
+    it("keeps restoring the controlled prop of an element that an edit builds anew", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Search } from "./search.tsx";`, "<Search />");
+        const search = (cssName: string) => `
+            import { GtkSearchBar } from "@gtkx/jsx/gtk";
+            import { useEffect, useRef, useState } from "react";
+            import { useProbe } from "./probe.ts";
+            export const Search = () => {
+                const barRef = useRef(null);
+                const [restored, setRestored] = useState("");
+                useProbe("Search", restored);
+                useEffect(() => {
+                    const bar = barRef.current;
+                    bar.setSearchMode(false);
+                    const timer = setTimeout(() => setRestored(bar.getCssName() + " " + bar.getSearchMode()), 50);
+                    return () => clearTimeout(timer);
+                }, []);
+                return <GtkSearchBar ref={barRef} cssName=${JSON.stringify(cssName)} searchModeEnabled />;
+            };`;
+        project.write("src/search.tsx", search("first"));
+        await app.run(async () => {
+            await expect.poll(app.value("Search")).toBe("first true");
+            const { pid, Search } = app.probes();
+            project.write("src/search.tsx", search("second"));
+            await expect.poll(app.value("Search")).toBe("second true");
+            expect(app.probes()).toMatchObject({ pid, Search: { token: Search?.token } });
+        });
+    });
+
+    it("applies an edit that adds or drops the import of a module, also one whose file comes later", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        const suffix = (text: string) => `export const suffix = ${JSON.stringify(text)};`;
+        const greeting = (text: string) =>
+            `import { suffix } from "./suffix.ts"; export const greeting = ${JSON.stringify(text)} + suffix;`;
+        const home = (value: string, imports = "") =>
+            label("Home", value, `import { suffix } from "./suffix.ts"; ${imports}`);
+        project.write("src/suffix.ts", suffix("!"));
+        project.write("src/greeting.ts", greeting("hello"));
+        project.write("src/home.tsx", home("suffix"));
+        await app.run(async () => {
+            const { pid, Home } = app.probes();
+            project.write("src/home.tsx", home("greeting", `import { greeting } from "./greeting.ts";`));
+            await expect.poll(app.value("Home")).toBe("hello!");
+            project.write("src/greeting.ts", greeting("goodbye"));
+            await expect.poll(app.value("Home")).toBe("goodbye!");
+
+            const attemptedPath = join(project.root, "attempted");
+            project.write(
+                "src/attempt.ts",
+                `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(attemptedPath)}, "");
+                export const attempt = "in the end ";`,
+            );
+            const later = `import { attempt } from "./attempt.ts"; import { later } from "./later.ts";`;
+            project.write("src/home.tsx", home("attempt + later + suffix", later));
+            await expect.poll(() => existsSync(attemptedPath)).toBe(true);
+            project.write("src/later.ts", `export const later = "later";`);
+            await expect.poll(app.value("Home")).toBe("in the end later!");
+            rmSync(join(project.root, "src/greeting.ts"));
+            project.write("src/suffix.ts", suffix("?"));
+            await expect.poll(app.value("Home")).toBe("in the end later?");
+
+            project.write("src/home.tsx", home("suffix"));
+            await expect.poll(app.value("Home")).toBe("?");
+            project.write("src/later.ts", `export const later = "never";`);
+            rmSync(join(project.root, "src/attempt.ts"));
+            project.write("src/suffix.ts", suffix("."));
+            await expect.poll(app.value("Home")).toBe(".");
+            expect(app.probes()).toMatchObject({ pid, Home: { token: Home?.token } });
+        });
+    });
+
+    it("restarts for a saved module that the application uses or loads while its entry is still loading", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { useProbe } from "./probe.ts";
+            import { Status } from "./status.tsx";
+            import { text } from "./text.ts";
+            await import("./gate.ts");
+            const Entry = ({ value }) => { useProbe("Entry", value); return null; };`,
+            "<Status /><Entry value={text} />",
+        );
+        const loadingPath = join(project.root, "loading");
+        const loadingPid = () => Number(readFileSync(loadingPath, "utf8"));
+        const gate = (wait: string) =>
+            `import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(loadingPath)}, String(process.pid));
+            ${wait}`;
+        project.write(
+            "gtkx.config.ts",
+            `import { readFileSync } from "node:fs";
+            const load = (id) => (id.endsWith("/gate.ts") ? readFileSync(id, "utf8") : undefined);
+            export default {
+                applicationId: "org.gtkx.example",
+                codegen: false,
+                vite: { plugins: [{ name: "gate", enforce: "pre", load }] },
+            };`,
+        );
+        project.write("src/text.ts", `export const text = "first";`);
+        project.write("src/status.tsx", label("Status", "text", `import { text } from "./text.ts";`));
+        project.write("src/gate.ts", gate("await new Promise(() => setInterval(() => {}, 1000));"));
+        await withSession("dev", project.root, loadingPath, async () => {
+            const pid = loadingPid();
+            project.write("src/text.ts", `export const text = "second";`);
+            await expect.poll(loadingPid).toSatisfy((current: number) => current > 0 && current !== pid);
+
+            project.write("src/gate.ts", gate(""));
+            await expect.poll(() => existsSync(app.path)).toBe(true);
+            await expect.poll(app.value("Entry")).toBe("second");
+            expect(app.probes().Status?.value).toBe("second");
+        });
+    });
+
+    it("restarts for an import that reaches a stylesheet and for a dropped one that ran a module for its effects", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        project.write("src/effect.ts", "globalThis.effect = true;");
+        project.write("src/styled.css", ".styled { color: red; }");
+        project.write("src/theme.ts", `import "./styled.css"; export const theme = "styled";`);
+        project.write("src/styled.ts", `export { theme } from "./theme.ts";`);
+        project.write(
+            "src/broken.ts",
+            `import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(join(project.root, "broken"))}, "");
+            throw new Error("Not ready");`,
+        );
+        const home = (imports = "") => label("Home", "globalThis.effect ?? false", imports);
+        project.write("src/home.tsx", home());
+        await app.run(async () => {
+            const initial = app.probes();
+            expect(initial.Home?.value).toBe(false);
+            project.write("src/home.tsx", home('import "./broken.ts"; import "./effect.ts";'));
+            await expect.poll(() => existsSync(join(project.root, "broken"))).toBe(true);
+            project.write("src/broken.ts", "export {};");
+            await expect.poll(app.value("Home")).toBe(true);
+            expect(app.probes().pid).toBe(initial.pid);
+            project.write("src/home.tsx", home());
+            await expect.poll(app.value("Home")).toBe(false);
+            const { pid } = app.probes();
+            expect(pid).not.toBe(initial.pid);
+
+            project.write("src/home.tsx", label("Home", "theme", `import { theme } from "./styled.ts";`));
+            await expect.poll(app.value("Home")).toBe("styled");
+            expect(app.probes().pid).not.toBe(pid);
+        });
+    });
+});

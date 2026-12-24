@@ -1,5 +1,6 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import { type AnyClass, getClassType, TYPE_INVALID } from "@gtkx/runtime";
+import { isFastRefreshing } from "@gtkx/utils";
 import {
     createElement,
     type ElementType,
@@ -17,7 +18,7 @@ import type { LazyNode } from "../reconciler/node.js";
 import type { Props } from "../reconciler/registry.js";
 import { useAccessibleMap } from "../hooks/use-accessible-map.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
-import { isSameNativeValue } from "../reconciler/apply-props.js";
+import { findConstructOnlyChange, isSameNativeValue } from "../reconciler/apply-props.js";
 import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent } from "./named-component.js";
@@ -79,15 +80,19 @@ const hostPropsWithout = (record: Props): Props => {
     return hostProps;
 };
 
-const buildElement = (typeName: string, record: Props): ReactElement => {
+const buildElement = (typeName: string, record: Props, key?: number): ReactElement => {
     const Host = typeName as ElementType;
     const propChildren = collectPropChildren(typeName, record);
     const children = <Fragment key="children">{record.children as ReactNode}</Fragment>;
 
     return propChildren === null ? (
-        <Host {...record}>{children}</Host>
+        <Host key={key} {...record}>
+            {children}
+        </Host>
     ) : (
-        <Host {...hostPropsWithout(record)}>{[...propChildren, children]}</Host>
+        <Host key={key} {...hostPropsWithout(record)}>
+            {[...propChildren, children]}
+        </Host>
     );
 };
 
@@ -184,14 +189,41 @@ const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props 
     return <Fragment key={build.generation}>{buildElement(typeName, record)}</Fragment>;
 };
 
-const renderElement = (typeName: string, record: Props): ReactElement => {
+/**
+ * Returns a key that changes when a Fast Refresh gives the element a construct-only prop that differs from the one it
+ * was built with, so that React builds a new element for the edit. Fast Refresh also runs each `useMemo` of an edited
+ * component again, so such a prop can differ without a change to its dependencies. An element given to such a prop
+ * is left to the reconciler, and a type that {@link RebuiltElement} builds anew needs no key.
+ */
+const useRefreshKey = (typeName: string, record: Props): number => {
+    const [build, setBuild] = useState({ record, key: 0 });
+
+    if (
+        isFastRefreshing() &&
+        !typeInfoFor(typeName).isRebuilt &&
+        findConstructOnlyChange(typeName, hostPropsWithout(build.record), hostPropsWithout(record)) !== undefined
+    ) {
+        setBuild({ record, key: build.key + 1 });
+    }
+
+    return build.key;
+};
+
+const useElementKey: (typeName: string, record: Props) => number | undefined =
+    process.env.NODE_ENV === "production" ? () => undefined : useRefreshKey;
+
+const renderElement = (typeName: string, record: Props, key: number | undefined): ReactElement => {
     const { isLazy, isRebuilt } = typeInfoFor(typeName);
 
     if (isLazy) {
-        return <LazyElement typeName={typeName} record={record} />;
+        return <LazyElement key={key} typeName={typeName} record={record} />;
     }
 
-    return isRebuilt ? <RebuiltElement typeName={typeName} record={record} /> : buildElement(typeName, record);
+    return isRebuilt ? (
+        <RebuiltElement key={key} typeName={typeName} record={record} />
+    ) : (
+        buildElement(typeName, record, key)
+    );
 };
 
 /**
@@ -208,8 +240,9 @@ const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => 
         const accessibleRef = useAccessibleMap(record);
         const mergedRef = useMergedRef(ref, accessibleRef);
         const next = accessibleRef === undefined ? record : { ...record, ref: mergedRef };
+        const key = useElementKey(typeName, next);
 
-        return renderElement(typeName, next);
+        return renderElement(typeName, next, key);
     };
 
     return nameComponent(ElementComponent, typeName);

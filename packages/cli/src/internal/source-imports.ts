@@ -10,6 +10,13 @@ type SourceImport = {
     source: string;
 };
 
+/** What a module imports when it runs. */
+type RuntimeImports = {
+    sources: ReadonlySet<string>;
+    /** Those of `sources` that it takes nothing from and imports only for the effects of running them. */
+    effects: ReadonlySet<string>;
+};
+
 type SourceLanguage = NonNullable<ParserOptions["lang"]>;
 type ParsedModule = ParseResult["module"];
 
@@ -201,8 +208,20 @@ const parseImportsInWith = (path: string, staticSources: (module: ParsedModule) 
 
 const parseImportsIn = (path: string): SourceImport[] | null => parseImportsInWith(path, staticImportSources);
 
-const parseRuntimeImportsIn = (path: string): SourceImport[] | null =>
-    parseImportsInWith(path, staticRuntimeImportSources);
+const parseRuntimeImportsIn = (path: string): RuntimeImports | null => {
+    const effects: Set<string> = new Set();
+    const imports = parseImportsInWith(path, (module) => {
+        for (const statement of module.staticImports) {
+            if (statement.entries.length === 0) {
+                effects.add(statement.moduleRequest.value);
+            }
+        }
+
+        return staticRuntimeImportSources(module);
+    });
+
+    return imports && { sources: new Set(imports.map(({ source }) => source)), effects };
+};
 
 const importsIn = (path: string): SourceImport[] => parseImportsIn(path) ?? [];
 
@@ -242,6 +261,7 @@ export {
     projectImportDirs,
     projectSourceDirs,
     readSource,
+    type RuntimeImports,
     SOURCE_ID_RE,
     sortSourceImports,
     sourceLanguage,

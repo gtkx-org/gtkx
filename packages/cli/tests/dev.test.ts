@@ -1715,22 +1715,28 @@ describe("gtkx dev", () => {
         expect(session.output()).not.toContain("Failed to register");
     });
 
-    it("restarts the application when a saved edit changes a construct-only prop", async () => {
+    it("restarts the application when a saved edit replaces the element in a construct-only prop", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
-        const app = (cssName: string) => `
+        const app = (name: string) => `
+            import * as Gtk from "@gtkx/gi/gtk";
             import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-            import { GtkBox } from "@gtkx/jsx/gtk";
+            import { GListStore } from "@gtkx/jsx/gio";
+            import { GtkLabel, GtkShortcutController } from "@gtkx/jsx/gtk";
             import { writeFileSync } from "node:fs";
             export function App() {
                 return (
                     <AdwApplication applicationId="org.gtkx.example">
                         <AdwApplicationWindow>
-                            <GtkBox
-                                cssName=${JSON.stringify(cssName)}
-                                onMap={(box) => writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({
+                            <GtkLabel
+                                controllers={
+                                    <GtkShortcutController
+                                        model={<GListStore key=${JSON.stringify(name)} itemType={Gtk.Shortcut} />}
+                                    />
+                                }
+                                onMap={() => writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({
                                     pid: process.pid,
-                                    cssName: box.getCssName(),
+                                    name: ${JSON.stringify(name)},
                                 }))}
                             />
                         </AdwApplicationWindow>
@@ -1744,12 +1750,12 @@ describe("gtkx dev", () => {
             import { App } from "./app.tsx";
             createRoot().render(<App />);`,
         );
-        const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: number; cssName: string };
+        const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: number; name: string };
         await withSession("dev", project.root, readyPath, async () => {
             const initial = observation();
-            expect(initial.cssName).toBe("first");
+            expect(initial.name).toBe("first");
             project.write("src/app.tsx", app("edited"));
-            await expect.poll(() => observation().cssName).toBe("edited");
+            await expect.poll(() => observation().name).toBe("edited");
             expect(observation().pid).not.toBe(initial.pid);
         });
     });
