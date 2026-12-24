@@ -38,6 +38,7 @@ import {
     keepPlacementError,
     placeMounting,
     runCommitWork,
+    setFiber,
     settleCommit,
     throwKeptError,
     throwPlacementError,
@@ -178,8 +179,18 @@ const hostConfig = {
     cancelTimeout: (id: ReturnType<typeof setTimeout>): void => {
         clearTimeout(id);
     },
-    createInstance: (type: string, props: Props, _container: HostContainer, context: HostContext): Instance =>
-        whileRendering(() => createNode(type, props, context.isParentOwned)),
+    createInstance: (
+        type: string,
+        props: Props,
+        _container: HostContainer,
+        context: HostContext,
+        fiber: ReactReconciler.Fiber,
+    ): Instance => {
+        const instance = whileRendering(() => createNode(type, props, context.isParentOwned));
+        setFiber(instance, fiber);
+
+        return instance;
+    },
     createTextInstance: (text: string, _container: HostContainer, context: HostContext): TextNode => {
         if (context.refusesText) {
             throw textRestrictionError(text);

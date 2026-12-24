@@ -26,7 +26,7 @@ import {
     slotAcceptsType,
     slotChildTypeNames,
 } from "./behaviors.js";
-import { keepPlacementError, runCommitWork } from "./commit-errors.js";
+import { getFiber, keepPlacementError, runCommitWork, setFiber } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
 import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
@@ -300,6 +300,8 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
     if (node.propertyHost === null) {
         return;
     }
+
+    setFiber(node.propertyHost, getFiber(node));
 
     for (const prop of node.propChildren) {
         for (const child of prop.children) {

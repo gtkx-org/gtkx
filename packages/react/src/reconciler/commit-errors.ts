@@ -1,16 +1,56 @@
-import type { ErrorInfo } from "react";
+import type { ErrorInfo, FunctionComponent } from "react";
+import type { Fiber } from "react-reconciler";
 import type { AnyNode } from "./node.js";
 import { isRendering } from "./signals.js";
 
 type UncaughtErrorHandler = (error: unknown, errorInfo: ErrorInfo) => void;
 
-type KeptError = { error: unknown; handler: UncaughtErrorHandler };
+type KeptError = { error: unknown; errorInfo: ErrorInfo; handler: UncaughtErrorHandler };
 
 const uncaughtErrorHandlers: WeakMap<object, UncaughtErrorHandler> = new WeakMap();
 const keptErrors: Map<AnyNode, KeptError> = new Map();
 const placementErrors: WeakMap<AnyNode, unknown> = new WeakMap();
+const fibers: WeakMap<AnyNode, Fiber | null> = new WeakMap();
 const mounting = { isInserting: false };
 const settling: { handler: UncaughtErrorHandler | null } = { handler: null };
+
+/** The fiber React keeps for `node`, or `null` for the node of a container that no element created. */
+const getFiber = (node: AnyNode): Fiber | null => fibers.get(node) ?? null;
+
+/** Records `fiber` as the one React keeps for `node`, so the report of an error kept for `node` names its components. */
+const setFiber = (node: AnyNode, fiber: Fiber | null): void => {
+    fibers.set(node, fiber);
+};
+
+/** The name a component stack shows for the `type` of a fiber, or `undefined` for a fiber that is no component. */
+const getComponentName = (type: unknown): string | undefined => {
+    if (typeof type === "string") {
+        return type;
+    }
+
+    if (typeof type === "function") {
+        const { name, displayName } = type as FunctionComponent;
+
+        return name || displayName;
+    }
+
+    return typeof type === "object" && type !== null && "render" in type ? getComponentName(type.render) : undefined;
+};
+
+/** The element of `node` and the components around it, innermost first, in the format of React's component stacks. */
+const getComponentStack = (node: AnyNode): string => {
+    let stack = "";
+
+    for (let fiber = getFiber(node); fiber !== null; fiber = fiber.return) {
+        const name = getComponentName(fiber.type);
+
+        if (name) {
+            stack += `\n    at ${name} (<anonymous>)`;
+        }
+    }
+
+    return stack;
+};
 
 /** What the report of a render error adds after the error's stack to name the components React was working on. */
 const getComponentTrace = ({ componentStack }: ErrorInfo): string =>
@@ -36,9 +76,9 @@ const setUncaughtErrorHandler = (container: object, handler: UncaughtErrorHandle
 };
 
 const reportKeptErrors = (): void => {
-    for (const [node, { error, handler }] of keptErrors) {
+    for (const [node, { error, errorInfo, handler }] of keptErrors) {
         keptErrors.delete(node);
-        handler(error, {});
+        handler(error, errorInfo);
     }
 };
 
@@ -78,7 +118,7 @@ const runCommitWork = <N extends AnyNode>(node: N, work: (node: N) => void): voi
         work(node);
     } catch (error) {
         if (!keptErrors.has(node) && !placementErrors.has(node)) {
-            keptErrors.set(node, { error, handler });
+            keptErrors.set(node, { error, errorInfo: { componentStack: getComponentStack(node) }, handler });
         }
     }
 };
@@ -140,10 +180,12 @@ const throwPlacementError = (node: AnyNode): void => {
 
 export {
     getComponentTrace,
+    getFiber,
     keepPlacementError,
     placeMounting,
     rethrowUncaughtError,
     runCommitWork,
+    setFiber,
     setUncaughtErrorHandler,
     settleCommit,
     throwKeptError,
