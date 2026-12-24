@@ -243,6 +243,20 @@ Header content renders in its screen's navigation and route context, as in React
 
 Set shared defaults through the navigator's `screenOptions`; a screen's `options` take precedence. See the [header options reference](/reference/@gtkx/navigation/type-aliases/HeaderOptions).
 
+### Modal screens
+
+A screen with `presentation: "modal"` opens in an `AdwDialog` over the page beneath it, which stays in view. It is a route like any other, so any screen can open it with `navigate`, and the close button, Escape, a swipe and `goBack()` all pop it:
+
+<<< @/figures/guide/navigation-modal.tsx [src/board.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-navigation-modal-light.png" width="360" height="260" loading="lazy" alt="A window titled Board, dimmed behind a dialog titled Card with a close button, the text Editing card 7 and a Done button." />
+    <img class="result-dark" src="/figures/guide-navigation-modal-dark.png" width="360" height="260" loading="lazy" alt="A window titled Board, dimmed behind a dialog titled Card with a close button, the text Editing card 7 and a Done button." />
+    <figcaption>Captured from the sample above after clicking <strong>Open card 7</strong>. The dialog's header bar comes from the screen options, as on a page.</figcaption>
+</figure>
+
+To present a screen over a drawer, tabs or a split view, put that navigator in the first screen of a stack and the modal screens beside it. See the [`presentation` reference](/reference/@gtkx/navigation/type-aliases/StackNavigationOptions#presentation) for its limits.
+
 ### Native back controls
 
 The header back button, Escape, Alt+Left, mouse back button and swipe gestures use the native Adwaita behavior.
@@ -437,24 +451,34 @@ export const App = () => (
 );
 ```
 
-Hiding the drawer header also hides its toggle. Add a button to the inner stack's `headerStart` that dispatches `DrawerActions.toggleDrawer()`:
+Hiding the drawer header also hides its toggle. Add a button to the inner stack's `headerStart` that dispatches `DrawerActions.toggleDrawer()`, and keep it pressed while the sidebar shows with `useDrawerStatus`:
 
 ```tsx
-import { GtkButton } from "@gtkx/jsx/gtk";
-import { DrawerActions } from "@gtkx/navigation";
+import { GtkToggleButton } from "@gtkx/jsx/gtk";
+import {
+    DrawerActions,
+    useDrawerStatus,
+    useNavigation,
+} from "@gtkx/navigation";
 
-<Stack.Navigator
-    screenOptions={({ navigation }) => ({
-        headerStart: (
-            <GtkButton
-                iconName="sidebar-show-symbolic"
-                onClicked={() =>
-                    navigation.dispatch(DrawerActions.toggleDrawer())
+const SidebarToggle = () => {
+    const navigation = useNavigation();
+    const isOpen = useDrawerStatus() === "open";
+
+    return (
+        <GtkToggleButton
+            iconName="sidebar-show-symbolic"
+            active={isOpen}
+            onToggled={(button) => {
+                if (button.getActive() !== isOpen) {
+                    navigation.dispatch(DrawerActions.toggleDrawer());
                 }
-            />
-        ),
-    })}
->
+            }}
+        />
+    );
+};
+
+<Stack.Navigator screenOptions={{ headerStart: <SidebarToggle /> }}>
     <Stack.Screen name="List" component={List} />
     <Stack.Screen name="Note" component={Note} />
 </Stack.Navigator>;
@@ -481,6 +505,33 @@ const useOpenNoteId = () =>
 ```
 
 Pass the same `navigationRef` to `NavigationContainer`.
+
+`useRootNavigationOptions` selects from the options of the focused screen in the same way. Use it to title a window after the screen it shows, including a title the screen changes with `setOptions`:
+
+```tsx
+import { AdwWindow } from "@gtkx/jsx/adw";
+import {
+    NavigationContainer,
+    useNavigationContainerRef,
+    useRootNavigationOptions,
+} from "@gtkx/navigation";
+
+const NotesWindow = () => {
+    const navigation = useNavigationContainerRef<NotesParams>();
+    const title = useRootNavigationOptions(
+        navigation,
+        (options) => options.title,
+    );
+
+    return (
+        <AdwWindow title={title ?? "Notes"}>
+            <NavigationContainer ref={navigation}>
+                <Notes />
+            </NavigationContainer>
+        </AdwWindow>
+    );
+};
+```
 
 ## Static configuration
 

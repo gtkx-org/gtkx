@@ -86,8 +86,8 @@ const syncNavigationStack = (
     view.setAnimateTransitions(isAnimated(options, desired.at(-1)));
 };
 
-/** Counts the routes from `offset` whose pages the user has popped from the native stack. */
-const countPoppedRoutes = (view: Adw.NavigationView, { routes }: NavigationState, offset: number): number => {
+/** Counts the `routes` from `offset` whose pages the user has popped from the native stack. */
+const countPoppedRoutes = (view: Adw.NavigationView, routes: NavigationState["routes"], offset: number): number => {
     const actual = readNavigationStack(view);
     const desired = routes.slice(offset).map((route) => route.key);
 

@@ -1,10 +1,10 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type { ParamListBase, StackNavigationState } from "@react-navigation/core";
 import type { ReactNode, RefObject } from "react";
-import { AdwNavigationPage, AdwNavigationView, AdwToolbarView } from "@gtkx/jsx/adw";
+import { AdwNavigationPage, AdwNavigationView } from "@gtkx/jsx/adw";
 import { useLatestRef } from "@gtkx/react/internal";
-import { NavigationProvider, StackActions } from "@react-navigation/core";
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { StackActions, useIsFocused } from "@react-navigation/core";
+import { Activity, useCallback, useEffect, useReducer, useRef } from "react";
 import type { Describe } from "./stack-pages.js";
 import type { OptionsByKey } from "./sync-navigation-stack.js";
 import type {
@@ -14,7 +14,11 @@ import type {
     StackNavigationEventMap,
     StackNavigationHelpers,
 } from "./types.js";
-import { HeaderBar } from "../shared/header-bar.js";
+import { useDialogOrder } from "./dialog-order.js";
+import { useHasLoaded } from "../shared/use-has-loaded.js";
+import { getPageRoutes, usePresentations } from "./page-state.js";
+import { StackDialog } from "./stack-dialog.js";
+import { StackPageContent } from "./stack-page-content.js";
 import { useStackPages } from "./stack-pages.js";
 import { countPoppedRoutes, syncNavigationStack } from "./sync-navigation-stack.js";
 
@@ -74,10 +78,12 @@ const useStackSync = (
 const usePoppedHandler = (
     viewRef: ViewRef,
     navigation: StackNavigationHelpers,
+    descriptors: StackDescriptorMap,
     offset: number,
     requestSync: () => void,
 ): (() => void) => {
     const navigationRef = useLatestRef(navigation);
+    const descriptorsRef = useLatestRef(descriptors);
     const isScheduledRef = useRef(false);
 
     return useCallback(() => {
@@ -91,33 +97,19 @@ const usePoppedHandler = (
             isScheduledRef.current = false;
             const view = viewRef.current;
             const state = navigationRef.current.getState();
-            const count = view === null ? 0 : countPoppedRoutes(view, state, offset);
+            const routes = getPageRoutes(state.routes, descriptorsRef.current);
+            const count = view === null ? 0 : countPoppedRoutes(view, routes, offset);
 
             if (count > 0) {
-                navigationRef.current.dispatch({ ...StackActions.pop(count), target: state.key });
+                navigationRef.current.dispatch({
+                    ...StackActions.pop(count),
+                    source: routes.at(-1)?.key,
+                    target: state.key,
+                });
                 requestSync();
             }
         });
-    }, [viewRef, navigationRef, offset, requestSync]);
-};
-
-const StackPageContent = ({ descriptor, previous }: Omit<StackPageProps, "navigation" | "onHidden">): ReactNode => {
-    const { route, options, navigation } = descriptor;
-
-    const back = previous === undefined ? undefined : { title: previous.options.title ?? previous.route.name };
-
-    const topBar =
-        options.headerShown === false ? null : (
-            <NavigationProvider route={route} navigation={navigation}>
-                {options.header === undefined ? (
-                    <HeaderBar options={options} showBackButton={options.headerBackVisible ?? true} />
-                ) : (
-                    options.header({ route, navigation, options, back })
-                )}
-            </NavigationProvider>
-        );
-
-    return <AdwToolbarView top={topBar}>{descriptor.render()}</AdwToolbarView>;
+    }, [viewRef, navigationRef, descriptorsRef, offset, requestSync]);
 };
 
 const StackPage = ({ descriptor, previous, navigation, onHidden }: StackPageProps): ReactNode => {
@@ -162,26 +154,45 @@ const StackPage = ({ descriptor, previous, navigation, onHidden }: StackPageProp
 };
 
 const StackView = (props: StackViewProps): ReactNode => {
-    const { state, navigation, descriptors, describe, popOnEscape, offset = 0 } = props;
+    const { state, navigation, descriptors, describe, popOnEscape = true, offset = 0 } = props;
+    const { pageState, dialogs } = usePresentations(state, descriptors, describe);
+    const canPresent = useHasLoaded(useIsFocused());
+    const trackDialog = useDialogOrder(dialogs.map(({ route }) => route.key));
     const viewRef = useRef<Adw.NavigationView | null>(null);
-    const { pages, release } = useStackPages(state, descriptors, describe, offset);
+    const { pages, release } = useStackPages(pageState, descriptors, describe, offset);
     const options = useLatestRef<OptionsByKey>(Object.fromEntries(pages.map((page) => [page.route.key, page.options])));
     const [syncRequest, requestSync] = useReducer((count: number) => count + 1, 0);
-    const onPopped = usePoppedHandler(viewRef, navigation, offset, requestSync);
-    useStackSync(viewRef, state, options, offset, syncRequest);
+    const onPopped = usePoppedHandler(viewRef, navigation, descriptors, offset, requestSync);
+    useStackSync(viewRef, pageState, options, offset, syncRequest);
 
     return (
-        <AdwNavigationView ref={viewRef} popOnEscape={popOnEscape ?? true} onPopped={onPopped}>
-            {pages.map((descriptor) => (
-                <StackPage
+        <>
+            <AdwNavigationView ref={viewRef} popOnEscape={popOnEscape} onPopped={onPopped}>
+                {pages.map((descriptor) => (
+                    <StackPage
+                        key={descriptor.route.key}
+                        descriptor={descriptor}
+                        previous={previousDescriptor(state, descriptors, descriptor.route.key, offset)}
+                        navigation={navigation}
+                        onHidden={release}
+                    />
+                ))}
+            </AdwNavigationView>
+            {dialogs.map((descriptor) => (
+                <Activity
                     key={descriptor.route.key}
-                    descriptor={descriptor}
-                    previous={previousDescriptor(state, descriptors, descriptor.route.key, offset)}
-                    navigation={navigation}
-                    onHidden={release}
-                />
+                    mode={canPresent && descriptors[descriptor.route.key] !== undefined ? "visible" : "hidden"}
+                >
+                    <StackDialog
+                        descriptor={descriptor}
+                        previous={previousDescriptor(state, descriptors, descriptor.route.key, offset)}
+                        navigation={navigation}
+                        popOnEscape={popOnEscape}
+                        trackDialog={trackDialog}
+                    />
+                </Activity>
             ))}
-        </AdwNavigationView>
+        </>
     );
 };
 

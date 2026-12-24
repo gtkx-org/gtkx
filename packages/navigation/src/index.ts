@@ -5,6 +5,7 @@ export {
     type DrawerTypeBag,
 } from "./drawer/create-drawer-navigator.js";
 export { DrawerItemList } from "./drawer/drawer-item-list.js";
+export { useDrawerStatus } from "./drawer/drawer-status.js";
 export type {
     DrawerContentProps,
     DrawerDescriptor,
@@ -120,6 +121,7 @@ export type {
     TabViewTarget,
 } from "./tab-view/types.js";
 export { DarkTheme, DefaultTheme, type Theme } from "./theme.js";
+export { useRootNavigationOptions } from "./use-root-navigation-options.js";
 export { useRootNavigationState } from "./use-root-navigation-state.js";
 /**
  * Re-exported from [React Navigation](https://reactnavigation.org/docs/getting-started).

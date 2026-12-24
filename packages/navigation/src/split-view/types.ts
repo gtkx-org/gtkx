@@ -14,8 +14,11 @@ import type { StackNavigationEventMap, StackNavigationOptions } from "../stack/t
 
 /** Events the split view navigator emits: the stack's transition events, from the content pane. */
 type SplitViewNavigationEventMap = StackNavigationEventMap;
-/** Per-screen options of the split view navigator, the same ones a stack screen takes. */
-type SplitViewNavigationOptions = StackNavigationOptions;
+/**
+ * Per-screen options of the split view navigator: the ones a stack screen takes, except `presentation`. To present a
+ * screen as a dialog over the split view, add it to a stack navigator around the split view.
+ */
+type SplitViewNavigationOptions = Omit<StackNavigationOptions, "presentation">;
 
 /** Navigation object of a split view screen. */
 type SplitViewNavigationProp<
