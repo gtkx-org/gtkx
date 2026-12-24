@@ -38,7 +38,7 @@ const projectCommands = async (root: string, hasReference: boolean): Promise<str
             packageName: "@gtkx/storybook",
         },
         { command: "gtkx codegen", description: `Regenerate bindings${hasReference ? " and this reference" : ""}` },
-        { command: "gtkx cleanup", description: "Remove stale headless runtime and compile cache directories" },
+        { command: "gtkx cleanup", description: "Remove stale headless runtime directories and the compile cache" },
         { command: "tsc --noEmit", description: "Typecheck", packageName: "typescript" },
         { command: "vitest run", description: "Run the tests", packageName: "vitest" },
     ];

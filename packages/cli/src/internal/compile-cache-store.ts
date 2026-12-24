@@ -1,34 +1,21 @@
 import { cacheRoot } from "@gtkx/utils";
 import { readdirSync, rmSync } from "node:fs";
-import { getCompileCacheDir } from "node:module";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { COMPILE_CACHE_SEGMENT } from "./compile-cache.js";
 
-const RUNTIME_PREFIX = `v${process.versions.node}-${process.arch}-`;
-
-const currentNamespace = (): string | undefined => {
-    const dir = getCompileCacheDir();
-
-    return dir === undefined ? undefined : basename(dir);
-};
-
-const isStale = (name: string, namespace: string | undefined): boolean =>
-    namespace === undefined ? !name.startsWith(RUNTIME_PREFIX) : name !== namespace;
-
-const findStaleCompileCaches = (): string[] => {
-    const namespace = currentNamespace();
+const findCompileCaches = (): string[] => {
     const dir = join(cacheRoot(), COMPILE_CACHE_SEGMENT);
 
     try {
         return readdirSync(dir, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() && isStale(entry.name, namespace))
+            .filter((entry) => entry.isDirectory())
             .map((entry) => join(dir, entry.name));
     } catch {
         return [];
     }
 };
 
-const reapStaleCompileCaches = (candidates: string[]): string[] => {
+const reapCompileCaches = (candidates: string[]): string[] => {
     const removed: string[] = [];
 
     for (const candidate of candidates) {
@@ -43,4 +30,4 @@ const reapStaleCompileCaches = (candidates: string[]): string[] => {
     return removed;
 };
 
-export { findStaleCompileCaches, reapStaleCompileCaches };
+export { findCompileCaches, reapCompileCaches };

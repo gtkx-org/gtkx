@@ -6,10 +6,13 @@ const SHELL_SINGLE_QUOTE = "'";
 const SHELL_SINGLE_QUOTE_ESCAPE = "'\"'\"'";
 const DISABLE_COMPILE_CACHE_LINE = "export NODE_DISABLE_COMPILE_CACHE=1";
 
-const compileCacheLines = (binaryName: string): string[] => [
-    "cache_home=${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}",
-    `NODE_COMPILE_CACHE="$cache_home/${binaryName}/node"`,
+const compileCacheLines = ({ binaryName, versions }: DeploySettings): string[] => [
+    `cache=\${XDG_CACHE_HOME:-\${HOME:-/tmp}/.cache}/${binaryName}/node`,
+    `NODE_COMPILE_CACHE="$cache/${versions.packageVersion}"`,
     "export NODE_COMPILE_CACHE",
+    'for entry in "$cache"/*; do',
+    '    [ "$entry" = "$NODE_COMPILE_CACHE" ] || rm -rf "$entry" || :',
+    "done",
 ];
 
 const shellQuote = (value: string): string =>
@@ -37,11 +40,11 @@ const renderLauncher = (settings: DeploySettings): string => {
         "set -e",
         'self=$(readlink -f "$0")',
         'prefix=$(dirname "$(dirname "$self")")',
-        ...(shouldUseCompileCache ? compileCacheLines(settings.binaryName) : [DISABLE_COMPILE_CACHE_LINE]),
+        ...(shouldUseCompileCache ? compileCacheLines(settings) : [DISABLE_COMPILE_CACHE_LINE]),
         ...launcherEnvLines(settings),
         `exec ${launcherCommand(settings, libDir)}`,
         "",
     ].join("\n");
 };
 
-export { NODE_FILENAME, renderLauncher };
+export { DISABLE_COMPILE_CACHE_LINE, NODE_FILENAME, renderLauncher };

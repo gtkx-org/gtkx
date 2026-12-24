@@ -90,6 +90,55 @@ const retarget = (path: string): void => {
     writeFileSync(path, library);
 };
 
+const createCompileCacheProject = (node: Record<string, unknown> = {}) => {
+    const project = createProject({
+        applicationIcon: "icon.svg",
+        deploy: {
+            name: "CLI Example",
+            summary: "Exercises the deployment command",
+            categories: ["Utility"],
+            description: ["An example application used to exercise real deployment output."],
+            developer: { name: "GTKX", email: "hello@gtkx.dev" },
+            license: "MIT",
+            node: { source: "host", shouldStrip: false, ...node },
+        },
+    });
+    linkWorkspaceBindings(project.root);
+    project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+    project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+    project.write(
+        "src/index.ts",
+        'import { getCompileCacheDir } from "node:module";\nprocess.stdout.write(String(getCompileCacheDir()));',
+    );
+
+    return project;
+};
+
+/** Deploys the app's manifests and lays its files out as the AppImage mounts them. */
+const stageApp = async (root: string): Promise<{ launcher: string; appRun: string }> => {
+    await invoke(["deploy", "--cwd", root, "--print-manifests", "--target", "appimage"]);
+    const build = join(root, "build", process.arch);
+    const appDir = join(build, "targets/appimage");
+    symlinkSync(join(build, "stage"), join(appDir, "usr"), "dir");
+
+    return { launcher: join(build, "stage/bin/cli-example"), appRun: join(appDir, "AppRun") };
+};
+
+const startInstalled = async (script: string, cacheHome: string): Promise<string> => {
+    const { stdout } = await promisify(execFile)("sh", [script], {
+        env: {
+            ...process.env,
+            TMPDIR: cacheHome,
+            XDG_CACHE_HOME: cacheHome,
+            NODE_COMPILE_CACHE: undefined,
+            NODE_DISABLE_COMPILE_CACHE: undefined,
+        },
+        timeout: 30_000,
+    });
+
+    return stdout;
+};
+
 const packageDepends = async (
     sharedLibraries: Record<string, string>,
     { extraFiles = {}, addon }: { extraFiles?: Record<string, string>; addon?: string } = {},
@@ -427,41 +476,35 @@ describe("gtkx deploy", () => {
     });
 
     it("starts the installed app without a compile cache when deploy.node.shouldUseCompileCache is false", async () => {
-        using project = createProject({
-            applicationIcon: "icon.svg",
-            deploy: {
-                name: "CLI Example",
-                summary: "Exercises the deployment command",
-                categories: ["Utility"],
-                description: ["An example application used to exercise real deployment output."],
-                developer: { name: "GTKX", email: "hello@gtkx.dev" },
-                license: "MIT",
-                node: { source: "host", shouldStrip: false, shouldUseCompileCache: false },
-            },
-        });
-        linkWorkspaceBindings(project.root);
-        using temp = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-compile-cache-"));
-        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
-        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        using project = createCompileCacheProject({ shouldUseCompileCache: false });
+        const { launcher } = await stageApp(project.root);
+
+        expect(await startInstalled(launcher, project.root)).toBe("undefined");
+    });
+
+    it("replaces the compile cache of the earlier version when an updated app starts", async () => {
+        using project = createCompileCacheProject();
+        const { launcher } = await stageApp(project.root);
+        const earlier = await startInstalled(launcher, project.root);
+        expect(readdirSync(earlier)).not.toHaveLength(0);
+
         project.write(
-            "src/index.ts",
-            'import { getCompileCacheDir } from "node:module";\nprocess.stdout.write(String(getCompileCacheDir()));',
+            "package.json",
+            JSON.stringify({ name: "cli-example", version: "1.1.0", type: "module", license: "MIT", dependencies: {} }),
         );
+        await stageApp(project.root);
+        const updated = await startInstalled(launcher, project.root);
 
-        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage"]);
-        const stage = join(project.root, "build", process.arch, "stage");
-        const { stdout } = await promisify(execFile)(join(stage, "bin/cli-example"), [], {
-            env: {
-                ...process.env,
-                TMPDIR: temp.path,
-                XDG_CACHE_HOME: temp.path,
-                NODE_COMPILE_CACHE: undefined,
-                NODE_DISABLE_COMPILE_CACHE: undefined,
-            },
-            timeout: 30_000,
-        });
+        expect(existsSync(earlier)).toBe(false);
+        expect(readdirSync(updated)).not.toHaveLength(0);
+        expect(await startInstalled(launcher, project.root)).toBe(updated);
+    });
 
-        expect(stdout).toBe("undefined");
+    it("starts an AppImage without a compile cache, since its files have a new path on every start", async () => {
+        using project = createCompileCacheProject();
+        const { appRun } = await stageApp(project.root);
+
+        expect(await startInstalled(appRun, project.root)).toBe("undefined");
     });
 
     it("reserves .gtkx, where it stages the previous output, from the deploy output directory", async () => {

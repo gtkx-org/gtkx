@@ -22,7 +22,6 @@ type BuildOptions = {
 };
 
 const BUILD_MODE = "production";
-const CHUNK_STEM = "[name]-[hash]";
 const DEFAULT_OUT_DIR = "dist";
 const DEFAULT_ASSETS_DIR = "assets";
 
@@ -46,7 +45,7 @@ const projectRelative = (root: string, path: string): string =>
 const forcedConfig = async (options: BuildOptions, root: string, assetsDir: string): Promise<InlineConfig> => {
     const { entry, shouldPreserveI18nMetadata = true } = options;
     const buildManifest = createBuildManifestCollector();
-    const chunkFileNames = posix.join(assetsDir, CHUNK_STEM + ESM_EXTENSION);
+    const chunkFileNames = posix.join(assetsDir, `[name]${ESM_EXTENSION}`);
     const loadedConfig = await loadConfig(root, { mode: BUILD_MODE, configFile: options.configFile });
     const shouldEmitSourceMaps = loadedConfig.config.sourceMaps === true;
     const glitterDirs = await resolveGlitterDirs(loadedConfig.config, process.arch);
@@ -92,6 +91,9 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
                     entryFileNames: chunkFileNames,
                     chunkFileNames,
                     keepNames: true,
+                    // An update can replace the files of a running app, which then loads its remaining chunks from the
+                    // new build. With shortened names, such a chunk could bind another export instead of failing.
+                    minifyInternalExports: false,
                 },
             },
         },

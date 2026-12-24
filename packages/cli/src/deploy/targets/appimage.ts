@@ -12,6 +12,7 @@ import { runLongCliTool } from "../../internal/run-cli-tool.js";
 import { LIBATOMIC_SONAME } from "../node-runtime/sonames.js";
 import { copyInto, copyTree, EXECUTABLE_MODE, writeInto } from "../payload/copy-tree.js";
 import { type ApplicationIconVariant, classifyApplicationIcon } from "../payload/icons.js";
+import { DISABLE_COMPILE_CACHE_LINE } from "../payload/launcher.js";
 import { FILE_TOOL, findLibatomic, LIBATOMIC } from "../tools.js";
 import { resolveAppimageTooling } from "../vendored/appimagetool.js";
 
@@ -50,6 +51,7 @@ const renderAppRun = (settings: DeploySettings): string =>
         "export XDG_DATA_DIRS",
         'LD_LIBRARY_PATH="\\$ORIGIN${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"',
         "export LD_LIBRARY_PATH",
+        DISABLE_COMPILE_CACHE_LINE,
         `exec "$here/usr/bin/${settings.binaryName}" "$@"`,
         "",
     ].join("\n");

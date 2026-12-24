@@ -162,7 +162,7 @@ gtkx deploy
 With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), the directory of a helper that loads GTKX holds a copy
 of Glitter of its own, about 45 MB.
 
-List the whole directory in `extraFiles`, so chunk names that change between helper builds need no
+List the whole directory in `extraFiles`, so a helper build that adds or removes chunks needs no
 configuration change, along with a launcher script and the helper's dependency notices:
 
 ```ts

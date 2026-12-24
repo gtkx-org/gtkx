@@ -1,7 +1,7 @@
 import { GLITTER_VERSION } from "@gtkx/utils";
 import { createServer } from "vite";
 import { spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -148,6 +148,29 @@ describe("project configuration", () => {
             timeout: 30_000,
         });
         expect(result.status).toBe(0);
+    });
+
+    it("reuses the compiled code of a configuration in the next process that loads it", () => {
+        using directory = project();
+        const cache = join(directory.path, "cache");
+        writeFileSync(join(directory.path, "gtkx.config.ts"), config());
+        const script = `
+            import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+            await loadConfig(${JSON.stringify(directory.path)});
+            await loadConfig(${JSON.stringify(directory.path)});
+        `;
+        const loadInProcess = (): string[] => {
+            const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+                env: { ...process.env, NODE_COMPILE_CACHE: cache, NODE_DISABLE_COMPILE_CACHE: undefined },
+                encoding: "utf8",
+                timeout: 30_000,
+            });
+            expect(result.status).toBe(0);
+            return readdirSync(cache, { encoding: "utf8", recursive: true }).toSorted();
+        };
+        const entries = loadInProcess();
+        expect(entries).not.toHaveLength(0);
+        expect(loadInProcess()).toEqual(entries);
     });
 
     it("reloads native ESM configuration and recovers after invalid or missing imports", () => {

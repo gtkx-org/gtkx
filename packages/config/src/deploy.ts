@@ -353,8 +353,9 @@ type DeployNodeOptions = {
      */
     shouldStrip?: boolean | undefined;
     /**
-     * Whether the installed app keeps Node.js's compile cache in `$XDG_CACHE_HOME/<binaryName>/node`. `false` turns
-     * the cache off.
+     * Whether the installed app keeps Node.js's compile cache in `$XDG_CACHE_HOME/<binaryName>/node`. The first start
+     * after an update replaces the earlier version's cache. `false` turns the cache off. An AppImage never keeps one,
+     * because its files have a new path on every start.
      *
      * @defaultValue `true`
      */

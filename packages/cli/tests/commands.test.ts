@@ -113,16 +113,20 @@ describe("CLI commands", () => {
         expect(JSON.parse(readFileSync(join(target, "package.json"), "utf8"))).toHaveProperty("name", "created");
     });
 
-    it("previews and removes stale compile caches without touching unrelated directories", async () => {
+    it("previews and removes compile caches without touching unrelated directories", async () => {
         using project = createProject();
         vi.stubEnv("XDG_CACHE_HOME", project.root);
-        const stale = join(project.root, "gtkx/compile-cache/v0.0.0-x64-old");
-        mkdirSync(stale, { recursive: true });
+        const caches = ["v0.0.0-x64-old", `v${process.versions.node}-${process.arch}-current`].map((name) =>
+            join(project.root, "gtkx/compile-cache", name),
+        );
+        for (const cache of caches) {
+            mkdirSync(cache, { recursive: true });
+        }
         project.write("unrelated/keep.txt", "keep");
         await invoke(["cleanup", "--dry-run"]);
-        expect(existsSync(stale)).toBe(true);
+        expect(caches.every(existsSync)).toBe(true);
         await invoke(["cleanup"]);
-        expect(existsSync(stale)).toBe(false);
+        expect(caches.some(existsSync)).toBe(false);
         expect(existsSync(join(project.root, "unrelated/keep.txt"))).toBe(true);
     });
 

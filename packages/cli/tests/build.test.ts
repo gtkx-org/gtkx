@@ -1,7 +1,8 @@
 import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
     existsSync,
     mkdirSync,
@@ -18,6 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +74,20 @@ const compileAddon = (output: string, callee: string, args: string[]): void => {
         }`,
         args,
     );
+};
+
+const startWithCompileCache = async (root: string, tempDirectory: string): Promise<string> => {
+    const { stdout } = await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], {
+        env: {
+            ...process.env,
+            TMPDIR: tempDirectory,
+            NODE_COMPILE_CACHE: undefined,
+            NODE_DISABLE_COMPILE_CACHE: undefined,
+        },
+        timeout: 30_000,
+    });
+
+    return stdout;
 };
 
 afterEach(() => {
@@ -218,18 +234,61 @@ describe("gtkx build", () => {
         );
 
         await invoke(["build", "--cwd", project.root]);
-        const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
-            env: {
-                ...process.env,
-                TMPDIR: temp.path,
-                NODE_COMPILE_CACHE: undefined,
-                NODE_DISABLE_COMPILE_CACHE: undefined,
-            },
-            timeout: 30_000,
-        });
+        const directory = await startWithCompileCache(project.root, temp.path);
 
-        expect(dirname(stdout)).toBe(join(temp.path, "node-compile-cache"));
-        expect(readdirSync(stdout)).not.toHaveLength(0);
+        expect(dirname(directory)).toBe(join(temp.path, "node-compile-cache"));
+        expect(readdirSync(directory)).not.toHaveLength(0);
+    });
+
+    it("replaces the compiled code of the previous build when a rebuilt app starts", async () => {
+        using project = createProject();
+        using temp = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-compile-cache-"));
+        const cachedEntries = async (greeting: string): Promise<string[]> => {
+            project.write("src/greeting.ts", `export const greeting = ${JSON.stringify(greeting)};`);
+            await invoke(["build", "--cwd", project.root]);
+            expect(await startWithCompileCache(project.root, temp.path)).toBe(greeting);
+
+            return readdirSync(temp.path, { encoding: "utf8", recursive: true }).toSorted();
+        };
+        project.write(
+            "src/index.ts",
+            'const { greeting } = await import("./greeting.ts");\nprocess.stdout.write(greeting);',
+        );
+
+        const entries = await cachedEntries("first build");
+
+        expect(await cachedEntries("second build")).toEqual(entries);
+    });
+
+    it("fails to load a chunk of a newer build into a running app that the chunk does not match", async () => {
+        using project = createProject();
+        const build = async (name: string): Promise<void> => {
+            project.write(
+                "src/names.ts",
+                `export const ${name} = () => ${JSON.stringify(name)};
+                export const announce = () => process.stdout.write(${name}() + " started\\n");`,
+            );
+            project.write("src/page.ts", `import { ${name} } from "./names.ts";\nexport const page = ${name}();`);
+            await invoke(["build", "--cwd", project.root]);
+        };
+        project.write(
+            "src/index.ts",
+            `import { once } from "node:events";
+            import { announce } from "./names.ts";
+            announce();
+            await once(process.stdin, "data");
+            process.stdin.destroy();
+            process.stdout.write(await import("./page.ts").then(({ page }) => page, () => "not loaded"));`,
+        );
+
+        await build("first");
+        const app = spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 120_000 });
+        const output = text(app.stdout);
+        await once(app.stdout, "readable");
+        await build("second");
+        app.stdin.write("load\n");
+
+        expect(await output).toBe("first started\nnot loaded");
     });
 
     it("maps the stack traces of a built app to its sources and its libraries' files only with sourceMaps", async () => {
