@@ -18,6 +18,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
+import { passCellKeys } from "./internal/cell-keys.js";
 import { findItemView, isInert, type ItemView } from "./internal/item-view.js";
 import { onNotify } from "./internal/notify.js";
 import { type ItemObject, ItemObjectClass, sectionFor, subscribeItemValues } from "./list-model.js";
@@ -191,17 +192,28 @@ function commitChangedCells(): void {
  * it out. GTK lays the frame out again when their new content takes another size.
  */
 function commitWithinFrames(root: Gtk.Root): void {
-    if (watchedRoots.has(root)) {
-        return;
-    }
-
     const watchFrames = (): void => {
         root.getFrameClock()?.connect("layout", commitChangedCells, true);
     };
 
-    watchedRoots.add(root);
     root.connect("realize", watchFrames);
     watchFrames();
+}
+
+/** Follows the frames and the keyboard focus of the root of a widget that shows cells, once it is in one. */
+function watchRoot(widget: Gtk.Widget): void {
+    const root = widget.getRoot();
+
+    if (root === null || watchedRoots.has(root)) {
+        return;
+    }
+
+    watchedRoots.add(root);
+    commitWithinFrames(root);
+
+    if (root instanceof Gtk.Window) {
+        passCellKeys(root);
+    }
 }
 
 function changed<H extends CellHost>(store: CellStore<H>): void {
@@ -325,11 +337,9 @@ function showContent<H extends CellHost>(store: CellStore<H>, record: CellRecord
 }
 
 function enterView(content: CellContent, shown: Gtk.Widget): void {
-    const root = shown.getRoot();
-
-    if (root !== null) {
+    if (shown.getRoot() !== null) {
         content.view ??= findItemView(shown);
-        commitWithinFrames(root);
+        watchRoot(shown);
     }
 }
 
@@ -1114,6 +1124,7 @@ export {
     useCellRecords,
     useHeaderFactory,
     useItemFactory,
+    watchRoot,
     type BoundItem,
     type CellRecord,
     type CellStore,

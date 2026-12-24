@@ -417,6 +417,49 @@ describe("ColumnView sorting", () => {
     });
 });
 
+describe("the sort of a ColumnView whose columns a render changes", () => {
+    const sortable = (...ids: string[]): ColumnViewColumn<Named>[] =>
+        ids.map((id) => ({ id, title: id, isSortable: true, renderCell: renderNamed }));
+    const rows = [{ id: "report", value: { name: "Report" } }];
+
+    it.each([
+        ["replaces the sorted column", sortable("title", "assignee"), "assignee"],
+        ["removes the sorted column", sortable("title"), null],
+        ["moves the sorted column", sortable("estimate", "title"), "estimate"],
+        [
+            "makes the sorted column unsortable",
+            sortable("title", "estimate").map((column) => ({ ...column, isSortable: false })),
+            null,
+        ],
+    ])("is not reported when the render %s", async (_change, columns, sortColumn) => {
+        const onSortChanged = vi.fn();
+        const { ref, rerender } = await renderColumnView(rows, {
+            columns: sortable("title", "estimate"),
+            sortColumn: "estimate",
+            onSortChanged,
+        });
+
+        await rerender(rows, { columns, sortColumn, onSortChanged });
+
+        expect(onSortChanged).not.toHaveBeenCalled();
+        expect(primarySort(ref.current)[0]).toBe(sortColumn);
+    });
+
+    it("is not reported when the user chose the removed column, and is when the user chooses another", async () => {
+        const onSortChanged = vi.fn();
+        const { rerender } = await renderColumnView(rows, { columns: sortable("title", "estimate"), onSortChanged });
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "title" }));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "estimate" }));
+        onSortChanged.mockClear();
+
+        await rerender(rows, { columns: sortable("title"), onSortChanged });
+        expect(onSortChanged).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "title" }));
+        expect(onSortChanged).toHaveBeenCalledOnce();
+    });
+});
+
 describe("ColumnView selection", () => {
     it("applies a selectedIds change after mount without reporting it back", async () => {
         const selectionChanges: string[][] = [];

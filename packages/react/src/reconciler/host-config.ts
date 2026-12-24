@@ -529,6 +529,21 @@ const releaseListModel = (object: GObject.Object): void => {
 };
 
 /**
+ * Takes the factory from `object` if it is a column of a column view, and forgets its element, whose props hold the
+ * factory too. The factory holds what its cells render, such as the items of the list.
+ *
+ * TODO: GTK 4.22 never frees the column that gets the focus when the focused one is removed. Remove once a GTK release
+ * frees it and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2750
+ */
+const releaseColumn = (object: GObject.Object): void => {
+    if (object instanceof Gtk.ColumnViewColumn) {
+        object.setFactory(null);
+        containerNodes.delete(object);
+    }
+};
+
+/**
  * Takes the stack from `object` if it is an inline view switcher, and the content from its tabs. A switcher that keeps
  * its stack builds its tabs again whenever a page of the stack goes.
  *
@@ -563,8 +578,8 @@ const discardedTargets = (node: AnyNode): SignalTarget[] =>
  * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
  * hear GTKX move the focus out of them or take the tabs of view switchers, and stay connected while GTK unparents their
  * widgets, so `onUnmap` and `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists
- * among them then lose their models, which only the item factories of rows that are still there hear, and the handlers
- * are disconnected, or for a window once it is destroyed.
+ * among them then lose their models and the columns their factories, which only the item factories of rows that are
+ * still there hear, and the handlers are disconnected, or for a window once it is destroyed.
  */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const removed = removedTargets(child);
@@ -583,6 +598,7 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
         () => {
             for (const { object } of discarded) {
                 releaseListModel(object);
+                releaseColumn(object);
             }
         },
     );

@@ -10,6 +10,11 @@ type CellSize = {
     height: number;
 };
 
+type SizedCellsOptions = CellSize & {
+    /** Whether the cells of a column view take the keyboard focus; unset leaves it to their row props. */
+    isFocusable?: boolean | undefined;
+};
+
 type SizedHost = Gtk.ListItem | Gtk.ListHeader;
 
 const placeholders: WeakSet<Gtk.Widget> = new WeakSet();
@@ -32,11 +37,11 @@ function warnEstimatedSize(size: CellSize): void {
 
 /**
  * GTK makes a list item unfocusable when the first child it gets takes the focus itself. The components keep their
- * rows focusable unless told otherwise, as a column view keeps its cells unfocusable, so a list item that is not a
- * column view cell is made focusable before it gets a child.
+ * rows focusable unless told otherwise, so a list item is made focusable before it gets a child. A column view keeps
+ * its cells unfocusable, except those of a focusable column, which take the focus as soon as GTK moves it to a new row.
  */
-function keepFocusable(host: SizedHost): void {
-    if (host instanceof Gtk.ListItem && !(host instanceof Gtk.ColumnViewCell)) {
+function startFocusable(host: SizedHost, isFocusable: boolean): void {
+    if (host instanceof Gtk.ListItem && (isFocusable || !(host instanceof Gtk.ColumnViewCell))) {
         host.setFocusable(true);
     }
 }
@@ -62,30 +67,43 @@ function resizePlaceholder(host: SizedHost, size: CellSize): void {
 
 /**
  * Creates the cell store of a list component once, with the work it does on each new or bound host, and keeps the
- * blanks of the deprecated estimates at the latest estimate.
+ * blanks of the deprecated estimates at the latest estimate and the cells of a column as focusable as it says.
  */
 function useSizedCells<C extends { store: { records: ReadonlyMap<SizedHost, unknown> } }>(
     create: (options: CellStoreOptions<SizedHost>) => C,
-    width: number,
-    height: number,
+    { width, height, isFocusable }: SizedCellsOptions,
 ): C {
-    const size = useLatestRef<CellSize>({ width, height });
+    const latest = useLatestRef<SizedCellsOptions>({ width, height, isFocusable });
     const [cells] = useState(() =>
         create({
-            setup: keepFocusable,
+            setup: (host) => {
+                startFocusable(host, latest.current.isFocusable === true);
+            },
             prepare: (host) => {
-                fillEmpty(host, size.current);
+                fillEmpty(host, latest.current);
             },
         }),
     );
 
     useLayoutEffect(() => {
-        warnEstimatedSize(size.current);
+        warnEstimatedSize(latest.current);
 
         for (const host of cells.store.records.keys()) {
-            resizePlaceholder(host, size.current);
+            resizePlaceholder(host, latest.current);
         }
-    }, [cells, size, width, height]);
+    }, [cells, latest, width, height]);
+
+    useLayoutEffect(() => {
+        if (isFocusable === undefined) {
+            return;
+        }
+
+        for (const host of cells.store.records.keys()) {
+            if (host instanceof Gtk.ColumnViewCell) {
+                host.setFocusable(isFocusable);
+            }
+        }
+    }, [cells, isFocusable]);
 
     return cells;
 }

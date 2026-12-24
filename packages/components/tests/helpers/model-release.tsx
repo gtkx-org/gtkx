@@ -41,6 +41,16 @@ const RELEASE_CASES: ReleaseCase[] = [
         ),
     ],
     [
+        "a tree ColumnView with a column after the one that has the focus",
+        (ref) => (
+            <ColumnView
+                ref={ref}
+                items={items}
+                columns={["name", "size"].map((id) => ({ id, title: id, renderCell: renderText }))}
+            />
+        ),
+    ],
+    [
         "a ListView an Activity hides before it unmounts",
         (ref) => <Activity mode="visible">{flatList(ref)}</Activity>,
         (ref) => <Activity mode="hidden">{flatList(ref)}</Activity>,

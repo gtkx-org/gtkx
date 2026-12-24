@@ -51,6 +51,8 @@ type CollectionCellsOptions = {
     width: number;
     height: number;
     shouldRecycle?: boolean | undefined;
+    /** Whether the cells of a column view's column take the keyboard focus. */
+    isFocusable?: boolean | undefined;
     /** The cells are the view's rows, which take `rowProps`, as in a list view and a grid view. */
     isRow?: boolean | undefined;
     rowProps?: ListRowPropsResolver<never> | null | undefined;
@@ -188,7 +190,7 @@ function useRowResolver<H extends RowHost>(
                     ? NO_ROW_PROPS
                     : resolve(renderArgs({ store, state, onToggle }, record, object, bound.row));
 
-            return resolveRowProps(props, hasExpander && bound.row !== null);
+            return resolveRowProps(record.host, props, hasExpander && bound.row !== null);
         },
         [store, state, onToggle, rowProps, hasExpander],
     );
@@ -201,11 +203,7 @@ function useRowResolver<H extends RowHost>(
  */
 function useCollectionCells(options: CollectionCellsOptions): Cells {
     const { state, render, hasExpander, expanderDescriptions, shouldRecycle = false, isFiltered = false } = options;
-    const { store, factory } = useSizedCells(
-        (setup) => createCellFactory(isListItem, setup),
-        options.width,
-        options.height,
-    );
+    const { store, factory } = useSizedCells((setup) => createCellFactory(isListItem, setup), options);
     const onToggle = useToggleRow(state, hasExpander);
     const resolveRow = useRowResolver({ store, state, onToggle }, options.rowProps, hasExpander);
     const hasRowProps = options.isRow === true && (options.rowProps != null || hasExpander);
@@ -281,7 +279,7 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
 
 /** Returns the header factory of a list component and the element that renders a header per section. */
 function useCollectionHeaders({ render, width, height }: CollectionHeadersOptions): Cells {
-    const { store, factory } = useSizedCells((setup) => createCellFactory(isListHeader, setup), width, height);
+    const { store, factory } = useSizedCells((setup) => createCellFactory(isListHeader, setup), { width, height });
 
     const renderHeader = useCallback(
         (_record: CellRecord<Gtk.ListHeader>, { section }: BoundItem): ReactNode =>
