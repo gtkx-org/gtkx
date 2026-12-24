@@ -381,12 +381,13 @@ function watchShown<H extends CellHost>(
 
 /**
  * Returns the position of the item that a row of a list widget shows, through the widget a cell renders into it: the
- * row's own child, or the child of the row's first cell in a column view. It finds nothing in a row that no factory of
- * this package renders.
+ * row's own child, or in a column view the child of any of its cells, since some can be empty. It finds nothing in a
+ * row without content or one that no factory of this package renders.
  */
 function findRowPosition(row: Gtk.Widget): number | null {
-    for (let widget = row.getFirstChild(); widget !== null; widget = widget.getFirstChild()) {
-        const item = cellItems.get(widget);
+    for (let child = row.getFirstChild(); child !== null; child = child.getNextSibling()) {
+        const content = cellItems.has(child) ? child : child.getFirstChild();
+        const item = content === null ? undefined : cellItems.get(content);
 
         if (item !== undefined) {
             return item.getPosition();

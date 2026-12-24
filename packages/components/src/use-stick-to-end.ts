@@ -8,7 +8,7 @@ import type { StickToEndProps, StickToStartProps } from "./types.js";
 import { useContentFollower } from "./internal/content-follower.js";
 import { findList, isPastFirstHeader, isSectionHeader } from "./internal/first-header.js";
 import { findFocusedRow, isKeepingListFocus } from "./internal/list-focus.js";
-import { findRowPlace, isAtEnd, isNear, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
+import { findRowPlace, isAtEnd, isNear, isOnScreen, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
 
 /** The edge of its items that a view keeps showing. */
 type Edge = "start" | "end";
@@ -82,9 +82,6 @@ function isEdgeRow(row: Gtk.Widget, edge: Edge): boolean {
 
     return list !== null && row === findEdgeRow(list, edge);
 }
-
-const isOnScreen = (place: RowPlace | null, adjustment: Gtk.Adjustment): place is RowPlace =>
-    place !== null && place.start < adjustment.getPageSize() && place.end > 0;
 
 /**
  * Scrolls the view, and only vertically, so that the item at its edge is at that edge of the viewport, and anchors it

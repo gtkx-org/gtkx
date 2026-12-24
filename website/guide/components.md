@@ -50,6 +50,22 @@ To group rows under headers, pass `sections` in place of `items`: each `ListSect
 
 A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#shouldsticktoend) to stay at its newest row while rows arrive, until the user scrolls away. A newest-first feed or a sorted table passes [`shouldStickToStart`](/reference/@gtkx/components/type-aliases/StickToStartProps#shouldsticktostart) to stay at its first row while others arrive or move above it. `GridView` and `ColumnView` take both. [`useStickToEnd`](/reference/@gtkx/components/functions/useStickToEnd) does the same for a `GtkListView` rendered directly and for a `GtkScrolledWindow` whose content grows, such as a log in a `GtkTextView`.
 
+To load a long list page by page, pass [`onEndReached`](/reference/@gtkx/components/type-aliases/EdgeReachedProps#onendreached), which runs as the user nears the last row, and also while the rows do not fill the view. It can run while a page is still loading, so check for that first:
+
+```tsx
+<ListView
+    items={items}
+    renderItem={({ item }) => <EntryRow entry={item} />}
+    onEndReached={() => {
+        if (hasNextPage && !isFetchingNextPage) {
+            void fetchNextPage();
+        }
+    }}
+/>
+```
+
+[`onStartReached`](/reference/@gtkx/components/type-aliases/EdgeReachedProps#onstartreached) does the same at the first row, such as for the older messages of a chat. [`onViewableItemsChanged`](/reference/@gtkx/components/type-aliases/ViewableItemsProps#onviewableitemschanged) reports the IDs of the items on screen, such as to mark messages as read or to name the month at the top of a calendar. `GridView` and `ColumnView` take these props too.
+
 ### GridView
 
 `GridView<T>` renders a grid with the same `items`, `renderItem`, and controlled selection as `ListView`.

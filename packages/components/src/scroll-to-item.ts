@@ -4,7 +4,7 @@ import type { ScrollAlignment, ScrollToItemOptions } from "./types.js";
 import { getViewState, positionFor } from "./internal/collection.js";
 import { findList } from "./internal/first-header.js";
 import { afterLayout, whenMapped } from "./internal/layout.js";
-import { findRowPlace, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
+import { findRowPlace, isCountedFromRight, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
 import { findRowPosition } from "./item-factory.js";
 
 /** The alignments in a horizontal view that runs from right to left, whose rows GTK places from the left. */
@@ -16,25 +16,6 @@ const MIRRORED: Record<ScrollAlignment, ScrollAlignment> = {
 };
 /** Stops aligning the row that each view is scrolling to in this frame. */
 const alignments: WeakMap<ItemView, () => void> = new WeakMap();
-
-/**
- * Whether the horizontal position of a view that runs from right to left counts from its right end.
- *
- * TODO: GTK 4.22 counts from the left end and Glitter from the right one, and both have the same version, so this looks
- * at where a viewport starts. Remove once GTKX requires a GTK that counts from the right end.
- * https://github.com/gtkx-org/gtkx/issues/2691
- */
-function isCountedFromRight(): boolean {
-    const viewport = new Gtk.Viewport();
-    const content = new Gtk.Box();
-    content.setSizeRequest(2, 1);
-    viewport.setDirection(Gtk.TextDirection.RTL);
-    viewport.setChild(content);
-    viewport.measure(Gtk.Orientation.HORIZONTAL, -1);
-    viewport.allocate(1, 1, -1, null);
-
-    return viewport.getHadjustment()?.getValue() === 0;
-}
 
 function findRow(list: Gtk.ListBase, position: number): Gtk.Widget | null {
     for (let row = list.getFirstChild(); row !== null; row = row.getNextSibling()) {

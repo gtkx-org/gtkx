@@ -10,6 +10,8 @@ type RowPlace = {
 
 /** How far off its place a view or a row still counts as there: GTK places both to the whole pixel. */
 const TOLERANCE = 1;
+/** What {@link isCountedFromRight} found, or `null` until it has looked. */
+const horizontal: { isFromRight: boolean | null } = { isFromRight: null };
 
 const isNear = (pixels: number, place: number): boolean => Math.abs(pixels - place) <= TOLERANCE;
 
@@ -38,6 +40,34 @@ function findRowPlace(
     return { row, start, end: start + (isVertical ? bounds.getHeight() : bounds.getWidth()) };
 }
 
+const isOnScreen = (place: RowPlace | null, adjustment: Gtk.Adjustment): place is RowPlace =>
+    place !== null && place.start < adjustment.getPageSize() && place.end > 0;
+
+function measureFromRight(): boolean {
+    const viewport = new Gtk.Viewport();
+    const content = new Gtk.Box();
+    content.setSizeRequest(2, 1);
+    viewport.setDirection(Gtk.TextDirection.RTL);
+    viewport.setChild(content);
+    viewport.measure(Gtk.Orientation.HORIZONTAL, -1);
+    viewport.allocate(1, 1, -1, null);
+
+    return viewport.getHadjustment()?.getValue() === 0;
+}
+
+/**
+ * Whether the horizontal position of a view that runs from right to left counts from its right end.
+ *
+ * TODO: GTK 4.22 counts from the left end and Glitter from the right one, and both have the same version, so this looks
+ * at where a viewport starts. Remove once GTKX requires a GTK that counts from the right end.
+ * https://github.com/gtkx-org/gtkx/issues/2691
+ */
+function isCountedFromRight(): boolean {
+    horizontal.isFromRight ??= measureFromRight();
+
+    return horizontal.isFromRight;
+}
+
 /** Scrolls the view by the least that shows the item at the position, and in the one orientation alone. */
 function scrollToPosition(
     view: ItemView,
@@ -55,4 +85,14 @@ function scrollToPosition(
     }
 }
 
-export { getEnd, findRowPlace, isAtEnd, isNear, type RowPlace, scrollToPosition };
+export {
+    findRowPlace,
+    getEnd,
+    isAtEnd,
+    isCountedFromRight,
+    isNear,
+    isOnScreen,
+    type RowPlace,
+    scrollToPosition,
+    TOLERANCE,
+};

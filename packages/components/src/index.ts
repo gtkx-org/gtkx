@@ -21,6 +21,7 @@ export type {
     DropDownOwnProps,
     DropDownProps,
     DropDownWidgetProps,
+    EdgeReachedProps,
     ExpanderDescriptions,
     ExpansionProps,
     FlatnessProps,
@@ -62,4 +63,5 @@ export type {
     ToastProviderProps,
     TreeListModelOptions,
     TypedStatefulActionProps,
+    ViewableItemsProps,
 } from "./types.js";
