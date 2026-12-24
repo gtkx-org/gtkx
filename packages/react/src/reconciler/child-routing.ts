@@ -11,7 +11,7 @@ import type {
 } from "./node.js";
 import { keepPlacementError } from "./commit-errors.js";
 import { DEFAULT_SLOT, ELEMENT_KIND, LAZY_KIND, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
-import { placeChild, refusePresentedChild, unplaceChild } from "./placement.js";
+import { placeChild, queueSlotCheck, refusePresentedChild, unplaceChild } from "./placement.js";
 import { addContent, isContentElement, removeContent } from "./text.js";
 
 const asPlaceable = (node: AnyNode | null): PlaceableNode | null =>
@@ -27,8 +27,8 @@ const insertNode = <T extends AnyNode>(list: T[], node: T, before: AnyNode | nul
     );
 };
 
-const followingSiblings = (owner: ElementNode, node: ElementChild): ElementChild[] =>
-    owner.children.slice(owner.children.indexOf(node) + 1);
+const followingSiblings = ({ children }: { children: readonly ElementChild[] }, node: ElementChild): ElementChild[] =>
+    children.slice(children.indexOf(node) + 1);
 
 const firstMatch = <T>(siblings: readonly ElementChild[], match: (sibling: ElementChild) => T | undefined): T | null =>
     siblings
@@ -36,8 +36,8 @@ const firstMatch = <T>(siblings: readonly ElementChild[], match: (sibling: Eleme
         .map(match)
         .find((found) => found !== undefined) ?? null;
 
-const placedSuccessor = (owner: ElementNode, siblings: readonly ElementChild[]): PlaceableNode | null => {
-    const entries = owner.placements.get(DEFAULT_SLOT) ?? [];
+const placedSuccessor = (owner: ElementNode, slot: string, siblings: readonly ElementChild[]): PlaceableNode | null => {
+    const entries = owner.placements.get(slot) ?? [];
 
     return firstMatch(siblings, (sibling) => entries.find((entry) => entry.node === sibling)?.node);
 };
@@ -98,7 +98,7 @@ const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | 
         child.parent = parent;
     }
 
-    placeChild(parent, DEFAULT_SLOT, child, placedSuccessor(parent, followingSiblings(parent, child)));
+    placeChild(parent, DEFAULT_SLOT, child, placedSuccessor(parent, DEFAULT_SLOT, followingSiblings(parent, child)));
 };
 
 const insertChild = (parent: PropNode | LazyNode, child: AnyNode, before: AnyNode | null): PlaceableNode | null => {
@@ -120,6 +120,10 @@ const attachToProp = (parent: PropNode, child: AnyNode, before: AnyNode | null):
         return;
     }
 
+    if (placeable.kind === LAZY_KIND) {
+        placeable.parent = parent;
+    }
+
     const owner = propOwner(parent.parent);
 
     if (owner === null) {
@@ -129,29 +133,25 @@ const attachToProp = (parent: PropNode, child: AnyNode, before: AnyNode | null):
     placeChild(owner, parent.slot, placeable, asPlaceable(before));
 };
 
-const placeLazy = (owner: ElementNode, node: LazyNode, hasObject: boolean): void => {
-    const index = owner.children.indexOf(node);
-
-    if (hasObject && index !== -1) {
-        placeChild(owner, DEFAULT_SLOT, node, placedSuccessor(owner, owner.children.slice(index + 1)));
-    }
-};
-
 const syncLazy = (node: LazyNode): void => {
-    const owner = node.parent;
+    const { parent } = node;
+    const [owner, slot] = parent?.kind === PROP_KIND ? [propOwner(parent.parent), parent.slot] : [parent, DEFAULT_SLOT];
 
-    if (owner === null) {
+    if (parent === null || owner === null) {
         return;
     }
 
-    const entry = owner.placements.get(DEFAULT_SLOT)?.find((entry) => entry.node === node);
+    const entry = owner.placements.get(slot)?.find((placed) => placed.node === node);
     const object = nodeObject(node);
 
-    if (entry === undefined) {
-        placeLazy(owner, node, object !== null);
-    } else if (entry.object !== object) {
-        unplaceChild(owner, DEFAULT_SLOT, node);
-        placeLazy(owner, node, object !== null);
+    if (entry !== undefined && entry.object === object) {
+        return;
+    }
+
+    unplaceChild(owner, slot, node);
+
+    if (object !== null) {
+        placeChild(owner, slot, node, placedSuccessor(owner, slot, followingSiblings(parent, node)));
     }
 };
 
@@ -171,6 +171,7 @@ const attachToLazy = (parent: LazyNode, child: AnyNode, before: AnyNode | null):
 
     if (!parent.isParentOwned) {
         syncLazy(parent);
+        queueSlotCheck(parent);
     } else if (parent.propertyHost !== null) {
         placeChild(parent.propertyHost, DEFAULT_SLOT, placeable, asPlaceable(before));
     }

@@ -57,7 +57,8 @@ const committedParentOwned: Set<LazyNode> = new Set();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, ElementBehavior>> = new WeakMap();
-const pendingSlotChecks: Set<ElementNode> = new Set();
+const pendingSlotChecks: Set<ElementNode | LazyNode> = new Set();
+const droppingNodes: WeakMap<GObject.Object, WeakRef<ElementNode | LazyNode>> = new WeakMap();
 const pendingReattaches: Map<ElementNode, Map<string, PlaceableNode>> = new Map();
 const pendingSlotClears: Map<ElementNode, Set<string>> = new Map();
 const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
@@ -378,7 +379,8 @@ const flushAdoptions = (): void => {
     });
 };
 
-const isShownWidget = (entry: PlacedChild): boolean => entry.object instanceof Gtk.Widget && entry.object.getVisible();
+const isShownWidget = ({ object }: Pick<PlacedChild, "object">): boolean =>
+    object instanceof Gtk.Widget && object.getVisible();
 
 const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => {
     const groups: Map<ElementBehavior | null, PlacedChild[]> = new Map();
@@ -394,12 +396,12 @@ const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => 
 
 const WRAP_ADVICE = "Wrap them in a container such as <GtkBox>";
 
-const hiddenChildAdvice = (parent: ElementNode, slot: string, group: readonly PlacedChild[]): string => {
-    const behavior = group[0]?.behavior ?? null;
+const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly PlacedChild[]): string => {
+    const behavior = dropped[0]?.behavior ?? null;
     const wraps = behavior === null || slotAcceptsType(behavior, getClassType(Gtk.Box));
     const props = [
         ...new Set(
-            group.flatMap((entry) =>
+            dropped.flatMap((entry) =>
                 slotsAccepting(parent, entry.object)
                     .filter((name) => name !== slot && name !== DEFAULT_SLOT)
                     .map((name) => `${name}={<${entry.typeName} />}`),
@@ -412,19 +414,72 @@ const hiddenChildAdvice = (parent: ElementNode, slot: string, group: readonly Pl
     return wraps ? `${WRAP_ADVICE}, or pass the others through ${passAdvice}` : `Pass the others through ${passAdvice}`;
 };
 
-const warnHiddenChildren = (parent: ElementNode, slot: string, entries: readonly PlacedChild[]): void => {
-    for (const group of singleChildGroups(entries)) {
-        const shown = group.filter(isShownWidget);
-        const last = shown.at(-1);
+/** Warns when `node`, which holds only the last of `children` in `slot`, was given a visible one before it. */
+const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>(
+    node: ElementNode | LazyNode,
+    slot: string,
+    children: readonly T[],
+    advise: (dropped: readonly T[]) => string,
+): void => {
+    const last = children.at(-1);
+    const earlier = children.slice(0, -1);
+    const dropped = earlier.filter(isShownWidget);
 
-        if (shown.length > 1 && last !== undefined) {
-            const place = slot === DEFAULT_SLOT ? "as its child" : `in ${slot}`;
-            log.warn(
-                `<${parent.typeName}> shows one widget ${place} but was given ${String(shown.length)} visible ones; ` +
-                    `only the last, <${last.typeName}>, is shown. ${hiddenChildAdvice(parent, slot, shown.slice(0, -1))}`,
-            );
+    for (const { object } of earlier) {
+        droppingNodes.set(object, new WeakRef(node));
+    }
+
+    if (last !== undefined && dropped.length > 0) {
+        const place = slot === DEFAULT_SLOT ? "as its child" : `in ${slot}`;
+        const outcome = isShownWidget(last) ? "is shown" : "is placed, and it is hidden";
+        log.warn(
+            `<${node.typeName}> shows one widget ${place} but was given ${String(children.length)}; ` +
+                `only the last, <${last.typeName}>, ${outcome}. ${advise(dropped)}`,
+        );
+    }
+};
+
+const checkSlots = (parent: ElementNode): void => {
+    for (const [slot, entries] of parent.placements) {
+        for (const group of singleChildGroups(entries)) {
+            warnDroppedChildren(parent, slot, group, (dropped) => droppedChildAdvice(parent, slot, dropped));
         }
     }
+};
+
+const checkLazyChildren = (node: LazyNode): void => {
+    const leaves = node.children.map(leafElement).filter((leaf) => leaf !== null);
+
+    warnDroppedChildren(node, DEFAULT_SLOT, leaves, () => `${WRAP_ADVICE}, or give each its own <${node.typeName}>.`);
+};
+
+/**
+ * Checks in development, at the end of the commit, whether `node` drops a visible child, unless React has yet to commit
+ * `node`.
+ */
+const queueSlotCheck = (node: ElementNode | LazyNode): void => {
+    if (process.env.NODE_ENV !== "production" && !isUncommitted(node)) {
+        pendingSlotChecks.add(node);
+    }
+};
+
+/** Checks again, once an update shows `object`, the node that the last check found to drop it. */
+const queueDroppedCheck = (object: GObject.Object): void => {
+    const node = droppingNodes.get(object)?.deref();
+
+    if (node !== undefined) {
+        queueSlotCheck(node);
+    }
+};
+
+const flushSlotChecks = (): void => {
+    drain(pendingSlotChecks, (node) => {
+        if (node.kind === LAZY_KIND) {
+            checkLazyChildren(node);
+        } else {
+            checkSlots(node);
+        }
+    });
 };
 
 /**
@@ -434,25 +489,13 @@ const warnHiddenChildren = (parent: ElementNode, slot: string, entries: readonly
  */
 const commitLazy = (node: LazyNode): void => {
     markCommitted(node);
+    queueSlotCheck(node);
     const entry = uncommittedLazyProps.get(node);
 
     if (entry !== undefined) {
         uncommittedLazyProps.delete(node);
         applyLazyProps(entry);
     }
-};
-
-/** Checks in development, at the end of the commit, the slots of `node`, which React commits for the first time. */
-const queueSlotCheck = (node: ElementNode): void => {
-    pendingSlotChecks.add(node);
-};
-
-const flushSlotChecks = (): void => {
-    drain(pendingSlotChecks, (parent) => {
-        for (const [slot, entries] of parent.placements) {
-            warnHiddenChildren(parent, slot, entries);
-        }
-    });
 };
 
 const wireBufferView = (node: PlaceableNode, parent: ElementNode): void => {
@@ -1185,10 +1228,7 @@ const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, befo
     }
 
     queueCommittedHooks(parent, typeInfoFor(parent.typeName));
-
-    if (process.env.NODE_ENV !== "production" && !isUncommitted(parent)) {
-        pendingSlotChecks.add(parent);
-    }
+    queueSlotCheck(parent);
 };
 
 const unplaceChild = (parent: ElementNode, slot: string, node: PlaceableNode): void => {
@@ -1243,6 +1283,7 @@ export {
     flushParentOwned,
     flushReattaches,
     flushSlotClears,
+    queueDroppedCheck,
     queueSlotCheck,
     placeChild,
     readoptLayoutChildren,
