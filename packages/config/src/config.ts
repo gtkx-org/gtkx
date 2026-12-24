@@ -2,6 +2,7 @@ import { GLITTER_VERSION } from "@gtkx/utils";
 import { createDefineConfig, type DefineConfig } from "c12";
 import { defu } from "defu";
 import { resolve } from "node:path";
+import type { PluginOption } from "vite";
 import { z } from "zod";
 import { configError, isRecord } from "./config-error.ts";
 import type { ControlledProp } from "./controlled-props.ts";
@@ -123,6 +124,12 @@ type Config = {
      * @defaultValue `false`: stack traces point into the bundle
      */
     sourceMaps?: boolean | undefined;
+    /**
+     * The Vite plugins that load the app's modules.
+     *
+     * @defaultValue `{}`: only GTKX's own plugins
+     */
+    vite?: ViteOptions | undefined;
     /**
      * Whether GTKX generates project bindings. Set to `false` to reuse an installed binding store. In a project that
      * sets it to `false`, the MCP server's API reference tools answer with an error, since there are no generated
@@ -351,6 +358,26 @@ type GlitterOptions = {
      * ```
      */
     version?: string | undefined;
+};
+
+/** The `vite` options: the project's own Vite plugins. GTKX takes no other Vite option. */
+type ViteOptions = {
+    /**
+     * Plugins that `gtkx dev`, `gtkx storybook`, `gtkx build` and the Vitest plugin apply to the app's modules, for
+     * example to import a file type that GTKX does not load. They run in the order listed, before GTKX's own plugins
+     * with the same `enforce`.
+     *
+     * In development and tests, Node.js loads the modules of worker threads and child processes without them. A
+     * component library is built without them too, so an app that uses the library lists the plugins that the library's
+     * files need.
+     *
+     * @defaultValue `[]`
+     * @example
+     * ```ts
+     * vite: { plugins: [mdx()] },
+     * ```
+     */
+    plugins?: PluginOption[] | undefined;
 };
 
 /** The `deprecations` options: which deprecation warnings stay silent. */
@@ -699,6 +726,14 @@ type FutureOptions = {
      * development when a method returns a list again
      */
     v3ClosedReplyDescriptors?: boolean | undefined;
+    /**
+     * Whether `gtkx dev`, `gtkx storybook` and `gtkx build` ignore the project's own Vite configuration file, such as
+     * `vite.config.ts`. List the Vite plugins that the app needs in `vite.plugins`. Vitest is not affected: it still
+     * reads such a file in a project without a `vitest.config.ts`.
+     *
+     * @defaultValue `false`: the options in the file apply too, and each command that finds one logs a warning
+     */
+    v3IgnoredViteConfig?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -743,6 +778,7 @@ type ResolvedConfig = {
         v3ExactNavigationTypes: boolean;
         v3TypedFormChoices: boolean;
         v3ClosedReplyDescriptors: boolean;
+        v3IgnoredViteConfig: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -896,6 +932,14 @@ const glitterSchema = z.strictObject({
         .optional(),
 }) satisfies z.ZodType<GlitterOptions>;
 
+const vitePluginSchema = z.custom<PluginOption>((plugin) => !plugin || typeof plugin === "object", {
+    error: "must be a Vite plugin; call the function that creates it",
+});
+
+const viteSchema = z.strictObject({
+    plugins: z.array(vitePluginSchema, { error: "must be an array of Vite plugins" }).optional(),
+}) satisfies z.ZodType<ViteOptions>;
+
 const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
@@ -919,6 +963,7 @@ const futureSchema = z.strictObject({
     v3ExactNavigationTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3TypedFormChoices: z.boolean({ error: "must be a boolean" }).optional(),
     v3ClosedReplyDescriptors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3IgnoredViteConfig: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -951,6 +996,7 @@ const configSchema = z.strictObject({
     applicationId: applicationIdSchema.optional(),
     reactCompiler: reactCompilerSchema.optional(),
     sourceMaps: z.boolean({ error: "must be a boolean" }).optional(),
+    vite: viteSchema.optional(),
     codegen: z.boolean({ error: "must be a boolean" }).optional(),
     updateNotifier: z.boolean({ error: "must be a boolean" }).optional(),
     userEventSignals: userEventSignalsSchema.optional(),
@@ -1112,6 +1158,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ExactNavigationTypes: config.future?.v3ExactNavigationTypes === true,
         v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
         v3ClosedReplyDescriptors: config.future?.v3ClosedReplyDescriptors === true,
+        v3IgnoredViteConfig: config.future?.v3IgnoredViteConfig === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),
@@ -1155,4 +1202,5 @@ export {
     type ElementPropsExport,
     type ModuleExport,
     type ResolvedConfig,
+    type ViteOptions,
 };

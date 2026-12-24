@@ -1,6 +1,7 @@
 import { createLogger, type InlineConfig, type Logger, type LogOptions, type Plugin, type ResolvedConfig } from "vite";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { gtkxRendererLibraries } from "../vite-plugins/renderer-libraries.js";
 import { isRepeatedRegistration } from "./type-registration.js";
 import { createWatchIgnore } from "./watch-ignore.js";
@@ -79,13 +80,15 @@ const createDevLogger = (): DevLogger => {
 const createDevServerConfig = (
     root: string,
     deployOutDir: string | undefined,
+    projectOptions: ProjectViteOptions,
     plugins: Plugin[],
     logger: Logger,
 ): InlineConfig => ({
+    ...projectOptions,
     root,
     appType: "custom",
     customLogger: logger,
-    plugins: [gtkxRendererLibraries(), ...plugins, runnerUpdatesPlugin()],
+    plugins: [projectOptions.plugins, gtkxRendererLibraries(), ...plugins, runnerUpdatesPlugin()],
     server: {
         middlewareMode: true,
         ws: false,

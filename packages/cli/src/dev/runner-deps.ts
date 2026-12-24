@@ -11,6 +11,7 @@ import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
 import { type WorkerSource, workerSourcesPath } from "../internal/worker-files.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
+import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
 import {
     cacheTestingModule,
@@ -33,6 +34,7 @@ type DevRunnerDepsOptions = {
     translationDomain: string;
     applicationId: string;
     loadConfig: ConfigLoader;
+    projectViteOptions: ProjectViteOptions;
     mcpSocketPath?: string | undefined;
     headless?: boolean | undefined;
     staging: ProjectStaging;
@@ -358,6 +360,7 @@ const createDevRunnerDeps = (
     hasWrittenCatalog: catalogWrites.hasWritten,
     hasUnstagedFontImport: (root, path) => hasUnstagedFontImport(options.staging.fonts, root, path),
     deployOutDir,
+    projectViteOptions: options.projectViteOptions,
     plugins: devPlugins(configFile, catalogWrites, options),
     log: info,
     announceStarted: announceDevRunnerStarted,

@@ -76,6 +76,64 @@ Only the project directory is read. A `.env` at the root of a workspace does not
 
 `gtkx build` writes each value into the JavaScript it emits in `dist/` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
 
+## Vite plugins
+
+An app that imports a file type that GTKX does not load, such as MDX, needs a Vite plugin for it. List the plugin in `vite.plugins`, and `gtkx dev`, `gtkx build` and the Vitest plugin apply it to the app's modules. [`ViteOptions`](/reference/@gtkx/config/index/type-aliases/ViteOptions) describes the order in which plugins run. GTKX takes no other Vite option and does not support a `vite.config.ts`; `future.v3IgnoredViteConfig` makes it ignore the file.
+
+For MDX pages, install the plugin, its types and a rehype plugin:
+
+```bash
+npm install --save-dev @mdx-js/rollup @types/mdx rehype-minify-whitespace
+```
+
+Reference the types in `src/gtkx-env.d.ts`, so that TypeScript finds the `.mdx` modules:
+
+```ts [src/gtkx-env.d.ts]
+/// <reference types="mdx" />
+```
+
+MDX puts a line break between the blocks of a page, which a browser ignores and a `GtkBox` rejects as text. `rehype-minify-whitespace` removes these line breaks:
+
+```ts [gtkx.config.ts]
+import { defineConfig } from "@gtkx/config";
+import mdx from "@mdx-js/rollup";
+import rehypeMinifyWhitespace from "rehype-minify-whitespace";
+
+export default defineConfig({
+    applicationId: "com.example.Tasks",
+    vite: {
+        plugins: [mdx({ rehypePlugins: [rehypeMinifyWhitespace] })],
+    },
+});
+```
+
+A page renders HTML elements such as `h1` and `p`, so give it a component for each one it uses:
+
+```tsx [src/help-page.tsx]
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+import type { ReactNode } from "react";
+import Help from "./help.mdx";
+
+type BlockProps = { children?: ReactNode };
+
+const Page = ({ children }: BlockProps) => (
+    <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={12}>
+        {children}
+    </GtkBox>
+);
+
+const Heading = ({ children }: BlockProps) => (
+    <GtkLabel cssClasses={["title-1"]}>{children}</GtkLabel>
+);
+
+const Paragraph = ({ children }: BlockProps) => <GtkLabel wrap>{children}</GtkLabel>;
+
+export const HelpPage = () => (
+    <Help components={{ wrapper: Page, h1: Heading, p: Paragraph }} />
+);
+```
+
 ## Future flags
 
 The `future` block opts into behavior that will become the default in the next major version, so you can move to it one change at a time.
