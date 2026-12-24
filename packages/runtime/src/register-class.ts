@@ -9,7 +9,7 @@ import {
 } from "./native.js";
 import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
-import type { Camelized, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
+import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
 import { wrapCallback } from "./callback.js";
 import { callLayout } from "./call-layout.js";
 import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
@@ -100,12 +100,19 @@ type DeclaredSignalBase<TSignals> = (keyof TSignals & string) | Dashed<keyof TSi
 /** Declared signal names, including detailed forms. */
 type DeclaredSignalName<TSignals> = DeclaredSignalBase<TSignals> | `${DeclaredSignalBase<TSignals>}::${string}`;
 
+/** The `notify` names of the declared properties. */
+type DeclaredNotifyName<TProperties> = string extends keyof TProperties
+    ? never
+    : `notify::${Canonical<Uncapitalize<keyof TProperties & string>>}`;
+
 /** Handler map of a registered instance: inherited and interface signals plus declared ones. */
-type RegisteredSignalMap<TSignalSurface, TSignals> = TSignalSurface &
+type RegisteredSignalMap<TSignalSurface, TProperties, TSignals> = TSignalSurface &
+    Record<DeclaredNotifyName<TProperties>, TSignalSurface["notify" & keyof TSignalSurface]> &
     Record<DeclaredSignalName<TSignals>, (...args: never[]) => unknown>;
 
 /** Emission map of a registered instance: inherited and interface signals plus declared ones. */
-type RegisteredSignalEmitMap<TSignalEmitSurface, TSignals> = TSignalEmitSurface &
+type RegisteredSignalEmitMap<TSignalEmitSurface, TProperties, TSignals> = TSignalEmitSurface &
+    Record<DeclaredNotifyName<TProperties>, TSignalEmitSurface["notify" & keyof TSignalEmitSurface]> &
     Record<DeclaredSignalName<TSignals>, { args: unknown[]; result: unknown }>;
 
 /** Signal methods added for declared names. */
@@ -251,10 +258,10 @@ type RegisteredMembers<
               >;
               [classSignalMember]?: Record<TClassInstanceSignals | Dashed<keyof TSignals & string>, true>;
               [declaredSignalMember]?: Record<Dashed<keyof TSignals & string>, true>;
-              [signalMapOverride]?: () => RegisteredSignalMap<TSignalSurface, TSignals>;
-              [signalEmitMapOverride]?: () => RegisteredSignalEmitMap<TSignalEmitSurface, TSignals>;
-              __signals__?: RegisteredSignalMap<TSignalSurface, TSignals>;
-              __signalEmit__?: RegisteredSignalEmitMap<TSignalEmitSurface, TSignals>;
+              [signalMapOverride]?: () => RegisteredSignalMap<TSignalSurface, TProperties, TSignals>;
+              [signalEmitMapOverride]?: () => RegisteredSignalEmitMap<TSignalEmitSurface, TProperties, TSignals>;
+              __signals__?: RegisteredSignalMap<TSignalSurface, TProperties, TSignals>;
+              __signalEmit__?: RegisteredSignalEmitMap<TSignalEmitSurface, TProperties, TSignals>;
               [propertyMapOverride]?: () => TRegisteredPropertySurface;
               [writablePropertyMapOverride]?: () => TRegisteredWritablePropertySurface;
               [declaredPropertyMember]?: Record<InstalledNames<TProperties>, true>;

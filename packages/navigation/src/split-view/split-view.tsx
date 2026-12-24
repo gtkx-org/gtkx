@@ -1,5 +1,5 @@
 import type { ParamListBase, RouteProp, StackNavigationState } from "@react-navigation/core";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -74,7 +74,7 @@ const collapsedValue = (): GObject.Value => {
 const useCollapseBreakpoint = (
     view: Adw.NavigationSplitView | null,
     collapseCondition: string | undefined,
-): ReactNode => {
+): ReactElement | null => {
     const [breakpoint, setBreakpoint] = useState<Adw.Breakpoint | null>(null);
     const condition = useMemo(
         () => (collapseCondition === undefined ? null : Adw.BreakpointCondition.parse(collapseCondition)),

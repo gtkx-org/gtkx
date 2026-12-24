@@ -786,6 +786,28 @@ type FutureOptions = {
      * names no item
      */
     v3ExactItemIds?: boolean | undefined;
+    /**
+     * Whether the types refuse what GTKX cannot use in props and signal names:
+     *
+     * - A prop that only refers to a widget shown elsewhere, such as `mnemonicWidget` on a `GtkLabel`, takes the widget
+     *   and no element, which would build one that is shown nowhere.
+     * - A slot beside `children`, such as `start` on an `AdwHeaderBar`, takes elements, arrays of them and empty values,
+     *   but no text or number. Type a prop that a component passes on to a slot as the slot, as in
+     *   `AdwHeaderBarProps["start"]`, because a `ReactNode` can be text.
+     * - An `on…` handler receives a record that its library owns as a `ReadonlyView`, as a handler given to `connect`
+     *   does.
+     * - The `drawFunc` of an element of a registered `Gtk.DrawingArea` subclass receives the subclass.
+     * - A signal name after `notify::` must be a property that the object's type declares. Narrow the object to the class
+     *   that has the property, or mark the name with `GObject.undeclared`, as the body of a class must for the properties
+     *   that `registerClass` installs on it.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: the types accept all of these. The widget is shown nowhere, the text is dropped, writing to
+     * the record throws, `drawFunc` receives a `Gtk.DrawingArea`, and the handler of the misspelled name never runs
+     */
+    v3ExactPropTypes?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -834,6 +856,7 @@ type ResolvedConfig = {
         v3ExactOutputTypes: boolean;
         v3OptionalSchemaPath: boolean;
         v3ExactItemIds: boolean;
+        v3ExactPropTypes: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1022,6 +1045,7 @@ const futureSchema = z.strictObject({
     v3ExactOutputTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3OptionalSchemaPath: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactItemIds: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ExactPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1220,6 +1244,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ExactOutputTypes: config.future?.v3ExactOutputTypes === true,
         v3OptionalSchemaPath: config.future?.v3OptionalSchemaPath === true,
         v3ExactItemIds: config.future?.v3ExactItemIds === true,
+        v3ExactPropTypes: config.future?.v3ExactPropTypes === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

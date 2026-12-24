@@ -6,6 +6,7 @@ import {
     createTabNavigator,
     createTabViewNavigator,
     NavigationContainer,
+    type StackNavigationOptions,
     type TabHeaderProps,
     type TabViewScreenProps,
     type TabViewTarget,
@@ -16,6 +17,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 declare module "@gtkx/runtime" {
     interface FutureTypes {
         v3ExactNavigationTypes: true;
+        v3ExactPropTypes: true;
     }
 }
 
@@ -72,5 +74,23 @@ describe("navigator types under future.v3ExactNavigationTypes", () => {
             </NavigationContainer>,
         );
         expect(await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Inbox" })).toBeVisible();
+    });
+});
+
+describe("header options under future.v3ExactPropTypes", () => {
+    it.each(["headerStart", "headerEnd"] as const)("take elements and no text as %s", async (option) => {
+        expectTypeOf<ReactElement>().toExtend<StackNavigationOptions[typeof option]>();
+        expectTypeOf<ReactElement[]>().toExtend<StackNavigationOptions[typeof option]>();
+        expectTypeOf<string>().not.toExtend<StackNavigationOptions[typeof option]>();
+        expectTypeOf<number>().not.toExtend<StackNavigationOptions[typeof option]>();
+
+        await render(
+            <NavigationContainer>
+                <Tabs.Navigator screenOptions={{ [option]: <GtkLabel label="Beside the title" /> }}>
+                    <Tabs.Screen name="Inbox" component={Inbox} />
+                </Tabs.Navigator>
+            </NavigationContainer>,
+        );
+        expect(await screen.findByText("Beside the title")).toBeVisible();
     });
 });

@@ -191,7 +191,7 @@ export const Volume = ({ playbin }: { playbin: Gst.Element }) => {
 };
 ```
 
-A name the types declare needs no mark, so `tsc` still catches a misspelt one.
+A name the types declare needs no mark, so `tsc` still catches a misspelled one. It catches a misspelled property after `notify::` only with the [`v3ExactPropTypes`](./upgrading-to-3.md) flag.
 
 ## Running code every frame
 

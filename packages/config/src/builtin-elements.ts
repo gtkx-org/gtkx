@@ -57,8 +57,9 @@ const MENU_ITEM_ATTRIBUTES = {
 /**
  * Widget-valued properties that show the widget they hold, keyed by the GLib type name declaring them: those GTK's and
  * libadwaita's GtkBuilder support set in place of a child type, and those the library documents as a widget it
- * displays. Subtypes inherit an entry. Child placement messages suggest these properties; a property that only refers
- * to a widget shown elsewhere, such as `focusWidget` or `stack`, is not one of them.
+ * displays. Subtypes inherit an entry. Child placement messages suggest these properties, and under
+ * `future.v3ExactPropTypes` no other widget-valued property of the two libraries takes an element; a property that only
+ * refers to a widget shown elsewhere, such as `focusWidget` or `stack`, is not one of them.
  */
 const WIDGET_SHOWING_PROPS: Record<string, string[]> = {
     AdwAlertDialog: ["extraChild"],
@@ -326,6 +327,9 @@ const PROVIDED_OBJECTS: Record<string, string> = {
     GtkStyleContext:
         "GTK creates the style context of each widget itself. Style a widget with its cssClasses or style prop instead.",
 };
+
+/** The built-in props types that take the element's own type as their type argument, for callbacks that receive it. */
+const SELF_TYPED_PROPS: ModuleExport[] = [internal("GtkDrawingAreaProps")];
 
 /**
  * Built-in GTK and Adwaita element metadata: base props, component wrappers, omitted properties,
@@ -693,6 +697,7 @@ export {
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
+    SELF_TYPED_PROPS,
     SET_PROPS,
     SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,

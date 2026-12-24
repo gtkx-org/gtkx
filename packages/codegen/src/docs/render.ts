@@ -14,7 +14,7 @@ import {
     renderSignalHandlerParameters,
     signalHandlerCallable,
 } from "../analysis/param-structure.js";
-import { recordTypeTarget, renderBaseType, type TsTypeTarget } from "../analysis/ts-type.js";
+import { recordTypeTarget, renderBaseType, renderReadonlyView, type TsTypeTarget } from "../analysis/ts-type.js";
 import { callableNote, callableSpec } from "../store/gi/callable-doc.js";
 import {
     dedupeCallables,
@@ -28,6 +28,7 @@ import {
 import { elementDocLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec, selfHandlerSpec, signalHandlerSpec } from "../store/gi/doc-spec.js";
 import { methodExportName } from "../store/gi/method.js";
+import { isReadonlySignalArgument } from "../store/gi/signal.js";
 import { ModuleContext } from "../writer/context.js";
 import { stripDocMedia } from "../writer/doc-tags.js";
 import { type DocLinks, gtkDocToMarkdown } from "../writer/gtk-doc.js";
@@ -133,12 +134,22 @@ const renderDocsHandlerResultType = (library: Library, signal: GirCallable): str
         isOptOut: true,
     });
 
-const renderDocsHandlerParameters = (library: Library, signal: GirCallable): string[] =>
-    renderSignalHandlerParameters(library, signal, (ref, nullable) => renderDocsType(library, ref, nullable));
+const renderDocsHandlerParameters = (library: Library, signal: GirCallable, hasReadonlyViews: boolean): string[] =>
+    renderSignalHandlerParameters(library, signal, (ref, nullable, _transfer, parameter) => {
+        const type =
+            hasReadonlyViews && isReadonlySignalArgument({ library }, parameter)
+                ? renderReadonlyView(library, ref, "ReadonlyView", (viewed) => renderDocsType(library, viewed, false))
+                : renderDocsType(library, ref, false);
+
+        return nullable ? `${type} | null` : type;
+    });
 
 const renderDocsSignalSignature = (library: Library, signal: GirCallable, selfType: string): string => {
     const handler = signalHandlerCallable(library, signal);
-    const params = [...renderDocsHandlerParameters(library, handler), `self: ${selfType}`];
+    const params = [
+        ...renderDocsHandlerParameters(library, handler, library.future.v3ExactPropTypes),
+        `self: ${selfType}`,
+    ];
 
     return `(${params.join(", ")}) => ${renderDocsHandlerResultType(library, handler)}`;
 };
@@ -146,7 +157,7 @@ const renderDocsSignalSignature = (library: Library, signal: GirCallable, selfTy
 const renderDocsSignalHandlerType = (library: Library, signal: GirCallable): string => {
     const handler = signalHandlerCallable(library, signal);
 
-    return `(${renderDocsHandlerParameters(library, handler).join(", ")}) => ${renderDocsHandlerResultType(library, handler)}`;
+    return `(${renderDocsHandlerParameters(library, handler, true).join(", ")}) => ${renderDocsHandlerResultType(library, handler)}`;
 };
 
 const enumDefaultValue = (library: Library, property: GirProperty, value: string): string | undefined => {

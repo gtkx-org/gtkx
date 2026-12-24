@@ -324,13 +324,18 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
         canAcceptTypedArrayViews: false,
     });
 
-const renderReadonlyView = (context: ModuleContext, ref: TypeId | undefined): string => {
-    const type = ref === undefined ? undefined : context.library.typeFor(ref);
-    const view = context.addRuntimeTypeImport("ReadonlyView");
+/** The type of a read-only view of a record, or of an array of them, given how to render what the views wrap. */
+const renderReadonlyView = (
+    library: Library,
+    ref: TypeId | undefined,
+    view: string,
+    renderType: (ref: TypeId | undefined) => string,
+): string => {
+    const type = ref === undefined ? undefined : library.typeFor(ref);
 
     return type?.kind === "carray" || type?.kind === "list"
-        ? `${view}<${renderTsType(context, type.element)}>[]`
-        : `${view}<${renderTsType(context, ref)}>`;
+        ? `${view}<${renderType(type.element)}>[]`
+        : `${view}<${renderType(ref)}>`;
 };
 
 /**
@@ -342,7 +347,11 @@ const renderReceivedTsType = (
     ref: TypeId | undefined,
     options: { isNullable: boolean; isReadonly: boolean },
 ): string => {
-    const received = options.isReadonly ? renderReadonlyView(context, ref) : renderTsType(context, ref);
+    const received = options.isReadonly
+        ? renderReadonlyView(context.library, ref, context.addRuntimeTypeImport("ReadonlyView"), (type) =>
+              renderTsType(context, type),
+          )
+        : renderTsType(context, ref);
 
     return options.isNullable ? `${received} | null` : received;
 };
@@ -424,6 +433,7 @@ export {
     renderAliasTargetTsType,
     renderBaseType,
     renderParameterTsType,
+    renderReadonlyView,
     renderReceivedTsType,
     renderTsType,
     recordTypeTarget,

@@ -3,6 +3,11 @@ import type { declaredPropertyMember, propertyMapOverride, writablePropertyMapOv
 /** Converts underscores in a property name to canonical dashes. */
 type Dashed<TName extends string> = TName extends `${infer THead}_${infer TTail}` ? Dashed<`${THead}-${TTail}`> : TName;
 
+/** Converts a property's JavaScript spelling, which starts in lower case, to the name `registerClass` expects of it. */
+type Canonical<TName extends string, TResult extends string = ""> = TName extends `${infer THead}${infer TTail}`
+    ? Canonical<TTail, `${TResult}${THead extends Lowercase<THead> ? THead : `-${Lowercase<THead>}`}`>
+    : Dashed<TResult>;
+
 /** Converts a dashed property name to its JavaScript spelling. */
 type Camelized<TName extends string> = TName extends `${infer THead}-${infer TTail}`
     ? `${THead}${Capitalize<Camelized<TTail>>}`
@@ -64,6 +69,7 @@ type BindingTransform<TBinding, TFrom, TTo> = (binding: TBinding, value: TFrom) 
 export {
     type BindingTransform,
     type Camelized,
+    type Canonical,
     type Dashed,
     type ReadableProperties,
     type ReadablePropertyValue,

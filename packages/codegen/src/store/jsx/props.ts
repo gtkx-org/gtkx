@@ -1,10 +1,11 @@
-import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
+import { type ControlledProp, defaultPropName, WIDGET_SHOWING_PROPS } from "@gtkx/config/elements";
 import { toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { Library } from "../../gir/library.js";
 import type { GirNamespace } from "../../gir/namespace.js";
 import type { GirCallable } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
+import type { GirType } from "../../gir/type.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
 import { requiredConstructPropNames } from "../../analysis/construct-properties.js";
 import { forEachAncestor } from "../../analysis/inheritance.js";
@@ -15,7 +16,13 @@ import {
 } from "../../analysis/param-structure.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { isEmittableSignal } from "../../analysis/signal-admission.js";
-import { isNativeInstanceType, recordTypeTarget, renderBaseType, type TsTypeTarget } from "../../analysis/ts-type.js";
+import {
+    isNativeInstanceType,
+    recordTypeTarget,
+    renderBaseType,
+    renderReadonlyView,
+    type TsTypeTarget,
+} from "../../analysis/ts-type.js";
 import { ancestorChain } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
@@ -23,6 +30,7 @@ import { elementDocLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, notifySpec, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
+import { isReadonlySignalArgument } from "../gi/signal.js";
 import { isLazyElement } from "./element-prop-types.js";
 import { buildGirIndex, getChain, type GirIndex, type GirTypeEntry } from "./gir-index.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
@@ -36,6 +44,12 @@ type IntrinsicElementPropsEntries = {
 
 type IntrinsicElementScope = {
     library: Library;
+    klass: GirClass;
+    namespace: GirNamespace;
+};
+
+/** The class or interface that declares a property, with its namespace. */
+type DeclaringType = {
     klass: GirClass;
     namespace: GirNamespace;
 };
@@ -57,6 +71,7 @@ type SignalRenderOptions = {
 
 type ReactPropTypeOptions = {
     isNullable?: boolean;
+    isReadonly?: boolean;
     isInput?: boolean;
     canAcceptTypedArrayViews?: boolean;
 };
@@ -65,7 +80,7 @@ type PropEntryCollector = {
     propLines: string[];
     imports: Map<string, string>;
     objectPropNames: string[];
-    acceptProperty: (property: GirProperty, declaring: GirClass) => void;
+    acceptProperty: (property: GirProperty, declaring: DeclaringType) => void;
     acceptSignal: (signal: GirCallable) => void;
     acceptDefaultProp: (property: GirProperty, jsName: string) => void;
 };
@@ -87,7 +102,7 @@ type InterfacePropsOptions = {
 
 type IntrinsicElementMemberWalk = IntrinsicElementScope & {
     isIntrinsicElementAncestor: (candidate: GirClass) => boolean;
-    acceptProperty: (property: GirProperty, declaring: GirClass) => void;
+    acceptProperty: (property: GirProperty, declaring: DeclaringType) => void;
     acceptSignal: (signal: GirCallable) => void;
 };
 
@@ -258,11 +273,12 @@ const defaultPropDoc = (jsName: string): string =>
 
 const renderObjectPropType = (
     state: PropCollectorState,
+    declaring: DeclaringType,
     property: GirProperty,
     jsName: string,
     tsType: string,
 ): string => {
-    if (!isReactElementProp(state.owner.library, property)) {
+    if (!isReactElementProp(state.owner.library, declaring, property)) {
         return tsType;
     }
 
@@ -282,7 +298,7 @@ const appendPropertyLines = (
     state: PropCollectorState,
     property: GirProperty,
     jsName: string,
-    declaring: GirClass,
+    declaring: DeclaringType,
 ): void => {
     const readType = renderReactPropType(state.types, property.type, {
         isNullable: isNullablePropertyRead(state.types, property),
@@ -298,16 +314,16 @@ const appendPropertyLines = (
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);
 
     if (isObjectProp(state.owner.library, property)) {
-        const objectType = renderObjectPropType(state, property, jsName, writeType);
+        const objectType = renderObjectPropType(state, declaring, property, jsName, writeType);
         state.propLines.push(`${doc}${name}: ${objectType}${nullable};`);
     } else if (isConstructableProperty(property)) {
         state.propLines.push(`${doc}${name}: ${writeType}${nullable};`);
-    } else if (isParentOwnedProp(state.owner.library, declaring, property)) {
+    } else if (isParentOwnedProp(state.owner.library, declaring.klass, property)) {
         state.objectPropNames.push(jsName);
         state.propLines.push(`${doc}${name}: ReactElement${nullable};`);
     }
 
-    if (isControlledProp(getGlibName(declaring), jsName)) {
+    if (isControlledProp(getGlibName(declaring.klass), jsName)) {
         appendDefaultPropLine(state, property, jsName);
     }
 
@@ -326,7 +342,7 @@ function appendDefaultPropLine(state: PropCollectorState, property: GirProperty,
     state.propLines.push(`${defaultDoc}${defaultPropName(jsName)}?: ${writeType} | undefined;`);
 }
 
-const acceptCollectorProperty = (state: PropCollectorState, property: GirProperty, declaring: GirClass): void => {
+const acceptCollectorProperty = (state: PropCollectorState, property: GirProperty, declaring: DeclaringType): void => {
     const jsName = toCamelIdentifier(property.name);
 
     if (state.seen.has(jsName) || isOmittedProp(getGlibName(state.owner.klass), jsName)) {
@@ -415,7 +431,7 @@ const buildInterfacePropsEntries = (options: InterfacePropsOptions): IntrinsicEl
     const collector = createPropEntryCollector({ library, klass: iface, namespace });
 
     for (const property of iface.properties) {
-        collector.acceptProperty(property, iface);
+        collector.acceptProperty(property, { klass: iface, namespace });
     }
 
     for (const signal of iface.signals) {
@@ -428,24 +444,24 @@ const buildInterfacePropsEntries = (options: InterfacePropsOptions): IntrinsicEl
 const walkIntrinsicElementMembers = (walk: IntrinsicElementMemberWalk): void => {
     const { library, klass, namespace, isIntrinsicElementAncestor, acceptProperty, acceptSignal } = walk;
 
-    const visitMembers = (memberClass: GirClass): void => {
-        for (const property of memberClass.properties) {
-            acceptProperty(property, memberClass);
+    const visitMembers = (declaring: DeclaringType): void => {
+        for (const property of declaring.klass.properties) {
+            acceptProperty(property, declaring);
         }
 
-        for (const signal of memberClass.signals) {
+        for (const signal of declaring.klass.signals) {
             acceptSignal(signal);
         }
     };
 
     const ancestry = { library, namespace };
-    visitMembers(klass);
+    visitMembers({ klass, namespace });
 
     forEachAncestor(
         ancestry,
         klass,
         (ancestor) => {
-            visitMembers(ancestor.klass);
+            visitMembers(ancestor);
         },
         isIntrinsicElementAncestor,
     );
@@ -477,12 +493,41 @@ const isObjectProp = (library: Library, property: GirProperty): boolean => {
     return isGObjectType(library, property.type);
 };
 
+/** Whether only widgets have the type: subclasses of `GtkWidget`, and implementers of an interface that requires it. */
+const isWidgetType = (library: Library, type: GirType | undefined): boolean => {
+    if (type?.kind === "interface") {
+        return type.value.prerequisites.some((name) =>
+            isWidgetType(library, library.resolveType(type.namespace.name, name)),
+        );
+    }
+
+    return (
+        type?.kind === "class" &&
+        ancestorChain(library, type.value, type.namespace.name).some(
+            ({ klass, namespaceName }) => namespaceName === "Gtk" && klass.name === "Widget",
+        )
+    );
+};
+
+/**
+ * Whether a property of GTK or libadwaita holds a widget without showing it, so an element passed to it would build a
+ * widget that is shown nowhere. Nothing says which properties of other libraries show their widget.
+ */
+const isWidgetReferenceProp = (library: Library, declaring: DeclaringType, property: GirProperty): boolean =>
+    ["Adw", "Gtk"].includes(declaring.namespace.name) &&
+    WIDGET_SHOWING_PROPS[getGlibName(declaring.klass) ?? ""]?.includes(toCamelIdentifier(property.name)) !== true &&
+    isWidgetType(library, property.type === undefined ? undefined : library.typeFor(property.type));
+
 /**
  * Whether an object prop also takes an element, which builds the object it holds. It takes none for a window or an
  * application, nor for an object of a lazy element's class, such as a tab page, which only a parent container creates.
+ * Under `future.v3ExactPropTypes`, neither does a prop that only refers to a widget shown elsewhere.
  */
-const isReactElementProp = (library: Library, property: GirProperty): boolean => {
-    if (!isObjectProp(library, property)) {
+const isReactElementProp = (library: Library, declaring: DeclaringType, property: GirProperty): boolean => {
+    if (
+        !isObjectProp(library, property) ||
+        (library.future.v3ExactPropTypes && isWidgetReferenceProp(library, declaring, property))
+    ) {
         return false;
     }
 
@@ -524,9 +569,7 @@ const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirP
         getter.returnValue.transferOwnership === "none" &&
         resolved?.kind === "class" &&
         isIntrinsicElementClass(resolved.value, resolved.namespace, library) &&
-        !ancestorChain(library, resolved.value, resolved.namespace.name).some(
-            ({ klass, namespaceName }) => namespaceName === "Gtk" && klass.name === "Widget",
-        )
+        !isWidgetType(library, resolved)
     );
 };
 
@@ -552,8 +595,11 @@ const renderSignalHandler = (options: SignalRenderOptions): string => {
     const { types, signal, selfType } = options;
 
     const params = [
-        ...renderSignalHandlerParameters(types.library, signal, (ref, nullable) =>
-            renderReactPropType(types, ref, { isNullable: nullable }),
+        ...renderSignalHandlerParameters(types.library, signal, (ref, nullable, _transfer, parameter) =>
+            renderReactPropType(types, ref, {
+                isNullable: nullable,
+                isReadonly: types.library.future.v3ExactPropTypes && isReadonlySignalArgument(types, parameter),
+            }),
         ),
         `self: ${selfType}`,
     ];
@@ -619,8 +665,12 @@ const renderReactPropType = (
     ref: TypeId | undefined,
     options: ReactPropTypeOptions = {},
 ): string => {
-    const { isNullable = false, isInput = false, canAcceptTypedArrayViews = true } = options;
-    const base = renderBaseType(context.library, reactTarget(context, isInput, canAcceptTypedArrayViews), ref);
+    const { isNullable = false, isReadonly = false, isInput = false, canAcceptTypedArrayViews = true } = options;
+    const target = reactTarget(context, isInput, canAcceptTypedArrayViews);
+    const renderType = (type: TypeId | undefined): string => renderBaseType(context.library, target, type);
+    const base = isReadonly
+        ? renderReadonlyView(context.library, ref, 'import("@gtkx/runtime").ReadonlyView', renderType)
+        : renderType(ref);
 
     return isNullable ? `${base} | null` : base;
 };

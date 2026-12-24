@@ -4,8 +4,8 @@ import type * as Gio from "@gtkx/gi/gio";
 import type * as GLib from "@gtkx/gi/glib";
 import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
-import type { AnyClass, ArrayProp, NativeInstance, TypedClass, TypedEnum } from "@gtkx/runtime";
-import type { CSSProperties, ReactNode } from "react";
+import type { AnyClass, ArrayProp, FutureTypes, NativeInstance, TypedClass, TypedEnum } from "@gtkx/runtime";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 declare const constructOnlyProps: unique symbol;
 
@@ -195,6 +195,12 @@ type DragSourceIcon = {
     hotY?: number;
 };
 
+/** Elements, in arrays or not, and the empty values that React renders nothing for. */
+type SlotElements = ReactElement | readonly SlotElements[] | boolean | null | undefined;
+
+/** What a slot beside `children` takes: no text or number under `future.v3ExactPropTypes`, and any node without it. */
+type SlotNode = "v3ExactPropTypes" extends keyof FutureTypes ? SlotElements : ReactNode;
+
 /** Props of an element that accepts children. */
 type ChildrenProps = {
     /** Elements attached to the element's default child slot, or its text for elements that hold text. */
@@ -327,9 +333,9 @@ type GtkWidgetProps = {
      * `MANAGED` or `GLOBAL` has no place in this order: it runs with the controllers of the ancestor that
      * [`Gtk.ShortcutScope`](https://docs.gtk.org/gtk4/enum.ShortcutScope.html) names.
      */
-    controllers?: ReactNode | null | undefined;
+    controllers?: SlotNode | null | undefined;
     /** `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`. */
-    actionGroups?: ReactNode | null | undefined;
+    actionGroups?: SlotNode | null | undefined;
     /**
      * Style declarations applied to this widget alone, outranking any class in `cssClasses`. A number becomes a
      * length in pixels, so `minHeight: 48` becomes `min-height: 48px`, except in properties that take a plain number,
@@ -357,7 +363,7 @@ type ActionGroupProps = {
 /** Props of an element implementing `Gio.ActionMap`. */
 type ActionMapProps = {
     /** `Gio.Action` elements added to the map, removed again by their `name`. */
-    actions?: ReactNode | null | undefined;
+    actions?: SlotNode | null | undefined;
 };
 
 /** Props of a `Gio.Menu` element. */
@@ -370,8 +376,8 @@ type MenuProps = {
 } & ChildrenProps;
 
 type MenuItemProps = MenuItemAttributes & {
-    submenu?: ReactNode;
-    section?: ReactNode;
+    submenu?: SlotNode;
+    section?: SlotNode;
 };
 
 /** Props of an element whose generated menu shows widgets in its `custom` items. */
@@ -381,7 +387,7 @@ type CustomChildrenProps = {
      * `<child type="ID">` in GtkBuilder. They stay in place when the menu model or its items change. A key that no
      * item's `custom` attribute names leaves its widget out of the menu.
      */
-    customChildren?: Record<string, ReactNode> | null | undefined;
+    customChildren?: Record<string, SlotNode> | null | undefined;
 };
 
 /** Props of a `Gtk.Window` element and its subclasses. */
@@ -441,7 +447,7 @@ type AdwToggleGroupProps = ChildrenProps &
 /** Props of a `Gtk.ShortcutController` element. */
 type GtkShortcutControllerProps = {
     /** `Gtk.Shortcut` elements the controller watches for. */
-    shortcuts?: ReactNode | null | undefined;
+    shortcuts?: SlotNode | null | undefined;
 };
 
 /** Props of a `Gtk.EventControllerKey` element. */
@@ -519,7 +525,7 @@ type GtkMediaFileElementProps = {
 /** Props of a `Gtk.Overlay` element, whose `children` is the widget the overlays sit above. */
 type GtkOverlayProps = {
     /** Widgets stacked over the main child. */
-    overlay?: ReactNode | null | undefined;
+    overlay?: SlotNode | null | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.TextView` element, whose `children` is its `GtkTextBuffer`. */
@@ -528,7 +534,7 @@ type GtkTextViewProps = {
      * Widgets shown over the text, which scroll with it. Each is at the place that the `GtkTextViewOverlayChild` around
      * it gives, or at the start of the text without one.
      */
-    overlay?: ReactNode | null | undefined;
+    overlay?: SlotNode | null | undefined;
 } & ChildrenProps;
 
 /** A place in a text view, in buffer coordinates, as `Gtk.TextView.getIterLocation` returns it. */
@@ -558,9 +564,9 @@ type GtkTextTagProps = {
 /** Props of a `Gtk.ConstraintLayout` element. */
 type GtkConstraintLayoutProps = {
     /** `Gtk.Constraint` elements added to the layout. */
-    constraints?: ReactNode | null | undefined;
+    constraints?: SlotNode | null | undefined;
     /** `Gtk.ConstraintGuide` elements added to the layout as invisible spacers. */
-    guides?: ReactNode | null | undefined;
+    guides?: SlotNode | null | undefined;
     /** Visual Format Language blocks whose constraints are added alongside `constraints`. */
     vfl?: ArrayProp<VflConstraints> | null | undefined;
 };
@@ -584,29 +590,29 @@ type GtkHeaderBarProps = {
      * Widgets packed at the start of the bar. The element packs its `children` there too, so pass widgets whose
      * relative order matters through only one of `children` and `start`.
      */
-    start?: ReactNode | null | undefined;
+    start?: SlotNode | null | undefined;
     /** Widgets packed at the end of the bar. */
-    end?: ReactNode | null | undefined;
+    end?: SlotNode | null | undefined;
 };
 
 /** Props of a `Gtk.ActionBar` element. */
 type GtkActionBarProps = {
     /** Widget shown in the middle of the bar. */
-    center?: ReactNode | null | undefined;
+    center?: SlotNode | null | undefined;
 } & GtkHeaderBarProps;
 
 /** Props of a `Gtk.Notebook` element, whose `children` are its pages. */
 type GtkNotebookProps = {
     /** Widget shown before the tabs. */
-    actionStart?: ReactNode | null | undefined;
+    actionStart?: SlotNode | null | undefined;
     /** Widget shown after the tabs. */
-    actionEnd?: ReactNode | null | undefined;
+    actionEnd?: SlotNode | null | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.NotebookPage` element. */
 type GtkNotebookPageProps = {
     /** Widget shown as the page's tab in place of its `tabLabel` text. */
-    tab?: ReactNode | null | undefined;
+    tab?: SlotNode | null | undefined;
 };
 
 /** Props of a `Gtk.Scale` element. */
@@ -626,7 +632,7 @@ type GtkListBoxProps = {
      */
     selectedIndex?: number | null | undefined;
     /** Widget shown in place of the rows while the box has none to show. */
-    placeholder?: ReactNode | null | undefined;
+    placeholder?: SlotNode | null | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.Calendar` element. */
@@ -749,7 +755,7 @@ type GtkApplicationProps = {
      * answer that call on `Gio.busGetSync(Gio.BusType.SESSION, null)`, from an effect of a component beside the
      * application element.
      */
-    startupChildren?: ReactNode;
+    startupChildren?: SlotNode;
     /**
      * Command-line options the application parses, registered before it starts. GLib offers no way to
      * unregister one, so the list cannot change once it has been applied. GLib's
@@ -771,10 +777,15 @@ type GtkDropTargetProps = {
     types?: ArrayProp<GObject.Type | AnyClass<TypedClass> | TypedEnum> | BigUint64Array | null | undefined;
 };
 
+/** Draws the contents of an area, which is of the element's own type `Self` under `future.v3ExactPropTypes`. */
+type DrawFunc<Self> = "v3ExactPropTypes" extends keyof FutureTypes
+    ? (area: Self, cr: Parameters<Gtk.DrawingAreaDrawFunc>[1], width: number, height: number) => void
+    : Gtk.DrawingAreaDrawFunc;
+
 /** Props of a `Gtk.DrawingArea` element. */
-type GtkDrawingAreaProps = {
+type GtkDrawingAreaProps<Self = Gtk.DrawingArea> = {
     /** Callback that draws the area's contents; setting it queues a redraw. */
-    drawFunc?: Gtk.DrawingAreaDrawFunc | null | undefined;
+    drawFunc?: DrawFunc<Self> | null | undefined;
 };
 
 /** Props of a `Gtk.CustomFilter` element. */
@@ -848,12 +859,12 @@ type AdwAlertDialogProps = {
 /** Props of the rows that place prefix and suffix widgets: `Adw.ActionRow`, `Adw.EntryRow` and `Adw.ExpanderRow`. */
 type AdwPrefixSuffixRowProps = {
     /** Widgets added at the start of the row, before its title. */
-    prefix?: ReactNode | null | undefined;
+    prefix?: SlotNode | null | undefined;
     /**
      * Widgets added at the end of the row. An `Adw.ActionRow` or `Adw.EntryRow` adds its `children` as suffixes too,
      * so pass widgets whose relative order matters through only one of `children` and `suffix`.
      */
-    suffix?: ReactNode | null | undefined;
+    suffix?: SlotNode | null | undefined;
 };
 
 /** Props of an `Adw.ExpanderRow` element. */
@@ -865,26 +876,26 @@ type AdwExpanderRowProps = {
 /** Props of an `Adw.ToolbarView` element, whose `children` is the content the bars surround. */
 type AdwToolbarViewProps = {
     /** Widgets stacked above the content. */
-    top?: ReactNode | null | undefined;
+    top?: SlotNode | null | undefined;
     /** Widgets stacked below the content. */
-    bottom?: ReactNode | null | undefined;
+    bottom?: SlotNode | null | undefined;
 } & ChildrenProps;
 
 /** Props of an element that hosts breakpoints, such as `Adw.Window` or `Adw.BreakpointBin`. */
 type AdwBreakpointsProps = {
     /** `Adw.Breakpoint` elements added to the element, each applying while its condition holds. */
-    breakpoints?: ReactNode | null | undefined;
+    breakpoints?: SlotNode | null | undefined;
 } & ChildrenProps;
 
 /** Props of an `Adw.MultiLayoutView` element. */
 type AdwMultiLayoutViewProps = {
     /** `Adw.Layout` elements added to the view, each holding the content it lays out. */
-    layouts?: ReactNode | null | undefined;
+    layouts?: SlotNode | null | undefined;
     /**
      * Widget the view places in the `Adw.LayoutSlot` whose `id` is the prop name without its `Slot`
      * suffix, so `sidebarSlot` fills the slot with id `sidebar` in whichever layout is current.
      */
-    [slot: `${string}Slot`]: ReactNode | null | undefined;
+    [slot: `${string}Slot`]: SlotNode | null | undefined;
 };
 
 export {
