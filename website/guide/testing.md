@@ -401,6 +401,8 @@ Snapshot assertions print a widget as its widget tree in the `screen.debug()` fo
 
 GLib prints criticals and warnings to the test output without failing the test, and a GLib `ERROR` aborts the worker. Set GLib's `G_DEBUG` environment variable, for example to `fatal-criticals`, to make criticals abort the worker instead. See [Error Handling](/guide/error-handling#glib-criticals-and-warnings). A [native addon panic](/guide/error-handling#addon-panics) outside a binding call fails the test as an uncaught exception.
 
+To stop a test at a breakpoint, see [Breakpoints](/guide/cli#breakpoints).
+
 A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. Pass `onCaughtError` to `render` in such a test, or GTKX prints the error and its stack in the test output. An error no boundary catches rejects `render`, or the next [`rerender`](/reference/@gtkx/testing/type-aliases/RenderResult#rerender), [`unmount`](/reference/@gtkx/testing/type-aliases/RenderResult#unmount) or cleanup, with that error.
 
 ## Continuous integration

@@ -178,6 +178,29 @@ These changes restart the app and reset its state. The terminal usually names th
 - a lockfile change from installing or updating dependencies
 - any other change that Fast Refresh cannot patch
 
+### Timers, listeners and servers pile up after edits
+
+Saving a module, or one it imports, evaluates it again, but the work that its earlier copy started goes on. A timer or listener started at module level therefore runs once more after each save, and a server on a fixed port fails with `EADDRINUSE`, which stops the app. A module cannot end that work itself, because `import.meta.hot` is always `undefined` under `gtkx dev`.
+
+Start the work in an effect and end it in the cleanup, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows. Fast Refresh runs the cleanup before it starts the effect of the new code. Work that has already piled up ends when the app restarts.
+
+### The React Compiler reports "This value cannot be modified" {#this-value-cannot-be-modified}
+
+The compiler leaves a component uncompiled when an event handler or effect assigns a property of a native object that the component receives through props, state or context. The component still works, but computes everything again each time it renders. Call the property's setter method instead, which writes the same value:
+
+```tsx
+import type * as Gtk from "@gtkx/gi/gtk";
+import { GtkButton } from "@gtkx/jsx/gtk";
+
+type ResetButtonProps = { adjustment: Gtk.Adjustment };
+
+export const ResetButton = ({ adjustment }: ResetButtonProps) => (
+    <GtkButton label="Reset" onClicked={() => adjustment.setValue(0)} />
+);
+```
+
+With `adjustment.value = 0` in the handler, the compiler would skip `ResetButton`. For a property without a setter method, such as one that `registerClass` installs, call `setProperty` with its name.
+
 ### Attaching a debugger ends an app that uses WebKit
 
 `node inspect -p <pid>` and the **Attach to Node Process** command of VS Code end the app with `SIGSEGV`. They send it `SIGUSR1`, which opens Node's inspector, but once the app calls into WebKit, its JavaScript engine uses that signal for its garbage collector. Give the engine another signal, here `SIGPWR`:
@@ -187,6 +210,8 @@ JSC_SIGNAL_FOR_GC=30 npx gtkx dev
 ```
 
 WebKit then prints `ERROR: invalid option: JSC_SIGNAL_FOR_GC=30`, which you can ignore: the setting still works.
+
+An app [started from VS Code](/guide/cli#breakpoints) receives no signal and needs no setting.
 
 ## Testing
 
