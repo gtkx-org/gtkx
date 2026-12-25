@@ -31,9 +31,9 @@ import {
     announceDevRunnerStarted,
     requestDevRunnerRestart,
 } from "./bootstrap.js";
-import { type CatalogWrites, createCatalogWrites } from "./catalog-writes.js";
 import type { WatchedChange } from "./change-queue.js";
 import { disconnectDevTools } from "./devtools.js";
+import type { LoadedCatalogs } from "./loaded-catalogs.js";
 import { AWAIT_WRITE_FINISH } from "./vite-dev-server.js";
 
 type DevRunnerDepsOptions = {
@@ -47,6 +47,8 @@ type DevRunnerDepsOptions = {
     localeDir?: string | null | undefined;
     workerDir: string;
     startupSignals: Disposable;
+    startedAt: number;
+    loadedCatalogs: LoadedCatalogs;
     hasStoreChanged: () => boolean;
 };
 
@@ -240,7 +242,7 @@ const watchUncaughtErrors = (onUncaughtError: (cause: unknown) => void, isShutti
 };
 
 const devPlugins =
-    (configFile: string, catalogWrites: CatalogWrites, options: DevRunnerDepsOptions): DevRunnerDeps["plugins"] =>
+    (configFile: string, options: DevRunnerDepsOptions): DevRunnerDeps["plugins"] =>
     (entryPath) => [
         gtkxGlobalStyles(),
         ...gtkxVitePlugins({
@@ -249,7 +251,7 @@ const devPlugins =
             configFile,
             applicationId: options.applicationId,
             loadConfig: options.loadConfig,
-            onCatalogsWritten: catalogWrites.record,
+            onCatalogsWritten: options.loadedCatalogs.recordMerges,
             shouldWarnGraduatedFuture: false,
             staging: options.staging,
             localeDir: options.localeDir,
@@ -305,10 +307,9 @@ const createExitWhenIdle = (): ((code: number) => void) => {
     };
 };
 
-const createDevRunnerDeps = (
+const defaultDevRunnerDeps = (
     configFile: string,
     deployOutDir: string | undefined,
-    catalogWrites: CatalogWrites,
     options: DevRunnerDepsOptions,
 ): DevRunnerDeps => ({
     createServer,
@@ -347,6 +348,7 @@ const createDevRunnerDeps = (
     },
     isWorkerSourceEdited,
     getApplicationRegistrationState: currentApplicationRegistrationState,
+    startedAt: options.startedAt,
     hasStoreChanged: options.hasStoreChanged,
     installShutdownHandlers: (onSignal) => {
         options.startupSignals[Symbol.dispose]();
@@ -364,11 +366,11 @@ const createDevRunnerDeps = (
     incompatibleExportName,
     staleExportName,
     readFileRevision,
-    hasWrittenCatalog: catalogWrites.hasWritten,
+    isLoadedCatalogCurrent: options.loadedCatalogs.isCurrent,
     hasUnstagedFontImport: (root, path) => hasUnstagedFontImport(options.staging.fonts, root, path),
     deployOutDir,
     projectViteOptions: options.projectViteOptions,
-    plugins: devPlugins(configFile, catalogWrites, options),
+    plugins: devPlugins(configFile, options),
     log: info,
     announceStarted: announceDevRunnerStarted,
     announceRelaunch: announceDevRunnerRelaunch,
@@ -376,11 +378,5 @@ const createDevRunnerDeps = (
     exitWhenIdle: createExitWhenIdle(),
     restart: requestDevRunnerRestart,
 });
-
-const defaultDevRunnerDeps = (
-    configFile: string,
-    deployOutDir: string | undefined,
-    options: DevRunnerDepsOptions,
-): DevRunnerDeps => createDevRunnerDeps(configFile, deployOutDir, createCatalogWrites(), options);
 
 export { defaultDevRunnerDeps };

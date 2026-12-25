@@ -4,17 +4,21 @@ import { join } from "node:path";
 import { type CatalogProject, compileCatalogs, resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
 import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { createRetainedStagingDir } from "../internal/staging-dir.js";
+import type { LoadedCatalogs } from "./loaded-catalogs.js";
 
-const prepareCatalogs = async (project: CatalogProject, outputDir: string): Promise<void> => {
+const mergeCatalogs = async (project: CatalogProject): Promise<void> => {
     if (!existsSync(project.template)) {
         await extractSourceCatalog(scanSourceMessages(project));
     }
 
     synchronizeCatalogs(project);
-    compileCatalogs(project, outputDir);
 };
 
-const prepareDevLocaleDir = async (root: string, domain: string): Promise<string | null> => {
+const prepareDevLocaleDir = async (
+    root: string,
+    domain: string,
+    loadedCatalogs: LoadedCatalogs,
+): Promise<string | null> => {
     const project = resolveCatalogProject(root, domain);
 
     if (project === null) {
@@ -22,7 +26,9 @@ const prepareDevLocaleDir = async (root: string, domain: string): Promise<string
     }
 
     const outputDir = createRetainedStagingDir("locale").retain();
-    await prepareCatalogs(project, outputDir);
+    await mergeCatalogs(project);
+    loadedCatalogs.record(project.poFiles);
+    compileCatalogs(project, outputDir);
 
     return outputDir;
 };
@@ -35,7 +41,8 @@ const checkDevCatalogs = async (root: string, domain: string): Promise<void> => 
     }
 
     using outputDir = mkdtempDisposableSync(join(tmpdir(), "gtkx-locale-"));
-    await prepareCatalogs(project, outputDir.path);
+    await mergeCatalogs(project);
+    compileCatalogs(project, outputDir.path);
 };
 
 export { checkDevCatalogs, prepareDevLocaleDir };

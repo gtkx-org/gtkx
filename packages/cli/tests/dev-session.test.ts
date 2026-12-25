@@ -21,6 +21,7 @@ import { setTimeout } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import {
+    installedTool,
     invoke,
     withSession,
     withMcpClient,
@@ -43,6 +44,58 @@ const watchedInodes = (pid: string): Set<string> =>
             ),
         ),
     );
+
+const readIfWritten = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+
+const frenchCatalog = (translation: string) =>
+    readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8").replace("Bonjour", translation);
+
+const writeFrenchApp = (project: ReturnType<typeof createProject>, launchesPath: string) => {
+    linkWorkspaceBindings(project.root);
+    vi.stubEnv("LANG", "fr_FR.UTF-8");
+    vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
+    vi.stubEnv("LANGUAGE", "fr");
+    project.write("po/LINGUAS", "fr\n");
+    project.write("po/fr.po", frenchCatalog("Bonjour"));
+    project.write(
+        "src/index.ts",
+        `import { Application } from "@gtkx/gi/gio";
+        import { t } from "@gtkx/i18n";
+        import { applicationId } from "virtual:gtkx-config";
+        import { appendFileSync } from "node:fs";
+        export const application = new Application({ applicationId });
+        application.setDefault();
+        application.register(null);
+        application.hold();
+        appendFileSync(${JSON.stringify(launchesPath)}, t("Hello, {{name}}!", { name: "Ada" }) + "\\n");`,
+    );
+};
+
+const saveAfterCompile = (directory: string, path: string, content: string, call: number) => {
+    const calls = join(directory, "calls");
+    const saved = join(directory, "saved.po");
+    writeFileSync(saved, content);
+    writeFileSync(
+        join(directory, "msgfmt"),
+        [
+            "#!/bin/sh",
+            `"${installedTool("msgfmt")}" "$@"`,
+            "status=$?",
+            `echo call >> "${calls}"`,
+            `if [ "$(wc -l < "${calls}")" = ${String(call)} ]; then cat "${saved}" > "${path}"; fi`,
+            'exit "$status"',
+        ].join("\n"),
+        { mode: 0o755 },
+    );
+    vi.stubEnv("PATH", `${directory}:${process.env.PATH ?? ""}`);
+};
+
+const SCHEMA_PATH = "data/org.gtkx.example.gschema.xml";
+
+const schemaWithDefault = (value: string) =>
+    `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
+        <key name="value" type="s"><default>'${value}'</default></key>
+    </schema></schemalist>`;
 
 describe("gtkx dev sessions", () => {
     it("preserves arguments, configuration, translations and MCP across headless dev restarts", async () => {
@@ -362,6 +415,146 @@ describe("gtkx dev sessions", () => {
             project.write("po/fr.po", catalog);
             await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("Bonjour, Ada !");
         });
+    });
+
+    it.each([
+        { name: "catalog", path: "po/fr.po", broken: "", repaired: frenchCatalog("Salut") },
+        { name: "schema", path: SCHEMA_PATH, broken: "<schemalist>", repaired: schemaWithDefault("repaired") },
+    ])(
+        "keeps the application when another file asks for a restart while a $name is broken",
+        async ({ path, broken, repaired }) => {
+            using project = createProject();
+            linkWorkspaceBindings(project.root);
+            const launchesPath = join(project.root, "launches.txt");
+            const launches = () => readIfWritten(launchesPath).split("\n").slice(0, -1);
+            project.write("po/LINGUAS", "fr\n");
+            project.write("po/fr.po", frenchCatalog("Bonjour"));
+            project.write(SCHEMA_PATH, schemaWithDefault("first"));
+            project.write(
+                "src/index.ts",
+                `import "../${SCHEMA_PATH}";
+                import { Application } from "@gtkx/gi/gio";
+                import { applicationId } from "virtual:gtkx-config";
+                import { appendFileSync } from "node:fs";
+                export const application = new Application({ applicationId });
+                application.setDefault();
+                application.register(null);
+                application.hold();
+                appendFileSync(${JSON.stringify(launchesPath)}, process.pid + "\\n");`,
+            );
+            const session = startDevSession(project.root);
+            await expect.poll(launches).toHaveLength(1);
+            project.write(path, broken);
+            await expect.poll(session.output).toContain("keeping the current application");
+            project.write(".env", "EXAMPLE=1");
+            await expect
+                .poll(() => session.output().split("Server config changed")[1])
+                .toContain(join(project.root, path));
+            expect(existsSync(`/proc/${launches().join()}`)).toBe(true);
+            project.write(path, repaired);
+            await expect.poll(launches).toHaveLength(2);
+            await session.stop();
+        },
+    );
+
+    it("waits for a change when a catalog breaks while the application restarts", async () => {
+        using project = createProject();
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-tools-"));
+        const launchesPath = join(project.root, "launches.txt");
+        writeFrenchApp(project, launchesPath);
+        saveAfterCompile(tools.path, join(project.root, "po/fr.po"), "", 2);
+        const session = startDevSession(project.root);
+        await expect.poll(() => readIfWritten(launchesPath)).toBe("Bonjour, Ada !\n");
+        project.write("po/fr.po", frenchCatalog("Salut"));
+        await expect.poll(session.output).toContain("Waiting for a change");
+        project.write("po/fr.po", frenchCatalog("Coucou"));
+        await expect.poll(() => readIfWritten(launchesPath)).toBe("Bonjour, Ada !\nCoucou, Ada !\n");
+        await session.stop();
+    });
+
+    it("loads a catalog that is saved while the application restarts", async () => {
+        using project = createProject();
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-tools-"));
+        const launchesPath = join(project.root, "launches.txt");
+        writeFrenchApp(project, launchesPath);
+        saveAfterCompile(tools.path, join(project.root, "po/fr.po"), frenchCatalog("Coucou"), 3);
+        const session = startDevSession(project.root);
+        await expect.poll(() => readIfWritten(launchesPath)).toBe("Bonjour, Ada !\n");
+        project.write("po/fr.po", frenchCatalog("Salut"));
+        await expect.poll(() => readIfWritten(launchesPath)).toMatch(/Coucou, Ada !\n$/);
+        await session.stop();
+    });
+
+    it.each([
+        {
+            name: "environment file",
+            path: ".env",
+            content: (value: string) => `VITE_VALUE=${value}`,
+            read: "import.meta.env.VITE_VALUE",
+        },
+        {
+            name: "schema",
+            path: SCHEMA_PATH,
+            content: schemaWithDefault,
+            read: 'new Settings({ schemaId: "org.gtkx.example" }).getString("value")',
+        },
+        {
+            name: "font import",
+            path: "src/value.ts",
+            content: (value: string) =>
+                value === "first" ? 'export default "first";' : 'export { default } from "../data/probe.ttf?font";',
+            read: 'value.replace("GTKX Probe", "second")',
+        },
+    ])("loads the $name that is saved while the application starts", async ({ path, content, read }) => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const launchesPath = join(project.root, "launches.txt");
+        const savedPath = join(project.root, "saved.txt");
+        const targetPath = join(project.root, path);
+        vi.stubEnv("GSETTINGS_BACKEND", "memory");
+        project.write("data/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+        project.write("src/value.ts", "export default undefined;");
+        project.write(SCHEMA_PATH, schemaWithDefault("first"));
+        project.write(path, content("first"));
+        project.write(
+            "gtkx.config.ts",
+            `import { existsSync, writeFileSync } from "node:fs";
+            const saveOnce = {
+                name: "save-once",
+                configResolved() {
+                    if (existsSync(${JSON.stringify(savedPath)})) return;
+                    writeFileSync(${JSON.stringify(savedPath)}, "saved");
+                    writeFileSync(${JSON.stringify(targetPath)}, ${JSON.stringify(content("second"))});
+                },
+            };
+            export default {
+                applicationId: "org.gtkx.example",
+                codegen: false,
+                agents: { reference: false, rules: false },
+                vite: { plugins: [saveOnce] },
+            };`,
+        );
+        project.write(
+            "src/launch.ts",
+            'import { SettingsSchemaSource } from "@gtkx/gi/gio";\nSettingsSchemaSource.getDefault();',
+        );
+        project.write(
+            "src/index.ts",
+            `import "./launch.ts";
+            import value from "./value.ts";
+            import "../${SCHEMA_PATH}";
+            import { Application, Settings } from "@gtkx/gi/gio";
+            import { applicationId } from "virtual:gtkx-config";
+            import { appendFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            appendFileSync(${JSON.stringify(launchesPath)}, ${read} + "\\n");`,
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(() => readIfWritten(launchesPath)).toMatch(/second\n$/);
+        await session.stop();
     });
 
     it("reconnects without an error when the MCP server closes during registration", async () => {

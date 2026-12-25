@@ -7,14 +7,22 @@ import {
     type ResolvedConfig,
     type ViteDevServer,
 } from "vite";
+import { isPathWithin } from "@gtkx/utils";
+import { lstatSync } from "node:fs";
 import { basename, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { linkedSourcePackages } from "../internal/linked-packages.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { gtkxRendererLibraries } from "../vite-plugins/renderer-libraries.js";
 import { isRepeatedRegistration } from "./type-registration.js";
-import { createWatchIgnore } from "./watch-ignore.js";
+import { createWatchIgnore, type WatchIgnore } from "./watch-ignore.js";
 
 type DevServerWatchEvent = "add" | "change" | "unlink";
+
+type ProjectWatch = {
+    ignored: WatchIgnore;
+    plugin: Plugin;
+};
 
 type DevLogger = {
     logger: Logger;
@@ -78,6 +86,14 @@ const keepLoadedModules = ({ environments }: ViteDevServer, requested: Set<strin
     };
 };
 
+/**
+ * Leaves it to the dev runner to restart after a change to the server's configuration. Vite would replace the server in
+ * this process and close the watcher that the runner listens to.
+ */
+const keepServer = (server: ViteDevServer): void => {
+    server.restart = () => Promise.resolve();
+};
+
 const runnerUpdatesPlugin = (): Plugin => ({
     name: "gtkx:runner-updates",
     enforce: "post",
@@ -117,23 +133,48 @@ const createDevLogger = (): DevLogger => {
     };
 };
 
+/** Watches the project and the packages it links, and calls `onWatching` once the server watches each of their files. */
+const createProjectWatch = (root: string, deployOutDir: string | undefined, onWatching: () => void): ProjectWatch => {
+    const isIgnored = createWatchIgnore(root, deployOutDir);
+    let isWatching = false;
+    const isAbsent = (path: string): boolean =>
+        isPathWithin(root, path) && lstatSync(path, { throwIfNoEntry: false }) === undefined;
+
+    return {
+        // The chokidar 3 in Vite counts an absent path twice, such as `.env` or `public`, and is then ready too early.
+        ignored: (path, stats) => isIgnored(path, stats) || (!isWatching && isAbsent(path)),
+        plugin: {
+            name: "gtkx:dev-watch",
+            enforce: "pre",
+
+            configureServer({ watcher }) {
+                watcher.add(linkedSourcePackages(root));
+                watcher.once("ready", () => {
+                    isWatching = true;
+                    onWatching();
+                });
+            },
+        },
+    };
+};
+
 const createDevServerConfig = (
     root: string,
-    deployOutDir: string | undefined,
     projectOptions: ProjectViteOptions,
     plugins: Plugin[],
     logger: Logger,
+    watch: ProjectWatch,
 ): InlineConfig => ({
     ...projectOptions,
     root,
     appType: "custom",
     customLogger: logger,
-    plugins: [projectOptions.plugins, gtkxRendererLibraries(), ...plugins, runnerUpdatesPlugin()],
+    plugins: [projectOptions.plugins, gtkxRendererLibraries(), watch.plugin, ...plugins, runnerUpdatesPlugin()],
     server: {
         middlewareMode: true,
         ws: false,
         watch: {
-            ignored: createWatchIgnore(root, deployOutDir),
+            ignored: watch.ignored,
             awaitWriteFinish: AWAIT_WRITE_FINISH,
         },
     },
@@ -149,8 +190,10 @@ export {
     AWAIT_WRITE_FINISH,
     createDevLogger,
     createDevServerConfig,
+    createProjectWatch,
     type DevLogger,
     type DevServerWatchEvent,
     isServerConfigFile,
     keepLoadedModules,
+    keepServer,
 };

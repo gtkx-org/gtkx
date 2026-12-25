@@ -25,7 +25,7 @@ type StorybookSession = {
 type StorybookHooks = {
     log: (message: string) => void;
     isRefreshBoundary: (module: Record<string, unknown>) => boolean;
-    restartForRegistration: (module: EnvironmentModuleNode, cause: unknown) => Promise<never>;
+    restartForRegistration: (module: EnvironmentModuleNode, cause: unknown) => Promise<void>;
 };
 
 type StorybookState = {
