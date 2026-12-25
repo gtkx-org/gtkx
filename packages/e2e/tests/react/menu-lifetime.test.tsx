@@ -1,13 +1,14 @@
 import type { GMenuProps } from "@gtkx/jsx/gio";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
+import { GMenu, GMenuItem, GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
 import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkMenuButton, GtkPopoverMenu, GtkPopoverMenuBar } from "@gtkx/jsx/gtk";
+import { createPortal, rootElement } from "@gtkx/react";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
@@ -373,6 +374,276 @@ describe("an open menu whose entries change", () => {
             );
             await moveToDone();
             expect(await shownEntries()).toEqual(["Plan", "Done", "Restore"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe("a menu whose submenus share a label", () => {
+    const LISTS: Items[number] = { label: "More", submenu: [PLAN, { label: "More", submenu: [{ label: "Backlog" }] }] };
+    const MAIN: Items[number] = { label: "main", submenu: [{ label: "Backlog" }] };
+    const HOME: Items[number] = { label: "Home", section: [{ label: "Columns", submenu: [{ label: "Kitchen" }] }] };
+
+    /** Runs `run` and returns what it logs, without the warning GTK logs whenever it builds such a menu. */
+    const collectOtherCriticals = async (run: () => Promise<void>): Promise<string[]> => {
+        const criticals = await collectCriticals(run);
+
+        return criticals.filter((critical) => !/duplicate child name in GtkStack/iu.test(critical));
+    };
+
+    const NestedItems = ({ items }: { items: Items }) => <NestedMenu menuModel={<GMenu items={items} />} />;
+
+    const openEntry = async (name: string, position = 0): Promise<void> => {
+        const entry = screen.getAllByRole(Gtk.AccessibleRole.MENU_ITEM, { name }).at(position);
+
+        if (entry === undefined) {
+            throw new Error(`Expected an entry named ${name}`);
+        }
+
+        await userEvent.click(entry);
+    };
+
+    it.each([
+        { change: "the inner one leaves", to: [{ ...MORE, submenu: [PLAN] }, DONE], outer: ["More", "Done"] },
+        {
+            change: "the inner one gets another label",
+            to: [{ ...MORE, submenu: [PLAN, COLUMNS] }, DONE],
+            outer: ["More", "Done"],
+        },
+        { change: "both move", to: [DONE, LISTS], outer: ["Done", "More"] },
+    ])("keeps the shown submenu and its back button when $change", async ({ to, outer }) => {
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<SlidingMenu items={[LISTS, DONE]} />);
+            await openEntry("More");
+            await rerender(<SlidingMenu items={to} />);
+            const [title, first] = await shownEntries();
+            expect([title, first]).toEqual(["More", "Plan"]);
+
+            await openEntry("More");
+            expect(await shownEntries()).toEqual(outer);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("opens the submenu that is left when the other one leaves", async () => {
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<SlidingMenu items={[TODAY, HOME]} />);
+            await rerender(<SlidingMenu items={[HOME]} />);
+            await openEntries(["Columns"]);
+            expect(await shownEntries()).toEqual(["Columns", "Kitchen"]);
+
+            await openEntries(["Columns"]);
+            expect(await shownEntries()).toEqual(["Columns"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it.each([
+        { host: "a sliding menu", Host: SlidingMenu },
+        { host: "a nested menu", Host: NestedItems },
+    ])("shows the other entries of $host when a submenu named like its first page leaves", async ({ Host }) => {
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<Host items={[PLAN, MAIN, DONE]} />);
+            await rerender(<Host items={[PLAN, DONE]} />);
+            expect(await shownEntries()).toEqual(["Plan", "Done"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("shows the entries of a nested menu when a submenu named like its first page moves with the ones around it", async () => {
+        const around: Items[number] = { label: "More", submenu: [{ label: "Lists", submenu: [MAIN] }] };
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<NestedItems items={[around, DONE]} />);
+            await rerender(<NestedItems items={[DONE, around]} />);
+            await openEntries(["More", "Lists", "main"]);
+            expect(await shownEntries()).toEqual(["Done", "More", "Lists", "main", "Backlog"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it.each([
+        { host: "a sliding menu", Host: SlidingMenu },
+        { host: "a nested menu", Host: NestedItems },
+    ])("keeps the shown submenu of $host when it moves and another one has the same entries", async ({ Host }) => {
+        const onMoveFirst = vi.fn();
+        const onMoveSecond = vi.fn();
+        const card = (name: string): Items[number] => ({
+            label: `The ${name} card`,
+            section: [{ label: "Move", submenu: [{ label: "Backlog", action: `card.move-${name}` }] }],
+        });
+        const Cards = ({ items }: { items: Items }) => (
+            <GtkBox
+                actionGroups={
+                    <GSimpleActionGroup
+                        prefix="card"
+                        actions={
+                            <>
+                                <GSimpleAction name="move-first" onActivate={onMoveFirst} />
+                                <GSimpleAction name="move-second" onActivate={onMoveSecond} />
+                            </>
+                        }
+                    />
+                }
+            >
+                <Host items={items} />
+            </GtkBox>
+        );
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<Cards items={[card("first"), card("second"), LATER]} />);
+            await openEntry("Move", -1);
+            await rerender(<Cards items={[card("first"), LATER, card("second")]} />);
+            await openEntries(["Backlog"]);
+        });
+
+        expect(onMoveFirst).not.toHaveBeenCalled();
+        expect(onMoveSecond).toHaveBeenCalledOnce();
+        expect(criticals).toEqual([]);
+    });
+
+    it("leaves the other submenu closed when the open one leaves", async () => {
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<NestedItems items={[TODAY, HOME, LATER]} />);
+            await openEntry("Columns");
+            expect(await shownEntries()).toEqual(["Plan", "Columns", "Backlog", "Columns", "Done"]);
+
+            await rerender(<NestedItems items={[HOME, LATER]} />);
+            expect(await shownEntries()).toEqual(["Columns", "Done"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("keeps its custom child when one of them leaves", async () => {
+        const LabeledMenu = ({ items }: { items: Items }) => (
+            <GtkButton label="Card">
+                <GtkPopoverMenu
+                    visible
+                    menuModel={<GMenu items={[...items, DUE_DATE]} />}
+                    customChildren={{ "due-date": <GtkLabel label="Due Date" /> }}
+                />
+            </GtkButton>
+        );
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<LabeledMenu items={[LISTS]} />);
+            await rerender(<LabeledMenu items={[{ ...MORE, submenu: [PLAN] }]} />);
+            expect(screen.getByText("Due Date")).toBeVisible();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("shows the other entries after one of them leaves a menu rendered apart from its popover", async () => {
+        const SharedMenu = ({ items }: { items: Items }) => {
+            const [menu, setMenu] = useState<Gio.Menu | null>(null);
+
+            return (
+                <GtkButton label="Card">
+                    {createPortal(<GMenu ref={setMenu} items={items} />, rootElement)}
+                    <GtkPopoverMenu visible menuModel={menu} />
+                </GtkButton>
+            );
+        };
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<SharedMenu items={[PLAN, MAIN, DONE]} />);
+            await rerender(<SharedMenu items={[PLAN, DONE]} />);
+            expect(await shownEntries()).toEqual(["Plan", "Done"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it.each([
+        {
+            change: "its button had no menu",
+            renderButton: (menu: Gio.Menu | null) => <GtkMenuButton label="Card" menuModel={menu} />,
+        },
+        {
+            change: "its popover was unmounted",
+            renderButton: (menu: Gio.Menu | null) => (
+                <GtkMenuButton label="Card" popover={menu && <GtkPopoverMenu menuModel={menu} />} />
+            ),
+        },
+    ])("shows the entries that are left in a menu that changed while $change", async ({ renderButton }) => {
+        const SharedMenu = ({ items, isShown }: { items: Items; isShown: boolean }) => {
+            const [menu, setMenu] = useState<Gio.Menu | null>(null);
+
+            return (
+                <>
+                    {createPortal(<GMenu ref={setMenu} items={items} />, rootElement)}
+                    {renderButton(isShown ? menu : null)}
+                </>
+            );
+        };
+        const openCard = () => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<SharedMenu isShown items={[LISTS, DONE]} />);
+            await openCard();
+            await openEntry("More");
+            await rerender(<SharedMenu isShown={false} items={[LISTS, DONE]} />);
+            await rerender(<SharedMenu isShown={false} items={[{ ...MORE, submenu: [PLAN] }, DONE]} />);
+            await rerender(<SharedMenu isShown={false} items={[DONE]} />);
+            await rerender(<SharedMenu isShown items={[DONE]} />);
+            await openCard();
+            expect(await shownEntries()).toEqual(["Done"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("keeps the entries of another menu that shows the same submenu of the application", async () => {
+        const model = new Gio.Menu();
+        const backlog = new Gio.Menu();
+        backlog.append("Backlog", null);
+        model.appendSubmenu("More", backlog);
+
+        const Menus = ({ items }: { items: Items }) => (
+            <GtkBox>
+                <GtkMenuButton label="Card" menuModel={<GMenu items={items} />} />
+                <SlidingMenu items={[{ label: "More", submenu: model }, DONE]} />
+            </GtkBox>
+        );
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<Menus items={[{ label: "Move", submenu: model }, DONE]} />);
+            await rerender(<Menus items={[DONE]} />);
+            expect(await shownEntries()).toEqual(["More", "Done"]);
+            await openEntry("More");
+            expect(await shownEntries()).toEqual(["More", "More"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("shows the entries of a menu bar with a custom child after the submenu around one of them leaves", async () => {
+        const around: Items[number] = { label: "More", submenu: [{ label: "Lists", submenu: [MAIN, PLAN] }] };
+        const LabeledBar = ({ items }: { items: Items }) => (
+            <GtkPopoverMenuBar
+                menuModel={<GMenu items={[{ label: "File", submenu: [...items, DUE_DATE] }]} />}
+                customChildren={{ "due-date": <GtkLabel label="Due Date" /> }}
+            />
+        );
+        const criticals = await collectOtherCriticals(async () => {
+            const { rerender } = await render(<LabeledBar items={[around, DONE]} />);
+            await openEntries(["File", "More"]);
+            await rerender(<LabeledBar items={[DONE, around]} />);
+            await rerender(<LabeledBar items={[DONE]} />);
+            expect(await shownEntries()).toEqual(["Done"]);
+            expect(screen.getByText("Due Date")).toBeVisible();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it.each([true, false])("unmounts with its entries while its visibility is %s", async (isOpen) => {
+        const criticals = await collectOtherCriticals(async () => {
+            const { unmount } = await render(<SlidingMenu isOpen={isOpen} items={[LISTS, MAIN, DONE]} />);
+            await unmount();
+            await gcUntil(() => false, 10);
+            expect(screen.queryByText("Card")).toBeNull();
         });
 
         expect(criticals).toEqual([]);

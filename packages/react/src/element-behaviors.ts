@@ -65,13 +65,16 @@ import {
 } from "./reconciler/registry.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
 import {
+    didQueueRefill,
+    emptyMenus,
     findMenuHost,
+    getMenus,
+    insertMenuEntry,
     itemRange,
     keepingPlaces,
     linkedMenuModels,
     MENU_LINKS,
     removeMenuEntry,
-    restorePlaces,
 } from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import {
@@ -1156,7 +1159,6 @@ const menuItemLink = (
 ];
 
 type CustomChildHost = Gtk.PopoverMenu | Gtk.PopoverMenuBar | Gtk.MenuButton;
-type CustomChildMenu = Gtk.PopoverMenu | Gtk.PopoverMenuBar;
 
 type CustomChildren = {
     ids: Map<Gtk.Widget, string>;
@@ -1167,7 +1169,7 @@ type CustomChildren = {
 
 const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
 
-const customChildMenu = (host: CustomChildHost): CustomChildMenu | null => {
+const customChildMenu = (host: CustomChildHost): Gtk.PopoverMenu | Gtk.PopoverMenuBar | null => {
     if (!(host instanceof Gtk.MenuButton)) {
         return host;
     }
@@ -1175,25 +1177,6 @@ const customChildMenu = (host: CustomChildHost): CustomChildMenu | null => {
     const popover = host.getPopover();
 
     return popover instanceof Gtk.PopoverMenu ? popover : null;
-};
-
-/** The popover menus that hold the entries of `menu`: `menu` itself, or the one each menu bar entry opens. */
-const getPopoverMenus = (menu: CustomChildMenu): Gtk.PopoverMenu[] => {
-    if (menu instanceof Gtk.PopoverMenu) {
-        return [menu];
-    }
-
-    const popovers: Gtk.PopoverMenu[] = [];
-
-    for (let entry = menu.getFirstChild(); entry !== null; entry = entry.getNextSibling()) {
-        const popover = entry.getLastChild();
-
-        if (popover instanceof Gtk.PopoverMenu) {
-            popovers.push(popover);
-        }
-    }
-
-    return popovers;
 };
 
 const hasCustomItem = (model: Gio.MenuModel, position: number, count: number): boolean =>
@@ -1258,7 +1241,12 @@ const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio
  * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.4/gtk/gtkmenusectionbox.c#L210
  */
 const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void => {
-    if (state.isSyncing) {
+    if (
+        state.isSyncing ||
+        didQueueRefill(host, () => {
+            syncCustomChildren(host, state);
+        })
+    ) {
         return;
     }
 
@@ -1280,14 +1268,6 @@ const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void 
         disconnectAll(state);
     }
 };
-
-const customChildrenFor = (host: CustomChildHost): CustomChildren =>
-    customChildren.getOrInsertComputed(host, () => ({
-        ids: new Map(),
-        connections: [],
-        models: new Set(),
-        isSyncing: false,
-    }));
 
 const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): void => {
     const menu = customChildMenu(host);
@@ -1317,16 +1297,12 @@ const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): v
         return;
     }
 
-    const menus = getPopoverMenus(menu);
+    const menus = getMenus(host);
 
     keepingPlaces(menus, () => {
         applyWrite("menuModel", () => {
             const models = menus.map((inner) => inner.getMenuModel());
-
-            for (const inner of menus) {
-                inner.setMenuModel(null);
-            }
-
+            emptyMenus(menus);
             watchMenuModel(host, state, model, menu instanceof Gtk.PopoverMenuBar);
 
             for (const [index, inner] of menus.entries()) {
@@ -1348,7 +1324,12 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
             return;
         }
 
-        const state = customChildrenFor(host);
+        const state = customChildren.getOrInsertComputed(host, () => ({
+            ids: new Map(),
+            connections: [],
+            models: new Set(),
+            isSyncing: false,
+        }));
         state.ids.set(child, id);
         syncCustomChildren(host, state);
 
@@ -1373,26 +1354,17 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
 const isCustomChildHost = (object: GObject.Object | null): object is CustomChildHost =>
     object instanceof Gtk.PopoverMenu || object instanceof Gtk.PopoverMenuBar || object instanceof Gtk.MenuButton;
 
-/** The hosts whose menus lost a custom item and still list it. */
-const staleHosts: WeakSet<CustomChildHost> = new WeakSet();
+/** Removes the entry at `index` of the rendered `menu`, and gives a menu that it empties its custom children again. */
+const removeEntry = (menu: Gio.Menu, index: number): void => {
+    const menuHost = findMenuHost(menu);
+    const { host } = menuHost;
+    removeMenuEntry(menu, index, menuHost, hasCustomItem(menu, index, 1));
+    const state = isCustomChildHost(host) ? customChildren.get(host) : undefined;
 
-/**
- * Removes the entry at `index` of the rendered `menu`. A host that loses a custom item gets its menu anew, so that the
- * item can come back, once for all the items of a menu that is removed itself.
- */
-const removeEntry = (menu: Gio.Menu, index: number, isMenuRemoved: boolean): void => {
-    const element = findMenuHost(menu);
-    const host = isCustomChildHost(element) ? element : null;
-    const shown = host && customChildMenu(host);
-
-    if (host !== null && hasCustomItem(menu, index, 1)) {
-        staleHosts.add(host);
-    }
-
-    removeMenuEntry(menu, index, shown === null ? [] : getPopoverMenus(shown));
-
-    if (host !== null && !isMenuRemoved && staleHosts.delete(host)) {
-        syncCustomChildren(host, customChildrenFor(host));
+    if (isCustomChildHost(host) && state !== undefined) {
+        didQueueRefill(host, () => {
+            syncCustomChildren(host, state);
+        });
     }
 };
 
@@ -2021,17 +1993,14 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             slot<Gio.Menu, Gio.MenuItem>("children", Gio.MenuItem, {
                 attach: (menu, item, info) => {
-                    menu.insertItem(info.index, item);
-                    restorePlaces();
+                    insertMenuEntry(menu, info.index, item);
                 },
                 reorder: (menu, item, info) => {
-                    removeEntry(menu, info.previousIndex, false);
-                    menu.insertItem(info.index, item);
-                    restorePlaces();
+                    removeEntry(menu, info.previousIndex);
+                    insertMenuEntry(menu, info.index, item);
                 },
                 detach: (menu, _item, info) => {
-                    removeEntry(menu, info.index, info.isParentRemoved);
-                    restorePlaces();
+                    removeEntry(menu, info.index);
                 },
             }),
         ],

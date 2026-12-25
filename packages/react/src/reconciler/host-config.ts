@@ -50,7 +50,7 @@ import {
 } from "./commit-errors.js";
 import { flushEditing, focusEditing, releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
-import { forgetPlaces } from "./menu-places.js";
+import { flushMenus, forgetPlaces, getMenus, releaseMenus } from "./menu-places.js";
 import { typeInfoFor } from "./metadata.js";
 import {
     type AnyNode,
@@ -275,6 +275,7 @@ const hostConfig = {
             }
 
             restorePageNames();
+            flushMenus();
             forgetPlaces();
             flushLayoutChildren();
             flushAncestorChecks();
@@ -617,8 +618,8 @@ const discardedTargets = (node: AnyNode): SignalTarget[] =>
  * Takes `child` apart and out of its parent with `detach`. The handlers of `nodes`, the nodes it removes, do not hear
  * GTKX take the tabs of view switchers, and stay connected while GTK unparents their widgets, so `onUnmap` and
  * `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists among them then lose
- * their models and the columns their factories, which only the item factories of rows that are still there hear, and the
- * handlers are disconnected, or for a window once it is destroyed.
+ * their models and the columns their factories, which only the item factories of rows that are still there hear, the
+ * menus their entries, and the handlers are disconnected, or for a window once it is destroyed.
  */
 const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void): void => {
     const removed = nodes.flatMap(signalTargets);
@@ -636,6 +637,7 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
             for (const { object } of discarded) {
                 releaseListModel(object);
                 releaseColumn(object);
+                releaseMenus(object);
             }
         },
     );
@@ -740,6 +742,11 @@ const insertSubtree = (child: AnyNode, attach: () => void): void => {
 const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Props): void => {
     if (instance.kind === ELEMENT_KIND) {
         assertPropsCanChange(instance.typeName, prev, next);
+
+        if (getMenus(instance.object).length > 0) {
+            flushMenus();
+        }
+
         applyElementProps(instance, prev, next);
 
         if (prev.layoutManager !== next.layoutManager) {
