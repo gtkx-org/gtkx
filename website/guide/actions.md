@@ -83,18 +83,27 @@ Activating a boolean action without a parameter requests the opposite state, so 
 
 ### Actions for one widget
 
-Actions that belong to part of the window, such as a tab's context menu, go in a `GSimpleActionGroup` in that widget's `actionGroups` prop. Its `prefix` names them, and they reach the widget and its descendants:
+Actions that belong to part of the window, such as a tab's context menu, go in a `GSimpleActionGroup` in that widget's `actionGroups` prop. Its `prefix` names them, and they reach the widget and its descendants. Bind their keys with a `GtkShortcutController` on the same widget, because [`actionAccels`](#keyboard-accelerators) never runs them:
 
 ```tsx
 import { GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
-import { GtkBox } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkNamedAction,
+    GtkShortcut,
+    GtkShortcutController,
+    GtkShortcutTrigger,
+} from "@gtkx/jsx/gtk";
+import type { ReactNode } from "react";
 
 export const NoteTab = ({
     onPin,
     onClose,
+    children,
 }: {
     onPin: () => void;
     onClose: () => void;
+    children: ReactNode;
 }) => (
     <GtkBox
         actionGroups={
@@ -108,9 +117,33 @@ export const NoteTab = ({
                 }
             />
         }
-    />
+        controllers={
+            <GtkShortcutController
+                shortcuts={
+                    <GtkShortcut
+                        trigger={
+                            <GtkShortcutTrigger accelerator="<Control>w" />
+                        }
+                        action={<GtkNamedAction actionName="note.close" />}
+                    />
+                }
+            />
+        }
+    >
+        {children}
+    </GtkBox>
 );
 ```
+
+The key works while the focus is inside the widget, and a menu shows it beside the item.
+
+### Actions of the open document
+
+A menu in the header bar is outside the document's widget, so it does not reach the actions there. Pass the component that renders the document to the window's `actionGroups` instead. It returns the group together with a [portal](/guide/modals-and-portals#createportal) for the document's widgets, and keeps the document's state:
+
+<<< @/figures/guide/actions-open-document.tsx [src/components/document-window.tsx]
+
+Because the group is on the window, `actionAccels` runs its actions too.
 
 ## Menus
 
@@ -140,6 +173,8 @@ export const RecentMenu = ({ names }: { names: string[] }) => (
     />
 );
 ```
+
+GTK greys out an item or a button when it does not find the action, or when the target is not of the action's parameter type. Run the app with `GTK_DEBUG=actions` to see the reason.
 
 The `section` or `submenu` of an item can also be a `Gio.MenuModel` that already exists, such as the menu of corrections that a spell-checking library returns.
 
@@ -171,6 +206,14 @@ Any widget that implements `Gtk.Actionable`, such as `GtkButton`, `GtkToggleButt
 
 The button follows the action's `enabled` state. A toggle button for a stateful action shows the action's state.
 
+## Running an action from code
+
+Call `activateAction` on a widget inside the window, with the action's prefixed name and its parameter or `null`. In this command palette, Enter runs the first match:
+
+<<< @/figures/guide/actions-command-palette.tsx [src/components/command-palette.tsx]
+
+Do not call it on the window itself. An application window also has the `activateAction` of `Gio.ActionGroup`, which takes the name without its prefix, and [`future.v3InterfaceMethodPrecedence`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence) makes that the one you call. When you have only the window, as from `useParentWindow`, name the method you mean: `Gtk.Widget.prototype.activateAction.call(window, "win.new", null)`.
+
 ## Keyboard accelerators
 
 Bind keys to actions with the application element's `actionAccels` prop. Each entry takes the detailed action name and one or more accelerators in GTK's [accelerator syntax](https://docs.gtk.org/gtk4/func.accelerator_parse.html):
@@ -198,7 +241,7 @@ export const App = () => (
 );
 ```
 
-The keys work in every window that has the action, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
+The keys work in every window that has the action, and menus show them beside the item. They do not run the actions in the `actionGroups` of a widget inside the window, although a menu shows them beside those too: bind their keys on [the widget itself](#actions-for-one-widget). [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
 An accelerator runs its action before the focused widget sees the key, so an accelerator on a key that text fields also use, such as Delete or `<Control>c`, takes that key from a text field the user is editing. Bind such a key with a [shortcut controller](#shortcuts-without-an-action) on the window instead, and make the shortcut's action `<GtkNamedAction actionName="win.trash" />`: GTK runs it after the focused widget, so the action runs only when no widget used the key.
 
