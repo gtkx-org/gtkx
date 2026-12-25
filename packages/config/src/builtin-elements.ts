@@ -346,14 +346,45 @@ const PROVIDED_OBJECTS: Record<string, string> = {
         "GTK creates the style context of each widget itself. Style a widget with its cssClasses or style prop instead.",
 };
 
+const PERMISSION_REQUEST =
+    "a web view creates one when a page asks for the permission, and passes it to the view's onPermissionRequest handler.";
+
 /**
- * GtkSourceView types that `PROVIDED_OBJECTS` leaves out, keyed and worded as it is. Their elements throw and leave the
- * generated JSX only under `future.v3ProvidedObjectErrors`.
+ * Types that `PROVIDED_OBJECTS` leaves out, keyed and worded as it is. Their elements throw and leave the generated JSX
+ * only under `future.v3ProvidedObjectErrors`. An element that can configure an object its parent creates stays in the
+ * generated JSX, and throws only where it would construct one.
  */
-const PROVIDED_SOURCE_OBJECTS: Record<string, string> = {
-    GtkSourceAnnotations:
-        "a source view uses only the annotations object its getAnnotations() returns. Add providers to that one in an " +
+const FLAGGED_PROVIDED_OBJECTS: Record<string, string> = {
+    AdwEnumListItem: "only an Adw.EnumListModel creates one that has a name and a value.",
+    AdwLeafletPage:
+        "a leaflet creates the page of each of its children. Set the properties of the one its getPage() returns in an " +
         "effect instead.",
+    AdwSqueezerPage:
+        "a squeezer creates the page of each of its children. Set the properties of the one its getPage() returns in " +
+        "an effect instead.",
+    AdwViewStackPages: "only getPages() on an Adw.ViewStack creates a working one.",
+    GVfs: "only Gio.Vfs.getDefault() and Gio.Vfs.getLocal() return a working one.",
+    GVolumeMonitor:
+        "GIO supports only the monitor Gio.VolumeMonitor.get() returns. Connect to its signals with useSignal instead.",
+    GdkContentDeserializer:
+        "GDK creates one for each value it reads and passes it to the function given to " +
+        "Gdk.contentRegisterDeserializer().",
+    GdkContentSerializer:
+        "GDK creates one for each value it writes and passes it to the function given to " +
+        "Gdk.contentRegisterSerializer().",
+    GdkDeviceTool: "GDK creates one for each tool of a tablet. Read it with getDeviceTool() on a Gtk.GestureStylus.",
+    GdkMonitor: "GDK creates one for each monitor. Take one from getMonitors() on the Gdk.Display instead.",
+    GtkColumnViewCell: "a column view creates one for each cell and passes it to the factory of the cell's column.",
+    GtkColumnViewRow: "a column view creates one for each row and passes it to its rowFactory.",
+    GtkColumnViewSorter:
+        "only a column view creates one that sorts by its columns. Pass a model the sorter that its getSorter() returns " +
+        "instead.",
+    GtkListHeader: "a list creates one for each section header and passes it to its headerFactory.",
+    GtkListItem: "a list creates one for each row and passes it to its factory.",
+    GtkPrintContext: "a print operation creates one and passes it to the handlers of its signals.",
+    GtkSourceAnnotations:
+        "a source view uses only the annotations object it creates. Pass the element as the annotations prop of " +
+        "<GtkSourceView> instead, and add providers to the object its ref receives.",
     GtkSourceCompletionContext:
         "a source view creates one for each completion and passes it to the methods of its completion providers.",
     GtkSourceGutter:
@@ -371,6 +402,32 @@ const PROVIDED_SOURCE_OBJECTS: Record<string, string> = {
     GtkSourceStyleScheme:
         "only a GtkSource.StyleSchemeManager creates one that has styles. Pass a buffer the scheme that its getScheme() " +
         "returns instead.",
+    GtkTooltip:
+        "GTK shows only the tooltip it passes to a widget's onQueryTooltip handler. Set the widget's tooltipText prop, or " +
+        "change that tooltip in the handler, instead.",
+    GtkTreeSelection:
+        "a tree view uses only the selection its getSelection() returns. Set the mode of that one in an effect instead.",
+    WebKitAutomationSession:
+        "a WebKit.WebContext creates one for each automation session and passes it to its onAutomationStarted handler.",
+    WebKitClipboardPermissionRequest: PERMISSION_REQUEST,
+    WebKitColorChooserRequest: "a web view creates one and passes it to its onRunColorChooser handler.",
+    WebKitDownload:
+        "only WebKitGTK creates one that downloads. Call downloadUri() on a WebKit.NetworkSession or WebKit.WebView " +
+        "instead.",
+    WebKitEditorState: "a web view uses only the editor state its getEditorState() returns.",
+    WebKitFaviconDatabase: "only getFaviconDatabase() on a WebKit.WebsiteDataManager returns one that has icons.",
+    WebKitHitTestResult: "a web view creates one and passes it to its onContextMenu and onMouseTargetChanged handlers.",
+    WebKitNavigationPolicyDecision: "a web view creates one and passes it to its onDecidePolicy handler.",
+    WebKitOptionMenu: "a web view creates one and passes it to its onShowOptionMenu handler.",
+    WebKitPointerLockPermissionRequest: PERMISSION_REQUEST,
+    WebKitSecurityManager:
+        "a WebKit.WebContext uses only the manager its getSecurityManager() returns. Register URI schemes with that one " +
+        "in an effect instead.",
+    WebKitWebResource:
+        "a web view creates one for each resource it loads and passes it to its onResourceLoadStarted handler.",
+    WebKitWebsiteDataAccessPermissionRequest: PERMISSION_REQUEST,
+    WebKitWindowProperties: "a web view uses only the properties its getWindowProperties() returns.",
+    WebKitXRPermissionRequest: PERMISSION_REQUEST,
 };
 
 /** The built-in props types that take the element's own type as their type argument, for callbacks that receive it. */
@@ -767,8 +824,8 @@ export {
     EXCLUSIVE_PROPS,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
+    FLAGGED_PROVIDED_OBJECTS,
     PROVIDED_OBJECTS,
-    PROVIDED_SOURCE_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
     SELF_FILLED_PROPS,

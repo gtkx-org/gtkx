@@ -1,11 +1,14 @@
-import { PROVIDED_OBJECTS, PROVIDED_SOURCE_OBJECTS } from "@gtkx/config/elements";
+import { FLAGGED_PROVIDED_OBJECTS, PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import { join } from "node:path";
 import type { Library } from "../../gir/library.js";
-import type { GlibNamedClass } from "./intrinsic-elements.js";
+import { ancestorChain } from "../../gir/ancestry.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import { arrayGuard, hasFields, isBoolean, isString } from "../../guards.js";
 import { readJsonFile } from "../../json.js";
 import { factoryElementPropTypeFor } from "./element-prop-imports.js";
+import { isLazyElement } from "./element-prop-types.js";
+import { getGlibName, type GlibNamedClass } from "./intrinsic-elements.js";
+import { isParentOwnedClass } from "./props.js";
 
 /** One element the `@gtkx/jsx` store binds. */
 type GeneratedElement = {
@@ -25,10 +28,20 @@ type GeneratedElement = {
 
 const ELEMENTS_FILENAME = "elements.json";
 
-/** Whether only its library creates working instances of the element's type. */
-const isProvidedElement = (library: Library, { glibName }: GlibNamedClass): boolean =>
-    PROVIDED_OBJECTS[glibName] !== undefined ||
-    (library.future.v3ProvidedObjectErrors && PROVIDED_SOURCE_OBJECTS[glibName] !== undefined);
+/**
+ * Whether the element can configure an object that its parent creates: a parent-owned prop holds one of its type, or the
+ * app's configuration marks it `isLazy`.
+ */
+const isAdoptingElement = (library: Library, { klass, namespace }: GlibNamedClass): boolean =>
+    isParentOwnedClass(library, klass) ||
+    ancestorChain(library, klass, namespace.name).some((ancestor) => isLazyElement(getGlibName(ancestor.klass)));
+
+/** Whether only its library creates working instances of the element's type, and the element cannot configure one. */
+const isProvidedElement = (library: Library, entry: GlibNamedClass): boolean =>
+    PROVIDED_OBJECTS[entry.glibName] !== undefined ||
+    (library.future.v3ProvidedObjectErrors &&
+        FLAGGED_PROVIDED_OBJECTS[entry.glibName] !== undefined &&
+        !isAdoptingElement(library, entry));
 
 const isMountableElement = (library: Library, entry: GlibNamedClass): boolean =>
     !isProvidedElement(library, entry) &&

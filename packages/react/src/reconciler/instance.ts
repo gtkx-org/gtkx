@@ -1,4 +1,4 @@
-import { PROVIDED_OBJECTS, PROVIDED_SOURCE_OBJECTS } from "@gtkx/config/elements";
+import { FLAGGED_PROVIDED_OBJECTS, PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { typeFromName } from "@gtkx/runtime";
@@ -64,12 +64,12 @@ const STYLE_MANAGER_MESSAGE =
     "keeps for the display. Pass it as the styleManager prop of <AdwApplication> instead, which configures that one";
 
 const refusedObjects: Record<string, string> = future.v3ProvidedObjectErrors
-    ? { ...PROVIDED_OBJECTS, ...PROVIDED_SOURCE_OBJECTS }
+    ? { ...PROVIDED_OBJECTS, ...FLAGGED_PROVIDED_OBJECTS }
     : PROVIDED_OBJECTS;
 const warnedTypes: Set<string> = new Set();
 
-const warnProvidedSourceObject = (typeName: string): void => {
-    const instead = PROVIDED_SOURCE_OBJECTS[typeName];
+const warnProvidedObject = (typeName: string): void => {
+    const instead = FLAGGED_PROVIDED_OBJECTS[typeName];
 
     if (instead === undefined || warnedTypes.has(typeName)) {
         return;
@@ -77,7 +77,7 @@ const warnProvidedSourceObject = (typeName: string): void => {
 
     warnedTypes.add(typeName);
     log.warn(
-        `<${typeName}> constructs an object that has no effect in a source view: ${instead} GTKX 3 will throw here; ` +
+        `<${typeName}> constructs an object that has no effect: ${instead} GTKX 3 will throw here; ` +
             "set future.v3ProvidedObjectErrors to throw now.",
     );
 };
@@ -87,10 +87,6 @@ const refuseProvidedObject = (typeName: string): void => {
 
     if (instead !== undefined) {
         throw new Error(`<${typeName}> cannot be rendered: ${instead}`);
-    }
-
-    if (process.env.NODE_ENV !== "production") {
-        warnProvidedSourceObject(typeName);
     }
 
     if (typeName !== "AdwStyleManager") {
@@ -126,6 +122,11 @@ const resolveElementNode = (
     const input = constructInput(info, { ...props, ...routedObjects });
     const type = typeFromName(typeName);
     const { object, initialized } = createObject(typeName, type, input);
+
+    if (process.env.NODE_ENV !== "production") {
+        warnProvidedObject(typeName);
+    }
+
     const node = createElementNode(typeName, object, dispatch, info.contentKind);
     node.props = initialized;
 

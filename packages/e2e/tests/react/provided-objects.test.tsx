@@ -1,9 +1,20 @@
+import * as Gdk from "@gtkx/gi/gdk";
 import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
+import * as GtkSource from "@gtkx/gi/gtksource";
 import * as Pango from "@gtkx/gi/pango";
-import { GdkDmabufTexture, GdkGLTexture, GdkMemoryTexture } from "@gtkx/jsx/gdk";
+import { AdwEnumListItem, AdwLeafletPage, AdwSqueezerPage, AdwViewStackPages } from "@gtkx/jsx/adw";
+import {
+    GdkContentDeserializer,
+    GdkContentSerializer,
+    GdkDeviceTool,
+    GdkDmabufTexture,
+    GdkGLTexture,
+    GdkMemoryTexture,
+    GdkMonitor,
+} from "@gtkx/jsx/gdk";
 import { GdkPixbufSimpleAnimIter } from "@gtkx/jsx/gdkpixbuf";
 import {
     GAppInfoMonitor,
@@ -15,8 +26,23 @@ import {
     GFileInputStream,
     GFileOutputStream,
     GInetAddress,
+    GVfs,
+    GVolumeMonitor,
 } from "@gtkx/jsx/gio";
-import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkColumnViewCell,
+    GtkColumnViewRow,
+    GtkColumnViewSorter,
+    GtkDragIcon,
+    GtkLabel,
+    GtkListHeader,
+    GtkListItem,
+    GtkPrintContext,
+    GtkStyleContext,
+    GtkTooltip,
+    GtkTreeSelection,
+} from "@gtkx/jsx/gtk";
 import {
     GtkSourceAnnotations,
     GtkSourceCompletionContext,
@@ -27,11 +53,29 @@ import {
     GtkSourceHoverDisplay,
     GtkSourceLanguage,
     GtkSourceStyleScheme,
+    GtkSourceView,
 } from "@gtkx/jsx/gtksource";
+import {
+    WebKitAutomationSession,
+    WebKitClipboardPermissionRequest,
+    WebKitColorChooserRequest,
+    WebKitDownload,
+    WebKitEditorState,
+    WebKitFaviconDatabase,
+    WebKitHitTestResult,
+    WebKitNavigationPolicyDecision,
+    WebKitOptionMenu,
+    WebKitPointerLockPermissionRequest,
+    WebKitSecurityManager,
+    WebKitWebResource,
+    WebKitWebsiteDataAccessPermissionRequest,
+    WebKitWindowProperties,
+    WebKitXRPermissionRequest,
+} from "@gtkx/jsx/webkit";
 import { createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
-import { createElement, type JSX, type ReactNode } from "react";
+import { createElement, createRef, type JSX, type ReactNode } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 
@@ -52,7 +96,22 @@ const LIBRARY_CREATED = [
     GtkStyleContext,
 ];
 
-const SOURCE_VIEW_CREATED = Object.entries({
+const FLAGGED = Object.entries({
+    AdwEnumListItem: <AdwEnumListItem />,
+    AdwLeafletPage: <AdwLeafletPage />,
+    AdwSqueezerPage: <AdwSqueezerPage />,
+    AdwViewStackPages: <AdwViewStackPages />,
+    GVfs: <GVfs />,
+    GVolumeMonitor: <GVolumeMonitor />,
+    GdkContentDeserializer: <GdkContentDeserializer />,
+    GdkContentSerializer: <GdkContentSerializer />,
+    GdkDeviceTool: <GdkDeviceTool />,
+    GdkMonitor: <GdkMonitor />,
+    GtkColumnViewCell: <GtkColumnViewCell />,
+    GtkColumnViewRow: <GtkColumnViewRow />,
+    GtkColumnViewSorter: <GtkColumnViewSorter />,
+    GtkListHeader: <GtkListHeader />,
+    GtkListItem: <GtkListItem />,
     GtkSourceAnnotations: <GtkSourceAnnotations />,
     GtkSourceCompletionContext: <GtkSourceCompletionContext />,
     GtkSourceGutter: <GtkSourceGutter />,
@@ -62,6 +121,23 @@ const SOURCE_VIEW_CREATED = Object.entries({
     GtkSourceHoverDisplay: <GtkSourceHoverDisplay />,
     GtkSourceLanguage: <GtkSourceLanguage />,
     GtkSourceStyleScheme: <GtkSourceStyleScheme />,
+    GtkTooltip: <GtkTooltip />,
+    GtkTreeSelection: <GtkTreeSelection />,
+    WebKitAutomationSession: <WebKitAutomationSession />,
+    WebKitClipboardPermissionRequest: <WebKitClipboardPermissionRequest />,
+    WebKitColorChooserRequest: <WebKitColorChooserRequest rgba={new Gdk.RGBA()} />,
+    WebKitDownload: <WebKitDownload />,
+    WebKitEditorState: <WebKitEditorState />,
+    WebKitFaviconDatabase: <WebKitFaviconDatabase />,
+    WebKitHitTestResult: <WebKitHitTestResult />,
+    WebKitNavigationPolicyDecision: <WebKitNavigationPolicyDecision />,
+    WebKitOptionMenu: <WebKitOptionMenu />,
+    WebKitPointerLockPermissionRequest: <WebKitPointerLockPermissionRequest />,
+    WebKitSecurityManager: <WebKitSecurityManager />,
+    WebKitWebResource: <WebKitWebResource />,
+    WebKitWebsiteDataAccessPermissionRequest: <WebKitWebsiteDataAccessPermissionRequest />,
+    WebKitWindowProperties: <WebKitWindowProperties />,
+    WebKitXRPermissionRequest: <WebKitXRPermissionRequest />,
 });
 
 const icons: { name: string; icon: ReactNode }[] = [
@@ -115,8 +191,23 @@ describe("elements of objects only their library creates", () => {
     });
 });
 
-describe.skipIf(future.v3ProvidedObjectErrors)("elements of objects only GtkSourceView creates", () => {
-    it.each(SOURCE_VIEW_CREATED)("constructs %s elements and warns once", async (_name, element) => {
+describe("elements of objects that a prop of their parent holds", () => {
+    it("configure the annotations a source view creates, without a warning", async () => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        const view = createRef<GtkSource.View>();
+        const annotations = createRef<GtkSource.Annotations>();
+        await render(<GtkSourceView ref={view} annotations={<GtkSourceAnnotations ref={annotations} />} />);
+        expect(annotations.current).toBeInstanceOf(GtkSource.Annotations);
+        expect(view.current?.getAnnotations()).toBe(annotations.current);
+        expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe.skipIf(future.v3ProvidedObjectErrors)("elements of objects that have an effect only in their library", () => {
+    it.each(FLAGGED)("constructs %s elements and warns once", async (_name, element) => {
         const stderr = vi.spyOn(process.stderr, "write");
         onTestFinished(() => {
             stderr.mockRestore();
@@ -125,14 +216,26 @@ describe.skipIf(future.v3ProvidedObjectErrors)("elements of objects only GtkSour
         await render(createPortal(element, rootElement));
         expect(stderr).toHaveBeenCalledTimes(1);
     });
+
+    it("refuses a GtkPrintContext element without a warning that it has no effect", async () => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        await expect(render(createPortal(<GtkPrintContext />, rootElement))).rejects.toThrow();
+        expect(stderr).not.toHaveBeenCalled();
+    });
 });
 
 describe.runIf(future.v3ProvidedObjectErrors)(
-    "elements of objects only GtkSourceView creates (future.v3ProvidedObjectErrors)",
+    "elements of objects that have an effect only in their library (future.v3ProvidedObjectErrors)",
     () => {
-        it.each(SOURCE_VIEW_CREATED)("refuses a %s element", async (_name, element) => {
-            await expect(render(createPortal(element, rootElement))).rejects.toThrow();
-        });
+        it.each([...FLAGGED, ["GtkPrintContext", <GtkPrintContext />] as const])(
+            "refuses a %s element",
+            async (_name, element) => {
+                await expect(render(createPortal(element, rootElement))).rejects.toThrow();
+            },
+        );
     },
 );
 
