@@ -1,6 +1,11 @@
 import { useItemFactory, useListModel } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel, GtkListView, GtkSingleSelection } from "@gtkx/jsx/gtk";
+import {
+    GtkLabel,
+    GtkListView,
+    GtkScrolledWindow,
+    GtkSingleSelection,
+} from "@gtkx/jsx/gtk";
 import { useState } from "react";
 
 type Track = { id: string; title: string };
@@ -30,18 +35,20 @@ export function Playlist() {
 
     return (
         <>
-            <GtkListView
-                model={
-                    <GtkSingleSelection
-                        model={model}
-                        selected={playing}
-                        onNotifySelected={(position) => {
-                            setPlayingId(tracks[position]?.id ?? playingId);
-                        }}
-                    />
-                }
-                factory={factory}
-            />
+            <GtkScrolledWindow vexpand>
+                <GtkListView
+                    model={
+                        <GtkSingleSelection
+                            model={model}
+                            selected={playing}
+                            onNotifySelected={(position) => {
+                                setPlayingId(tracks[position]?.id ?? playingId);
+                            }}
+                        />
+                    }
+                    factory={factory}
+                />
+            </GtkScrolledWindow>
             {cells}
         </>
     );

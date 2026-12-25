@@ -215,6 +215,9 @@ type ColumnViewComponent = <T = unknown, S = unknown, I extends string = string>
  * Renders a Gtk.ColumnView from declarative items or sections and a columns array,
  * with controlled selection, expansion, and sorting, per-column header menus,
  * section header rendering, and per-row props such as a screen-reader label.
+ *
+ * The view scrolls only inside a `GtkScrolledWindow`; anywhere else it asks for the height of all its rows. GTK keeps
+ * about 200 items bound around the rows on screen, and each of them has a mounted cell in every visible column.
  */
 const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewProps): ReactNode {
     const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle } = props;

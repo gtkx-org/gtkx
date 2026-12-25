@@ -1,7 +1,7 @@
 import { ListView } from "@gtkx/components";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkDirectoryList, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkDirectoryList, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import {
     createPortal,
     rootElement,
@@ -30,23 +30,25 @@ export function FolderList({ folder }: { folder: Gio.File }) {
                 rootElement,
             )}
             {isLoaded && (
-                <ListView<Gio.FileInfo>
-                    items={items}
-                    selectionMode={Gtk.SelectionMode.MULTIPLE}
-                    selectedIds={selectedIds}
-                    onSelectionChanged={setSelectedIds}
-                    renderItem={({ item }) => (
-                        <GtkLabel
-                            halign={Gtk.Align.START}
-                            marginStart={12}
-                            marginEnd={12}
-                            marginTop={12}
-                            marginBottom={12}
-                        >
-                            {item.getName()}
-                        </GtkLabel>
-                    )}
-                />
+                <GtkScrolledWindow vexpand>
+                    <ListView<Gio.FileInfo>
+                        items={items}
+                        selectionMode={Gtk.SelectionMode.MULTIPLE}
+                        selectedIds={selectedIds}
+                        onSelectionChanged={setSelectedIds}
+                        renderItem={({ item }) => (
+                            <GtkLabel
+                                halign={Gtk.Align.START}
+                                marginStart={12}
+                                marginEnd={12}
+                                marginTop={12}
+                                marginBottom={12}
+                            >
+                                {item.getName()}
+                            </GtkLabel>
+                        )}
+                    />
+                </GtkScrolledWindow>
             )}
         </>
     );

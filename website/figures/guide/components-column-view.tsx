@@ -1,6 +1,6 @@
 import { ColumnView, type ColumnViewColumn } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 
 type Employee = { id: string; name: string; team: string };
@@ -46,18 +46,20 @@ export function EmployeeTable() {
     const [sortOrder, setSortOrder] = useState(Gtk.SortType.ASCENDING);
 
     return (
-        <ColumnView
-            sortColumn={sortColumn}
-            sortOrder={sortOrder}
-            onSortChanged={(column, order) => {
-                setSortColumn(column);
-                setSortOrder(order);
-            }}
-            items={sortEmployees(sortColumn, sortOrder).map((employee) => ({
-                id: employee.id,
-                value: employee,
-            }))}
-            columns={columns}
-        />
+        <GtkScrolledWindow vexpand>
+            <ColumnView
+                sortColumn={sortColumn}
+                sortOrder={sortOrder}
+                onSortChanged={(column, order) => {
+                    setSortColumn(column);
+                    setSortOrder(order);
+                }}
+                items={sortEmployees(sortColumn, sortOrder).map((employee) => ({
+                    id: employee.id,
+                    value: employee,
+                }))}
+                columns={columns}
+            />
+        </GtkScrolledWindow>
     );
 }

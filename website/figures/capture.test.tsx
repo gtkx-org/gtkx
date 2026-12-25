@@ -31,6 +31,7 @@ import { EmployeeTable } from "./guide/components-column-view.js";
 import { ReadingList } from "./guide/components-large-list.js";
 import { Playlist } from "./guide/components-list-hooks.js";
 import { FolderList } from "./guide/components-native-items.js";
+import { DocumentList } from "./guide/components-row-menu-button.js";
 import { CityTable } from "./guide/components-sort-model.js";
 import { SourceTypePicker } from "./guide/components-drop-down.js";
 import { AppMenu } from "./guide/components-menu-widget.js";
@@ -94,16 +95,18 @@ function SampleWindow({
     title,
     width = 360,
     height = 260,
+    actions,
     children,
 }: {
     title: string;
     width?: number;
     height?: number;
+    actions?: ReactNode;
     children: ReactNode;
 }) {
     return (
         <AdwApplication>
-            <AdwApplicationWindow title={title} defaultWidth={width} defaultHeight={height}>
+            <AdwApplicationWindow title={title} defaultWidth={width} defaultHeight={height} actions={actions}>
                 <AdwToolbarView top={<AdwHeaderBar />}>
                     <GtkScrolledWindow>{children}</GtkScrolledWindow>
                 </AdwToolbarView>
@@ -813,6 +816,28 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         {
             prepare: async () => {
                 await screen.findByText("Preview");
+            },
+        },
+    ],
+    [
+        "guide-components-row-menu-button",
+        <SampleWindow
+            title="Row menus"
+            actions={
+                <>
+                    <GSimpleAction name="rename" parameterType={GLib.VariantType.new("s")} />
+                    <GSimpleAction name="delete" parameterType={GLib.VariantType.new("s")} />
+                </>
+            }
+        >
+            <DocumentList />
+        </SampleWindow>,
+        {
+            prepare: async () => {
+                await userEvent.click(
+                    await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Actions for Itinerary" }),
+                );
+                await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Delete" });
             },
         },
     ],

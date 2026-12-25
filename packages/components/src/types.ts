@@ -29,9 +29,10 @@ type ListItem<T = unknown, I extends string = string> = {
      * warning in development when two items of the view share an id, and counts nested items once their row expands.
      * A row keeps its component state, selection and keyboard focus while its id stays among the same siblings, also
      * when it moves, when the first item gets children or the last nested item goes, and when the view goes to another
-     * parent. A view that hides keeps the state of its rows too. A reorder whose moves span more than 4,096 rows is
-     * applied in blocks of that many rows, and a row that moves out of its block remounts and loses its keyboard focus.
-     * When the row that holds the focus leaves, as when its id changes, the focus moves to the row that takes its
+     * parent. A view that hides keeps the state of its rows too. A row that scrolls away loses its component state once
+     * GTK unbinds its item, so state that must last belongs outside the row. A reorder whose moves span more than 4,096
+     * rows is applied in blocks of that many rows, and a row that moves out of its block remounts and loses its keyboard
+     * focus. When the row that holds the focus leaves, as when its id changes, the focus moves to the row that takes its
      * place, and the view keeps its scroll position. An id repeated among siblings pairs rows by their order.
      */
     id: I;
@@ -59,7 +60,10 @@ type ListSection<S = unknown, T = unknown, I extends string = string> = {
     id: string;
     /** Payload handed to the section header renderer as `ListSectionRenderArgs.section`. */
     value: S;
-    /** Items belonging to this section. */
+    /**
+     * Items belonging to this section. A section without items shows no header, because a section of a GTK model holds
+     * at least one item. To keep its header, give it an item that stands for none, such as "No cards".
+     */
     data: ArrayProp<ListItem<T, I>>;
 };
 
@@ -170,7 +174,7 @@ type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
     /**
      * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another object renders
      * its content again in place. By default the content is keyed by its object, and a list item bound to another
-     * object mounts new content.
+     * object mounts new content with new widgets, which costs more when the view scrolls or its model is sorted often.
      */
     shouldRecycle?: boolean | undefined;
 };
@@ -218,7 +222,7 @@ type ItemFactoryOptions<T = unknown> = {
     /**
      * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another item renders
      * its content again in place. By default the content is keyed by its item, and a list item bound to another item
-     * mounts new content.
+     * mounts new content with new widgets, which costs more when the view scrolls or its model is sorted often.
      */
     shouldRecycle?: boolean | undefined;
 };
@@ -275,7 +279,8 @@ type RecyclingProps = {
      * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another item renders
      * its content again in place, without creating new widgets. State that belongs to the item must then live outside
      * the cell. By default the content is keyed by its item's id, and a list item bound to another item mounts new
-     * content. In a {@link ColumnView} it applies to every column.
+     * content with new widgets, which costs more when the view scrolls or its items are sorted often. In a
+     * {@link ColumnView} it applies to every column.
      */
     shouldRecycle?: boolean | undefined;
 };
@@ -481,7 +486,7 @@ type ItemsSourceProps<T, I extends string = string> = {
 type SectionsSourceProps<T, S, I extends string = string> = {
     /** Items grouped under section headers. */
     sections: readonly ListSection<S, T, I>[];
-    /** Renders the header shown above each section. */
+    /** Renders the header shown above each section that has items. */
     renderHeader?: ListSectionRenderer<S> | null | undefined;
 } & Partial<Record<"items", undefined>>;
 

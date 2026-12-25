@@ -131,6 +131,8 @@ export const NoteTab = ({
     <figcaption>Captured from the sample above, in a window that declares its actions and their accelerators. The check mark is the state of <code>win.preview</code>.</figcaption>
 </figure>
 
+A `GtkMenuButton` builds its popover and every item as soon as it has the model. In a list, let the rows share one menu or build a row's menu only when it opens, as [Row menus](/guide/components#row-menus) shows.
+
 ### Widgets in menus
 
 A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the `GtkMenuButton`, `GtkPopoverMenu` or `GtkPopoverMenuBar` showing the menu, as GtkBuilder's `<child type="ID">` does:
