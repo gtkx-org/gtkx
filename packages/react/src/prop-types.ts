@@ -633,9 +633,14 @@ type GtkNotebookPageProps = {
 };
 
 /** Props of a `Gtk.Scale` element. */
-type GtkScaleProps = {
-    /** Marks drawn along the scale, cleared and re-added whenever the list changes. */
+type GtkScaleProps<Self = Gtk.Scale> = {
+    /** Marks drawn along the scale where its range puts them, cleared and re-added whenever the list changes. */
     marks?: ArrayProp<ScaleMark> | null | undefined;
+    /**
+     * Returns the text that the scale shows for a value while `drawValue` is on. A scale without this function shows the
+     * number with `digits` decimal places. GTK also calls it with both ends of the range, to reserve room for the text.
+     */
+    formatValueFunc?: ((scale: Self, value: number) => string) | null | undefined;
 };
 
 /** Props of a `Gtk.ListBox` element. */

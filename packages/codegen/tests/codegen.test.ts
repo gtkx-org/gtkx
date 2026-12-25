@@ -8985,7 +8985,7 @@ describe("generated bindings", () => {
         const consumer = `import { createElement, type ReactNode } from "react";
             import { Settings } from "@gtkx/gi/gio";
             import { Object as GObject, paramSpecInt, ParamFlags, signalConnect, undeclared } from "@gtkx/gi/gobject";
-            import { DrawingArea, Entry, Label, type Widget } from "@gtkx/gi/gtk";
+            import { DrawingArea, Entry, Label, Scale, type Widget } from "@gtkx/gi/gtk";
             import {
                 AdwActionRow, AdwApplication, AdwCarousel, AdwHeaderBar, AdwMultiLayoutView, AdwSwipeTracker,
                 AdwToolbarView,
@@ -8994,8 +8994,8 @@ describe("generated bindings", () => {
             import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
             import {
                 GtkButton, GtkColorChooserWidget, GtkDrawingArea,
-                type GtkDrawingAreaProps, GtkEntry, GtkFrame, GtkLabel, GtkOverlay, GtkPopoverMenu, GtkStack, GtkStackSwitcher,
-                GtkSwitch, GtkTextView,
+                type GtkDrawingAreaProps, GtkEntry, GtkFrame, GtkLabel, GtkOverlay, GtkPopoverMenu, GtkScale,
+                type GtkScaleProps, GtkStack, GtkStackSwitcher, GtkSwitch, GtkTextView,
             } from "@gtkx/jsx/gtk";
             import { createElementComponent } from "@gtkx/react";
             import { registerClass } from "@gtkx/runtime";
@@ -9010,6 +9010,11 @@ describe("generated bindings", () => {
             type ChartArea = InstanceType<typeof ChartArea>;
             const Chart = createElementComponent<GtkDrawingAreaProps<ChartArea>>("ExactChartArea", ChartArea);
             declare const chartProps: GtkDrawingAreaProps<ChartArea>;
+            class GainScaleBase extends Scale {
+                unit = "dB";
+            }
+            const GainScale = registerClass(GainScaleBase, { typeName: "ExactGainScale" });
+            const Gain = createElementComponent<GtkScaleProps<InstanceType<typeof GainScale>>>("ExactGainScale", GainScale);
             class GaugeBase extends GObject {
                 declare maxValue: number;
                 declare maxDPI: number;
@@ -9023,6 +9028,8 @@ describe("generated bindings", () => {
             });
             export const plain = createElement(GtkDrawingArea, { drawFunc: (area: DrawingArea) => area.queueDraw() });
             export const plainChart = createElement(Chart, { drawFunc: (area: DrawingArea) => area.queueDraw() });
+            export const plainScale = createElement(GtkScale, { formatValueFunc: (scale, value) => value.toFixed(scale.digits) });
+            export const gain = createElement(Gain, { formatValueFunc: (scale, value) => value + scale.unit });
             export const named = createElement(GtkLabel, { mnemonicWidget: new Entry() });
             export const shown = createElement(GtkFrame, { labelWidget: createElement(GtkLabel) });
             export const docked = createElement(DockPanel, { child: createElement(GtkLabel) });

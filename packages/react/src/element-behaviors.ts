@@ -1435,6 +1435,41 @@ const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
     },
 };
 
+const scalesPlacingMarks: WeakSet<Gtk.Scale> = new WeakSet();
+
+/**
+ * Places the marks of `scale` again when its range changes, or once the scale is back on screen.
+ *
+ * TODO: GTK 4.22 allocates only the trough of a scale whose range changes, so its marks stay where the former range put
+ * them. Remove once a GTK release allocates the marks too and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2386
+ */
+const placeMarksInRange = (scale: Gtk.Scale): void => {
+    if (scalesPlacingMarks.has(scale)) {
+        return;
+    }
+
+    scalesPlacingMarks.add(scale);
+    let adjustment: Gtk.Adjustment | null = null;
+
+    const allocateMarks = (): void => {
+        for (let child = scale.getFirstChild(); child !== null; child = child.getNextSibling()) {
+            if (child.getCssName() === "marks") {
+                child.queueAllocate();
+            }
+        }
+    };
+
+    const followAdjustment = (): void => {
+        adjustment?.off("changed", allocateMarks);
+        adjustment = scale.getMapped() ? scale.getAdjustment() : null;
+        adjustment?.on("changed", allocateMarks);
+        allocateMarks();
+    };
+    scale.on("map", followAdjustment).on("unmap", followAdjustment).on("notify::adjustment", followAdjustment);
+    followAdjustment();
+};
+
 /**
  * Formats the value of a realized spin button again with the new `onOutput` handler a render gives it, as GTK does when
  * the value changes, unless the user is editing its text.
@@ -2040,11 +2075,19 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             list<Gtk.Scale, ScaleMark>("marks", {
                 add: (scale, mark) => {
                     scale.addMark(mark.value ?? 0, mark.position, mark.markup ?? null);
+                    placeMarksInRange(scale);
                 },
                 clear: (scale) => {
                     scale.clearMarks();
                 },
             }),
+            value<Gtk.Scale, Gtk.ScaleFormatValueFunc | null>(
+                "formatValueFunc",
+                (scale, format) => {
+                    scale.setFormatValueFunc(format);
+                },
+                null,
+            ),
         ],
     },
     GtkCalendar: {
