@@ -37,6 +37,7 @@
         "packages/e2e/gtkx.controlled-restore.config.ts",
         "packages/e2e/gtkx.controlled-props.config.ts",
         "packages/e2e/gtkx.invalid-text-errors.config.ts",
+        "packages/e2e/gtkx.provided-object-errors.config.ts",
         "packages/e2e/gtkx.real-key-events.config.ts",
         "packages/e2e/gtkx.setting-write-errors.config.ts",
         "packages/e2e/gtkx.style-manager-element-errors.config.ts",

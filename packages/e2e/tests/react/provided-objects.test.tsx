@@ -17,11 +17,23 @@ import {
     GInetAddress,
 } from "@gtkx/jsx/gio";
 import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
+import {
+    GtkSourceAnnotations,
+    GtkSourceCompletionContext,
+    GtkSourceGutter,
+    GtkSourceGutterLines,
+    GtkSourceHover,
+    GtkSourceHoverContext,
+    GtkSourceHoverDisplay,
+    GtkSourceLanguage,
+    GtkSourceStyleScheme,
+} from "@gtkx/jsx/gtksource";
 import { createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { createElement, type JSX, type ReactNode } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { future } from "virtual:gtkx-config";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 
 const LIBRARY_CREATED = [
     GAppInfoMonitor,
@@ -39,6 +51,18 @@ const LIBRARY_CREATED = [
     GdkPixbufSimpleAnimIter,
     GtkStyleContext,
 ];
+
+const SOURCE_VIEW_CREATED = Object.entries({
+    GtkSourceAnnotations: <GtkSourceAnnotations />,
+    GtkSourceCompletionContext: <GtkSourceCompletionContext />,
+    GtkSourceGutter: <GtkSourceGutter />,
+    GtkSourceGutterLines: <GtkSourceGutterLines />,
+    GtkSourceHover: <GtkSourceHover />,
+    GtkSourceHoverContext: <GtkSourceHoverContext />,
+    GtkSourceHoverDisplay: <GtkSourceHoverDisplay />,
+    GtkSourceLanguage: <GtkSourceLanguage />,
+    GtkSourceStyleScheme: <GtkSourceStyleScheme />,
+});
 
 const icons: { name: string; icon: ReactNode }[] = [
     { name: "empty", icon: createElement(GtkDragIcon) },
@@ -90,6 +114,27 @@ describe("elements of objects only their library creates", () => {
         await expect(render(createPortal(createElement(name), rootElement))).rejects.toThrow();
     });
 });
+
+describe.skipIf(future.v3ProvidedObjectErrors)("elements of objects only GtkSourceView creates", () => {
+    it.each(SOURCE_VIEW_CREATED)("constructs %s elements and warns once", async (_name, element) => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        await render(createPortal(element, rootElement));
+        await render(createPortal(element, rootElement));
+        expect(stderr).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe.runIf(future.v3ProvidedObjectErrors)(
+    "elements of objects only GtkSourceView creates (future.v3ProvidedObjectErrors)",
+    () => {
+        it.each(SOURCE_VIEW_CREATED)("refuses a %s element", async (_name, element) => {
+            await expect(render(createPortal(element, rootElement))).rejects.toThrow();
+        });
+    },
+);
 
 describe("constructors of objects that crash the process when they are used", () => {
     it("throw for a class that only its library's functions create", () => {

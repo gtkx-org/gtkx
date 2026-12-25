@@ -32,6 +32,8 @@ const INVALID_TEXT_TEST = "tests/react/invalid-text.test.tsx";
 
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
 
+const PROVIDED_OBJECTS_TEST = "tests/react/provided-objects.test.tsx";
+
 const VIM_INPUT_METHOD_TEST = "tests/react/vim-input-method.test.tsx";
 
 const project = (name: string, include: string[], configFile?: string, exclude: string[] = []) =>
@@ -81,6 +83,11 @@ export default defineConfig({
                 "gtkx.child-placement-errors.config.ts",
             ),
             project("react-e2e-closed-reply-descriptors", [DBUS_TEST], "gtkx.closed-reply-descriptors.config.ts"),
+            project(
+                "react-e2e-provided-object-errors",
+                [PROVIDED_OBJECTS_TEST],
+                "gtkx.provided-object-errors.config.ts",
+            ),
             project("react-e2e-real-key-events", [VIM_INPUT_METHOD_TEST], "gtkx.real-key-events.config.ts"),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],

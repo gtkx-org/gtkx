@@ -82,7 +82,7 @@ const appendCandidateExport = (
 
 const collectCandidateExports = (collector: ExportCollector, options: CandidateExportOptions): void => {
     for (const candidate of options.intrinsicElements) {
-        if (!isMountableElement(candidate)) {
+        if (!isMountableElement(options.library, candidate)) {
             continue;
         }
 

@@ -858,6 +858,20 @@ type FutureOptions = {
      * checks, and `emit` takes any arguments for a declared signal
      */
     v3ExactHandlerTypes?: boolean | undefined;
+    /**
+     * Whether an element throws when it constructs an object that GtkSourceView uses only when the library creates it:
+     * `GtkSourceAnnotations`, `GtkSourceCompletionContext`, `GtkSourceGutter`, `GtkSourceGutterLines`,
+     * `GtkSourceHover`, `GtkSourceHoverContext`, `GtkSourceHoverDisplay`, `GtkSourceLanguage` or
+     * `GtkSourceStyleScheme`. The generated bindings then have no JSX element for these types. Configure the object that
+     * the library provides instead, such as the one `getHover()` returns on the ref of a `GtkSourceView`.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * @defaultValue `false`: the element constructs an object that changes nothing in a source view, and GTKX logs a
+     * warning in development
+     */
+    v3ProvidedObjectErrors?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -910,6 +924,7 @@ type ResolvedConfig = {
         v3InvalidTextErrors: boolean;
         v3AsyncVfuncs: boolean;
         v3ExactHandlerTypes: boolean;
+        v3ProvidedObjectErrors: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1102,6 +1117,7 @@ const futureSchema = z.strictObject({
     v3InvalidTextErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3AsyncVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactHandlerTypes: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ProvidedObjectErrors: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1304,6 +1320,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3InvalidTextErrors: config.future?.v3InvalidTextErrors === true,
         v3AsyncVfuncs: config.future?.v3AsyncVfuncs === true,
         v3ExactHandlerTypes: config.future?.v3ExactHandlerTypes === true,
+        v3ProvidedObjectErrors: config.future?.v3ProvidedObjectErrors === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

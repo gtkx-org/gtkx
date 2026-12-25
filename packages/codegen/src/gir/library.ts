@@ -58,6 +58,7 @@ const BINDING_FLAGS = [
     "v3ExactPropTypes",
     "v3AsyncVfuncs",
     "v3ExactHandlerTypes",
+    "v3ProvidedObjectErrors",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -80,6 +81,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3ExactPropTypes: future?.v3ExactPropTypes === true,
     v3AsyncVfuncs: future?.v3AsyncVfuncs === true,
     v3ExactHandlerTypes: future?.v3ExactHandlerTypes === true,
+    v3ProvidedObjectErrors: future?.v3ProvidedObjectErrors === true,
 });
 
 const INTERNAL_NS_ID = 0;
