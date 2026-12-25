@@ -18,7 +18,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useLayoutEffect, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { future } from "virtual:gtkx-config";
 
 type FadingProps = { ref?: Ref<Gtk.Label | null>; opacity?: number };
@@ -304,6 +304,24 @@ describe("animated - accessible props", () => {
         expect(screen.getByText("7")).toHaveAccessibleName("7 overdue cards");
         expect(screen.getByText("8")).toHaveAccessibleName("8 cards in total");
         expect(bar).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "7 of 10 cards");
+    });
+
+    it("writes no accessible attribute when a spring moves a prop that changes none", async () => {
+        const shown = new SpringValue(1);
+        await render(<AnimatedButton name="card" opacity={shown} accessibleLabel="Card" accessibleDescription="Due" />);
+        const card = screen.getByName("card");
+        const update = vi.spyOn(Gtk.Widget.prototype, "updateProperty");
+        onTestFinished(() => {
+            update.mockRestore();
+        });
+        shown.set(0);
+
+        await waitFor(() => {
+            expect(card).toHaveObjectProperty("opacity", 0);
+        });
+
+        expect(update).not.toHaveBeenCalled();
+        expect(card).toHaveAccessibleName("Card");
     });
 });
 

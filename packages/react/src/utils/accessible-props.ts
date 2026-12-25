@@ -2,6 +2,7 @@ import type { ArrayProp } from "@gtkx/runtime";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { Props } from "../reconciler/registry.js";
 import { runPropWrite } from "../reconciler/commit-errors.js";
+import { isWidgetProperty, type TypeInfo } from "../reconciler/metadata.js";
 
 /**
  * Accessibility props available on every widget. Each member maps to a GTK4 accessible attribute
@@ -184,6 +185,38 @@ const ACCESSIBLE_PROP_MAP: Record<keyof AccessibleProps, AccessibleDescriptor> =
     accessibleSetSize: buildRelation(Gtk.AccessibleRelation.SET_SIZE),
 };
 
+/**
+ * The properties of GtkWidget that no accessible attribute depends on. The others, such as `sensitive` and
+ * `tooltipMarkup`, set one, and GTK does not say which properties of its other types do, so none of those is listed.
+ */
+const NEUTRAL_WIDGET_PROPS = new Set([
+    "canFocus",
+    "canTarget",
+    "cssClasses",
+    "cursor",
+    "focusOnClick",
+    "focusable",
+    "halign",
+    "hasTooltip",
+    "heightRequest",
+    "hexpand",
+    "hexpandSet",
+    "layoutManager",
+    "limitEvents",
+    "marginBottom",
+    "marginEnd",
+    "marginStart",
+    "marginTop",
+    "name",
+    "opacity",
+    "overflow",
+    "receivesDefault",
+    "valign",
+    "vexpand",
+    "vexpandSet",
+    "widthRequest",
+]);
+
 function buildProperty(property: Gtk.AccessibleProperty): AccessiblePropertyDescriptor {
     return {
         kind: "property",
@@ -206,6 +239,13 @@ function buildRelation(relation: Gtk.AccessibleRelation): AccessibleRelationDesc
 }
 
 const isAccessibleProp = (name: string): name is keyof AccessibleProps => Object.hasOwn(ACCESSIBLE_PROP_MAP, name);
+
+/**
+ * Whether writing the prop `name` leaves every accessible attribute of an element of the type `info` describes as it
+ * is. A property of the same name that a subclass declares itself may set one.
+ */
+const isNeutralWidgetProp = (info: TypeInfo, name: string): boolean =>
+    NEUTRAL_WIDGET_PROPS.has(name) && isWidgetProperty(info, name);
 
 const hasAccessibleProps = (props: Props): boolean => {
     for (const name in props) {
@@ -301,4 +341,11 @@ const updateAccessibleProps = (widget: Gtk.Accessible, oldProps: Props, newProps
     resetRemovedProps(widget, oldProps, newProps);
 };
 
-export { isAccessibleProp, hasAccessibleProps, applyAccessibleProps, updateAccessibleProps, type AccessibleProps };
+export {
+    isAccessibleProp,
+    isNeutralWidgetProp,
+    hasAccessibleProps,
+    applyAccessibleProps,
+    updateAccessibleProps,
+    type AccessibleProps,
+};

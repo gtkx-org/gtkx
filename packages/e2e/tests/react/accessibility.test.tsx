@@ -1,8 +1,9 @@
 import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwActionRow, AdwComboRow, AdwPreferencesGroup, AdwPreferencesPage } from "@gtkx/jsx/adw";
+import { AdwActionRow, AdwAvatar, AdwComboRow, AdwPreferencesGroup, AdwPreferencesPage } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
@@ -19,6 +20,8 @@ import {
     GtkTextView,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { act, getWidgetText, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, type Ref, useImperativeHandle, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -29,6 +32,65 @@ type AccessibleProbeProps = { show: boolean; ariaRef: RefObject<Gtk.Label | null
 type DescribedRowsProps = { round: number; changed: number; rowRefs: RefObject<Gtk.Label | null>[] };
 
 const DESCRIBED_ROWS = 20;
+
+const AUTHORED = {
+    accessibleDescription: "Tasks done this week",
+    accessibleLabel: "Progress",
+    accessibleValueNow: 3,
+    accessibleValueText: "Three of four",
+};
+
+const getNeutralProps = () => ({
+    canFocus: false,
+    canTarget: false,
+    cssClasses: ["dimmed"],
+    cursor: Gdk.Cursor.newFromName("pointer", null),
+    focusOnClick: false,
+    focusable: true,
+    halign: Gtk.Align.START,
+    hasTooltip: true,
+    heightRequest: 40,
+    hexpand: true,
+    hexpandSet: true,
+    layoutManager: new Gtk.BinLayout(),
+    limitEvents: true,
+    marginBottom: 1,
+    marginEnd: 2,
+    marginStart: 3,
+    marginTop: 4,
+    name: "progress",
+    opacity: 0.5,
+    overflow: Gtk.Overflow.HIDDEN,
+    receivesDefault: true,
+    valign: Gtk.Align.END,
+    vexpand: true,
+    vexpandSet: true,
+    widthRequest: 80,
+});
+
+class NamedGaugeBase extends Gtk.Widget {
+    declare private currentName: string | undefined;
+
+    override get name(): string {
+        return this.currentName ?? "";
+    }
+
+    override set name(value: string) {
+        this.currentName = value;
+        this.updateProperty([Gtk.AccessibleProperty.LABEL], [value]);
+    }
+}
+
+const NamedGauge = registerClass(NamedGaugeBase, {
+    typeName: "GtkxNamedGauge",
+    properties: { name: GObject.ParamSpec.override("name", Gtk.Widget) },
+});
+
+const NamedGaugeElement = createElementComponent<{
+    ref?: Ref<Gtk.Widget | null>;
+    name: string;
+    accessibleLabel: string;
+}>("GtkxNamedGauge", NamedGauge);
 
 const Count = ({ ref }: { ref: Ref<(count: number) => void> }): ReactNode => {
     const [count, setCount] = useState(1);
@@ -305,6 +367,56 @@ describe("accessible props across re-renders", () => {
 
         expect(ref.current?.getLabel()).toBe("2");
         expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Total");
+    });
+
+    it.each([
+        ["GtkLabel", GtkLabel],
+        ["GtkButton", GtkButton],
+        ["GtkProgressBar", GtkProgressBar],
+        ["GtkDropDown", GtkDropDown],
+        ["AdwAvatar", AdwAvatar],
+    ])("writes no accessible attribute of a %s for props that change none", async (_name, Element) => {
+        const { rerender } = await render(<Element {...AUTHORED} />);
+        const update = spyOnAccessibleWrites();
+
+        await rerender(<Element {...AUTHORED} {...getNeutralProps()} />);
+
+        const widget = screen.getByLabelText("Progress");
+        expect(widget).toHaveObjectProperty("marginTop", 4);
+        expect(update).not.toHaveBeenCalled();
+        expect(widget).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, "Tasks done this week");
+        expect(widget).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_NOW, 3);
+        expect(widget).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "Three of four");
+    });
+
+    it.each([
+        ["tooltipMarkup", { tooltipMarkup: "<b>Send</b>" }],
+        ["sensitive", { sensitive: false }],
+        ["visible", { visible: false }],
+    ])("holds authored accessible props while %s changes, which sets one", async (_name, changed) => {
+        const ref = createRef<Gtk.Button>();
+        const authored = {
+            accessibleDescription: "Sends the form",
+            accessibleDisabled: false,
+            accessibleHidden: false,
+        };
+        const { rerender } = await render(<GtkButton ref={ref} {...authored} />);
+
+        await rerender(<GtkButton ref={ref} {...authored} {...changed} />);
+
+        expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, "Sends the form");
+        expect(ref.current).toHaveAccessibleState(Gtk.AccessibleState.DISABLED, false);
+        expect(ref.current).toHaveAccessibleState(Gtk.AccessibleState.HIDDEN, false);
+    });
+
+    it("holds an authored accessible label while a property that a subclass redeclares changes", async () => {
+        const ref = createRef<Gtk.Widget>();
+        const { rerender } = await render(<NamedGaugeElement ref={ref} name="cpu" accessibleLabel="Processor" />);
+
+        await rerender(<NamedGaugeElement ref={ref} name="gpu" accessibleLabel="Processor" />);
+
+        expect(ref.current).toHaveObjectProperty("name", "gpu");
+        expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Processor");
     });
 
     it("puts back an accessible prop app code changed at the next commit that writes the element", async () => {
