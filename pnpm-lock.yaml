@@ -707,8 +707,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       '@types/hosted-git-info':
-        specifier: ^3.0.5
-        version: 3.0.5
+        specifier: ^10.1.0
+        version: 10.1.0
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
@@ -4310,8 +4310,8 @@ packages:
   '@types/hast@3.0.5':
     resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
 
-  '@types/hosted-git-info@3.0.5':
-    resolution: {integrity: sha512-Dmngh7U003cOHPhKGyA7LWqrnvcTyILNgNPmNCxlx7j8MIi54iBliiT8XqVLIQ3GchoOjVAyBzNJVyuaJjqokg==}
+  '@types/hosted-git-info@10.1.0':
+    resolution: {integrity: sha512-E2HciuBQDUASaDWeg69UaIaiQF0afadblRtlhVqPYFbZyYMVVcJ94Z4cgRwa3XKRtm4TXex6qTk+yIdMkGEH3w==}
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
@@ -9907,7 +9907,9 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
 
-  '@types/hosted-git-info@3.0.5': {}
+  '@types/hosted-git-info@10.1.0':
+    dependencies:
+      '@types/node': 26.6.11
 
   '@types/json-schema@7.0.15': {}
 
