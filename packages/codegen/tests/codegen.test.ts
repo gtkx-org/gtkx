@@ -1591,6 +1591,46 @@ describe("generated bindings", () => {
         expect(writeDocs(options).isRegenerated).toBe(false);
     });
 
+    it("documents everything but elements while a module that declares element props does not compile", () => {
+        using directory = createProject();
+        const props = join(directory.path, "props.ts");
+        writeFileSync(props, "export interface CustomProps { caption: Missing }");
+        const reference = loadApiReference({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            props: { GApplication: { module: "./props.js", export: "CustomProps" } },
+        });
+        expect(reference.lookup("Gio.Application")).toMatchObject({ outcome: "page", symbol: { kind: "class" } });
+        expect(() => reference.lookup("GApplication")).toThrow();
+        writeFileSync(props, "export interface CustomProps { caption: string }");
+        const page = reference.lookup("GApplication");
+        expect(page.outcome === "page" ? page.markdown : "").toContain("### `caption`");
+        expect(reference.hasFreshInputs()).toBe(true);
+        writeFileSync(props, "export interface CustomProps { replacement: string }");
+        expect(reference.hasFreshInputs()).toBe(false);
+    });
+
+    it("documents element props that import a package whose own declarations do not compile", () => {
+        using directory = createProject();
+        const captions = join(directory.path, "node_modules", "captions");
+        mkdirSync(captions, { recursive: true });
+        writeFileSync(join(captions, "package.json"), JSON.stringify({ name: "captions", types: "./index.d.ts" }));
+        writeFileSync(join(captions, "index.d.ts"), "export interface Caption { text: string; style: Missing }");
+        writeFileSync(
+            join(directory.path, "props.ts"),
+            'import type { Caption } from "captions"; export interface CustomProps { caption: Caption }',
+        );
+        const reference = loadApiReference({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            props: { GApplication: { module: "./props.js", export: "CustomProps" } },
+        });
+        const page = reference.lookup("GApplication");
+        expect(page.outcome === "page" ? page.markdown : "").toContain("### `caption`");
+    });
+
     it("documents the default prop of a configured controlled prop", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
