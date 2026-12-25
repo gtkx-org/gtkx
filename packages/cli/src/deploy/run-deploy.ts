@@ -25,6 +25,7 @@ import {
 } from "../i18n/catalogs.js";
 import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
+import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
 import { unwrittenMinimums } from "./depends.js";
 import { renderDesktopEntry } from "./freedesktop/desktop-entry.js";
@@ -567,6 +568,7 @@ const regenerate = async (options: DeployOptions, plan: DeployPlan): Promise<Dep
 
     await ensureGenerated(options.cwd, {
         shouldAnnounce: true,
+        shouldExitOnSignal: true,
         mode: BUILD_MODE,
         configFile: options.configFile,
     });
@@ -597,6 +599,7 @@ const runDeploy = async (options: DeployOptions): Promise<void> => {
     });
 
     const plan = await regenerate(options, planned);
+    using _signals = exitOnSignal();
     assertRecordedLibraries(plan.loaded.root);
     const settings = await settingsFor(plan, options, plan.arches[0]);
     warnLibraryMinimums(plan.targets, settings);

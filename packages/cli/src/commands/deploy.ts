@@ -3,7 +3,6 @@ import { DEFAULT_TARGETS, KNOWN_NAMES } from "../deploy/registry.js";
 import { runDeploy } from "../deploy/run-deploy.js";
 import { KNOWN_ARCH_NAMES } from "../deploy/settings/arch.js";
 import { configArg, entryArg } from "../internal/entry-arg.js";
-import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { getListOption } from "../internal/list-option.js";
 import { resolveProject } from "../internal/prepare-project.js";
 
@@ -45,7 +44,6 @@ const deploy = defineCommand({
         },
     },
     async run({ args, rawArgs }) {
-        using _signals = exitOnSignal();
         const { cwd, entry, configFile } = await resolveProject(args, DEPLOY_MODE, {
             name: "deploy",
             forwardsApplicationArgs: false,
