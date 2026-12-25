@@ -31,7 +31,6 @@ const build = defineCommand({
         },
     },
     async run({ args }) {
-        using _signals = exitOnSignal();
         const cwd = resolveCwd(args);
         const context = await resolveCodegenContext(cwd, {
             mode: BUILD_MODE,
@@ -44,7 +43,8 @@ const build = defineCommand({
         }
 
         const entry = context.isApplication ? resolveEntry(cwd, args.entry, BUILD_COMMAND) : null;
-        await ensureGeneratedIn(context, { shouldAnnounce: true, mode: BUILD_MODE });
+        await ensureGeneratedIn(context, { shouldAnnounce: true, shouldExitOnSignal: true, mode: BUILD_MODE });
+        using _signals = exitOnSignal();
         const outDir = resolveBuildOutDir(
             cwd,
             args.out,

@@ -1,6 +1,6 @@
 import { isProcessAlive, type ProcessIdentity, readProcessIdentity } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
-import { type ChildProcess, fork, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, fork, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     chmodSync,
@@ -13,6 +13,7 @@ import {
     statSync,
     writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
@@ -773,11 +774,17 @@ const DEPLOY_CONFIG = {
     },
 };
 
-const createDeployProject = () => {
-    const project = createProject(DEPLOY_CONFIG);
-    linkWorkspaceBindings(project.root);
+const createDeployableProject = (config: Record<string, unknown> = {}) => {
+    const project = createProject({ ...DEPLOY_CONFIG, ...config });
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
+    return project;
+};
+
+const createDeployProject = () => {
+    const project = createDeployableProject();
+    linkWorkspaceBindings(project.root);
     const writeTool = (source: string): void => {
         project.write("tools/nfpm.mjs", `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\n${source}`);
         chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
@@ -878,10 +885,26 @@ describe("interrupted commands", () => {
         expect(stagedOutputs(project.root)).toEqual([]);
     });
 
-    it.each(["codegen", "dev", "storybook"])(
+    it.each([["build"], ["deploy", "--print-manifests"]])(
+        "ends gtkx %s while it generates bindings",
+        async (command, ...args) => {
+            using project = createDeployableProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["gir"] });
+            const girFile = join(project.root, "gir/Probe-1.0.gir");
+            mkdirSync(join(project.root, "gir"));
+            execFileSync("mkfifo", [girFile]);
+
+            const running = startCommand(project.root, command, ...args);
+            await using _gir = await open(girFile, "w");
+            running.child.kill("SIGINT");
+
+            expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
+        },
+    );
+
+    it.each(["build", "codegen", "deploy", "dev", "storybook"])(
         "removes the staging folder of gtkx %s interrupted while it extracts messages",
         async (command) => {
-            using project = createProject();
+            using project = createDeployableProject();
             const readyPath = join(project.root, "ready.txt");
             const tools = join(project.root, "tools");
             const stagedMessages = (): string[] => globSync(".gtkx/i18n-*", { cwd: project.root });
