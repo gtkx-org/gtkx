@@ -25,6 +25,7 @@ import { act, render, type RenderResult, screen, waitFor } from "@gtkx/testing";
 import { Activity, createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
+import { findShownDialog } from "../helpers/shown-dialog.js";
 
 type DialogProps = { onClosed: () => void };
 type DialogCase = { name: string; Dialog: (props: DialogProps) => ReactNode };
@@ -89,21 +90,6 @@ const App = ({ children }: { children: (onClosed: () => void) => ReactNode }) =>
 };
 
 const renderAnimated = (element: ReactNode) => render(element, { areAnimationsEnabled: true });
-
-const findShownDialog = async (content: Gtk.Widget): Promise<Adw.Dialog> => {
-    const dialog = content.getAncestor(Adw.Dialog);
-
-    if (!(dialog instanceof Adw.Dialog)) {
-        throw new Error("The content is not in a dialog");
-    }
-
-    await waitFor(() => {
-        expect(dialog.getChild()?.getOpacity()).toBe(1);
-        expect(content.getChildVisible() && content.getMapped()).toBe(true);
-    });
-
-    return dialog;
-};
 
 const isInDialogAtUnmap = (dialog: Adw.Dialog, content: Gtk.Widget): Promise<boolean> =>
     new Promise((resolve) => {
