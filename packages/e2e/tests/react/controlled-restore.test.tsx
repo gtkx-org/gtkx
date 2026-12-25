@@ -27,9 +27,12 @@ import {
     GtkStringList,
     GtkSwitch,
     GtkTextBuffer,
+    GtkTextChildAnchor,
+    GtkTextTag,
     GtkTextView,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
+import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { act, render, screen, type TypeOptions, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
@@ -198,6 +201,29 @@ const BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     read: viewText,
 };
 
+const BUFFER_CHILDREN: ControlledCase<boolean | number | string> = {
+    ...BUFFER_TEXT,
+    name: "GtkTextBuffer children",
+    field: ({ value, onUserChange }) => (
+        <GtkTextView ref={textViewRef}>
+            <GtkTextBuffer onChanged={(buffer) => onUserChange(buffer.text)}>
+                <GtkTextTag weight={Pango.Weight.BOLD}>{value}</GtkTextTag>
+            </GtkTextBuffer>
+        </GtkTextView>
+    ),
+};
+const SOURCE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
+    ...BUFFER_TEXT,
+    name: "GtkSourceBuffer text",
+    field: ({ value, onUserChange }) => (
+        <GtkSourceView
+            ref={(view) => {
+                textViewRef.current = view;
+            }}
+            buffer={<GtkSourceBuffer text={value as string} onChanged={(buffer) => onUserChange(buffer.text)} />}
+        />
+    ),
+};
 const WHOLE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     ...BUFFER_TEXT,
     name: "GtkTextBuffer text with what its tags hide",
@@ -496,6 +522,19 @@ const renderBufferedEntry = async (): Promise<{ changes: string[]; writeBuffer: 
     };
 };
 
+const pressWhile = async (key: string, canPress: () => boolean): Promise<string[]> => {
+    const texts: string[] = [];
+
+    while (canPress() && texts.length < 10) {
+        await userEvent.keyboard(mounted(textViewRef), key);
+        texts.push(viewText());
+    }
+
+    return texts;
+};
+const undoAll = () => pressWhile(UNDO, () => mounted(textViewRef).getBuffer().canUndo);
+const redoAll = () => pressWhile(REDO, () => mounted(textViewRef).getBuffer().canRedo);
+
 const renderEditor = async (): Promise<(text: string) => Promise<void>> => {
     const writes: ((text: string) => void)[] = [];
     const Editor = (): ReactNode => {
@@ -779,6 +818,69 @@ describe("controlled props", () => {
             await renderText("loaded");
             await userEvent.keyboard(mounted(textViewRef), UNDO);
             expect(viewText()).toBe("loaded");
+        });
+
+        describe.each([BUFFER_TEXT, BUFFER_CHILDREN, SOURCE_BUFFER_TEXT])("$name", (testCase) => {
+            it("undoes and redoes each edit with the text its handler renders", async () => {
+                await renderField(testCase, "", upperCase);
+                await userEvent.type(mounted(textViewRef), "ab");
+                expect(await undoAll()).toEqual(["A", ""]);
+                expect(await redoAll()).toEqual(["A", "AB"]);
+            });
+
+            it("undoes typing over a selection with the text its handler renders", async () => {
+                await renderField(testCase, "ONE TWO", upperCase);
+                await userEvent.type(mounted(textViewRef), "x", { initialSelectionStart: 4, initialSelectionEnd: 7 });
+                expect(viewText()).toBe("ONE X");
+                expect(await undoAll()).toEqual(["ONE TWO"]);
+            });
+
+            it("undoes and redoes the edits around a character its handler refuses", async () => {
+                await renderField(testCase, "", digitsOnly);
+                await userEvent.type(mounted(textViewRef), "1a2");
+                expect(viewText()).toBe("12");
+                expect((await undoAll()).at(-1)).toBe("");
+                expect((await redoAll()).at(-1)).toBe("12");
+            });
+        });
+
+        it("leaves the steps of a buffer whose text the app does not render to GTK", async () => {
+            await render(<GtkTextView ref={textViewRef} buffer={<GtkTextBuffer defaultText="one two" />} />);
+            await userEvent.type(mounted(textViewRef), "x", { initialSelectionStart: 4, initialSelectionEnd: 7 });
+            expect(await undoAll()).toEqual(["one ", "one two"]);
+        });
+
+        it("starts over when a handler renders an image, which GTK's history does not record", async () => {
+            const icon = lookupIconPaintable("folder-symbolic");
+            const Editor = (): ReactNode => {
+                const [text, setText] = useState("");
+
+                return (
+                    <GtkTextView ref={textViewRef}>
+                        <GtkTextBuffer onChanged={(buffer) => setText(buffer.text)}>
+                            {text.endsWith(":x:") ? <GtkTextChildAnchor paintable={icon} /> : text}
+                        </GtkTextBuffer>
+                    </GtkTextView>
+                );
+            };
+            await render(<Editor />);
+            await userEvent.type(mounted(textViewRef), ":x:");
+            const buffer = mounted(textViewRef).getBuffer();
+            expect(countPaintables(buffer)).toBe(1);
+            expect(buffer.canUndo).toBe(false);
+        });
+
+        it("takes edits after the app turns the history off and on as an edit ends", async () => {
+            await renderField(BUFFER_TEXT, "", upperCase);
+            const buffer = mounted(textViewRef).getBuffer();
+            await act(() => {
+                buffer.insertInteractiveAtCursor("a", -1, true);
+                buffer.enableUndo = false;
+                buffer.enableUndo = true;
+            });
+            await userEvent.type(mounted(textViewRef), "b", { shouldFocus: false });
+            expect(viewText()).toBe("AB");
+            expect(await undoAll()).toEqual(["A"]);
         });
     });
 });

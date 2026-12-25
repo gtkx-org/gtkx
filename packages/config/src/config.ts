@@ -417,9 +417,8 @@ type FutureOptions = {
      * leaves the selection or the expansion to the user, as leaving `selectedId` out of `DropDown` does.
      *
      * A text buffer keeps its undo history: the text GTKX writes back after an edit, whether it restores the old text
-     * or shows text the handler transformed, is recorded as an edit. Text the app renders on its own, such as a newly
-     * opened file, replaces the history. A handler that rewrites or rejects text blocks Undo at that edit, as a
-     * controlled input that rewrites its value does in a browser.
+     * or shows text the handler transformed, belongs to that edit, so one undo takes back both. An undo of an edit that
+     * GTKX restored changes nothing. Text the app renders on its own, such as a newly opened file, replaces the history.
      *
      * GTKX refuses the close request of a window given `visible`; an `onCloseRequest` handler that returns `true`
      * still keeps the window as it is, and once `visible` is removed, the window closes. With `hideOnClose`, GTK hides
