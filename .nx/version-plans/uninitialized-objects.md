@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-The methods that a registered class inherits from a library's `Gio.Initable` or `Gio.AsyncInitable` class, such as `UDisks.Client`, now throw until `init` or `initAsync` succeeds. Some of them ended the process.
+On a registered class that extends a library's `Gio.Initable` or `Gio.AsyncInitable` class, such as `UDisks.Client`, the library's methods and most reads of its properties now throw until `init` or `initAsync` succeeds. Some of them ended the process.

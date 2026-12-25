@@ -326,7 +326,7 @@ const FACTORY_REASON = "it must be initialized by a factory";
 const SUBCLASS_REASON = "only its subclasses can be constructed";
 const INITABLE_SUBCLASS_NOTE =
     " An object of a subclass passed to `registerClass` needs a call to its `init` or `initAsync` method before you " +
-    "use it. Until it succeeds, the methods the object inherits from the library throw an `Error`.";
+    "use it. Until it succeeds, the library's methods and most reads of its properties throw an `Error`.";
 
 /** The message of the error `new` on the class throws, which names the factory to call instead when it has one. */
 const constructionMessage = (context: ModuleContext, spec: ClassConstructorSpec, reason: string): string => {

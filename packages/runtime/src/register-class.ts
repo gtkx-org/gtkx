@@ -15,7 +15,7 @@ import { callLayout } from "./call-layout.js";
 import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
 import { prepareClassOptions } from "./class-options.js";
 import { registerElementMetadata } from "./element-metadata.js";
-import { guardLibraryMethods } from "./initialization.js";
+import { guardLibraryMembers } from "./initialization.js";
 import { insertMixinLayer } from "./mixin.js";
 import {
     buildPropertyDispatch,
@@ -572,8 +572,10 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * or `vfuncConstructed`. A new `Gio.AsyncInitable` must implement `vfuncInitAsync`.
  *
  * An object of a class that extends a library's `Gio.Initable` or `Gio.AsyncInitable` class, such as `UDisks.Client`,
- * has to be initialized after construction. The methods it inherits from the library throw until `init` or `initAsync`
- * succeeds, except while either runs. Its properties and signals work before that.
+ * has to be initialized after construction. Until `init` or `initAsync` succeeds, except while either runs, the
+ * methods it inherits from the library throw, and so do reads of the properties the library declares, including those
+ * of `useProperty` and of a binding with `SYNC_CREATE`. Its signals, property writes, the properties the class itself
+ * declares and construct properties work before that, a construct-only one when the constructor was given it.
  *
  * As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive. A disposal
  * that follows its garbage collection skips the override and runs the parent implementation.
@@ -642,7 +644,7 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     markDerivedClass(klass);
 
     if (!isDerivedType(parentType)) {
-        guardLibraryMethods(klass, parentType);
+        guardLibraryMembers(klass, parentType);
     }
 
     installSignalOverrides(newType, methods);
