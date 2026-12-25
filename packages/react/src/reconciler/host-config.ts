@@ -46,7 +46,7 @@ import {
     throwKeptError,
     throwPlacementError,
 } from "./commit-errors.js";
-import { releaseFocus } from "./focus.js";
+import { flushEditing, focusEditing, releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
 import { forgetPlaces } from "./menu-places.js";
 import { typeInfoFor } from "./metadata.js";
@@ -222,6 +222,10 @@ const hostConfig = {
     commitMount: (instance: Instance): void => {
         throwPlacementError(instance);
         throwKeptError(instance);
+
+        if (instance.kind === ELEMENT_KIND && instance.object instanceof Gtk.EditableLabel) {
+            focusEditing(instance.object);
+        }
     },
     shouldSetTextContent: (): boolean => false,
     getRootHostContext: (container: HostContainer): HostContext => {
@@ -286,6 +290,7 @@ const hostConfig = {
 
             flushDefaultProps();
             flushControlledProps();
+            flushEditing();
             flushCommittedHooks();
             scheduleQueuedNotifies();
         });

@@ -103,6 +103,17 @@ const showPageContent = (content: Gtk.Widget): void => {
     content.setChildVisible(!isStacked || container.getVisibleChild() === content);
 };
 
+/** Whether an `Activity` boundary keeps `widget` off screen by hiding it or a widget around it. */
+const isWithinHiddenActivity = (widget: Gtk.Widget): boolean => {
+    let ancestor: Gtk.Widget | null = widget;
+
+    while (ancestor !== null && !activityHidden.has(ancestor) && !hiddenContents.has(ancestor)) {
+        ancestor = ancestor.getParent();
+    }
+
+    return ancestor !== null;
+};
+
 const paintedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
 const watchedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
 
@@ -174,6 +185,7 @@ export {
     type ActivityRecord,
     hidePageContent,
     isActivityHidden,
+    isWithinHiddenActivity,
     recordWhileHidden,
     revealedVisibility,
     screenWait,

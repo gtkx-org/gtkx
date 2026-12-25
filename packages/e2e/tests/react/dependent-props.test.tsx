@@ -9,7 +9,9 @@ import {
     GtkAdjustment,
     GtkBox,
     GtkButton,
+    GtkEditableLabel,
     GtkEntry,
+    GtkEventControllerFocus,
     GtkFrame,
     GtkLabel,
     type GtkLabelProps,
@@ -22,18 +24,23 @@ import {
     GtkStack,
     GtkStackPage,
     GtkStringList,
+    GtkTextBuffer,
+    GtkTextView,
+    type GtkTextViewProps,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { GtkSourceFileSaver } from "@gtkx/jsx/gtksource";
+import { GtkSourceBuffer, GtkSourceFileSaver, GtkSourceMap, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
-import { act, render } from "@gtkx/testing";
-import { createRef, Suspense, use } from "react";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { Activity, createRef, Suspense, use, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const options = ["one", "two", "three"];
 const pending = new Promise<never>(() => undefined);
 const constructedLabels: Gtk.Label[] = [];
+const realizedTexts: (string | null)[] = [];
 
 const Suspended = (): ReactNode => use(pending);
 
@@ -46,6 +53,56 @@ class RecordedLabelBase extends Gtk.Label {
 
 const RecordedLabel = registerClass(RecordedLabelBase, { typeName: "GtkxRecordedLabel" });
 const RecordedLabelElement = createElementComponent<GtkLabelProps>("GtkxRecordedLabel", RecordedLabel);
+
+class RecordedTextViewBase extends Gtk.TextView {
+    override vfuncRealize(): void {
+        realizedTexts.push(this.getBuffer().text);
+        super.vfuncRealize();
+    }
+}
+
+const RecordedTextView = registerClass(RecordedTextViewBase, { typeName: "GtkxRecordedTextView" });
+const RecordedTextViewElement = createElementComponent<GtkTextViewProps>("GtkxRecordedTextView", RecordedTextView);
+
+const hasFocusWithin = (flags: Gtk.StateFlags | undefined): boolean =>
+    ((flags ?? 0) & Gtk.StateFlags.FOCUS_WITHIN) !== 0;
+
+const RenameOnClick = (): ReactNode => {
+    const [isRenaming, setIsRenaming] = useState(false);
+
+    return (
+        <GtkBox>
+            <GtkButton label="Rename" onClicked={() => setIsRenaming(true)} />
+            {isRenaming && <GtkEditableLabel name="title" defaultText="Sign-in screen" editing />}
+        </GtkBox>
+    );
+};
+
+const SharedText = (): ReactNode => {
+    const [buffer, setBuffer] = useState<Gtk.TextBuffer | null>(null);
+
+    return (
+        <GtkBox>
+            <GtkTextView>
+                <GtkTextBuffer ref={setBuffer} defaultText="Shared" />
+            </GtkTextView>
+            <GtkTextView name="second" buffer={buffer} />
+        </GtkBox>
+    );
+};
+
+const MappedSource = (): ReactNode => {
+    const [view, setView] = useState<GtkSource.View | null>(null);
+
+    return (
+        <GtkBox>
+            <GtkSourceView ref={setView}>
+                <GtkSourceBuffer defaultText="Mapped" />
+            </GtkSourceView>
+            <GtkSourceMap name="map" view={view} buffer={null} />
+        </GtkBox>
+    );
+};
 
 const discarded = (element: ReactNode): ReactNode => (
     <Suspense fallback={<GtkLabel label="Loading" />}>
@@ -216,6 +273,195 @@ describe("props that construction overwrites", () => {
         );
         expect(saver.current?.getEncoding().getCharset()).toBe("ISO-8859-1");
         expect(saver.current?.getNewlineType()).toBe(GtkSource.NewlineType.CR_LF);
+    });
+});
+
+describe("an editable label that mounts with editing", () => {
+    it("takes the keys the user types next, in place of its text", async () => {
+        await render(<RenameOnClick />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Rename" }));
+        await userEvent.keyboard("Login");
+        expect(screen.getByName("title", { as: Gtk.EditableLabel }).getText()).toBe("Login");
+    });
+
+    it("takes the focus in the first render of its window", async () => {
+        const label = createRef<Gtk.EditableLabel>();
+        await render(
+            <GtkWindow title="Rename">
+                <GtkBox>
+                    <GtkButton label="Save" />
+                    <GtkEditableLabel ref={label} defaultText="Sign-in screen" editing />
+                </GtkBox>
+            </GtkWindow>,
+        );
+        await waitFor(() => {
+            expect(label.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+        });
+    });
+
+    it("leaves the focus where it is until it is shown", async () => {
+        const entry = createRef<Gtk.Entry>();
+        const label = createRef<Gtk.EditableLabel>();
+        const app = (visible: boolean | null) => (
+            <GtkBox>
+                <GtkEntry ref={entry} />
+                {visible !== null && (
+                    <GtkEditableLabel ref={label} defaultText="Sign-in screen" visible={visible} editing />
+                )}
+            </GtkBox>
+        );
+        const { rerender } = await render(app(null));
+        await act(() => entry.current?.grabFocus());
+        await rerender(app(false));
+        expect(entry.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+        await rerender(app(true));
+        expect(label.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+    });
+
+    it("leaves the focus where it is in a hidden Activity, also once that is shown", async () => {
+        const entry = createRef<Gtk.Entry>();
+        const app = (hasLabel: boolean, mode: "hidden" | "visible") => (
+            <GtkBox>
+                <GtkEntry ref={entry} />
+                {hasLabel && (
+                    <Activity mode={mode}>
+                        <GtkEditableLabel defaultText="Sign-in screen" editing />
+                    </Activity>
+                )}
+            </GtkBox>
+        );
+        const { rerender } = await render(app(false, "hidden"));
+        await act(() => entry.current?.grabFocus());
+        await rerender(app(true, "hidden"));
+        expect(entry.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+        await rerender(app(true, "visible"));
+        expect(entry.current?.getNextSibling()?.getMapped()).toBe(true);
+        expect(entry.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+    });
+});
+
+describe("an editable label that starts editing in an update", () => {
+    const renderBesideEntry = async (build: (isEditing: boolean, isShown: boolean) => ReactNode) => {
+        const entry = createRef<Gtk.Entry>();
+        const onLeave = vi.fn();
+        const app = (isEditing: boolean, isShown: boolean) => (
+            <GtkBox>
+                <GtkEntry ref={entry} controllers={<GtkEventControllerFocus onLeave={onLeave} />} />
+                {build(isEditing, isShown)}
+            </GtkBox>
+        );
+        const { rerender } = await render(app(false, false));
+        await act(() => entry.current?.grabFocus());
+
+        return {
+            onLeave,
+            label: entry.current?.getNextSibling() as Gtk.EditableLabel,
+            update: (isEditing: boolean, isShown: boolean) => rerender(app(isEditing, isShown)),
+        };
+    };
+
+    const buildInActivity = (isEditing: boolean, isShown: boolean) => (
+        <Activity mode={isShown ? "visible" : "hidden"}>
+            <GtkEditableLabel defaultText="Sign-in screen" editing={isEditing} />
+        </Activity>
+    );
+
+    const buildWithVisible = (isEditing: boolean, isShown: boolean) => (
+        <GtkEditableLabel defaultText="Sign-in screen" visible={isShown} editing={isEditing} />
+    );
+
+    it("leaves the focus where it is in a hidden Activity, also once that is shown", async () => {
+        const { onLeave, label, update } = await renderBesideEntry(buildInActivity);
+        await update(true, false);
+        await waitFor(() => {
+            expect(label.editing).toBe(true);
+        });
+        await update(true, true);
+        expect(label.getMapped()).toBe(true);
+        expect(label.editing).toBe(true);
+        expect(onLeave).not.toHaveBeenCalled();
+    });
+
+    it("leaves the focus where it is until its visible prop shows it", async () => {
+        const { onLeave, label, update } = await renderBesideEntry(buildWithVisible);
+        await update(true, false);
+        expect(label.editing).toBe(true);
+        expect(onLeave).not.toHaveBeenCalled();
+        await update(true, true);
+        expect(label.getStateFlags()).toSatisfy(hasFocusWithin);
+    });
+
+    it.each([
+        ["Activity", buildInActivity],
+        ["visible prop", buildWithVisible],
+    ])("takes the focus when the same update shows it through its %s", async (_name, build) => {
+        const { label, update } = await renderBesideEntry(build);
+        await update(true, true);
+        expect(label.getStateFlags()).toSatisfy(hasFocusWithin);
+    });
+});
+
+describe("the text a text view mounts with", () => {
+    it("reaches it once it is realized", async () => {
+        realizedTexts.length = 0;
+        const view = createRef<Gtk.TextView>();
+        const { rerender } = await render(<GtkBox />);
+        await rerender(
+            <GtkBox>
+                <RecordedTextViewElement ref={view}>
+                    <GtkTextBuffer text="Transcript" />
+                </RecordedTextViewElement>
+            </GtkBox>,
+        );
+        expect(realizedTexts).toEqual([""]);
+        expect(view.current?.getBuffer().text).toBe("Transcript");
+    });
+
+    it("reaches it once it is realized in the first render of its window", async () => {
+        realizedTexts.length = 0;
+        const view = createRef<Gtk.TextView>();
+        await render(
+            <GtkWindow title="Transcript" visible>
+                <RecordedTextViewElement ref={view}>
+                    <GtkTextBuffer text="Transcript" />
+                </RecordedTextViewElement>
+            </GtkWindow>,
+        );
+        expect(realizedTexts).toEqual([""]);
+        expect(view.current?.getBuffer().text).toBe("Transcript");
+    });
+
+    it("leaves the cursor after it and reports no change", async () => {
+        const buffer = createRef<Gtk.TextBuffer>();
+        const onNotify = vi.fn();
+        await render(
+            <GtkTextView>
+                <GtkTextBuffer ref={buffer} text="Transcript" onNotify={onNotify} />
+            </GtkTextView>,
+        );
+        expect(buffer.current?.cursorPosition).toBe("Transcript".length);
+        expect(onNotify).not.toHaveBeenCalled();
+    });
+});
+
+describe("a text view that mounts with a null buffer", () => {
+    it.each([
+        ["GtkTextView", <GtkTextView key="view" name="view" buffer={null} />],
+        ["GtkSourceView", <GtkSourceView key="view" name="view" buffer={null} />],
+        ["GtkSourceMap", <GtkSourceMap key="view" name="view" buffer={null} />],
+    ])("gets an empty buffer of its own as a %s", async (_name, element) => {
+        await render(element);
+        expect(screen.getByName("view", { as: Gtk.TextView }).getBuffer().text).toBe("");
+    });
+
+    it("shows a buffer it is given later", async () => {
+        await render(<SharedText />);
+        expect(screen.getByName("second")).toHaveTextContent("Shared");
+    });
+
+    it("shows the text of the view a source map takes", async () => {
+        await render(<MappedSource />);
+        expect(screen.getByName("map", { as: Gtk.TextView }).getBuffer().text).toBe("Mapped");
     });
 });
 
