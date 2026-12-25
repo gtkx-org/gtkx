@@ -21,6 +21,8 @@ export default defineConfig({
 
 List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`.
 
+GLib keeps `DesktopAppInfo` and other Unix-only parts of Gio in a library of their own, which GTK does not bring in. Add `"GioUnix-2.0"` to `libraries` and import them from `@gtkx/gi/giounix`. Names that began with `Unix` in Gio lose it, so the `Gio.UnixInputStream` of older GJS code is `GioUnix.InputStream`. GLib's Unix functions are in `"GLibUnix-2.0"` in the same way: `GLib.unix_open_pipe` is `GLibUnix.openPipe`.
+
 Configuration modules and their local imports use ESM. Use `.ts`, `.mts`, `.js`, or `.mjs` files with `import` and `export`; TypeScript configuration runs through Node's native type stripping and must use erasable syntax. JSON, JSONC, JSON5, YAML, and TOML configuration files are also supported.
 
 `gtkx dev` watches the config and the local dependencies it loads, including shared config layers and imported data, and the GIR files the bindings were generated from, such as a library built alongside the app into a `girPath` directory. Changes regenerate bindings and restart the app.

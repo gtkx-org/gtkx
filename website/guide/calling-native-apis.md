@@ -1,6 +1,6 @@
 ---
 title: "Calling Native APIs"
-description: "Await and cancel native operations, and pass GTypes, GValues, variants and integers to the generated bindings."
+description: "Await and cancel native operations, connect GIO and Node streams, and pass GTypes, GValues, variants and integers to the generated bindings."
 ---
 
 # Calling Native APIs
@@ -83,6 +83,115 @@ Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogErro
 A `Gio.Cancellable` still works. Cancelling one rejects the promise with the library's own error: GIO operations report `Gio.IOErrorEnum.CANCELLED`, and GTK dialogs `Gtk.DialogError.CANCELLED`. A cancelled instance stays cancelled, so an operation needs a fresh one.
 
 A `for await` loop over a `Gio.InputStream` or a `Gio.FileEnumerator` waits for each read, so breaking out of it cannot end a read that never finishes. To end such a loop, for example when the component that reads a subprocess unmounts, iterate over `stream.values(signal)` and abort the signal. The loop closes the stream before it throws.
+
+### Passing streams between GIO and Node
+
+A `Gio.InputStream` is an async iterable, so Node's [`pipeline`](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-options) takes it as a source, and `Readable.from(stream)` turns it into a Node stream. The chunks are `Uint8Array`, not `Buffer`. As its last stage, `pipeline` takes an async function, which can write to a `Gio.OutputStream`:
+
+```ts [src/compress.ts]
+import { pipeline } from "node:stream/promises";
+import { createGzip } from "node:zlib";
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
+
+const discard = async (output: Gio.OutputStream): Promise<void> => {
+    const cancelled = new Gio.Cancellable();
+    cancelled.cancel();
+    await output.closeAsync(GLib.PRIORITY_DEFAULT, cancelled).catch(() => {});
+};
+
+const writeTo =
+    (output: Gio.OutputStream) =>
+    async (chunks: AsyncIterable<Uint8Array>): Promise<void> => {
+        try {
+            for await (const chunk of chunks) {
+                await output.writeAllAsync(chunk, GLib.PRIORITY_DEFAULT);
+            }
+        } catch (error) {
+            await discard(output);
+            throw error;
+        }
+
+        await output.closeAsync(GLib.PRIORITY_DEFAULT);
+    };
+
+export const compress = async (source: Gio.File, target: Gio.File) => {
+    const input = await source.readAsync(GLib.PRIORITY_DEFAULT);
+    const output = await target.replaceAsync(
+        null,
+        false,
+        Gio.FileCreateFlags.NONE,
+        GLib.PRIORITY_DEFAULT,
+    );
+
+    await pipeline(input, createGzip(), writeTo(output));
+};
+```
+
+Keep the `discard` step. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so a copy that failed would later replace the file with the part it wrote. Closing with a cancelled `Gio.Cancellable` keeps the old file. An `AbortSignal` that has already aborted does not work here, because the call then rejects without closing the stream.
+
+Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`. A library that takes a socket or another `Duplex`, such as the `sock` option of ssh2, can use a connection that GIO opened:
+
+```ts [src/duplex-from.ts]
+import { Duplex } from "node:stream";
+import type * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
+
+export const duplexFrom = (connection: Gio.SocketConnection): Duplex => {
+    const output = connection.getOutputStream();
+    const controller = new AbortController();
+    const chunks = connection.getInputStream().values(controller.signal);
+
+    return new Duplex({
+        allowHalfOpen: false,
+        read() {
+            chunks.next().then(
+                ({ value }) => this.push(value ?? null),
+                (error) => this.destroy(error),
+            );
+        },
+        write(chunk, _encoding, done) {
+            output
+                .writeAllAsync(chunk, GLib.PRIORITY_DEFAULT, controller.signal)
+                .then(() => done(), done);
+        },
+        final(done) {
+            connection.getSocket().shutdown(false, true);
+            done();
+        },
+        destroy(error, done) {
+            controller.abort();
+            connection
+                .closeAsync(GLib.PRIORITY_DEFAULT)
+                .then(() => done(error), done);
+        },
+    });
+};
+```
+
+Closing the two streams of a connection leaves the connection open, so `destroy` closes the connection itself. It aborts the signal first, because a read can wait for data that never comes.
+
+An API that reads a `Gio.InputStream`, such as `WebKit.URISchemeRequest.finish`, takes `Gio.MemoryInputStream.newFromBytes(bytes)` for a body you have in full. A body that is still arriving needs a pipe. Add `"GioUnix-2.0"` and `"GLibUnix-2.0"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
+
+```ts [src/input-from.ts]
+import { Socket } from "node:net";
+import { pipeline } from "node:stream/promises";
+import type * as Gio from "@gtkx/gi/gio";
+import * as GioUnix from "@gtkx/gi/giounix";
+import * as GLibUnix from "@gtkx/gi/glibunix";
+
+const FD_CLOEXEC = 1;
+
+export const inputFrom = (source: AsyncIterable<Uint8Array>): Gio.InputStream => {
+    const [, [readEnd = -1, writeEnd = -1]] = GLibUnix.openPipe(FD_CLOEXEC);
+    const writer = new Socket({ fd: writeEnd, readable: false, writable: true });
+    pipeline(source, writer).catch(console.error);
+
+    return GioUnix.InputStream.new(readEnd, true);
+};
+```
+
+The pipe carries no errors: when the source fails, the reader gets the data so far and then the end of the stream, as if the body were complete. Without the [`v3ExactOutputTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3exactoutputtypes) flag, which new projects turn on, `openPipe` writes the descriptors into an array you pass as its first argument, such as `new Int32Array(2)`.
 
 ### Loading images
 
@@ -307,7 +416,17 @@ A record also ends when you pass it to a call that needs the only reference to i
 
 ## Records passed to callbacks
 
-A record that a signal handler or callback receives stays valid until the handler returns. Until then the handler may pass it on, for example to an emission it starts, but storing it where it would outlive the handler, such as in a pointer property, throws. Reference-counted records, such as `WebKit.ScriptMessageReply` and GStreamer mini objects with a `ref` method like `Gst.Message`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes or to read a message after an `await`. A virtual method may keep them too, except a GStreamer mini object that it receives without taking it over, such as the `Gst.Buffer` of `GstTag.TagDemux.vfuncParseTag`: an element may write to one only while nothing else references it, so a virtual method borrows it like any other record. So does a callback whose caller writes to the mini object while it runs, such as the `Gst.Buffer` that `Gst.Buffer.foreachMeta` walks, and every callback or signal handler that receives a `Gst.Query`, such as a pad query function or a `propose-allocation` handler, so that it can answer the query before it returns. A pad probe borrows the query that `Gst.PadProbeInfo.getQuery()` returns in the same way. To keep one, keep a copy, such as the one `Gst.Buffer.copyDeep()` or `Gst.Caps.copy()` returns.
+A record that a signal handler or callback receives stays valid until the handler returns. Until then the handler may pass it on, for example to an emission it starts, but storing it where it would outlive the handler, such as in a pointer property, throws. Reference-counted records, such as `WebKit.ScriptMessageReply` and GStreamer mini objects with a `ref` method like `Gst.Message`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes or to read a message after an `await`. A virtual method may keep them too, except a GStreamer mini object that it receives without taking it over, such as the `Gst.Buffer` of `GstTag.TagDemux.vfuncParseTag`: an element may write to one only while nothing else references it, so a virtual method borrows it like any other record. So does a callback whose caller writes to the mini object while it runs, such as the `Gst.Buffer` that `Gst.Buffer.foreachMeta` walks, and every callback or signal handler that receives a `Gst.Query`, such as a pad query function or a `propose-allocation` handler, so that it can answer the query before it returns. A pad probe borrows the query that `Gst.PadProbeInfo.getQuery()` returns in the same way. To keep one, keep a copy, such as the one `Gst.Buffer.copyDeep()` or `Gst.Caps.copy()` returns. A record without a copy method, such as `Gdk.Rectangle`, is kept by creating a new one from its fields inside the handler. For example, to show a menu of your own for a `<select>` in a web page:
+
+```tsx
+<WebKitWebView
+    onShowOptionMenu={(menu, { x, y, width, height }) => {
+        const pointingTo = new Gdk.Rectangle({ x, y, width, height });
+        setOptionMenu({ menu, pointingTo });
+        return true;
+    }}
+/>
+```
 
 A signal that declares a record parameter with `G_SIGNAL_TYPE_STATIC_SCOPE`, such as the iterators of `GtkTextView::extend-selection` and `GtkTextBuffer::insert-text`, passes the emitter's own record, so a handler's changes to it reach the code that emitted the signal. `emit` passes your record to such a parameter in the same way, so after the following call `start` and `end` bound the word around offset 8:
 
@@ -318,6 +437,10 @@ view.emit("extend-selection", Gtk.TextExtendSelection.WORD, buffer.getIterAtOffs
 ```
 
 GObject copies a record that any other signal parameter receives, so changes to it stay with the copy. A handler connected through a name marked with `GObject.undeclared` receives the same records as any other handler, except that it may keep a copied record and use it later.
+
+## Callbacks without a declared signature
+
+Some parameters are declared only as a `GObject.Callback`, because the library learns at run time how to call the function. GTKX calls it with no arguments and discards its result, as GJS does, even where the library's documentation describes arguments and a result. A function made with `JavaScriptCore.Value.newFunction` can therefore only tell the app that a script called it. Create it with `GObject.TYPE_NONE` and no parameter types, because with a return type the script gets `0` or `null` without an error. To exchange values with a web page, use a [script message handler](https://webkitgtk.org/reference/webkitgtk/stable/method.UserContentManager.register_script_message_handler_with_reply.html) instead.
 
 ## Passing integers
 
@@ -333,6 +456,26 @@ const shrinkFont = (description: Pango.FontDescription, size: number) =>
 The same applies to sizes a [vfunc returns](/guide/subclassing#subclass-virtual-methods) and to fields of records such as `Gdk.Rectangle`. Use `Math.trunc` to keep GJS's behavior exactly.
 
 JSX props are the exception: GTKX truncates a number toward zero for an integer property and clamps it to the property's range, so values computed by layout code or a spring fit.
+
+## Text offsets and string lengths
+
+GTK, Pango and JavaScript count the same text in different units, which agree only while the text is ASCII:
+
+- An offset or position in GTK, such as `cursorPosition` or the arguments of `selectRegion` and `getIterAtOffset`, counts Unicode characters.
+- An index in a JavaScript string counts UTF-16 code units. An emoji is one character and two units.
+- An index in Pango or a `Gtk.TextIter`, such as `getLineIndex`, counts UTF-8 bytes, and so does the length that some functions take beside a string.
+
+Code that slices a string at a GTK offset therefore passes tests with plain text and cuts in the wrong place after an emoji. Spreading a string gives its characters, so convert through them:
+
+```ts
+export const indexAtOffset = (text: string, offset: number): number =>
+    [...text].slice(0, offset).join("").length;
+
+export const offsetAtIndex = (text: string, index: number): number =>
+    [...text.slice(0, index)].length;
+```
+
+`Buffer.byteLength(text.slice(0, index))` gives the index in bytes. To read the text before the cursor, ask GTK, which needs no conversion: `entry.getChars(0, entry.getPosition())`. For a length beside a string, pass `-1`, which stands for the whole string: `text.length` cuts off the end of a text that is not ASCII.
 
 ## Reading embedded records
 
