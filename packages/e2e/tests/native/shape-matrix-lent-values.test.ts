@@ -1,6 +1,6 @@
 import { registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
-import { drainGC } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 import {
     expectFixtureReleased,
     type Field,
@@ -510,4 +510,16 @@ test("property.get and property.set gptrarray<string> none: reads copy the strin
     expect(holder.names).toEqual(["4", "5"]);
     GObject.setProperty(holder, "names", ["6"]);
     expect(holder.names).toEqual(["6"]);
+});
+
+test("an object its library never initialized is kept, since its finalizer may read what only init sets", async () => {
+    const Subclass = registerClass(class extends Shapes.Holder {}, {
+        typeName: `GtkxUninitializedHolder${String(process.pid)}`,
+    });
+    const abandoned = new WeakRef(new Subclass());
+
+    await drainGC();
+
+    expect(abandoned.deref()?.init(null)).toBe(true);
+    await expectReleased(() => [abandoned.deref()].filter((holder) => holder !== undefined));
 });

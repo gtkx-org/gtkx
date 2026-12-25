@@ -50,6 +50,11 @@ const OVERRIDES: Record<string, Override[]> = {
                 "exportDBusObject",
             ],
         },
+        {
+            module: "initable",
+            exports: [],
+            interfaces: { AsyncInitable: "extendInitable", Initable: "extendInitable" },
+        },
         { module: "list-model", exports: [], needsBootstrap: true, interfaces: { ListModel: "extendListModel" } },
         { module: "settings", exports: ["Settings"], needsBootstrap: true },
         { module: "settings-backend", exports: ["SettingsBackend"], needsBootstrap: true },

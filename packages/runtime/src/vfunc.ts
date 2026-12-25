@@ -5,6 +5,9 @@ import { isCallerAllocatedOut } from "./callback.js";
 import { foldedOutputLengthIndices } from "./folded-lengths.js";
 import { getInterfaceVfuncRegistry, getVfuncRegistry, type VfuncDescriptor } from "./registry.js";
 
+/** Matches the name of a method that implements or calls a virtual function. */
+const VFUNC_METHOD_PATTERN: RegExp = /^vfunc[A-Z0-9]/;
+
 function findClassVfuncDescriptor(klass: AnyClass, methodName: string): VfuncDescriptor | null {
     return walkClassChain(getParentClass(klass), (cls) => getVfuncRegistry(cls)?.[methodName]) ?? null;
 }
@@ -43,4 +46,4 @@ function vfuncArgs(descriptor: VfuncDescriptor): Arg[] {
     }));
 }
 
-export { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, vfuncArgs };
+export { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, VFUNC_METHOD_PATTERN, vfuncArgs };

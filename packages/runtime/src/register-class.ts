@@ -15,6 +15,7 @@ import { callLayout } from "./call-layout.js";
 import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
 import { prepareClassOptions } from "./class-options.js";
 import { registerElementMetadata } from "./element-metadata.js";
+import { guardLibraryMembers } from "./initialization.js";
 import { insertMixinLayer } from "./mixin.js";
 import {
     buildPropertyDispatch,
@@ -81,7 +82,7 @@ import {
     typeName,
     typeParent,
 } from "./type.js";
-import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor } from "./vfunc.js";
+import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, VFUNC_METHOD_PATTERN } from "./vfunc.js";
 import { callParent } from "./vfunc-call.js";
 
 /** A generated interface value, such as `Gio.ListModel`, accepted by {@link registerClass}. */
@@ -524,7 +525,6 @@ const PROPERTY_VFUNC_SPECS: PropertyVfuncSpec[] = [
 ];
 
 const PROPERTY_VFUNC_NAMES: Set<string> = new Set(PROPERTY_VFUNC_SPECS.map((spec) => spec.methodName));
-const VFUNC_METHOD_PATTERN = /^vfunc[A-Z0-9]/;
 const TYPE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9\-_+]{2,}$/;
 const SIGNAL_OVERRIDE_PATTERN = /^on[A-Z]/;
 
@@ -570,6 +570,12 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * `vfuncConstructed` runs before field initializers and the constructor body. Native-created
  * instances never run the JavaScript constructor, so native-required state belongs in properties
  * or `vfuncConstructed`. A new `Gio.AsyncInitable` must implement `vfuncInitAsync`.
+ *
+ * An object of a class that extends a library's `Gio.Initable` or `Gio.AsyncInitable` class, such as `UDisks.Client`,
+ * has to be initialized after construction. Until `init` or `initAsync` succeeds, except while either runs, the
+ * methods it inherits from the library throw, and so do reads of the properties the library declares, including those
+ * of `useProperty` and of a binding with `SYNC_CREATE`. Its signals, property writes, the properties the class itself
+ * declares and construct properties work before that, a construct-only one when the constructor was given it.
  *
  * As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive. A disposal
  * that follows its garbage collection skips the override and runs the parent implementation.
@@ -636,6 +642,11 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     const newType: bigint = nativeRegisterClass(name, parentType, nativeOptions);
     registerClassType(klass, newType);
     markDerivedClass(klass);
+
+    if (!isDerivedType(parentType)) {
+        guardLibraryMembers(klass, parentType);
+    }
+
     installSignalOverrides(newType, methods);
     installPropertyDispatch(klass, dispatch);
     applyInterfaceMixins(klass, adoptedTypes, inheritedNames);

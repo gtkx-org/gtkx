@@ -122,9 +122,17 @@ function isProtectedLayerMember(parent: AnyClass, key: string | symbol, inherite
     );
 }
 
-function createMixinLayer(parent: AnyClass, members: object, inheritedNames: ReadonlySet<string>): AnyClass {
+/** Creates a subclass of `parent` with its name, whose prototype has the described members. */
+function createLayer(parent: AnyClass, members: PropertyDescriptorMap): AnyClass {
     const layer: AnyClass = class extends parent {};
     Object.defineProperty(layer, "name", { value: parent.name });
+    Object.defineProperties(layer.prototype, members);
+
+    return layer;
+}
+
+function createMixinLayer(parent: AnyClass, members: object, inheritedNames: ReadonlySet<string>): AnyClass {
+    const layer = createLayer(parent, {});
 
     for (const key of Reflect.ownKeys(members)) {
         const descriptor = Object.getOwnPropertyDescriptor(members, key);
@@ -137,16 +145,22 @@ function createMixinLayer(parent: AnyClass, members: object, inheritedNames: Rea
     return layer;
 }
 
-function insertMixinLayer(target: AnyClass, members: object, inheritedNames: ReadonlySet<string>): void {
-    const layer = createMixinLayer(getParentClass(target) as AnyClass, members, inheritedNames);
+/** Puts `layer`, a subclass of `target`'s parent, between the two. */
+function insertLayer(target: AnyClass, layer: AnyClass): void {
     Object.setPrototypeOf(target.prototype, layer.prototype);
     Object.setPrototypeOf(target, layer);
 }
 
+function insertMixinLayer(target: AnyClass, members: object, inheritedNames: ReadonlySet<string>): void {
+    insertLayer(target, createMixinLayer(getParentClass(target) as AnyClass, members, inheritedNames));
+}
+
 export {
     copyLayerMembers,
+    createLayer,
     createMixinLayer,
     createMixinMembers,
+    insertLayer,
     insertMixinLayer,
     installMixins,
     markSyntheticSignalMembers,

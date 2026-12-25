@@ -913,7 +913,7 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     doubleCounts: (table: Map<string, number>) => [number, Map<string, number>];
     Receiver: Interface<never>;
     Sender: { new: () => Sender };
-    Holder: { new: () => Holder };
+    Holder: { new: () => Holder } & (new () => TypedClass & { init: (cancellable: null) => boolean });
     handFloatingUnowned: (receiver: object) => [number, boolean];
     handFloatingVariant: (receiver: object) => [number, boolean];
     handGvalueToFunc: (func: (value: GValue) => void) => number;

@@ -1294,6 +1294,7 @@ export {
     missingRefusal,
     newParamSpecOverride,
     nullRefusal,
+    propertyCheckFor,
     readableObjectPropertyFor,
     propertyValueType,
     propertyWriteError,

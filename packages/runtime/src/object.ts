@@ -3,6 +3,7 @@ import { type AnyClass, getParentClass, toCamelIdentifier } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { ReadableProperties, WritableProperties } from "./property-types.js";
 import { preserveArrayNull } from "./descriptors.js";
+import { assertInitializedForRead, expectInitialization, registerConstructedWrapper } from "./initialization.js";
 import { fromNative } from "./native-value.js";
 import {
     assertReadableWithoutDescriptor,
@@ -23,7 +24,7 @@ import {
     propertyWriteComplete,
     propertyWriteStart,
 } from "./property-brand.js";
-import { getHandle, getInstanceType, registerWrapper, unregisteredLabel } from "./registry.js";
+import { getHandle, getInstanceType, unregisteredLabel } from "./registry.js";
 import { TYPE_INVALID } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
 import {
@@ -242,8 +243,10 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
         throw missingRefusal(wrapper, missing);
     }
 
+    expectInitialization(wrapper, given);
     const existing =
-        constructFactories.get(wrapper.constructor)?.() ?? newObject(gtype, names, values, wrapper, registerWrapper);
+        constructFactories.get(wrapper.constructor)?.() ??
+        newObject(gtype, names, values, wrapper, registerConstructedWrapper);
 
     const result = existing === null ? wrapper : (existing as T);
     return result;
@@ -340,6 +343,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
         return emulated.get(property.name);
     }
 
+    assertInitializedForRead(obj, property.name);
     const cls = obj.constructor as AnyClass;
     const name = toCamelIdentifier(property.name);
     const descriptor = (constructBindingsFor(cls)[name] ?? readableBindingFor(cls, name))?.[1];
