@@ -3,7 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createMcpServer } from "@gtkx/mcp/server";
 import { runCommand } from "citty";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,6 +13,9 @@ import { stdout, stderr } from "test-console";
 import { expect, onTestFinished, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
+
+const installedTool = (tool: string): string =>
+    execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
 
 const invoke = async (args: string[], selected = createCommand()) => {
     let output = "";
@@ -162,6 +165,7 @@ const queryWidgets = async (client: Client, query: Record<string, unknown>) => {
 
 export {
     callTool,
+    installedTool,
     invoke,
     queryWidgets,
     startDevSession,

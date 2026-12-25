@@ -11,34 +11,17 @@ import { writeWorkerConfig } from "../internal/worker-config.js";
 import { workerSourcesPath } from "../internal/worker-files.js";
 import { storybookApplicationId } from "../storybook/entry.js";
 import { prepareExplorerIconDir } from "../storybook/icon-dir.js";
-import { announceDevRunnerFailed, receiveDevRunnerBootstrap } from "./bootstrap.js";
+import { announceDevRunnerFailed, type DevRunnerBootstrap, receiveDevRunnerBootstrap } from "./bootstrap.js";
 import { connectDevTools } from "./devtools.js";
 import { prepareDevFontDir } from "./font-dir.js";
 import { prepareDevIconDir } from "./icon-dir.js";
+import { createLoadedCatalogs } from "./loaded-catalogs.js";
 import { prepareDevLocaleDir } from "./locale-dir.js";
 import { createDevRunner, STOPPED_FAILURE } from "./runner.js";
 import { prepareDevSchemaDir } from "./schema-dir.js";
 
-const openLibraries = async (): Promise<void> => {
-    try {
-        await import("@gtkx/gi/gio");
-    } catch (cause) {
-        error(STOPPED_FAILURE, cause);
-        announceDevRunnerFailed();
-        process.exit(1);
-    }
-};
-
-const main = async (): Promise<void> => {
-    if (process.channel) {
-        process.once("disconnect", () => {
-            process.exit(0);
-        });
-    }
-
-    const startupSignals = exitOnSignal();
-    const cwd = process.cwd();
-    const {
+const startRunner = async (
+    {
         entryPath: entryArg,
         configFile,
         workerDir,
@@ -46,7 +29,11 @@ const main = async (): Promise<void> => {
         mcpSocketPath,
         headless,
         devtools,
-    } = await receiveDevRunnerBootstrap();
+    }: DevRunnerBootstrap,
+    startupSignals: Disposable,
+): Promise<void> => {
+    const startedAt = Date.now();
+    const cwd = process.cwd();
     const loadConfig = createConfigLoader({
         mode: "development",
         configFile,
@@ -57,7 +44,8 @@ const main = async (): Promise<void> => {
     const applicationId =
         storybookConfig === undefined ? config.applicationId : storybookApplicationId(config.applicationId);
     const staging = createProjectStaging();
-    const localeDir = await prepareDevLocaleDir(root, translationDomain);
+    const loadedCatalogs = createLoadedCatalogs();
+    const localeDir = await prepareDevLocaleDir(root, translationDomain, loadedCatalogs);
     prepareDevSchemaDir(root, staging.schemas);
     prepareDevIconDir(root, config.applicationId, config.applicationIcon);
 
@@ -77,7 +65,6 @@ const main = async (): Promise<void> => {
         await connectDevTools();
     }
 
-    await openLibraries();
     const { defaultDevRunnerDeps } = await import("./runner-deps.js");
     const runner = createDevRunner(
         defaultDevRunnerDeps(configFile, config.deploy?.outDir, {
@@ -91,11 +78,32 @@ const main = async (): Promise<void> => {
             localeDir,
             workerDir,
             startupSignals,
+            startedAt,
+            loadedCatalogs,
             hasStoreChanged: () => storeGeneration(linkDirs) !== generation,
         }),
         { storybookConfig },
     );
     await runner.run(entryPath);
+};
+
+const main = async (): Promise<void> => {
+    if (process.channel) {
+        process.once("disconnect", () => {
+            process.exit(0);
+        });
+    }
+
+    const startupSignals = exitOnSignal();
+    const bootstrap = await receiveDevRunnerBootstrap();
+
+    try {
+        await startRunner(bootstrap, startupSignals);
+    } catch (cause) {
+        error(STOPPED_FAILURE, cause);
+        announceDevRunnerFailed();
+        process.exit(1);
+    }
 };
 
 export { main };

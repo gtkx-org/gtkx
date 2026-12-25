@@ -20,6 +20,7 @@ import { createServer } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import gtkx from "../dist/vitest-plugin.js";
+import { installedTool } from "./invoke.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
 const extract = async (root: string): Promise<void> => {
@@ -36,9 +37,6 @@ const GETTEXT_TOOLS = ["msgcat", "msginit", "msgmerge"];
 const TRACKED_PO_ENTRY = /^(LINGUAS|POTFILES\.in|[^.].*\.pot?)$/;
 
 const untrackedPoEntries = (entries: string[]): string[] => entries.filter((entry) => !TRACKED_PO_ENTRY.test(entry));
-
-const installedTool = (tool: string): string =>
-    execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
 
 const saveDuringMerge = (directory: string, path: string, content: string) => {
     const saved = join(directory, "saved.po");

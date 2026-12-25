@@ -36,4 +36,4 @@ const createWatchIgnore = (root: string, deployOutDir: string | undefined): Watc
             isDirectoryOutside(projectRoot, path));
 };
 
-export { createWatchIgnore };
+export { createWatchIgnore, type WatchIgnore };

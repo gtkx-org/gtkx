@@ -48,6 +48,8 @@ type PreparedCatalog = {
 type WrittenCatalog = {
     content: Buffer;
     path: string;
+    /** What the file held before, or `null` for a new one. */
+    source: Buffer | null;
 };
 
 const PO_DIRNAME = "po";
@@ -354,7 +356,7 @@ const isSavedSinceRead = ({ source, target }: PreparedCatalog): boolean => {
 const replaceCatalog = (catalog: PreparedCatalog): WrittenCatalog => {
     renameSync(catalog.output, catalog.target);
 
-    return { content: catalog.content, path: catalog.target };
+    return { content: catalog.content, path: catalog.target, source: catalog.source };
 };
 
 const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {

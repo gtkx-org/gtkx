@@ -1,8 +1,9 @@
 import type { EnvironmentModuleGraph, EnvironmentModuleNode, InlineConfig, Plugin, ViteDevServer } from "vite";
 import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, formatCauses, warn } from "@gtkx/utils";
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
-import { linkedSourcePackages } from "../internal/linked-packages.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { type RuntimeImports, sourceLanguage } from "../internal/source-imports.js";
@@ -34,10 +35,12 @@ import { getRegisteringModule, isRepeatedRegistration } from "./type-registratio
 import {
     createDevLogger,
     createDevServerConfig,
+    createProjectWatch,
     type DevLogger,
     type DevServerWatchEvent,
     isServerConfigFile,
     keepLoadedModules,
+    keepServer,
 } from "./vite-dev-server.js";
 
 type LoadAppModule = (id: string) => Promise<Record<string, unknown>>;
@@ -64,6 +67,8 @@ type DevRunnerDeps = {
     watchWorkerSources(sources: Map<string, WorkerSource>, onChange: (change: WatchedChange) => void): void;
     isWorkerSourceEdited(source: WorkerSource): boolean;
     getApplicationRegistrationState(): ApplicationState;
+    /** When the runner began to read the project, in milliseconds since the epoch. */
+    startedAt: number;
     hasStoreChanged(): boolean;
     installShutdownHandlers(onSignal: () => void | Promise<void>): void;
     quitDefaultApplication(): void;
@@ -72,7 +77,7 @@ type DevRunnerDeps = {
     incompatibleExportName(module: Record<string, unknown>): string | null;
     staleExportName(previous: Record<string, unknown>, current: Record<string, unknown>): string | null;
     readFileRevision(path: string): Promise<string>;
-    hasWrittenCatalog(path: string): boolean;
+    isLoadedCatalogCurrent(path: string): boolean;
     hasUnstagedFontImport(root: string, path: string): boolean;
     deployOutDir: string | undefined;
     projectViteOptions: ProjectViteOptions;
@@ -122,6 +127,7 @@ type DevSession = TrackedModules & {
     unimported: Set<EnvironmentModuleNode>;
     schemaFiles: Set<string>;
     workerSources: Map<string, WorkerSource>;
+    hasPendingCatalogChange: boolean;
     hasPendingSchemaChange: boolean;
     isParked: boolean;
     keepsApplicationOnError: boolean;
@@ -168,14 +174,36 @@ const announceFailure = (server: ViteDevServer, cause: unknown, keepsApplication
     error(keepsApplicationOnError ? KEPT_FAILURE : STOPPED_FAILURE, unreportedDetail(server, cause));
 };
 
-const requestRestart = (session: DevSession): Promise<never> => {
+const restartProcess = (session: DevSession): Promise<never> => {
     session.controller.beginRestart();
     session.deps.log("Full restart (process restart)");
 
     return session.deps.restart();
 };
 
-const restartForRegistration = (session: DevSession, module: EnvironmentModuleNode, cause: unknown): Promise<never> => {
+const didPass = async (check: Promise<void>, failure: string): Promise<boolean> => {
+    try {
+        await check;
+    } catch (error_) {
+        error(`${failure}; keeping the current application.`, error_);
+
+        return false;
+    }
+
+    return true;
+};
+
+/** Restarts the process, unless catalogs or schemas that changed are broken: the next process could not load them. */
+const requestRestart = async (session: DevSession): Promise<void> => {
+    if (
+        (!session.hasPendingCatalogChange || (await didPass(checkCatalogs(session), "Translation catalogs failed"))) &&
+        (!hasSchemaChange(session) || (await didPass(checkSchemas(session), "Schema compilation failed")))
+    ) {
+        await restartProcess(session);
+    }
+};
+
+const restartForRegistration = (session: DevSession, module: EnvironmentModuleNode, cause: unknown): Promise<void> => {
     const { file, url } = getRegisteringModule(module, cause);
     session.deps.log(`GObject type registered again: ${file ?? url}`);
 
@@ -197,7 +225,7 @@ const stopFailedApplication = (session: DevSession, cause: unknown): void => {
 
     if (dropReason !== undefined) {
         warn(`${DROPPED_REFRESH}: ${dropReason}`);
-        void requestRestart(session);
+        void restartProcess(session);
 
         return;
     }
@@ -654,45 +682,41 @@ const restartForFont = async (session: DevSession, changedPath: string): Promise
 };
 
 const restartForCatalog = async (session: DevSession, changedPath: string): Promise<void> => {
-    if (session.deps.hasWrittenCatalog(changedPath)) {
+    if (session.deps.isLoadedCatalogCurrent(changedPath)) {
         return;
     }
 
     session.deps.log(`Translation catalog changed: ${changedPath}`);
-
-    try {
-        await checkDevCatalogs(session.server.config.root, session.deps.translationDomain);
-    } catch (error_) {
-        error("Translation catalogs failed; keeping the current application.", error_);
-
-        return;
-    }
-
+    session.hasPendingCatalogChange = true;
     await requestRestart(session);
 };
+
+const checkCatalogs = (session: DevSession): Promise<void> =>
+    checkDevCatalogs(session.server.config.root, session.deps.translationDomain);
 
 const loadedSchemas = (session: DevSession): Map<string, string> =>
     importedSchemas(session.importScan.getImports().filter(({ importer }) => session.imports.has(importer)));
 
-const restartForSchema = async (session: DevSession): Promise<void> => {
+const currentSchemaFiles = (session: DevSession): Set<string> =>
+    new Set([
+        ...projectSchemaFiles(session.server.config.root, session.importScan.getImports()),
+        ...loadedSchemas(session).keys(),
+    ]);
+
+const hasSchemaChange = (session: DevSession): boolean =>
+    session.hasPendingSchemaChange || currentSchemaFiles(session).symmetricDifference(session.schemaFiles).size > 0;
+
+const checkSchemas = async (session: DevSession): Promise<void> => {
     const { config, environments } = session.server;
     const imports = session.importScan.getImports();
     const loaded = loadedSchemas(session);
     const entrySchemas = await entrySchemaFiles(environments.ssr, session.entryPath, imports);
 
-    try {
-        for (const filePath of loaded.keys()) {
-            requireStagedSchema(config.root, imports, entrySchemas, filePath);
-        }
-
-        withCompiledSchemas([...loaded.keys(), ...stagedSchemaFiles(config.root, imports)], loaded, () => undefined);
-    } catch (error_) {
-        error("Schema compilation failed; keeping the current application.", error_);
-
-        return;
+    for (const filePath of loaded.keys()) {
+        requireStagedSchema(config.root, imports, entrySchemas, filePath);
     }
 
-    await requestRestart(session);
+    withCompiledSchemas([...loaded.keys(), ...stagedSchemaFiles(config.root, imports)], loaded, () => undefined);
 };
 
 const hasChangedSchemaInputs = (session: DevSession, change: WatchedChange): boolean => {
@@ -703,19 +727,12 @@ const hasChangedSchemaInputs = (session: DevSession, change: WatchedChange): boo
     }
 
     session.importScan.update(change.path);
-    const files = new Set([
-        ...projectSchemaFiles(session.server.config.root, session.importScan.getImports()),
-        ...loadedSchemas(session).keys(),
-    ]);
 
-    if (isSchemaFile && (session.schemaFiles.has(change.path) || files.has(change.path))) {
+    if (isSchemaFile && (session.schemaFiles.has(change.path) || currentSchemaFiles(session).has(change.path))) {
         session.hasPendingSchemaChange = true;
     }
 
-    return (
-        !session.importScan.getUnparsed().some((path) => session.imports.has(path)) &&
-        (session.hasPendingSchemaChange || files.symmetricDifference(session.schemaFiles).size > 0)
-    );
+    return !session.importScan.getUnparsed().some((path) => session.imports.has(path)) && hasSchemaChange(session);
 };
 
 const didRestartForWorker = async (session: DevSession, change: WatchedChange): Promise<boolean> => {
@@ -794,7 +811,7 @@ const didRestartForChange = async (session: DevSession, change: WatchedChange): 
     const { root } = session.server.config;
 
     if (hasChangedSchemaInputs(session, change)) {
-        await restartForSchema(session);
+        await requestRestart(session);
 
         return true;
     }
@@ -868,10 +885,22 @@ const watchProjectFiles = (session: DevSession): void => {
         });
     }
 
-    session.server.watcher.add(linkedSourcePackages(session.server.config.root));
     session.deps.watchWorkerSources(session.workerSources, (change) => {
         queue.enqueue(change);
     });
+};
+
+/** Reports the files that were saved after the runner began to read the project, before its watcher could. */
+const reportMissedSaves = ({ server: { watcher }, deps: { startedAt } }: DevSession): void => {
+    for (const [directory, names] of Object.entries(watcher.getWatched())) {
+        for (const path of names.map((name) => join(directory, name))) {
+            const stats = statSync(path, { throwIfNoEntry: false });
+
+            if (stats?.isFile() && stats.ctimeMs > startedAt) {
+                watcher.emit("change", path);
+            }
+        }
+    }
 };
 
 const onShutdownSignal =
@@ -945,7 +974,7 @@ const settleUnmount = (session: DevSession, wasRefreshing: boolean): void => {
     }
 
     session.deps.log("Application unmounted during Fast Refresh");
-    void requestRestart(session);
+    void restartProcess(session);
 };
 
 const handleApplicationShutdown = (session: DevSession): void => {
@@ -1172,6 +1201,7 @@ const createSession = (
         ...tracked,
         schemaFiles: new Set(projectSchemaFiles(server.config.root, tracked.importScan.getImports())),
         workerSources: new Map(),
+        hasPendingCatalogChange: false,
         hasPendingSchemaChange: false,
         isParked: false,
         keepsApplicationOnError,
@@ -1189,10 +1219,10 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
             importScan: scanProjectImports(process.cwd()),
         };
         const logger = createDevLogger();
+        const watching = Promise.withResolvers<void>();
         const server = await deps.createServer(
             createDevServerConfig(
                 process.cwd(),
-                deps.deployOutDir,
                 deps.projectViteOptions,
                 [
                     trackModuleImports(tracked),
@@ -1201,8 +1231,10 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
                     trackRefreshRegistrations(tracked),
                 ],
                 logger.logger,
+                createProjectWatch(process.cwd(), deps.deployOutDir, watching.resolve),
             ),
         );
+        keepServer(server);
         keepLoadedModules(server, tracked.requested);
         const session = createSession(server, entryPath, logger, deps, tracked, options.storybookConfig !== undefined);
         deps.installShutdownHandlers(onShutdownSignal(session));
@@ -1217,6 +1249,9 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
             void restartForRelaunch(session, args);
         });
         watchProjectFiles(session);
+        void watching.promise.then(() => {
+            reportMissedSaves(session);
+        });
         await loadEntry(session, entryPath, options.storybookConfig);
 
         if (deps.hasStoreChanged()) {

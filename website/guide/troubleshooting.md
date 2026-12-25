@@ -162,7 +162,7 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 - A widget keeps what its `onRealize` handler built, such as a GL area's shaders and buffers; [Manage context resources](/guide/opengl#manage-context-resources) shows how to rebuild them on each edit.
 - Editing an imported stylesheet replaces its rules. Editing a module's `injectGlobal` rules adds the edited rules, while the earlier ones stay until the app restarts.
 
-These changes restart the app and reset its state. The terminal usually names the cause first, such as `Module imports changed: <path>`.
+These changes restart the app and reset its state. The terminal usually names the cause first, such as `Module imports changed: <path>`. While a PO file or settings schema that you saved is broken, an edit to a source or environment file keeps the app running instead: the terminal names the broken file, and saving a fixed one restarts the app.
 
 - an edit that reaches the entry module before a component module
 - adding or dropping an import that reaches an asset, a font, a stylesheet or a settings schema, directly or through other modules
