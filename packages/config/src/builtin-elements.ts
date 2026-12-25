@@ -329,7 +329,7 @@ const PROVIDED_OBJECTS: Record<string, string> = {
 };
 
 /** The built-in props types that take the element's own type as their type argument, for callbacks that receive it. */
-const SELF_TYPED_PROPS: ModuleExport[] = [internal("GtkDrawingAreaProps")];
+const SELF_TYPED_PROPS: ModuleExport[] = [internal("GtkDrawingAreaProps"), internal("GtkScaleProps")];
 
 /**
  * Built-in GTK and Adwaita element metadata: base props, component wrappers, omitted properties,

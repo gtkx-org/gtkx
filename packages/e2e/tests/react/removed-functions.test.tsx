@@ -8,6 +8,7 @@ import {
     GtkDropDown,
     GtkFilterListModel,
     GtkLabel,
+    GtkScale,
     GtkShortcut,
     GtkShortcutController,
     GtkShortcutTrigger,
@@ -42,6 +43,12 @@ it.each<{ name: string; elements: Elements }>([
     {
         name: "drawing area",
         elements: (object, setObject) => <GtkDrawingArea ref={setObject} drawFunc={() => void object} />,
+    },
+    {
+        name: "scale",
+        elements: (object, setObject) => (
+            <GtkScale ref={setObject} drawValue formatValueFunc={() => String(object !== null)} />
+        ),
     },
     {
         name: "custom filter",
