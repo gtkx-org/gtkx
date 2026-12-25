@@ -30,12 +30,14 @@ import {
     isEmptyNode,
     refuseUnknownLazyProps,
     leaveHeldValues,
+    releaseFunctions,
     releaseHandovers,
     restorePageNames,
     restoreControlledProps,
     rewriteProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
+import { removeOnceClosed, settleClosingDialogs } from "./closing-dialogs.js";
 import {
     keepPlacementError,
     placeMounting,
@@ -100,6 +102,8 @@ import {
 import { isRootElement } from "./root-element.js";
 import {
     disconnectAllHandlers,
+    disconnectHandlersExcept,
+    type EndSignals,
     scheduleQueuedNotifies,
     whileInserting,
     whileRendering,
@@ -246,6 +250,7 @@ const hostConfig = {
     },
     resetAfterCommit: (containerInfo: HostContainer): void => {
         treeMutation.isRunning = false;
+        settleClosingDialogs();
         settleCommit(containerInfo, () => {
             flushGroups();
             releaseHandovers();
@@ -460,8 +465,27 @@ const dispatchEvent: Dispatch = (fn) => {
     return result;
 };
 
-const isRunningApplication = (object: GObject.Object): boolean =>
-    object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote();
+const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
+const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
+
+/** The signals that a removed element still makes its objects emit while a dialog around it closes. */
+const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
+    "drag-cancel",
+    "drag-end",
+    "teardown",
+    "unbind",
+    "unmap",
+    "unrealize",
+]);
+
+/** The signals that end the work `object` is doing: a running application's shutdown, or the end of a drag. */
+const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
+    if (object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote()) {
+        return SHUTDOWN_SIGNALS;
+    }
+
+    return object instanceof Gtk.DragSource && object.getDrag() !== null ? DRAG_END_SIGNALS : null;
+};
 
 const removedChildren = (instance: ElementNode): AnyNode[] =>
     [...renderedChildren(instance)].filter((child) => !instance.externalChildren.has(child));
@@ -475,7 +499,6 @@ const detachElement = (instance: ElementNode): void => {
     }
 
     teardownPlacements(instance, true);
-    leaveHeldValues(instance);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
     instance.content = instance.content.filter((child) => instance.externalChildren.has(child));
 
@@ -497,15 +520,21 @@ const detachSubtree = (instance: AnyNode): void => {
     }
 };
 
-/** The signal targets of `node` and of the nodes React removes with it. */
-const removedTargets = (node: AnyNode): SignalTarget[] => {
+/** `node` and the nodes React removes with it. */
+const removedNodes = (node: AnyNode): AnyNode[] => [
+    node,
+    ...(node.kind === ELEMENT_KIND ? removedChildren(node) : childNodes(node)).flatMap(removedNodes),
+];
+
+const isElement = (node: AnyNode): node is ElementNode => node.kind === ELEMENT_KIND;
+
+/** The signal target of `node`, if it has one. */
+const signalTargets = (node: AnyNode): SignalTarget[] => {
     if (node.kind === ELEMENT_KIND) {
-        return [node, ...removedChildren(node).flatMap(removedTargets)];
+        return [node];
     }
 
-    const below = childNodes(node).flatMap(removedTargets);
-
-    return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted), ...below] : below;
+    return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted)] : [];
 };
 
 /**
@@ -574,21 +603,19 @@ const releaseTabs = (object: GObject.Object): void => {
  * object that belongs to an element which stays is left out, as it stays too.
  */
 const discardedTargets = (node: AnyNode): SignalTarget[] =>
-    node.kind === ELEMENT_KIND ? removedTargets(node) : childNodes(node).flatMap(discardedTargets);
+    node.kind === ELEMENT_KIND ? removedNodes(node).flatMap(signalTargets) : childNodes(node).flatMap(discardedTargets);
 
 /**
- * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
- * hear GTKX move the focus out of them or take the tabs of view switchers, and stay connected while GTK unparents their
- * widgets, so `onUnmap` and `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists
- * among them then lose their models and the columns their factories, which only the item factories of rows that are
- * still there hear, and the handlers are disconnected, or for a window once it is destroyed.
+ * Takes `child` apart and out of its parent with `detach`. The handlers of `nodes`, the nodes it removes, do not hear
+ * GTKX take the tabs of view switchers, and stay connected while GTK unparents their widgets, so `onUnmap` and
+ * `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists among them then lose
+ * their models and the columns their factories, which only the item factories of rows that are still there hear, and the
+ * handlers are disconnected, or for a window once it is destroyed.
  */
-const removeSubtree = (child: AnyNode, detach: () => void): void => {
-    const removed = removedTargets(child);
+const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void): void => {
+    const removed = nodes.flatMap(signalTargets);
     const discarded = discardedTargets(child);
     whileSilenced(removed, () => {
-        releaseFocus(child);
-
         for (const { object } of discarded) {
             releaseTabs(object);
         }
@@ -609,8 +636,41 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
         if (target.object instanceof Gtk.Window) {
             destroyWindow(target.object, target);
         } else {
-            disconnectAllHandlers(target, isRunningApplication(target.object));
+            disconnectAllHandlers(target, pendingEndSignals(target.object));
         }
+    }
+
+    for (const node of nodes.filter(isElement)) {
+        releaseFunctions(node);
+    }
+};
+
+/**
+ * Removes `child` as {@link takeOut} says, once the focus has left it, which its handlers do not hear. A dialog that
+ * fades out and the elements removed with it stay in place until it has closed, and their handlers then hear only the
+ * signals of the removal.
+ */
+const removeSubtree = (child: AnyNode, detach: () => void): void => {
+    const nodes = removedNodes(child);
+    const removed = nodes.flatMap(signalTargets);
+    whileSilenced(removed, () => {
+        releaseFocus(child);
+    });
+
+    for (const node of nodes.filter(isElement)) {
+        leaveHeldValues(node);
+    }
+
+    const remove = (): void => {
+        takeOut(child, nodes, detach);
+    };
+
+    if (removeOnceClosed(child, remove)) {
+        for (const target of removed) {
+            disconnectHandlersExcept(target, REMOVAL_SIGNALS);
+        }
+    } else {
+        remove();
     }
 };
 

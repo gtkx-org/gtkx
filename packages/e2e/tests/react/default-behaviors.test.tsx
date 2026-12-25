@@ -1096,4 +1096,39 @@ describe("relations GTK sets through a method", () => {
         expect(second?.getPlaying()).toBe(true);
         expect(first instanceof Gtk.MediaFile && first.getFile()).toBeNull();
     });
+
+    it("stops a media file whose element React removes or replaces, without telling the app", async () => {
+        const video = createRef<Gtk.Video>();
+        const fixture = fileURLToPath(new URL("../fixtures/silent.webm", import.meta.url));
+        const onNotifyPlaying = vi.fn();
+        const Player = ({ clip }: { clip: string | null }) => (
+            <GtkBox>
+                {clip !== null && (
+                    <GtkVideo
+                        ref={video}
+                        mediaStream={
+                            <GtkMediaFile
+                                key={clip}
+                                muted
+                                loop
+                                playing
+                                file={Gio.File.newForPath(fixture)}
+                                onNotifyPlaying={onNotifyPlaying}
+                            />
+                        }
+                    />
+                )}
+            </GtkBox>
+        );
+        const { rerender } = await render(<Player clip="first" />);
+        const first = video.current?.getMediaStream();
+        expect(first?.getPlaying()).toBe(true);
+        await rerender(<Player clip="second" />);
+        const second = video.current?.getMediaStream();
+        expect(first?.getPlaying()).toBe(false);
+        expect(second?.getPlaying()).toBe(true);
+        await rerender(<Player clip={null} />);
+        expect(second?.getPlaying()).toBe(false);
+        expect(onNotifyPlaying).not.toHaveBeenCalled();
+    });
 });

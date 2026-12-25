@@ -3,26 +3,20 @@ import { type ReactNode, useCallback, useState } from "react";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
+import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
 import type { Props } from "../reconciler/registry.js";
-import { applyMutation } from "../reconciler/signals.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog>;
 
-const closeDialog = (dialog: Adw.Dialog): void => {
-    applyMutation(() => {
-        dialog.forceClose();
-    });
-};
-
 const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
     const parent = useParentWindow();
 
     return useCallback(
         (dialog: Adw.Dialog) => {
-            dialog.present(parent);
+            presentDialog(dialog, parent);
         },
         [parent],
     );

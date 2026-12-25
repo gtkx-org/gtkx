@@ -1,6 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { type AnyNode, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 
+/** The outermost widgets below `node`, which leave their parents when React removes it. */
 const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
     if (node.kind === TEXT_KIND) {
         return [];
@@ -125,4 +126,4 @@ const watchHiddenFocus = (widget: Gtk.Widget): void => {
     });
 };
 
-export { focusWithin, keepingFocus, regrabFocus, releaseFocus, watchHiddenFocus };
+export { focusWithin, keepingFocus, regrabFocus, releaseFocus, removedWidgets, watchHiddenFocus };

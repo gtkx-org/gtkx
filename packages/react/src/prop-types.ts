@@ -500,7 +500,7 @@ type GtkShortcutTriggerElementProps = {
 /**
  * Props of a `Gtk.MediaFile` element, which opens its source when it is created. Its playback and audio state are the
  * stream's own props, such as `playing`, `muted`, `volume` and `loop`. A `GtkVideo` given the stream sets its `loop`
- * to the video's own, so pass `loop` to the video there.
+ * to the video's own, so pass `loop` to the video there. The stream pauses when the element unmounts.
  *
  * @example
  * ```tsx
@@ -860,7 +860,10 @@ type GListStoreProps = {
     children?: ReactNode;
 };
 
-/** Props of a `Gtk.DragSource` element. */
+/**
+ * Props of a `Gtk.DragSource` element. When the element unmounts during a drag, such as when the drop moves the dragged
+ * item, its `onDragCancel` and `onDragEnd` still run when the drag ends.
+ */
 type GtkDragSourceProps = {
     /** Icon shown under the pointer while a drag started from this source is in flight. */
     icon?: DragSourceIcon | null | undefined;
