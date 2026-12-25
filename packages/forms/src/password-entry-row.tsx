@@ -10,6 +10,10 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
  * Its ref receives the native row and keeps React callback-ref cleanup, and controllers passed through `controllers`
  * stay attached beside the form's focus tracking. While validation reports a message, the password field inside the row
  * has it as its accessible description.
+ *
+ * The form keeps a copy of the password in the JavaScript heap from the first edit on. For a secret that should stay in
+ * the entry until the user submits, render an `AdwPasswordEntryRow` from `@gtkx/jsx/adw` and call `getText()` on its
+ * ref in the submit handler.
  */
 function PasswordEntryRow<
     TFieldValues extends FieldValues = FieldValues,

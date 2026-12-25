@@ -1,7 +1,8 @@
 import * as Adw from "@gtkx/gi/adw";
+import type * as Gtk from "@gtkx/gi/gtk";
 import { AdwAlertDialog } from "@gtkx/jsx/adw";
 import { GtkPasswordEntry } from "@gtkx/jsx/gtk";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export function UnlockDialog({
     unlock,
@@ -9,12 +10,12 @@ export function UnlockDialog({
     unlock: (password: string) => Promise<boolean>;
 }) {
     const [prompt, setPrompt] = useState<string | null>("Enter the password.");
-    const [password, setPassword] = useState("");
+    const entry = useRef<Gtk.PasswordEntry>(null);
 
     const respond = async (id: string) => {
+        const password = id === "unlock" ? entry.current?.getText() : undefined;
         setPrompt(null);
-        setPassword("");
-        if (id === "unlock" && !(await unlock(password))) {
+        if (password !== undefined && !(await unlock(password))) {
             setPrompt("Wrong password. Try again.");
         }
     };
@@ -42,11 +43,9 @@ export function UnlockDialog({
             }}
         >
             <GtkPasswordEntry
+                ref={entry}
                 accessibleLabel="Password"
                 activatesDefault
-                onChanged={(self) => {
-                    setPassword(self.text);
-                }}
             />
         </AdwAlertDialog>
     );

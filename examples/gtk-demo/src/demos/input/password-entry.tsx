@@ -1,17 +1,15 @@
-import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkHeaderBar, GtkPasswordEntry } from "@gtkx/jsx/gtk";
-import { createContext, useContext, useState } from "react";
+import { createContext, type RefObject, useContext, useRef, useState } from "react";
 import type { Demo, DemoProps, DemoProviderProps } from "../types.js";
 import { useDemo } from "../../context/demo-context.js";
 import sourceCode from "./password-entry.tsx?raw";
 
-type TextNotifyHandler = (pspec: GObject.ParamSpec, self: Gtk.PasswordEntry) => void;
-
 type PasswordEntryContextValue = {
     arePasswordsMatching: boolean;
-    handlePasswordNotify: TextNotifyHandler;
-    handleConfirmNotify: TextNotifyHandler;
+    passwordRef: RefObject<Gtk.PasswordEntry | null>;
+    confirmRef: RefObject<Gtk.PasswordEntry | null>;
+    comparePasswords: () => void;
 };
 
 const PasswordEntryContext = createContext<PasswordEntryContextValue | null>(null);
@@ -43,25 +41,21 @@ function usePasswordEntryContext(): PasswordEntryContextValue {
     return ctx;
 }
 
-const createTextNotifyHandler =
-    (setText: (text: string) => void): TextNotifyHandler =>
-    (pspec, self) => {
-        if (pspec.getName() === "text") {
-            setText(self.getText());
-        }
-    };
-
 function PasswordEntryProvider({ children }: DemoProviderProps) {
-    const [password, setPassword] = useState("");
-    const [confirm, setConfirm] = useState("");
-    const arePasswordsMatching = password.length > 0 && password === confirm;
-    const handlePasswordNotify = createTextNotifyHandler(setPassword);
-    const handleConfirmNotify = createTextNotifyHandler(setConfirm);
+    const [arePasswordsMatching, setArePasswordsMatching] = useState(false);
+    const passwordRef = useRef<Gtk.PasswordEntry>(null);
+    const confirmRef = useRef<Gtk.PasswordEntry>(null);
+
+    const comparePasswords = () => {
+        const password = passwordRef.current?.getText() ?? "";
+        setArePasswordsMatching(password.length > 0 && password === confirmRef.current?.getText());
+    };
 
     const value = {
         arePasswordsMatching,
-        handlePasswordNotify,
-        handleConfirmNotify,
+        passwordRef,
+        confirmRef,
+        comparePasswords,
     };
 
     return <PasswordEntryContext.Provider value={value}>{children}</PasswordEntryContext.Provider>;
@@ -90,7 +84,7 @@ function PasswordEntryTitlebar({ onClose }: DemoProps) {
 }
 
 function PasswordEntryDemo() {
-    const { handlePasswordNotify, handleConfirmNotify } = usePasswordEntryContext();
+    const { passwordRef, confirmRef, comparePasswords } = usePasswordEntryContext();
 
     return (
         <GtkBox
@@ -102,20 +96,22 @@ function PasswordEntryDemo() {
             marginBottom={18}
         >
             <GtkPasswordEntry
+                ref={passwordRef}
                 name="password-entry"
                 showPeekIcon
                 placeholderText="Password"
                 accessibleLabel="Password"
                 activatesDefault
-                onNotify={handlePasswordNotify}
+                onChanged={comparePasswords}
             />
             <GtkPasswordEntry
+                ref={confirmRef}
                 name="confirm-entry"
                 showPeekIcon
                 placeholderText="Confirm"
                 accessibleLabel="Confirm"
                 activatesDefault
-                onNotify={handleConfirmNotify}
+                onChanged={comparePasswords}
             />
         </GtkBox>
     );

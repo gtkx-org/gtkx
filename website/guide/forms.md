@@ -40,6 +40,44 @@ If GTK clamps a value to a spin row's range or cuts text at `maxLength`, the for
 
 `ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID, which stays stable when items move or their labels change. Turn on [`v3TypedFormChoices`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3typedformchoices) to check the IDs of its choices against the type of the field.
 
+### Passwords
+
+GTK [locks the memory](https://docs.gtk.org/gtk4/class.PasswordEntryBuffer.html) that holds the text of a password entry, so that it is not swapped to disk. `PasswordEntryRow` copies that text into the form on every edit, and the form keeps it in the JavaScript heap for as long as it is mounted. For a secret such as a master password, use an `AdwPasswordEntryRow` that the form does not control, and read it once on submit:
+
+```tsx
+import { EntryRow, useForm } from "@gtkx/forms";
+import type * as Adw from "@gtkx/gi/adw";
+import { AdwPasswordEntryRow, AdwPreferencesGroup } from "@gtkx/jsx/adw";
+import { GtkButton } from "@gtkx/jsx/gtk";
+import { useRef } from "react";
+
+type Account = { server: string };
+
+export const SignInForm = ({
+    signIn,
+}: {
+    signIn: (server: string, password: string) => void;
+}) => {
+    const form = useForm<Account>({ defaultValues: { server: "" } });
+    const password = useRef<Adw.PasswordEntryRow>(null);
+
+    const submit = () =>
+        form.handleSubmit(({ server }) => {
+            signIn(server, password.current?.getText() ?? "");
+        })();
+
+    return (
+        <AdwPreferencesGroup>
+            <EntryRow control={form.control} name="server" title="Server" />
+            <AdwPasswordEntryRow ref={password} title="Password" />
+            <GtkButton label="Sign In" onClicked={() => void submit()} />
+        </AdwPreferencesGroup>
+    );
+};
+```
+
+The same applies to a `GtkPasswordEntry` whose text you would copy into React state. To enable a button once the user has typed something, handle `onChanged` and call `getTextLength()` on the `Gtk.Text` that the entry's `getDelegate()` returns, which copies no text.
+
 ## Native validation feedback
 
 An invalid row gains Adwaita's `error` CSS class. The row and, for text and spin rows, the field that receives focus expose an accessible invalid state. When validation supplies a message, the row uses it as its tooltip, and in text and spin rows the field that receives focus uses it as its accessible description. Correcting the field restores the caller's classes and tooltip and clears that description.
@@ -113,7 +151,15 @@ import { useWatch } from "@gtkx/forms";
 const theme = useWatch({ control: form.control, name: "theme" });
 ```
 
-React Hook Form also updates nested `formState.errors` objects in place, so the compiler can keep rendering an old result for a message read below a field array or a nested object. For example, once `errors.stops` holds an error for an empty row, a field array `validate` rule that fails on submit adds `root` to that same object, and a label showing `errors.stops?.root?.message` never appears. Add the [`"use no memo"`](https://react.dev/reference/react-compiler/directives/use-no-memo) directive at the top of a component that renders such messages:
+Read form state such as `isValid`, `isDirty` or `errors` with `useFormState` rather than `form.formState`. `useForm` returns the same object on every render, so the compiler can keep a value it read through `form`, depending on the code around the read. A button whose `sensitive` is `form.formState.isValid` can then stay insensitive after the edit that made the form valid:
+
+```tsx
+import { useFormState } from "@gtkx/forms";
+
+const { isValid } = useFormState({ control: form.control });
+```
+
+React Hook Form also updates nested `errors` objects in place, whichever way you read them, so the compiler can keep rendering an old result for a message read below a field array or a nested object. For example, once `errors.stops` holds an error for an empty row, a field array `validate` rule that fails on submit adds `root` to that same object, and a label showing `errors.stops?.root?.message` may never appear. Add the [`"use no memo"`](https://react.dev/reference/react-compiler/directives/use-no-memo) directive at the top of a component that renders such messages:
 
 ```tsx
 import { useFieldArray, useForm } from "@gtkx/forms";

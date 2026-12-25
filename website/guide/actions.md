@@ -241,7 +241,7 @@ export const App = () => (
 );
 ```
 
-The keys work in every window that has the action, and menus show them beside the item. They do not run the actions in the `actionGroups` of a widget inside the window, although a menu shows them beside those too: bind their keys on [the widget itself](#actions-for-one-widget). [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
+The keys work in every window that has the action, except [while an Adwaita dialog is open](/guide/modals-and-portals#shortcuts-while-a-dialog-is-open) over it, and menus show them beside the item. They do not run the actions in the `actionGroups` of a widget inside the window, although a menu shows them beside those too: bind their keys on [the widget itself](#actions-for-one-widget). [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
 An accelerator runs its action before the focused widget sees the key, so an accelerator on a key that text fields also use, such as Delete or `<Control>c`, takes that key from a text field the user is editing. Bind such a key with a [shortcut controller](#shortcuts-without-an-action) on the window instead, and make the shortcut's action `<GtkNamedAction actionName="win.trash" />`: GTK runs it after the focused widget, so the action runs only when no widget used the key.
 
@@ -282,7 +282,7 @@ export const SearchShortcut = ({
 );
 ```
 
-Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on the window. `GLOBAL` scope handles the key anywhere in the window. A callback that returns `false` leaves the key unhandled, so other handlers still receive it. See [`Gtk.ShortcutController`](https://docs.gtk.org/gtk4/class.ShortcutController.html) for the other scopes.
+Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on the window. `GLOBAL` scope handles the key anywhere in the window, but not in an [Adwaita dialog open over it](/guide/modals-and-portals#shortcuts-while-a-dialog-is-open). A callback that returns `false` leaves the key unhandled, so other handlers still receive it. See [`Gtk.ShortcutController`](https://docs.gtk.org/gtk4/class.ShortcutController.html) for the other scopes.
 
 ## The shortcuts dialog
 

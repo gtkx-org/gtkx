@@ -883,7 +883,8 @@ type GtkApplicationProps = {
     /**
      * Accelerators bound to the actions of the application and its windows, and to those in a window's own
      * `actionGroups`. They never run an action in the `actionGroups` of a widget inside the window, although a menu
-     * shows the keys beside it.
+     * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog that is open
+     * over it.
      */
     actionAccels?: ArrayProp<ActionAccel> | null | undefined;
     /**
