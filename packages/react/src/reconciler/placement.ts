@@ -35,6 +35,7 @@ import {
 } from "./behaviors.js";
 import { getFiber, keepPlacementError, runCommitWork, runPropWrite, setFiber } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
+import { keepingMenuPlace } from "./menu-places.js";
 import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
     DEFAULT_SLOT,
@@ -542,7 +543,9 @@ const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | nu
 
     const write = (): void => {
         applyWrite(slot, () => {
-            runPropWrite(parent.object, slot, value, () => Reflect.set(parent.object, slot, value));
+            runPropWrite(parent.object, slot, value, () => {
+                keepingMenuPlace(parent.object, slot, () => Reflect.set(parent.object, slot, value));
+            });
         });
     };
 

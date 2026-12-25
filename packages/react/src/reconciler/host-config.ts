@@ -50,7 +50,7 @@ import {
 } from "./commit-errors.js";
 import { flushEditing, focusEditing, releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
-import { forgetPlaces } from "./menu-places.js";
+import { flushMenus, forgetPlaces, getMenus, releaseMenus } from "./menu-places.js";
 import { typeInfoFor } from "./metadata.js";
 import {
     type AnyNode,
@@ -62,6 +62,7 @@ import {
     type Dispatch,
     ELEMENT_KIND,
     type ElementNode,
+    elementNodes,
     type Instance,
     isBoundaryHidden,
     isMounting,
@@ -152,7 +153,6 @@ const RENDERER_VERSION = packageManifest.version;
 const HOST_CONTEXT: HostContext = { isParentOwned: false, refusesText: true };
 const TEXT_CONTEXT: HostContext = { isParentOwned: false, refusesText: false };
 const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true, refusesText: true };
-const containerNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
@@ -170,7 +170,7 @@ const inspectionConfig: InspectionConfig = {
 
         return childNodes(instance).flatMap(inspectionConfig.getWidgetsForInstance);
     },
-    getInstanceForObject: (object) => containerNodes.get(object) ?? null,
+    getInstanceForObject: (object) => elementNodes.get(object) ?? null,
 };
 
 const hostConfig = {
@@ -239,7 +239,7 @@ const hostConfig = {
 
         const object = getContainerObject(container);
 
-        return object === null || canAcceptText(containerNodes.get(object)?.contentKind ?? null)
+        return object === null || canAcceptText(elementNodes.get(object)?.contentKind ?? null)
             ? TEXT_CONTEXT
             : HOST_CONTEXT;
     },
@@ -275,6 +275,7 @@ const hostConfig = {
             }
 
             restorePageNames();
+            flushMenus();
             forgetPlaces();
             flushLayoutChildren();
             flushAncestorChecks();
@@ -587,7 +588,7 @@ const releaseListModel = (object: GObject.Object): void => {
 const releaseColumn = (object: GObject.Object): void => {
     if (object instanceof Gtk.ColumnViewColumn) {
         object.setFactory(null);
-        containerNodes.delete(object);
+        elementNodes.delete(object);
     }
 };
 
@@ -617,8 +618,8 @@ const discardedTargets = (node: AnyNode): SignalTarget[] =>
  * Takes `child` apart and out of its parent with `detach`. The handlers of `nodes`, the nodes it removes, do not hear
  * GTKX take the tabs of view switchers, and stay connected while GTK unparents their widgets, so `onUnmap` and
  * `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists among them then lose
- * their models and the columns their factories, which only the item factories of rows that are still there hear, and the
- * handlers are disconnected, or for a window once it is destroyed.
+ * their models and the columns their factories, which only the item factories of rows that are still there hear, the
+ * menus their entries, and the handlers are disconnected, or for a window once it is destroyed.
  */
 const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void): void => {
     const removed = nodes.flatMap(signalTargets);
@@ -636,6 +637,7 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
             for (const { object } of discarded) {
                 releaseListModel(object);
                 releaseColumn(object);
+                releaseMenus(object);
             }
         },
     );
@@ -708,7 +710,7 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
             commitLazy(node);
         });
     } else if (node.kind === ELEMENT_KIND) {
-        containerNodes.set(node.object, node);
+        elementNodes.set(node.object, node);
         commitElement(node);
         commitAttaches(node);
         queueSlotCheck(node);
@@ -740,6 +742,11 @@ const insertSubtree = (child: AnyNode, attach: () => void): void => {
 const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Props): void => {
     if (instance.kind === ELEMENT_KIND) {
         assertPropsCanChange(instance.typeName, prev, next);
+
+        if (getMenus(instance.object).length > 0) {
+            flushMenus();
+        }
+
         applyElementProps(instance, prev, next);
 
         if (prev.layoutManager !== next.layoutManager) {
@@ -821,11 +828,11 @@ const adoptContainer = (container: GObject.Object): ElementNode => {
 };
 
 const getOrCreateContainerNode = (container: GObject.Object): ElementNode =>
-    containerNodes.getOrInsertComputed(container, adoptContainer);
+    elementNodes.getOrInsertComputed(container, adoptContainer);
 
 /** Whether a boundary hides the child of `object` that is given `name`, which `object` may not hold meanwhile. */
 const hidesChildNamed = (object: GObject.Object, name: unknown): boolean =>
-    containerNodes
+    elementNodes
         .get(object)
         ?.children.some((child) => child.kind !== TEXT_KIND && child.props.name === name && isBoundaryHidden(child)) ===
     true;

@@ -34,6 +34,7 @@ import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismi
 import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { startEditing, watchHiddenFocus } from "./focus.js";
+import { keepingMenuPlace } from "./menu-places.js";
 import {
     getPropertyName,
     hasProperty,
@@ -359,7 +360,7 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
             } else if (name === EDITING_PROP && object instanceof Gtk.EditableLabel && value === true) {
                 startEditing(object);
             } else {
-                Reflect.set(object, name, coerceProperty(object, name, value));
+                keepingMenuPlace(object, name, () => Reflect.set(object, name, coerceProperty(object, name, value)));
             }
         });
     });

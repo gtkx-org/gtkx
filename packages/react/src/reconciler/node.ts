@@ -166,6 +166,8 @@ const childNodes = (node: AnyNode): AnyNode[] => {
     return node.kind === PROP_KIND ? node.children : [...node.children, ...node.propChildren];
 };
 
+/** The node of each element React committed, and of each object that content was rendered into, by its object. */
+const elementNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const uncommittedNodes: WeakMap<SignalTarget | LazyNode, number> = new WeakMap();
 const commits = { count: 0 };
 
@@ -241,6 +243,7 @@ const lazyTarget = (node: LazyNode, adopted: GObject.Object): SignalTarget => ({
 
 export {
     ELEMENT_KIND,
+    elementNodes,
     PROP_KIND,
     TEXT_KIND,
     LAZY_KIND,

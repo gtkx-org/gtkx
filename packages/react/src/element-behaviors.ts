@@ -64,7 +64,18 @@ import {
     registerElements,
 } from "./reconciler/registry.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
-import { keepingPlaces, notePlaces, restorePlaces } from "./reconciler/menu-places.js";
+import {
+    didQueueRefill,
+    emptyMenus,
+    findMenuHost,
+    getMenus,
+    insertMenuEntry,
+    itemRange,
+    keepingPlaces,
+    linkedMenuModels,
+    MENU_LINKS,
+    removeMenuEntry,
+} from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import {
     recordWhileHidden,
@@ -1148,7 +1159,6 @@ const menuItemLink = (
 ];
 
 type CustomChildHost = Gtk.PopoverMenu | Gtk.PopoverMenuBar | Gtk.MenuButton;
-type CustomChildMenu = Gtk.PopoverMenu | Gtk.PopoverMenuBar;
 
 type CustomChildren = {
     ids: Map<Gtk.Widget, string>;
@@ -1157,10 +1167,9 @@ type CustomChildren = {
     isSyncing: boolean;
 };
 
-const MENU_LINKS = [Gio.MENU_LINK_SECTION, Gio.MENU_LINK_SUBMENU];
 const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
 
-const customChildMenu = (host: CustomChildHost): CustomChildMenu | null => {
+const customChildMenu = (host: CustomChildHost): Gtk.PopoverMenu | Gtk.PopoverMenuBar | null => {
     if (!(host instanceof Gtk.MenuButton)) {
         return host;
     }
@@ -1169,31 +1178,6 @@ const customChildMenu = (host: CustomChildHost): CustomChildMenu | null => {
 
     return popover instanceof Gtk.PopoverMenu ? popover : null;
 };
-
-/** The popover menus that hold the entries of `menu`: `menu` itself, or the one each menu bar entry opens. */
-const getPopoverMenus = (menu: CustomChildMenu): Gtk.PopoverMenu[] => {
-    if (menu instanceof Gtk.PopoverMenu) {
-        return [menu];
-    }
-
-    const popovers: Gtk.PopoverMenu[] = [];
-
-    for (let entry = menu.getFirstChild(); entry !== null; entry = entry.getNextSibling()) {
-        const popover = entry.getLastChild();
-
-        if (popover instanceof Gtk.PopoverMenu) {
-            popovers.push(popover);
-        }
-    }
-
-    return popovers;
-};
-
-const linkedMenuModels = (model: Gio.MenuModel, index: number): Gio.MenuModel[] =>
-    MENU_LINKS.flatMap((link) => model.getItemLink(index, link) ?? []);
-
-const itemRange = (position: number, count: number): number[] =>
-    Array.from({ length: count }, (_, offset) => position + offset);
 
 const hasCustomItem = (model: Gio.MenuModel, position: number, count: number): boolean =>
     itemRange(position, count).some(
@@ -1257,7 +1241,12 @@ const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio
  * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.4/gtk/gtkmenusectionbox.c#L210
  */
 const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void => {
-    if (state.isSyncing) {
+    if (
+        state.isSyncing ||
+        didQueueRefill(host, () => {
+            syncCustomChildren(host, state);
+        })
+    ) {
         return;
     }
 
@@ -1273,6 +1262,10 @@ const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void 
         rebuildCustomChildMenu(host, state);
     } finally {
         state.isSyncing = false;
+    }
+
+    if (state.ids.size === 0) {
+        disconnectAll(state);
     }
 };
 
@@ -1304,16 +1297,12 @@ const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): v
         return;
     }
 
-    const menus = getPopoverMenus(menu);
+    const menus = getMenus(host);
 
     keepingPlaces(menus, () => {
         applyWrite("menuModel", () => {
             const models = menus.map((inner) => inner.getMenuModel());
-
-            for (const inner of menus) {
-                inner.setMenuModel(null);
-            }
-
+            emptyMenus(menus);
             watchMenuModel(host, state, model, menu instanceof Gtk.PopoverMenuBar);
 
             for (const [index, inner] of menus.entries()) {
@@ -1360,6 +1349,23 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
             disconnectAll(state);
         }
     },
+};
+
+const isCustomChildHost = (object: GObject.Object | null): object is CustomChildHost =>
+    object instanceof Gtk.PopoverMenu || object instanceof Gtk.PopoverMenuBar || object instanceof Gtk.MenuButton;
+
+/** Removes the entry at `index` of the rendered `menu`, and gives a menu that it empties its custom children again. */
+const removeEntry = (menu: Gio.Menu, index: number): void => {
+    const menuHost = findMenuHost(menu);
+    const { host } = menuHost;
+    removeMenuEntry(menu, index, menuHost, hasCustomItem(menu, index, 1));
+    const state = isCustomChildHost(host) ? customChildren.get(host) : undefined;
+
+    if (isCustomChildHost(host) && state !== undefined) {
+        didQueueRefill(host, () => {
+            syncCustomChildren(host, state);
+        });
+    }
 };
 
 const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
@@ -1987,18 +1993,14 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             slot<Gio.Menu, Gio.MenuItem>("children", Gio.MenuItem, {
                 attach: (menu, item, info) => {
-                    menu.insertItem(info.index, item);
-                    restorePlaces();
+                    insertMenuEntry(menu, info.index, item);
                 },
                 reorder: (menu, item, info) => {
-                    notePlaces(menu, info.previousIndex);
-                    menu.remove(info.previousIndex);
-                    menu.insertItem(info.index, item);
-                    restorePlaces();
+                    removeEntry(menu, info.previousIndex);
+                    insertMenuEntry(menu, info.index, item);
                 },
                 detach: (menu, _item, info) => {
-                    notePlaces(menu, info.index);
-                    menu.remove(info.index);
+                    removeEntry(menu, info.index);
                 },
             }),
         ],
