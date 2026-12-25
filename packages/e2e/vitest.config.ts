@@ -3,6 +3,7 @@ import { defineConfig, mergeConfig } from "vitest/config";
 import { sourceResolveConfig } from "../../vitest.config.base.js";
 
 const CONTROLLED_RESTORE_TESTS = [
+    "tests/react/button-groups.test.tsx",
     "tests/react/controlled-restore.test.tsx",
     "tests/react/controlled-rows.test.tsx",
     "tests/react/controlled-visible.test.tsx",

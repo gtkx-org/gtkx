@@ -25,6 +25,7 @@ import { rootElement, useApplication, useParentWindow } from "@gtkx/react";
 import { act, render as baseRender, render, screen, waitFor } from "@gtkx/testing";
 import { Activity, createRef, Suspense, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
@@ -448,6 +449,19 @@ describe("render - Window", () => {
             );
 
             expect(await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Welcome" })).toBe(ref.current);
+        });
+
+        it.each([
+            { kind: "element", createTitlebar: () => <GtkHeaderBar /> },
+            { kind: "widget", createTitlebar: () => new Gtk.HeaderBar() },
+        ])("shows a window mounted with visible once it has its titlebar $kind", async ({ createTitlebar }) => {
+            const ref = createRef<Gtk.Window>();
+            const criticals = await collectCriticals(async () => {
+                await render(<GtkWindow ref={ref} visible titlebar={createTitlebar()} />, { container: rootElement });
+            });
+            expect(ref.current?.getMapped()).toBe(true);
+            expect(ref.current?.getTitlebar()?.getMapped()).toBe(true);
+            expect(criticals).toEqual([]);
         });
 
         it("destroys window on unmount", async () => {
