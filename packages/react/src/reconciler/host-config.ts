@@ -36,7 +36,7 @@ import {
     rewriteProps,
 } from "./apply-props.js";
 import { attachChild, detachChild, hideNode, revealNode, syncVisibility } from "./child-routing.js";
-import { removeOnceClosed, settleClosingWidgets } from "./closing-dialogs.js";
+import { findOwnWindow, removeOnceClosed, settleClosingWidgets } from "./closing-dialogs.js";
 import {
     keepPlacementError,
     placeMounting,
@@ -639,10 +639,12 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
     );
 
     for (const target of removed) {
-        if (target.object instanceof Gtk.Window) {
-            destroyWindow(target.object, target);
-        } else {
+        const window = findOwnWindow(target.object);
+
+        if (window === null) {
             disconnectAllHandlers(target, pendingEndSignals(target.object));
+        } else {
+            destroyWindow(window, target);
         }
     }
 

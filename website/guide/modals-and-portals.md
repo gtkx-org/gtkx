@@ -50,7 +50,7 @@ A window that should keep its state while hidden can stay mounted and pass `visi
 
 ## Dialogs
 
-Adwaita dialog elements present on mount over their nearest window and close on unmount. Handle `onClosed` by clearing the state that rendered the dialog:
+Adwaita dialog elements present on mount over their nearest window and close on unmount. A hidden `Activity` closes a dialog too, and its reveal shows the same dialog again. Handle `onClosed` by clearing the state that rendered the dialog:
 
 ```tsx
 import { AdwDialog } from "@gtkx/jsx/adw";
