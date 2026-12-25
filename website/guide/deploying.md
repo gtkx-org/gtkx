@@ -286,6 +286,38 @@ The AppImage carries libatomic, which Node.js needs and desktop installations ca
 sets `LD_LIBRARY_PATH` to `$ORIGIN` so that Node.js finds it. If your `launcherEnv` sets that variable, keep `$ORIGIN` in
 it.
 
+### Proxies and certificate authorities
+
+`fetch` and `node:http` ignore the proxy of the desktop's network settings and the certificate authorities added to the
+system's store, both of which GIO follows. Where the proxy is required, every request fails, and a server whose
+certificate comes from a company's own authority is refused with `unable to verify the first certificate`.
+
+To trust the system's authorities, pass Node.js its `--use-system-ca` flag in `deploy`:
+
+```ts
+nodeFlags: ["--use-system-ca"],
+```
+
+`gtkx dev` and Vitest trust them when `NODE_USE_SYSTEM_CA=1` is set. In a Flatpak, the flag reads the store of the
+runtime, which lacks the authorities added to the host.
+
+To follow the proxy, ask GIO which one leads to your server, and give it to Node.js before the first request:
+
+```ts [src/proxy.ts]
+import * as Gio from "@gtkx/gi/gio";
+import { setGlobalProxyFromEnv } from "node:http";
+
+export const followProxy = async (url: string): Promise<void> => {
+    const [proxy] = await Gio.ProxyResolver.getDefault().lookupAsync(url);
+
+    if (proxy !== "direct://") {
+        setGlobalProxyFromEnv({ HTTP_PROXY: proxy, HTTPS_PROXY: proxy });
+    }
+};
+```
+
+Every later request of the app then goes through that proxy.
+
 ### Settings schemas
 
 Debian, RPM, and Flatpak packages install the application's GSettings schemas into `share/glib-2.0/schemas`
@@ -315,6 +347,29 @@ To open files from the file manager, list their types in `deploy.fileAssociation
 `Gio.ApplicationFlags.HANDLES_OPEN` on the application element, which then receives the files in `onOpen`, as
 [Opening links](/guide/navigation#opening-links) shows for URIs. Without the flag, the app exits with an error when
 the file manager starts it with a file.
+
+### Signing
+
+Packages are unsigned until [`deploy.signing`](/reference/@gtkx/config/index/type-aliases/DeploySigningOptions) names a
+key for their format: a private key file for Debian and RPM packages, and a key of your GPG keyring for Flatpaks and
+AppImages.
+
+```ts
+signing: {
+    deb: { keyFile: "signing/key.asc" },
+    rpm: { keyFile: "signing/key.asc" },
+},
+```
+
+When a passphrase protects the key file, set `NFPM_PASSPHRASE` for the deployment, from a secret in CI:
+
+```bash
+NFPM_PASSPHRASE="$SIGNING_PASSPHRASE" gtkx deploy --target deb,rpm
+```
+
+The [Flatpak](/reference/@gtkx/config/index/type-aliases/DeployFlatpakSigningOptions#gpgkeyid) and
+[AppImage](/reference/@gtkx/config/index/type-aliases/DeployAppImageSigningOptions#gpgkeyid) options say where the
+passphrase of a key in the keyring comes from.
 
 ### Screenshots
 

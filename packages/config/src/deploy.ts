@@ -753,7 +753,10 @@ const flatpakSchema = z.strictObject({
 
 /** The `deploy.signing.deb` options: the key and method that sign the Debian package. */
 type DeployDebSigningOptions = {
-    /** PGP private key file used to sign the Debian package. */
+    /**
+     * PGP private key file used to sign the Debian package. If a passphrase protects the key, nFPM reads it from the
+     * `NFPM_DEB_PASSPHRASE` environment variable, or from `NFPM_PASSPHRASE` when that is not set.
+     */
     keyFile: string;
     /**
      * PGP signing key ID.
@@ -791,7 +794,10 @@ const debSigningSchema = z.strictObject({
 
 /** The `deploy.signing.rpm` options: the key that signs the RPM package. */
 type DeployRpmSigningOptions = {
-    /** PGP private key file used to sign the RPM package. */
+    /**
+     * PGP private key file used to sign the RPM package. If a passphrase protects the key, nFPM reads it from the
+     * `NFPM_RPM_PASSPHRASE` environment variable, or from `NFPM_PASSPHRASE` when that is not set.
+     */
     keyFile: string;
     /**
      * PGP signing key ID.
@@ -810,7 +816,8 @@ const rpmSigningSchema = z.strictObject({
 type DeployFlatpakSigningOptions = {
     /**
      * GPG key ID that signs the Flatpak repository commit. The bundle embeds its public key, so
-     * `flatpak install --bundle` verifies the signature.
+     * `flatpak install --bundle` verifies the signature. If a passphrase protects the key, `gpg-agent` prompts for
+     * it; for a build without a terminal, give it to the agent first with `gpg-preset-passphrase`.
      */
     gpgKeyId: string;
     /**
@@ -828,7 +835,10 @@ const flatpakSigningSchema = z.strictObject({
 
 /** The `deploy.signing.appimage` options: the GPG key that signs the AppImage. */
 type DeployAppImageSigningOptions = {
-    /** GPG key ID used by appimagetool to sign the AppImage. */
+    /**
+     * GPG key ID used by appimagetool to sign the AppImage. If a passphrase protects the key, appimagetool reads it
+     * from the `APPIMAGETOOL_SIGN_PASSPHRASE` environment variable; without the variable, `gpg-agent` prompts for it.
+     */
     gpgKeyId: string;
 };
 
