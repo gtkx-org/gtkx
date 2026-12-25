@@ -7,9 +7,10 @@ import type { Step } from "../act.js";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { createEvent, emitEvent } from "../fire-event.js";
+import { scheduleNextFrame } from "../frame-sync.js";
 import { ancestors, children, descendants } from "../traversal.js";
 import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
-import { wrapEvent } from "./event-wrapper.js";
+import { getVisibleDialog, wrapEvent } from "./event-wrapper.js";
 import { patchMethods, runWithEventState } from "./pointer-sequence.js";
 import { now } from "../timers.js";
 import { usageError } from "../usage-error.js";
@@ -77,6 +78,7 @@ const LITERAL_BRACE = "{{";
 const LEVEL_MODIFIERS = [0, Gdk.ModifierType.SHIFT_MASK];
 const NO_TEXT_INPUT_MODIFIERS = Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK;
 const CONTROL_CHARACTER = /\p{Cc}/u;
+const DIALOG_OPENING_FRAMES = 2;
 
 /** GTK's names for the controllers through which a window, dialog or popover runs the managed shortcuts below it. */
 const SHORTCUT_MANAGER_CONTROLLER_NAMES = ["gtk-shortcut-manager-capture", "gtk-shortcut-manager-bubble"];
@@ -591,6 +593,18 @@ const findKeyWindow = (widget: Gtk.Widget): Gtk.Root | null => {
     return root?.getMapped() ? root : (activeToplevel() ?? mappedToplevels()[0] ?? null);
 };
 
+/**
+ * Waits for a dialog that is opening in the window the widget's keys go to. Libadwaita gives it the focus on the second
+ * frame that shows it. A dialog can lose the focus later, so the wait ends with that frame.
+ */
+const waitForDialogFocus = async (widget: Gtk.Widget): Promise<void> => {
+    const dialog = getVisibleDialog(findKeyWindow(widget) ?? widget);
+
+    for (let frame = 0; frame < DIALOG_OPENING_FRAMES && dialog !== null && !holdsFocus(dialog); frame++) {
+        await scheduleNextFrame(dialog);
+    }
+};
+
 /** The window's focus widget, or the window itself while its focus widget is not on screen. */
 const getKeyFocus = (window: Gtk.Root): Gtk.Widget => {
     const focus = window.getFocus();
@@ -1102,7 +1116,9 @@ const keySteps = function* (
     const window = widget.getRoot() ?? widget;
 
     for (const action of actions) {
-        yield () => {
+        yield async () => {
+            await waitForDialogFocus(window);
+
             if (isUnhandledPress(window, state, action)) {
                 unhandled.push(action.keyval);
             }
@@ -1129,7 +1145,9 @@ const canTakeFocus = (widget: Gtk.Widget): boolean => widget.getFocusable() && w
  * text is on screen: an editable label shows it only while it is edited. A widget that passes its focus to a child,
  * such as a menu button to its button, focuses that child.
  */
-const focusKeyTarget = (widget: Gtk.Widget): void => {
+const focusKeyTarget = async (widget: Gtk.Widget): Promise<void> => {
+    await waitForDialogFocus(widget);
+
     if (holdsFocus(widget)) {
         return;
     }
@@ -1148,9 +1166,7 @@ const keyboard = (state: UserEventState, widget: Gtk.Widget, input: string): Pro
     const steps = function* (): Generator<Step> {
         const window = widget.getRoot() ?? widget;
 
-        yield () => {
-            focusKeyTarget(widget);
-        };
+        yield () => focusKeyTarget(widget);
         yield* keySteps(window, state, parseKeyboardInput(input));
     };
 
@@ -1168,8 +1184,8 @@ const reportKeyboard = async (state: UserEventState, widget: Gtk.Widget, input: 
     const steps = function* (): Generator<Step> {
         const window = widget.getRoot() ?? widget;
 
-        yield () => {
-            focusKeyTarget(widget);
+        yield async () => {
+            await focusKeyTarget(widget);
             const keyWindow = findKeyWindow(widget);
             keyWidget = keyWindow ? keyPropagationPath(keyWindow)[0] : widget;
         };
@@ -1204,4 +1220,5 @@ export {
     tab,
     type TabOptions,
     type TypedStep,
+    waitForDialogFocus,
 };

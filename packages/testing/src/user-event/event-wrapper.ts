@@ -199,28 +199,37 @@ const actionabilityError = (widget: Gtk.Widget, timeout: number, failure: Failur
 const getPointerTarget = (reason: unknown): Gtk.Widget | null =>
     (reason instanceof Error ? pointerTargets.get(reason) : undefined) ?? null;
 
-const waitForActionable = async (widget: Gtk.Widget, findFailure: FailureFinder): Promise<void> => {
+/** Waits until the widget that `findWidget` returns by then can receive input, and returns that widget. */
+const waitForActionable = async (findWidget: () => Gtk.Widget, findFailure: FailureFinder): Promise<Gtk.Widget> => {
     const timeout = getConfig().actionabilityTimeout;
     const deadline = now() + timeout;
+    let widget = findWidget();
     let failure = findFailure(widget);
 
     while (failure !== null && now() < deadline) {
         await delay(ACTIONABLE_HOP_MS);
+        widget = findWidget();
         failure = findFailure(widget);
     }
 
     if (failure !== null) {
         throw actionabilityError(widget, timeout, failure);
     }
+
+    return widget;
 };
 
 /** Waits until a pointer could reach the widget, as {@link wrapPointerEvent} does. */
-const waitForPointer = (widget: Gtk.Widget): Promise<void> =>
-    runWithActEnvironment(false, () => waitForActionable(widget, createPointerFailureFinder()));
+const waitForPointer = (widget: Gtk.Widget): Promise<Gtk.Widget> =>
+    runWithActEnvironment(false, () => waitForActionable(() => widget, createPointerFailureFinder()));
+
+/** Waits until the widget that `findWidget` returns by then can receive keys, as {@link wrapEvent} does. */
+const waitForKeys = (findWidget: () => Gtk.Widget): Promise<Gtk.Widget> =>
+    runWithActEnvironment(false, () => waitForActionable(findWidget, findEventActionabilityFailure));
 
 const dispatchWhenActionable = (widget: Gtk.Widget, findFailure: FailureFinder, steps: Iterable<Step>): Promise<void> =>
     runWithActEnvironment(false, async () => {
-        await waitForActionable(widget, findFailure);
+        await waitForActionable(() => widget, findFailure);
         await runStepsInAct(steps);
     });
 
@@ -250,4 +259,14 @@ const joinSteps =
         }
     };
 
-export { describeWidget, getPointerTarget, joinSteps, waitForPointer, wrapEvent, wrapPointerEvent, wrapPointerSteps };
+export {
+    describeWidget,
+    getPointerTarget,
+    getVisibleDialog,
+    joinSteps,
+    waitForKeys,
+    waitForPointer,
+    wrapEvent,
+    wrapPointerEvent,
+    wrapPointerSteps,
+};

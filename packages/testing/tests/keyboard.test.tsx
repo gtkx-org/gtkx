@@ -1,10 +1,11 @@
 /// <reference types="@gtkx/react/env" />
+import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
-import { AdwApplication, AdwApplicationWindow, AdwDialog, AdwEntryRow } from "@gtkx/jsx/adw";
+import { AdwApplication, AdwApplicationWindow, AdwDialog, AdwEntryRow, AdwWindow } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import {
     GtkBox,
@@ -33,14 +34,15 @@ import {
     GtkSwitch,
     GtkTextView,
     GtkTreeView,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { WebKitWebView } from "@gtkx/jsx/webkit";
-import { rootElement } from "@gtkx/react";
+import { flushSync, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
-import { createRef, useState } from "react";
+import { Activity, createRef, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "./criticals.js";
 
@@ -1554,6 +1556,195 @@ describe("keyboard on GTK's own widgets", () => {
         });
 
         expect(criticals).toEqual([]);
+    });
+});
+
+describe("keyboard in dialogs and windows that are opening", () => {
+    const Opener = ({ children }: { children: (isOpen: boolean, close: () => void) => ReactNode }) => {
+        const [isOpen, setOpen] = useState(false);
+
+        return (
+            <AdwWindow title="Main" defaultWidth={600} defaultHeight={400}>
+                <GtkBox>
+                    <GtkEntry name="opener" onActivate={() => setOpen(true)} />
+                    {children(isOpen, () => setOpen(false))}
+                </GtkBox>
+            </AdwWindow>
+        );
+    };
+
+    const open = (): void => {
+        flushSync(() => {
+            screen.getByName("opener", { as: Gtk.Entry }).emit("activate");
+        });
+    };
+
+    it.each([
+        ["a floating dialog", Adw.DialogPresentationMode.FLOATING],
+        ["a bottom sheet", Adw.DialogPresentationMode.BOTTOM_SHEET],
+    ])("closes %s with Escape", async (_name, presentationMode) => {
+        const onClosed = vi.fn();
+        await render(
+            <Opener>
+                {(isOpen, close) =>
+                    isOpen && (
+                        <AdwDialog
+                            presentationMode={presentationMode}
+                            onClosed={() => {
+                                onClosed();
+                                close();
+                            }}
+                        >
+                            <GtkEntry />
+                        </AdwDialog>
+                    )
+                }
+            </Opener>,
+            { container: rootElement },
+        );
+
+        open();
+        await userEvent.keyboard("{Escape}");
+
+        expect(onClosed).toHaveBeenCalledOnce();
+    });
+
+    it("closes a dialog that an Activity boundary shows again with Escape", async () => {
+        const onClosed = vi.fn();
+        const dialog = createRef<Adw.Dialog>();
+        const App = ({ isShown }: { isShown: boolean }) => (
+            <Opener>
+                {(isOpen, close) => (
+                    <Activity mode={isShown || isOpen ? "visible" : "hidden"}>
+                        <AdwDialog
+                            ref={dialog}
+                            onClosed={() => {
+                                onClosed();
+                                close();
+                            }}
+                        >
+                            <GtkEntry />
+                        </AdwDialog>
+                    </Activity>
+                )}
+            </Opener>
+        );
+        const { rerender } = await render(<App isShown />, { container: rootElement });
+        const shown = dialog.current;
+        await waitFor(() => expect(shown?.getChild()?.getMapped()).toBe(true));
+        await rerender(<App isShown={false} />);
+        await waitFor(() => expect(shown?.getMapped()).toBe(false));
+
+        open();
+        await userEvent.keyboard("{Escape}");
+
+        expect(onClosed).toHaveBeenCalledOnce();
+    });
+
+    it("closes the upper of two dialogs with Escape", async () => {
+        const closed: string[] = [];
+        await render(
+            <Opener>
+                {(isOpen, close) => (
+                    <>
+                        <AdwDialog title="Lower" onClosed={() => closed.push("lower")}>
+                            <GtkButton name="lower" label="Lower" />
+                        </AdwDialog>
+                        {isOpen && (
+                            <AdwDialog
+                                title="Upper"
+                                onClosed={() => {
+                                    closed.push("upper");
+                                    close();
+                                }}
+                            >
+                                <GtkEntry />
+                            </AdwDialog>
+                        )}
+                    </>
+                )}
+            </Opener>,
+            { container: rootElement },
+        );
+        await waitFor(() => expect(screen.getByName("lower")).toHaveFocus());
+
+        open();
+        await userEvent.keyboard("{Escape}");
+
+        expect(closed).toEqual(["upper"]);
+    });
+
+    it("types into a modal window", async () => {
+        await render(
+            <Opener>
+                {(isOpen) =>
+                    isOpen && (
+                        <GtkWindow modal>
+                            <GtkEntry name="inside" />
+                        </GtkWindow>
+                    )
+                }
+            </Opener>,
+            { container: rootElement },
+        );
+
+        open();
+        await userEvent.keyboard("ab");
+
+        expect(screen.getByName("inside")).toHaveDisplayValue("ab");
+        expect(screen.getByName("opener")).toHaveDisplayValue("");
+    });
+
+    it("types the text after a key that opens a dialog into the dialog", async () => {
+        await render(
+            <Opener>
+                {(isOpen) =>
+                    isOpen && (
+                        <AdwDialog>
+                            <GtkEntry name="inside" />
+                        </AdwDialog>
+                    )
+                }
+            </Opener>,
+            { container: rootElement },
+        );
+
+        await userEvent.type(screen.getByName("opener"), "a{Enter}bc");
+
+        expect(screen.getByName("opener")).toHaveDisplayValue("a");
+        expect(screen.getByName("inside")).toHaveDisplayValue("bc");
+    });
+
+    it("sends keys to the window of an open dialog that lost its focus", async () => {
+        const pressed: string[] = [];
+        await render(
+            <AdwWindow
+                name="main"
+                defaultWidth={600}
+                defaultHeight={400}
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(keyval) => {
+                            pressed.push(Gdk.keyvalName(keyval) ?? "");
+
+                            return false;
+                        }}
+                    />
+                }
+            >
+                <AdwDialog>
+                    <GtkEntry name="inside" />
+                </AdwDialog>
+            </AdwWindow>,
+            { container: rootElement },
+        );
+        const inside = screen.getByName("inside", { as: Gtk.Entry });
+        await waitFor(() => expect(inside.getFirstChild()).toHaveFocus());
+        screen.getByName("main", { as: Gtk.Window }).setFocus(null);
+
+        await userEvent.keyboard("{F5}");
+
+        expect(pressed).toEqual(["F5"]);
     });
 });
 
