@@ -850,6 +850,46 @@ describe("exportDBusObject and createDBusProxy", () => {
         ]);
     });
 
+    it("compares a replaced implementation with the values reported one at a time", async () => {
+        const service = await connect();
+        const createDeck = (title: string) => ({
+            Describe: () => title,
+            Title: title,
+            Tracks: [],
+            Artwork: title,
+            Position: 1,
+            Identity: "Deck",
+        });
+        const deck = Gio.exportDBusObject(service, "/a", DECK_XML, "com.example.Deck", createDeck("Mix"));
+        disposeAfterTest(deck);
+        const proxy = await Gio.createDBusProxy(
+            await connect(),
+            service.getUniqueName(),
+            "/a",
+            DECK_XML,
+            "com.example.Deck",
+        );
+        const changes: unknown[] = [];
+        proxy.connect("g-properties-changed", (changed, invalidated) => {
+            changes.push([changed.recursiveUnpack(), invalidated]);
+        });
+
+        const live = createDeck("Mix");
+        deck.setImplementation(live);
+        live.Title = "Live";
+        live.Artwork = "Live";
+        deck.emitPropertyChanged("Title");
+        deck.emitPropertyChanged("Artwork");
+        deck.setImplementation(createDeck("Mix"));
+
+        await expect(proxy.Describe()).resolves.toBe("Mix");
+        expect(changes).toEqual([
+            [{ Title: "Live" }, []],
+            [{}, ["Artwork"]],
+            [{ Title: "Mix" }, ["Artwork"]],
+        ]);
+    });
+
     it("rejects malformed XML, a missing interface, an invalid path and an incomplete implementation", async () => {
         const service = await connect();
         const xml: string = COUNTER_XML;

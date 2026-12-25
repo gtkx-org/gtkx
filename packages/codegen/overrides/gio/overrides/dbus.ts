@@ -234,10 +234,10 @@ type Exported<Description extends InterfaceDescription, Replacement> = {
     emitPropertyChanged(name: Readable<Description>): void;
     /**
      * Replaces the implementation and emits one `org.freedesktop.DBus.Properties.PropertiesChanged` for the readable
-     * properties whose values have changed since the last call, or since the export at the first one. It emits nothing
-     * when every value is equal to the one before, and an array with equal items counts as equal. The signal only names
-     * a property whose `org.freedesktop.DBus.Property.EmitsChangedSignal` annotation is `invalidates`, and leaves out
-     * one whose annotation is `const` or `false`. Since GTKX 2.10.
+     * properties whose values differ from those last reported to clients, or from those of the implementation it
+     * replaces at the first call. It emits nothing when no value differs, and an array with equal items does not
+     * differ. The signal only names a property whose `org.freedesktop.DBus.Property.EmitsChangedSignal` annotation is
+     * `invalidates`, and leaves out one whose annotation is `const` or `false`. Since GTKX 2.10.
      *
      * @param implementation the object that implements the interface from now on
      * @throws A `TypeError` when the implementation lacks a method or property of the interface, or a value does not
@@ -589,7 +589,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
     const iface = introspect(xml, interfaceName);
     checkImplementation(iface, implementation);
     let current: object = implementation;
-    let reported: ReadonlyMap<string, Variant> | undefined;
+    let reported: Map<string, Variant> | undefined;
 
     const emitPropertiesChanged = (changed: Record<string, Variant>, invalidated: string[]): void => {
         connection.emitSignal(
@@ -684,9 +684,12 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         },
         emitPropertyChanged(name): void {
             if (isOnlyInvalidated(iface, name)) {
+                reported?.delete(name);
                 emitPropertiesChanged({}, [name]);
             } else {
-                emitPropertiesChanged({ [name]: packProperty(iface, current, name) }, []);
+                const value = packProperty(iface, current, name);
+                reported?.set(name, value);
+                emitPropertiesChanged({ [name]: value }, []);
             }
         },
         setImplementation(next): void {
@@ -794,10 +797,10 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
  * name has no owner or the service reported the property as invalidated; `g-properties-changed` reports changes, and
  * the flag `Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES` loads an invalidated property again. In a component,
- * `useProperty` follows a property. `setRemoteProperty`
- * writes a property. Each D-Bus signal is emitted as the detailed `g-signal::<name>`, so `connect`, `on`, `once` and
- * `useSignal` subscribe to it, and its parameters unpack with the signal's signature in parentheses. Keep the proxy
- * where running code can reach it for as long as its handlers should run.
+ * `useProperty` follows a property. `setRemoteProperty` writes a property. Each D-Bus signal is emitted as the detailed
+ * `g-signal::<name>`, so `connect`, `on`, `once` and `useSignal` subscribe to it, and its parameters unpack with the
+ * signal's signature in parentheses. Keep the proxy where running code can reach it for as long as its handlers should
+ * run.
  *
  * @param connection the connection to the bus or peer
  * @param busName the bus name owning the remote object, unique or well-known, or `null` on a peer-to-peer connection
