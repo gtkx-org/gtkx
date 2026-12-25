@@ -591,7 +591,7 @@ type GtkHeaderBarProps = {
      * relative order matters through only one of `children` and `start`.
      */
     start?: SlotNode | null | undefined;
-    /** Widgets packed at the end of the bar. */
+    /** Widgets packed at the end of the bar, in the reverse of the JSX order: the first one is the last in the bar. */
     end?: SlotNode | null | undefined;
 };
 
@@ -862,7 +862,11 @@ type GListStoreProps = {
 
 /** Props of a `Gtk.DragSource` element. */
 type GtkDragSourceProps = {
-    /** Icon shown under the pointer while a drag started from this source is in flight. */
+    /**
+     * Icon shown under the pointer while a drag started from this source is in flight. GTK reads it as soon as
+     * `onDragBegin` returns. To choose the icon in that handler, call `setIcon` on the source, or set the state that
+     * holds it inside `flushSync`; otherwise it appears only in the next drag.
+     */
     icon?: DragSourceIcon | null | undefined;
 };
 
@@ -891,11 +895,15 @@ type AdwAlertDialogProps = {
 
 /** Props of the rows that place prefix and suffix widgets: `Adw.ActionRow`, `Adw.EntryRow` and `Adw.ExpanderRow`. */
 type AdwPrefixSuffixRowProps = {
-    /** Widgets added at the start of the row, before its title. */
+    /**
+     * Widgets added at the start of the row, before its title. An `Adw.ActionRow` or `Adw.EntryRow` shows them in the
+     * reverse of the JSX order, with the first one next to the title.
+     */
     prefix?: SlotNode | null | undefined;
     /**
      * Widgets added at the end of the row. An `Adw.ActionRow` or `Adw.EntryRow` adds its `children` as suffixes too,
-     * so pass widgets whose relative order matters through only one of `children` and `suffix`.
+     * so pass widgets whose relative order matters through only one of `children` and `suffix`. An `Adw.ExpanderRow`
+     * shows them in the reverse of the JSX order, with the first one next to its arrow.
      */
     suffix?: SlotNode | null | undefined;
 };

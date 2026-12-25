@@ -40,11 +40,20 @@ type AccessibleProps = {
     accessibleRoleDescription?: string | null | undefined;
     /** Direction the widget's items are sorted in. */
     accessibleSort?: Gtk.AccessibleSort | null | undefined;
-    /** Upper bound of the widget's value range. */
+    /**
+     * Upper bound of the widget's value range. Assistive technologies can read it only from a widget that implements
+     * `Gtk.AccessibleRange`, such as `Gtk.Scale`.
+     */
     accessibleValueMax?: number | null | undefined;
-    /** Lower bound of the widget's value range. */
+    /**
+     * Lower bound of the widget's value range. Assistive technologies can read it only from a widget that implements
+     * `Gtk.AccessibleRange`, such as `Gtk.Scale`.
+     */
     accessibleValueMin?: number | null | undefined;
-    /** Current value within the widget's range. */
+    /**
+     * Current value within the widget's range. Assistive technologies can read it only from a widget that implements
+     * `Gtk.AccessibleRange`, such as `Gtk.Scale`.
+     */
     accessibleValueNow?: number | null | undefined;
     /** Wording announced in place of the numeric value. */
     accessibleValueText?: string | null | undefined;

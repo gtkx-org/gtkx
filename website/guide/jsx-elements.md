@@ -67,11 +67,20 @@ A widget that a commit adds to a shown window gets its `onRealize` and `onMap`, 
 
 When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes it out of its parent, and a window that React removes runs its own while it closes. Release what `onRealize` created in `onUnrealize`, not in `onDestroy`: GTK emits `destroy` only when the object is disposed, which happens once JavaScript no longer holds it.
 
+### Updates that a handler must commit
+
+When a handler sets state, React commits it only after the handler has returned. That is too late when the code that emitted the signal needs the result. WebKit, for example, asks where to save a download soon after it announces the download, and a component that answers must be mounted by then. [`flushSync`](/reference/@gtkx/react/index/functions/flushSync) commits the update before it returns:
+
+<<< @/figures/guide/jsx-elements-downloads.tsx [src/downloads.tsx]
+
+With a plain `setDownloads`, WebKit usually finds no `decide-destination` handler and saves the file to the Downloads folder without asking. GTK reads the `icon` of a drag source just as early, as soon as `onDragBegin` returns. [Synchronous native callbacks](/guide/modals-and-portals#synchronous-native-callbacks) shows a handler that returns an object React rendered.
+
 ## Child slots
 
 - Elements that show one child, such as `GtkScrolledWindow`, `AdwClamp`, window content, `AdwToolbarView` content or a [page or layout child element](#child-objects), show the last one passed, or nothing when that one is hidden. Development builds warn when such an element holds a visible child before the last one; wrap them in a `GtkBox`.
 - A child takes the place of a prop that shows something else there: a button shows its child instead of its `label` or `iconName`, and a `GtkMenuButton` opens a `GtkPopover` child instead of its `menuModel`. The prop's value returns when the child leaves.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
+- Some slots show their children in the reverse of the JSX order, because GTK and libadwaita place each child before the ones added earlier: the `end` of a header or action bar, a navigator's `headerEnd`, the `prefix` of an `AdwActionRow` or `AdwEntryRow`, and the `suffix` of an `AdwExpanderRow`. The first child you write there is the last one shown.
 - A child that no slot of its parent takes throws an error that suggests the props showing a widget of its type, such as `startChild` and `endChild` on a `GtkPaned`. Props that only refer to a widget shown elsewhere, such as `mnemonicWidget` or `focusWidget`, are never suggested.
 - A `GtkFlowBoxChild` works only as the child of a `GtkFlowBox`, and its element throws anywhere else.
 - Windows and Adwaita dialogs are never children of another widget. Their components present them wherever you render them, and a window's or dialog's type name given to `createElement` inside a widget throws.
@@ -103,11 +112,38 @@ A widget handles input that none of its signals reports, such as a click, a drag
 
 GTK's [input handling](https://docs.gtk.org/gtk4/input-handling.html) overview lists the controllers and describes how an event travels through the widget tree. The documentation of the `controllers` prop, shown by your editor, says which of a widget's controllers handles an event first.
 
+### Resizing and moving by drag
+
+A `GtkGestureDrag` measures its offset inside its own widget. When that widget moves with the drag, the offset leaves out the distance it has already moved. Add the offset to the size or position that GTK last gave the widget, not to the one at the start of the drag, or the widget lags behind the pointer and shakes. This handle resizes a column, by dragging it or with the arrow keys:
+
+<<< @/figures/guide/jsx-elements-resize.tsx [src/resizable-column.tsx]
+
+To move a widget inside a `GtkFixed`, add the offset to the position that the widget's `computeBounds` returns for the `GtkFixed`.
+
+The handle is a `GtkImage` because Tab skips a `GtkBox` and an `AdwBin`, even with `focusable` set: both pass the keyboard focus only to their children. Build a control that takes the focus itself on another widget, such as a `GtkDrawingArea`, or a `GtkOverlay` around its content.
+
 ### Drag and drop
 
-A `GtkDragSource` in a widget's `controllers` makes the widget draggable, and its `onPrepare` handler returns the content to drag. A `GtkDropTarget` accepts the types it lists, and its `onDrop` handler reads the dropped value and the drop position. Each row of this list is both, so the user can reorder the rows:
+A `GtkDragSource` in a widget's `controllers` makes the widget draggable, and its `onPrepare` handler returns the content to drag. A `GtkDropTarget` accepts the types it lists, and its `onDrop` handler reads the dropped value and the drop position. Each row of this list is both, so the user can reorder the rows. The drag carries an object of a [registered class](/guide/subclassing#register-a-class) that holds the task's ID:
 
 <<< @/figures/guide/jsx-elements-drag-and-drop.tsx [src/sortable-tasks.tsx]
+
+Drag a type of your own for anything that is not text. GTK gives a drop to the innermost widget that accepts its type, and every text field accepts strings. If the rows dragged the ID as a string, a drop on a text field inside a row would insert the ID there, and the row's `onDrop` would never run. Under [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments), `onDrop` receives the object itself instead of a value that holds it.
+
+An `onMotion` handler must return the action that the target accepts at that position, such as `Gdk.DragAction.MOVE`. A handler that returns nothing refuses the drop, so `onDrop` never runs. To highlight a target under a drag, give it a [`style`](/guide/css) for `&:drop(active)` instead.
+
+When a draggable widget sits inside another one, such as a card in a draggable column, the system's GTK starts both drags from one press. The target receives the content of the outer one, so dragging the card moves its column. [Glitter](/guide/configuration-and-codegen#gtk-from-glitter) starts only the inner drag. Without it, the inner source must claim the press:
+
+```tsx
+<GtkDragSource
+    onPrepare={(_x, _y, source) => {
+        source.setState(Gtk.EventSequenceState.CLAIMED);
+        return Gdk.ContentProvider.newForValue(card);
+    }}
+/>
+```
+
+A header bar moves the window when it is dragged, and there `onPrepare` is too late for a quick drag, with Glitter too. Claim the press in `onUpdate` instead, once the widget's `dragCheckThreshold` says that the pointer has moved far enough to drag.
 
 A target for files dragged from a file manager lists `Gdk.FileList`. [Passing a GValue](/guide/calling-native-apis#passing-a-gvalue) covers dragging content whose type GTKX cannot infer, [Testing](/guide/testing#sliders-and-drag-and-drop) covers `dragAndDrop`, and GTK's [drag-and-drop overview](https://docs.gtk.org/gtk4/drag-and-drop.html) covers drag icons and actions.
 
@@ -139,7 +175,9 @@ GTKX does not support a ref on a [`<Fragment>`](https://react.dev/reference/reac
 
 ## Editable text and default values
 
-A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection on the characters around them across that write, so a handler can uppercase, filter or format what the user types: a cursor after the text the write changes moves with the text that follows it. Cursor handlers such as `onNotifyCursorPosition` run only when the write moves the cursor, with where it ends. A cursor where a write inserts text stays before that text; to put it after the text, call `selectRegion` on the editable or `placeCursor` on the buffer in a layout effect. [Controlled Props](/guide/controlled-props) describes the future flag that keeps these props at their rendered value.
+A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written when its rendered value changes, unless the widget already holds that text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection on the characters around them across that write, so a handler can uppercase or format what the user types: a cursor after the text the write changes moves with the text that follows it. Cursor handlers such as `onNotifyCursorPosition` run only when the write moves the cursor, with where it ends. A cursor where a write inserts text stays before that text; to put it after the text, call `selectRegion` on the editable or `placeCursor` on the buffer in a layout effect.
+
+A handler that refuses what the user typed, such as a letter in a field for digits, renders the same value as before, so GTKX writes nothing and the letter stays. To filter text, turn on the `v3ControlledRestore` flag, which keeps these props at their rendered value, as [Controlled Props](/guide/controlled-props) describes.
 
 Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM.
 

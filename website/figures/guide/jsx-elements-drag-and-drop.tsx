@@ -2,9 +2,27 @@ import { ListView } from "@gtkx/components";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import { GtkDragSource, GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
+import { registerClass } from "@gtkx/runtime";
 import { useState } from "react";
 
 type Task = { id: string; title: string };
+
+class DraggedTaskBase extends GObject.Object {
+    declare taskId: string;
+}
+
+const DraggedTask = registerClass(DraggedTaskBase, {
+    typeName: "ExampleDraggedTask",
+    properties: {
+        taskId: GObject.paramSpecString(
+            "task-id",
+            null,
+            null,
+            "",
+            GObject.ParamFlags.READWRITE,
+        ),
+    },
+});
 
 type MoveTask = (id: string, targetId: string, after: boolean) => void;
 
@@ -18,18 +36,20 @@ const TaskRow = ({ task, onMove }: { task: Task; onMove: MoveTask }) => (
             <>
                 <GtkDragSource
                     actions={Gdk.DragAction.MOVE}
-                    onPrepare={() => Gdk.ContentProvider.newForValue(task.id)}
+                    onPrepare={() =>
+                        Gdk.ContentProvider.newForValue(
+                            new DraggedTask({ taskId: task.id }),
+                        )
+                    }
                 />
                 <GtkDropTarget
-                    types={[GObject.TYPE_STRING]}
+                    types={[DraggedTask]}
                     actions={Gdk.DragAction.MOVE}
                     onDrop={(value, _x, y, target) => {
+                        const dragged = value.getObject();
+                        if (!(dragged instanceof DraggedTask)) return false;
                         const height = target.getWidget()?.getHeight() ?? 0;
-                        onMove(
-                            value.getString() ?? "",
-                            task.id,
-                            y > height / 2,
-                        );
+                        onMove(dragged.taskId, task.id, y > height / 2);
                         return true;
                     }}
                 />
