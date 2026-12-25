@@ -185,13 +185,35 @@ GTKX does not support a ref on a [`<Fragment>`](https://react.dev/reference/reac
 
 A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written when its rendered value changes, unless the widget already holds that text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection on the characters around them across that write, so a handler can uppercase or format what the user types: a cursor after the text the write changes moves with the text that follows it. Cursor handlers such as `onNotifyCursorPosition` run only when the write moves the cursor, with where it ends. In a text buffer, one undo takes back an edit together with the text a handler rendered for it, and text rendered for any other reason, such as another document, clears the undo history. A cursor where a write inserts text stays before that text; to put it after the text, call `selectRegion` on the editable or `placeCursor` on the buffer in a layout effect. Cursor positions count characters, not the units that index a JavaScript string: see [Text offsets and string lengths](/guide/calling-native-apis#text-offsets-and-string-lengths).
 
-A handler that refuses what the user typed, such as a letter in a field for digits, renders the same value as before, so GTKX writes nothing and the letter stays. To filter text, turn on the `v3ControlledRestore` flag, which keeps these props at their rendered value, as [Controlled Props](/guide/controlled-props) describes.
+A handler that refuses what the user typed, such as a letter in a field for digits, renders the same value as before, so GTKX writes nothing and the letter stays. In a text buffer, an undo can also bring it back later. To filter text, turn on the `v3ControlledRestore` flag, which keeps these props at their rendered value, as [Controlled Props](/guide/controlled-props) describes. Undoing a refused letter in a text buffer then changes nothing on screen.
 
 Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM.
 
 ```tsx
 <GtkEntry defaultText="Untitled" onActivate={(entry) => rename(entry.getText())} />
 ```
+
+### Text views and editors
+
+A `GtkTextView` shows the text of a `GtkTextBuffer`. Choose how to give the buffer its text by who changes it:
+
+| Text                                                  | Owned by         | Use it for                                                                          |
+| ----------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------- |
+| `text` on `<GtkTextBuffer>`                           | Your app's state | A short text that a handler formats or checks, or that your app also replaces       |
+| [Children](#text-tags) of `<GtkTextBuffer>`           | Your app's state | Text to display with styles, images or widgets, or a short field with styled ranges |
+| `defaultText` on `<GtkTextBuffer>`                    | The buffer       | An editor whose text only the user changes                                          |
+| The view's `buffer`, set to a buffer your app creates | The buffer       | An editor whose text your code also changes, or a buffer that several views show    |
+
+With `text` or children, an editable view copies the whole text into state on each keystroke, and React renders all of it again. Start an editor from a buffer your app creates instead, and change its text with the buffer's methods:
+
+<<< @/figures/guide/jsx-elements-editor.tsx [src/components/editor.tsx]
+
+- `beginUserAction` and `endUserAction` make the changes between them one undo step.
+- `useProperty` follows the buffer's properties, such as `hasSelection` or `canUndo`. To run code after each edit, such as an autosave, connect to the buffer's `changed` signal with [`useSignal`](/guide/native-state#connecting-a-signal), or with `onChanged` on a buffer element.
+- `setText` replaces the whole text, as when the user opens another document, and clears the undo history. With `defaultText`, give the buffer element a new `key` instead.
+- GTK's undo history leaves out images and child anchors, so GTKX clears it when you render one. Insert one yourself between `beginIrreversibleAction` and `endIrreversibleAction`, which clear it too. Otherwise, a later undo can delete the wrong characters.
+
+For a `GtkSourceView`, create a `GtkSource.Buffer` in the same way.
 
 ## Unknown props
 
@@ -292,7 +314,7 @@ When a text has many ranges of a few styles, as highlighted code does, give each
 
 GTK ranks a tag once for the whole buffer. GTKX ranks a tag inside another above it, so its style wins there.
 
-In an editable view, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types. A handler can also format the text: the buffer keeps its cursor and selection, as it does for a `text` prop, but the first text you give an empty buffer leaves the cursor after it. Pass `true` to `getText` so that it also returns text that an `invisible` tag hides, as this buffer does from `foldStart` on. Otherwise, the next keystroke deletes that text:
+In a short editable field, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types. A handler can also format the text: the buffer keeps its cursor and selection, as it does for a `text` prop, but the first text you give an empty buffer leaves the cursor after it. Pass `true` to `getText` so that it also returns text that an `invisible` tag hides, as this buffer does from `foldStart` on. Otherwise, the next keystroke deletes that text:
 
 ```tsx
 <GtkTextBuffer onChanged={(buffer) => setText(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true))}>
@@ -300,6 +322,8 @@ In an editable view, keep the text in state from the buffer's `onChanged` handle
     <GtkTextTag invisible>{text.slice(foldStart)}</GtkTextTag>
 </GtkTextBuffer>
 ```
+
+In an [editor](#text-views-and-editors), add the tags to the buffer's tag table and style ranges with its `applyTag` method instead.
 
 ### Widgets over text
 
