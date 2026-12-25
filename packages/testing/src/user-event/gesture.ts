@@ -3,14 +3,20 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, type JsValue } from "@gtkx/runtime";
-import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
+import { hasSignalListener, t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
-import { runInAct } from "../act.js";
+import { runInAct, runStepsInAct } from "../act.js";
 import { getConfig } from "../config.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { delay, now } from "../timers.js";
 import { createHeldSequence, isSpinStep } from "./click.js";
-import { type ControllerConstructor, findControllerOwner, queryControllerOwner } from "./controller.js";
+import {
+    type ControllerConstructor,
+    findControllerOwner,
+    queryAllControllers,
+    queryControllerOwner,
+    runsFor,
+} from "./controller.js";
 import {
     type DisplayDrag,
     dropDrag,
@@ -29,8 +35,8 @@ import {
     reach,
     setButton,
 } from "./display-pointer.js";
-import { canUseDisplayPointer, useDisplayPointer } from "./display-press.js";
-import { wrapPointerEvent } from "./event-wrapper.js";
+import { canUseDisplayPointer, createPressReset } from "./display-press.js";
+import { waitForPointer, wrapPointerEvent } from "./event-wrapper.js";
 import {
     approachPointer,
     approachPress,
@@ -40,6 +46,8 @@ import {
     holdPointer,
     hoverPointer,
     leavePointer,
+    lendPointer,
+    listensFor,
     mappedPath,
     movePointer,
     patchMethods,
@@ -54,10 +62,11 @@ import {
     unhoverPointer,
 } from "./pointer-sequence.js";
 import { locateTarget } from "./pointer-target.js";
-import { columnTitleFor } from "./reorder.js";
 import type { UserEventState } from "./state.js";
 import { showTooltip } from "./tooltip.js";
+import { children } from "../traversal.js";
 import { usageError } from "../usage-error.js";
+import { getWidgetTypeName } from "../widget-getters.js";
 
 /**
  * The content a drag offers: a `GObject.Value`, or a value GTKX converts to one, such as a string, a boxed instance
@@ -161,6 +170,7 @@ const STYLUS_AXES: [StylusAxis, Gdk.AxisUse, Gdk.AxisFlags][] = [
 type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
 const SWIPE_SECONDS = 0.1;
+const PANED_HANDLE_TYPE_NAME = "GtkPanedHandle";
 
 const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: number): DragOffset => {
     if (widget === owner) {
@@ -371,38 +381,88 @@ const restAt = (state: UserEventState, native: Gtk.Native | null, point: DragOff
     }
 };
 
+/** Whether a point of a pane is on its handle, which also takes the presses just beside it. */
+const isOnHandle = (paned: Gtk.Paned, point: DragOffset): boolean =>
+    [...children(paned)].some((child) => {
+        const { x, y } = pointInWidget(paned, point, child);
+
+        return getWidgetTypeName(child) === PANED_HANDLE_TYPE_NAME && child.contains(x, y);
+    });
+
+/** Whether GTK's own drag gesture of the widget leaves a drag from the point alone, as GTK denies it at the press. */
+const isDraggedThrough = (widget: Gtk.Widget, point: DragOffset): boolean =>
+    (widget instanceof Gtk.Label && !widget.getSelectable()) ||
+    (widget instanceof Gtk.FlowBox && widget.getSelectionMode() !== Gtk.SelectionMode.MULTIPLE) ||
+    (widget instanceof Gtk.Paned && !isOnHandle(widget, point));
+
 /**
- * Drags a column title with the headless display's pointer: the gesture that reorders and resizes the columns is GTK's
- * own, which only real input drives.
+ * Whether a press at the point of a widget reaches a drag gesture of a widget library that takes the drag from there,
+ * such as one that selects text or moves a pane's handle. Its handlers read the event, so only a real one runs them.
  */
-const dragTitle = async (
+const reachesLibraryDrag = (widget: Gtk.Widget, from: DragOffset, button: number): boolean => {
+    const target = pressTargetFor(widget, from);
+
+    return mappedPath(target).some(
+        (owner) =>
+            !isDraggedThrough(owner, pointInWidget(widget, from, owner)) &&
+            queryAllControllers(owner, Gtk.GestureDrag).some(
+                (gesture) =>
+                    !hasSignalListener(gesture) &&
+                    !gesture.getTouchOnly() &&
+                    listensFor(gesture, button) &&
+                    runsFor(gesture, owner, target),
+            ),
+    );
+};
+
+/**
+ * Drags a widget with the headless display's pointer, whose events the drag gestures of a widget library can read, and
+ * waits for the end of a drag and drop those begin, as a drag from selected text does.
+ */
+const dragOnDisplay = async (
     state: UserEventState,
-    title: Gtk.Widget,
+    widget: Gtk.Widget,
     from: DragOffset,
     button: number,
     offsets: DragOffset[],
 ): Promise<void> => {
-    const native = title.getNative();
+    const native = widget.getNative();
     const last = offsets.at(-1) ?? { x: 0, y: 0 };
     const end = { x: from.x + last.x, y: from.y + last.y };
-    const releasedAt = native instanceof Gtk.Widget ? pointInWidget(title, end, native) : end;
+    const releasedAt = native instanceof Gtk.Widget ? pointInWidget(widget, end, native) : end;
+    const resetPresses = createPressReset(widget, from);
 
-    await wrapPointerEvent(
-        title,
-        ...crossingSteps(() => {
-            approachPointer(state, title, from);
-        }),
-        () =>
-            useDisplayPointer(state, title, from, async (pointer, display, start) => {
+    const dragWith = (dragging: DisplayDrag): Promise<void> => {
+        const { pointer, display } = dragging;
+
+        const moveBy = ({ x, y }: DragOffset): Promise<void> =>
+            moveTo(pointer, display, clampToDisplay(display, { x: dragging.at.x + x, y: dragging.at.y + y }));
+
+        return runStepsInAct([
+            async () => {
+                state.hideTooltip?.();
+                watchDrag(dragging, widget);
+                dragging.at = await reach(pointer, getAim(widget, from));
                 await setButton(pointer, display, true, button);
+            },
+            ...offsets.map((offset) => () => moveBy(offset)),
+            () => {
+                followBegunDrag(dragging);
 
-                for (const { x, y } of offsets) {
-                    await moveTo(pointer, display, clampToDisplay(display, { x: start.x + x, y: start.y + y }));
-                }
+                return setButton(pointer, display, false, button);
+            },
+            resetPresses,
+        ]);
+    };
 
-                await setButton(pointer, display, false, button);
-            }),
-        ...crossingSteps(() => {
+    await runStepsInAct(
+        crossingSteps(() => {
+            approachPointer(state, widget, from);
+        }),
+    );
+    await lendPointer(state, () => withDisplayDrag(widget, dragWith));
+    await runStepsInAct(
+        crossingSteps(() => {
             restAt(state, native, releasedAt);
         }),
     );
@@ -431,13 +491,16 @@ const drag = async (
     const from = { x: at.x ?? 0, y: at.y ?? 0 };
     const offsets = resolveDragUpdates(dx, dy, options);
 
-    if (columnTitleFor(widget) !== null && canUseDisplayPointer(state, widget, from)) {
-        await dragTitle(state, widget, from, options.button ?? Gdk.BUTTON_PRIMARY, offsets);
+    const button = options.button ?? Gdk.BUTTON_PRIMARY;
+    await waitForPointer(widget);
+
+    if (reachesLibraryDrag(widget, from, button) && canUseDisplayPointer(state, widget, from)) {
+        await dragOnDisplay(state, widget, from, button, offsets);
 
         return;
     }
 
-    const sequence = createHeldSequence(state, widget, { button: options.button, point: from });
+    const sequence = createHeldSequence(state, widget, { button, point: from });
 
     await runPointerSequence(
         widget,

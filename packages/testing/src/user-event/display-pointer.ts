@@ -31,12 +31,14 @@ const HORIZONTAL_AXIS = 1;
 const WHEEL_SOURCE = 0;
 /** The length of a wheel notch in the compositor's scroll units, as libinput reports it. */
 const NOTCH_LENGTH = 15;
-/** The Linux input codes of the mouse buttons, by GDK's number of the button. */
+/** The Linux input codes of the first mouse buttons, by GDK's number of the button. */
 const BUTTON_CODES: Record<number, number> = {
     [Gdk.BUTTON_PRIMARY]: 0x110,
     [Gdk.BUTTON_SECONDARY]: 0x111,
     [Gdk.BUTTON_MIDDLE]: 0x112,
 };
+/** What GDK takes from the code of each further button, such as the back button, to number it from 8 on. */
+const FURTHER_BUTTONS = 0x10b;
 const NO_HEADLESS_DISPLAY =
     "userEvent.drop and userEvent.dragAndDrop move a real pointer, which needs the headless display that " +
     "@gtkx/vitest and `gtkx dev --headless` start";
@@ -154,7 +156,11 @@ const moveTo = async (pointer: DisplayPointer, display: Gdk.Display, at: Point):
 
 const sendButton = (pointer: DisplayPointer, button: number, isPressed: boolean): void => {
     pointer.pressed = isPressed ? button : null;
-    pointer.client.request(pointer.device, BUTTON, [timestamp(), BUTTON_CODES[button] ?? 0, isPressed ? 1 : 0]);
+    pointer.client.request(pointer.device, BUTTON, [
+        timestamp(),
+        BUTTON_CODES[button] ?? FURTHER_BUTTONS + button,
+        isPressed ? 1 : 0,
+    ]);
     pointer.client.request(pointer.device, FRAME, []);
 };
 

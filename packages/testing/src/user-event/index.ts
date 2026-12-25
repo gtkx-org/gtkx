@@ -200,19 +200,25 @@ type UserEvent = {
      * pressed button run. GTK's own click gestures take a primary press as they do for a user: an entry, a selectable
      * label or a spin button's button claims it at once, so the gestures around it receive nothing, and a button
      * claims the release, so they emit `cancel` before `drag-end`. A drag that starts outside an open autohide popover
-     * only closes it. The drags of GTK's own widgets, such as a text selection or a pane's handle, do not run, except
-     * for those of a `GtkColumnView`'s titles: on the headless display, while no button or modifier is held and the
-     * start point is in view, its pointer drags the title, which resizes the column at its edge and reorders it
-     * elsewhere. The columns stay in place where GTK does not let a user reorder them either, because the title claims
-     * the press. As the press grabs the pointer, the motion controllers of the widget it lands on and of its ancestors
-     * receive `motion` at each offset, even past the widget's edge, and those of other widgets receive nothing. GTK
-     * lays the window out after each motion and reports the next one from where the widget is by then, so a widget
-     * that moves by the offsets it receives falls behind the pointer, as it does for a user. No widget receives
-     * `enter` or `leave`, so hover the start point first when a handler needs the pointer inside the widget. Under
-     * `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the
+     * only closes it. As the press grabs the pointer, the motion controllers of the widget it lands on and of its
+     * ancestors receive `motion` at each offset, even past the widget's edge, and those of other widgets receive
+     * nothing. GTK lays the window out after each motion and reports the next one from where the widget is by then, so
+     * a widget that moves by the offsets it receives falls behind the pointer, as it does for a user. No widget
+     * receives `enter` or `leave`, so hover the start point first when a handler needs the pointer inside the widget.
+     * Under `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the
      * release it crosses from the widget it was pressed on onto the widget under it, before the gestures receive the
      * release. To rest at a point during a drag, press with `pointer` and move with `hover` under that flag. Rejects
      * when neither the widget nor an ancestor has a drag gesture.
+     *
+     * A drag that starts where a widget of GTK or of a widget library handles drags itself is made with the headless
+     * display's pointer, so the widget does what it does for a user: it selects text, selects the children under a
+     * rubber band, moves a pane's handle or swipes a carousel. Once it takes the drag, the gestures around it emit
+     * `cancel`. A drag from selected text drops the text where it ends. The title of a `GtkColumnView`'s column resizes
+     * the column at its edge and reorders it elsewhere, and the columns stay in place where GTK does not let a user
+     * reorder them either, because the title claims the press. The pointer moves onto the start point and off the
+     * window again as for {@link UserEvent.click}, and drags no farther than the edge of the display. The widget's own
+     * drag does not run while a modifier or another button is held, when the start point is out of view, and in an app
+     * that `@gtkx/vitest` or `gtkx dev --headless` did not start.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
@@ -442,8 +448,8 @@ type ScrollReport = { isHandled: boolean };
  * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none. Legacy
  * controllers receive no pointer events from these helpers, `hover` or `scroll`, because GDK has no public
  * constructor for pointer events; they do receive the keys `keyboard` presses and the events of the headless display's
- * pointer, which `drop` and `dragAndDrop` move and which `click`, `pointer` and `scroll` use for widgets that handle
- * the pointer themselves.
+ * pointer, which `drop` and `dragAndDrop` move and which `click`, `pointer`, `drag` and `scroll` use for widgets that
+ * handle the pointer themselves.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),

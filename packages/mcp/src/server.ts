@@ -756,8 +756,10 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
                 "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each " +
                 "move and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that " +
-                "starts on an entry reaches no gesture around it. In a session started with --headless, dragging " +
-                "the title of a `GtkColumnView`'s column resizes the column at its edge and reorders it elsewhere. " +
+                "starts on an entry reaches no gesture around it. In a session started with --headless, a drag also " +
+                "does what GTK's own widgets do with it: it selects text, moves the handle of a `GtkPaned`, selects " +
+                "under a rubber band, swipes a carousel, and on the title of a `GtkColumnView`'s column resizes the " +
+                "column at its edge and reorders it elsewhere. " +
                 "It fails when neither the widget nor an ancestor has a drag gesture, and on a slider such as a " +
                 "`GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
                 "`gtkx_drag_and_drop`.",

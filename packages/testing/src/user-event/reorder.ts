@@ -60,4 +60,4 @@ const isReorder = (source: Gtk.Widget, target: Gtk.Widget): boolean => {
  */
 const isReordering = (source: Gtk.Widget): boolean => columnTitleFor(source)?.hasCssClass("dnd") ?? true;
 
-export { columnTitleFor, isReorder, isReordering };
+export { isReorder, isReordering };

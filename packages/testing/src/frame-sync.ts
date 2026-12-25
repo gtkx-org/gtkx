@@ -1,3 +1,4 @@
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GLib from "@gtkx/gi/glib";
 import { once } from "@gtkx/utils";
@@ -29,17 +30,35 @@ const runUntilReady = (widget: Gtk.Widget, isReady: () => boolean, timeout: numb
     widget.on("unmap", stop);
 };
 
+/**
+ * Resolves after the next frame of the widget's window, in which GTK lays out what changed before it. GDK holds a motion
+ * of the pointer back until it flushes its events, and drops the motion when another one comes before that. A frame
+ * that was due already can come before the flush, so this waits for the one after it.
+ */
 const scheduleNextFrame = (widget: Gtk.Widget): Promise<void> =>
     new Promise((resolve) => {
-        const finish = once(resolve);
+        const clock = widget.getFrameClock();
 
-        if (!hasFrameClock(widget)) {
-            queueMicrotask(finish);
+        if (clock === null) {
+            queueMicrotask(resolve);
 
             return;
         }
 
-        runUntilReady(widget, () => true, CLOCK_STALL_FALLBACK_MS, finish);
+        let isFlushed = false;
+        const flushId = clock.connect("flush-events", () => {
+            isFlushed = true;
+        });
+        clock.requestPhase(Gdk.FrameClockPhase.FLUSH_EVENTS);
+        runUntilReady(
+            widget,
+            () => isFlushed,
+            CLOCK_STALL_FALLBACK_MS,
+            () => {
+                clock.disconnect(flushId);
+                resolve();
+            },
+        );
     });
 
 /**
