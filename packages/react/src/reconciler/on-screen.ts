@@ -1,7 +1,8 @@
-import * as Gdk from "@gtkx/gi/gdk";
 import type * as GObject from "@gtkx/gi/gobject";
-import type * as Gtk from "@gtkx/gi/gtk";
-import { onceSignal, onSignal } from "@gtkx/runtime";
+import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as Gtk from "@gtkx/gi/gtk";
+import { offSignal, onceSignal, onSignal } from "@gtkx/runtime";
 
 /**
  * What the renderer shows for an object an `Activity` boundary hides: its visibility and its anchored props, or for an
@@ -68,6 +69,39 @@ const whileRevealing = <T>(object: GObject.Object, wasVisible: boolean, reveal: 
 
 /** While the reconciler reveals `object`, the visibility the reveal applies to it; `undefined` otherwise. */
 const revealedVisibility = (object: GObject.Object): boolean | undefined => revealing.get(object);
+
+const hiddenContents: WeakMap<Gtk.Widget, () => void> = new WeakMap();
+
+/**
+ * Keeps `content`, the widget a page shows, off screen, also when its container shows the page. It stays `visible`, as a
+ * stack or a notebook takes a page whose widget is not away from the user and shows another one.
+ */
+const hidePageContent = (content: Gtk.Widget): void => {
+    const hide = hiddenContents.getOrInsertComputed(content, () => {
+        const unmap = (): void => {
+            content.setChildVisible(false);
+        };
+        onSignal(content, "map", unmap);
+
+        return unmap;
+    });
+    hide();
+};
+
+/** Shows `content` again after {@link hidePageContent}, if its container shows its page. */
+const showPageContent = (content: Gtk.Widget): void => {
+    const hide = hiddenContents.get(content);
+
+    if (hide === undefined) {
+        return;
+    }
+
+    hiddenContents.delete(content);
+    offSignal(content, "map", hide);
+    const container = content.getParent();
+    const isStacked = container instanceof Gtk.Stack || container instanceof Adw.ViewStack;
+    content.setChildVisible(!isStacked || container.getVisibleChild() === content);
+};
 
 const paintedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
 const watchedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
@@ -138,12 +172,14 @@ const showOnScreen = (widget: Gtk.Widget, show: () => void): void => {
 
 export {
     type ActivityRecord,
+    hidePageContent,
     isActivityHidden,
     recordWhileHidden,
     revealedVisibility,
     screenWait,
     setActivityHidden,
     showOnScreen,
+    showPageContent,
     shownValue,
     takeActivityHidden,
     whileRevealing,

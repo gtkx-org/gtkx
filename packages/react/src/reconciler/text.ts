@@ -7,7 +7,7 @@ import { drain, indexBeforeOrEnd } from "@gtkx/utils";
 import type { ContentChild, ContentKind, ElementNode, Instance, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
-import { ELEMENT_KIND, isUncommitted, TEXT_KIND } from "./node.js";
+import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation, applyPlacement, applyWrite, moveSignalTarget } from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
@@ -416,7 +416,6 @@ const addContent = (host: ElementNode, child: ContentChild, before: ContentChild
         child,
     );
 
-    child.parent = host;
     markTextDirty(host);
 };
 
@@ -441,6 +440,15 @@ const removeContent = (host: ElementNode, child: ContentChild): void => {
 
     if (host.contentKind === "anchor") {
         releaseAnchoredWidget(child);
+    }
+
+    markTextDirty(host);
+};
+
+/** Lays out the text of `host` again without `child`, which a boundary hides, or with it once the boundary reveals it. */
+const syncContentVisibility = (host: ElementNode, child: ContentChild): void => {
+    if (child.kind === ELEMENT_KIND && isBoundaryHidden(child)) {
+        releaseTextResource(child);
     }
 
     markTextDirty(host);
@@ -564,8 +572,20 @@ const isContentPaintableProp = (node: ElementNode, name: string): boolean =>
     name === PAINTABLE_PROP && node.contentKind === "anchor";
 
 /**
- * Lays out the anchor element `node`: its paintable, or its anchor. GTK takes an anchor only once, so an anchor already
- * in the buffer ends the run before it and stays where it is, and one GTK has deleted from the buffer is left out.
+ * Lays out `anchor`, which the buffer holds. GTK takes an anchor only once, so it ends the run before it and stays where
+ * it is.
+ */
+const keepAnchor = (layout: BufferLayout, anchor: Gtk.TextChildAnchor): void => {
+    layout.run.anchor = anchor;
+    layout.run.end = layout.offset;
+    layout.offset += 1;
+    layout.run = emptyRun(layout.offset);
+    layout.runs.push(layout.run);
+};
+
+/**
+ * Lays out the anchor element `node`: its paintable, or its anchor, which stays where it is when the buffer holds it
+ * already, and is left out once GTK has deleted it from the buffer.
  */
 const layOutAnchor = (layout: BufferLayout, node: ElementNode): void => {
     const paintable = contentPaintable(node);
@@ -577,18 +597,19 @@ const layOutAnchor = (layout: BufferLayout, node: ElementNode): void => {
         addObject(layout, anchor);
         layout.anchors.push(node);
     } else if (anchor instanceof Gtk.TextChildAnchor && !anchor.getDeleted()) {
-        layout.run.anchor = anchor;
-        layout.run.end = layout.offset;
-        layout.offset += 1;
-        layout.run = emptyRun(layout.offset);
-        layout.runs.push(layout.run);
+        keepAnchor(layout, anchor);
         layout.anchors.push(node);
     }
 };
 
+/** Lays out `nodes`. Of those a boundary hides, only the anchors that the buffer holds stay in it. */
 const layOutContent = (layout: BufferLayout, nodes: ContentChild[]): void => {
     for (const child of nodes) {
-        if (child.kind === TEXT_KIND) {
+        if (isBoundaryHidden(child)) {
+            for (const anchor of placedAnchorsIn([child])) {
+                keepAnchor(layout, anchor);
+            }
+        } else if (child.kind === TEXT_KIND) {
             addText(layout, child.text);
         } else if (child.object instanceof Gtk.TextTag) {
             layOutTag(layout, child, child.object);
@@ -1243,7 +1264,9 @@ const rebuildLabel = (node: ElementNode): void => {
         return;
     }
 
-    const text = node.content.map((child) => (child.kind === TEXT_KIND ? child.text : "")).join("");
+    const text = node.content
+        .map((child) => (child.kind === TEXT_KIND && !isBoundaryHidden(child) ? child.text : ""))
+        .join("");
     runPropWrite(label, "label", text, () => {
         label.setLabel(text);
     });
@@ -1292,6 +1315,7 @@ export {
     addContent,
     removeContent,
     releaseTextResource,
+    syncContentVisibility,
     deferTagProps,
     validateContentMix,
     validateAnchorMoves,

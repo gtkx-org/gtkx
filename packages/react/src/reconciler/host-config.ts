@@ -10,7 +10,6 @@ import type { Props } from "./registry.js";
 import packageManifest from "../../package.json" with { type: "json" };
 import { ParentOwnedProp, Prop, routedPropElements } from "../components/element.js";
 import {
-    applyActivityVisibility,
     applyAdoptedProps,
     applyElementProps,
     assertPropsCanChange,
@@ -36,7 +35,7 @@ import {
     restoreControlledProps,
     rewriteProps,
 } from "./apply-props.js";
-import { attachChild, detachChild } from "./child-routing.js";
+import { attachChild, detachChild, hideNode, revealNode, syncVisibility } from "./child-routing.js";
 import { removeOnceClosed, settleClosingDialogs } from "./closing-dialogs.js";
 import {
     keepPlacementError,
@@ -61,6 +60,7 @@ import {
     ELEMENT_KIND,
     type ElementNode,
     type Instance,
+    isBoundaryHidden,
     isMounting,
     isUncommitted,
     LAZY_KIND,
@@ -68,7 +68,6 @@ import {
     markUncommitted,
     nodeObject,
     type PropNode,
-    renderedChildren,
     type SignalTarget,
     subtree,
     TEXT_KIND,
@@ -335,17 +334,21 @@ const hostConfig = {
         }
     },
     hideInstance: (instance: Instance): void => {
-        setActivityVisibility(instance, true);
+        hideNode(instance);
     },
     unhideInstance: (instance: Instance): void => {
-        setActivityVisibility(instance, false);
+        revealNode(instance);
 
         for (const revealed of subtree(instance)) {
             throwPlacementError(revealed);
         }
     },
-    hideTextInstance: (): void => undefined,
-    unhideTextInstance: (): void => undefined,
+    hideTextInstance: (textInstance: TextNode): void => {
+        hideNode(textInstance);
+    },
+    unhideTextInstance: (textInstance: TextNode): void => {
+        revealNode(textInstance);
+    },
     detachDeletedInstance: (): void => undefined,
     getInstanceFromNode: (): null => null,
     beforeActiveInstanceBlur: (): void => undefined,
@@ -488,7 +491,7 @@ const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
 };
 
 const removedChildren = (instance: ElementNode): AnyNode[] =>
-    [...renderedChildren(instance)].filter((child) => !instance.externalChildren.has(child));
+    childNodes(instance).filter((child) => !instance.externalChildren.has(child));
 
 const detachElement = (instance: ElementNode): void => {
     discardAccessible(instance);
@@ -501,6 +504,7 @@ const detachElement = (instance: ElementNode): void => {
     teardownPlacements(instance, true);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
     instance.content = instance.content.filter((child) => instance.externalChildren.has(child));
+    instance.propChildren.clear();
 
     if (instance.object instanceof Gtk.Widget) {
         releaseCssClasses(instance.object, instance);
@@ -640,6 +644,10 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
         }
     }
 
+    for (const node of nodes) {
+        node.parent = null;
+    }
+
     for (const node of nodes.filter(isElement)) {
         releaseFunctions(node);
     }
@@ -685,7 +693,7 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
         return [];
     }
 
-    const inserted = [...renderedChildren(node)].flatMap(commitInserted);
+    const inserted = childNodes(node).flatMap(commitInserted);
 
     if (node.kind === LAZY_KIND && node.isParentOwned) {
         commitParentOwned(node);
@@ -767,6 +775,8 @@ const attachToContainer = (container: HostContainer, child: AnyNode, before: Any
             const parent = getOrCreateContainerNode(object);
             parent.externalChildren.add(child);
             attachChild(parent, child, before);
+        } else if (isBoundaryHidden(child)) {
+            syncVisibility(child);
         }
     });
 };
@@ -794,12 +804,6 @@ function getPublicInstance(instance: Instance): object | null {
     return instance;
 }
 
-const setActivityVisibility = (instance: Instance, isHidden: boolean): void => {
-    if (instance.kind === ELEMENT_KIND && instance.object instanceof Gtk.Widget) {
-        applyActivityVisibility(instance, isHidden);
-    }
-};
-
 const adoptContainer = (container: GObject.Object): ElementNode => {
     const name = typeName(getClassType(container.constructor as AnyClass));
 
@@ -812,6 +816,13 @@ const adoptContainer = (container: GObject.Object): ElementNode => {
 
 const getOrCreateContainerNode = (container: GObject.Object): ElementNode =>
     containerNodes.getOrInsertComputed(container, adoptContainer);
+
+/** Whether a boundary hides the child of `object` that is given `name`, which `object` may not hold meanwhile. */
+const hidesChildNamed = (object: GObject.Object, name: unknown): boolean =>
+    containerNodes
+        .get(object)
+        ?.children.some((child) => child.kind !== TEXT_KIND && child.props.name === name && isBoundaryHidden(child)) ===
+    true;
 
 const routedObject = (node: PropNode | undefined): GObject.Object | null => {
     const [child] = node?.children ?? [];
@@ -875,4 +886,4 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     return node;
 };
 
-export { dispatchEvent, isMutatingTree, reconciler, type InspectionConfig };
+export { dispatchEvent, hidesChildNamed, isMutatingTree, reconciler, type InspectionConfig };

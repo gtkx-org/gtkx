@@ -40,6 +40,7 @@ import {
     holdingOneChild,
     indexedSlot,
     insertInOrder,
+    keepingChildren,
     keyedList,
     list,
     methodSlot,
@@ -62,7 +63,13 @@ import {
 } from "./reconciler/registry.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
-import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
+import {
+    recordWhileHidden,
+    revealedVisibility,
+    screenWait,
+    setActivityHidden,
+    takeActivityHidden,
+} from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
@@ -108,13 +115,22 @@ const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, i
 /**
  * A slot for a breakpoint of a window or dialog, which libadwaita can only add. A breakpoint added or moved before
  * others is added again with them, so a later one keeps priority, and a removed one loses its condition, so libadwaita
- * unapplies it and matches it no more.
+ * unapplies it and matches it no more, until it is added again.
  */
 const breakpoints = slot<BreakpointHost, Adw.Breakpoint>("breakpoints", Adw.Breakpoint, {
-    attach: addBreakpointsFrom,
+    attach: (host, breakpoint, info) => {
+        const condition = takeActivityHidden(breakpoint)?.get("condition");
+
+        if (condition instanceof Adw.BreakpointCondition) {
+            breakpoint.setCondition(condition);
+        }
+
+        addBreakpointsFrom(host, breakpoint, info);
+    },
     reorder: addBreakpointsFrom,
     detach: (_host, breakpoint, info) => {
         if (!info.isParentRemoved) {
+            setActivityHidden(breakpoint, new Map([["condition", breakpoint.getCondition()]]));
             breakpoint.setCondition(null);
         }
     },
@@ -240,21 +256,23 @@ const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
         );
     };
 
-    return slot<P, C>("children", childClass, {
-        attach: (parent, child, info) => {
-            if (info.children.at(-1) !== child) {
-                refuse(parent);
-            }
+    return keepingChildren(
+        slot<P, C>("children", childClass, {
+            attach: (parent, child, info) => {
+                if (info.children.at(-1) !== child) {
+                    refuse(parent);
+                }
 
-            add(parent, child);
-        },
-        reorder: refuse,
-        detach: (parent, _child, info) => {
-            if (!info.isParentRemoved) {
-                refuse(parent);
-            }
-        },
-    });
+                add(parent, child);
+            },
+            reorder: refuse,
+            detach: (parent, _child, info) => {
+                if (!info.isParentRemoved) {
+                    refuse(parent);
+                }
+            },
+        }),
+    );
 };
 
 /**
@@ -440,6 +458,32 @@ const sidebarItems = indexedSlot<Adw.SidebarSection, Adw.SidebarItem>(
     },
 );
 
+const inactiveToggles: WeakSet<Adw.Toggle> = new WeakSet();
+
+/**
+ * A slot for the toggles of a group, which makes a toggle it is given active when no other is. A toggle that was not
+ * active when it left the group stays inactive when it returns.
+ */
+const toggles = appending(
+    slot<Adw.ToggleGroup, Adw.Toggle>("children", Adw.Toggle, {
+        attach: (group, toggle) => {
+            const active = group.getActive();
+            group.add(toggle);
+
+            if (inactiveToggles.delete(toggle)) {
+                group.setActive(active);
+            }
+        },
+        detach: (group, toggle) => {
+            if (group.getActive() !== toggle.getIndex()) {
+                inactiveToggles.add(toggle);
+            }
+
+            group.remove(toggle);
+        },
+    }),
+);
+
 /**
  * Runs `move` and selects `row` again when it is the selected row. A list forgets its selected row when it removes it,
  * but the row stays marked as selected, and `selectRow` does nothing for such a row.
@@ -613,7 +657,28 @@ const tabInsertionPosition = (view: Adw.TabView, info: PlaceInfo): number => {
     return successor instanceof Gtk.Widget ? view.getPagePosition(view.getPage(successor)) : view.getNPages();
 };
 
+/** The props of the page elements that gave up the page their container showed, which it shows again with a new child. */
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
+
+type PagedContainer = Gtk.Notebook | Gtk.Assistant;
+
+/** Inserts a page for `child` with `insert`, and shows it when it replaces the page that `container` showed. */
+const insertShownPage = (container: PagedContainer, info: PlaceInfo, insert: () => number): number => {
+    const position = insert();
+
+    if (selectedReplacedPages.delete(info.props)) {
+        container.setCurrentPage(position);
+    }
+
+    return position;
+};
+
+/** Records whether `container` shows the page of `child`, which is about to go, for {@link insertShownPage}. */
+const recordShownPage = (container: PagedContainer, child: Gtk.Widget, props: Props): void => {
+    if (container.getNthPage(container.getCurrentPage()) === child) {
+        selectedReplacedPages.add(props);
+    }
+};
 
 const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
 const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
@@ -1771,7 +1836,8 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkNotebook: {
         behaviors: [
             slot<Gtk.Notebook, Gtk.Widget>("children", Gtk.Widget, {
-                attach: (notebook, child, info) => notebook.insertPage(child, null, info.index),
+                attach: (notebook, child, info) =>
+                    insertShownPage(notebook, info, () => notebook.insertPage(child, null, info.index)),
                 reorder: (notebook, child, info) => {
                     notebook.reorderChild(child, info.index);
                 },
@@ -1780,6 +1846,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     // shows the notebook's pages. Remove this check once a GTK release reports the position the page
                     // had and GTKX requires it. https://github.com/gtkx-org/gtkx/issues/2615
                     if (!info.isParentRemoved) {
+                        recordShownPage(notebook, child, info.props);
                         notebook.detachTab(child);
                     }
                 },
@@ -1807,13 +1874,15 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkAssistant: {
         behaviors: [
             slot<Gtk.Assistant, Gtk.Widget>("children", Gtk.Widget, {
-                attach: (assistant, child, info) => assistant.insertPage(child, info.index),
+                attach: (assistant, child, info) =>
+                    insertShownPage(assistant, info, () => assistant.insertPage(child, info.index)),
                 reorder: (assistant, child, info) => {
                     removeAssistantPage(assistant, child);
                     assistant.insertPage(child, info.index);
                 },
                 detach: (assistant, child, info) => {
                     if (!info.isParentRemoved) {
+                        recordShownPage(assistant, child, info.props);
                         removeAssistantPage(assistant, child);
                     }
                 },
@@ -2213,7 +2282,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwToggleGroup: {
-        behaviors: [methodSlot<Adw.ToggleGroup, Adw.Toggle>("children", Adw.Toggle, "add", "remove")],
+        behaviors: [toggles],
     },
     AdwMessageDialog: {
         behaviors: [extraChild],

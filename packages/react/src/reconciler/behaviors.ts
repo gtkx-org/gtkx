@@ -192,6 +192,17 @@ const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
 
 const attachesOnCommit = (behavior: ElementBehavior): boolean => commitAttachingBehaviors.has(behavior);
 
+const keepingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+
+/** Marks `behavior` as placing children that its parent never gives back, so a boundary that hides one leaves it there. */
+const keepingChildren = (behavior: ElementBehavior): ElementBehavior => {
+    keepingBehaviors.add(behavior);
+
+    return behavior;
+};
+
+const keepsChildren = (behavior: ElementBehavior): boolean => keepingBehaviors.has(behavior);
+
 const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 
 /**
@@ -594,6 +605,8 @@ export {
     valuePropFor,
     holdingOneChild,
     holdsOneChild,
+    keepingChildren,
+    keepsChildren,
     attachingOnCommit,
     attachesOnCommit,
     type SlotMoveInfo,

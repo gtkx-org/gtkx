@@ -2,7 +2,7 @@ import type * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import { offSignal, onSignal } from "@gtkx/runtime";
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
-import { reconciler } from "../reconciler/host-config.js";
+import { hidesChildNamed, reconciler } from "../reconciler/host-config.js";
 import { applyWrite, isApplyingWrite, settleQueuedNotifies } from "../reconciler/signals.js";
 import { describeElement, getTypeName, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { useLatestRef } from "./use-latest-ref.js";
@@ -34,7 +34,9 @@ const applyControlledValue = <P extends GObject.Object, V>(
     }
 
     if (operations.canApply !== undefined && !operations.canApply(object, value)) {
-        if (process.env.NODE_ENV !== "production" && operations.namedChildType !== undefined) {
+        if (hidesChildNamed(object, value)) {
+            settleQueuedNotifies(object, prop);
+        } else if (process.env.NODE_ENV !== "production" && operations.namedChildType !== undefined) {
             warnMissingChild(object, {}, prop, value, `<${operations.namedChildType}>`);
         }
 

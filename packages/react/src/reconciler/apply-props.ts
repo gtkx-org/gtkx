@@ -45,25 +45,29 @@ import {
 } from "./metadata.js";
 import {
     type AnyNode,
+    childNodes,
     DEFAULT_SLOT,
     ELEMENT_KIND,
     type ElementNode,
+    isBoundaryHidden,
+    isPageNode,
     isUncommitted,
     type LazyNode,
     lazyTarget,
     markCommitted,
     markUncommitted,
     type PlacedChild,
-    renderedChildren,
     type SignalTarget,
 } from "./node.js";
 import {
     type ActivityRecord,
+    hidePageContent,
     isActivityHidden,
     recordWhileHidden,
     setActivityHidden,
     showOnScreen,
     shownValue,
+    showPageContent,
     takeActivityHidden,
     whileRevealing,
 } from "./on-screen.js";
@@ -128,7 +132,6 @@ const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
 const pendingOpenings: WeakMap<ElementNode, Opening> = new WeakMap();
 const shownPopovers: WeakMap<ElementNode, ShownPopover> = new WeakMap();
-const boundaryHidden: WeakSet<ElementNode> = new WeakSet();
 const uncommittedPlacements: WeakMap<ElementNode, Map<string, () => void>> = new WeakMap();
 const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const placedPositions: Map<ElementNode, Set<string>> = new Map();
@@ -1704,10 +1707,10 @@ const hideForActivity = (node: ElementNode, names: string[]): void => {
 };
 
 const revealForActivity = (node: ElementNode): void => {
-    const widget = node.object;
-    const record = takeActivityHidden(widget);
+    const { object } = node;
+    const record = takeActivityHidden(object);
 
-    if (record === undefined || !(widget instanceof Gtk.Widget)) {
+    if (record === undefined) {
         return;
     }
 
@@ -1717,19 +1720,19 @@ const revealForActivity = (node: ElementNode): void => {
         const isVisible = record.get(VISIBLE_PROP) === true;
         applyMutation(() => {
             const { visible } = node.props;
-            const isApplied = whileRevealing(widget, isVisible, () =>
+            const isApplied = whileRevealing(object, isVisible, () =>
                 isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: visible, prevValue: visible }),
             );
 
             if (!isApplied) {
-                writeValue(widget, VISIBLE_PROP, isVisible);
+                writeValue(object, VISIBLE_PROP, isVisible);
             }
         });
     }
 
     for (const name of info.anchoredProps) {
-        if (record.get(name) === true) {
-            writeOnScreen(node, widget, name, { isQuiet: true, isUncontrolled: true });
+        if (object instanceof Gtk.Widget && record.get(name) === true) {
+            writeOnScreen(node, object, name, { isQuiet: true, isUncontrolled: true });
         }
     }
 };
@@ -1739,13 +1742,20 @@ const revealForActivity = (node: ElementNode): void => {
  * reveal of that boundary takes care of.
  */
 const elementsBelow = (node: AnyNode): ElementNode[] =>
-    [...renderedChildren(node)].flatMap((child) => {
-        if (child.kind !== ELEMENT_KIND) {
-            return elementsBelow(child);
+    childNodes(node).flatMap((child) => {
+        if (isBoundaryHidden(child)) {
+            return [];
         }
 
-        return boundaryHidden.has(child) ? [] : [child, ...elementsBelow(child)];
+        return child.kind === ELEMENT_KIND ? [child, ...elementsBelow(child)] : elementsBelow(child);
     });
+
+/** Whether the object of `node` has a `visible` of its own, as a widget, a column or a sidebar item does. */
+const hidesThroughVisible = (node: ElementNode): boolean => hasProperty(typeInfoFor(node.typeName), VISIBLE_PROP);
+
+/** The widget of `node` when a page shows it, which hides without its page going away; `null` otherwise. */
+const getPageContent = ({ object, parent }: ElementNode): Gtk.Widget | null =>
+    object instanceof Gtk.Widget && parent !== null && isPageNode(parent) && !parent.isParentOwned ? object : null;
 
 /**
  * Hides `node` while an `Activity` boundary hides it, closing what its anchored props show and the popovers of the
@@ -1754,12 +1764,21 @@ const elementsBelow = (node: AnyNode): ElementNode[] =>
  * widget, and the reveal applies that, so the element shows what it would show had it never been hidden. An element
  * the boundary never hid, such as one inserted in the revealing commit, is left as it is. A `visible` an element
  * behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop opens once the widget is on
- * screen. These are renderer writes, so the handlers of the user's changes stay quiet.
+ * screen. What a page shows is hidden as {@link hidePageContent} says instead of through `visible`. These are renderer
+ * writes, so the handlers of the user's changes stay quiet.
  */
 const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
+    const content = getPageContent(node);
+
     if (isHidden) {
-        boundaryHidden.add(node);
-        hideForActivity(node, [VISIBLE_PROP, ...typeInfoFor(node.typeName).anchoredProps]);
+        const { anchoredProps } = typeInfoFor(node.typeName);
+        hideForActivity(node, content === null ? [VISIBLE_PROP, ...anchoredProps] : [...anchoredProps]);
+
+        if (content !== null) {
+            applyMutation(() => {
+                hidePageContent(content);
+            });
+        }
 
         for (const element of elementsBelow(node)) {
             const names = popoverProps(element, typeInfoFor(element.typeName));
@@ -1772,7 +1791,11 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
         return;
     }
 
-    boundaryHidden.delete(node);
+    if (content !== null) {
+        applyMutation(() => {
+            showPageContent(content);
+        });
+    }
 
     for (const element of [node, ...elementsBelow(node)]) {
         revealForActivity(element);
@@ -2010,6 +2033,7 @@ export {
     flushCommittedHooks,
     queueCommittedHooks,
     hasControlledChanges,
+    hidesThroughVisible,
     restoreControlledProps,
     placeDependingProps,
     releaseHandovers,

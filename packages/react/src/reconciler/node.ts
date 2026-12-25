@@ -1,6 +1,7 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import type * as Gtk from "@gtkx/gi/gtk";
-import type { SignalHandler } from "@gtkx/runtime";
+import * as Adw from "@gtkx/gi/adw";
+import * as Gtk from "@gtkx/gi/gtk";
+import { getClassType, type SignalHandler, typeFromName, typeIsA } from "@gtkx/runtime";
 import type { ElementBehavior, Props } from "./registry.js";
 
 type ContentKind = "label" | "buffer" | "tag" | "anchor";
@@ -35,6 +36,7 @@ type ElementNode = SignalTarget & {
     kind: typeof ELEMENT_KIND;
     props: Props;
     children: ElementChild[];
+    propChildren: Set<PropNode>;
     placements: Map<string, PlacedChild[]>;
     externalChildren: Set<AnyNode>;
     ownedClasses: Set<string>;
@@ -58,7 +60,7 @@ type LazyNode = {
     typeName: string;
     props: Props;
     children: PlaceableNode[];
-    parent: ElementNode | PropNode | null;
+    parent: ParentNode | null;
     adopted: GObject.Object | null;
     handlers: Map<string, HandlerRecord>;
     dispatch: Dispatch;
@@ -120,6 +122,7 @@ const createElementNode = (
     object,
     props: {},
     children: [],
+    propChildren: new Set(),
     handlers: new Map(),
     placements: new Map(),
     externalChildren: new Set(),
@@ -147,16 +150,20 @@ const leafElement = (node: PlaceableNode): ElementNode | null => {
 
 const nodeObject = (node: PlaceableNode): GObject.Object | null => leafElement(node)?.object ?? null;
 
+/** Whether `node` configures the layout child that the layout manager of its widget's parent keeps for that widget. */
+const isLayoutChildNode = (node: AnyNode): node is LazyNode =>
+    node.kind === LAZY_KIND && typeIsA(typeFromName(node.typeName), getClassType(Gtk.LayoutChild));
+
+/** Whether `node` configures the page that a container creates for its child. */
+const isPageNode = (node: AnyNode): node is LazyNode => node.kind === LAZY_KIND && !isLayoutChildNode(node);
+
+/** The children React rendered below `node`, including those that nothing holds, such as a stack page with no child. */
 const childNodes = (node: AnyNode): AnyNode[] => {
     if (node.kind === TEXT_KIND) {
         return [];
     }
 
-    if (node.kind === ELEMENT_KIND) {
-        return [...node.placements.values().flatMap((entries) => entries.map((entry) => entry.node)), ...node.content];
-    }
-
-    return node.kind === LAZY_KIND ? [...node.propChildren, ...node.children] : node.children;
+    return node.kind === PROP_KIND ? node.children : [...node.children, ...node.propChildren];
 };
 
 const uncommittedNodes: WeakMap<SignalTarget | LazyNode, number> = new WeakMap();
@@ -192,12 +199,38 @@ const markCommitted = (node: ElementNode | LazyNode): void => {
     uncommittedNodes.delete(node);
 };
 
-/** The children React rendered below `node`, including those it holds unplaced, such as a stack page with no child. */
-const renderedChildren = (node: AnyNode): Iterable<AnyNode> =>
-    node.kind === ELEMENT_KIND ? new Set([...node.children, ...childNodes(node)]) : childNodes(node);
-
 /** `node` and every instance React rendered below it. */
-const subtree = (node: AnyNode): AnyNode[] => [node, ...[...renderedChildren(node)].flatMap(subtree)];
+const subtree = (node: AnyNode): AnyNode[] => [node, ...childNodes(node).flatMap(subtree)];
+
+const hiddenNodes: WeakSet<AnyNode> = new WeakSet();
+
+/** Records that React hides `node`, an outermost instance inside a hidden `Activity` or a suspended boundary. */
+const markHidden = (node: AnyNode): void => {
+    hiddenNodes.add(node);
+};
+
+/** Records that React reveals `node`, and returns whether it was hidden. */
+const markRevealed = (node: AnyNode): boolean => hiddenNodes.delete(node);
+
+/**
+ * Whether hiding `node` hides its children: a page keeps its tab, a layout child describes the widget in it, a tag or an
+ * anchor holds content of the text around it, and a sidebar shows no section without a visible item.
+ */
+const hidesThroughChildren = (node: AnyNode): node is LazyNode | ElementNode => {
+    if (node.kind === LAZY_KIND) {
+        return !node.isParentOwned;
+    }
+
+    return (
+        node.kind === ELEMENT_KIND &&
+        (node.contentKind === "tag" || node.contentKind === "anchor" || node.object instanceof Adw.SidebarSection)
+    );
+};
+
+/** Whether a boundary hides `node`, or hides a node above it that hides through its children. */
+const isBoundaryHidden = (node: AnyNode): boolean =>
+    hiddenNodes.has(node) ||
+    (node.parent !== null && hidesThroughChildren(node.parent) && isBoundaryHidden(node.parent));
 
 const lazyTarget = (node: LazyNode, adopted: GObject.Object): SignalTarget => ({
     object: adopted,
@@ -220,13 +253,18 @@ export {
     nodeObject,
     childNodes,
     countCommit,
+    hidesThroughChildren,
+    isBoundaryHidden,
     isFromCurrentRender,
+    isLayoutChildNode,
     isMounting,
+    isPageNode,
     isUncommitted,
     lazyTarget,
     markCommitted,
+    markHidden,
+    markRevealed,
     markUncommitted,
-    renderedChildren,
     subtree,
     type ContentKind,
     type HandlerRecord,
