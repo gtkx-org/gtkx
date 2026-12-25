@@ -9,6 +9,7 @@ import { getTypeName } from "../utils/dismissal.js";
 import {
     applyAdoptedProps,
     discardAccessible,
+    hidesThroughVisible,
     isReplacedByChild,
     placeDependingProps,
     propChangeError,
@@ -23,6 +24,7 @@ import {
     attachesOnCommit,
     claimingSlot,
     holdsOneChild,
+    keepsChildren,
     replacedPropsFor,
     type SlotMoveInfo,
     slotAccepting,
@@ -38,6 +40,10 @@ import {
     createElementNode,
     ELEMENT_KIND,
     type ElementNode,
+    hidesThroughChildren,
+    isBoundaryHidden,
+    isLayoutChildNode,
+    isPageNode,
     isUncommitted,
     LAZY_KIND,
     type LazyNode,
@@ -47,6 +53,7 @@ import {
     type PlaceableNode,
     type PlacedChild,
 } from "./node.js";
+import { isActivityHidden } from "./on-screen.js";
 import { applyPlacement, applyWrite, disconnectAllHandlers } from "./signals.js";
 import { markTextDirty } from "./text.js";
 
@@ -55,7 +62,6 @@ type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
 const pendingAdoptions: Set<LazyNode> = new Set();
 const pendingLayoutChildren: Map<PlacedChild, ElementNode> = new Map();
 const pendingAncestorChecks: Map<PlacedChild, ElementNode> = new Map();
-const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const committedParentOwned: Set<LazyNode> = new Set();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
@@ -155,9 +161,6 @@ const placeInfo = (
         },
     };
 };
-
-const isLayoutChildNode = (node: PlaceableNode): node is LazyNode =>
-    node.kind === LAZY_KIND && typeIsA(typeFromName(node.typeName), getClassType(Gtk.LayoutChild));
 
 const getLayoutChildType = (manager: Gtk.LayoutManager): bigint =>
     (peekTypeClass(getInstanceType(manager), Gtk.LayoutManager) as Gtk.LayoutManagerClass).layoutChildType;
@@ -384,7 +387,7 @@ const flushAdoptions = (): void => {
 };
 
 const isShownWidget = ({ object }: Pick<PlacedChild, "object">): boolean =>
-    object instanceof Gtk.Widget && object.getVisible();
+    object instanceof Gtk.Widget && object.getVisible() && !isActivityHidden(object);
 
 const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => {
     const groups: Map<ElementBehavior | null, PlacedChild[]> = new Map();
@@ -597,8 +600,6 @@ const isOfType = (widget: Gtk.Widget | null, names: Set<string>): boolean =>
 
 const hasAncestorOfType = (object: GObject.Object, names: Set<string>): boolean =>
     object instanceof Gtk.Widget && names.values().some((name) => object.getAncestor(typeFromName(name)) !== null);
-
-const isPageNode = (node: PlaceableNode): node is LazyNode => node.kind === LAZY_KIND && !isLayoutChildNode(node);
 
 const placementError = (
     parent: ElementNode,
@@ -1190,17 +1191,14 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
 
     if (mountedParentOwned.has(node)) {
         applyLazyProps(entry);
-    } else {
-        pendingParentOwned.set(node, entry);
     }
 };
 
 const mountParentOwned = (node: LazyNode): void => {
     mountedParentOwned.add(node);
-    const entry = pendingParentOwned.get(node);
+    const entry = placedEntries.get(node);
 
     if (entry !== undefined) {
-        pendingParentOwned.delete(node);
         applyLazyProps(entry);
     }
 };
@@ -1221,7 +1219,33 @@ const flushParentOwned = (): void => {
     });
 };
 
+/** Whether an element holds `node` in one of its slots. */
+const isPlaced = (node: PlaceableNode): boolean => placedEntries.has(node);
+
+/**
+ * Whether a boundary that hides `node` keeps it out of `slot` of `parent`. An object that hides through its `visible` or
+ * its children stays there, and one that `parent` only takes when it is created, or never gives back, stays as it is.
+ */
+const isKeptOut = (parent: ElementNode, slot: string, node: PlaceableNode): boolean => {
+    if (!isBoundaryHidden(node)) {
+        return false;
+    }
+
+    if (node.kind === LAZY_KIND) {
+        return node.isParentOwned;
+    }
+
+    const claiming = claimingSlot(typeInfoFor(parent.typeName).behaviors, slot, parent.object, node.object);
+    const isKept = claiming === undefined ? isConstructOnlySlot(parent, slot) : keepsChildren(claiming);
+
+    return !hidesThroughVisible(node) && !hidesThroughChildren(node) && !isKept;
+};
+
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {
+    if (isKeptOut(parent, slot, node)) {
+        return;
+    }
+
     const entries = parent.placements.getOrInsertComputed(slot, () => []);
     const existing = indexOfNode(entries, node);
 
@@ -1311,6 +1335,8 @@ export {
     flushParentOwned,
     flushReattaches,
     flushSlotClears,
+    isKeptOut,
+    isPlaced,
     queueDroppedCheck,
     queueSlotCheck,
     placeChild,

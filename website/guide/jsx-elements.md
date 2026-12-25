@@ -256,6 +256,8 @@ Other layout managers' child objects work the same way, such as `GtkFixedLayoutC
 
 To switch pages from state instead, set `visibleChildName` to a page's `name`, as the tutorial's [Markdown preview](/tutorial/the-markdown-preview#switch-between-editor-and-preview) does. For a few peer sections with a view switcher in the header bar, the [tab navigator](/guide/navigation#tab-navigator) renders the `AdwViewStack` for you.
 
+A page keeps its tab while a hidden [`<Activity>`](https://react.dev/reference/react/Activity) or a suspended [`<Suspense>`](https://react.dev/reference/react/Suspense) hides its content. Either can go around the page element or inside it.
+
 ### Text tags
 
 A `GtkTextBuffer` takes its text as children. Wrap a range of that text in a `GtkTextTag` element to style the range with the tag's properties:
