@@ -10,6 +10,9 @@
         },
         {
             "path": "./tests/wider-prop-types/tsconfig.json"
+        },
+        {
+            "path": "./tests/exact-item-ids/tsconfig.json"
         }
     ]
 }

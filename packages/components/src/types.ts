@@ -12,14 +12,15 @@ import type {
     GtkListViewProps,
     GtkPopoverMenuProps,
 } from "@gtkx/jsx/gtk";
-import type { ArrayProp } from "@gtkx/runtime";
+import type { ArrayProp, FutureTypes } from "@gtkx/runtime";
 import type { Primitive } from "@gtkx/utils";
 import type { ReactNode, RefObject } from "react";
 
 /**
  * A single item in a collection model, identified by a stable id and holding an
  * arbitrary value. Nested items form a tree. `I` narrows the id to the application's own union of ids, which
- * the selection and expansion props of the view rendering the items then share.
+ * the selection and expansion props of the view rendering the items then share. Under `future.v3ExactItemIds`, those
+ * props take no id outside that union.
  */
 type ListItem<T = unknown, I extends string = string> = {
     /**
@@ -378,6 +379,9 @@ type FlatnessProps = {
     isFlat?: boolean | undefined;
 };
 
+/** The id of an item that a prop names: under `future.v3ExactItemIds`, TypeScript infers `I` from the items alone. */
+type ItemId<I extends string> = "v3ExactItemIds" extends keyof FutureTypes ? NoInfer<I> : I;
+
 /** Selection shared by the multi-item collection views. */
 type SelectionProps<I extends string = string> = {
     /**
@@ -385,13 +389,13 @@ type SelectionProps<I extends string = string> = {
      * Omitting it keeps nothing selected, unless `defaultSelectedIds` is given or `future.v3ControlledRestore` is set:
      * then the selection is left to the user.
      */
-    selectedIds?: readonly I[] | null | undefined;
+    selectedIds?: readonly ItemId<I>[] | null | undefined;
     /**
      * Ids of the items selected when the view mounts, with the selection left to the user afterwards, with or without
      * `future.v3ControlledRestore`. Later changes to it are ignored, and a new `key` starts over. `selectedIds` takes
      * precedence when both are given.
      */
-    defaultSelectedIds?: readonly I[] | undefined;
+    defaultSelectedIds?: readonly ItemId<I>[] | undefined;
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
      * `selectedIds` names is not in the collection or is inside a collapsed row. When a row collapses, GTK deselects
@@ -431,13 +435,13 @@ type ExpansionProps<I extends string = string> = {
      * Under `future.v3KeptExpandedIds` the ids of rows that do not show, because a collapsed row hides them or they
      * have not loaded yet, stay among the ids, and those rows expand once they show.
      */
-    expandedIds?: readonly I[] | null | undefined;
+    expandedIds?: readonly ItemId<I>[] | null | undefined;
     /**
      * Ids of the items expanded when the view mounts, with the expansion left to the user afterwards, with or without
      * `future.v3ControlledRestore`. Later changes to it are ignored, and a new `key` starts over. `expandedIds` takes
      * precedence when both are given.
      */
-    defaultExpandedIds?: readonly I[] | undefined;
+    defaultExpandedIds?: readonly ItemId<I>[] | undefined;
     /**
      * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or when
      * `expandedIds` names a row that does not show expanded, because it cannot expand, a collapsed row hides it, or it
@@ -541,7 +545,7 @@ type ColumnViewProps<T = unknown, S = unknown, I extends string = string> = Omit
 /** The declarative collection props {@link DropDown} and `ComboRow` add on top of their widget's own. */
 type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & {
     /** Id of the currently selected item, making the selection controlled. */
-    selectedId?: I | undefined;
+    selectedId?: ItemId<I> | undefined;
     /**
      * Called with the selected id when the user or the widget changes the selection, or when `selectedId` names an
      * item that is not in the collection. The widget then shows another item, and this reports the id of that one.

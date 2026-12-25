@@ -54,6 +54,7 @@ const BINDING_FLAGS = [
     "v3TypedFormChoices",
     "v3ExactOutputTypes",
     "v3OptionalSchemaPath",
+    "v3ExactItemIds",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -72,6 +73,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3TypedFormChoices: future?.v3TypedFormChoices === true,
     v3ExactOutputTypes: future?.v3ExactOutputTypes === true,
     v3OptionalSchemaPath: future?.v3OptionalSchemaPath === true,
+    v3ExactItemIds: future?.v3ExactItemIds === true,
 });
 
 const INTERNAL_NS_ID = 0;
