@@ -859,17 +859,18 @@ type FutureOptions = {
      */
     v3ExactHandlerTypes?: boolean | undefined;
     /**
-     * Whether an element throws when it constructs an object that GtkSourceView uses only when the library creates it:
-     * `GtkSourceAnnotations`, `GtkSourceCompletionContext`, `GtkSourceGutter`, `GtkSourceGutterLines`,
-     * `GtkSourceHover`, `GtkSourceHoverContext`, `GtkSourceHoverDisplay`, `GtkSourceLanguage` or
-     * `GtkSourceStyleScheme`. The generated bindings then have no JSX element for these types. Configure the object that
-     * the library provides instead, such as the one `getHover()` returns on the ref of a `GtkSourceView`.
+     * Whether an element throws when it constructs an object that has an effect only when its library creates it, such
+     * as `GtkTooltip`, `GtkListItem`, `GVolumeMonitor`, `GtkSourceHover` or `WebKitDownload`. The generated bindings
+     * then have no JSX element for these types. Use the object that the library provides instead, such as the one
+     * `getHover()` returns on the ref of a `GtkSourceView`. The error says where each comes from.
+     *
+     * An element that configures the object its parent creates, such as `GtkSourceAnnotations` in the `annotations` prop
+     * of a `GtkSourceView`, keeps working there and stays in the bindings.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
      *
-     * @defaultValue `false`: the element constructs an object that changes nothing in a source view, and GTKX logs a
-     * warning in development
+     * @defaultValue `false`: the element constructs an object that has no effect, and GTKX logs a warning in development
      */
     v3ProvidedObjectErrors?: boolean | undefined;
 };

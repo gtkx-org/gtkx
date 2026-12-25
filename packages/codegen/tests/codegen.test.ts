@@ -9328,20 +9328,35 @@ describe("generated bindings", () => {
     });
 
     it.each([false, true])(
-        "leaves out elements of objects only GtkSourceView creates under future.v3ProvidedObjectErrors: %s",
+        "leaves out elements of objects that have an effect only in their library under future.v3ProvidedObjectErrors: %s",
         async (isOn) => {
             using directory = createProject();
             const { gi, jsx } = resolveStore(directory.path);
             if (jsx === null) throw new Error("JSX store was not resolved");
             await runCodegen({
-                libraries: ["GtkSource-5"],
+                libraries: ["Adw-1", "GtkSource-5", "WebKit-6.0"],
                 girPath: resolveGirPath(undefined, directory.path),
                 gi,
                 jsx,
                 future: { v3ProvidedObjectErrors: isOn },
             });
             const provided = [
-                "GtkSourceAnnotations",
+                "AdwEnumListItem",
+                "AdwLeafletPage",
+                "AdwSqueezerPage",
+                "AdwViewStackPages",
+                "GVfs",
+                "GVolumeMonitor",
+                "GdkContentDeserializer",
+                "GdkContentSerializer",
+                "GdkDeviceTool",
+                "GdkMonitor",
+                "GtkColumnViewCell",
+                "GtkColumnViewRow",
+                "GtkColumnViewSorter",
+                "GtkListHeader",
+                "GtkListItem",
+                "GtkPrintContext",
                 "GtkSourceCompletionContext",
                 "GtkSourceGutter",
                 "GtkSourceGutterLines",
@@ -9350,14 +9365,55 @@ describe("generated bindings", () => {
                 "GtkSourceHoverDisplay",
                 "GtkSourceLanguage",
                 "GtkSourceStyleScheme",
+                "GtkTooltip",
+                "GtkTreeSelection",
+                "WebKitAutomationSession",
+                "WebKitClipboardPermissionRequest",
+                "WebKitColorChooserRequest",
+                "WebKitDownload",
+                "WebKitEditorState",
+                "WebKitFaviconDatabase",
+                "WebKitHitTestResult",
+                "WebKitNavigationPolicyDecision",
+                "WebKitOptionMenu",
+                "WebKitPointerLockPermissionRequest",
+                "WebKitSecurityManager",
+                "WebKitWebResource",
+                "WebKitWebsiteDataAccessPermissionRequest",
+                "WebKitWindowProperties",
+                "WebKitXRPermissionRequest",
             ].map((name) => `elements.push("${name}");`);
-            const consumer = `import "@gtkx/jsx/gtksource";
+            const consumer = `import "@gtkx/jsx/adw";
+                import "@gtkx/jsx/gtksource";
+                import "@gtkx/jsx/webkit";
                 import type { JSX } from "react";
-                export const elements: (keyof JSX.IntrinsicElements)[] = ["GtkSourceView", "GtkSourceCompletion"];
+                export const elements: (keyof JSX.IntrinsicElements)[] = [
+                    "AdwStyleManager", "GtkCellAreaContext", "GtkSourceAnnotations", "GtkSourceCompletion",
+                ];
                 ${expectedLines(provided, !isOn).join("\n")}`;
             expect(diagnostics(directory.path, consumer)).toEqual([]);
         },
     );
+
+    it("keeps an element an app marks as lazy under future.v3ProvidedObjectErrors", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            userLazyElements: ["AdwLeafletPage"],
+            future: { v3ProvidedObjectErrors: true },
+        });
+        const consumer = `import "@gtkx/jsx/adw";
+            import type { JSX } from "react";
+            export const elements: (keyof JSX.IntrinsicElements)[] = ["AdwLeafletPage"];
+            // @ts-expect-error
+            elements.push("AdwSqueezerPage");`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
 
     it("types read-only properties holding a parent-owned object as elements of its class", async () => {
         using directory = createProject();

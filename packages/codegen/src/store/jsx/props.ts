@@ -576,6 +576,22 @@ const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirP
     );
 };
 
+/** Whether a parent-owned prop of some element holds an object of `klass`, so an element of `klass` configures it. */
+const isParentOwnedClass = (library: Library, klass: GirClass): boolean =>
+    [...library.namespaces.values()]
+        .flatMap(({ classes, interfaces }) => [...classes, ...interfaces])
+        .some((declaring) =>
+            declaring.properties.some((property) => {
+                const resolved = property.type === undefined ? undefined : library.typeFor(property.type);
+
+                return (
+                    resolved?.kind === "class" &&
+                    resolved.value === klass &&
+                    isParentOwnedProp(library, declaring, property)
+                );
+            }),
+        );
+
 /** Props a class redeclares as constructable over a parent-owned prop of one of its ancestors. */
 const shadowedParentOwnedProps = (library: Library, klass: GirClass, namespace: GirNamespace): string[] => {
     const inherited = new Set(
@@ -684,6 +700,7 @@ export {
     defaultPropDoc,
     inheritedControlledProperties,
     isControlledProp,
+    isParentOwnedClass,
     isParentOwnedProp,
     isReactElementProp,
     setControlledProps,
