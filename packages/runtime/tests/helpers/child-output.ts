@@ -5,7 +5,6 @@ type MarkerWait = {
     read: () => string;
     marker: string;
     subject: string;
-    timeoutMs: number;
 };
 
 const collectOutput = (child: ChildProcess): (() => string) => {
@@ -21,23 +20,15 @@ const collectOutput = (child: ChildProcess): (() => string) => {
     return () => buffer;
 };
 
-const waitForMarker = ({ child, read, marker, subject, timeoutMs }: MarkerWait): Promise<void> =>
+const waitForMarker = ({ child, read, marker, subject }: MarkerWait): Promise<void> =>
     new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-            reject(new Error(`${subject} never printed "${marker}":\n${read()}`));
-        }, timeoutMs);
-
         child.stdout?.on("data", () => {
-            if (!read().includes(marker)) {
-                return;
+            if (read().includes(marker)) {
+                resolve();
             }
-
-            clearTimeout(timer);
-            resolve();
         });
 
         child.once("exit", () => {
-            clearTimeout(timer);
             reject(new Error(`${subject} exited before it printed "${marker}":\n${read()}`));
         });
     });

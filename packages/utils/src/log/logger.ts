@@ -1,4 +1,5 @@
 import pc from "picocolors";
+import { getErrorChain } from "../error/get-error-chain.ts";
 
 type Colors = ReturnType<typeof pc.createColors>;
 
@@ -19,13 +20,36 @@ function getColors(stream: OutputStream): Colors {
     return pc.createColors(pc.isColorSupported && stream.isTTY === true);
 }
 
+function getStack({ message, stack = message }: Error): string {
+    return stack;
+}
+
+function formatCause({ cause, message }: Error): string {
+    if (cause === undefined) {
+        return "";
+    }
+
+    const reason = cause instanceof Error ? cause.message || cause.name : formatValue(cause);
+
+    if (message.includes(reason)) {
+        return "";
+    }
+
+    return `\n[cause]: ${cause instanceof Error ? getStack(cause) : reason}`;
+}
+
+/** Formats the causes of `error` to print after its stack, except those whose message the error they caused repeats. */
+function formatCauses(error: Error): string {
+    return getErrorChain(error).map(formatCause).join("");
+}
+
 function formatValue(value: unknown): string {
     if (typeof value === "string") {
         return value;
     }
 
     if (value instanceof Error) {
-        return value.stack ?? value.message;
+        return `${getStack(value)}${formatCauses(value)}`;
     }
 
     try {
@@ -98,4 +122,4 @@ class Logger {
     }
 }
 
-export { Logger, type LoggerOptions };
+export { formatCauses, Logger, type LoggerOptions };

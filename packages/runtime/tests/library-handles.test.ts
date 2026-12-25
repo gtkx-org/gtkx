@@ -90,11 +90,11 @@ test("compiled and attached bindings remain executable across collection", async
     expect(attached(-8.25)).toBe(-9);
 });
 
-test("separate runtime environments reuse libraries after orderly worker shutdown", async () => {
-    const result = await run(process.execPath, ["--import", loader, fixture], { timeout: 15_000 });
+test("separate runtime environments reuse libraries after orderly worker shutdown", async ({ signal }) => {
+    const result = await run(process.execPath, ["--import", loader, fixture], { signal });
 
     expect(JSON.parse(result.stdout)).toEqual([
         { before: 31, after: 47, typeName: "GBytes", heldBefore: 23, heldAfter: 23 },
         { before: 31, after: 47, typeName: "GBytes", heldBefore: 23, heldAfter: 23 },
     ]);
-}, 20_000);
+});

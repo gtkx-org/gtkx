@@ -9,22 +9,22 @@ const fixture = fileURLToPath(new URL("./fixtures/scheduling.ts", import.meta.ur
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
 describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
-    const runFixture = async (mode: string, ...args: string[]): Promise<string> => {
+    const runFixture = async (signal: AbortSignal, mode: string, ...args: string[]): Promise<string> => {
         const result = await run(process.execPath, ["--import", loader, fixture, mode, ...args], {
             env,
-            timeout: 10_000,
+            signal,
         });
         return result.stdout;
     };
 
     test.runIf(name === "libuv")(
         "runtime-supplied dispatch budgets yield to JavaScript timers under continuously ready GLib work",
-        async () => {
+        async ({ signal }) => {
             const longBudgetMs = 12;
             const callMs = 0.5;
             const callsInIdleTurn = 1;
             const measureCallsPerTurn = async (budgetMs: number): Promise<number> => {
-                const measured: unknown = JSON.parse(await runFixture("budget", String(budgetMs)));
+                const measured: unknown = JSON.parse(await runFixture(signal, "budget", String(budgetMs)));
                 expect(measured).toHaveProperty("timers", 3);
                 if (typeof measured !== "object" || measured === null || !("mostCallsPerTurn" in measured)) {
                     throw new Error("The scheduler fixture did not return a dispatch count");
@@ -39,11 +39,12 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
             expect(long).toBeGreaterThan(1 + callsInIdleTurn);
             expect(long).toBeLessThanOrEqual(longBudgetMs / callMs + callsInIdleTurn);
         },
-        20_000,
     );
 
-    test("gives JavaScript a turn at least every three milliseconds while an idle GLib source stays ready", async () => {
-        const turns: unknown = JSON.parse(await runFixture("idle-turns"));
+    test("gives JavaScript a turn at least every three milliseconds while an idle GLib source stays ready", async ({
+        signal,
+    }) => {
+        const turns: unknown = JSON.parse(await runFixture(signal, "idle-turns"));
         if (typeof turns !== "object" || turns === null || !("busy" in turns) || !("windowMs" in turns)) {
             throw new Error("The scheduler fixture did not return turn counts");
         }
@@ -51,8 +52,8 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         expect(turns.busy).toBeGreaterThan(Number(turns.windowMs) / 3);
     });
 
-    test("keeps both idle GLib work and a busy JavaScript loop moving", async () => {
-        const progress: unknown = JSON.parse(await runFixture("idle-progress"));
+    test("keeps both idle GLib work and a busy JavaScript loop moving", async ({ signal }) => {
+        const progress: unknown = JSON.parse(await runFixture(signal, "idle-progress"));
         if (typeof progress !== "object" || progress === null || !("idleCalls" in progress) || !("turns" in progress)) {
             throw new Error("The scheduler fixture did not return progress counts");
         }
@@ -61,8 +62,10 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         expect(progress.idleCalls).toBeGreaterThan(Number(progress.turns) * (name === "libuv" ? 10 : 0.25));
     });
 
-    test("gives idle GLib work turns while JavaScript above idle priority is ready on every turn", async () => {
-        const progress: unknown = JSON.parse(await runFixture("idle-behind-redraw"));
+    test("gives idle GLib work turns while JavaScript above idle priority is ready on every turn", async ({
+        signal,
+    }) => {
+        const progress: unknown = JSON.parse(await runFixture(signal, "idle-behind-redraw"));
         if (typeof progress !== "object" || progress === null || !("idleCalls" in progress) || !("turns" in progress)) {
             throw new Error("The scheduler fixture did not return progress counts");
         }
@@ -70,8 +73,10 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         expect(progress.idleCalls).toBeGreaterThan(Number(progress.turns));
     });
 
-    test("gives GLib a dispatch round on each turn while a JavaScript loop keeps the event loop busy", async () => {
-        const progress: unknown = JSON.parse(await runFixture("busy-rounds"));
+    test("gives GLib a dispatch round on each turn while a JavaScript loop keeps the event loop busy", async ({
+        signal,
+    }) => {
+        const progress: unknown = JSON.parse(await runFixture(signal, "busy-rounds"));
         if (typeof progress !== "object" || progress === null || !("redraws" in progress) || !("turns" in progress)) {
             throw new Error("The scheduler fixture did not return progress counts");
         }
@@ -79,7 +84,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         expect(progress.redraws).toBeGreaterThan(Number(progress.turns) * 0.75);
     });
 
-    test.each([
+    test.for([
         {
             mode: "timeout",
             title: "dispatches idle and delayed GLib sources",
@@ -135,11 +140,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
             title: "rejects invalid budgets before acquiring the context",
             output: "REJECTED",
         },
-    ])(
-        "the scheduler $title",
-        async ({ mode, output }) => {
-            expect(await runFixture(mode)).toBe(output);
-        },
-        15_000,
-    );
+    ])("the scheduler $title", async ({ mode, output }, { signal }) => {
+        expect(await runFixture(signal, mode)).toBe(output);
+    });
 });

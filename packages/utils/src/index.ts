@@ -17,6 +17,7 @@ export {
     errorCode,
     errorMessage,
     formatChildProcessError,
+    getErrorChain,
     normalizeError,
 } from "./error/index.ts";
 export { isFastRefreshing, setFastRefreshing } from "./fast-refresh.ts";
@@ -30,7 +31,7 @@ export {
     resolveGlitterGir,
 } from "./glitter.ts";
 export { getIndent, indentOf } from "./json/index.ts";
-export { createLogger, error, info, logger, Logger, warn } from "./log/index.ts";
+export { createLogger, error, formatCauses, info, logger, Logger, warn } from "./log/index.ts";
 export { type AllUnionFields, type DistributedOmit, omit, pickBy } from "./object/index.ts";
 export { isPathInside, isPathWithin, toPosixPath } from "./path.ts";
 export { isDeepEqual, isRecord } from "./predicate/index.ts";

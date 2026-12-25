@@ -41,38 +41,25 @@ const CASES = [
 
 const TSX_LOADER = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
-const runFixture = async (mode: string, artifact: string): Promise<number | null> => {
+const runFixture = (signal: AbortSignal, mode: string, artifact: string): Promise<number | null> => {
     const child = spawn(process.execPath, ["--import", TSX_LOADER, FIXTURE, mode, artifact], {
         stdio: "ignore",
+        signal,
+        killSignal: "SIGKILL",
     });
-    const closed: Promise<number | null> = new Promise((resolve, reject) => {
-        child.once("error", reject);
-        child.once("close", (code) => {
-            resolve(code);
-        });
-    });
-    const timeout = setTimeout(() => {
-        child.kill("SIGKILL");
-    }, 20_000);
 
-    try {
-        return await closed;
-    } finally {
-        clearTimeout(timeout);
-        child.kill("SIGKILL");
-    }
+    return new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", resolve);
+    });
 };
 
 describe("public runtime quit cleanup", () => {
-    it.each(CASES)(
-        "$title",
-        async ({ mode, events }) => {
-            using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-quit-cleanup-"));
-            const artifact = join(directory.path, "events.json");
-            expect(await runFixture(mode, artifact)).toBe(0);
-            const recorded: unknown = JSON.parse(readFileSync(artifact, "utf8"));
-            expect(recorded).toEqual(events);
-        },
-        30_000,
-    );
+    it.for(CASES)("$title", async ({ mode, events }, { signal }) => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-quit-cleanup-"));
+        const artifact = join(directory.path, "events.json");
+        expect(await runFixture(signal, mode, artifact)).toBe(0);
+        const recorded: unknown = JSON.parse(readFileSync(artifact, "utf8"));
+        expect(recorded).toEqual(events);
+    });
 });
