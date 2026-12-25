@@ -203,7 +203,7 @@ const getCallables = (namespace: GirNamespace): GirFunction[] => {
     ];
 };
 
-const declaredTypeNames = (namespace: GirNamespace): Set<string> =>
+const collectDeclaredTypeNames = (namespace: GirNamespace): ReadonlySet<string> =>
     new Set(
         [
             ...namespace.classes,
@@ -214,6 +214,11 @@ const declaredTypeNames = (namespace: GirNamespace): Set<string> =>
             ...namespace.aliases,
         ].map((entry) => sanitizeTypeIdentifier(entry.name)),
     );
+
+const declaredTypeNamesByNamespace: WeakMap<GirNamespace, ReadonlySet<string>> = new WeakMap();
+
+const declaredTypeNames = (namespace: GirNamespace): ReadonlySet<string> =>
+    declaredTypeNamesByNamespace.getOrInsertComputed(namespace, collectDeclaredTypeNames);
 
 export {
     declaredTypeNames,

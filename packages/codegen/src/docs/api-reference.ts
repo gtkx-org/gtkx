@@ -527,7 +527,6 @@ const narrowToExactMembers = (matches: MemberMatch[], name: string): MemberMatch
 class ApiReference {
     private library: Library;
     private libraries: string[];
-    private elementContext: ElementPageContext;
     private entries: SymbolEntry[] = [];
     private byQualified: Map<string, SymbolEntry[]> = new Map();
     private byName: Map<string, SymbolEntry[]> = new Map();
@@ -537,12 +536,14 @@ class ApiReference {
     private overrideMembers: OverrideMembers = new Map();
 
     private props: ElementProps;
-    private propsCatalog: PropsCatalog;
+    private propsCatalog: PropsCatalog | undefined;
+    private resolveFrom: string;
     private giInputs: GiInputs;
     private giFingerprint: GiFingerprint;
     private omittedProps: OmittedProps;
     private acceptedChildTypes: Record<string, string[]>;
     private lazyElements: string[];
+    private lazyOmittedProps: ReadonlyMap<string, string[]>;
     private controlledProps: Record<string, Record<string, ControlledProp>>;
 
     /** Indexes every symbol and JSX element in the GIR data the options point at, and the names the overrides add. */
@@ -563,21 +564,9 @@ class ApiReference {
             future: this.library.future,
         };
         this.giFingerprint = computeGiFingerprint(this.giInputs);
-        const resolveFrom = resolve(options.resolveFrom ?? process.cwd());
-        this.propsCatalog = createPropsCatalog({
-            library: this.library,
-            props: this.props,
-            resolveFrom,
-            declarationDir: freshDeclarationDir(resolveFrom, this.giInputs),
-        });
+        this.resolveFrom = resolve(options.resolveFrom ?? process.cwd());
         this.buildIndex();
-        this.elementContext = {
-            library: this.library,
-            linkFor: (): string | undefined => undefined,
-            handwrittenProps: this.propsCatalog.byType,
-            lazyOmittedProps: lazyOmittedProps(buildGirIndex(this.library), this.lazyElements),
-            overrideMembers: this.overrideMembers,
-        };
+        this.lazyOmittedProps = lazyOmittedProps(buildGirIndex(this.library), this.lazyElements);
     }
 
     private applyElementConfig(): void {
@@ -694,11 +683,28 @@ class ApiReference {
         };
     }
 
+    private elementPageContext(): ElementPageContext {
+        this.propsCatalog ??= createPropsCatalog({
+            library: this.library,
+            props: this.props,
+            resolveFrom: this.resolveFrom,
+            declarationDir: freshDeclarationDir(this.resolveFrom, this.giInputs),
+        });
+
+        return {
+            library: this.library,
+            linkFor: (): string | undefined => undefined,
+            handwrittenProps: this.propsCatalog.byType,
+            lazyOmittedProps: this.lazyOmittedProps,
+            overrideMembers: this.overrideMembers,
+        };
+    }
+
     private renderPage(entry: SymbolEntry): string {
         if (entry.kind === "element") {
             this.applyElementConfig();
 
-            return renderElementPage(entry.element, this.elementContext);
+            return renderElementPage(entry.element, this.elementPageContext());
         }
 
         if (isDeclaredEntry(entry)) {
@@ -938,14 +944,22 @@ class ApiReference {
         return this.library.girFiles;
     }
 
+    /**
+     * Paths of the files read so far: the `.gir` files and typelibs, and once an element page has been rendered, the
+     * modules that declare the element props and the ones they import.
+     */
     get inputFiles(): string[] {
-        return [...this.library.girFiles, ...this.library.typelibFiles, ...this.propsCatalog.dependencies.files];
+        return [
+            ...this.library.girFiles,
+            ...this.library.typelibFiles,
+            ...(this.propsCatalog?.dependencies.files ?? []),
+        ];
     }
 
     hasFreshInputs(): boolean {
         return (
             isGiFingerprintFresh(this.giFingerprint, this.giInputs) &&
-            hasFreshPropsDependencies(this.propsCatalog.dependencies)
+            (this.propsCatalog === undefined || hasFreshPropsDependencies(this.propsCatalog.dependencies))
         );
     }
 
@@ -961,8 +975,11 @@ class ApiReference {
      * names are optional; a name several symbols or members answer to is reported as ambiguous rather than picked
      * between.
      *
+     * The first page of a JSX element compiles the modules that declare the element props.
+     *
      * @param kind Restricts the match to one kind, which is how a class and its JSX element, or a signal and
      *   a method of the same name, are told apart.
+     * @throws If the query resolves to a JSX element and a module that declares element props does not compile.
      */
     lookup(query: string, kind?: ApiSymbolKind | ApiMemberKind): ApiLookupResult {
         const trimmed = query.trim();

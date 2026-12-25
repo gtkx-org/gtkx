@@ -17,6 +17,7 @@ import { createMcpServer, type CreateMcpServerOptions } from "../src/server.js";
 const REFERENCE_TIMEOUT_MS = 600_000;
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 const serverFixture = fileURLToPath(new URL("./fixtures/server.ts", import.meta.url));
+const blockingConfig = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); export default {};";
 
 const openServer = async (options: Partial<CreateMcpServerOptions> = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-test-"));
@@ -392,7 +393,7 @@ describe("MCP server", () => {
 
     it("registers and lists an app while it loads an API reference, and stops without waiting for the reference", async () => {
         await using session = await openServer();
-        writeFileSync(join(session.root, "gtkx.config.mjs"), 'export default { libraries: ["Gio-2.0"] };');
+        writeFileSync(join(session.root, "gtkx.config.mjs"), blockingConfig);
         let isAnswered = false;
         const docs = textResult(session.client, "gtkx_get_api_docs", { symbol: "Gio.File" }).then(
             () => {
@@ -423,7 +424,8 @@ describe("MCP server", () => {
 
     it("exits when its client disconnects while it loads an API reference", async () => {
         using project = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-test-"));
-        writeFileSync(join(project.path, "gtkx.config.mjs"), 'export default { libraries: ["Gio-2.0"] };');
+        using library = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-library-"));
+        writeFileSync(join(library.path, "gtkx.config.mjs"), blockingConfig);
         const server = spawn(process.execPath, ["--import", loader, serverFixture], {
             cwd: project.path,
             env: { ...process.env, GTKX_MCP_SOCKET_PATH: join(project.path, "app.sock") },
@@ -449,7 +451,10 @@ describe("MCP server", () => {
                 jsonrpc: "2.0",
                 id: "docs",
                 method: "tools/call",
-                params: { name: "gtkx_get_api_docs", arguments: { symbol: "Gio.File" } },
+                params: {
+                    name: "gtkx_get_api_docs",
+                    arguments: { symbol: "Gio.File", projectRoot: library.path },
+                },
             },
         ];
         let output = "";
