@@ -9,7 +9,14 @@ import type { UserEventState } from "./state.js";
 import { callBooleanGetter } from "../widget-getters.js";
 import { queryAllControllers } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
-import { characterActions, followKeyFocus, keySteps, parseTypedInput, type TypedStep } from "./keyboard.js";
+import {
+    characterActions,
+    followKeyFocus,
+    keySteps,
+    parseTypedInput,
+    type TypedStep,
+    waitForDialogFocus,
+} from "./keyboard.js";
 import { usageError } from "../usage-error.js";
 
 type SignalWatchTarget = {
@@ -208,6 +215,7 @@ const type = (state: UserEventState, widget: Gtk.Widget, text: string, options: 
         };
 
         for (const input of inputs) {
+            yield () => waitForDialogFocus(widget);
             yield* typedSteps(keyWidget(), state, input);
         }
     };

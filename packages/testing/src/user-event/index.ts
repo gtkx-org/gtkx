@@ -21,6 +21,7 @@ import {
     unhover,
     zoom,
 } from "./gesture.js";
+import { waitForKeys } from "./event-wrapper.js";
 import {
     focusedKeyWidget,
     heldModifiers,
@@ -308,7 +309,8 @@ type UserEvent = {
      * or contains the focus, as a user would before typing; a menu button passes the focus to its button, and a
      * `GtkEditableLabel` that is not being edited keeps it, so `{Enter}` starts editing. A widget that cannot take
      * focus and passes it to no child leaves it where it is, so its own key controllers do not receive the keys.
-     * Without a widget, the keys go to the focus widget of the active window, as in Testing Library.
+     * Without a widget, the keys go to the focus widget of the active window, as in Testing Library. A key pressed while
+     * a dialog opens waits until the dialog has the focus.
      *
      * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
      * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
@@ -385,11 +387,11 @@ type UserEvent = {
 
 type KeyboardArgs = [input: string] | [widget: Gtk.Accessible, input: string];
 
-const resolveKeyboardArgs = (args: KeyboardArgs): [Gtk.Widget, string] => {
+const resolveKeyboardArgs = async (args: KeyboardArgs): Promise<[Gtk.Widget, string]> => {
     const [first, input] = args;
 
     if (typeof first === "string") {
-        return [focusedKeyWidget(), first];
+        return [await waitForKeys(focusedKeyWidget), first];
     }
 
     if (input === undefined) {
@@ -474,8 +476,8 @@ const userEventReports = {
     ): Promise<DragAndDropReport> => ({
         isDropped: await dragAndDrop(defaultState, source, target, undefined, options),
     }),
-    keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> =>
-        reportKeyboard(defaultState, ...resolveKeyboardArgs(args)),
+    keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> =>
+        reportKeyboard(defaultState, ...(await resolveKeyboardArgs(args))),
     scroll: async (target: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions): Promise<ScrollReport> => ({
         isHandled: await scroll(defaultState, target, delta, options),
     }),
@@ -563,7 +565,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
                 scroll(state, target, delta, options),
             ),
         ),
-        keyboard: after((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args))),
+        keyboard: after(async (...args: KeyboardArgs) => keyboard(state, ...(await resolveKeyboardArgs(args)))),
         pointer: after((target: Gtk.Accessible, input: PointerInput, options?: PointerOptions) =>
             pointer(state, target, input, options),
         ),
