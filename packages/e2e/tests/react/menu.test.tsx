@@ -1,4 +1,4 @@
-import type { GMenuProps } from "@gtkx/jsx/gio";
+import type { GMenuItemProps, GMenuProps } from "@gtkx/jsx/gio";
 import type { ReactNode, RefObject } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
@@ -10,6 +10,7 @@ import {
     GtkApplicationWindow,
     GtkBox,
     GtkButton,
+    GtkCalendar,
     GtkCallbackAction,
     GtkMenuButton,
     GtkPopoverMenu,
@@ -21,7 +22,7 @@ import {
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
-import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
@@ -228,15 +229,50 @@ const MarkupMenu = ({ useMarkup }: { useMarkup: boolean }) => (
 
 const callbackAction = () => <GtkCallbackAction callback={() => true} />;
 
-const ItemMenu = ({ label }: { label: string }) => (
+const EntryMenu = ({ menuRef, entry }: { menuRef: RefObject<Gio.Menu | null>; entry: GMenuItemProps }) => (
     <GtkPopoverMenu
         menuModel={
-            <GMenu>
-                <GMenuItem label={label} action="win.open" />
+            <GMenu ref={menuRef}>
+                <GMenuItem label="Before" />
+                <GMenuItem {...entry} />
+                <GMenuItem label="After" />
             </GMenu>
         }
     />
 );
+
+const renderEntry = async (entry: GMenuItemProps) => {
+    const menuRef = createRef<Gio.Menu>();
+    const { rerender } = await render(<EntryMenu menuRef={menuRef} entry={entry} />);
+    const menu = menuRef.current;
+
+    if (menu === null) {
+        throw new Error("The menu was not mounted");
+    }
+
+    return {
+        menu,
+        change: (next: GMenuItemProps) => rerender(<EntryMenu menuRef={menuRef} entry={next} />),
+    };
+};
+
+const RecentMenu = () => <GMenu items={[{ label: "Recent" }]} />;
+
+const CardMenu = ({ menuRef, items }: { menuRef: MenuRef; items: MenuItem[] }) => (
+    <GtkButton label="Card">
+        <GtkPopoverMenu
+            ref={menuRef}
+            customChildren={{ calendar: <GtkCalendar /> }}
+            menuModel={<GMenu items={[{ section: items }]} />}
+        />
+    </GtkButton>
+);
+
+const cardItems = (column: string, due: MenuItem): MenuItem[] => [
+    { label: "Move To", submenu: [{ label: column }] },
+    { label: "Assign To", submenu: [{ label: "Ada" }] },
+    due,
+];
 
 describe("render - Menu items", () => {
     it("renders native menu item elements and replaces keyed snapshots", async () => {
@@ -291,34 +327,86 @@ describe("render - Menu items", () => {
         expect(itemAction(menu, 0)).toBe("win.c");
     });
 
-    it("rejects changing an inserted item snapshot without a new key", async () => {
-        const { rerender } = await render(<ItemMenu label="Before" />);
+    it.each<{ change: string; from: GMenuItemProps; to: GMenuItemProps; attributes: Record<string, unknown> }>([
+        {
+            change: "label changes",
+            from: { label: "Mute", action: "win.mute" },
+            to: { label: "Unmute", action: "win.mute" },
+            attributes: { label: "Unmute", action: "win.mute" },
+        },
+        {
+            change: "action is added",
+            from: { label: "Mute" },
+            to: { label: "Mute", action: "win.mute" },
+            attributes: { label: "Mute", action: "win.mute" },
+        },
+        {
+            change: "action is removed",
+            from: { label: "Mute", action: "win.mute" },
+            to: { label: "Mute" },
+            attributes: { label: "Mute", action: undefined },
+        },
+        {
+            change: "accelerator is added",
+            from: { label: "Mute" },
+            to: { label: "Mute", accel: "<Control>m" },
+            attributes: { accel: "<Control>m" },
+        },
+        {
+            change: "accelerator changes",
+            from: { label: "Mute", accel: "<Control>m" },
+            to: { label: "Mute", accel: "<Control>u" },
+            attributes: { accel: "<Control>u" },
+        },
+        {
+            change: "accelerator is removed",
+            from: { label: "Mute", accel: "<Control>m" },
+            to: { label: "Mute" },
+            attributes: { accel: undefined },
+        },
+        {
+            change: "icon is added",
+            from: { label: "Mute" },
+            to: { label: "Mute", icon: "audio-volume-muted-symbolic" },
+            attributes: { icon: "audio-volume-muted-symbolic" },
+        },
+    ])("replaces only the entry whose $change", async ({ from, to, attributes }) => {
+        const { menu, change } = await renderEntry(from);
+        const changes = recordItemsChanged(menu);
+        await change(to);
+        expect(changes).toEqual([
+            [1, 1, 0],
+            [1, 0, 1],
+        ]);
 
-        await expect(rerender(<ItemMenu label="After" />)).rejects.toThrow();
+        for (const [name, value] of Object.entries(attributes)) {
+            expect(menu.getItemAttributeValue(1, name, null)?.deepUnpack()).toBe(value);
+        }
     });
 
-    it("rejects adding an action to an existing item snapshot", async () => {
-        const { rerender } = await render(
-            <GtkPopoverMenu
-                menuModel={
-                    <GMenu>
-                        <GMenuItem label="Before" />
-                    </GMenu>
-                }
-            />,
-        );
+    it.each<"submenu" | "section">(["submenu", "section"])(
+        "adds, replaces and removes the %s of an entry",
+        async (link) => {
+            const { menu, change } = await renderEntry({ label: "Open" });
+            const linkedLabel = () => itemLabel(requireLink(menu.getItemLink(1, link)), 0);
 
-        await expect(
-            rerender(
-                <GtkPopoverMenu
-                    menuModel={
-                        <GMenu>
-                            <GMenuItem label="Before" action="win.open" />
-                        </GMenu>
-                    }
-                />,
-            ),
-        ).rejects.toThrow();
+            await change({ label: "Open", [link]: <GMenu items={[{ label: "Today" }]} /> });
+            expect(linkedLabel()).toBe("Today");
+            await change({ label: "Open", [link]: <GMenu key="older" items={[{ label: "Older" }]} /> });
+            expect(linkedLabel()).toBe("Older");
+            await change({ label: "Open", [link]: <RecentMenu key="older" /> });
+            expect(linkedLabel()).toBe("Recent");
+            await change({ label: "Open" });
+            expect(menu.getItemLink(1, link)).toBeNull();
+        },
+    );
+
+    it("keeps an entry when the items of its submenu change", async () => {
+        const { menu, change } = await renderEntry({ label: "Open", submenu: <GMenu items={[{ label: "Today" }]} /> });
+        const changes = recordItemsChanged(menu);
+        await change({ label: "Open", submenu: <GMenu items={[{ label: "Older" }]} /> });
+        expect(changes).toEqual([]);
+        expect(itemLabel(requireLink(submenuAt(menu, 1)), 0)).toBe("Older");
     });
 
     it("adds a menu item with a label and detailed action", async () => {
@@ -529,6 +617,52 @@ describe("render - Menu change notification", () => {
         expect(screen.getByText("Open")).toBe(entry);
         expect(entry).toBeVisible();
         expect(await screen.findByText("New")).toBeVisible();
+    });
+
+    it.each<{ change: string; from: MenuItem[]; to: MenuItem[] }>([
+        {
+            change: "another submenu changes",
+            from: cardItems("Backlog", { label: "Due Date", submenu: [{ label: "Tomorrow" }] }),
+            to: cardItems("Ideas", { label: "Due Date", submenu: [{ label: "Tomorrow" }] }),
+        },
+        {
+            change: "another submenu changes beside a custom item",
+            from: cardItems("Backlog", { label: "Due Date", submenu: [{ custom: "calendar" }] }),
+            to: cardItems("Ideas", { label: "Due Date", submenu: [{ custom: "calendar" }] }),
+        },
+        {
+            change: "an entry that holds a custom item changes",
+            from: cardItems("Backlog", { label: "Due Friday", submenu: [{ custom: "calendar" }] }),
+            to: cardItems("Backlog", { label: "Due Monday", submenu: [{ custom: "calendar" }] }),
+        },
+    ])("keeps the submenu of a section open when $change", async ({ from, to }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const { rerender } = await render(<CardMenu menuRef={ref} items={from} />);
+        ref.current?.setProperty("visible-submenu", "Assign To");
+        await rerender(<CardMenu menuRef={ref} items={to} />);
+        expect(ref.current?.visibleSubmenu).toBe("Assign To");
+    });
+
+    it.each([
+        { place: "the open submenu", entry: "Assign To", keys: "{Enter}", next: "Ada" },
+        { place: "the menu", entry: "Due Friday", keys: "", next: "Assign To" },
+    ])("keeps the focus in $place when an entry that holds a custom item changes", async ({ entry, keys, next }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const items = (label: string) => cardItems("Backlog", { label, submenu: [{ custom: "calendar" }] });
+        const { rerender } = await render(<CardMenu menuRef={ref} items={items("Due Friday")} />);
+        await act(() => ref.current?.popup());
+        const item = screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: entry });
+        await act(() => item.grabFocus());
+        await userEvent.keyboard(item, keys);
+        await rerender(<CardMenu menuRef={ref} items={items("Due Monday")} />);
+        const focus = ref.current?.getRoot()?.getFocus() ?? null;
+
+        if (focus === null) {
+            throw new Error("The menu lost the focus");
+        }
+
+        await userEvent.keyboard(focus, "{ArrowDown}");
+        expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: next })).toHaveFocus();
     });
 
     it("applies and notifies a change arriving after an unchanged rerender", async () => {

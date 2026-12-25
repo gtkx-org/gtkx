@@ -146,7 +146,7 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
     return buildElement(typeName, { ...record, ref: attach });
 };
 
-type Build = { values: unknown[]; generation: number };
+type Build = { values: unknown[]; key: number };
 
 const isCallback = (value: unknown): boolean =>
     typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID;
@@ -178,15 +178,21 @@ const isSameBuildValue = (prev: unknown, next: unknown): boolean => {
 const constructOnlyValues = (typeName: string, record: Props): unknown[] =>
     [...typeInfoFor(typeName).constructOnly].map((name) => record[name]);
 
-const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props }): ReactElement => {
-    const values = constructOnlyValues(typeName, record);
-    const [build, setBuild] = useState<Build>(() => ({ values, generation: 0 }));
+/** Returns a key that changes when `values` build another object than before, so that React builds a new element. */
+const useBuildKey = (values: unknown[]): number => {
+    const [build, setBuild] = useState<Build>(() => ({ values, key: 0 }));
 
     if (!isSameBuildValue(build.values, values)) {
-        setBuild({ values, generation: build.generation + 1 });
+        setBuild({ values, key: build.key + 1 });
     }
 
-    return <Fragment key={build.generation}>{buildElement(typeName, record)}</Fragment>;
+    return build.key;
+};
+
+const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props }): ReactElement => {
+    const key = useBuildKey(constructOnlyValues(typeName, record));
+
+    return <Fragment key={key}>{buildElement(typeName, record)}</Fragment>;
 };
 
 /**
@@ -248,4 +254,4 @@ const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => 
     return nameComponent(ElementComponent, typeName);
 };
 
-export { ParentOwnedProp, Prop, createElementComponent, routedPropElements };
+export { ParentOwnedProp, Prop, createElementComponent, routedPropElements, useBuildKey };

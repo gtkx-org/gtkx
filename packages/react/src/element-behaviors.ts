@@ -1163,6 +1163,25 @@ const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void 
     }
 };
 
+/** Runs `rebuild`, which makes the pages of `menu` anew, and goes back to the submenu that was open with the focus. */
+const keepingSubmenu = (menu: CustomChildMenu, rebuild: () => void): void => {
+    if (!(menu instanceof Gtk.PopoverMenu)) {
+        rebuild();
+
+        return;
+    }
+
+    const { visibleSubmenu } = menu;
+    const hadFocus = (menu.getStateFlags() & Gtk.StateFlags.FOCUS_WITHIN) !== 0;
+    rebuild();
+
+    if (hadFocus) {
+        menu.childFocus(Gtk.DirectionType.TAB_FORWARD);
+    }
+
+    menu.visibleSubmenu = visibleSubmenu;
+};
+
 const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): void => {
     const menu = customChildMenu(host);
     const model = menu?.getMenuModel() ?? null;
@@ -1191,15 +1210,17 @@ const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): v
         return;
     }
 
-    applyWrite("menuModel", () => {
-        menu.setMenuModel(null);
-        watchMenuModel(host, state, model);
-        menu.setMenuModel(model);
-    });
+    keepingSubmenu(menu, () => {
+        applyWrite("menuModel", () => {
+            menu.setMenuModel(null);
+            watchMenuModel(host, state, model);
+            menu.setMenuModel(model);
+        });
 
-    for (const [child, id] of state.ids) {
-        menu.addChild(child, id);
-    }
+        for (const [child, id] of state.ids) {
+            menu.addChild(child, id);
+        }
+    });
 };
 
 const customChildSlots: ElementBehavior<CustomChildHost> = {
