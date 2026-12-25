@@ -4,10 +4,11 @@ import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwInlineViewSwitcher, AdwStatusPage, AdwViewStack, AdwViewStackPage } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { act, cleanup, render, screen, waitFor } from "@gtkx/testing";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { gcUntil } from "../helpers/native-utils.js";
 
 type StackRef = RefObject<Adw.ViewStack | null>;
 type RootSpec = { key: string; isBoxed: boolean };
@@ -54,16 +55,8 @@ const pageRoot = (label: string, isBoxed: boolean): ReactNode => {
     return <GtkLabel>{label}</GtkLabel>;
 };
 
-const collectGarbage = async (): Promise<void> => {
-    if (globalThis.gc === undefined) {
-        throw new Error("View switcher tests require --expose-gc");
-    }
-
-    for (let round = 0; round < 8; round++) {
-        await new Promise((resolve) => setImmediate(resolve));
-        globalThis.gc();
-    }
-};
+const countLive = (labels: readonly WeakRef<Gtk.Widget>[]): number =>
+    labels.filter((label) => label.deref() !== undefined).length;
 
 const SwitchedPages = ({ isSwitcherFirst }: { isSwitcherFirst: boolean }) => {
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
@@ -125,6 +118,52 @@ function NotifiedRoot({ stackRef, isBoxed, onNotifyFirstTitle, onNotifySecondTit
         </AdwViewStack>
     );
 }
+
+type LabeledTabsProps = { names?: string[]; hiddenName?: string; isOtherStack?: boolean };
+
+const LabeledTabs = ({ names = ["first", "second"], hiddenName, isOtherStack = false }: LabeledTabsProps) => {
+    const [stack, setStack] = useState<Adw.ViewStack | null>(null);
+    const [otherStack, setOtherStack] = useState<Adw.ViewStack | null>(null);
+
+    return (
+        <GtkBox>
+            <AdwInlineViewSwitcher stack={isOtherStack ? otherStack : stack} />
+            <AdwViewStack ref={setStack}>
+                {names.map((name) => (
+                    <AdwViewStackPage key={name} name={name} title={name} visible={name !== hiddenName}>
+                        <GtkLabel>{`Page ${name}`}</GtkLabel>
+                    </AdwViewStackPage>
+                ))}
+            </AdwViewStack>
+            <AdwViewStack ref={setOtherStack}>
+                <AdwViewStackPage name="first" title="first">
+                    <GtkBox />
+                </AdwViewStackPage>
+            </AdwViewStack>
+        </GtkBox>
+    );
+};
+
+const enterDrag = async (tab: Adw.Toggle | null | undefined): Promise<void> => {
+    const controller = tab?.getChild()?.observeControllers().getItem(0);
+
+    if (!(controller instanceof Gtk.DropControllerMotion)) {
+        throw new Error("The tab has no controller for drags over it");
+    }
+
+    await fireEvent(controller, "enter", 0, 0);
+};
+
+const DRAG_SWITCH_DELAY = 500;
+
+const passDragSwitchDelay = (): Promise<void> =>
+    new Promise((resolve) => {
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, DRAG_SWITCH_DELAY, () => {
+            resolve();
+
+            return GLib.SOURCE_REMOVE;
+        });
+    });
 
 const collectCriticals = (domain: string): string[] => {
     const messages: string[] = [];
@@ -394,7 +433,41 @@ describe("render - unmounted InlineViewSwitcher", () => {
             await cleanup();
         }
 
-        await collectGarbage();
-        expect(labels.filter((label) => label.deref() !== undefined).length).toBeLessThanOrEqual(2);
+        await gcUntil(() => countLive(labels) <= 2);
+        expect(countLive(labels)).toBeLessThanOrEqual(2);
+    });
+});
+
+describe("render - mounted InlineViewSwitcher", () => {
+    it.each<{ change: string; props: LabeledTabsProps }>([
+        { change: "a page is added", props: { names: ["first", "second", "third"] } },
+        { change: "a page is hidden", props: { hiddenName: "second" } },
+        { change: "the stack changes", props: { isOtherStack: true } },
+    ])("frees the labels of the tabs it replaces when $change", async ({ props }) => {
+        const labels: WeakRef<Gtk.Widget>[] = [];
+        const { rerender } = await render(<LabeledTabs />);
+
+        for (let round = 0; round < 5; round++) {
+            for (const change of [props, {}]) {
+                await rerender(<LabeledTabs {...change} />);
+                labels.push(new WeakRef(await screen.findByText("first")));
+            }
+        }
+
+        await gcUntil(() => countLive(labels) <= 2);
+        expect(countLive(labels)).toBeLessThanOrEqual(2);
+        expect(screen.getByText("first")).toBeVisible();
+        expect(screen.getByText("second")).toBeVisible();
+    });
+
+    it("keeps the shown page when its tabs change under a drag", async () => {
+        const { rerender } = await render(<LabeledTabs />);
+        const group = (await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "second" })).getParent();
+        const tab = group instanceof Adw.ToggleGroup ? group.getToggle(1) : null;
+        await enterDrag(tab);
+        await rerender(<LabeledTabs names={["first", "second", "third"]} />);
+        await passDragSwitchDelay();
+        expect(tab).toHaveObjectProperty("label", "second");
+        expect(screen.queryByText("Page second")).toBeNull();
     });
 });

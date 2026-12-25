@@ -588,27 +588,18 @@ const releaseColumn = (object: GObject.Object): void => {
 };
 
 /**
- * Takes the stack from `object` if it is an inline view switcher, and the content from its tabs. A switcher that keeps
- * its stack builds its tabs again whenever a page of the stack goes.
+ * Takes the stack from `object` if it is an inline view switcher, which then drops its tabs. A switcher that keeps its
+ * stack builds its tabs again whenever a page of the stack goes.
  *
- * TODO: libadwaita 1.9 never frees the child of a toggle, which is the label and icon of a tab of the switcher. Remove
- * once a libadwaita release frees it and GTKX requires it.
+ * TODO: libadwaita 1.9 never frees the child of a toggle, which is the label and icon of a tab of the switcher, so a
+ * behavior of the switcher takes it from the tabs that go. Remove once a libadwaita release frees it and GTKX requires
+ * it.
  * https://github.com/gtkx-org/gtkx/issues/2771
  */
 const releaseTabs = (object: GObject.Object): void => {
-    if (!(object instanceof Adw.InlineViewSwitcher)) {
-        return;
+    if (object instanceof Adw.InlineViewSwitcher) {
+        object.setStack(null);
     }
-
-    const group = object.getFirstChild();
-
-    if (group instanceof Adw.ToggleGroup) {
-        for (let index = 0; index < group.getNToggles(); index++) {
-            group.getToggle(index)?.setChild(null);
-        }
-    }
-
-    object.setStack(null);
 };
 
 /**

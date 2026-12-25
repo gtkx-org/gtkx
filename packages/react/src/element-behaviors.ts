@@ -848,6 +848,63 @@ const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
     stack.remove(child);
 };
 
+const watchedSwitchers: WeakSet<Adw.InlineViewSwitcher> = new WeakSet();
+
+/**
+ * Takes the content from `tab`, which its switcher dropped. A drag that is over the tab then leaves it, which stops the
+ * timer that opens the page of the tab: libadwaita stops it only when it frees the toggle, and the JavaScript object
+ * of the toggle holds that until it is garbage-collected.
+ */
+const emptyDroppedTab = (tab: Adw.Toggle): void => {
+    const controller = tab.getChild()?.observeControllers().getItem(0);
+
+    if (controller instanceof Gtk.DropControllerMotion) {
+        controller.emit("leave");
+    }
+
+    tab.setChild(null);
+};
+
+/**
+ * Takes the content from the tabs of `switcher` whenever it drops them, which it does with all of them before it builds
+ * them again for a change of its pages or its stack.
+ *
+ * TODO: libadwaita 1.9 never frees the child of a toggle, which is the label and icon of a tab of the switcher. Remove
+ * once a libadwaita release frees it and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2771
+ */
+const watchDroppedTabs = (switcher: Adw.InlineViewSwitcher): void => {
+    const group = switcher.getFirstChild();
+
+    if (watchedSwitchers.has(switcher) || !(group instanceof Adw.ToggleGroup)) {
+        return;
+    }
+
+    watchedSwitchers.add(switcher);
+    const tabs: Adw.Toggle[] = [];
+    group.on("notify::n-toggles", () => {
+        const added = group.getToggle(tabs.length);
+
+        if (added !== null) {
+            tabs.push(added);
+
+            return;
+        }
+
+        for (const tab of tabs.splice(0)) {
+            emptyDroppedTab(tab);
+        }
+    });
+};
+
+const switcherTabs: ElementBehavior<Adw.InlineViewSwitcher> = {
+    update: (switcher) => {
+        watchDroppedTabs(switcher);
+
+        return undefined;
+    },
+};
+
 const distanceFromCenter = (carousel: Adw.Carousel, page: Gtk.Widget): number => {
     const [, bounds] = page.computeBounds(carousel);
     const center = bounds.getCenter();
@@ -2473,6 +2530,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 }),
             ),
         ],
+    },
+    AdwInlineViewSwitcher: {
+        behaviors: [switcherTabs],
     },
     AdwToolbarView: {
         behaviors: [
