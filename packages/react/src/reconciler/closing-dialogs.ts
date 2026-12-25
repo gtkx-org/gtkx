@@ -75,7 +75,7 @@ const closeSheet = (dialog: Adw.Dialog): void => {
  * TODO: after `adw_dialog_force_close` closed a dialog, libadwaita 1.9 gives it no focus when it is presented again,
  * never opens it if it had not opened yet, and shows a destroyed window if it had one of its own. Call that function
  * here once a libadwaita release resets what it leaves behind and GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/3015
+ * https://github.com/gtkx-org/gtkx/issues/3185
  */
 const closeDialog = (dialog: Adw.Dialog): void => {
     closeWidget(dialog, () => {
