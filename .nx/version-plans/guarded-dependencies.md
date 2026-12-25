@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-`gtkx build` now builds apps that use packages such as pino, ssh2 and `@sentry/node`: it warns about the files, addons and optional packages that a dependency's code loads and the build leaves out. A file that your own code loads this way still fails the build.
+`gtkx build` now builds apps that use packages such as pino, ssh2 and `@sentry/node`, with a warning about the files that the build leaves out. It checks a large bundle in much less time, refuses one in which a CommonJS module requires a package that the build left out, and writes the native addon and Glitter only beside a bundle that loads GTKX.

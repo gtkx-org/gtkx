@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-Workers and forked children can now import `virtual:gtkx-config` and files with `?raw`, `?url` and `?inline` under `gtkx dev` and Vitest, and `gtkx dev` restarts the app when you edit a file that only a forked child loaded.
+Under `gtkx dev` and Vitest, workers and forked children can import `virtual:gtkx-config`, files with `?raw`, `?url` and `?inline`, and everything that a CommonJS package such as `asn1` exports. Both also find the fonts that workspace packages and installed component libraries import with `?font`.

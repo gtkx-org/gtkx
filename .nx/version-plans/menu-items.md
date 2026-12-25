@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-A `GMenuItem` replaces its menu entry when any of its props changes, instead of throwing or ignoring the change. An open menu or menu bar keeps its open submenu and the focus when an entry or the heading of a section changes.
+An open menu now stays open, keeps the user's place and shows its current entries when its `GMenu` changes, also when several submenus have the same label. A `GMenuItem` applies a change to any of its props, and `useMarkup` renders the Pango markup of its label.

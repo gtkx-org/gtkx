@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-The form `SpinRow` reports a number while the user types it, as `EntryRow` does with text, so a form submitted through a mnemonic holds the number the row shows. The text and the cursor stay as they are until Enter or a focus change.
+The form `SpinRow` reports a number while the user types it, as `EntryRow` does with text. A form row whose value GTK clamped or cut no longer stays marked invalid when an edit brings it to the value the form holds.
