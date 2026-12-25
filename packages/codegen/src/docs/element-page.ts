@@ -97,6 +97,31 @@ type PropertyEntryOptions = {
     hiddenAccessor: ResolvedAccessor | undefined;
 };
 
+/** An element that places a child in a container and holds its properties there. */
+type ChildPlacement = {
+    container: string;
+    /** The prop of the container that takes the element, when that is not `children`. */
+    slot?: string;
+    element: string;
+    /** The props of the element that an example shows. */
+    props: string;
+};
+
+const CHILD_PLACEMENTS: ChildPlacement[] = [
+    { container: "AdwTabView", element: "AdwTabPage", props: 'title="Notes"' },
+    { container: "AdwViewStack", element: "AdwViewStackPage", props: 'name="notes" title="Notes"' },
+    { container: "GtkAssistant", element: "GtkAssistantPage", props: 'title="Welcome" complete' },
+    {
+        container: "GtkFixed",
+        element: "GtkFixedLayoutChild",
+        props: "transform={Gsk.Transform.new().translate(new Graphene.Point({ x: 20, y: 20 }))}",
+    },
+    { container: "GtkGrid", element: "GtkGridLayoutChild", props: "column={0} row={0}" },
+    { container: "GtkNotebook", element: "GtkNotebookPage", props: 'tabLabel="Notes"' },
+    { container: "GtkOverlay", slot: "overlay", element: "GtkOverlayLayoutChild", props: "measure" },
+    { container: "GtkStack", element: "GtkStackPage", props: 'name="notes" title="Notes"' },
+];
+
 const frontmatter = (entry: GlibNamedClass, links: DocLinks): string => {
     const sentence = firstSentence(links, entry.klass.doc);
     const description = sentence.length > 0 ? sentence : `API reference for the ${entry.glibName} element.`;
@@ -590,6 +615,35 @@ const gtkxNotes = (entry: GlibNamedClass): string[] => {
     ];
 };
 
+const indented = (lines: string[]): string[] => lines.map((line) => `    ${line}`);
+
+const placementExample = ({ container, slot, element, props }: ChildPlacement): string => {
+    const child = [`<${element} ${props}>`, ...indented(["<GtkLabel>Text</GtkLabel>"]), `</${element}>`];
+    const lines =
+        slot === undefined
+            ? [`<${container}>`, ...indented(child), `</${container}>`]
+            : [`<${container}`, ...indented([`${slot}={`, ...indented(child), "}"]), "/>"];
+
+    return ["```tsx", ...lines, "```"].join("\n");
+};
+
+const placementSection = (entry: GlibNamedClass, context: ElementPageContext): string[] => {
+    const placement = CHILD_PLACEMENTS.find(
+        ({ container, element }) => container === entry.glibName || element === entry.glibName,
+    );
+
+    if (placement === undefined) {
+        return [];
+    }
+
+    const intro =
+        placement.container === entry.glibName
+            ? `Wrap a child in ${glibLabel(context, placement.element)} to set the properties the container keeps for it:`
+            : `Wrap a child of ${glibLabel(context, placement.container)} in this element:`;
+
+    return ["## Children", intro, placementExample(placement)];
+};
+
 const unmountableNote = (entry: GlibNamedClass): string[] => {
     if (isMountableElement(entry)) {
         return [];
@@ -618,6 +672,7 @@ const renderElementPage = (entry: GlibNamedClass, context: ElementPageContext): 
         ...annotationNotes(links, entry.klass.annotations),
         ...unmountableNote(entry),
         importBlock(entry),
+        ...placementSection(entry, context),
         ...hierarchySection(entry, context),
         ...staticMethodsSection(entry, context, selfType),
         ...propsSection(entry, context, selfType),

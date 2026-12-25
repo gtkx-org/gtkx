@@ -15,9 +15,10 @@ import {
     signalHandlerCallable,
 } from "../analysis/param-structure.js";
 import { recordTypeTarget, renderBaseType, renderReadonlyView, type TsTypeTarget } from "../analysis/ts-type.js";
-import { callableNote, callableSpec } from "../store/gi/callable-doc.js";
+import { callableDescription, callableNote, callableSpec } from "../store/gi/callable-doc.js";
 import {
     dedupeCallables,
+    instanceMemberDescription,
     instanceMemberNote,
     instanceMemberSpec,
     instanceScope,
@@ -424,7 +425,11 @@ const staticEntry = (options: StaticSectionOptions, callable: GirFunction): Sign
     return {
         name: signature.name,
         signature: signature.signature,
-        doc: docWithNote(tags, callable.doc, callableNote(options.context, callable, finishFn)),
+        doc: docWithNote(
+            tags,
+            callableDescription(callable, finishFn),
+            callableNote(options.context, callable, finishFn),
+        ),
         tags,
     };
 };
@@ -502,7 +507,11 @@ const instanceMethodEntries = (signatureContext: ModuleContext, klass: GirClass)
         entries.push({
             name: methodExportName(method),
             signature: signatureText(rendered),
-            doc: docWithNote(tags, method.doc, instanceMemberNote(signatureContext, method, scope)),
+            doc: docWithNote(
+                tags,
+                instanceMemberDescription(signatureContext, method, scope),
+                instanceMemberNote(signatureContext, method, scope),
+            ),
             tags,
         });
     }

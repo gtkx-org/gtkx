@@ -459,6 +459,78 @@ const valuelessEmissionArguments = (giStoreDir: string): string[] =>
         return valueless;
     });
 
+const doc = (text: string) => `<doc xml:space="preserve">${text}</doc>`;
+const postOffice = `<type name="Office" c:type="PostOffice*"/>`;
+const cents = `<parameter name="cents" direction="out" caller-allocates="0" transfer-ownership="full">
+    ${doc("location to store the postage")}<type name="gint" c:type="gint*"/>
+</parameter>`;
+const weighedParcel = `<return-value transfer-ownership="none">
+    ${doc("the weight in grams")}<type name="gint" c:type="gint"/>
+</return-value>`;
+const parcel = `<parameter name="parcel" transfer-ownership="none">
+    ${doc("the parcel on the scale")}<type name="utf8" c:type="const gchar*"/>
+</parameter>`;
+const sending = (userData: number) => `<parameter name="cancellable" transfer-ownership="none" nullable="1">
+    ${doc("optional #GCancellable object, %NULL to ignore")}<type name="Gio.Cancellable" c:type="GCancellable*"/>
+</parameter>
+<parameter name="callback" transfer-ownership="none" nullable="1" scope="async" closure="${userData}">
+    <type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>
+</parameter>
+<parameter name="user_data" transfer-ownership="none" nullable="1"><type name="gpointer" c:type="gpointer"/></parameter>`;
+const sent = `<parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>`;
+const receipt = `<return-value transfer-ownership="full">${doc("the receipt")}<type name="utf8" c:type="gchar*"/></return-value>`;
+const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+const sendDocumentation = doc(`Hands the parcel over, and eventually calls @callback.
+
+When the operation is finished, @callback will be called. You can then call post_office_send_finish() to get the
+receipt. The @callback will be called when the parcel arrives.`);
+const officeMethod = (name: string, contents: string, parameters: string, attributes = "") =>
+    `<method name="${name}" c:identifier="post_office_${name}" ${attributes}>${contents}<parameters>
+        <instance-parameter name="self" transfer-ownership="none">${postOffice}</instance-parameter>${parameters}
+    </parameters></method>`;
+const officeVfunc = (name: string, contents: string, parameters: string, attributes = "") =>
+    `<virtual-method name="${name}" ${attributes}>${contents}<parameters>
+        <instance-parameter name="self" transfer-ownership="none">${postOffice}</instance-parameter>${parameters}
+    </parameters></virtual-method>`;
+const officeSlot = (name: string, returnValue: string, parameters: string, attributes = "") =>
+    `<field name="${name}"><callback name="${name}" ${attributes}>${returnValue}<parameters>
+        <parameter name="self" transfer-ownership="none">${postOffice}</parameter>${parameters}
+    </parameters></callback></field>`;
+
+const POST_GIR = `<?xml version="1.0"?>
+    <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+      xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+      <include name="Gio" version="2.0"/>
+      <namespace name="Post" version="1.0" shared-library="libgio-2.0.so.0"
+        c:identifier-prefixes="Post" c:symbol-prefixes="post">
+        <class name="Office" c:symbol-prefix="office" c:type="PostOffice" parent="GObject.Object"
+          glib:type-name="PostOffice" glib:get-type="post_office_get_type" glib:type-struct="OfficeClass">
+          ${officeMethod("send_async", `${sendDocumentation}${nothing}`, sending(2))}
+          ${officeMethod("send_finish", receipt, sent, 'throws="1"')}
+          ${officeMethod(
+              "adopt",
+              `${doc("Adopts a line. This function takes ownership of @line_fd; you must not close it after this call.")}${nothing}`,
+              `<parameter name="line_fd" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>`,
+          )}
+          ${officeMethod(
+              "keep",
+              `${doc("Keeps a parcel. This function takes ownership of @parcel.")}${nothing}`,
+              parcel,
+          )}
+          ${officeVfunc("send_async", `${sendDocumentation}${nothing}`, sending(2))}
+          ${officeVfunc("send_finish", receipt, sent, 'throws="1"')}
+          ${officeVfunc("weigh", `${doc("Weighs a parcel.")}${weighedParcel}`, `${parcel}${cents}`, 'throws="1"')}
+          <glib:signal name="weighed" when="last">${weighedParcel}<parameters>${cents}</parameters></glib:signal>
+        </class>
+        <record name="OfficeClass" c:type="PostOfficeClass" glib:is-gtype-struct-for="Office">
+          <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+          ${officeSlot("send_async", nothing, sending(3))}
+          ${officeSlot("send_finish", receipt, sent, 'throws="1"')}
+          ${officeSlot("weigh", weighedParcel, `${parcel}${cents}`, 'throws="1"')}
+        </record>
+      </namespace>
+    </repository>`;
+
 const unboundGir = (attributes: string) => `<?xml version="1.0"?>
     <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
       xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
@@ -11210,6 +11282,77 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
     });
 });
 
+describe("documentation of asynchronous methods, virtual methods and ownership", () => {
+    let member: (name: string) => string;
+    let declarations = "";
+
+    aroundAll(async (runSuite) => {
+        using directory = createProject();
+        writeFileSync(join(directory.path, "Post-1.0.gir"), POST_GIR);
+        const options = {
+            libraries: ["Post-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            future: { v3AsyncVfuncs: true as const },
+        };
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ ...options, gi });
+        declarations = readFileSync(join(realpathSync(gi.storeDir), "post", "post.d.ts"), "utf8");
+        const reference = loadApiReference({ ...options, resolveFrom: directory.path });
+        member = (name) => {
+            const result = reference.lookup(`Post.Office.${name}`);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        await runSuite();
+    });
+
+    const declared = (name: string) =>
+        declarations
+            .split(new RegExp(`\\n\\s*(?:protected )?${name}\\(`))[0]
+            ?.split("/**")
+            .at(-1);
+
+    it("describes the promise of an asynchronous method instead of the callback and finish function of C", () => {
+        for (const name of ["sendAsync", "vfuncSendAsync"]) {
+            for (const documentation of [member(name), declared(name)]) {
+                expect(documentation).toContain("Hands the parcel over.");
+                expect(documentation).toContain("The promise settles when the parcel arrives.");
+                expect(documentation).toContain("the receipt");
+                expect(documentation).not.toMatch(/callback|sendFinish/i);
+            }
+        }
+        expect(member("sendAsync")).toMatch(/- `cancellable`: .*`AbortSignal`/);
+        expect(declared("sendAsync")).toMatch(/@param cancellable .*`AbortSignal`/);
+    });
+
+    it("documents the arguments, results and errors of a virtual method, and that chaining up can throw", () => {
+        const weigh = member("vfuncWeigh");
+        expect(weigh).toContain("- `parcel`: the parcel on the scale");
+        expect(weigh).toMatch(
+            /\*\*Returns\*\*[^*]*`result`: the weight in grams[^*]*`cents`: location to store the postage/,
+        );
+        expect(weigh).toContain("**Throws**");
+        expect(declared("vfuncWeigh")).toMatch(
+            /@returns[^@]*`result`: the weight in grams[^@]*`cents`: location to store the postage/,
+        );
+        expect(declared("vfuncWeigh")).toMatch(/`super\.vfuncWeigh\(\)`[^@]*throws/);
+        expect(member("vfuncSendAsync")).toContain("rejects");
+    });
+
+    it("documents the outputs that a signal handler returns", () => {
+        expect(member("weighed")).toMatch(/`result`: the weight in grams[^*]*`cents`: location to store the postage/);
+    });
+
+    it("says when a function takes ownership of a file descriptor, and leaves out ownership of memory", () => {
+        for (const documentation of [member("adopt"), declared("adopt")]) {
+            expect(documentation).toContain("takes ownership of `lineFd`; you must not close it");
+        }
+        for (const documentation of [member("keep"), declared("keep")]) {
+            expect(documentation).toContain("Keeps a parcel.");
+            expect(documentation).not.toContain("ownership");
+        }
+    });
+});
+
 describe("built-in element reference", () => {
     let outDir = "";
 
@@ -11288,6 +11431,25 @@ describe("built-in element reference", () => {
     it("documents a prop that holds an object a container creates as taking no element", () => {
         expect(block("adw", "tab-view", "selectedPage")).not.toContain("ReactElement");
         expect(block("adw", "tab-bar", "view")).toContain("ReactElement");
+    });
+
+    it("shows the element that places a child on the pages of its container and of the element", () => {
+        for (const [container, element] of [
+            ["stack", "stack-page"],
+            ["notebook", "notebook-page"],
+            ["grid", "grid-layout-child"],
+            ["assistant", "assistant-page"],
+        ] as const) {
+            const tag = `Gtk${element.split("-").map(upperFirst).join("")}`;
+            for (const name of [container, element]) {
+                expect(page("gtk", name)).toMatch(
+                    new RegExp(`<Gtk${upperFirst(container)}>\\s*<${tag} [^<]*<\\w+>[^<]*</\\w+>\\s*</${tag}>`),
+                );
+            }
+        }
+        expect(page("gtk", "overlay")).toMatch(/overlay=\{\s*<GtkOverlayLayoutChild /);
+        expect(page("adw", "view-stack")).toMatch(/<AdwViewStack>\s*<AdwViewStackPage /);
+        expect(page("gtk", "box")).not.toContain("## Children");
     });
 
     it("documents the default prop of a controlled prop beside it", () => {

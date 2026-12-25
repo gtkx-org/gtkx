@@ -16,7 +16,7 @@ import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { renderAliasTargetTsType, renderTsType } from "../analysis/ts-type.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { type GirAlias, type GirConstant, type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { callableNote, callableSpec, docIdentifiers } from "../store/gi/callable-doc.js";
+import { callableDescription, callableNote, callableSpec, docIdentifiers } from "../store/gi/callable-doc.js";
 import {
     dedupeCallables,
     instanceScope,
@@ -305,8 +305,8 @@ const classImplementingIntro = (entry: ClassSymbol): string => {
     return (
         "A subclass declared with `registerClass` overrides these virtual methods to change what " +
         `\`${qualified}\` does: define the slot as a method on the subclass and call \`super.<slot>(...)\` ` +
-        "to chain up to the inherited implementation. A slot the subclass leaves out keeps that " +
-        "implementation unchanged."
+        "to chain up to the inherited implementation. The call throws when no parent class fills the slot. " +
+        "A slot the subclass leaves out keeps that implementation unchanged."
     );
 };
 
@@ -318,10 +318,11 @@ const implementingSection = (entry: ClassPageSymbol, context: ModuleContext): Me
     title: "## Implementing",
     intro: implementingIntro(entry),
     members: signatureMembers(
-        vfuncEntries(context, entry.namespace.name, entry.klass).map((item) => ({
-            name: item.name,
-            signature: item.signature,
-            doc: docMarkdown(context.docLinks, item.doc, item.identifiers),
+        vfuncEntries(context, entry.namespace.name, entry.klass).map(({ name, signature, doc, note, tags }) => ({
+            name,
+            signature,
+            doc: docWithNote(tags, doc, note),
+            tags,
         })),
     ),
 });
@@ -891,7 +892,7 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
         return {
             name,
             signature: functionSignature({ context, name, fn, siblings, keyword: "" }),
-            doc: docWithNote(tags, fn.doc, callableNote(context, fn, finishFn)),
+            doc: docWithNote(tags, callableDescription(fn, finishFn), callableNote(context, fn, finishFn)),
             tags,
         };
     });

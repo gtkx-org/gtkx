@@ -8,7 +8,7 @@ import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
 import { getSharedLibrary } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
-import { callableDoc, callableNote, callableSpec } from "./callable-doc.js";
+import { callableDescription, callableDoc, callableNote, callableSpec } from "./callable-doc.js";
 import { appendNativeBindings, nativeBindingName } from "./function.js";
 import { gtypeMemberDeclaration } from "./gtype-binding.js";
 import {
@@ -141,6 +141,12 @@ const memberDoc = (context: ModuleContext, callable: GirFunction, finishFn: GirF
 
 const instanceMemberSpec = (context: ModuleContext, callable: GirFunction, scope: InstanceScope): JsDocSpec =>
     callableSpec(context, callable, { finishFn: matchFinishFunction(context, callable, scope) });
+
+const instanceMemberDescription = (
+    context: ModuleContext,
+    callable: GirFunction,
+    scope: InstanceScope,
+): string | undefined => callableDescription(callable, matchFinishFunction(context, callable, scope));
 
 const instanceMemberNote = (context: ModuleContext, callable: GirFunction, scope: InstanceScope): string | undefined =>
     callableNote(context, callable, matchFinishFunction(context, callable, scope));
@@ -619,6 +625,7 @@ export {
     renderShadowingClassInstanceMember,
     renderShadowingInstanceMethodSignature,
     instanceMemberSpec,
+    instanceMemberDescription,
     instanceMemberNote,
     instanceScope,
     dedupeCallables,
