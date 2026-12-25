@@ -13,4 +13,4 @@ export { storeViewDir } from "./store/store-views.js";
 export { createXmlParser, parseXmlFile } from "./xml.js";
 export { findBindingDifference } from "./project/binding-settings.js";
 export { generateBindings } from "./project/generate.js";
-export { resolveCodegenInputs } from "./project/freshness.js";
+export { resolveCodegenInputs } from "./project/store.js";

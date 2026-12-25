@@ -116,7 +116,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
         lockTimeoutMs: options.lockTimeoutMs,
         onRegenerate: options.onRegenerate,
     });
-    const { girPath, libraries, store, isForced } = result;
+    const { girPath, libraries, store } = result;
     const releaseProject = await acquireStoreLocks([join(cwd, dirname(REFERENCE_PATH))], options.lockTimeoutMs);
 
     try {
@@ -125,7 +125,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
             config,
             girPath,
             libraries,
-            isForced,
+            isForced: options.isForced === true,
             isEnabled: isAgentReferenceEnabled(config, isApplication),
             declarationDir: store.giStoreDir,
         });

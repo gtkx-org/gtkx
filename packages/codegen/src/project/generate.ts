@@ -7,7 +7,7 @@ import {
     resolveOmittedProps,
 } from "@gtkx/config/internal";
 import { type CodegenRunnerOptions, type CodegenRunnerResult, runCodegen } from "../runner.js";
-import { type CodegenInputs, isCodegenStale, resolveCodegenInputs } from "./freshness.js";
+import { type CodegenInputs, resolveCodegenInputs } from "./store.js";
 
 type GenerateBindingsOptions = {
     cwd: string;
@@ -15,11 +15,10 @@ type GenerateBindingsOptions = {
     configFile?: string | undefined;
     isForced?: boolean;
     lockTimeoutMs?: number | undefined;
-    /** Runs before the bindings are written, and receives whether they are missing rather than out of date. */
-    onRegenerate?: ((isMissing: boolean) => void) | undefined;
+    onRegenerate?: CodegenRunnerOptions["onRegenerate"];
 };
 
-type GenerateBindingsResult = CodegenRunnerResult & CodegenInputs & { isForced: boolean };
+type GenerateBindingsResult = CodegenRunnerResult & CodegenInputs;
 
 const GIR_PATH_MISSING_MESSAGE =
     "No GIR search paths available. Install gobject-introspection " +
@@ -49,8 +48,6 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
         throw new Error(GIR_PATH_MISSING_MESSAGE);
     }
 
-    const isMissing = isCodegenStale(inputs);
-    const isForced = options.isForced === true || isMissing;
     const result = await runCodegen({
         libraries,
         girPath,
@@ -74,13 +71,13 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
         configFile: options.configFile,
         ...userElementOptions(config, options.cwd),
         future: config.future,
-        isForced,
+        isForced: options.isForced === true,
         isSharingForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,
-        onRegenerate: () => options.onRegenerate?.(isMissing),
+        onRegenerate: options.onRegenerate,
     });
 
-    return { ...result, ...inputs, isForced };
+    return { ...result, ...inputs };
 };
 
 export { generateBindings, userElementOptions };

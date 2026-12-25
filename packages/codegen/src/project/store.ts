@@ -1,7 +1,10 @@
+import type { Config } from "@gtkx/config";
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { resolveProjectGirPath } from "../gir/gir-path.js";
+import { resolveLibraries } from "../gir/libraries.js";
 import { resolveStore } from "../store/resolve-store.js";
 
 type CodegenStore = {
@@ -14,6 +17,12 @@ type CodegenStore = {
     giDependencies: Record<string, string>;
     jsxDependencies: Record<string, string>;
     react: CodegenReactPackage | null;
+};
+
+type CodegenInputs = {
+    girPath: string[];
+    libraries: string[];
+    store: CodegenStore;
 };
 
 type CodegenReactPackage = {
@@ -57,4 +66,12 @@ const resolveCodegenStore = (dir: string): CodegenStore => {
     };
 };
 
-export { resolveCodegenStore, type CodegenStore };
+const resolveCodegenInputs = async (cwd: string, config: Config): Promise<CodegenInputs> => {
+    const girPath = await resolveProjectGirPath(config, cwd);
+    const libraries = resolveLibraries(config.libraries);
+    const store = resolveCodegenStore(cwd);
+
+    return { girPath, libraries, store };
+};
+
+export { resolveCodegenInputs, type CodegenInputs };

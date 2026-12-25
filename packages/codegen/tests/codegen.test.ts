@@ -802,6 +802,28 @@ describe("generated bindings", () => {
         expect(readGeneratedLibraries(gi.storeDir)).toBeDefined();
     });
 
+    it("generates missing bindings once for the projects that start together", async () => {
+        using directory = createProject();
+        const projects = [directory.path, createNestedProject(join(directory.path, "consumer"))];
+        const regenerations: { isMissing: boolean }[] = [];
+        const generate = (cwd: string, isForced: boolean) =>
+            generateBindings({
+                cwd,
+                config: {},
+                isForced,
+                onRegenerate: (isMissing) => {
+                    regenerations.push({ isMissing });
+                },
+            });
+
+        const results = await Promise.all(projects.map((cwd) => generate(cwd, false)));
+        expect(results.filter(({ isRegenerated }) => isRegenerated)).toHaveLength(1);
+        expect(regenerations).toEqual([{ isMissing: true }]);
+
+        expect(await generate(directory.path, true)).toMatchObject({ isRegenerated: true });
+        expect(regenerations).toEqual([{ isMissing: true }, { isMissing: false }]);
+    });
+
     it("generates upstream GIR declarations, checks consumers and reuses fresh output", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -1149,6 +1171,10 @@ describe("generated bindings", () => {
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
         expect(realpathSync(gi.linkDir)).toBe(published);
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: false });
+
+        rmSync(join(gi.storeDir, "glib/index.js"));
+        expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
+        expect(existsSync(join(gi.linkDir, "glib/index.js"))).toBe(true);
 
         await runCodegen({ ...options, libraries: ["Gio-2.0"] });
         expect(realpathSync(gi.linkDir)).not.toBe(published);
