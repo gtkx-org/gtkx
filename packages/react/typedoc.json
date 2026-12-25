@@ -5,6 +5,7 @@
         "CustomProperties",
         "DeclaredValue",
         "ElementComponentProps",
+        "FollowedProperties",
         "MenuItemAttributes",
         "OptionalPath",
         "ProjectElementConfig",

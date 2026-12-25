@@ -201,7 +201,12 @@ type DBusImplementation<
     Flags = keyof FutureTypes,
 > = string extends Xml ? object : Implementation<Described<Xml, Name>, Flags>;
 
-type Exported<Description extends InterfaceDescription> = {
+/** An implementation whose arrays may be `readonly` whatever the project's flags. */
+type AcceptedImplementation<Xml extends string, Name extends string> =
+    | DBusImplementation<Xml, Name>
+    | DBusImplementation<Xml, Name, "v3WiderPropTypes">;
+
+type Exported<Description extends InterfaceDescription, Replacement> = {
     /**
      * Emits one of the interface's signals to every client that subscribed to it on the bus, packing the arguments with
      * the signal's signature. To address a single client, call `Gio.DBusConnection.emitSignal()` with its unique name,
@@ -227,6 +232,18 @@ type Exported<Description extends InterfaceDescription> = {
      * type.
      */
     emitPropertyChanged(name: Readable<Description>): void;
+    /**
+     * Replaces the implementation and emits one `org.freedesktop.DBus.Properties.PropertiesChanged` for the readable
+     * properties whose values differ from those last reported to clients, or from those of the implementation it
+     * replaces at the first call. It emits nothing when no value differs, and an array with equal items does not
+     * differ. The signal only names a property whose `org.freedesktop.DBus.Property.EmitsChangedSignal` annotation is
+     * `invalidates`, and leaves out one whose annotation is `const` or `false`. Since GTKX 2.10.
+     *
+     * @param implementation the object that implements the interface from now on
+     * @throws A `TypeError` when the implementation lacks a method or property of the interface, or a value does not
+     * fit its property's type. The export then keeps the implementation it had.
+     */
+    setImplementation(implementation: Replacement): void;
 } & Disposable;
 
 /**
@@ -234,7 +251,8 @@ type Exported<Description extends InterfaceDescription> = {
  * is a string literal. Disposing it unexports the interface.
  */
 type DBusExportedObject<Xml extends string = string, Name extends string = string> = Exported<
-    string extends Xml ? InterfaceDescription : Described<Xml, Name>
+    string extends Xml ? InterfaceDescription : Described<Xml, Name>,
+    AcceptedImplementation<Xml, Name>
 >;
 
 /** Options for each method call of a proxy from {@link createDBusProxy}. */
@@ -257,7 +275,13 @@ type DBusProxyOptions = {
     cancellable?: Cancellable | AbortSignal | null;
 };
 
-type RemoteProperties<Description extends InterfaceDescription> = {
+type CachedProperties<Description extends InterfaceDescription> = {
+    readonly [Property in Readable<Description>]: VariantValue<Description["properties"][Property]["type"]> | null;
+};
+
+type RemoteProperties<Description extends InterfaceDescription, Cached> = {
+    /** Maps each D-Bus property that `useProperty` follows to the type it returns. */
+    __remoteProperties__: Cached;
     /**
      * Sets a writable property of the remote object through `org.freedesktop.DBus.Properties.Set`. The cached value
      * changes when the service reports the change.
@@ -285,17 +309,19 @@ type ProxyMembers<Description extends InterfaceDescription> = {
             Single<Unpacked<Description["methods"][Method]["out"]>>
         >
     >;
-} & {
-    readonly [Property in Readable<Description>]: VariantValue<Description["properties"][Property]["type"]> | null;
-};
+} & CachedProperties<Description>;
+
+type UntypedMembers = { readonly [member: string]: unknown };
 
 /**
  * A `Gio.DBusProxy` for interface `Name` of D-Bus introspection XML `Xml`, with the members {@link createDBusProxy}
  * adds, typed from the XML when it is a string literal and as `unknown` otherwise.
  */
 type DBusInterfaceProxy<Xml extends string = string, Name extends string = string> = string extends Xml
-    ? DBusProxy & { readonly [member: string]: unknown } & RemoteProperties<InterfaceDescription>
-    : DBusProxy & ProxyMembers<Described<Xml, Name>> & RemoteProperties<Described<Xml, Name>>;
+    ? DBusProxy & UntypedMembers & RemoteProperties<InterfaceDescription, UntypedMembers>
+    : DBusProxy &
+          ProxyMembers<Described<Xml, Name>> &
+          RemoteProperties<Described<Xml, Name>, CachedProperties<Described<Xml, Name>>>;
 
 const PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
 const EMITS_CHANGED_SIGNAL = "org.freedesktop.DBus.Property.EmitsChangedSignal";
@@ -308,7 +334,7 @@ type Introspected = {
     name: string;
     methods: { name: string; inArgs: Arguments; outArgs: Arguments }[];
     signals: { name: string; args: Arguments }[];
-    properties: { name: string; signature: string; flags: DBusPropertyInfoFlags; isOnlyInvalidated: boolean }[];
+    properties: { name: string; signature: string; flags: DBusPropertyInfoFlags; emitsChangedSignal: string }[];
 };
 
 const parsed = <Value>(value: Value | null, field: string): Value => {
@@ -332,7 +358,7 @@ const readInterface = (xml: string, interfaceName: string): Introspected => {
         throw new Error(`The D-Bus introspection XML declares no interface ${interfaceName}`);
     }
 
-    const emitsChangedSignal = DBusAnnotationInfo.lookup(info.annotations, EMITS_CHANGED_SIGNAL);
+    const emitsChangedSignal = DBusAnnotationInfo.lookup(info.annotations, EMITS_CHANGED_SIGNAL) ?? "true";
 
     return {
         info,
@@ -350,9 +376,8 @@ const readInterface = (xml: string, interfaceName: string): Introspected => {
             name: parsed(property.name, "property name"),
             signature: parsed(property.signature, "property signature"),
             flags: property.flags,
-            isOnlyInvalidated:
-                (DBusAnnotationInfo.lookup(property.annotations, EMITS_CHANGED_SIGNAL) ?? emitsChangedSignal) ===
-                "invalidates",
+            emitsChangedSignal:
+                DBusAnnotationInfo.lookup(property.annotations, EMITS_CHANGED_SIGNAL) ?? emitsChangedSignal,
         })),
     };
 };
@@ -432,6 +457,20 @@ const declared = <Member extends { name: string }>(
 const packProperty = (iface: Introspected, implementation: object, name: string): Variant =>
     new Variant(declared(iface, iface.properties, "property", name).signature, Reflect.get(implementation, name));
 
+const isOnlyInvalidated = (iface: Introspected, name: string): boolean =>
+    declared(iface, iface.properties, "property", name).emitsChangedSignal === "invalidates";
+
+/** The packed values of the readable properties whose changes the interface reports. */
+const packReportedProperties = (iface: Introspected, implementation: object): Map<string, Variant> =>
+    new Map(
+        iface.properties
+            .filter(
+                ({ flags, emitsChangedSignal }) =>
+                    hasFlag(flags, DBusPropertyInfoFlags.READABLE) && !["const", "false"].includes(emitsChangedSignal),
+            )
+            .map(({ name }) => [name, packProperty(iface, implementation, name)]),
+    );
+
 const closeOnceSent = (connection: DBusConnection, fdList: UnixFDList): void => {
     const closeDescriptors = (): void => {
         for (const descriptor of fdList.stealFds()) {
@@ -502,7 +541,7 @@ const checkTimeout = (timeoutMsec: number): void => {
  * with GDBus's own message, since GDBus takes no error from a property handler. GDBus answers calls to members the XML
  * does not declare, and arguments of the wrong type, with the standard errors. A string literal `xml` types the
  * implementation when its attributes are written as `name="value"` and it declares fewer than 900 members; type any
- * other XML as `string`.
+ * other XML as `string`. In a component, `useDBusObject` exports an object whose properties follow props and state.
  *
  * @param connection the connection to export on
  * @param objectPath the object path to export at
@@ -543,12 +582,24 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
     objectPath: string,
     xml: Xml,
     interfaceName: Name,
-    implementation: DBusImplementation<Xml, Name> | DBusImplementation<Xml, Name, "v3WiderPropTypes">,
+    implementation: AcceptedImplementation<Xml, Name>,
 ): DBusExportedObject<Xml, Name> {
     checkObjectPath(objectPath);
     checkInterfaceName(interfaceName);
     const iface = introspect(xml, interfaceName);
     checkImplementation(iface, implementation);
+    let current: object = implementation;
+    let reported: Map<string, Variant> | undefined;
+
+    const emitPropertiesChanged = (changed: Record<string, Variant>, invalidated: string[]): void => {
+        connection.emitSignal(
+            null,
+            objectPath,
+            PROPERTIES_INTERFACE,
+            "PropertiesChanged",
+            new Variant("(sa{sv}as)", [iface.name, changed, invalidated]),
+        );
+    };
 
     const handleMethodCall = (
         _connection: DBusConnection,
@@ -573,8 +624,8 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         let result: unknown;
 
         try {
-            const method = Reflect.get(implementation, methodName) as (...args: unknown[]) => unknown;
-            result = method.apply(implementation, [...(parameters.deepUnpack() as unknown[]), invocation]);
+            const method = Reflect.get(current, methodName) as (...args: unknown[]) => unknown;
+            result = method.apply(current, [...(parameters.deepUnpack() as unknown[]), invocation]);
         } catch (error) {
             replyWithError(invocation, error);
             return;
@@ -597,7 +648,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         propertyName: string,
     ): Variant | null => {
         try {
-            return packProperty(iface, implementation, propertyName);
+            return packProperty(iface, current, propertyName);
         } catch {
             return null;
         }
@@ -612,7 +663,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         value: Variant,
     ): boolean => {
         try {
-            return Reflect.set(implementation, propertyName, value.deepUnpack());
+            return Reflect.set(current, propertyName, value.deepUnpack());
         } catch {
             return false;
         }
@@ -632,15 +683,28 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
             connection.emitSignal(null, objectPath, iface.name, name, new Variant(`(${signalArgs.signature})`, args));
         },
         emitPropertyChanged(name): void {
-            const { isOnlyInvalidated } = declared(iface, iface.properties, "property", name);
-            const changed = isOnlyInvalidated ? {} : { [name]: packProperty(iface, implementation, name) };
-            connection.emitSignal(
-                null,
-                objectPath,
-                PROPERTIES_INTERFACE,
-                "PropertiesChanged",
-                new Variant("(sa{sv}as)", [iface.name, changed, isOnlyInvalidated ? [name] : []]),
-            );
+            if (isOnlyInvalidated(iface, name)) {
+                reported?.delete(name);
+                emitPropertiesChanged({}, [name]);
+            } else {
+                const value = packProperty(iface, current, name);
+                reported?.set(name, value);
+                emitPropertiesChanged({ [name]: value }, []);
+            }
+        },
+        setImplementation(next): void {
+            checkImplementation(iface, next);
+            const previous = reported ?? packReportedProperties(iface, current);
+            reported = packReportedProperties(iface, next);
+            current = next;
+            const changed = [...reported].filter(([name, value]) => previous.get(name)?.equal(value) !== true);
+
+            if (changed.length > 0) {
+                emitPropertiesChanged(
+                    Object.fromEntries(changed.filter(([name]) => !isOnlyInvalidated(iface, name))),
+                    changed.map(([name]) => name).filter((name) => isOnlyInvalidated(iface, name)),
+                );
+            }
         },
         [Symbol.dispose](): void {
             connection.unregisterObject(registrationId);
@@ -732,10 +796,11 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  *
  * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
  * name has no owner or the service reported the property as invalidated; `g-properties-changed` reports changes, and
- * the flag `Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES` loads an invalidated property again. `setRemoteProperty`
- * writes a property. Each D-Bus signal is emitted as the detailed `g-signal::<name>`, so `connect`, `on`, `once` and
- * `useSignal` subscribe to it, and its parameters unpack with the signal's signature in parentheses. Keep the proxy
- * where running code can reach it for as long as its handlers should run.
+ * the flag `Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES` loads an invalidated property again. In a component,
+ * `useProperty` follows a property. `setRemoteProperty` writes a property. Each D-Bus signal is emitted as the detailed
+ * `g-signal::<name>`, so `connect`, `on`, `once` and `useSignal` subscribe to it, and its parameters unpack with the
+ * signal's signature in parentheses. Keep the proxy where running code can reach it for as long as its handlers should
+ * run.
  *
  * @param connection the connection to the bus or peer
  * @param busName the bus name owning the remote object, unique or well-known, or `null` on a peer-to-peer connection

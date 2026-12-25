@@ -152,6 +152,18 @@ function readableBindingFor(cls: AnyClass, name: string): ConstructBinding | und
     return undefined;
 }
 
+function readDescriptorFor(cls: AnyClass, name: string): Descriptor | undefined {
+    const readable = readableBindingFor(cls, name);
+
+    if (readable !== undefined) {
+        return readable[1];
+    }
+
+    const constructed = constructBindingsFor(cls)[name]?.[1];
+
+    return constructed?.kind === "array" ? preserveArrayNull(constructed) : constructed;
+}
+
 function registerConstructFactory<T extends object>(cls: AnyClass<T>, factory: () => T): void {
     constructFactories.set(cls, factory);
 }
@@ -344,9 +356,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
     }
 
     assertInitializedForRead(obj, property.name);
-    const cls = obj.constructor as AnyClass;
-    const name = toCamelIdentifier(property.name);
-    const descriptor = (constructBindingsFor(cls)[name] ?? readableBindingFor(cls, name))?.[1];
+    const descriptor = readDescriptorFor(obj.constructor as AnyClass, toCamelIdentifier(property.name));
 
     if (descriptor === undefined) {
         assertReadableWithoutDescriptor(obj, propertyName);
@@ -358,10 +368,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
             ? fromNative(descriptor, retained)
             : descriptor === undefined
               ? fromObjectPropertyValue(property.value)
-              : fromValueForDescriptor(
-                    descriptor.kind === "array" ? preserveArrayNull(descriptor) : descriptor,
-                    property.value,
-                );
+              : fromValueForDescriptor(descriptor, property.value);
     (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
         property.name,
         result,

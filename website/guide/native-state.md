@@ -31,6 +31,8 @@ export const ThemeIcon = () => {
 
 To style by the color scheme, prefer the media queries in [CSS](/guide/css#follow-appearance-preferences); follow the property when the component's output changes.
 
+The hook also follows the D-Bus properties of a [proxy](/guide/dbus#consuming-a-service), under the names that the interface gives them.
+
 Read a native value through the hook rather than with a getter such as `adjustment.getValue()` during render. GTKX compiles components with the React Compiler [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), which keeps what a component computes from a prop until the prop changes. A native object stays the same object when its values change, so the component keeps showing the first value it read.
 
 React commits the new value after the frame in which the property changed. A drawing that follows a scroll position therefore trails the content by a frame. To draw both in the same frame, commit in a handler that runs after the hook's own, with [`flushSync`](/reference/@gtkx/react/index/functions/flushSync):
@@ -272,6 +274,16 @@ export const Results = ({ results, selected }: ResultsProps) => {
         </GtkScrolledWindow>
     );
 };
+```
+
+The action runs once for each widget. To act again after a commit that resizes a widget already shown, such as a zoom that also scrolls, pass the values that change with it as the third argument. The scroll waits until the content has its new width, which an effect would run too early for:
+
+```tsx
+useAfterLayout(
+    timeline,
+    () => scrolledWindow?.getHadjustment()?.setValue(offset),
+    [offset],
+);
 ```
 
 ### Opening a text view at a line

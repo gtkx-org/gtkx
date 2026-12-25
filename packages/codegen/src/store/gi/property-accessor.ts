@@ -1,8 +1,9 @@
 import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { TypeId } from "../../gir/type-id.js";
+import type { GirType } from "../../gir/type.js";
 import type { LibraryContext, ModuleContext } from "../../writer/context.js";
-import { renderDescriptor } from "../../analysis/descriptor-render.js";
+import { isEmptyWhenNull, renderDescriptor } from "../../analysis/descriptor-render.js";
 import { hasPropertyAccessor, isWritableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { typeKey } from "../../analysis/type-key.js";
@@ -54,6 +55,9 @@ type AccessorOwner = {
     claimedNames: Set<string>;
     shadowedNames: Set<string>;
 };
+
+const getUnderlyingType = (context: LibraryContext, property: GirProperty): GirType | undefined =>
+    property.type === undefined ? undefined : underlyingType(context.library, property.type);
 
 const NON_NULLABLE_KINDS: Set<string> = new Set(["primitive", "enum"]);
 
@@ -109,11 +113,20 @@ const isNullablePropertyWrite = (context: LibraryContext, property: GirProperty)
 
 /**
  * Whether reading `property` can give `null`: GIR marks its getter's return nullable, or its type holds `null` and, under
- * `future.v3NullableGetters`, no override records that its getter never returns NULL.
+ * `future.v3NullableGetters`, no override records that its getter never returns NULL. A property that takes its getter's
+ * type reads what the getter returns.
  */
-const isNullablePropertyRead = (context: LibraryContext, property: GirProperty): boolean =>
-    property.isGetterNullable === true ||
-    (isNullableProperty(context, property) && !(context.library.future.v3NullableGetters && property.neverReadsNull));
+const isNullablePropertyRead = (context: LibraryContext, property: GirProperty): boolean => {
+    if (property.isTypedByGetter) {
+        return property.isGetterNullable === true && !isEmptyWhenNull(getUnderlyingType(context, property));
+    }
+
+    return (
+        property.isGetterNullable === true ||
+        (isNullableProperty(context, property) &&
+            !(context.library.future.v3NullableGetters && property.neverReadsNull))
+    );
+};
 
 const declaredReadType = (context: ModuleContext, property: GirProperty): string =>
     renderTsType(context, property.type, isNullablePropertyRead(context, property));
@@ -301,9 +314,10 @@ const renderPropertyAccessorSignature = (args: PropertyAccessorArgs): string | u
 
 const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty): string => {
     const descriptor = renderDescriptor(context, property.type, property.transferOwnership, { isReceived: true });
-    const type = property.type === undefined ? undefined : underlyingType(context.library, property.type);
+    const type = getUnderlyingType(context, property);
+    const isArray = type?.kind === "carray" || type?.kind === "list";
 
-    if (type?.kind !== "carray" && type?.kind !== "list") {
+    if (!isArray || (property.isTypedByGetter && !isNullablePropertyRead(context, property))) {
         return descriptor;
     }
 

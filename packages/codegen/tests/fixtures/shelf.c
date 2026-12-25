@@ -9,6 +9,7 @@ struct _GtkxShelf
     GPtrArray *items;
     GList *names;
     GHashTable *labels;
+    GList *volumes;
 };
 
 enum
@@ -16,10 +17,40 @@ enum
     PROP_ITEMS = 1,
     PROP_NAMES,
     PROP_LABELS,
+    PROP_VOLUMES,
     N_PROPERTIES
 };
 
 G_DEFINE_FINAL_TYPE(GtkxShelf, gtkx_shelf, G_TYPE_OBJECT)
+
+static gpointer ref_volume(gconstpointer volume, gpointer data G_GNUC_UNUSED)
+{
+    return g_object_ref((gpointer)volume);
+}
+
+static GList *copy_volumes(GList *volumes)
+{
+    return g_list_copy_deep(volumes, ref_volume, NULL);
+}
+
+static void free_volumes(GList *volumes)
+{
+    g_list_free_full(volumes, g_object_unref);
+}
+
+typedef GList GtkxVolumeList;
+G_DEFINE_BOXED_TYPE(GtkxVolumeList, gtkx_volume_list, copy_volumes, free_volumes)
+
+GList *gtkx_shelf_get_volumes(GtkxShelf *self)
+{
+    return copy_volumes(self->volumes);
+}
+
+void gtkx_shelf_add_volume(GtkxShelf *self, GObject *volume)
+{
+    self->volumes = g_list_append(self->volumes, g_object_ref(volume));
+    g_object_notify(G_OBJECT(self), "volumes");
+}
 
 static void get_property(GObject *object, guint id, GValue *value, GParamSpec *pspec)
 {
@@ -35,6 +66,9 @@ static void get_property(GObject *object, guint id, GValue *value, GParamSpec *p
     case PROP_LABELS:
         g_value_set_boxed(value, self->labels);
         break;
+    case PROP_VOLUMES:
+        g_value_take_boxed(value, gtkx_shelf_get_volumes(self));
+        break;
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, pspec);
     }
@@ -47,6 +81,7 @@ static void finalize(GObject *object)
     g_ptr_array_unref(self->items);
     g_list_free_full(self->names, g_free);
     g_hash_table_unref(self->labels);
+    free_volumes(self->volumes);
     G_OBJECT_CLASS(gtkx_shelf_parent_class)->finalize(object);
 }
 
@@ -62,6 +97,9 @@ static void gtkx_shelf_class_init(GtkxShelfClass *klass)
                                     g_param_spec_pointer("names", NULL, NULL, G_PARAM_READABLE));
     g_object_class_install_property(object_class, PROP_LABELS,
                                     g_param_spec_boxed("labels", NULL, NULL, G_TYPE_HASH_TABLE, G_PARAM_READABLE));
+    g_object_class_install_property(
+        object_class, PROP_VOLUMES,
+        g_param_spec_boxed("volumes", NULL, NULL, gtkx_volume_list_get_type(), G_PARAM_READABLE));
 }
 
 static void gtkx_shelf_init(GtkxShelf *self)
