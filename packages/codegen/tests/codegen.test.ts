@@ -7904,8 +7904,22 @@ describe("generated bindings", () => {
                     return this.chunks.shift() ?? new Uint8Array(count + 1);
                 }
             }
-            const Greeting = registerClass(GreetingBase, { typeName: "GtkxAsyncVfuncGreeting" });
-            const greeting = new Greeting();
+            const register = (klass: Parameters<typeof registerClass>[0], typeName: string): unknown => {
+                try {
+                    return registerClass(klass, { typeName });
+                } catch {
+                    return "throws";
+                }
+            };
+            const unskippable = register(GreetingBase, "GtkxAsyncVfuncUnskippable");
+            class SkippableGreetingBase extends GreetingBase {
+                protected override vfuncSkip(count: number): number {
+                    return count;
+                }
+            }
+            const Greeting = registerClass(SkippableGreetingBase, { typeName: "GtkxAsyncVfuncGreeting" });
+            const LongGreeting = registerClass(class extends Greeting {}, { typeName: "GtkxAsyncVfuncLongGreeting" });
+            const greeting = new LongGreeting();
             const text = (bytes: Bytes): string => Buffer.from(bytes.getData() ?? []).toString();
             const read = [
                 text(await greeting.readBytesAsync(64, 0)),
@@ -7968,23 +7982,18 @@ describe("generated bindings", () => {
                     return true;
                 },
             });
-            const register = (): unknown => {
-                try {
-                    return registerClass(CallbackLockBase, { typeName: "GtkxAsyncVfuncCallbackLock" });
-                } catch {
-                    return "throws";
-                }
-            };
             console.log(JSON.stringify({
                 acquired,
                 stopped,
                 aborts,
+                unskippable,
                 read,
+                skippedGreeting: greeting.skip(3, null),
                 skipped: await skipping.skipAsync(3, 0),
                 attributes: [drafted.getAttributeString("draft::state"), native instanceof FileInfo],
                 initialized: [await initialize("10.0.0.0", 8), await initialize("192.168.1.1", 16)],
                 picture: [picture === skipping, type],
-                register: register(),
+                callbackLock: register(CallbackLockBase, "GtkxAsyncVfuncCallbackLock"),
             }));`;
         expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -7997,7 +8006,9 @@ describe("generated bindings", () => {
             acquired: [true, false, [true, 26], [false, 0]],
             stopped: ["AbortError", [true, 19], [true, 19], [true, 19]],
             aborts: ["slow", "slow"],
+            unskippable: "throws",
             read: ["hello ", "", "world", [false, 0]],
+            skippedGreeting: 3,
             skipped: 31,
             attributes: ["applied", true],
             initialized: [
@@ -8005,7 +8016,7 @@ describe("generated bindings", () => {
                 [[true, 13], "throws"],
             ],
             picture: [true, "image/48"],
-            register: "throws",
+            callbackLock: "throws",
         });
         const refused = (method: string): string[] =>
             diagnostics(

@@ -182,6 +182,7 @@ export { refuseInvalidText } from "./text.js";
 export { undeclared, type UndeclaredName } from "./undeclared.js";
 export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue, toValueHandle } from "./value.js";
 export { describeValueKind } from "./value-description.js";
+export { registerUnfillableSlots, unfillableSlots } from "./vfunc.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
 export { getSharedClass } from "./register-class.js";

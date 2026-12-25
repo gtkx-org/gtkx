@@ -329,6 +329,8 @@ const PROVIDED_OBJECTS: Record<string, string> = {
     GFileEnumerator: "only a Gio.File creates a working one, with enumerateChildren().",
     GFileIOStream:
         "only a Gio.File creates a working one, with openReadwrite(), createReadwrite() or replaceReadwrite().",
+    GFileInputStream: "only a Gio.File creates a working one, with read().",
+    GFileOutputStream: "only a Gio.File creates a working one, with create(), replace() or appendTo().",
     GInetAddress: "only Gio.InetAddress.newFromString(), newAny() and newLoopback() create a working one.",
     GdkDmabufTexture: "only Gdk.DmabufTextureBuilder creates a working one.",
     GdkGLTexture: "only Gdk.GLTextureBuilder creates a working one.",

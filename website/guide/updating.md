@@ -52,6 +52,21 @@ GTKX 2.10 adds to these types, so code that depends on their earlier form can ne
 | `submenu` and `section` of an entry in the `items` of a `GMenu`, which also take a `Gio.MenuModel`                                          | Where you read one as an array, check it with `Array.isArray` first.                                                   |
 | `Config` of `@gtkx/testing`, which has the new `isReactStrictMode`                                                                          | Set it in an object that you type as `Config`, or type the object as `Partial<Config>`.                                |
 
+## Removed in 2.10
+
+`registerClass` no longer accepts a direct subclass of the classes below, because each requires a virtual function that JavaScript cannot implement. It throws a `TypeError`, and `tsc` reports most of these calls. A subclass of one of the library's own subclasses, such as `Gio.InetSocketAddress`, still registers.
+
+| Class                                        | What to use instead                                                                                                                                                                                                         |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Gio.DBusInterfaceSkeleton`                  | [`Gio.exportDBusObject`](/guide/dbus)                                                                                                                                                                                       |
+| `Gio.InputStream`, and `Gio.FileInputStream` | `Gio.MemoryInputStream` or [a pipe](/guide/calling-native-apis), or, with `future.v3AsyncVfuncs`, a subclass that [implements `vfuncReadAsync` and `vfuncSkip`](/guide/subclassing-advanced#asynchronous-virtual-functions) |
+| `Gio.SocketAddress`                          | `Gio.InetSocketAddress` or `Gio.UnixSocketAddress`                                                                                                                                                                          |
+| `Gio.SocketControlMessage`                   | `GioUnix.FDMessage` or `Gio.UnixCredentialsMessage`                                                                                                                                                                         |
+| `Soup.Auth`                                  | The `Authorization` header of the request                                                                                                                                                                                   |
+| `GstBadAudio.NonstreamAudioDecoder`          | Nothing replaces it.                                                                                                                                                                                                        |
+
+`new Gio.FileInputStream()` and `new Gio.FileOutputStream()` throw an `Error`, `tsc` reports them, and `<GFileInputStream>` and `<GFileOutputStream>` are no longer JSX elements, because neither class implements reading or writing itself. Open a file with the `read`, `create`, `replace` or `appendTo` method of a `Gio.File` instead. The streams that these methods return work as before.
+
 ## Removed in 2.7.2
 
 GTKX 2.7.2 no longer generates `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode`, because they return an address inside the text they are given. Nothing replaces them.

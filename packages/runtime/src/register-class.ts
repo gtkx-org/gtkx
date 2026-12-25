@@ -85,7 +85,13 @@ import {
     typeName,
     typeParent,
 } from "./type.js";
-import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, VFUNC_METHOD_PATTERN } from "./vfunc.js";
+import {
+    assertRequiredSlots,
+    findClassVfuncDescriptor,
+    findInterfaceVfuncDescriptor,
+    type unfillableSlots,
+    VFUNC_METHOD_PATTERN,
+} from "./vfunc.js";
 import { callParent } from "./vfunc-call.js";
 
 /** A generated interface value, such as `Gio.ListModel`, accepted by {@link registerClass}. */
@@ -598,13 +604,14 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * @param klass The wrapper subclass to register.
  * @param options Additional GType configuration.
  * @returns The registered class with declared properties and signals in its type.
- * @throws For invalid parents, names, interfaces, vfuncs, properties or signals, for a `cssName` on a class that is
- * not a `Gtk.Widget`, and with a `TypeError` when the class is already registered, or naming the class that took it
- * first when the GType name is, as when two installed versions of one package both register it. A `classInit`
- * exception propagates after the static type has been registered and cannot be undone.
+ * @throws For invalid parents, names, interfaces, vfuncs, properties or signals, and for a `cssName` on a class that is
+ * not a `Gtk.Widget`. With a `TypeError` when the parent requires a virtual function that JavaScript cannot implement,
+ * as `Gio.DBusInterfaceSkeleton` does, when the class is already registered, or naming the class that took it first
+ * when the GType name is, as when two installed versions of one package both register it. A `classInit` exception
+ * propagates after the static type has been registered and cannot be undone.
  */
 function registerClass<
-    T extends AnyClass<TypedClass>,
+    T extends AnyClass<TypedClass & { [unfillableSlots]?: never }>,
     TProperties extends Record<string, PropertySpec> = Record<never, PropertySpec>,
     const TSignals extends Record<string, SignalSpec> = Record<never, SignalSpec>,
     const TInterfaces extends readonly Interface<never>[] = readonly [],
@@ -632,6 +639,7 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     const members = collectInstanceMembers(klass);
     const { methods, inheritedNames } = members;
     checkAsyncInitable(klass, adoptedTypes, methods);
+    assertRequiredSlots(klass, parentType, methods);
     const dispatch = buildPropertyDispatch({ klass, properties, adoptedTypes, methods });
 
     const classVfuncs = [

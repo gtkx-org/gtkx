@@ -54,7 +54,7 @@ import {
 } from "../../analysis/type-shape.js";
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../../gir/ancestry.js";
 import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
-import { HIDDEN_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
+import { HIDDEN_VTABLE_SLOTS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBraced } from "../../writer/emit.js";
 import { promiseDoc } from "../../writer/promise-doc.js";
@@ -127,6 +127,14 @@ type Vtable = {
     kind: VtableKind;
     vtableSize: number;
     slots: VtableSlot[];
+};
+
+/** A slot that a class's library requires and that no member fills. */
+type UnfillableSlot = {
+    name: string;
+    byteOffset: number;
+    /** The members that together keep the library from calling the slot. */
+    substitutes: string[];
 };
 
 type SlotParamPlan = {
@@ -539,6 +547,63 @@ const ancestorSlots = (context: ModuleContext, namespaceName: string, klass: Gir
 
 const vfuncMemberNames = (context: ModuleContext, namespaceName: string, klass: GirClass): string[] =>
     collectVtable(context, namespaceName, klass)?.slots.map((slot) => slot.key) ?? [];
+
+const unfillableSlots = (context: ModuleContext, namespaceName: string, klass: GirClass): UnfillableSlot[] => {
+    const resolved = resolveVtableRecord(context, namespaceName, klass);
+
+    if (resolved === undefined) {
+        return [];
+    }
+
+    const { fields, isUnion, name: structName } = resolved.record;
+    const required = REQUIRED_VTABLE_SLOTS.get(`${resolved.namespaceName}.${structName}`);
+
+    if (required === undefined) {
+        return [];
+    }
+
+    const slots = collectVtable(context, namespaceName, klass)?.slots ?? [];
+    const members = new Map(slots.map(({ field, key }) => [field.name, key]));
+
+    return computeRecordFieldSlots(context, fields, isUnion).slots.flatMap(({ field, slot }) => {
+        const substitutes = required[field.name];
+
+        if (substitutes === undefined || members.has(field.name)) {
+            return [];
+        }
+
+        const keys = substitutes.map((name) => members.get(name)).filter((key) => key !== undefined);
+
+        return [
+            {
+                name: field.name,
+                byteOffset: slot.byteOffset,
+                substitutes: keys.length === substitutes.length ? keys : [],
+            },
+        ];
+    });
+};
+
+/** The slots, as `registerUnfillableSlots` takes them, for which `registerClass` refuses a subclass. */
+const renderUnfillableSlots = (context: ModuleContext, klass: GirClass): string | undefined => {
+    const slots = unfillableSlots(context, context.namespace.name, klass);
+
+    return slots.length === 0
+        ? undefined
+        : `[${slots
+              .map(
+                  ({ name, byteOffset, substitutes }) =>
+                      `{ name: ${sourceStringLiteral(name)}, byteOffset: ${String(byteOffset)}, ` +
+                      `substitutes: [${substitutes.map(sourceStringLiteral).join(", ")}] }`,
+              )
+              .join(", ")}]`;
+};
+
+/** The names of the slots that no subclass in JavaScript can do without or fill. */
+const unfillableSlotNames = (context: ModuleContext, namespaceName: string, klass: GirClass): string[] =>
+    unfillableSlots(context, namespaceName, klass)
+        .filter(({ substitutes }) => substitutes.length === 0)
+        .map(({ name }) => name);
 
 const renderVfuncMetadata = (context: ModuleContext, klass: GirClass): string | undefined => {
     const vtable = collectVtable(context, context.namespace.name, klass);
@@ -991,7 +1056,9 @@ const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: Vtabl
 export {
     hasCallableVfuncSlots,
     protectedChainSlotKeys,
+    renderUnfillableSlots,
     renderVfuncMembers,
+    unfillableSlotNames,
     vfuncCallables,
     renderVfuncMetadata,
     vfuncEntries,

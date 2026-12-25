@@ -1,4 +1,6 @@
 import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { GdkDmabufTexture, GdkGLTexture, GdkMemoryTexture } from "@gtkx/jsx/gdk";
@@ -10,6 +12,8 @@ import {
     GDBusMethodInvocation,
     GFileEnumerator,
     GFileIOStream,
+    GFileInputStream,
+    GFileOutputStream,
     GInetAddress,
 } from "@gtkx/jsx/gio";
 import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
@@ -26,6 +30,8 @@ const LIBRARY_CREATED = [
     GDBusMethodInvocation,
     GFileEnumerator,
     GFileIOStream,
+    GFileInputStream,
+    GFileOutputStream,
     GInetAddress,
     GdkDmabufTexture,
     GdkGLTexture,
@@ -65,6 +71,8 @@ describe("elements of objects only their library creates", () => {
             | "GDBusMethodInvocation"
             | "GFileEnumerator"
             | "GFileIOStream"
+            | "GFileInputStream"
+            | "GFileOutputStream"
             | "GInetAddress"
             | "GdkDmabufTexture"
             | "GdkGLTexture"
@@ -91,6 +99,30 @@ describe("constructors of objects that crash the process when they are used", ()
 
         expect(() => new Layout(context)).toThrow(Error);
         expect(Pango.Layout.new(context).getLineCount()).toBe(1);
+    });
+
+    it("throw for a file stream, while one that Gio.File opens reads and writes", async () => {
+        // @ts-expect-error Gio.FileInputStream is abstract
+        const FileInputStream: new () => object = Gio.FileInputStream;
+        // @ts-expect-error Gio.FileOutputStream is abstract
+        const FileOutputStream: new () => object = Gio.FileOutputStream;
+
+        expect(() => new FileInputStream()).toThrow(Error);
+        expect(() => new FileOutputStream()).toThrow(Error);
+
+        const [file, created] = Gio.File.newTmp("gtkx-stream-XXXXXX");
+        created.close(null);
+        const output = await file.replaceAsync(null, false, Gio.FileCreateFlags.NONE, GLib.PRIORITY_DEFAULT);
+        await output.writeAsync(new Uint8Array([1, 2, 3]), GLib.PRIORITY_DEFAULT);
+        output.close(null);
+        const input = await file.readAsync(GLib.PRIORITY_DEFAULT);
+        const bytes = await input.readBytesAsync(8, GLib.PRIORITY_DEFAULT);
+        input.close(null);
+        file.delete(null);
+
+        expect(output).toBeInstanceOf(Gio.FileOutputStream);
+        expect(input).toBeInstanceOf(Gio.FileInputStream);
+        expect(bytes.getSize()).toBe(3);
     });
 
     it("throw for a class that only its subclasses implement", () => {

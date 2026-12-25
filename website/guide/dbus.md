@@ -357,4 +357,4 @@ const getNameOwner = async (proxy: Gio.DBusProxy, name: string) => {
 - An exported method's error that is not a `GLib.Error` replies `org.freedesktop.DBus.Error.Failed`, whatever its `name`.
 - Dispose the export instead of calling `unexport()`.
 
-Exporting objects through `Gio.DBusObjectManagerServer` is not supported: it takes `Gio.DBusInterfaceSkeleton` implementations, and JavaScript cannot supply the method table a skeleton returns, so the bindings omit `vfuncGetVtable`. Exporting a subclass of `Gio.DBusInterfaceSkeleton` is not supported either, as in GJS. [Export the object manager's interface](#objects-that-come-and-go) with `Gio.exportDBusObject` instead.
+Exporting objects through `Gio.DBusObjectManagerServer` is not supported: it takes `Gio.DBusInterfaceSkeleton` implementations, and JavaScript cannot supply the method table a skeleton returns, so `registerClass` refuses a subclass of that class. [Export the object manager's interface](#objects-that-come-and-go) with `Gio.exportDBusObject` instead.

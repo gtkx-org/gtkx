@@ -285,6 +285,8 @@ const SUBCLASS_ONLY_CLASSES: Set<string> = new Set([
     "GdkPixbuf.PixbufAnimation",
     "Gio.FileEnumerator",
     "Gio.FileIOStream",
+    "Gio.FileInputStream",
+    "Gio.FileOutputStream",
     "WebKit.WebViewBase",
 ]);
 
