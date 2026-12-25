@@ -18,6 +18,7 @@ import {
     returningProps,
     unsupportedPropError,
     writeNamedChild,
+    writeProperty,
     yieldNames,
 } from "./apply-props.js";
 import {
@@ -544,7 +545,9 @@ const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | nu
     const write = (): void => {
         applyWrite(slot, () => {
             runPropWrite(parent.object, slot, value, () => {
-                keepingMenuPlace(parent.object, slot, () => Reflect.set(parent.object, slot, value));
+                keepingMenuPlace(parent.object, slot, () => {
+                    writeProperty(parent.object, slot, value);
+                });
             });
         });
     };
@@ -555,16 +558,18 @@ const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | nu
 /**
  * Sets each object prop that the commit removed an element from, and placed no element in since, to the object of the
  * last element it still holds, or null. A prop whose element React replaces is thereby written once, with the new
- * object. A prop whose write refuses null keeps its object when no element is left.
+ * object. A prop whose write refuses null, or that keeps its value when removed, keeps its object when no element is
+ * left.
  */
 const flushSlotClears = (): void => {
     for (const [parent, slots] of pendingSlotClears) {
         pendingSlotClears.delete(parent);
+        const { unresettableProps } = typeInfoFor(parent.typeName);
 
         for (const slot of slots) {
             const object = parent.placements.get(slot)?.at(-1)?.object ?? null;
 
-            if (object !== null || !refusesNullWrite(parent.object, slot)) {
+            if (object !== null || !(unresettableProps.has(slot) || refusesNullWrite(parent.object, slot))) {
                 runCommitWork(parent, () => {
                     applyPlacement(parent, () => {
                         writeSlot(parent, slot, object);

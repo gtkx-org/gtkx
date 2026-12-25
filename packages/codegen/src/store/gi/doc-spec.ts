@@ -1,3 +1,5 @@
+import { UNRESETTABLE_PROPS } from "@gtkx/config/elements";
+import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirAnnotations } from "../../gir/annotations.js";
 import type { Library } from "../../gir/library.js";
 import type { GirCallable, GirParameter, GirReturnValue } from "../../gir/parameter.js";
@@ -26,6 +28,8 @@ const UNREADABLE_NOTIFY_DEPRECATION = {
     doc: "GObject never emits `notify` for this property, because it cannot be read. It will be removed in 3.0.",
 };
 
+const KEPT_VALUE_NOTE = "The property keeps its last value when the prop is removed or set to `null`.";
+
 /** What a library's documentation of a property leaves out about its JSX prop, keyed by `GtkType:property-name`. */
 const PROP_NOTES: Map<string, string> = new Map([
     [
@@ -46,10 +50,17 @@ const PROP_NOTES: Map<string, string> = new Map([
             "```",
         ].join("\n"),
     ],
+    ["GtkFileChooser:filter", "A `GtkFileChooserNative` keeps its last filter when it is removed or set to `null`."],
+    [
+        "GtkWindow:title",
+        "An `AdwAboutWindow` and an `AdwPreferencesWindow` keep their last title when it is removed or set to `null`.",
+    ],
 ]);
 
 const propNoteFor = (glibName: string | undefined, property: GirProperty): string | undefined =>
-    PROP_NOTES.get(`${glibName}:${property.name}`);
+    glibName !== undefined && UNRESETTABLE_PROPS[glibName]?.includes(toCamelIdentifier(property.name)) === true
+        ? KEPT_VALUE_NOTE
+        : PROP_NOTES.get(`${glibName}:${property.name}`);
 
 const annotationSpec = (links: DocLinks, annotations: GirAnnotations): JsDocSpec => ({
     links,

@@ -177,11 +177,23 @@ const EXPECTED_ANCESTORS: Record<string, string[]> = {
 };
 
 /**
- * Props that keep their value when removed, keyed by GLib type name: their setter refuses the default the property
- * declares, so the library has no way back to it. Subtypes inherit an entry.
+ * Props that keep their value when removed or set to `null`, keyed by GLib type name: their setter does not take the
+ * default the property declares, so the library has no way back to it. Subtypes inherit an entry.
  */
 const UNRESETTABLE_PROPS: Record<string, string[]> = {
+    AdwAboutWindow: ["title"],
+    AdwPreferencesWindow: ["title"],
+    GApplication: ["actionGroup", "applicationId"],
+    GtkCellRendererPixbuf: ["pixbufExpanderClosed", "pixbufExpanderOpen"],
+    GtkCellRendererText: ["language"],
     GtkComboBox: ["entryTextColumn", "idColumn"],
+    GtkFileChooserNative: ["filter"],
+    GtkSourcePrintCompositor: ["bodyFontName", "footerFontName", "headerFontName", "lineNumbersFontName"],
+    GtkStringFilter: ["expression"],
+    GtkTextTag: ["tabs"],
+    GtkWindow: ["startupId"],
+    VteTerminal: ["contextMenu", "pty"],
+    WebKitPrintOperation: ["pageSetup", "printSettings"],
 };
 
 /**
