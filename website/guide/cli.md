@@ -156,6 +156,6 @@ Moves every GTKX package in the project or its workspace to one version and inst
 
 ## `gtkx cleanup`
 
-Removes headless runtime directories and compile caches left by interrupted runs. They belong to your user account rather than a project. See [Headless sessions](#headless-sessions).
+Removes headless runtime directories left by interrupted runs, and the compile cache of the `gtkx` command, which the next run writes again. They belong to your user account rather than a project. See [Headless sessions](#headless-sessions).
 
 <!--@include: @/.vitepress/cli/gtkx-cleanup.md-->

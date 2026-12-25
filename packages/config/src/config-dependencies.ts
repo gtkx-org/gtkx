@@ -20,6 +20,7 @@ const dependenciesByValue: WeakMap<object, string[]> = new WeakMap();
 const CACHE_KEY_PARAMETER = "gtkx-config-load";
 const CONFIG_MODULE_POSITION = new RegExp(String.raw`(file://\S+)\?${CACHE_KEY_PARAMETER}=\d+:(\d+(?::\d+)?)`);
 const CACHE_BUSTED_EXTENSIONS: ReadonlySet<string> = new Set([".js", ".json", ".mjs", ".mts", ".ts"]);
+let loadCount = 0;
 
 const isTrackedPath = (path: string): boolean => !path.includes(`${sep}node_modules${sep}`);
 
@@ -153,7 +154,7 @@ const withConfigModulePosition = (error: unknown, state: CaptureState): unknown 
 
 const captureConfigDependencies = async <T>(operation: () => Promise<T>): Promise<CapturedConfig<T>> => {
     const state: CaptureState = {
-        cacheKey: process.hrtime.bigint().toString(),
+        cacheKey: String(loadCount++),
         dependencies: new Set(),
         resolver: createJiti(import.meta.url, { fsCache: false, moduleCache: false }),
         configModuleUrl: undefined,
