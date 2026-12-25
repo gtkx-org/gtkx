@@ -12,9 +12,9 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, startDevSession, withSession } from "./invoke.js";
+import { invoke, startDevSession, withSession, writeWidgetApp } from "./invoke.js";
 
 const loadedLibraryPath = (name: string): string => {
     const [path] = readFileSync("/proc/self/maps", "utf8").match(new RegExp(`/\\S*/${RegExp.escape(name)}\\S*`)) ?? [];
@@ -416,5 +416,61 @@ describe("gtkx dev restarts", () => {
         });
 
         expect(output).not.toContain("while it was running");
+    });
+
+    it("starts an application that relaunches again once its cleanup has ended, and keeps refreshing it", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        const eventsPath = join(project.root, "events.txt");
+        const readEvents = () => readFileSync(eventsPath, "utf8").trimEnd().split("\n");
+        const content = (label: string) => `import { relaunch } from "@gtkx/react";
+            import { appendFileSync } from "node:fs";
+            import { useEffect } from "react";
+            const log = (event: string) => appendFileSync(${JSON.stringify(eventsPath)}, event + "\\n");
+            const label = ${JSON.stringify(label)};
+            export const Content = () => {
+                useEffect(() => {
+                    log(label + " " + process.env.EXAMPLE_PROFILE);
+                    if (process.env.EXAMPLE_PROFILE === "home") {
+                        process.env.EXAMPLE_PROFILE = "work";
+                        relaunch();
+                    }
+                    return () => {
+                        setTimeout(() => log("cleanup ended"), 100);
+                    };
+                }, [label]);
+                return null;
+            };`;
+        writeWidgetApp(project, readyPath, content("first"));
+        vi.stubEnv("EXAMPLE_PROFILE", "home");
+
+        await withSession("dev", project.root, readyPath, async () => {
+            const relaunched = ["first home", "cleanup ended", "first work"];
+            await expect.poll(readEvents).toEqual(relaunched);
+            project.write("src/content.tsx", content("second"));
+            await expect.poll(readEvents).toEqual([...relaunched, "second work", "cleanup ended"]);
+        });
+    });
+
+    it("opens the window of a service that relaunches before it renders", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(project, readyPath, "export const Content = () => null;");
+        renameSync(join(project.root, "src/index.tsx"), join(project.root, "src/main.tsx"));
+        project.write(
+            "src/index.tsx",
+            `import { relaunch } from "@gtkx/react";
+            if (process.env.EXAMPLE_PROFILE === "home") {
+                process.env.EXAMPLE_PROFILE = "work";
+                relaunch();
+            } else {
+                await import("./main.tsx");
+            }`,
+        );
+        vi.stubEnv("EXAMPLE_PROFILE", "home");
+
+        await withSession("dev", project.root, readyPath, () => Promise.resolve(), [], ["--gapplication-service"]);
+
+        expect(readFileSync(readyPath, "utf8")).toBe("ready");
     });
 });

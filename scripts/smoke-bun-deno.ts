@@ -10,10 +10,11 @@
  * `untouched-environment/asset-check/dist`, must report that GTK finds the application icon and the
  * font it bundles. `src/fork-check.ts`, built into `fork-check/dist`, must exit with status 0 after
  * printing the reply of the child it forks, whose entry the build emitted and which imports GTKX
- * itself. On Bun, `smoke-bun-arrays.ts` must find a new array in JavaScriptCore's fast storage once
- * wrappers can be collected. On Deno, which runs no collection while a program is idle, the runtime
- * suite's `last-holder.ts`, built into `last-holder/dist`, must see the connections it ignored
- * close. Needs `bun` and `deno` on `PATH`.
+ * itself. `src/relaunch-check.tsx`, built into `relaunch-check/dist`, must open its window again after
+ * it calls `relaunch`. On Bun, `smoke-bun-arrays.ts` must find a new array in JavaScriptCore's fast
+ * storage once wrappers can be collected. On Deno, which runs no collection while a program is idle,
+ * the runtime suite's `last-holder.ts`, built into `last-holder/dist`, must see the connections it
+ * ignored close. Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -31,6 +32,7 @@ const GLIB_EVENTS =
     "idle,microtask,chained microtask,next idle,log writer,timeout,late idle,idle behind redraw,redraw on busy turns\n";
 const ASSETS_FOUND = '{"icon":true,"font":true}\n';
 const FORKED_REPLY = '"beach.png"\n';
+const LAUNCHES = "launched\nrelaunched\n";
 const FAST_ARRAY = "CopyOnWriteArrayWithInt32";
 const CONNECTIONS_CLOSED = "CLOSED";
 const WINDOW_TIMEOUT_MS = 30_000;
@@ -52,6 +54,7 @@ const assetCheckDir = "asset-check/dist";
 const untouchedAssetCheckDir = "untouched-environment/asset-check/dist";
 const forkCheckDir = "fork-check/dist";
 const lastHolderDir = "last-holder/dist";
+const relaunchCheckDir = "relaunch-check/dist";
 const swaymsg = resolveExecutable("swaymsg");
 const runtimes: Runtime[] = [
     { name: "Bun", executable: resolveExecutable("bun"), args: [] },
@@ -179,6 +182,13 @@ const smoke = async (runtime: Runtime): Promise<void> => {
         throw new Error(`${runtime.name} fork check got no reply from its child:\n${forked.output()}`);
     }
     process.stdout.write(`${runtime.name}: a bundled child process imported GTKX and replied\n`);
+
+    const relaunched = start(runtime, resolve(relaunchCheckDir, "bundle.mjs"));
+    await expectExit(relaunched, { code: 0, signal: null }, `${runtime.name} relaunch check`);
+    if (!relaunched.output().endsWith(LAUNCHES)) {
+        throw new Error(`${runtime.name} relaunch check did not start again:\n${relaunched.output()}`);
+    }
+    process.stdout.write(`${runtime.name}: an app that relaunched opened its window again\n`);
 };
 
 const build = (args: string[], what: string): void => {
@@ -196,6 +206,7 @@ build(
 );
 build(["--out", forkCheckDir, "src/fork-check.ts"], "of src/fork-check.ts");
 build(["--out", lastHolderDir, lastHolderCheck], "of last-holder.ts");
+build(["--out", relaunchCheckDir, "src/relaunch-check.tsx"], "of src/relaunch-check.tsx");
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {

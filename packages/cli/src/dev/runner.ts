@@ -66,6 +66,7 @@ type DevRunnerDeps = {
     reportApplicationError(cause: unknown): void;
     watchApplicationRuns(): void;
     watchApplicationShutdown(onShutdown: () => void): void;
+    watchApplicationRelaunch(onRelaunch: (args: string[]) => void): void;
     watchUncaughtErrors(onUncaughtError: (cause: unknown) => void, isShuttingDown: () => boolean): void;
     hasApplicationErrorHandler(): boolean;
     watchWorkerSources(sources: Map<string, WorkerSource>, onChange: (change: WatchedChange) => void): void;
@@ -86,6 +87,7 @@ type DevRunnerDeps = {
     plugins(entryPath: string): Plugin[];
     log(message: string): void;
     announceStarted(): void;
+    announceRelaunch(args: string[]): void;
     exit(code: number): never;
     exitWhenIdle(code: number): void;
     restart(): Promise<never>;
@@ -942,6 +944,12 @@ const stopForApplicationQuit = async (session: DevSession): Promise<void> => {
     await stopWithApplicationStatus(session);
 };
 
+const restartForRelaunch = async (session: DevSession, args: string[]): Promise<void> => {
+    session.deps.log("Application asked to start again");
+    session.deps.announceRelaunch(args);
+    await stopWithApplicationStatus(session);
+};
+
 const settleUnmount = (session: DevSession, wasRefreshing: boolean): void => {
     if (isSessionInactive(session)) {
         return;
@@ -1033,14 +1041,19 @@ const connectLiveApplication = async (session: DevSession, applicationId: string
 };
 
 const attachApplication = async (session: DevSession): Promise<void> => {
-    const { deps, failure } = session;
+    const { controller, deps, failure } = session;
 
-    const liveApplicationId = await deps.waitForApplicationId(APPLICATION_MOUNT_TIMEOUT_MS, () => !failure.isDown());
+    const liveApplicationId = await deps.waitForApplicationId(
+        APPLICATION_MOUNT_TIMEOUT_MS,
+        () => !failure.isDown() && !controller.isShuttingDown(),
+    );
+
+    if (controller.isShuttingDown()) {
+        return;
+    }
 
     if (failure.isDown()) {
-        if (!session.controller.isShuttingDown()) {
-            await startMcpClient(session, deps.mcpApplicationId);
-        }
+        await startMcpClient(session, deps.mcpApplicationId);
 
         return;
     }
@@ -1217,6 +1230,9 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
 
         deps.watchApplicationRuns();
         deps.watchApplicationShutdown(onApplicationShutdown(session));
+        deps.watchApplicationRelaunch((args) => {
+            void restartForRelaunch(session, args);
+        });
         watchProjectFiles(session);
         await loadEntry(session, entryPath, options.storybookConfig);
 

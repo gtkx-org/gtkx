@@ -601,6 +601,44 @@ describe("gtkx dev", () => {
         await expect(start).rejects.toThrow();
     });
 
+    it("only quits an application that relaunches in a test, so the test process ends", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const exitedPath = join(project.root, "exited.txt");
+        project.write(
+            "tests/restart.test.tsx",
+            `import { GtkButton } from "@gtkx/jsx/gtk";
+            import { relaunch } from "@gtkx/react";
+            import { render, screen, userEvent } from "@gtkx/testing";
+            import { writeFileSync } from "node:fs";
+            import { expect, test } from "vitest";
+            test("restarts", async () => {
+                await render(<GtkButton label="Restart Now" onClicked={relaunch} />);
+                await userEvent.click(screen.getByText("Restart Now"));
+                expect(screen.queryByText("Restart Now")).toBeNull();
+                process.once("exit", () => writeFileSync(${JSON.stringify(exitedPath)}, "exited"));
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        await expect.poll(() => existsSync(exitedPath)).toBe(true);
+    });
+
     it("transforms cached modules again when a plugin in gtkx.config.ts changes", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

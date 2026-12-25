@@ -1,5 +1,6 @@
 import type { Component, ErrorInfo, ReactNode, ReactPortal } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
+import { requestRelaunch } from "@gtkx/runtime/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { ConcurrentRoot } from "react-reconciler/constants.js";
 import { injectIntoDevTools } from "./devtools.js";
@@ -167,6 +168,20 @@ const quit = (): typeof Gdk.EVENT_PROPAGATE | typeof Gdk.EVENT_STOP => {
 };
 
 /**
+ * Quits as {@link quit} does, then starts the app again once the process ends. Pending work that keeps the process
+ * running, such as a timer, delays the new start. Under `gtkx dev`, the development server starts the app again.
+ *
+ * The app starts with the arguments and the environment of this process, so a variable set in `process.env` before the
+ * call reaches it. `--gapplication-service` is left out, so an app that D-Bus or autostart launched opens its window.
+ * An app packaged as an AppImage starts from its image. A signal that ends the process, such as `SIGTERM`, cancels the
+ * new start. In a test that imports `@gtkx/testing`, it only quits.
+ */
+const relaunch = (): void => {
+    requestRelaunch();
+    quit();
+};
+
+/**
  * Renders children into a container other than the surrounding tree.
  *
  * @param container The GObject to render into, or {@link rootElement} to render at the top level.
@@ -222,6 +237,7 @@ const commitSync = (fn: () => void): void => {
 export {
     createRoot,
     quit,
+    relaunch,
     onQuit,
     createPortal,
     commitSync,

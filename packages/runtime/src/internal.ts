@@ -186,6 +186,7 @@ export {
 } from "./native-lifetime.js";
 export { initializeWrapper } from "./wrapper-brand.js";
 export { onTerminationSignal } from "./exit-hook.js";
+export { requestRelaunch, setRelaunchHandler } from "./relaunch.js";
 export { keepAlive } from "./keep-alive.js";
 export {
     addWrapperHandler,
