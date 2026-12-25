@@ -92,7 +92,7 @@
         "markdown-table": "^3.1.0",
         "mrmime": "^2.0.1",
         "nypm": "^0.6.12",
-        "oxc-parser": "0.163.0",
+        "oxc-parser": "0.164.0",
         "postcss": "^8.5.35",
         "react-devtools-core": "^8.0.1",
         "react-refresh": "^0.19.0",
@@ -120,7 +120,7 @@
         "test-console": "^2.0.0",
         "@types/test-console": "^2.0.3",
         "@modelcontextprotocol/sdk": "^1.32.3",
-        "oxfmt": "0.83.0",
+        "oxfmt": "0.84.0",
         "ws": "^8.23.4",
         "@types/ws": "^8.18.2"
     },

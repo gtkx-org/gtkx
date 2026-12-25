@@ -64,7 +64,7 @@
         "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
-        "@react-navigation/core": "^7.25.2",
+        "@react-navigation/core": "^7.25.3",
         "@types/react": "catalog:",
         "vitest": "catalog:"
     }
