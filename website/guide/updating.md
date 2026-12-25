@@ -65,6 +65,8 @@ GTKX 2.10 adds to these types, so code that depends on their earlier form can ne
 | `Soup.Auth`                                  | The `Authorization` header of the request                                                                                                                                                                                   |
 | `GstBadAudio.NonstreamAudioDecoder`          | Nothing replaces it.                                                                                                                                                                                                        |
 
+`new Gio.FileInputStream()` and `new Gio.FileOutputStream()` throw an `Error`, `tsc` reports them, and `<GFileInputStream>` and `<GFileOutputStream>` are no longer JSX elements, because neither class implements reading or writing itself. Open a file with the `read`, `create`, `replace` or `appendTo` method of a `Gio.File` instead. The streams that these methods return work as before.
+
 ## Removed in 2.7.2
 
 GTKX 2.7.2 no longer generates `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode`, because they return an address inside the text they are given. Nothing replaces them.
