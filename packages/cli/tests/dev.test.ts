@@ -1928,7 +1928,7 @@ describe("gtkx dev", () => {
         }
     });
 
-    it("imports everything that CommonJS packages export by name in development and production", async () => {
+    it("imports everything that CommonJS packages export, also in workers and forked children, in development and production", async () => {
         using project = createProject();
         const resultPath = join(project.root, "result.json");
         const install = (name: string, source: string) => {
@@ -1943,36 +1943,65 @@ describe("gtkx dev", () => {
         );
         install("server-settings", "module.exports = new (class { get port() { return 8080; } })();");
         install("database", 'module.exports = Promise.resolve("opened");');
-        project.write("src/asn1.ts", 'export * from "asn1";');
+        install("logger", 'for (const name of ["level"]) module.exports[name] = process.env.LOG_LEVEL;');
+        const workerSource = `import { parentPort } from "node:worker_threads";
+            import { imports } from "./imports.ts";
+            parentPort?.postMessage(imports);`;
+        project.write("src/environment.ts", 'process.env.LOG_LEVEL = "debug";');
+        project.write("src/asn1.ts", 'export * from "asn1";\nexport * as all from "asn1";');
         project.write(
-            "src/index.ts",
-            `import asn1, { BerWriter } from "asn1";
+            "src/imports.ts",
+            `import "./environment.ts";
+            import asn1, { BerWriter } from "asn1";
             import * as names from "asn1";
             import database from "database";
-            import { writeFileSync } from "node:fs";
+            import { level } from "logger";
             import { port } from "server-settings";
-            import { BerReader } from "./asn1.ts";
+            import { all, BerReader } from "./asn1.ts";
             const { BerWriter: Imported } = await import("asn1");
-            writeFileSync(
-                ${JSON.stringify(resultPath)},
-                JSON.stringify([
-                    BerWriter(),
-                    BerReader(),
-                    [asn1.BerWriter, names.BerWriter, Imported].every((value) => value === BerWriter),
-                    port,
-                    await database,
-                ]),
-            );`,
+            export const imports = [
+                BerWriter(),
+                BerReader(),
+                [asn1.BerWriter, names.BerWriter, all.BerWriter, Imported].every((value) => value === BerWriter),
+                port,
+                await database,
+                level,
+            ];`,
         );
-        const expected = JSON.stringify(["BerWriter", "BerReader", true, 8080, "opened"]);
-        await withSession("dev", project.root, resultPath, () => {
-            expect(readFileSync(resultPath, "utf8")).toBe(expected);
-            return Promise.resolve();
+        project.write("src/worker.ts", workerSource);
+        project.write("src/child.ts", 'import { imports } from "./imports.ts";\nprocess.send?.(imports);');
+        project.write(
+            "src/index.ts",
+            `import { fork } from "node:child_process";
+            import { once } from "node:events";
+            import { writeFileSync } from "node:fs";
+            import { Worker } from "node:worker_threads";
+            import { imports } from "./imports.ts";
+            const reply = async (source) => {
+                try {
+                    const [message] = await Promise.race([once(source, "message"), once(source, "exit")]);
+                    return message;
+                } catch {
+                    return "failed";
+                }
+            };
+            const worker = await reply(new Worker(new URL("./worker.ts", import.meta.url)));
+            const child = await reply(fork(new URL("./child.ts", import.meta.url)));
+            writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({ app: imports, worker, child }));`,
+        );
+        const result = () => JSON.parse(readFileSync(resultPath, "utf8")) as Record<string, unknown>;
+        const imports = ["BerWriter", "BerReader", true, 8080, "opened", "debug"];
+        const expected = { app: imports, worker: imports, child: imports };
+        await withSession("dev", project.root, resultPath, async () => {
+            expect(result()).toEqual(expected);
+            project.write("src/worker.ts", 'import { Missing } from "asn1";\nconsole.log(Missing);');
+            await expect.poll(result).toEqual({ ...expected, worker: "failed" });
         });
+        project.write("src/worker.ts", workerSource);
         rmSync(resultPath);
         await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")]);
-        expect(readFileSync(resultPath, "utf8")).toBe(expected);
+        expect(result()).toEqual(expected);
     });
 
     it("loads an installed package that imports the bindings without @gtkx/react once in tests", async () => {

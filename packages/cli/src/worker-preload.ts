@@ -6,6 +6,7 @@ import { isMainThread } from "node:worker_threads";
 import { errorCode } from "@gtkx/utils";
 import { lookup } from "mrmime";
 import { workerConfigPath, type WorkerSource, workerSourcesPath } from "./internal/worker-files.js";
+import { importProxyHooks, prepareImports } from "./internal/worker-imports.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
 import { stripQuery } from "./vite-plugins/strip-query.js";
 
@@ -136,15 +137,23 @@ if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
             }
 
             const path = fileURLToPath(url);
+            const isProjectFile = !isDependency(path);
 
-            if (sources !== undefined && !isDependency(path)) {
+            if (sources !== undefined && isProjectFile) {
                 const loaded: WorkerSource = { path, modifiedAt: statSync(path).mtimeMs };
                 writeSync(sources, `${JSON.stringify(loaded)}\n`);
             }
 
             const source = assetModule(url, path);
 
-            return source === undefined ? nextLoad(url, context) : { format: "module", source, shortCircuit: true };
+            if (source !== undefined) {
+                return { format: "module", source, shortCircuit: true };
+            }
+
+            const loaded = nextLoad(url, context);
+
+            return isProjectFile ? prepareImports(url, loaded) : loaded;
         },
     });
+    registerHooks(importProxyHooks);
 }

@@ -1,38 +1,12 @@
 import { styleText } from "node:util";
-import { isRecord, normalizeError } from "@gtkx/utils";
+import { normalizeError } from "@gtkx/utils";
 import { buildErrorMessage, createServerModuleRunner, type DevEnvironment, type EnvironmentModuleGraph } from "vite";
 import { ESModulesEvaluator, type ModuleEvaluator, ssrModuleExportsKey } from "vite/module-runner";
+import { withCommonJsExports } from "../internal/commonjs-exports.js";
 import type { ModuleExports, ModuleLoader } from "../internal/module-loads.js";
 
 type DevModuleLoader = ModuleLoader & {
     close: () => Promise<void>;
-};
-
-const COMMONJS_EXPORTS = "module.exports";
-
-const getAccessors = (source: object): PropertyDescriptorMap =>
-    Object.fromEntries(
-        Object.entries(Object.getOwnPropertyDescriptors(source)).map(([name, { enumerable = false }]) => [
-            name,
-            { enumerable, get: (): unknown => Reflect.get(source, name) },
-        ]),
-    );
-
-/**
- * Adds to the namespace Node gives a CommonJS module the properties of `module.exports` that Node does not find in its
- * source, which the build reads too. A thenable keeps Node's namespace, since loading the module would await it.
- */
-const withCommonJsExports = (namespace: ModuleExports): ModuleExports => {
-    const exports = namespace[COMMONJS_EXPORTS];
-
-    if (!(isRecord(exports) || typeof exports === "function") || "then" in exports) {
-        return namespace;
-    }
-
-    return Object.defineProperties(
-        { __proto__: Reflect.getPrototypeOf(exports) },
-        { ...getAccessors(exports), ...getAccessors(namespace) },
-    );
 };
 
 /**
