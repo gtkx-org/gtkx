@@ -665,6 +665,117 @@ describe("render - Menu change notification", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: next })).toHaveFocus();
     });
 
+    it.each([
+        { kind: "plain entries", due: { label: "Due Date" } },
+        { kind: "a custom item", due: { label: "Due Date", submenu: [{ custom: "calendar" }] } },
+    ])("keeps the open submenu and its focus when the heading of a section with $kind changes", async ({ due }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const Card = ({ heading }: { heading: string }) => (
+            <GtkButton label="Card">
+                <GtkPopoverMenu
+                    ref={ref}
+                    customChildren={{ calendar: <GtkCalendar /> }}
+                    menuModel={<GMenu items={[{ label: heading, section: cardItems("Backlog", due) }]} />}
+                />
+            </GtkButton>
+        );
+        const { rerender } = await render(<Card heading="1 card" />);
+        await act(() => ref.current?.popup());
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Move To" }));
+        await rerender(<Card heading="2 cards" />);
+        expect(itemLabel(requireModel(ref.current), 0)).toBe("2 cards");
+        expect(ref.current?.visibleSubmenu).toBe("Move To");
+        const focus = ref.current?.getRoot()?.getFocus() ?? null;
+
+        if (focus === null) {
+            throw new Error("The menu lost the focus");
+        }
+
+        await userEvent.keyboard(focus, "{ArrowDown}");
+        expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Backlog" })).toHaveFocus();
+    });
+
+    it.each<{ change: string; items: (zoom: string) => MenuItem[] }>([
+        {
+            change: "a section of it",
+            items: (zoom) => [
+                { label: "File", submenu: [{ label: "Open" }, { label: zoom, section: [{ custom: "calendar" }] }] },
+            ],
+        },
+        {
+            change: "another entry of the bar",
+            items: (zoom) => [
+                { label: "File", submenu: [{ label: "Open" }] },
+                { label: zoom, submenu: [{ custom: "calendar" }] },
+            ],
+        },
+    ])("keeps the open menu of a menu bar when $change that holds a custom item changes", async ({ items }) => {
+        const barRef = createRef<Gtk.PopoverMenuBar>();
+        const calendarRef = createRef<Gtk.Calendar>();
+        const Bar = ({ zoom }: { zoom: string }) => (
+            <GtkPopoverMenuBar
+                ref={barRef}
+                customChildren={{ calendar: <GtkCalendar ref={calendarRef} /> }}
+                menuModel={<GMenu items={items(zoom)} />}
+            />
+        );
+        const { rerender } = await render(<Bar zoom="100%" />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
+        await rerender(<Bar zoom="110%" />);
+        expect(screen.getByText("Open")).toBeVisible();
+        expect(screen.queryByText("110%")).not.toBeNull();
+        expect(requireWidget(calendarRef).isAncestor(requireWidget(barRef))).toBe(true);
+    });
+
+    it.each<{ change: string; items: (text: string) => MenuItem[] }>([
+        {
+            change: "an entry that holds a custom item",
+            items: (text) => [
+                { label: "Recent", submenu: [{ label: "Notes" }] },
+                { label: text, section: [{ custom: "calendar" }] },
+            ],
+        },
+        {
+            change: "the heading of its section",
+            items: (text) => [{ label: text, section: [{ label: "Recent", submenu: [{ label: "Notes" }] }] }],
+        },
+    ])("keeps the nested submenu of a menu bar and its focus when $change changes", async ({ items }) => {
+        const Bar = ({ text }: { text: string }) => (
+            <GtkPopoverMenuBar
+                customChildren={{ calendar: <GtkCalendar /> }}
+                menuModel={<GMenu items={[{ label: "File", submenu: items(text) }]} />}
+            />
+        );
+        const { rerender } = await render(<Bar text="100%" />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Recent" }));
+        await rerender(<Bar text="110%" />);
+        expect(screen.queryByText("110%")).not.toBeNull();
+        const entry = screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Notes" });
+        expect(entry).toBeVisible();
+        expect(entry).toHaveFocus();
+    });
+
+    it("shows the submenu the app asks for when the heading of its section changes too", async () => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const Card = ({ heading, submenu }: { heading: string; submenu: string }) => (
+            <GtkButton label="Card">
+                <GtkPopoverMenu
+                    ref={ref}
+                    visibleSubmenu={submenu}
+                    menuModel={
+                        <GMenu items={[{ label: heading, section: cardItems("Backlog", { label: "Due Date" }) }]} />
+                    }
+                />
+            </GtkButton>
+        );
+        const { rerender } = await render(<Card heading="1 card" submenu="main" />);
+        await act(() => ref.current?.popup());
+        await rerender(<Card heading="1 card" submenu="Move To" />);
+        await rerender(<Card heading="2 cards" submenu="Assign To" />);
+        expect(ref.current?.visibleSubmenu).toBe("Assign To");
+    });
+
     it("applies and notifies a change arriving after an unchanged rerender", async () => {
         const { ref, rerender } = await setupDeepMenu();
         await rerender(<DeepMenuApp menuRef={ref} quitLabel="Quit" />);
@@ -1073,6 +1184,29 @@ describe("render - Menu custom children", () => {
             />,
         );
 
+        expect(requireWidget(selectorRef).isAncestor(requireWidget(barRef))).toBe(true);
+    });
+
+    it.each<{ place: string; toEntries: (entries: MenuItem[]) => MenuItem[] }>([
+        { place: "a menu bar", toEntries: (entries) => entries },
+        { place: "a section of a menu bar", toEntries: (entries) => [{ section: entries }] },
+    ])("places a custom child in an entry added to $place", async ({ toEntries }) => {
+        const barRef = createRef<Gtk.PopoverMenuBar>();
+        const selectorRef = createRef<Gtk.Button>();
+        const view: MenuItem = { label: "View", submenu: [{ custom: "theme" }] };
+        const Bar = ({ hasView }: { hasView: boolean }) => (
+            <GtkPopoverMenuBar
+                ref={barRef}
+                menuModel={<GMenu items={toEntries([{ label: "File", submenu: [] }, ...(hasView ? [view] : [])])} />}
+                customChildren={{ theme: <GtkButton ref={selectorRef} label="Theme" /> }}
+            />
+        );
+        const { rerender } = await render(<Bar hasView={false} />);
+        await rerender(<Bar hasView />);
+        expect(requireWidget(selectorRef).isAncestor(requireWidget(barRef))).toBe(true);
+        await rerender(<Bar hasView={false} />);
+        expect(requireWidget(selectorRef).getParent()).toBeNull();
+        await rerender(<Bar hasView />);
         expect(requireWidget(selectorRef).isAncestor(requireWidget(barRef))).toBe(true);
     });
 });

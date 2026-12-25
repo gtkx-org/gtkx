@@ -62,6 +62,7 @@ import {
     registerElements,
 } from "./reconciler/registry.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
+import { keepingPlaces, notePlaces, restorePlaces } from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import {
     recordWhileHidden,
@@ -1084,6 +1085,25 @@ const customChildMenu = (host: CustomChildHost): CustomChildMenu | null => {
     return popover instanceof Gtk.PopoverMenu ? popover : null;
 };
 
+/** The popover menus that hold the entries of `menu`: `menu` itself, or the one each menu bar entry opens. */
+const getPopoverMenus = (menu: CustomChildMenu): Gtk.PopoverMenu[] => {
+    if (menu instanceof Gtk.PopoverMenu) {
+        return [menu];
+    }
+
+    const popovers: Gtk.PopoverMenu[] = [];
+
+    for (let entry = menu.getFirstChild(); entry !== null; entry = entry.getNextSibling()) {
+        const popover = entry.getLastChild();
+
+        if (popover instanceof Gtk.PopoverMenu) {
+            popovers.push(popover);
+        }
+    }
+
+    return popovers;
+};
+
 const linkedMenuModels = (model: Gio.MenuModel, index: number): Gio.MenuModel[] =>
     MENU_LINKS.flatMap((link) => model.getItemLink(index, link) ?? []);
 
@@ -1109,31 +1129,39 @@ const watchLinkedModels = (
     host: CustomChildHost,
     state: CustomChildren,
     model: Gio.MenuModel,
-    position: number,
-    count: number,
+    { position, count, isBar }: { position: number; count: number; isBar: boolean },
 ): void => {
     for (const index of itemRange(position, count)) {
-        for (const linked of linkedMenuModels(model, index)) {
-            watchMenuModel(host, state, linked);
+        for (const link of MENU_LINKS) {
+            const linked = model.getItemLink(index, link);
+
+            if (linked !== null) {
+                watchMenuModel(host, state, linked, isBar && link === Gio.MENU_LINK_SECTION);
+            }
         }
     }
 };
 
-const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio.MenuModel): void => {
+/** With `isBar`, `model` holds entries of a menu bar, whose menus GTK has to add before a custom child can go in one. */
+const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio.MenuModel, isBar: boolean): void => {
     if (state.models.has(model)) {
         return;
     }
 
     state.models.add(model);
-    const handlerId = model.connect("items-changed", (position, _removed, added) => {
-        if (hasCustomItem(model, position, added)) {
-            syncCustomChildren(host, state);
-        } else {
-            watchLinkedModels(host, state, model, position, added);
-        }
-    });
+    const handlerId = model.connect(
+        "items-changed",
+        (position, _removed, added) => {
+            if (hasCustomItem(model, position, added)) {
+                syncCustomChildren(host, state);
+            } else {
+                watchLinkedModels(host, state, model, { position, count: added, isBar });
+            }
+        },
+        isBar,
+    );
     state.connections.push([model, handlerId]);
-    watchLinkedModels(host, state, model, 0, model.getNItems());
+    watchLinkedModels(host, state, model, { position: 0, count: model.getNItems(), isBar });
 };
 
 /**
@@ -1161,25 +1189,6 @@ const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void 
     } finally {
         state.isSyncing = false;
     }
-};
-
-/** Runs `rebuild`, which makes the pages of `menu` anew, and goes back to the submenu that was open with the focus. */
-const keepingSubmenu = (menu: CustomChildMenu, rebuild: () => void): void => {
-    if (!(menu instanceof Gtk.PopoverMenu)) {
-        rebuild();
-
-        return;
-    }
-
-    const { visibleSubmenu } = menu;
-    const hadFocus = (menu.getStateFlags() & Gtk.StateFlags.FOCUS_WITHIN) !== 0;
-    rebuild();
-
-    if (hadFocus) {
-        menu.childFocus(Gtk.DirectionType.TAB_FORWARD);
-    }
-
-    menu.visibleSubmenu = visibleSubmenu;
 };
 
 const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): void => {
@@ -1210,11 +1219,21 @@ const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): v
         return;
     }
 
-    keepingSubmenu(menu, () => {
+    const menus = getPopoverMenus(menu);
+
+    keepingPlaces(menus, () => {
         applyWrite("menuModel", () => {
-            menu.setMenuModel(null);
-            watchMenuModel(host, state, model);
-            menu.setMenuModel(model);
+            const models = menus.map((inner) => inner.getMenuModel());
+
+            for (const inner of menus) {
+                inner.setMenuModel(null);
+            }
+
+            watchMenuModel(host, state, model, menu instanceof Gtk.PopoverMenuBar);
+
+            for (const [index, inner] of menus.entries()) {
+                inner.setMenuModel(models[index] ?? null);
+            }
         });
 
         for (const [child, id] of state.ids) {
@@ -1750,12 +1769,16 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             slot<Gio.Menu, Gio.MenuItem>("children", Gio.MenuItem, {
                 attach: (menu, item, info) => {
                     menu.insertItem(info.index, item);
+                    restorePlaces();
                 },
                 reorder: (menu, item, info) => {
+                    notePlaces(menu, info.previousIndex);
                     menu.remove(info.previousIndex);
                     menu.insertItem(info.index, item);
+                    restorePlaces();
                 },
                 detach: (menu, _item, info) => {
+                    notePlaces(menu, info.index);
                     menu.remove(info.index);
                 },
             }),
