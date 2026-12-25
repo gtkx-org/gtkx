@@ -606,6 +606,75 @@ describe("gtkx dev sessions", () => {
         const output = session.output();
         expect(output.match(/The disk is locked/g)).toHaveLength(1);
         expect(output).toMatch(/at read \(.*\/src\/content\.tsx:2:\d+\)/);
+        expect(output).toMatch(/at load \(.*\/src\/content\.tsx:8:\d+\)/);
+    });
+
+    it("names source lines in the stacks an application reads, traces and handles in development", async () => {
+        using project = createProject();
+        writeWidgetApp(
+            project,
+            join(project.root, "ready.txt"),
+            [
+                `import { Component, type ReactNode, useEffect } from "react";`,
+                `class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {`,
+                `    state = { hasFailed: false };`,
+                `    static getDerivedStateFromError() {`,
+                `        return { hasFailed: true };`,
+                `    }`,
+                `    render() {`,
+                `        return this.state.hasFailed ? null : this.props.children;`,
+                `    }`,
+                `}`,
+                `const Card = () => {`,
+                `    throw new Error("Caught while rendering");`,
+                `};`,
+                `console.log(new Error("Read by the module").stack);`,
+                `process.on("exit", () => console.log(new Error("Read at exit").stack));`,
+                `export const Content = () => {`,
+                `    useEffect(() => {`,
+                `        console.log(new Error("Read by an effect").stack);`,
+                `        const timer = setTimeout(() => {`,
+                `            console.log(new Error("Read by a timer").stack);`,
+                `            console.trace("Traced by a timer");`,
+                `        });`,
+                `        return () => clearTimeout(timer);`,
+                `    }, []);`,
+                `    return <Boundary><Card /></Boundary>;`,
+                `};`,
+            ].join("\n"),
+        );
+        const session = startDevSession(project.root);
+        const lineBelow = (message: string) =>
+            new RegExp(String.raw`${message}\n.*/src/content\.tsx:(\d+):\d+`).exec(session.output())?.[1];
+        await expect.poll(() => lineBelow("Traced by a timer")).toBe("21");
+        await session.stop();
+        await expect.poll(() => lineBelow("Read at exit")).toBe("15");
+        expect(lineBelow("Read by the module")).toBe("14");
+        expect(lineBelow("Caught while rendering")).toBe("12");
+        expect(lineBelow("Read by an effect")).toBe("18");
+        expect(lineBelow("Read by a timer")).toBe("20");
+    });
+
+    it("keeps the stack trace limit of an application whose messages and components it compiles", async () => {
+        using project = createProject();
+        const limitPath = join(project.root, "limit.txt");
+        writeWidgetApp(
+            project,
+            join(project.root, "ready.txt"),
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { t } from "@gtkx/i18n";
+            import { writeFileSync } from "node:fs";
+            import { useEffect, useState } from "react";
+            export const Content = () => {
+                const [name] = useState("Ada");
+                useEffect(() => writeFileSync(${JSON.stringify(limitPath)}, String(Error.stackTraceLimit)), []);
+                return <GtkLabel label={t("Hello, {{name}}!", { name })} />;
+            };`,
+        );
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+        await withSession("dev", project.root, limitPath, async () => {});
+        expect(readFileSync(limitPath, "utf8")).toBe("10");
     });
 
     it("reports each function the React Compiler skips by name, where it stopped, after each save and in a build", async () => {

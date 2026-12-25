@@ -6,8 +6,14 @@ type HostInstance = Parameters<InspectionConfig["getWidgetsForInstance"]>[0];
 
 type DevToolsAgent = {
     addListener(event: "showNativeHighlight", listener: (instances: HostInstance[]) => void): void;
+    addListener(event: "drawTraceUpdates", listener: (updates: { node: HostInstance; color: string }[]) => void): void;
     addListener(
-        event: "hideNativeHighlight" | "startInspectingNative" | "stopInspectingNative" | "shutdown",
+        event:
+            | "hideNativeHighlight"
+            | "disableTraceUpdates"
+            | "startInspectingNative"
+            | "stopInspectingNative"
+            | "shutdown",
         listener: () => void,
     ): void;
     getIDForHostInstance(instance: HostInstance): object | null;
@@ -20,14 +26,26 @@ type DevToolsHook = {
     on(event: "react-devtools", listener: (agent: DevToolsAgent) => void): void;
 };
 
-const RENDERER_PACKAGE_NAME = "@gtkx/react";
-const HIGHLIGHT_CLASS = "gtkx-devtools-highlight";
-const HIGHLIGHT_STYLE = `.${HIGHLIGHT_CLASS} { outline: 2px solid rgb(224, 27, 196); outline-offset: -2px; }`;
-const HIGHLIGHT_PRIORITY = Gtk.STYLE_PROVIDER_PRIORITY_USER + 1;
+type Outline = {
+    cssClass: string;
+    color: string;
+    priority: number;
+};
 
-const highlighted: Map<Gtk.Widget, bigint> = new Map();
+/** The outlined widgets, each with the function that removes its outline. */
+type OutlinedWidgets = Map<Gtk.Widget, () => void>;
+
+const RENDERER_PACKAGE_NAME = "@gtkx/react";
+const HIGHLIGHT: Outline = {
+    cssClass: "gtkx-devtools-highlight",
+    color: "rgb(224, 27, 196)",
+    priority: Gtk.STYLE_PROVIDER_PRIORITY_USER + 2,
+};
+
+const highlighted: OutlinedWidgets = new Map();
+const updated: OutlinedWidgets = new Map();
 const pickers: Map<Gtk.Widget, Gtk.GestureClick> = new Map();
-let highlightStyle: { display: Gdk.Display; provider: Gtk.CssProvider } | null = null;
+const outlineStyles: Map<string, { display: Gdk.Display; provider: Gtk.CssProvider }> = new Map();
 
 const inspectionConfig = (hook: DevToolsHook): InspectionConfig => {
     const config = hook.renderers
@@ -41,47 +59,55 @@ const inspectionConfig = (hook: DevToolsHook): InspectionConfig => {
     return config;
 };
 
-const unhighlight = (widget: Gtk.Widget, handlerId: bigint): void => {
-    widget.disconnect(handlerId);
-    widget.removeCssClass(HIGHLIGHT_CLASS);
-    highlighted.delete(widget);
-};
+/** The outline of a widget that rendered, in the color that React DevTools picks by how often it did. */
+const updateOutline = (color: string): Outline => ({
+    cssClass: `gtkx-devtools-update-${color.slice(1)}`,
+    color,
+    priority: Gtk.STYLE_PROVIDER_PRIORITY_USER + 1,
+});
 
-const clearHighlight = (): void => {
-    for (const [widget, handlerId] of highlighted) {
-        unhighlight(widget, handlerId);
+const clearOutlines = (outlined: OutlinedWidgets): void => {
+    for (const clear of outlined.values()) {
+        clear();
     }
 };
 
-const addHighlightStyle = (display: Gdk.Display): void => {
-    if (highlightStyle !== null) {
+const addOutlineStyle = (display: Gdk.Display, { cssClass, color, priority }: Outline): void => {
+    if (outlineStyles.has(cssClass)) {
         return;
     }
 
     const provider = new Gtk.CssProvider();
-    provider.loadFromString(HIGHLIGHT_STYLE);
-    Gtk.StyleContext.addProviderForDisplay(display, provider, HIGHLIGHT_PRIORITY);
-    highlightStyle = { display, provider };
+    provider.loadFromString(`.${cssClass} { outline: 2px solid ${color}; outline-offset: -2px; }`);
+    Gtk.StyleContext.addProviderForDisplay(display, provider, priority);
+    outlineStyles.set(cssClass, { display, provider });
 };
 
-const removeHighlightStyle = (): void => {
-    if (highlightStyle !== null) {
-        Gtk.StyleContext.removeProviderForDisplay(highlightStyle.display, highlightStyle.provider);
-        highlightStyle = null;
+const removeOutlineStyles = (): void => {
+    for (const { display, provider } of outlineStyles.values()) {
+        Gtk.StyleContext.removeProviderForDisplay(display, provider);
     }
+
+    outlineStyles.clear();
 };
 
-const highlight = (hook: DevToolsHook, instances: HostInstance[]): void => {
-    clearHighlight();
-
+const outlineInstances = (
+    hook: DevToolsHook,
+    outlined: OutlinedWidgets,
+    instances: HostInstance[],
+    outline: Outline,
+): void => {
     for (const widget of instances.flatMap(inspectionConfig(hook).getWidgetsForInstance)) {
-        if (!highlighted.has(widget)) {
-            addHighlightStyle(widget.getDisplay());
-            const handlerId = widget.connect("unmap", () => {
-                unhighlight(widget, handlerId);
-            });
-            widget.addCssClass(HIGHLIGHT_CLASS);
-            highlighted.set(widget, handlerId);
+        if (!outlined.has(widget)) {
+            addOutlineStyle(widget.getDisplay(), outline);
+            widget.addCssClass(outline.cssClass);
+            const clear = (): void => {
+                widget.disconnect(handlerId);
+                widget.removeCssClass(outline.cssClass);
+                outlined.delete(widget);
+            };
+            const handlerId = widget.connect("unmap", clear);
+            outlined.set(widget, clear);
         }
     }
 };
@@ -152,16 +178,30 @@ const startPicking = (hook: DevToolsHook, agent: DevToolsAgent): void => {
 const inspectWithDevTools = (hook: DevToolsHook): void => {
     hook.on("react-devtools", (agent) => {
         agent.addListener("showNativeHighlight", (instances) => {
-            highlight(hook, instances);
+            clearOutlines(highlighted);
+            outlineInstances(hook, highlighted, instances, HIGHLIGHT);
         });
-        agent.addListener("hideNativeHighlight", clearHighlight);
+        agent.addListener("hideNativeHighlight", () => {
+            clearOutlines(highlighted);
+        });
+        agent.addListener("drawTraceUpdates", (updates) => {
+            clearOutlines(updated);
+
+            for (const { node, color } of updates) {
+                outlineInstances(hook, updated, [node], updateOutline(color));
+            }
+        });
+        agent.addListener("disableTraceUpdates", () => {
+            clearOutlines(updated);
+        });
         agent.addListener("startInspectingNative", () => {
             startPicking(hook, agent);
         });
         agent.addListener("stopInspectingNative", stopPicking);
         agent.addListener("shutdown", () => {
-            clearHighlight();
-            removeHighlightStyle();
+            clearOutlines(highlighted);
+            clearOutlines(updated);
+            removeOutlineStyles();
             stopPicking();
         });
     });

@@ -18,16 +18,27 @@ const RECONNECT_DELAY_MS = 2000;
 let socket: WebSocket | null = null;
 let reconnectTimer: NodeJS.Timeout | undefined;
 
-// The backend bundle reads the browser globals `self` and `window`, which Node lacks
-// (https://github.com/react/react/issues/33103). Binding them as parameters instead of globals
-// keeps the application from seeing a `window` and taking browser code paths.
+// The backend finds where an element was created through an Error.prepareStackTrace of its own, which gets positions in
+// the transformed module. Without it the backend parses error.stack, where Node names positions in the source.
+const BackendError = new Proxy(Error, { set: () => true });
+
+// The backend bundle reads browser globals that Node lacks (https://github.com/react/react/issues/33103).
+// Binding them as parameters instead of globals keeps the application from seeing a `window` and taking
+// browser code paths.
 const loadBackend = (): DevToolsBackend => {
     const filename = fileURLToPath(import.meta.resolve("react-devtools-core"));
     const backendModule = { exports: {} };
-    const evaluate = compileFunction(readFileSync(filename, "utf8"), ["module", "exports", "self", "window"], {
+    const globals = {
+        self: globalThis,
+        window: globalThis,
+        requestAnimationFrame: setImmediate,
+        cancelAnimationFrame: clearImmediate,
+        Error: BackendError,
+    };
+    const evaluate = compileFunction(readFileSync(filename, "utf8"), ["module", "exports", ...Object.keys(globals)], {
         filename,
     });
-    evaluate.call(undefined, backendModule, backendModule.exports, globalThis, globalThis);
+    evaluate.call(undefined, backendModule, backendModule.exports, ...Object.values(globals));
 
     return backendModule.exports as DevToolsBackend;
 };

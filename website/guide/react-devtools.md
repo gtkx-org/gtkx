@@ -41,3 +41,5 @@ The **Profiler** tab records renders. Start recording, use the app, then stop to
 Hovering a component in the tree outlines the widgets it renders.
 
 To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the element that created it, such as `GtkButton`, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows and popovers that are open when it starts.
+
+To find needless renders, open **View settings** and turn on **Highlight updates when components render** under **General**. Each widget whose component renders is then outlined for a moment, in teal at first and in yellow when it renders often.

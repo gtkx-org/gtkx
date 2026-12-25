@@ -68,7 +68,7 @@ const babel: { toolchain: Promise<BabelToolchain> | undefined } = { toolchain: u
 
 const loadBabelToolchain = async () => {
     const [core, preset, plugin] = await Promise.all([
-        import("@babel/core"),
+        import("../internal/babel.js"),
         import("@babel/preset-typescript"),
         import("babel-plugin-react-compiler"),
     ]);
