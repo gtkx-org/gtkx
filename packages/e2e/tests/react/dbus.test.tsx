@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import "@gtkx/react";
-import { once } from "@gtkx/runtime";
+import { once, registerClass } from "@gtkx/runtime";
 import { future } from "virtual:gtkx-config";
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 
@@ -556,6 +556,32 @@ describe("exportDBusObject and createDBusProxy", () => {
         );
 
         await expect(getRemoteError(read)).resolves.toBe(FAILED);
+    });
+
+    it("refuses the methods of a registered proxy before initAsync, and lets the handlers it runs call them", async () => {
+        const { service } = await exportShapes();
+        const ShapesProxy = registerClass(class ShapesProxy extends Gio.DBusProxy {}, {
+            typeName: "GtkxInitializedShapesProxy",
+        });
+        const proxy = new ShapesProxy({
+            gConnection: await connect(),
+            gName: service.getUniqueName(),
+            gObjectPath: SHAPES_PATH,
+            gInterfaceName: SHAPES,
+        });
+        const cancelled = new Gio.Cancellable();
+        cancelled.cancel();
+        const counts: unknown[] = [];
+        proxy.on("g-properties-changed", () => {
+            counts.push(proxy.getCachedProperty("Count")?.deepUnpack());
+        });
+
+        expect(() => proxy.getNameOwner()).toThrow(Error);
+        await expect(proxy.initAsync(GLib.PRIORITY_DEFAULT, cancelled)).rejects.toThrow(GLib.Error);
+        expect(() => proxy.getNameOwner()).toThrow(Error);
+        expect(await proxy.initAsync(GLib.PRIORITY_DEFAULT, null)).toBe(true);
+        expect(counts).toEqual([3]);
+        expect(proxy.getNameOwner()).toBe(service.getUniqueName());
     });
 
     it("emits signals with packed arguments", async () => {

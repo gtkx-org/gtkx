@@ -2637,7 +2637,8 @@ gtkx_shapes_hand_fill_gvalue_to_handlers (GtkxShapesSender *sender)
 
 /* An object constructed through GInitable whose hash table property, annotated transfer full, hands each read a new
  * table that only the GValue owns, as g_value_take_boxed does, and whose pointer array properties lend each read the
- * array the object holds and keep a reference to the array written, elements included. */
+ * array the object holds and keep a reference to the array written, elements included. Its finalizer reads what only
+ * init allocates, as the one of UpClient does. */
 
 enum
 {
@@ -2654,6 +2655,7 @@ typedef struct
   GObject parent_instance;
   GHashTable *labels;
   GPtrArray *arrays[N_HOLDER_PROPS];
+  gchar *state;
 } GtkxShapesHolder;
 
 typedef struct
@@ -2664,9 +2666,12 @@ typedef struct
 static gboolean
 gtkx_shapes_holder_initable_init (GInitable *initable, GCancellable *cancellable, GError **error)
 {
-  (void) initable;
+  GtkxShapesHolder *self = (GtkxShapesHolder *) initable;
+
   (void) cancellable;
   (void) error;
+  g_free (self->state);
+  self->state = g_strdup ("initialized");
 
   return TRUE;
 }
@@ -2730,6 +2735,8 @@ gtkx_shapes_holder_finalize (GObject *object)
 {
   GtkxShapesHolder *self = (GtkxShapesHolder *) object;
 
+  self->state[0] = '\0';
+  g_free (self->state);
   g_clear_pointer (&self->labels, g_hash_table_unref);
   for (guint id = HOLDER_PROP_ITEMS; id < N_HOLDER_PROPS; id++)
     g_clear_pointer (&self->arrays[id], g_ptr_array_unref);

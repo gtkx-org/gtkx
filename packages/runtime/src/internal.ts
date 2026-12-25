@@ -83,6 +83,7 @@ export {
 } from "./field.js";
 export { markSyntheticSignalMembers };
 export { fromNative, toNative } from "./native-value.js";
+export { awaitInitialization, runInitialization } from "./initialization.js";
 export { installMixins } from "./mixin.js";
 export {
     type ConstructBinding,
