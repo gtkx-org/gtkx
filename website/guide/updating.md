@@ -49,6 +49,7 @@ GTKX 2.10 adds to these types, so code that depends on their earlier form can ne
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | The setter of `useSetting`, which also takes an updater function                                                                            | Where you take the type of the value from the setter's parameter, take it from the value, as in `typeof name`.         |
 | `toHaveAccessibleState`, `toHaveAccessibleProperty` and `toHaveValue` of `matchers` in `@gtkx/testing`, which also take asymmetric matchers | Assert with `expect`. In a matcher of your own, pass its `this`, as in `matchers.toHaveValue.call(this, received, 3)`. |
+| `submenu` and `section` of an entry in the `items` of a `GMenu`, which also take a `Gio.MenuModel`                                          | Where you read one as an array, check it with `Array.isArray` first.                                                   |
 | `Config` of `@gtkx/testing`, which has the new `isReactStrictMode`                                                                          | Set it in an object that you type as `Config`, or type the object as `Partial<Config>`.                                |
 
 ## Removed in 2.7.2

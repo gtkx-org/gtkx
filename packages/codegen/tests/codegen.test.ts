@@ -8875,7 +8875,7 @@ describe("generated bindings", () => {
             "export const cssClasses = (props: GtkLabelProps): string[] => props.cssClasses ?? [];",
             "export const labels = (props: GtkLabelProps) => props.accessibleLabelledBy?.reverse();",
             "export const marks = (props: GtkScaleProps) => props.marks?.reverse();",
-            "export const submenus = (props: GMenuProps) => props.items?.[0]?.submenu?.reverse();",
+            "export const lines = (props: GtkConstraintLayoutProps) => props.vfl?.[0]?.lines.reverse();",
             "export const types = (props: GtkDropTargetProps) => props.types?.reverse();",
             "export const itemType = (props: GListStoreProps): bigint | undefined => props.itemType;",
             "export const buttons = (props: AlertDialogConstructorProps): string[] => props.buttons ?? [];",
@@ -8904,7 +8904,8 @@ describe("generated bindings", () => {
             import { AdwEnumListModel } from "@gtkx/jsx/adw";
             import { GListStore, type GListStoreProps, GMenu, type GMenuProps } from "@gtkx/jsx/gio";
             import {
-                GtkDropTarget, type GtkDropTargetProps, GtkLabel, type GtkLabelProps, GtkScale, type GtkScaleProps,
+                type GtkConstraintLayoutProps, GtkDropTarget, type GtkDropTargetProps, GtkLabel, type GtkLabelProps,
+                GtkScale, type GtkScaleProps,
             } from "@gtkx/jsx/gtk";
             declare const bus: DBusConnection;
             const XML = \`<node><interface name="a.B"><property name="Names" type="as" access="readwrite"/></interface></node>\`;
@@ -11115,7 +11116,7 @@ describe("built-in element reference", () => {
         );
         expect(block("gtk", "level-bar", "offsets")).toContain("- `value?: number`: Upper bound of that interval");
         expect(block("gtk", "constraint-layout", "vfl")).toContain("- `views?: Map<string, Gtk.ConstraintTarget>`");
-        expect(block("gio", "menu", "items")).toContain("- `submenu?: MenuItem[]`");
+        expect(block("gio", "menu", "items")).toContain("- `submenu?: MenuItem[] | NativeInstance<Gio.MenuModel>`");
         expect(block("gio", "menu", "items")).toContain("- `hiddenWhen?:");
         expect(block("gtk", "widget", "style")).not.toContain("- `");
         expect(block("adw", "alert-dialog", "responses")).toContain("- `appearance?: Adw.ResponseAppearance`");

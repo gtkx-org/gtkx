@@ -9,6 +9,7 @@ export { useHeaderFactory, useItemFactory } from "./item-factory.js";
 export { ListItemFactory } from "./list-item-factory.js";
 export { ItemObject, useListModel } from "./list-model.js";
 export { ListView } from "./list-view.js";
+export { ParameterAction } from "./parameter-action.js";
 export { scrollToItem } from "./scroll-to-item.js";
 export { StatefulAction } from "./stateful-action.js";
 export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
@@ -47,6 +48,7 @@ export type {
     ListSectionRenderer,
     ListViewOwnProps,
     ListViewProps,
+    ParameterActionProps,
     RecyclingProps,
     RowMenuProps,
     RowPropsProps,

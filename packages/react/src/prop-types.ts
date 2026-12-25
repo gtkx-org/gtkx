@@ -25,11 +25,16 @@ type MenuItemAttributes = {
     label?: string | null;
     /**
      * Detailed action name the entry activates, ignored when `submenu` or `section` is given. An action with a
-     * parameter takes its target in the name, as in `win.open('todo.md')`, and `Gio.Action.printDetailedName` writes
-     * that name for a target that holds quotes. A name GLib cannot parse throws. The entry is greyed out while the
-     * action is disabled.
+     * parameter takes it in `target`, or in the name as GVariant text, as in `win.open('todo.md')`. A name GLib cannot
+     * parse throws. The entry is greyed out while the action is disabled, or when the type of the target is not the
+     * action's parameter type.
      */
     action?: string | null;
+    /**
+     * Value the entry passes to its action as the parameter, as `actionTarget` does on a button. It replaces a target
+     * written in `action`, where the spelling of a number sets its type: `2` is an int32 and `2.0` a double.
+     */
+    target?: GLib.Variant | null;
     /**
      * ID of a widget placed in the entry instead of a label: the `customChildren` key of the
      * `GtkPopoverMenu`, `GtkPopoverMenuBar` or `GtkMenuButton` showing the menu.
@@ -61,10 +66,13 @@ type MenuItemAttributes = {
 
 /** One entry of a `GMenu`'s `items` prop; `submenu` and `section` nest further menus. */
 type MenuItem = MenuItemAttributes & {
-    /** Entries of a separate menu the labelled entry opens. */
-    submenu?: ArrayProp<MenuItem>;
-    /** Entries appended below the label as an inline section, used only when `submenu` is absent. */
-    section?: ArrayProp<MenuItem>;
+    /** Entries of a separate menu the labelled entry opens, or an existing model of that menu. */
+    submenu?: ArrayProp<MenuItem> | NativeInstance<Gio.MenuModel>;
+    /**
+     * Entries appended below the label as an inline section, or an existing model that holds them, such as one a
+     * library returns. Used only when `submenu` is absent.
+     */
+    section?: ArrayProp<MenuItem> | NativeInstance<Gio.MenuModel>;
 };
 
 /** One Visual Format Language block applied to a `Gtk.ConstraintLayout`. */
@@ -385,12 +393,16 @@ type MenuProps = {
  */
 type MenuItemProps = MenuItemAttributes & {
     /**
-     * `GMenu` that the entry opens. An element of another type or with another `key` replaces the entry. A component
-     * passed here must render its `GMenu` from the start and keep it, because the entry does not follow a later one.
+     * `GMenu` that the entry opens, or an existing model. Another model, or an element of another type or with another
+     * `key`, replaces the entry. A component passed here must render its `GMenu` from the start and keep it, because
+     * the entry does not follow a later one.
      */
-    submenu?: SlotNode;
-    /** `GMenu` whose entries the menu shows below the label, as a section. The rules of `submenu` apply to it too. */
-    section?: SlotNode;
+    submenu?: SlotNode | NativeInstance<Gio.MenuModel>;
+    /**
+     * `GMenu` or existing model whose entries the menu shows below the label, as a section. The rules of `submenu`
+     * apply to it too.
+     */
+    section?: SlotNode | NativeInstance<Gio.MenuModel>;
 };
 
 /** Props of an element whose generated menu shows widgets in its `custom` items. */

@@ -1,4 +1,5 @@
 import { Children, createElement, Fragment, isValidElement, type ReactNode } from "react";
+import type { NativeInstance } from "@gtkx/runtime";
 import * as Gio from "@gtkx/gi/gio";
 import type { ChildrenProps, CustomChildrenProps, MenuItem, MenuItemProps, MenuProps } from "../prop-types.js";
 import type { Props } from "../reconciler/registry.js";
@@ -13,9 +14,13 @@ const customChildSlot = (id: string): string => `${CUSTOM_CHILD_SLOT_PREFIX}${id
 const customChildId = (slot: string): string | null =>
     slot.startsWith(CUSTOM_CHILD_SLOT_PREFIX) ? slot.slice(CUSTOM_CHILD_SLOT_PREFIX.length) : null;
 
-/** The type and key of each element in a link, by which React keeps the menu that the element renders. */
-const getLinkIdentity = (link: ReactNode): unknown[] =>
-    Children.toArray(link).flatMap((child) => (isValidElement(child) ? [child.type, child.key] : []));
+const isMenuModel = (link: unknown): link is NativeInstance<Gio.MenuModel> => link instanceof Gio.MenuModel;
+
+/** The model in a link, or the type and key of each element, by which React keeps the menu that the element renders. */
+const getLinkIdentity = (link: MenuItemProps["submenu"]): unknown[] =>
+    isMenuModel(link)
+        ? [link]
+        : Children.toArray(link).flatMap((child) => (isValidElement(child) ? [child.type, child.key] : []));
 
 const createMenuItemComponent = (Component: NamedComponent<Props>): NamedComponent<MenuItemProps> => {
     const MenuItem = (props: MenuItemProps & Props): ReactNode => {
@@ -28,13 +33,13 @@ const createMenuItemComponent = (Component: NamedComponent<Props>): NamedCompone
     return nameComponent(MenuItem, Component.displayName);
 };
 
-const Item: NamedComponent<MenuItemProps> = createElementComponent("GMenuItem", Gio.MenuItem);
+const Item: NamedComponent<MenuItemProps> = createMenuItemComponent(createElementComponent("GMenuItem", Gio.MenuItem));
 
 const createItemKeys = (items: readonly MenuItem[]): string[] => {
     const counts: Map<string, number> = new Map();
 
-    return items.map(({ submenu, section, ...attributes }) => {
-        const entry = JSON.stringify([attributes, submenu !== undefined, section !== undefined]);
+    return items.map(({ target, submenu, section, ...attributes }) => {
+        const entry = JSON.stringify([attributes, target?.print(true), submenu !== undefined, section !== undefined]);
         const occurrence = counts.get(entry) ?? 0;
         counts.set(entry, occurrence + 1);
 
@@ -43,6 +48,9 @@ const createItemKeys = (items: readonly MenuItem[]): string[] => {
 };
 
 const createMenuComponent = (Component: NamedComponent<Props>): NamedComponent<MenuProps> => {
+    const renderLink = (link: MenuItem["submenu"]): MenuItemProps["submenu"] =>
+        link === undefined || isMenuModel(link) ? link : <Menu items={link} />;
+
     const Menu = ({ items, children, ...props }: MenuProps): ReactNode => {
         const keys = createItemKeys(items ?? []);
 
@@ -55,10 +63,8 @@ const createMenuComponent = (Component: NamedComponent<Props>): NamedComponent<M
                             key={keys[index]}
                             {...attributes}
                             action={submenu === undefined && section === undefined ? (action ?? null) : null}
-                            submenu={submenu === undefined ? undefined : <Menu items={submenu} />}
-                            section={
-                                submenu === undefined && section !== undefined ? <Menu items={section} /> : undefined
-                            }
+                            submenu={renderLink(submenu)}
+                            section={submenu === undefined ? renderLink(section) : undefined}
                         />
                     ))}
                     <>{children}</>

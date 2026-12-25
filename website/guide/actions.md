@@ -49,24 +49,17 @@ export const Window = () => {
 
 ### Parameters and state
 
-An action with a `parameterType` receives a `GLib.Variant` when activated. Menu items and buttons pass it as their target:
+An action can take a parameter, which menu items and buttons pass as their target. Declare it with `ParameterAction` from [`@gtkx/components`](/guide/components). Its `parameterType` is a [GVariant type string](https://docs.gtk.org/glib/struct.VariantType.html), and `onActivate` receives the parameter as a plain value:
 
 ```tsx
-import * as GLib from "@gtkx/gi/glib";
-import { GSimpleAction } from "@gtkx/jsx/gio";
+import { ParameterAction } from "@gtkx/components";
 
 export const OpenAction = ({ onOpen }: { onOpen: (name: string) => void }) => (
-    <GSimpleAction
-        name="open"
-        parameterType={GLib.VariantType.new("s")}
-        onActivate={(parameter) => {
-            if (parameter !== null) onOpen(parameter.getString()[0]);
-        }}
-    />
+    <ParameterAction name="open" parameterType="s" onActivate={onOpen} />
 );
 ```
 
-An action with a state is a toggle or a choice. `StatefulAction` from [`@gtkx/components`](/guide/components) takes the state as a plain value. Render it from React and update it in `onStateChange`, which receives the requested value. A menu item shows a boolean state as a check box:
+An action with a state is a toggle or a choice. `StatefulAction` takes the state as a plain value. Render it from React and update it in `onStateChange`, which receives the requested value. A menu item shows a boolean state as a check box:
 
 ```tsx
 import { StatefulAction } from "@gtkx/components";
@@ -130,6 +123,25 @@ export const NoteTab = ({
     <img class="result-dark" src="/figures/guide-actions-main-menu-dark.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open below the menu button in the sidebar's header bar: New Note with Ctrl+N, a checked Show Preview, a separator, Keyboard Shortcuts with Ctrl+?, and About Notes." />
     <figcaption>Captured from the sample above, in a window that declares its actions and their accelerators. The check mark is the state of <code>win.preview</code>.</figcaption>
 </figure>
+
+An item passes its action a parameter as `target`, a `GLib.Variant` of the action's parameter type:
+
+```tsx
+import * as GLib from "@gtkx/gi/glib";
+import { GMenu } from "@gtkx/jsx/gio";
+
+export const RecentMenu = ({ names }: { names: string[] }) => (
+    <GMenu
+        items={names.map((name) => ({
+            label: name,
+            action: "win.open",
+            target: GLib.Variant.newString(name),
+        }))}
+    />
+);
+```
+
+The `section` or `submenu` of an item can also be a `Gio.MenuModel` that already exists, such as the menu of corrections that a spell-checking library returns.
 
 A `GtkMenuButton` builds its popover and every item as soon as it has the model. In a list, let the rows share one menu or build a row's menu only when it opens, as [Row menus](/guide/components#row-menus) shows.
 
