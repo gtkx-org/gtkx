@@ -214,23 +214,103 @@ function testGroups<T extends GroupedButton>(
         expect(findGroups(buttons)).toEqual(groups);
     });
 
-    it("deselects the button of its new group when it moves and becomes active in one commit", async () => {
-        const refs = [createRef<T>(), createRef<T>(), createRef<T>()] as const;
-        const [old, next, moved] = refs;
+    it.each<{ order: string; propsFor: (group: T | null, isActive: boolean) => Omit<GroupProps<T>, "ref"> }>([
+        { order: "group comes first", propsFor: (group, active) => ({ group, active }) },
+        { order: "active comes first", propsFor: (group, active) => ({ active, group }) },
+    ])(
+        "deselects only the button of its new group when it moves and becomes active and $order",
+        async ({ propsFor }) => {
+            const refs = [createRef<T>(), createRef<T>(), createRef<T>()] as const;
+            const [old, next, moved] = refs;
+            const view = (group: RefObject<T | null>, isActive: boolean): ReactNode => (
+                <GtkBox>
+                    <Button ref={old} />
+                    <Button ref={next} />
+                    <Button ref={moved} {...propsFor(group.current, isActive)} />
+                </GtkBox>
+            );
+            const { rerender } = await render(view(old, false));
+            await rerender(view(old, false));
+            mounted(old).setActive(true);
+            mounted(next).setActive(true);
+            await rerender(view(next, true));
+
+            expect(refs.map((ref) => mounted(ref).getActive())).toEqual([true, false, true]);
+        },
+    );
+
+    it.each([
+        { order: "before", isFirst: true },
+        { order: "after", isFirst: false },
+    ])("is deselected by a button that becomes active $order it in the group it moves to", async ({ isFirst }) => {
+        const [old, next, moved] = [createRef<T>(), createRef<T>(), createRef<T>()];
         const view = (group: RefObject<T | null>, isActive: boolean): ReactNode => (
             <GtkBox>
                 <Button ref={old} />
-                <Button ref={next} />
-                <Button ref={moved} group={group.current} active={isActive} />
+                {isFirst && <Button key="next" ref={next} active={isActive} />}
+                <Button ref={moved} group={group.current} />
+                {!isFirst && <Button key="next" ref={next} active={isActive} />}
             </GtkBox>
         );
         const { rerender } = await render(view(old, false));
         await rerender(view(old, false));
-        mounted(old).setActive(true);
-        mounted(next).setActive(true);
+        mounted(moved).setActive(true);
         await rerender(view(next, true));
 
-        expect(refs.map((ref) => mounted(ref).getActive())).toEqual([true, false, true]);
+        expect([old, next, moved].map((ref) => mounted(ref).getActive())).toEqual([false, true, false]);
+    });
+
+    it("deselects the button of the group that the one it names moves to", async () => {
+        const [target, named, follower] = [createRef<T>(), createRef<T>(), createRef<T>()];
+        const view = (hasMoved: boolean): ReactNode => (
+            <GtkBox>
+                <Button ref={target} />
+                <Button ref={named} group={hasMoved ? target.current : null} />
+                <Button ref={follower} group={named.current} active={hasMoved} />
+            </GtkBox>
+        );
+        const { rerender } = await render(view(false));
+        await rerender(view(false));
+        mounted(target).setActive(true);
+        await rerender(view(true));
+
+        expect([target, named, follower].map((ref) => mounted(ref).getActive())).toEqual([false, false, true]);
+    });
+
+    it("deselects the active button of the group it mounts active into", async () => {
+        const [selected, added] = [createRef<T>(), createRef<T>()];
+        const view = (isAdded: boolean): ReactNode => (
+            <GtkBox>
+                <Button ref={selected} />
+                {isAdded && <Button ref={added} group={selected.current} active />}
+            </GtkBox>
+        );
+        const { rerender } = await render(view(false));
+        mounted(selected).setActive(true);
+        await rerender(view(true));
+
+        expect([selected, added].map((ref) => mounted(ref).getActive())).toEqual([false, true]);
+    });
+
+    it.each([
+        { state: "its active prop keeps it active", active: true },
+        { state: "the user activated it", active: undefined },
+    ])("deselects the active button of the group it moves to while $state", async ({ active }) => {
+        const [old, next, moved] = [createRef<T>(), createRef<T>(), createRef<T>()];
+        const view = (group: RefObject<T | null>): ReactNode => (
+            <GtkBox>
+                <Button ref={old} />
+                <Button ref={next} />
+                <Button ref={moved} group={group.current} active={active} />
+            </GtkBox>
+        );
+        const { rerender } = await render(view(old));
+        await rerender(view(old));
+        mounted(next).setActive(true);
+        mounted(moved).setActive(true);
+        await rerender(view(next));
+
+        expect([old, next, moved].map((ref) => mounted(ref).getActive())).toEqual([false, false, true]);
     });
 
     it("hands the error of a group of the wrong type to the nearest error boundary", async () => {

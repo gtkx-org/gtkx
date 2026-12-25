@@ -20,6 +20,7 @@ import {
     GtkStack,
     GtkStackPage,
     type GtkWidgetProps,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
@@ -110,6 +111,29 @@ describe("a widget given to a widget prop", () => {
         const { rerender } = await render(<GtkPaned key="a" startChild={held} />);
         await rerender(<GtkPaned key="b" startChild={held} />);
         expect(held.getRoot()).not.toBeNull();
+    });
+
+    it.each([
+        { change: "replaces the one it was the titlebar of", isRemovedFirst: false },
+        { change: "mounts after the one it was the titlebar of is gone", isRemovedFirst: true },
+    ])("becomes the titlebar of a window that $change", async ({ isRemovedFirst }) => {
+        const window = createRef<Gtk.Window>();
+        const held = label("held");
+        const ui = (key: string) => <GtkWindow key={key} ref={window} titlebar={held} visible />;
+        const { rerender } = await render(ui("a"));
+        const replaced = window.current;
+        const criticals = await collectCriticals(async () => {
+            if (isRemovedFirst) {
+                await rerender(null);
+            }
+
+            await rerender(ui("b"));
+        });
+        expect(window.current).not.toBe(replaced);
+        expect(window.current?.getTitlebar()).toBe(held);
+        expect(held.getRoot()).toBe(window.current);
+        expect(held.getMapped()).toBe(true);
+        expect(criticals).toEqual([]);
     });
 
     it("comes back with an element that mounts again", async () => {

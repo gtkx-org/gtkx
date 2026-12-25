@@ -112,6 +112,7 @@ const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const VISIBLE_PROP = "visible";
 const GROUP_PROP = "group";
+const ACTIVE_PROP = "active";
 const TITLEBAR_PROP = "titlebar";
 const LAYOUT_MANAGER_PROP = "layoutManager";
 const PAGE_NAME_PROP = "name";
@@ -138,6 +139,7 @@ const placedPositions: Map<ElementNode, Set<string>> = new Map();
 const changedElements: Set<ElementNode> = new Set();
 const groupedButtons: Set<ElementNode> = new Set();
 const changedGroups: Map<unknown, ElementNode> = new Map();
+const changedActives: Set<ElementNode> = new Set();
 const heldProps: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const leftHolders: WeakMap<Gtk.Widget | Gtk.LayoutManager, LeftHolder[]> = new WeakMap();
 const pendingHandovers: Map<ElementNode, Map<string, Handover>> = new Map();
@@ -651,6 +653,13 @@ const isEntryBufferText = (
 ): node is ElementNode & { object: Gtk.EntryBuffer; bufferEditable: Gtk.Editable } =>
     name === TEXT_PROP && node.object instanceof Gtk.EntryBuffer && node.bufferEditable !== null;
 
+/**
+ * Whether `value`, given to `name`, would show the window of `node` before React commits it. {@link flushDependentProps}
+ * shows it once the commit has placed its titlebar, which GTK gives a realized window only with a warning.
+ */
+const showsUncommittedWindow = (node: ElementNode, name: string, value: unknown): boolean =>
+    name === VISIBLE_PROP && value === true && node.object instanceof Gtk.Window && isUncommitted(node);
+
 const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consumed: Set<string>): void => {
     const { name, value, prevValue } = delta;
 
@@ -686,8 +695,20 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
         return;
     }
 
+    if (showsUncommittedWindow(node, name, value)) {
+        return;
+    }
+
     if (value instanceof GObject.Object || prevValue instanceof GObject.Object) {
         placeObjectProp(node, info, delta);
+
+        return;
+    }
+
+    if (name === ACTIVE_PROP && isGroupedButton(node.object)) {
+        if (!isUncommitted(node)) {
+            changedActives.add(node);
+        }
 
         return;
     }
@@ -727,10 +748,27 @@ const joinGroup = (button: unknown): void => {
     writeGroup(node, node.props[GROUP_PROP]);
 };
 
+const writeActive = (node: ElementNode, value: unknown): void => {
+    runCommitWork(node, () => {
+        writeRendered(node, typeInfoFor(node.typeName), ACTIVE_PROP, value);
+    });
+};
+
+/**
+ * Whether the button of `node` is active and nothing else in the commit writes its `active`: the prop has not changed,
+ * and {@link flushControlledProps} does not write it as a controlled one.
+ */
+const keepsActive = (node: ElementNode): boolean =>
+    Reflect.get(node.object, ACTIVE_PROP) === true &&
+    !changedActives.has(node) &&
+    (node.props[ACTIVE_PROP] === undefined || !Object.hasOwn(typeInfoFor(node.typeName).controlledProps, ACTIVE_PROP));
+
 /**
  * Regroups the check and toggle buttons whose `group` prop the commit changed, and those that name one of them. Every
  * one of them leaves its group first, and the button that another one names joins before it, so the groups depend only
- * on the props and not on the order React updates the buttons in.
+ * on the props and not on the order React updates the buttons in. GTK deselects the others of a group when a button
+ * becomes active, not when an active one joins, so they join inactive. Those that were active then become so again, and
+ * the `active` props that the commit changed are written last.
  */
 const flushGroups = (): void => {
     for (const button of changedGroups.keys()) {
@@ -741,13 +779,24 @@ const flushGroups = (): void => {
         }
     }
 
+    const kept = [...changedGroups.values()].filter(keepsActive);
+
     for (const node of changedGroups.values()) {
+        writeActive(node, false);
         writeGroup(node, null);
     }
 
     for (const button of changedGroups.keys()) {
         joinGroup(button);
     }
+
+    for (const node of kept) {
+        writeActive(node, true);
+    }
+
+    drain(changedActives, (node) => {
+        writeActive(node, node.props[ACTIVE_PROP]);
+    });
 };
 
 /** Whether `value` is a widget or a layout manager in a place of its own, of which it has one at a time. */
@@ -838,14 +887,13 @@ const yieldNames = (node: ElementNode): void => {
 
 /**
  * Records the widgets and layout managers that the props of `node`, which React removes, hold. They stay there, since
- * a removed element such as a visible navigation page can remain on screen, until another element takes them. A window
- * keeps its titlebar, which GTK takes off a realized window only with a warning.
+ * a removed element such as a visible navigation page can remain on screen, until another element takes them.
  */
 const leaveHeldValues = (node: ElementNode): void => {
     for (const name of heldProps.get(node) ?? []) {
         const value = node.props[name];
 
-        if (isHeld(value) && !(name === TITLEBAR_PROP && node.object instanceof Gtk.Window)) {
+        if (isHeld(value)) {
             leftHolders.getOrInsertComputed(value, () => []).push({ holder: new WeakRef(node.object), name });
         }
     }
@@ -868,13 +916,20 @@ const releaseFunctions = (node: ElementNode): void => {
     }
 };
 
-/** Takes `value` out of the removed elements that {@link leaveHeldValues} recorded for it. */
+/**
+ * Takes `value` out of the removed elements that {@link leaveHeldValues} recorded for it. A window is unrealized first
+ * when `value` is its titlebar, which GTK takes off a realized window only with a warning.
+ */
 const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
     for (const { holder, name } of leftHolders.get(value) ?? []) {
         const object = holder.deref();
 
         if (object !== undefined) {
             applyMutation(() => {
+                if (name === TITLEBAR_PROP && object instanceof Gtk.Window) {
+                    object.unrealize();
+                }
+
                 writeValue(object, name, null);
             });
         }
@@ -1226,6 +1281,7 @@ const discardAccessible = (node: ElementNode): void => {
     changedElements.delete(node);
     groupedButtons.delete(node);
     changedGroups.delete(node.object);
+    changedActives.delete(node);
 };
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;

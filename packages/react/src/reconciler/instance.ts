@@ -26,7 +26,8 @@ const isClaimedByWidget = (value: unknown): boolean =>
 /**
  * The props an object of `info`'s type is constructed with. A widget, layout manager or application waits for the
  * element's commit unless only construction takes it, so a render React abandons leaves it free for the render React
- * tries next.
+ * tries next. So does the `active` of a button with a `group`: GTK deselects the others of a group when a button becomes
+ * active, not when an active one joins.
  */
 const constructInput = (info: TypeInfo, props: Props): Props =>
     pickBy(
@@ -34,6 +35,7 @@ const constructInput = (info: TypeInfo, props: Props): Props =>
         (value, name) =>
             value !== undefined &&
             !APPLIED_AFTER_CONSTRUCTION.has(name) &&
+            !(name === "active" && props.group instanceof Gtk.Widget) &&
             !info.childNamingProps.has(name) &&
             !info.anchoredProps.has(name) &&
             (info.createProps.has(name) ||
