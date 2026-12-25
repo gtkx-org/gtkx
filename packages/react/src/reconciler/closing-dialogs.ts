@@ -1,6 +1,8 @@
-import type * as Adw from "@gtkx/gi/adw";
-import type * as Gtk from "@gtkx/gi/gtk";
+import type * as GObject from "@gtkx/gi/gobject";
+import * as Adw from "@gtkx/gi/adw";
+import * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal } from "@gtkx/runtime";
+import { setObjectProperty } from "@gtkx/runtime/internal";
 import type { AnyNode } from "./node.js";
 import { removedWidgets } from "./focus.js";
 import { applyMutation } from "./signals.js";
@@ -48,9 +50,42 @@ const closeWidget = (widget: Gtk.Widget, close: () => void): void => {
     }
 };
 
+/** The window that goes with `object`: a window itself, or the one libadwaita makes for a dialog it shows alone. */
+const findOwnWindow = (object: GObject.Object): Gtk.Window | null => {
+    const window = object instanceof Adw.Dialog ? object.getParent() : object;
+
+    return window instanceof Gtk.Window ? window : null;
+};
+
+/** Closes the sheet that shows `dialog` over a window of the app, as Escape does. */
+const closeSheet = (dialog: Adw.Dialog): void => {
+    for (let child = dialog.getFirstChild(); child !== null; child = child.getNextSibling()) {
+        const sheet = child instanceof Adw.BreakpointBin ? child.getChild() : null;
+
+        if (sheet !== null) {
+            setObjectProperty(sheet, "open", false);
+        }
+    }
+};
+
+/**
+ * Takes `dialog` off the screen in a way that lets {@link presentDialog} show it again. A dialog in a window of its own
+ * keeps that window, hidden, until React removes it.
+ *
+ * TODO: after `adw_dialog_force_close` closed a dialog, libadwaita 1.9 gives it no focus when it is presented again,
+ * never opens it if it had not opened yet, and shows a destroyed window if it had one of its own. Call that function
+ * here once a libadwaita release resets what it leaves behind and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/3185
+ */
 const closeDialog = (dialog: Adw.Dialog): void => {
     closeWidget(dialog, () => {
-        dialog.forceClose();
+        const window = findOwnWindow(dialog);
+
+        if (window !== null) {
+            window.setVisible(false);
+        } else if (dialog.getParent() !== null) {
+            closeSheet(dialog);
+        }
     });
 };
 
@@ -84,4 +119,13 @@ const settleClosingWidgets = (): void => {
     unmountingWidgets.clear();
 };
 
-export { closeDialog, closeWidget, finishClosing, isClosing, presentDialog, removeOnceClosed, settleClosingWidgets };
+export {
+    closeDialog,
+    closeWidget,
+    findOwnWindow,
+    finishClosing,
+    isClosing,
+    presentDialog,
+    removeOnceClosed,
+    settleClosingWidgets,
+};

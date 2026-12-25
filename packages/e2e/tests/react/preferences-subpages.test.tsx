@@ -17,6 +17,7 @@ import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { Activity, createRef, type ReactNode, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
+import { findShownDialog } from "../helpers/shown-dialog.js";
 
 type SubpageProps = { title: string; tag?: string; onPopped?: (() => void) | undefined };
 type SettingsProps = { isOpen?: boolean; children?: ReactNode };
@@ -241,15 +242,12 @@ describe("the subpages of a preferences dialog", () => {
         );
         const { rerender } = await renderSettings(settings(true), true);
         const content = await screen.findByText("About Ada");
-        const closing = dialog.current;
-        await waitFor(() => {
-            expect(closing?.getChild()?.getOpacity()).toBe(1);
-        });
+        const closing = await findShownDialog(content);
         const view = findView("Ada");
 
         await rerender(settings(false));
 
-        expect(closing?.getMapped()).toBe(true);
+        expect(closing.getMapped()).toBe(true);
         expect(view.getVisiblePage()?.getTitle()).toBe("Ada");
         expect(content.getMapped()).toBe(true);
         await waitFor(() => {
