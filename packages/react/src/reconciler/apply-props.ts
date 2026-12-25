@@ -1,10 +1,11 @@
 import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
-import type * as Gio from "@gtkx/gi/gio";
 import * as Adw from "@gtkx/gi/adw";
+import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import * as Pango from "@gtkx/gi/pango";
 import {
     coerceProperty,
     getInstanceType,
@@ -350,6 +351,23 @@ const isReservedName = (name: string, info: TypeInfo): boolean =>
 const isSkippedValueName = (name: string, info: TypeInfo, consumed: Set<string>): boolean =>
     isReservedName(name, info) || consumed.has(name);
 
+/**
+ * TODO: GTK 4.22 logs criticals when one of these props is set to `null`, so clear it another way. Set the `null` once a
+ * GTK release takes it and GTKX requires it.
+ */
+const writeProperty = (object: GObject.Object, name: string, value: unknown): void => {
+    if (value === null && name === "extraMenu" && object instanceof Gtk.Entry) {
+        object.setExtraMenu(new Gio.Menu());
+    } else if (value === null && name === "tabs" && object instanceof Gtk.Label) {
+        object.setTabs(Pango.TabArray.new(0, false));
+    } else if (value === null && name === "widget" && object instanceof Gtk.TreeViewColumn) {
+        object.setWidget(new Gtk.Label());
+        object.setWidget(null);
+    } else {
+        Reflect.set(object, name, value);
+    }
+};
+
 const writeValue = (object: GObject.Object, name: string, value: unknown): void => {
     if (hasSameText(object, name, value) || recordWhileHidden(object, name, value)) {
         return;
@@ -366,7 +384,9 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
             } else if (name === EDITING_PROP && object instanceof Gtk.EditableLabel && value === true) {
                 startEditing(object);
             } else {
-                keepingMenuPlace(object, name, () => Reflect.set(object, name, coerceProperty(object, name, value)));
+                keepingMenuPlace(object, name, () => {
+                    writeProperty(object, name, coerceProperty(object, name, value));
+                });
             }
         });
     });
@@ -401,8 +421,12 @@ const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void 
     }
 };
 
+/** Whether `value` removes the prop `name`, as `null` does for one that keeps its value when removed. */
+const isRemoved = (info: TypeInfo, name: string, value: unknown): boolean =>
+    value === undefined || (value === null && info.unresettableProps.has(name));
+
 const setOrReset = (object: GObject.Object, info: TypeInfo, name: string, value: unknown): void => {
-    if (value === undefined) {
+    if (isRemoved(info, name, value)) {
         resetPlain(object, info, name);
     } else {
         writeValue(object, name, value);
@@ -1167,7 +1191,7 @@ const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange
 
         applyEntry(node, info, { name, value: change.next[name], prevValue: change.prev[name] }, consumed);
 
-        if (change.next[name] === undefined) {
+        if (isRemoved(info, name, change.next[name])) {
             releaseSetProp(node.object, info, name, change.next);
         }
     });
@@ -1548,7 +1572,7 @@ const applyAdoptedProps = (
             setOrReset(object, info, name, next[name]);
         }
 
-        if (next[name] === undefined) {
+        if (isRemoved(info, name, next[name])) {
             releaseSetProp(object, info, name, next);
         }
     });
@@ -2221,6 +2245,7 @@ export {
     leaveHeldValues,
     releaseFunctions,
     writeNamedChild,
+    writeProperty,
     yieldNames,
     applyElementProps,
     rewriteProps,
