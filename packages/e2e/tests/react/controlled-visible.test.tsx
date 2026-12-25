@@ -10,8 +10,10 @@ import {
     GtkButton,
     GtkEntry,
     GtkLabel,
+    GtkListView,
     GtkMenuButton,
     GtkPopover,
+    GtkSignalListItemFactory,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { quit, rootElement } from "@gtkx/react";
@@ -1151,6 +1153,60 @@ describe("a popover GTK has no room for", () => {
         await settle();
         expect(mounted(popoverRef).getVisible()).toBe(true);
         expect(onClosed).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("the first render of a window", () => {
+    const shownWindows: [string, Pick<GtkWindowProps, "visible" | "defaultVisible">][] = [
+        ["without visible", {}],
+        ["with visible", { visible: true }],
+        ["with defaultVisible", { defaultVisible: true }],
+    ];
+
+    it.each(shownWindows)("sets its refs before its realize and map handlers run %s", async (_name, props) => {
+        const windowRef = createRef<Gtk.Window>();
+        const buttonRef = createRef<Gtk.Button>();
+        const calls: [string, boolean][] = [];
+        const record = (name: string) => () => {
+            calls.push([name, windowRef.current !== null && buttonRef.current !== null]);
+        };
+        await render(
+            <GtkWindow {...props} ref={windowRef} onRealize={record("window realize")} onMap={record("window map")}>
+                <GtkButton ref={buttonRef} onRealize={record("button realize")} onMap={record("button map")} />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(calls).toEqual([
+            ["window realize", true],
+            ["button realize", true],
+            ["button map", true],
+            ["window map", true],
+        ]);
+    });
+
+    it.each(shownWindows)("sets up the rows of a list as it shows them %s", async (_name, props) => {
+        const calls: string[] = [];
+        await render(
+            <GtkWindow {...props} onMap={() => calls.push("window map")}>
+                <GtkListView
+                    model={new Gtk.NoSelection({ model: Gtk.StringList.new(["one"]) })}
+                    factory={<GtkSignalListItemFactory onSetup={() => calls.push("setup")} />}
+                />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(calls).toEqual(["setup", "window map"]);
+    });
+
+    it.each(shownWindows)("selects the default text of the entry that takes the focus %s", async (_name, props) => {
+        const entryRef = createRef<Gtk.Entry>();
+        await render(
+            <GtkWindow {...props} title="Save as">
+                <GtkEntry ref={entryRef} defaultText="Draft" />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(mounted(entryRef).getSelectionBounds()).toEqual([true, 0, "Draft".length]);
     });
 });
 

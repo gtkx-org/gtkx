@@ -88,11 +88,11 @@ const whileSilenced = (targets: readonly SignalTarget[], change: () => void): vo
 };
 
 /**
- * Runs `attach`, which places `targets`, the widgets React commits for the first time, in a parent that stays. The
- * signals that placing them makes them emit, such as `realize` and `map`, reach their handlers after the commit and its
- * layout effects, like the notifications that placing children causes, except those whose handlers return a value to
- * GTK, which run at once. The signals of other objects placed with them, such as a list item factory's `setup`, run at
- * once.
+ * Runs `attach`, which places `targets`, the widgets React commits for the first time, in a parent that stays, or shows
+ * their window. The signals that this makes them emit, such as `realize` and `map`, reach their handlers after the
+ * commit and its layout effects, like the notifications that placing children causes, except those whose handlers
+ * return a value to GTK, which run at once. The signals of other objects placed with them, such as a list item
+ * factory's `setup`, run at once.
  */
 const whileInserting = (targets: readonly SignalTarget[], attach: () => void): void => {
     whileMarked(insertedHandlers, targets, attach);
@@ -350,7 +350,7 @@ const wrapHandler =
  * delivered after the commit that inserts the element, like those that placing children causes, nor for other signals,
  * except those that the render creating the element makes its objects emit within {@link whileRendering}, so a render
  * React abandons reports nothing once it ends. The signals that a widget emits while the commit that first inserts it
- * places it, such as `realize` and `map`, wait until that commit's layout effects have run, as
+ * places it or shows its window, such as `realize` and `map`, wait until that commit's layout effects have run, as
  * {@link whileInserting} says; those of other objects, and those whose handlers return a value, do not.
  * With `isAfter`, the handler runs after the signal's default handler and every handler connected without it.
  */

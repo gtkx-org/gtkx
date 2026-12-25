@@ -1520,6 +1520,45 @@ const placeMarksInRange = (scale: Gtk.Scale): void => {
     followAdjustment();
 };
 
+const viewsRealizedUnwrapped: WeakSet<Gtk.TextView> = new WeakSet();
+
+/**
+ * Keeps `view` from wrapping its text while GTK realizes it, which happens between its parent's `realize` and `map`.
+ *
+ * TODO: GTK 4.22 lays out the paragraph of the cursor when it realizes a text view, which has no width then, so it wraps
+ * the paragraph after every word, and a long one takes seconds. Remove once a GTK release waits for the width and GTKX
+ * requires it.
+ * https://github.com/gtkx-org/gtkx/issues/3186
+ */
+const realizeUnwrapped = (view: Gtk.TextView): void => {
+    if (viewsRealizedUnwrapped.has(view)) {
+        return;
+    }
+
+    viewsRealizedUnwrapped.add(view);
+    let parent: Gtk.Widget | null = null;
+
+    const setWrapMode = (wrapMode: Gtk.WrapMode): void => {
+        applyWrite("wrapMode", () => {
+            view.setWrapMode(wrapMode);
+        });
+    };
+
+    const unwrapUntilMapped = (): void => {
+        const wrapMode = view.getWrapMode();
+        setWrapMode(Gtk.WrapMode.NONE);
+        parent?.once("map", () => {
+            setWrapMode(wrapMode);
+        });
+    };
+
+    view.on("notify::parent", () => {
+        parent?.off("realize", unwrapUntilMapped);
+        parent = view.getParent();
+        parent?.on("realize", unwrapUntilMapped);
+    });
+};
+
 /**
  * Formats the value of a realized spin button again with the new `onOutput` handler a render gives it, as GTK does when
  * the value changes, unless the user is editing its text.
@@ -1851,6 +1890,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             setterSlot<Gtk.TextView, Gtk.TextBuffer>("children", Gtk.TextBuffer, "setBuffer"),
             textViewOverlay,
             textViewAnchorChildren,
+            {
+                update: (view) => {
+                    realizeUnwrapped(view);
+
+                    return undefined;
+                },
+            },
         ],
     },
     [OVERLAY_CHILD_TYPE]: {
