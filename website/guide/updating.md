@@ -41,6 +41,16 @@ These releases corrected types that did not match the library, so code that comp
 | Binding a setting with `useBindSetting` to a property of another type, such as a string key to `active`                                                                       | Bind a property that takes the type of the key.                                                                                 | 2.2   |
 | A value that can be `undefined` for a required argument, such as the `prefix` of `GLib.prefixErrorLiteral`                                                                    | Pass a value.                                                                                                                   | 2.1   |
 
+## Changed in 2.10
+
+GTKX 2.10 adds to these types, so code that depends on their earlier form can need an edit:
+
+| API                                                                                                                                         | What to change                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| The setter of `useSetting`, which also takes an updater function                                                                            | Where you take the type of the value from the setter's parameter, take it from the value, as in `typeof name`.         |
+| `toHaveAccessibleState`, `toHaveAccessibleProperty` and `toHaveValue` of `matchers` in `@gtkx/testing`, which also take asymmetric matchers | Assert with `expect`. In a matcher of your own, pass its `this`, as in `matchers.toHaveValue.call(this, received, 3)`. |
+| `Config` of `@gtkx/testing`, which has the new `isReactStrictMode`                                                                          | Set it in an object that you type as `Config`, or type the object as `Partial<Config>`.                                |
+
 ## Removed in 2.7.2
 
 GTKX 2.7.2 no longer generates `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode`, because they return an address inside the text they are given. Nothing replaces them.
