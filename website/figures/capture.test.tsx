@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterAll, describe, expect, it } from "vitest";
 import { MainMenu } from "./guide/actions-main-menu.js";
 import { Shortcuts } from "./guide/actions-shortcuts.js";
@@ -142,8 +142,8 @@ function ActionsWindow({
 }: {
     width: number;
     height: number;
-    start?: ReactNode;
-    menu?: ReactNode;
+    start?: ReactElement;
+    menu?: ReactElement;
     hasSidebar?: boolean;
     children?: ReactNode;
 }) {

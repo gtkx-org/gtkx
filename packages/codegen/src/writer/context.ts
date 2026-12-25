@@ -12,6 +12,9 @@ type GeneratedClass = {
     glibTypeName: string;
 };
 
+/** What analysis of the library's types needs of a module's context. */
+type LibraryContext = Pick<ModuleContext, "library">;
+
 type BootstrapCallOptions = {
     moduleExports?: string[];
 };
@@ -179,4 +182,4 @@ class ModuleContext {
     }
 }
 
-export { type GeneratedClass, ModuleContext };
+export { type GeneratedClass, type LibraryContext, ModuleContext };

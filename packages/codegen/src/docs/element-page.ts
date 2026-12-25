@@ -173,7 +173,7 @@ const memberOwners = (entry: GlibNamedClass, context: ElementPageContext): Membe
 
 const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
     const { context, owner, property, jsName, hiddenAccessor } = options;
-    const isElement = isReactElementProp(context.library, property);
+    const isElement = isReactElementProp(context.library, owner, property);
     const isParentOwned = isParentOwnedProp(context.library, owner.klass, property);
     const baseType = isParentOwned ? "ReactElement" : renderDocsType(context.library, property.type, false);
     const type = isElement ? `${baseType} | ReactElement` : baseType;

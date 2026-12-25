@@ -11,7 +11,7 @@ import {
     GtkTextTag,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, useState } from "react";
 import type { Demo } from "../types.js";
 import decor1Path from "../../../data/demos/layout/decor1.png?resource";
 import decor2Path from "../../../data/demos/layout/decor2.png?resource";
@@ -34,7 +34,7 @@ const overlayDecorativeDemo: Demo = {
     defaultHeight: 510,
 };
 
-const decorPicture = ({ name, paintable, align }: DecorPictureOptions): ReactNode => (
+const decorPicture = ({ name, paintable, align }: DecorPictureOptions): ReactElement => (
     <GtkOverlayLayoutChild key={name}>
         <GtkPicture
             name={name}
@@ -47,7 +47,7 @@ const decorPicture = ({ name, paintable, align }: DecorPictureOptions): ReactNod
     </GtkOverlayLayoutChild>
 );
 
-const marginScale = (margin: number, onMarginChanged: (scale: Gtk.Scale) => void): ReactNode => (
+const marginScale = (margin: number, onMarginChanged: (scale: Gtk.Scale) => void): ReactElement => (
     <GtkOverlayLayoutChild key="overlay-0">
         <GtkScale
             name="margin-scale"

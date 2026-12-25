@@ -1,7 +1,7 @@
 import type { GirField } from "../../gir/field.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { EntityType, GirType } from "../../gir/type.js";
-import type { ModuleContext } from "../../writer/context.js";
+import type { LibraryContext } from "../../writer/context.js";
 import {
     computeFieldSlots,
     type FieldLayout,
@@ -27,7 +27,7 @@ const ALIGNMENT_OVERRIDES: Map<string, FieldLayout> = new Map([
 ]);
 
 const computeRecordFieldSlots = (
-    context: ModuleContext,
+    context: LibraryContext,
     fields: GirField[],
     isUnion = false,
 ): { slots: RecordFieldSlot[]; size: number } => {
@@ -47,7 +47,7 @@ const computeRecordFieldSlots = (
     return { slots, size: result.size };
 };
 
-const recordInlineSize = (context: ModuleContext, record: ResolvedRecordValue): number | undefined => {
+const recordInlineSize = (context: LibraryContext, record: ResolvedRecordValue): number | undefined => {
     if (record.opaque || record.disguised || record.fields.length === 0) {
         return undefined;
     }
@@ -57,7 +57,7 @@ const recordInlineSize = (context: ModuleContext, record: ResolvedRecordValue): 
     return size > 0 ? size : undefined;
 };
 
-const inlineArrayStride = (context: ModuleContext, array: Extract<GirType, { kind: "carray" }>): number =>
+const inlineArrayStride = (context: LibraryContext, array: Extract<GirType, { kind: "carray" }>): number =>
     layoutOfType(context, array.element, array.elementCType, new Set()).size;
 
 const bitMask = (width: number): number => {
@@ -78,7 +78,7 @@ const mergeBitfield = (readExpr: string, valueExpr: string, mask: number, shift:
     );
 };
 
-const fieldLayoutInput = (context: ModuleContext, field: GirField, visited: Set<string>): FieldLayoutInput => {
+const fieldLayoutInput = (context: LibraryContext, field: GirField, visited: Set<string>): FieldLayoutInput => {
     if (field.inlineMembers !== undefined) {
         const layout = inlineMemberLayout(context, field.inlineMembers, field.isInlineUnion, visited);
 
@@ -93,7 +93,7 @@ const fieldLayoutInput = (context: ModuleContext, field: GirField, visited: Set<
 };
 
 const inlineMemberLayout = (
-    context: ModuleContext,
+    context: LibraryContext,
     members: GirField[],
     isUnion: boolean,
     visited: Set<string>,
@@ -113,7 +113,7 @@ const pointerOr = (occurrenceCType: string | undefined, otherwise: () => FieldLa
     occurrenceCType?.endsWith("*") === true ? POINTER_LAYOUT : otherwise();
 
 const layoutOfType = (
-    context: ModuleContext,
+    context: LibraryContext,
     ref: TypeId,
     occurrenceCType: string | undefined,
     visited: Set<string>,
@@ -152,7 +152,7 @@ const layoutOfType = (
 };
 
 const arrayLayout = (
-    context: ModuleContext,
+    context: LibraryContext,
     ref: Extract<GirType, { kind: "carray" }>,
     visited: Set<string>,
 ): FieldLayout => {
@@ -174,7 +174,7 @@ const declaredLayout = (struct: ResolvedStructValue): FieldLayout | undefined =>
 };
 
 const layoutOfStruct = (
-    context: ModuleContext,
+    context: LibraryContext,
     resolved: Extract<EntityType, { kind: "record" | "class" }>,
     visited: Set<string>,
 ): FieldLayout => {
@@ -216,7 +216,7 @@ const layoutOfStruct = (
 };
 
 const resolveAliasLayout = (
-    context: ModuleContext,
+    context: LibraryContext,
     resolved: Extract<EntityType, { kind: "alias" }>,
     visited: Set<string>,
 ): FieldLayout => {

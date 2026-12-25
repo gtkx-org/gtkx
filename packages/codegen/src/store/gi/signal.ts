@@ -2,7 +2,7 @@ import { camelCase, sourceStringLiteral } from "@gtkx/utils";
 import type { GirClass, GirSignal } from "../../gir/class.js";
 import type { GirCallable, GirParameter, GirReturnValue } from "../../gir/parameter.js";
 import type { GirProperty } from "../../gir/property.js";
-import type { ModuleContext } from "../../writer/context.js";
+import type { LibraryContext, ModuleContext } from "../../writer/context.js";
 import type { Declaration } from "../../writer/module.js";
 import {
     fallbackReturnOption,
@@ -92,8 +92,11 @@ const EMIT_NOTE =
     "argument that is not nullable and reaches C as a pointer, such as an object or a string, or passing " +
     "`undefined` or `null` for it, throws a `TypeError`.";
 
+const isObjectClass = (context: ModuleContext, klass: GirClass): boolean =>
+    context.namespace.name === "GObject" && klass.name === "Object";
+
 const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] => {
-    if (context.namespace.name !== "GObject" || klass.name !== "Object") {
+    if (!isObjectClass(context, klass)) {
         return [];
     }
 
@@ -132,7 +135,7 @@ const renderSyntheticSignalMarker = (
     klass: GirClass,
     targetName: string,
 ): string | undefined => {
-    if (context.namespace.name !== "GObject" || klass.name !== "Object") {
+    if (!isObjectClass(context, klass)) {
         return undefined;
     }
 
@@ -240,7 +243,7 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
         const doc = renderJsDoc(signal.doc, undefined, signalHandlerSpec(context.docLinks, context.library, signal));
         const entry = `${doc}${sourceStringLiteral(signal.name)}: ${value};`;
 
-        if (!signal.isDetailed) {
+        if (!signal.isDetailed || hasDeclaredDetails(context, klass, signal)) {
             return [entry];
         }
 
@@ -252,6 +255,13 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
 
     return `${doc}${renderBracedOrEmpty(`export interface ${className}${suffix}${extendsClause}`, entries.join("\n"))}`;
 };
+
+/**
+ * Whether the signal maps declare every detail `signal` can have, as they do for the properties that GObject's `notify`
+ * names, so that no other detail is a signal name under `future.v3ExactPropTypes`.
+ */
+const hasDeclaredDetails = (context: ModuleContext, klass: GirClass, signal: GirSignal): boolean =>
+    context.library.future.v3ExactPropTypes && isObjectClass(context, klass) && signal.name === "notify";
 
 const renderNotifyDetailEntries = (context: ModuleContext, klass: GirClass, suffix: string): string[] => {
     const notifyValue = `${gobjectObjectMapRef(context, suffix)}["notify"]`;
@@ -359,7 +369,7 @@ const renderSignalHandlerType = (context: ModuleContext, signal: GirCallable): s
     const params = renderSignalHandlerParameters(context.library, handler, (ref, isNullable, _transfer, parameter) =>
         renderReceivedTsType(context, ref, {
             isNullable,
-            isReadonly: isReadonlyArgument(context, receivedSignalParameter(context, parameter), "callback"),
+            isReadonly: isReadonlySignalArgument(context, parameter),
         }),
     );
 
@@ -503,12 +513,16 @@ const renderUnsupportedEmitCase = (signal: GirCallable): string => {
     );
 };
 
-const receivedSignalParameter = (context: ModuleContext, parameter: GirParameter): GirParameter => {
+const receivedSignalParameter = (context: LibraryContext, parameter: GirParameter): GirParameter => {
     const isProduced =
         isOutParameter(parameter) || isCallerAllocatedOut(parameter) || isCellInout(context.library, parameter);
 
     return isProduced ? parameter : { ...parameter, transferOwnership: "none" };
 };
+
+/** Whether a signal handler receives an argument as a read-only view, rather than as storage to fill. */
+const isReadonlySignalArgument = (context: LibraryContext, parameter: GirParameter): boolean =>
+    isReadonlyArgument(context, receivedSignalParameter(context, parameter), "callback");
 
 const renderEmitterDescriptor = (klass: GirClass, signal: GirCallable): string => {
     const emitter = tObject("borrowed");
@@ -643,4 +657,4 @@ const collectNotifyDetails = (context: ModuleContext, klass: GirClass): GirPrope
     return result;
 };
 
-export { renderSignalDeclarations, renderSignalMembers, renderSignalRegistration };
+export { isReadonlySignalArgument, renderSignalDeclarations, renderSignalMembers, renderSignalRegistration };

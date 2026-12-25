@@ -1,7 +1,7 @@
 import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { TypeId } from "../../gir/type-id.js";
-import type { ModuleContext } from "../../writer/context.js";
+import type { LibraryContext, ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { hasPropertyAccessor, isWritableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
@@ -56,8 +56,6 @@ type AccessorOwner = {
 };
 
 const NON_NULLABLE_KINDS: Set<string> = new Set(["primitive", "enum"]);
-
-type LibraryContext = Pick<ModuleContext, "library">;
 
 const isNullablePropertyType = (context: LibraryContext, type: TypeId | undefined): boolean => {
     if (type === undefined) {

@@ -1,4 +1,5 @@
-import type { ReactElement, ReactNode } from "react";
+import type { AdwHeaderBarProps } from "@gtkx/jsx/adw";
+import type { ReactElement } from "react";
 
 /**
  * Header options shared by every navigator. Header content renders in its screen's navigation and route context, so
@@ -12,9 +13,9 @@ type HeaderOptions = {
     /** Replaces the header bar title: a string becomes an `AdwWindowTitle`, an element is used as the title widget. */
     headerTitle?: string | ReactElement;
     /** Widgets packed at the start of the header bar. */
-    headerStart?: ReactNode;
+    headerStart?: AdwHeaderBarProps["start"];
     /** Widgets packed at the end of the header bar. */
-    headerEnd?: ReactNode;
+    headerEnd?: AdwHeaderBarProps["end"];
 };
 
 export type { HeaderOptions };

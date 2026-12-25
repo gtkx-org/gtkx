@@ -20,6 +20,7 @@ import {
     elementPropTypeFor,
     factoryElementPropTypeFor,
     inheritablePropsNameFor,
+    isSelfTypedProps,
 } from "./element-prop-imports.js";
 import { isMountableElement } from "./generated-elements.js";
 import {
@@ -474,7 +475,7 @@ const resolveElementExtends = (library: Library, entry: GlibNamedClass, context:
     if (declared !== undefined) {
         const alias = `${declared.export}Base`;
         context.imports.addNamed(declared.module, declared.export, true, alias);
-        inherited.unshift(alias);
+        inherited.unshift(isSelfTypedProps(declared) ? `${alias}<Self>` : alias);
     }
 
     return inherited;

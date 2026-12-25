@@ -4,7 +4,7 @@ import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
-import type { ModuleContext } from "../writer/context.js";
+import type { LibraryContext, ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
 import {
     emissionValuesFor,
@@ -814,7 +814,7 @@ const structLifecycleLibrary = (resolved: Extract<EntityType, { kind: "record" }
         : resolved.namespace.sharedLibrary;
 };
 
-const structSize = (context: ModuleContext, record: ResolvedRecord): number | undefined => {
+const structSize = (context: LibraryContext, record: ResolvedRecord): number | undefined => {
     const { size } = computeRecordFieldSlots(context, record.fields, record.isUnion);
 
     return size > 0 ? size : EXTERNAL_RECORD_SIZES.get(record.cType ?? "");
@@ -891,7 +891,7 @@ const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { ki
  * `Gst.Query`, which it answers in place; and only for a mini object whose GIR declares a `ref` method.
  */
 const isBorrowedMiniObject = (
-    context: ModuleContext,
+    context: LibraryContext,
     type: GirType | undefined,
     borrower: Borrower | undefined,
 ): boolean =>
@@ -984,7 +984,7 @@ const isUnownableStruct = (context: ModuleContext, resolved: Extract<EntityType,
  * Whether GTKX can copy a plain struct its library keeps: through the struct's copy and free functions, through a
  * copy operation of its own, or byte for byte when the layout holds no pointer.
  */
-const isCopyableStruct = (context: ModuleContext, resolved: Extract<EntityType, { kind: "record" }>): boolean => {
+const isCopyableStruct = (context: LibraryContext, resolved: Extract<EntityType, { kind: "record" }>): boolean => {
     const record = resolved.value;
     const hasCopyFunctions =
         structLifecycleLibrary(resolved) !== undefined &&
@@ -1006,7 +1006,7 @@ const isCopyableStruct = (context: ModuleContext, resolved: Extract<EntityType, 
  * copy.
  */
 const isReadInPlace = (
-    context: ModuleContext,
+    context: LibraryContext,
     resolved: Extract<EntityType, { kind: "record" }>,
     borrower?: Borrower,
 ): boolean => {
@@ -1023,7 +1023,7 @@ const isReadInPlace = (
 };
 
 const isReadInPlaceRecord = (
-    context: ModuleContext,
+    context: LibraryContext,
     type: GirType | undefined,
     borrower?: Borrower,
 ): type is Extract<EntityType, { kind: "record" }> =>
@@ -1039,7 +1039,7 @@ const isConstCType = (cType: string | undefined): boolean =>
  * for it to fill, and a GStreamer mini object with a `ref` method that its library lends without `const` to a borrower
  * that holds the only reference to it, as {@link isBorrowedMiniObject} says.
  */
-const isReadonlyView = (context: ModuleContext, value: ReceivedValue, borrower?: Borrower): boolean => {
+const isReadonlyView = (context: LibraryContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
 
     if (type?.kind === "carray" || type?.kind === "list") {
@@ -1063,7 +1063,7 @@ const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean
  * Whether a callback or virtual method receives an argument, or the record an inout pointer holds, as a read-only view,
  * rather than as storage to fill.
  */
-const isReadonlyArgument = (context: ModuleContext, parameter: GirParameter, borrower: Borrower): boolean =>
+const isReadonlyArgument = (context: LibraryContext, parameter: GirParameter, borrower: Borrower): boolean =>
     (parameter.direction === "in" || inoutHandleIndirection(context.library, parameter) === 2) &&
     !parameter.callerAllocates &&
     isReadonlyView(context, parameter, borrower);

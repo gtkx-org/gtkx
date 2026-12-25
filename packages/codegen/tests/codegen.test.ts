@@ -257,6 +257,10 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
 };
 
+/** Consumer statements that must compile, or fail to compile when `isAccepted` is false, one per line. */
+const expectedLines = (lines: string[], isAccepted: boolean): string[] =>
+    isAccepted ? lines : lines.flatMap((line) => ["// @ts-expect-error", line]);
+
 const deprecatedCalls = (root: string, source: string): boolean[] => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
@@ -1250,6 +1254,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactOutputTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3OptionalSchemaPath: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactItemIds: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3ExactPropTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -8627,8 +8632,6 @@ describe("generated bindings", () => {
             "export const input: VariantInput<'as'> = frozen;",
             "export const implementation: DBusImplementation<typeof XML, 'a.B'> = { Names: frozen };",
         ];
-        const expected = (lines: string[], isAccepted: boolean): string[] =>
-            isAccepted ? lines : lines.flatMap((line) => ["// @ts-expect-error", line]);
         const consumer = `import { createElement } from "react";
             import { type DBusConnection, type DBusImplementation, type DBusSubtreeEnumerateFunc } from "@gtkx/gi/gio";
             import { Variant, type VariantInput } from "@gtkx/gi/glib";
@@ -8656,29 +8659,147 @@ describe("generated bindings", () => {
             });
             // @ts-expect-error
             export const named = createElement(GListStore, { itemType: "GtkFileFilter" });
-            ${[...expected(reads, !v3WiderPropTypes), ...expected(widerInputs, v3WiderPropTypes)].join("\n")}`;
+            ${[...expectedLines(reads, !v3WiderPropTypes), ...expectedLines(widerInputs, v3WiderPropTypes)].join("\n")}`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
-    it.each(["v3ExactNavigationTypes", "v3TypedFormChoices", "v3OptionalSchemaPath", "v3ExactItemIds"] as const)(
-        "declares future.%s to the types of GTKX's packages",
-        async (flag) => {
-            using directory = createProject();
-            const { gi } = resolveStore(directory.path);
-            await runCodegen({
-                libraries: ["GLib-2.0"],
-                girPath: resolveGirPath(undefined, directory.path),
-                gi,
-                future: { [flag]: true },
+    it.each([
+        { mode: "accept what GTKX drops by default", v3ExactPropTypes: false },
+        { mode: "refuse what GTKX cannot use under future.v3ExactPropTypes", v3ExactPropTypes: true },
+    ])("types props and signal names to $mode", async ({ v3ExactPropTypes }) => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Dock-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gtk" version="4.0"/>
+               <namespace name="Dock" version="1.0" shared-library="libgtk-4.so.1"
+                 c:identifier-prefixes="Dock" c:symbol-prefixes="dock">
+                 <class name="Panel" c:type="DockPanel" parent="Gtk.Widget" glib:type-name="DockPanel"
+                   glib:get-type="dock_panel_get_type">
+                   <property name="child" writable="1" transfer-ownership="none"><type name="Gtk.Widget"/></property>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({
+            libraries: ["Adw-1", "Dock-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+            jsx,
+            future: { v3ExactPropTypes },
+        });
+        const refused = [
+            "export const label = createElement(GtkLabel, { mnemonicWidget: createElement(GtkEntry) });",
+            "export const row = createElement(AdwActionRow, { activatableWidget: createElement(GtkSwitch) });",
+            "export const switcher = createElement(GtkStackSwitcher, { stack: createElement(GtkStack) });",
+            "export const tracker = createElement(AdwSwipeTracker, { swipeable: createElement(AdwCarousel) });",
+            "export const text = createElement(AdwHeaderBar, { start: 'Files' });",
+            "export const count = createElement(AdwHeaderBar, { end: 3 });",
+            "export const node = createElement(AdwToolbarView, { top: anyNode });",
+            "export const mixed = createElement(GtkOverlay, { overlay: ['Files', createElement(GtkEntry)] });",
+            "export const annotated = createElement(GtkTextView, { overlay: 'Files' });",
+            "export const startup = createElement(AdwApplication, { startupChildren: 'Files' });",
+            "export const controllers = createElement(GtkLabel, { controllers: 'Files' });",
+            "export const submenu = createElement(GMenuItem, { submenu: 'Files' });",
+            "export const custom = createElement(GtkPopoverMenu, { customChildren: { files: 'Files' } });",
+            "export const layout = createElement(AdwMultiLayoutView, { sidebarSlot: 'Files' });",
+            "export const color = createElement(GtkColorChooserWidget, { onColorActivated: (rgba) => { rgba.red = 1; } });",
+            "export const drawn = createElement(GtkDrawingArea, { drawFunc: chartProps.drawFunc });",
+            "textLabel.connect('notify::lable', () => {});",
+            "textLabel.on('notify::useMarkup', () => {});",
+            "textLabel.once('notify::font', () => {});",
+            "signalConnect(widget, 'notify::label', () => {});",
+            "new Gauge().connect('notify::maxValue', () => {});",
+            "new Gauge().connect('notify::max-dpi', () => {});",
+        ];
+        const exact = [
+            "export const chart = createElement(Chart, { drawFunc: (area, cr) => cr.scale(area.zoom, 1) });",
+        ];
+        const consumer = `import { createElement, type ReactNode } from "react";
+            import { Settings } from "@gtkx/gi/gio";
+            import { Object as GObject, paramSpecInt, ParamFlags, signalConnect, undeclared } from "@gtkx/gi/gobject";
+            import { DrawingArea, Entry, Label, type Widget } from "@gtkx/gi/gtk";
+            import {
+                AdwActionRow, AdwApplication, AdwCarousel, AdwHeaderBar, AdwMultiLayoutView, AdwSwipeTracker,
+                AdwToolbarView,
+            } from "@gtkx/jsx/adw";
+            import { DockPanel } from "@gtkx/jsx/dock";
+            import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
+            import {
+                GtkButton, GtkColorChooserWidget, GtkDrawingArea,
+                type GtkDrawingAreaProps, GtkEntry, GtkFrame, GtkLabel, GtkOverlay, GtkPopoverMenu, GtkStack, GtkStackSwitcher,
+                GtkSwitch, GtkTextView,
+            } from "@gtkx/jsx/gtk";
+            import { createElementComponent } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            declare const anyNode: ReactNode;
+            declare const isShown: boolean;
+            declare const widget: Widget;
+            const textLabel = new Label();
+            class ChartAreaBase extends DrawingArea {
+                zoom = 1;
+            }
+            const ChartArea = registerClass(ChartAreaBase, { typeName: "ExactChartArea" });
+            type ChartArea = InstanceType<typeof ChartArea>;
+            const Chart = createElementComponent<GtkDrawingAreaProps<ChartArea>>("ExactChartArea", ChartArea);
+            declare const chartProps: GtkDrawingAreaProps<ChartArea>;
+            class GaugeBase extends GObject {
+                declare maxValue: number;
+                declare maxDPI: number;
+            }
+            const Gauge = registerClass(GaugeBase, {
+                typeName: "ExactGauge",
+                properties: {
+                    maxValue: paramSpecInt("max-value", null, null, 0, 9, 0, ParamFlags.READWRITE),
+                    maxDPI: paramSpecInt("max-d-p-i", null, null, 0, 9, 0, ParamFlags.READWRITE),
+                },
             });
-            const consumer = `import "@gtkx/gi/glib";
+            export const plain = createElement(GtkDrawingArea, { drawFunc: (area: DrawingArea) => area.queueDraw() });
+            export const plainChart = createElement(Chart, { drawFunc: (area: DrawingArea) => area.queueDraw() });
+            export const named = createElement(GtkLabel, { mnemonicWidget: new Entry() });
+            export const shown = createElement(GtkFrame, { labelWidget: createElement(GtkLabel) });
+            export const docked = createElement(DockPanel, { child: createElement(GtkLabel) });
+            export const popover = createElement(GtkPopoverMenu, { menuModel: createElement(GMenu) });
+            export const bar = createElement(AdwHeaderBar, {
+                start: [createElement(GtkButton), [isShown && createElement(GtkEntry), null]],
+                end: isShown ? createElement(GtkButton) : undefined,
+            });
+            textLabel.connect("notify::label", (pspec) => pspec.getName());
+            textLabel.connect("notify::has-focus", (pspec) => pspec.getName());
+            signalConnect(widget, undeclared("notify::label"), () => {});
+            new Settings({ schemaId: "a.b" }).connect("changed::theme", (key) => key.length);
+            new Gauge().connect("notify::max-value", (pspec) => pspec.getName());
+            new Gauge().connect("notify::max-d-p-i", (pspec) => pspec.getName());
+            ${[...expectedLines(refused, !v3ExactPropTypes), ...expectedLines(exact, v3ExactPropTypes)].join("\n")}`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it.each([
+        "v3ExactNavigationTypes",
+        "v3TypedFormChoices",
+        "v3OptionalSchemaPath",
+        "v3ExactItemIds",
+        "v3ExactPropTypes",
+    ] as const)("declares future.%s to the types of GTKX's packages", async (flag) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GLib-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            future: { [flag]: true },
+        });
+        const consumer = `import "@gtkx/gi/glib";
                 import type { FutureTypes } from "@gtkx/runtime";
                 export const declared: keyof FutureTypes = "${flag}";
                 // @ts-expect-error
                 export const wider: keyof FutureTypes = "v3WiderPropTypes";`;
-            expect(diagnostics(directory.path, consumer)).toEqual([]);
-        },
-    );
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
 
     it("types read-only properties holding a parent-owned object as elements of its class", async () => {
         using directory = createProject();

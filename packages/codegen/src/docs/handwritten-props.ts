@@ -88,14 +88,27 @@ const isDerivedType = (checker: ts.TypeChecker, node: ts.Node): boolean =>
         ((checker.getSymbolAtLocation(node.typeName)?.flags ?? 0) & ts.SymbolFlags.TypeParameter) !== 0) ||
     ts.forEachChild(node, (child) => isDerivedType(checker, child) || undefined) === true;
 
-/** `node` with each `ArrayProp<T>` spelled as `T[]`, which every project can pass, whatever its `future` flags. */
-const spellOutArrayProps = (node: ts.Node): ts.Node => {
-    const visited = ts.visitEachChild(node, spellOutArrayProps, undefined);
-    const [element] = ts.isTypeReferenceNode(visited) ? (visited.typeArguments ?? []) : [];
+/**
+ * `node` with each type that follows a `future` flag spelled as what every project can pass, whatever its flags: an
+ * `ArrayProp<T>` as `T[]`, and a `SlotNode` as an element or an array of them.
+ */
+const spellOutFlaggedTypes = (node: ts.Node): ts.Node => {
+    const visited = ts.visitEachChild(node, spellOutFlaggedTypes, undefined);
 
-    return element !== undefined && ts.isTypeReferenceNode(node) && node.typeName.getText() === "ArrayProp"
-        ? ts.factory.createArrayTypeNode(element)
-        : visited;
+    if (!ts.isTypeReferenceNode(node) || !ts.isTypeReferenceNode(visited)) {
+        return visited;
+    }
+
+    const name = node.typeName.getText();
+    const [element] = visited.typeArguments ?? [];
+
+    if (name === "SlotNode") {
+        const reactElement = ts.factory.createTypeReferenceNode("ReactElement");
+
+        return ts.factory.createUnionTypeNode([reactElement, ts.factory.createArrayTypeNode(reactElement)]);
+    }
+
+    return name === "ArrayProp" && element !== undefined ? ts.factory.createArrayTypeNode(element) : visited;
 };
 
 const propertyTypeText = (context: ExportContext, property: ts.Symbol, type: ts.Type): string => {
@@ -104,7 +117,7 @@ const propertyTypeText = (context: ExportContext, property: ts.Symbol, type: ts.
 
     return node === undefined || isDerivedType(context.checker, node)
         ? formatType(context, type)
-        : COMMENT_FREE_PRINTER.printNode(ts.EmitHint.Unspecified, spellOutArrayProps(node), node.getSourceFile())
+        : COMMENT_FREE_PRINTER.printNode(ts.EmitHint.Unspecified, spellOutFlaggedTypes(node), node.getSourceFile())
               .replaceAll(WHITESPACE_RUN, " ")
               .trim();
 };
