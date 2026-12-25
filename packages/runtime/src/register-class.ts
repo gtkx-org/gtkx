@@ -457,6 +457,8 @@ type RegisterClassOptions<
     /**
      * Interfaces implemented through matching `vfunc` methods. TypeScript checks the signatures of those methods
      * through the class's own `implements` clause, such as `implements Gio.ListModelImpl`, not through this list.
+     * An interface's prerequisites must be listed too, such as `Gio.Initable` for `Gio.NetworkMonitor`, unless the
+     * parent class implements them.
      * To connect to or emit an interface's own signals inside the class body, declare its signal maps there, as in
      * `declare __signals__?: Gio.NetworkMonitorSignals;` and `declare __signalEmit__?: Gio.NetworkMonitorSignalEmit;`.
      */

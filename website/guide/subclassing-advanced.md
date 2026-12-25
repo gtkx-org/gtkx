@@ -1,6 +1,6 @@
 ---
 title: "Advanced Subclassing"
-description: "Construction order, disposal, JavaScript-valued and inherited properties, class setup, interface delegation, vfunc errors and asynchronous vfuncs for registered GObject classes."
+description: "Construction order, disposal, JavaScript-valued and inherited properties, class setup, interface delegation, accessible objects, vfunc errors and asynchronous vfuncs for registered GObject classes."
 ---
 
 # Advanced Subclassing
@@ -9,7 +9,9 @@ These topics extend [Subclassing GObject](/guide/subclassing) for classes that d
 
 ## Construction
 
-`vfuncConstructed` runs after native construct properties are set, while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet. Other properties passed to the constructor, including element props, are set after it returns: a binding or `notify` handler connected there receives them, but reading them directly there returns their defaults. Use declared fields or native properties for state this override needs; private fields are unavailable at that point. A getter and setter that the class defines for a construct property, such as `Gtk.Scrollable`'s `hadjustment`, also run while `super()` executes. Keep their value in a field declared with `declare`: a private field throws there, and a field initializer runs afterwards and overwrites the value.
+`vfuncConstructed` runs after native construct properties are set, while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet. Other properties passed to the constructor, including element props, are set after it returns: a binding or `notify` handler connected there receives them, but reading them directly there returns their defaults. Use declared fields or native properties for state this override needs; private fields are unavailable at that point.
+
+A setter that the class defines for a property also runs while `super()` executes when the constructor or the element's first render gives the property a value. The setter of a construct property, such as `Gtk.Scrollable`'s `hadjustment`, always runs there. Keep the value in a field declared with `declare`, as in `declare private current: number | undefined;`, and return the default from the getter while the field is unset. A `#private` field throws there, and a field initializer runs afterwards and overwrites the value.
 
 Objects created by native code do not run the JavaScript constructor or its field initializers. Initialize state needed by those instances in `vfuncConstructed`, chaining to the parent. Keep ordinary component setup in React.
 
@@ -91,6 +93,18 @@ GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.E
 Create the delegate in `vfuncConstructed`: reading or writing an editable property while `vfuncGetDelegate` returns `null` throws.
 
 Release the delegate in `vfuncUnroot`, which runs however the widget leaves its window, rather than in `vfuncDispose`, which GTKX skips for a widget React unmounts ([Disposal](#disposal)). A child the widget does not unparent leaks, and GTK warns that the widget still has children left when it finalizes it.
+
+## Accessible objects that are not widgets
+
+A widget that draws its content can expose the parts of it, such as the bars of a chart, to screen readers. Give each part an object of a registered class that implements [`Gtk.Accessible`](https://docs.gtk.org/gtk4/iface.Accessible.html), and return the first one from the widget's `vfuncGetFirstAccessibleChild`:
+
+<<< @/figures/guide/subclassing-bar-chart.tsx [src/visits-chart.tsx]
+
+Implement every method that `Bar` implements: GTK has no default for them, and calling one that is missing ends the process. The bounds are relative to the accessible parent.
+
+Dispose the `Gtk.ATContext` before its object goes away. Otherwise, once a screen reader has read the object, the app exits with an error status when it quits. The `vfuncDispose` override covers the objects that exist when the app quits, but GTKX skips it for an object that is collected while the app runs ([Disposal](#disposal)). Call `runDispose()` on every object you drop, as the effect's cleanup does. A widget that creates the objects itself should call it in `vfuncUnroot`.
+
+[Role queries](/guide/testing#finding-widgets) find these objects in tests with the `as` option.
 
 ## Reporting a vfunc error
 
