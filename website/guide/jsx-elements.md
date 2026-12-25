@@ -112,6 +112,14 @@ A widget handles input that none of its signals reports, such as a click, a drag
 
 GTK's [input handling](https://docs.gtk.org/gtk4/input-handling.html) overview lists the controllers and describes how an event travels through the widget tree. The documentation of the `controllers` prop, shown by your editor, says which of a widget's controllers handles an event first.
 
+### Handling another component's keys
+
+The `controllers` prop belongs to the component that renders the widget. Another component can still handle the widget's keys and keep its own state: pass it in `controllers`, and let it return the controller together with a [portal](/guide/modals-and-portals#createportal) for the widgets it shows. These completions take Down and Tab before the entry does:
+
+<<< @/figures/guide/jsx-elements-completions.tsx [src/tag-entry.tsx]
+
+If the component that renders the widget takes no `controllers`, portal the controller to `rootElement`, add it in an effect with the widget's `addController`, and remove it in the cleanup with `removeController`. For an action group, do the same with `insertActionGroup`.
+
 ### Resizing and moving by drag
 
 A `GtkGestureDrag` measures its offset inside its own widget. When that widget moves with the drag, the offset leaves out the distance it has already moved. Add the offset to the size or position that GTK last gave the widget, not to the one at the start of the drag, or the widget lags behind the pointer and shakes. This handle resizes a column, by dragging it or with the arrow keys:
@@ -323,7 +331,7 @@ The widgets scroll with the text. GTKX calls `position` for each frame, so they 
 
 ## Member names
 
-Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`. A property that a class inherits keeps its name instead, and the class's own method of that name is not available: `signalsLocation` on a `ModemManager.ModemLocation` is the property. When a class inherits a method with the same name as a method of an interface it implements, the inherited method keeps the name: call the interface's method through the interface's prototype, as in `Gio.ActionGroup.prototype.activateAction.call(applicationWindow, "save", null)`.
+Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`. A property that a class inherits keeps its name instead, and the class's own method of that name is not available: `signalsLocation` on a `ModemManager.ModemLocation` is the property. When a class inherits a method with the same name as a method of an interface it implements, the inherited method keeps the name: call the interface's method through the interface's prototype, as in `Gio.ActionGroup.prototype.activateAction.call(applicationWindow, "save", null)`. [`future.v3InterfaceMethodPrecedence`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence) gives the name to the interface's method instead.
 
 ## Element reference
 

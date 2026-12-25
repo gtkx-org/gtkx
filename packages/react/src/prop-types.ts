@@ -187,7 +187,11 @@ type MainOption = {
 
 /** One accelerator binding on a `Gtk.Application`. */
 type ActionAccel = {
-    /** Action the accelerators activate, such as `app.quit` or `win.open('file')`. */
+    /**
+     * Action the accelerators activate, such as `app.quit` or `win.open('file')`. The spelling of a number in the name
+     * sets its type, `2` for an int32 and `2.0` for a double, and the keys do nothing when that is not the action's
+     * parameter type. `Gio.Action.printDetailedName` writes the name from a `GLib.Variant`.
+     */
     detailedActionName: string;
     /** Accelerators in `Gtk.acceleratorParse` syntax, cleared when the entry goes away. */
     accels: ArrayProp<string>;
@@ -346,7 +350,11 @@ type GtkWidgetProps = {
      * [`Gtk.ShortcutScope`](https://docs.gtk.org/gtk4/enum.ShortcutScope.html) names.
      */
     controllers?: SlotNode | null | undefined;
-    /** `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`. */
+    /**
+     * `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`. The widget and its descendants
+     * reach their actions. The application's `actionAccels` run them only when the widget is a window: on any other
+     * widget, bind their keys with a `GtkShortcutController` in its `controllers`.
+     */
     actionGroups?: SlotNode | null | undefined;
     /**
      * Style declarations applied to this widget alone, outranking any class in `cssClasses`. A number becomes a
@@ -804,7 +812,11 @@ type GtkApplicationProps = {
      * only the primary instance does, and before `onActivate`, `onOpen` and `onCommandLine` run.
      */
     actions?: ActionMapProps["actions"];
-    /** Accelerators bound to the application's actions. */
+    /**
+     * Accelerators bound to the actions of the application and its windows, and to those in a window's own
+     * `actionGroups`. They never run an action in the `actionGroups` of a widget inside the window, although a menu
+     * shows the keys beside it.
+     */
     actionAccels?: ArrayProp<ActionAccel> | null | undefined;
     /**
      * Components that mount when the application starts, before it activates and its `children` mount, and stay until
