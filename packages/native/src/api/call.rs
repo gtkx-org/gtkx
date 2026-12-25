@@ -98,6 +98,9 @@ fn rejected_argument<'e>(
 /// The arguments of a call, encoded in order.
 type Stashes = SmallVec<[ffi::Stash; 4]>;
 
+/// The number of elements each array argument of a call was encoded with, in argument order.
+type Extents = SmallVec<[Option<usize>; 8]>;
+
 fn encode_arguments(
     env: Env,
     signature: &FunctionSignature,
@@ -105,8 +108,8 @@ fn encode_arguments(
     references: &[Option<ReferenceRequest<'_, '_>>],
     retained: bool,
     stashes: &mut Stashes,
-) -> anyhow::Result<()> {
-    let mut extents: SmallVec<[Option<usize>; 8]> = smallvec::smallvec![None; values.len()];
+) -> anyhow::Result<Extents> {
+    let mut extents: Extents = smallvec::smallvec![None; values.len()];
     for (i, ((codec, &value), reference)) in signature
         .arg_codecs
         .iter()
@@ -145,6 +148,13 @@ fn encode_arguments(
             label: signature.label.clone(),
         })?);
     }
+    for &index in &signature.empty_arrays {
+        anyhow::ensure!(
+            extents[index] == Some(0),
+            "encoding arg {index} of {}: Inline resource items cannot outlive their source values",
+            signature.label
+        );
+    }
     for count in &signature.call_counts {
         let extent = count.call_extent(&extents, &signature.label)?;
         let codec = &signature.arg_codecs[count.length_index];
@@ -159,7 +169,7 @@ fn encode_arguments(
             &signature.label,
         )?;
     }
-    Ok(())
+    Ok(extents)
 }
 
 fn execute_call_inner<'e>(
@@ -216,7 +226,7 @@ fn execute_call_inner<'e>(
     }
     let views = signature.view_access.map(ViewScope::open);
     let mut stashes = Stashes::new();
-    encode_arguments(
+    let extents = encode_arguments(
         *env,
         signature,
         &parsed_values,
@@ -231,8 +241,9 @@ fn execute_call_inner<'e>(
         views.seal(*env)?;
     }
 
-    let completion = AsyncCompletion::resolve(signature.completion_index, arg_codecs, &stashes)
-        .with_context(|| format!("calling {label}"))?;
+    let completion =
+        AsyncCompletion::resolve(signature.completion_index, arg_codecs, &stashes, &extents)
+            .with_context(|| format!("calling {label}"))?;
 
     let mut ffi_args: SmallVec<[libffi::Arg<'_>; 8]> =
         SmallVec::with_capacity(signature.native_arg_count);
@@ -323,9 +334,11 @@ fn completion_callback(stash: &ffi::Stash) -> anyhow::Result<&ffi::CallbackValue
     }
 }
 
-fn lends_element_buffer(codec: &Codec, stash: &ffi::Stash) -> bool {
+fn lends_element_buffer(codec: &Codec, stash: &ffi::Stash, extent: Option<usize>) -> bool {
     let borrows_a_buffer = match codec {
-        Codec::Array(array) => array.ownership.is_borrowed(),
+        Codec::Array(array) => {
+            array.ownership.is_borrowed() && !(extent == Some(0) && array.is_unread_when_empty())
+        }
         Codec::Ref(_) | Codec::Buffer(_) => true,
         _ => false,
     };
@@ -343,6 +356,7 @@ impl AsyncCompletion {
         completion_index: Option<usize>,
         arg_codecs: &[Codec],
         stashes: &[ffi::Stash],
+        extents: &[Option<usize>],
     ) -> anyhow::Result<Option<Self>> {
         let Some(index) = completion_index else {
             return Ok(None);
@@ -360,7 +374,7 @@ impl AsyncCompletion {
 
         for (i, (codec, stash)) in arg_codecs.iter().zip(stashes).enumerate() {
             anyhow::ensure!(
-                i == index || !lends_element_buffer(codec, stash),
+                i == index || !lends_element_buffer(codec, stash, extents[i]),
                 "arg {i} lends the callee a buffer that is freed when the call returns, and the \
                  completion callback in arg {index} is null, so nothing reports the moment the \
                  callee is done reading it; pass a completion callback"

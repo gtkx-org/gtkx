@@ -181,6 +181,12 @@ impl ArrayCodec {
         }
     }
 
+    /// Whether the callee reads nothing of this array when it is empty: it is given the count, and
+    /// no zero element ends the array.
+    pub(crate) fn is_unread_when_empty(&self) -> bool {
+        self.size_param_index().is_some() && !self.zero_terminated
+    }
+
     /// The number of elements an allocation of `byte_len` bytes holds for this caller-allocated
     /// array, leaving out the zero element a zero-terminated array keeps past its count.
     pub(crate) fn allocated_capacity(&self, byte_len: usize) -> anyhow::Result<usize> {

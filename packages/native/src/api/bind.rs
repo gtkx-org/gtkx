@@ -10,7 +10,7 @@ use crate::api::descriptor::CompiledDescriptor;
 use crate::ffi::closure::HandedArg;
 use crate::ffi::codec::{
     ArrayCount, CallbackScope, Codec, Encoder as _, StringLength, ViewAccess,
-    validate_call_signature, validate_callback_signature,
+    empty_array_arguments, validate_call_signature, validate_callback_signature,
 };
 use crate::ffi::match_info::MatchInfoPlan;
 
@@ -58,6 +58,8 @@ pub struct FunctionPlan {
     pub(crate) callback_counts: Vec<ArrayCount>,
     /// The string arguments a call checks lengths against, with the arguments holding those lengths.
     pub(crate) string_lengths: Vec<(usize, StringLength)>,
+    /// The arguments that a call takes only as an empty array.
+    pub(crate) empty_arrays: Vec<usize>,
     /// The arguments whose values a callback's C caller hands over, which
     /// [`FunctionSignature::ensure_callback`] resolves.
     pub(crate) handed_args: OnceCell<Vec<HandedArg>>,
@@ -363,6 +365,7 @@ pub(crate) fn prepare(
     let call_counts = ArrayCount::for_call(&arg_codecs);
     let callback_counts = ArrayCount::for_callback(&arg_codecs, &return_codec);
     let string_lengths = StringLength::for_call(&arg_codecs);
+    let empty_arrays = empty_array_arguments(&arg_codecs);
 
     Ok(FunctionSignature(Rc::new(FunctionPlan {
         label,
@@ -385,6 +388,7 @@ pub(crate) fn prepare(
         call_counts,
         callback_counts,
         string_lengths,
+        empty_arrays,
         handed_args: OnceCell::new(),
         call_error,
         callback_error,

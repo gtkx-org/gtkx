@@ -29,7 +29,9 @@ mod r#struct;
 mod view_lending;
 mod void;
 
-pub(crate) use admission::{validate_call_signature, validate_callback_signature};
+pub(crate) use admission::{
+    empty_array_arguments, validate_call_signature, validate_callback_signature,
+};
 pub use array::{ArrayBounds, ArrayCodec, ArrayKind, ElementOwnership};
 pub(crate) use array::{ArrayCount, ArrayRelease, CountedArray};
 pub use bigint::BigIntCodec;
