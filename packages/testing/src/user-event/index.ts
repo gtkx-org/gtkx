@@ -139,8 +139,9 @@ type UserEvent = {
      * widget's path receive `motion` in GTK's propagation order. A stylus gesture on the path that is not for styluses
      * only emits `proximity`, as GTK's does for a mouse, and stops the motion there, so the widgets it would reach next
      * receive none. Each gets the point in its widget's coordinates, and those on the widget get it exactly as given.
-     * While the pointer is over a widget, the `containsPointer` and `isPointer` of its motion controllers report it as
-     * GTK's do. `motion` and `proximity` handlers read the modifiers held with `keyboard` from
+     * The `containsPointer` and `isPointer` of a motion controller report the pointer as GTK's do, and notify after
+     * `leave` and before `enter`. A property binding does not follow them: it reads the value GTK keeps, which only a
+     * real pointer sets. `motion` and `proximity` handlers read the modifiers held with `keyboard` from
      * `getCurrentEventState()`, and `enter` and `leave` handlers read none, as GTK's crossings carry no event. Under
      * `future.v3PointerCrossings`, the widgets the pointer leaves lose the `:hover` state and those it is over take it,
      * and a pointer that moves onto a popover or another window first leaves every widget it was over, as GTK's

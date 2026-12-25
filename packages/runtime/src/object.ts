@@ -17,7 +17,12 @@ import {
     writableObjectPropertyFor,
     writePropertyValue,
 } from "./properties.js";
-import { propertyReadComplete, propertyWriteComplete, propertyWriteStart } from "./property-brand.js";
+import {
+    emulatedProperties,
+    propertyReadComplete,
+    propertyWriteComplete,
+    propertyWriteStart,
+} from "./property-brand.js";
 import { getHandle, getInstanceType, registerWrapper, unregisteredLabel } from "./registry.js";
 import { TYPE_INVALID } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
@@ -329,6 +334,12 @@ function getObjectProperty<
 function getObjectProperty(obj: object, propertyName: string): unknown;
 function getObjectProperty(obj: object, propertyName: string): unknown {
     const property = readableObjectPropertyFor(obj, propertyName);
+    const emulated = (obj as { [emulatedProperties]?: ReadonlyMap<string, unknown> })[emulatedProperties];
+
+    if (emulated?.has(property.name)) {
+        return emulated.get(property.name);
+    }
+
     const cls = obj.constructor as AnyClass;
     const name = toCamelIdentifier(property.name);
     const descriptor = (constructBindingsFor(cls)[name] ?? readableBindingFor(cls, name))?.[1];

@@ -99,6 +99,16 @@ describe("the items of a menu with nested submenus", () => {
         expect(isShown("Rename")).toBe(false);
     });
 
+    it("stay highlighted with their submenu open as the pointer enters the menu beside them", async () => {
+        const share = screen.getByRole(MENU_ITEM, { name: "Share", as: Gtk.Widget });
+        const menu = screen.getByRole(Gtk.AccessibleRole.MENU);
+        await userEvent.keyboard(share, "{ArrowRight}");
+        await userEvent.hover(menu, { y: 2 });
+
+        expect(isShown("Mail")).toBe(true);
+        expect(share.getStateFlags() & Gtk.StateFlags.SELECTED).not.toBe(0);
+    });
+
     it("keep their open submenu open when they are clicked", async () => {
         await userEvent.click(item("Share"));
         await userEvent.click(item("Share"));

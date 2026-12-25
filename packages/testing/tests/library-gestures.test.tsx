@@ -220,6 +220,7 @@ describe("presses on the gestures a widget library adds", () => {
 
 const recordCrossings = (log: string[], name: string) => (
     <GtkEventControllerMotion
+        onNotifyContainsPointer={(isContaining) => log.push(`${name} contains ${isContaining}`)}
         onEnter={() => log.push(`${name} enter`)}
         onMotion={() => log.push(`${name} motion`)}
         onLeave={() => log.push(`${name} leave`)}
@@ -334,9 +335,14 @@ describe("presses beside the gestures a widget library adds", () => {
         const icon = getIcon(screen.getByName("search"));
         await userEvent.hover(icon);
         await userEvent.click(icon);
-        expect(log.filter((event) => event !== "box motion")).toEqual(["box enter"]);
+        expect(log.filter((event) => event !== "box motion")).toEqual(["box contains true", "box enter"]);
         await userEvent.unhover(screen.getByName("search"));
-        expect(log.filter((event) => event !== "box motion")).toEqual(["box enter", "box leave"]);
+        expect(log.filter((event) => event !== "box motion")).toEqual([
+            "box contains true",
+            "box enter",
+            "box leave",
+            "box contains false",
+        ]);
     });
 
     it("sends no display event to the content of a notebook and a navigation view", async () => {
