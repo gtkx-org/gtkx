@@ -200,7 +200,11 @@ See the [`InPortal`](/reference/@gtkx/react/index/functions/InPortal) and [`OutP
 
 Some native signals need an object returned before their handler finishes. For example, `AdwTabOverview.onCreateTab` returns the new `Adw.TabPage`, and `AdwTabView.onCreateWindow` returns the destination `Adw.TabView`.
 
-React commits asynchronously, so JSX rendered in response to the signal is not ready in time. Create the native object in the handler, keep it in state, and render into it with `createPortal` once React commits. For a new tab, append an `Adw.Bin` to the view and return its page; for a new window, construct the `Adw.TabView` and mount the window around it. The [tab view navigator](/guide/tab-view-navigator) packages this pattern for tabs, and the list components use it for their cells.
+When a handler sets state, React commits it only after the handler has returned, so JSX rendered in response to the signal is not ready in time. Create the native object in the handler, keep it in state, and render into it with `createPortal` once React commits. For a new tab, append an `Adw.Bin` to the view and return its page; for a new window, construct the `Adw.TabView` and mount the window around it. The [tab view navigator](/guide/tab-view-navigator) packages this pattern for tabs, and the list components use it for their cells.
+
+To return an object that React renders, commit the state with [`flushSync`](/reference/@gtkx/react/index/functions/flushSync) and read the element's ref. A `WebKitWebView` asks for the view of a new window this way, and that view takes no children to render into:
+
+<<< @/figures/guide/modals-popup-view.tsx [src/browser.tsx]
 
 [`createRoot`](/reference/@gtkx/react/index/functions/createRoot) describes independent roots, which keep a tab's widget and state when libadwaita transfers the tab to another window.
 

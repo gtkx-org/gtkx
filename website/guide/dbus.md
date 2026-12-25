@@ -80,6 +80,8 @@ export const CounterService = () => {
 
 The application element registers the app on the session bus under its application ID before it renders its children, so the connection is ready when the effect runs. `getDbusObjectPath()` is the application's object path, which can hold the object or a path below it. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
 
+A method that replies with the path of an object that a component exports, such as a new session, must set the state that renders the component inside [`flushSync`](/reference/@gtkx/react/index/functions/flushSync). Otherwise, the client can receive the path before the object exists.
+
 ### When D-Bus starts the app
 
 With [`deploy.isDbusActivatable`](/guide/advanced-packaging#desktop-actions), a call to the app's bus name launches the app [without activating it](/guide/application-lifecycle#work-without-a-window), so an object exported from the application element's children does not exist until the user opens the app. Render the component in `startupChildren` to export the object in every launch:

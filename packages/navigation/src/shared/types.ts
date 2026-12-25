@@ -14,7 +14,7 @@ type HeaderOptions = {
     headerTitle?: string | ReactElement;
     /** Widgets packed at the start of the header bar. */
     headerStart?: AdwHeaderBarProps["start"];
-    /** Widgets packed at the end of the header bar. */
+    /** Widgets packed at the end of the header bar, in the reverse of the JSX order: the first one is the last there. */
     headerEnd?: AdwHeaderBarProps["end"];
 };
 

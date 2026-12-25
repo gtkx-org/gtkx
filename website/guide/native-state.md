@@ -33,6 +33,15 @@ To style by the color scheme, prefer the media queries in [CSS](/guide/css#follo
 
 Read a native value through the hook rather than with a getter such as `adjustment.getValue()` during render. GTKX compiles components with the React Compiler [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), which keeps what a component computes from a prop until the prop changes. A native object stays the same object when its values change, so the component keeps showing the first value it read.
 
+React commits the new value after the frame in which the property changed. A drawing that follows a scroll position therefore trails the content by a frame. To draw both in the same frame, commit in a handler that runs after the hook's own, with [`flushSync`](/reference/@gtkx/react/index/functions/flushSync):
+
+```tsx
+const position = useProperty(adjustment, "value");
+useSignal(adjustment, "notify::value", () => flushSync(() => undefined), {
+    isAfter: true,
+});
+```
+
 ### Objects that JSX creates
 
 For an instance created by JSX, use a state setter as its callback ref and pass the state to the hook:

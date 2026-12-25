@@ -245,7 +245,11 @@ function createRotationTransform(item: CanvasItem): Gsk.Transform | undefined {
     return Gsk.Transform.new().translate(center).rotate(angle).translate(offset);
 }
 
-const createContentProvider = (itemId: string) => Gdk.ContentProvider.newForValue(itemId);
+const findDraggedItemId = (refs: DndRefs, value: GObject.Value): string | undefined => {
+    const dragged = value.getObject();
+
+    return [...refs.buttonRefs.current].find(([, button]) => button === dragged)?.[0];
+};
 
 const colorStyle = (color: string) => css`
     background-color: ${color};
@@ -457,7 +461,7 @@ function useItemEditHandlers(args: DndHandlerArgs) {
         setItems((prev) => updateItem(prev, itemId, { angle }));
     };
 
-    return { createContentProvider, toggleEditing, updateItemLabel, updateItemAngle };
+    return { toggleEditing, updateItemLabel, updateItemAngle };
 }
 
 function useItemRotateHandlers(args: DndHandlerArgs) {
@@ -575,7 +579,7 @@ function useContextMenuHandlers(args: DndHandlerArgs) {
 }
 
 const didApplyCanvasDrop = ({ setItems, refs, value, x, y }: CanvasDropArgs): boolean => {
-    const itemId = value.getString();
+    const itemId = findDraggedItemId(refs, value);
     const button = itemId ? refs.buttonRefs.current.get(itemId) : undefined;
     const canvas = refs.canvasRef.current;
 
@@ -592,12 +596,8 @@ const didApplyCanvasDrop = ({ setItems, refs, value, x, y }: CanvasDropArgs): bo
     return true;
 };
 
-const didApplyTrashDrop = (
-    setItems: SetItems,
-    setIsTrashHovering: (isHovering: boolean) => void,
-    value: GObject.Value,
-): boolean => {
-    const itemId = value.getString();
+const didApplyTrashDrop = ({ setItems, setIsTrashHovering, refs }: DndHandlerArgs, value: GObject.Value): boolean => {
+    const itemId = findDraggedItemId(refs, value);
 
     if (itemId) {
         setItems((prev) => prev.filter((item) => item.id !== itemId));
@@ -635,12 +635,12 @@ const didApplyItemColorDrop = (setItems: SetItems, itemId: string, value: GObjec
 };
 
 function useDropHandlers(args: DndHandlerArgs) {
-    const { setItems, setIsTrashHovering, refs } = args;
+    const { setItems, refs } = args;
 
     const didHandleCanvasDrop = (value: GObject.Value, x: number, y: number) =>
         didApplyCanvasDrop({ setItems, refs, value, x, y });
 
-    const didHandleTrashDrop = (value: GObject.Value) => didApplyTrashDrop(setItems, setIsTrashHovering, value);
+    const didHandleTrashDrop = (value: GObject.Value) => didApplyTrashDrop(args, value);
 
     const didHandleItemColorDrop = (itemId: string, value: GObject.Value) =>
         didApplyItemColorDrop(setItems, itemId, value);
@@ -660,10 +660,11 @@ const DndItemControllers = ({ item, dnd }: { item: CanvasItem; dnd: DndState }) 
                 }}
             />
             <GtkDragSource
-                onPrepare={(x: number, y: number) => {
+                onPrepare={(x, y, source) => {
                     refs.setDragHotspot(x, y);
+                    const button = source.getWidget();
 
-                    return handlers.createContentProvider(item.id);
+                    return button ? Gdk.ContentProvider.newForValue(button) : undefined;
                 }}
                 onDragBegin={(_drag, source) => {
                     handlers.setDragIcon(item.id, source);
@@ -841,7 +842,7 @@ const DndTrashZone = ({ boxRef, isTrashHovering, setIsTrashHovering, onTrashDrop
                 ]}
                 controllers={
                     <GtkDropTarget
-                        types={[GObject.TYPE_STRING]}
+                        types={[Gtk.Label]}
                         actions={Gdk.DragAction.MOVE}
                         onEnter={() => {
                             setIsTrashHovering(true);
@@ -905,7 +906,7 @@ const DndCanvasControllers = ({ dnd, onContextMenu }: DndCanvasControllersProps)
     return (
         <>
             <GtkDropTarget
-                types={[GObject.TYPE_STRING]}
+                types={[Gtk.Label]}
                 actions={Gdk.DragAction.MOVE}
                 onMotion={() => Gdk.DragAction.MOVE}
                 onDrop={(value: GObject.Value, dropX: number, dropY: number) =>
