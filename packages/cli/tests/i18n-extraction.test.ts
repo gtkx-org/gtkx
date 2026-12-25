@@ -17,7 +17,7 @@ import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createServer } from "vite";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import gtkx from "../dist/vitest-plugin.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
@@ -37,13 +37,33 @@ const TRACKED_PO_ENTRY = /^(LINGUAS|POTFILES\.in|[^.].*\.pot?)$/;
 
 const untrackedPoEntries = (entries: string[]): string[] => entries.filter((entry) => !TRACKED_PO_ENTRY.test(entry));
 
+const installedTool = (tool: string): string =>
+    execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
+
+const saveDuringMerge = (directory: string, path: string, content: string) => {
+    const saved = join(directory, "saved.po");
+    writeFileSync(saved, content);
+    writeFileSync(
+        join(directory, "msgmerge"),
+        [
+            "#!/bin/sh",
+            `: > "${path}"`,
+            `"${installedTool("msgmerge")}" "$@"`,
+            "status=$?",
+            `cat "${saved}" > "${path}"`,
+            'exit "$status"',
+        ].join("\n"),
+        { mode: 0o755 },
+    );
+    vi.stubEnv("PATH", `${directory}:${process.env.PATH ?? ""}`);
+};
+
 const interceptGettext = (root: string, directory: string) => {
     const calls = join(directory, "calls");
     const entries = join(directory, "po-entries");
     const interruptedCall = join(directory, "interrupted-call");
 
     for (const tool of GETTEXT_TOOLS) {
-        const executable = execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
         writeFileSync(
             join(directory, tool),
             [
@@ -52,7 +72,7 @@ const interceptGettext = (root: string, directory: string) => {
                 `echo "$call" > "${calls}"`,
                 `ls -A "${join(root, "po")}" >> "${entries}"`,
                 `if [ "$call" = "$(cat "${interruptedCall}")" ]; then kill -KILL "$PPID"; exit 1; fi`,
-                `exec "${executable}" "$@"`,
+                `exec "${installedTool(tool)}" "$@"`,
             ].join("\n"),
             { mode: 0o755 },
         );
@@ -74,6 +94,10 @@ const interceptGettext = (root: string, directory: string) => {
 
 const T_IMPORT = 'import { t } from "@gtkx/i18n";';
 const TRANS_IMPORT = 'import { Trans } from "@gtkx/i18n";';
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
 
 describe("translation extraction", () => {
     it("merges repeated messages and preserves references to filenames containing spaces", async () => {
@@ -1011,6 +1035,40 @@ export const deleteLists = (count: number) =>
 
         expect(readFileSync(path, "utf8")).toBe(previous);
         expect(statSync(path).mtimeMs).toBe(timestamp.getTime());
+    });
+
+    it("keeps a catalog that is saved while messages are merged into it", async () => {
+        using project = createProject();
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-gettext-tools-"));
+        project.write("po/LINGUAS", "fr\n");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("First text");`);
+        await extract(project.root);
+        const path = join(project.root, "po/fr.po");
+        const saved = readFileSync(path, "utf8").replace(
+            'msgid "First text"\nmsgstr ""',
+            'msgid "First text"\nmsgstr "Premier texte"',
+        );
+        project.write("src/messages.ts", `${T_IMPORT}\nt("First text");\nt("Second text");`);
+
+        saveDuringMerge(tools.path, path, saved);
+        await extract(project.root);
+        expect(readFileSync(path, "utf8")).toBe(saved);
+
+        vi.unstubAllEnvs();
+        await extract(project.root);
+        const messages = po.parse(readFileSync(path)).translations[""];
+        expect(messages?.["First text"]?.msgstr).toEqual(["Premier texte"]);
+        expect(messages?.["Second text"]?.msgstr).toEqual([""]);
+    });
+
+    it("reports an empty catalog instead of failing to read its header", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", "");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("Source text");`);
+
+        await expect(extract(project.root)).rejects.not.toBeInstanceOf(TypeError);
+        expect(readFileSync(join(project.root, "po/fr.po"), "utf8")).toBe("");
     });
 
     it("preserves the rejection of angle-bracket type assertions", async () => {
