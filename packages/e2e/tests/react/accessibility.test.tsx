@@ -19,8 +19,8 @@ import {
     GtkTextView,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
-import { getWidgetText, render, screen, waitFor } from "@gtkx/testing";
-import { createRef, useState } from "react";
+import { act, getWidgetText, render, screen, waitFor } from "@gtkx/testing";
+import { createRef, type Ref, useImperativeHandle, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ItemFactory } from "../helpers/list-view-render.js";
 import { gcUntil } from "../helpers/native-utils.js";
@@ -29,6 +29,13 @@ type AccessibleProbeProps = { show: boolean; ariaRef: RefObject<Gtk.Label | null
 type DescribedRowsProps = { round: number; changed: number; rowRefs: RefObject<Gtk.Label | null>[] };
 
 const DESCRIBED_ROWS = 20;
+
+const Count = ({ ref }: { ref: Ref<(count: number) => void> }): ReactNode => {
+    const [count, setCount] = useState(1);
+    useImperativeHandle(ref, () => setCount, []);
+
+    return count;
+};
 
 const AccessibleProbe = ({ show, ariaRef }: AccessibleProbeProps): ReactNode => (
     <GtkBox>{show ? <GtkLabel ref={ariaRef} label="watched" accessibleLabel="a11y" /> : null}</GtkBox>
@@ -280,6 +287,23 @@ describe("accessible props across re-renders", () => {
             </GtkLabel>,
         );
 
+        expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Total");
+    });
+
+    it("holds an authored accessible label while a component inside the label changes its text", async () => {
+        const ref = createRef<Gtk.Label>();
+        const setCount = createRef<(count: number) => void>();
+        await render(
+            <GtkLabel ref={ref} accessibleLabel="Total">
+                <Count ref={setCount} />
+            </GtkLabel>,
+        );
+
+        await act(() => {
+            setCount.current?.(2);
+        });
+
+        expect(ref.current?.getLabel()).toBe("2");
         expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Total");
     });
 

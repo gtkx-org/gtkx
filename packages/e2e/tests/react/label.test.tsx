@@ -2,7 +2,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkPopover } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, type RefObject, useEffect, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 type ClickCounter = { count: number };
 
@@ -133,6 +133,16 @@ describe("render - Label text children", () => {
         });
 
         expect(screen.getByText("Clicked 1 times")).toBeRooted();
+    });
+
+    it("does not report the text React writes", async () => {
+        const onNotifyLabel = vi.fn();
+        const { rerender } = await render(<GtkLabel onNotifyLabel={onNotifyLabel}>First</GtkLabel>);
+        await rerender(<GtkLabel onNotifyLabel={onNotifyLabel}>Second</GtkLabel>);
+        const label = screen.getByText("Second", { as: Gtk.Label });
+        expect(onNotifyLabel).not.toHaveBeenCalled();
+        label.setLabel("Third");
+        expect(onNotifyLabel).toHaveBeenCalledExactlyOnceWith("Third", label);
     });
 
     it("throws when a label mixes a label prop with text children", async () => {

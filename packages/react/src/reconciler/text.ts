@@ -6,6 +6,7 @@ import { getObjectProperty } from "@gtkx/runtime/internal";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
 import type { ContentChild, ContentKind, ElementNode, Instance, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
+import { applyAccessibleProps } from "../utils/accessible-props.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation, applyPlacement, applyWrite, moveSignalTarget } from "./signals.js";
@@ -1268,8 +1269,11 @@ const rebuildLabel = (node: ElementNode): void => {
         .map((child) => (child.kind === TEXT_KIND && !isBoundaryHidden(child) ? child.text : ""))
         .join("");
     runPropWrite(label, "label", text, () => {
-        label.setLabel(text);
+        applyWrite("label", () => {
+            label.setLabel(text);
+        });
     });
+    applyAccessibleProps(label, null, node.props);
 };
 
 const syncTextHost = (host: ElementNode): void => {

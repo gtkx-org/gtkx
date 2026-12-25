@@ -1,5 +1,5 @@
 import type { Lookup } from "@react-spring/types";
-import { commitSync, flushStyles, useMergedRef } from "@gtkx/react/internal";
+import { commitSync, didApplyAnimatedProps, flushAnimatedProps, flushStyles, useMergedRef } from "@gtkx/react/internal";
 import { drain, isDeepEqual } from "@gtkx/utils";
 import {
     addFluidObserver,
@@ -9,16 +9,15 @@ import {
     hasFluidValue,
     raf,
     removeFluidObserver,
-    useForceUpdate,
 } from "@react-spring/shared";
-import { type ElementType, type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef } from "react";
+import { type ElementType, type ReactNode, type Ref, type RefObject, useLayoutEffect, useReducer, useRef } from "react";
 import type { AnimatedComponent } from "./types.js";
-import { didApplyAnimatedValues } from "./apply-animated-values.js";
 import { trackReducedMotion } from "./reduced-motion.js";
 
 type AnimatedInput = { ref?: Ref<object> | undefined; [key: string]: unknown };
 type Wrappable = Exclude<ElementType, string>;
 
+const CHILDREN_PROP = "children";
 const STYLE_PROP = "style";
 const cache: WeakMap<object, AnimatedComponent<Wrappable>> = new WeakMap();
 const rerenders: Set<() => void> = new Set();
@@ -116,26 +115,45 @@ const getDependencies = (props: Lookup): Set<FluidValue> => {
     return dependencies;
 };
 
-const collectChanges = (values: Lookup, applied: Lookup): Lookup => {
-    const changes: Lookup = {};
+/**
+ * Writes the `values` that differ from those in `applied`, which then holds them, and returns whether the component has
+ * none of them left to render.
+ */
+const didApplyChanges = (instance: object | null, values: Lookup, applied: Lookup): boolean => {
+    const changed = Object.entries(values).filter(([name, value]) => !isDeepEqual(value, applied[name]));
 
-    for (const name in values) {
-        const value: unknown = values[name];
-
-        if (!isDeepEqual(value, applied[name])) {
-            changes[name] = value;
-            applied[name] = value;
-        }
+    if (changed.length === 0) {
+        return true;
     }
 
-    return changes;
+    const changes = Object.fromEntries(changed);
+    const isApplied = instance !== null && didApplyAnimatedProps(instance, applied, changes);
+    Object.assign(applied, changes);
+
+    return isApplied;
+};
+
+/**
+ * The children the element holds once React has committed `rendered`: React leaves each text that it rendered the same
+ * in `previous` as an animation wrote it since.
+ */
+const collectChildren = (rendered: unknown, previous: unknown, applied: unknown): unknown => {
+    if (Object.is(rendered, previous)) {
+        return applied;
+    }
+
+    return Array.isArray(rendered) && Array.isArray(previous) && Array.isArray(applied)
+        ? rendered.map((child, index) => collectChildren(child, previous[index], applied[index]))
+        : rendered;
 };
 
 const collectRendered = (rendered: Lookup, previous: Lookup, applied: Lookup): void => {
     for (const name in rendered) {
         const value: unknown = rendered[name];
 
-        if (!Object.is(value, previous[name])) {
+        if (name === CHILDREN_PROP) {
+            applied[name] = collectChildren(value, previous[name], applied[name]);
+        } else if (!Object.is(value, previous[name])) {
             applied[name] = value;
         }
     }
@@ -151,6 +169,7 @@ const finishFrame = (): void => {
         });
     }
 
+    flushAnimatedProps();
     flushStyles();
 };
 
@@ -183,6 +202,7 @@ const useCommitSync = (
     appliedRef: RefObject<Lookup>,
     props: Lookup,
     rendered: Lookup,
+    forceUpdate: () => void,
 ): void => {
     const renderedRef = useRef<Lookup>({});
 
@@ -190,36 +210,29 @@ const useCommitSync = (
         collectRendered(rendered, renderedRef.current, appliedRef.current);
         renderedRef.current = rendered;
         trackReducedMotion();
-        const instance = instanceRef.current;
 
-        if (instance === null) {
-            return;
+        if (!didApplyChanges(instanceRef.current, resolveProps(props, false), appliedRef.current)) {
+            forceUpdate();
         }
 
-        didApplyAnimatedValues(instance, collectChanges(resolveProps(props, false), appliedRef.current));
+        flushAnimatedProps();
     });
 };
 
-const useAnimatedUpdate = (
-    instanceRef: RefObject<object | null>,
-    appliedRef: RefObject<Lookup>,
-    props: Lookup,
-): (() => void) => {
-    const forceUpdate = useForceUpdate();
-
-    return () => {
-        const instance = instanceRef.current;
-        const isApplied =
-            instance !== null &&
-            didApplyAnimatedValues(instance, collectChanges(resolveProps(props, true), appliedRef.current));
-
-        if (!isApplied) {
+const useAnimatedUpdate =
+    (
+        instanceRef: RefObject<object | null>,
+        appliedRef: RefObject<Lookup>,
+        props: Lookup,
+        forceUpdate: () => void,
+    ): (() => void) =>
+    () => {
+        if (!didApplyChanges(instanceRef.current, resolveProps(props, true), appliedRef.current)) {
             rerenders.add(forceUpdate);
         }
 
         raf.onFinish(finishFrame);
     };
-};
 
 /* TODO: Keep the ref-compatible host until React Spring supports ordinary React 19 function refs.
  * https://github.com/gtkx-org/gtkx/issues/729
@@ -230,9 +243,10 @@ const createAnimatedComponent = (Component: Wrappable): AnimatedComponent<Wrappa
         const appliedRef = useRef<Lookup>({});
         const ref = useMergedRef(givenRef, instanceRef);
         const rendered = resolveProps(props, false);
-        const update = useAnimatedUpdate(instanceRef, appliedRef, props);
+        const [, forceUpdate] = useReducer((count: number) => count + 1, 0);
+        const update = useAnimatedUpdate(instanceRef, appliedRef, props, forceUpdate);
         useObserver(new PropsObserver(update, getDependencies(props)));
-        useCommitSync(instanceRef, appliedRef, props, rendered);
+        useCommitSync(instanceRef, appliedRef, props, rendered, forceUpdate);
 
         return <Component {...rendered} ref={ref} />;
     };

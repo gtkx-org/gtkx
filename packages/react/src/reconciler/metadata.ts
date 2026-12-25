@@ -430,6 +430,7 @@ const getPropertyName = (object: object, accessor: string): string | undefined =
 export {
     getPropertyName,
     hasProperty,
+    hasSetter,
     isKnownProp,
     isReadableProperty,
     isReadOnlyProperty,

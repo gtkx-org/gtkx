@@ -681,6 +681,15 @@ describe("animated - signal handlers", () => {
 
         expect(changeCount).toBe(0);
     });
+
+    it("does not echo animated text through property handlers", async () => {
+        const count = new SpringValue(0);
+        const onNotifyLabel = vi.fn();
+        await render(<AnimatedLabel onNotifyLabel={onNotifyLabel}>{count.to(String)}</AnimatedLabel>);
+        count.set(5);
+        expect(await screen.findByText("5")).toBeVisible();
+        expect(onNotifyLabel).not.toHaveBeenCalled();
+    });
 });
 
 describe("animated - values the property cannot hold as written", () => {

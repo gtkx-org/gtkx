@@ -32,7 +32,7 @@ Wrap generated elements, non-widget objects such as `GtkAdjustment`, or your own
 
 For writable GObject props, each frame updates the native object through its `ref` without re-rendering the component.
 
-A custom component that forwards its `ref` to the native object receives the same updates. Otherwise, and for props that are not GObject properties, such as `accessible*`, the wrapper re-renders the component with the current values on each frame, before GTK paints it.
+A custom component that forwards its `ref` to the native object receives the same updates for the props it passes on unchanged. Otherwise, and for props that are not GObject properties, such as `accessible*`, the wrapper re-renders the component with the current values on each frame, before GTK paints it.
 
 ## Animated styles
 
