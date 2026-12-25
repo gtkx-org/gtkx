@@ -57,8 +57,9 @@ import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
 import { HIDDEN_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBraced } from "../../writer/emit.js";
+import { promiseDoc } from "../../writer/promise-doc.js";
 import { matchAsyncFinish } from "./async.js";
-import { handlerSpec, THROWS_TEXT } from "./doc-spec.js";
+import { handlerReturnsDoc, handlerSpec, THROWS_TEXT } from "./doc-spec.js";
 import { isAsyncReadyCallback, isCancellable, isRequiredParameter } from "./method.js";
 import { computeRecordFieldSlots } from "./record-layout.js";
 
@@ -117,7 +118,8 @@ type VfuncEntry = {
     name: string;
     signature: string;
     doc: string | undefined;
-    identifiers: Map<string, string>;
+    note: string | undefined;
+    tags: JsDocSpec;
 };
 
 type Vtable = {
@@ -160,7 +162,8 @@ const vfuncOverrideNote = (slot: VtableSlot, isProtected: boolean): string =>
     slot.canCall
         ? [
               `Invokes the ${slotLabel(slot)}. Override it on a class passed to \`registerClass\``,
-              `and chain up with \`super.${slot.key}()\`.`,
+              `and chain up with \`super.${slot.key}()\` to keep what the parent class does. The call`,
+              "throws when the parent class leaves the slot empty.",
               isProtected ? PROTECTED_SLOT_NOTE : PUBLIC_SLOT_NOTE,
           ].join("\n")
         : `Fills the ${slotLabel(slot)}. Override it on a class passed to \`registerClass\`.`;
@@ -669,7 +672,8 @@ const hasCallableVfuncSlots = (context: ModuleContext, namespaceName: string, kl
     callableVfuncSlots(context, namespaceName, klass).length > 0;
 
 const slotDoc = (slot: VtableSlot): string | undefined => {
-    const doc = slot.vfunc?.doc ?? slot.field.doc ?? slot.callback.doc;
+    const cDoc = slot.vfunc?.doc ?? slot.field.doc ?? slot.callback.doc;
+    const doc = slot.pair === undefined || cDoc === undefined ? cDoc : promiseDoc(cDoc);
 
     return slot.canCall
         ? doc
@@ -712,18 +716,31 @@ const signalParameter = (cancellable: GirParameter): GirParameter => ({ ...cance
 const slotIdentifiers = (slot: VtableSlot, parameters: GirParameter[]): Map<string, string> =>
     renamesWithInstance(parameters, slot.hasInstanceArg ? slot.callback.parameters[0] : undefined);
 
+const slotReturnsDoc = (context: ModuleContext, slot: VtableSlot, isSuccessPrimary = false): string | undefined => {
+    const { callback, vfunc } = slot;
+    const returnValue = { ...callback.returnValue, doc: vfunc?.returnValue.doc ?? callback.returnValue.doc };
+
+    return handlerReturnsDoc({
+        library: context.library,
+        signal: { ...callback, returnValue, parameters: slotDocParameters(context, slot) },
+        shouldIncludeCallerAllocated: true,
+        isSuccessPrimary,
+    });
+};
+
+/** What {@link asyncResultType} resolves with, as documentation. */
+const asyncResultDoc = (context: ModuleContext, { buffer, finish }: AsyncPair): string | undefined =>
+    buffer === undefined
+        ? slotReturnsDoc(context, finish, isSuccessResult(context, finish))
+        : "the bytes that were read, or none at the end of the stream";
+
 const slotDocSpec = (context: ModuleContext, slot: VtableSlot): JsDocSpec => {
     const parameters = slotDocParameters(context, slot);
     const source = slot.vfunc ?? slot.callback;
 
-    const result = slot.pair?.finish ?? slot;
-
     return {
         ...handlerSpec(context.docLinks, source, parameters, slotIdentifiers(slot, parameters)),
-        returns:
-            slot.pair?.buffer === undefined
-                ? (result.vfunc?.returnValue.doc ?? result.callback.returnValue.doc)
-                : "the bytes that were read, or none at the end of the stream",
+        returns: slot.pair === undefined ? slotReturnsDoc(context, slot) : asyncResultDoc(context, slot.pair),
         throws: slot.pair === undefined && slot.callback.throws ? THROWS_TEXT : undefined,
     };
 };
@@ -733,7 +750,8 @@ const vfuncEntries = (context: ModuleContext, namespaceName: string, klass: GirC
         name: slot.key,
         signature: vfuncSlotSignature(context, slot).header,
         doc: slotDoc(slot),
-        identifiers: slotIdentifiers(slot, slotDocParameters(context, slot)),
+        note: slot.pair === undefined ? undefined : ASYNC_SLOT_NOTE,
+        tags: slotDocSpec(context, slot),
     }));
 
 const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
@@ -792,16 +810,13 @@ const vfuncSlotSignature = (context: ModuleContext, slot: VtableSlot, isOptional
     return { header: `${slot.key}${isOptional ? "?" : ""}(${signature}): ${returnType}`, returnType };
 };
 
+/** Whether the result of a slot only says that the operation succeeded, since a failure throws. */
+const isSuccessResult = (context: ModuleContext, { callback }: VtableSlot): boolean =>
+    callback.throws && primitiveCategoryFor(context.library, callback.returnValue.type) === "boolean";
+
 /** What the method for a paired slot resolves with, which leaves out a boolean that only says the operation succeeded. */
 const asyncResultType = (context: ModuleContext, { buffer, finish }: AsyncPair): string =>
-    buffer === undefined
-        ? slotResultType(
-              context,
-              finish,
-              finish.callback.throws &&
-                  primitiveCategoryFor(context.library, finish.callback.returnValue.type) === "boolean",
-          )
-        : "Uint8Array";
+    buffer === undefined ? slotResultType(context, finish, isSuccessResult(context, finish)) : "Uint8Array";
 
 const slotResultType = (context: ModuleContext, slot: VtableSlot, isSuccessPrimary = false): string => {
     const parameters = slotParamPlan(context, slot.callback).parameters.slice(slot.hasInstanceArg ? 1 : 0);

@@ -1,14 +1,24 @@
 import type { GirAnnotations } from "../../gir/annotations.js";
 import type { Library } from "../../gir/library.js";
-import type { GirCallable, GirParameter } from "../../gir/parameter.js";
+import type { GirCallable, GirParameter, GirReturnValue } from "../../gir/parameter.js";
 import type { GirProperty } from "../../gir/property.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
-import { documentedHandlerParameters, handlerRenames, signalHandlerCallable } from "../../analysis/param-structure.js";
+import { isVoidPrimaryReturn } from "../../analysis/descriptor-render.js";
+import {
+    documentedHandlerParameters,
+    handlerOutputParameters,
+    type HandlerOutputOptions,
+    handlerRenames,
+    type InputParameter,
+    parameterIdentifier,
+    signalHandlerCallable,
+} from "../../analysis/param-structure.js";
 import { renderJsDoc } from "../../writer/doc.js";
 
 type DocumentedNode = { doc: string | undefined; annotations: GirAnnotations };
 
+const WHITESPACE_RUN_PATTERN = /\s+/g;
 const SELF_PARAM_DOC = "The instance the signal was emitted on.";
 const THROWS_TEXT = "A `GLib.Error` carrying the failing operation's domain, code, and message.";
 const UNREADABLE_NOTIFY_DEPRECATION = {
@@ -62,6 +72,41 @@ const notifySpec = (links: DocLinks, property: GirProperty): JsDocSpec => {
     return property.readable ? spec : { ...spec, deprecated: UNREADABLE_NOTIFY_DEPRECATION };
 };
 
+const tupleBullet = (name: string, doc: string | undefined): string | undefined => {
+    const text = (doc ?? "").replaceAll(WHITESPACE_RUN_PATTERN, " ").trim();
+
+    return text.length === 0 ? undefined : `- \`${name}\`: ${text}`;
+};
+
+/** Documents what a call returns: its result, unless it has none, and then each of its outputs. */
+const returnsDoc = (primary: GirReturnValue | undefined, outputs: InputParameter[]): string | undefined => {
+    const [single, ...rest] = outputs;
+
+    if (single === undefined) {
+        return primary?.doc;
+    }
+
+    if (primary === undefined && rest.length === 0) {
+        return single.parameter.doc;
+    }
+
+    const bullets = [
+        tupleBullet("result", primary?.doc),
+        ...outputs.map(({ parameter, index }) => tupleBullet(parameterIdentifier(parameter, index), parameter.doc)),
+    ].filter((bullet) => bullet !== undefined);
+
+    return bullets.length === 0 ? undefined : `Tuple of:\n\n${bullets.join("\n")}`;
+};
+
+const handlerReturnsDoc = (options: HandlerOutputOptions): string | undefined => {
+    const { library, signal, isSuccessPrimary } = options;
+    const outputs = handlerOutputParameters(options).map((parameter, index) => ({ parameter, index }));
+    const isPrimaryOmitted =
+        isVoidPrimaryReturn(library, signal.returnValue) || (isSuccessPrimary === true && outputs.length > 0);
+
+    return returnsDoc(isPrimaryOmitted ? undefined : signal.returnValue, outputs);
+};
+
 const handlerSpec = (
     links: DocLinks,
     callable: GirCallable,
@@ -71,11 +116,16 @@ const handlerSpec = (
     ...annotationSpec(links, callable.annotations),
     identifiers: identifiers ?? handlerRenames(parameters),
     params: documentedHandlerParameters(parameters),
-    returns: callable.returnValue.doc,
 });
 
-const signalHandlerSpec = (links: DocLinks, library: Library, signal: GirCallable): JsDocSpec =>
-    handlerSpec(links, signal, signalHandlerCallable(library, signal).parameters, handlerRenames(signal.parameters));
+const signalHandlerSpec = (links: DocLinks, library: Library, signal: GirCallable): JsDocSpec => {
+    const handler = signalHandlerCallable(library, signal);
+
+    return {
+        ...handlerSpec(links, signal, handler.parameters, handlerRenames(signal.parameters)),
+        returns: handlerReturnsDoc({ library, signal: handler, shouldIncludeCallerAllocated: false }),
+    };
+};
 
 const selfHandlerSpec = (links: DocLinks, library: Library, signal: GirCallable): JsDocSpec => {
     const spec = signalHandlerSpec(links, library, signal);
@@ -86,9 +136,11 @@ const selfHandlerSpec = (links: DocLinks, library: Library, signal: GirCallable)
 export {
     annotationSpec,
     getDoc,
+    handlerReturnsDoc,
     handlerSpec,
     notifySpec,
     propNoteFor,
+    returnsDoc,
     selfHandlerSpec,
     signalHandlerSpec,
     THROWS_TEXT,

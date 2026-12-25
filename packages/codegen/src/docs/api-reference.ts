@@ -14,7 +14,8 @@ import { isEmittableEntity } from "../gir/emittable.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { Library } from "../gir/library.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { dedupeCallables } from "../store/gi/callables.js";
+import { callableDescription } from "../store/gi/callable-doc.js";
+import { dedupeCallables, matchStaticFinishFunction } from "../store/gi/callables.js";
 import { isEmittableConstant } from "../store/gi/constant.js";
 import { docLinksFor, elementDocLinksFor } from "../store/gi/doc-links.js";
 import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "../store/gi/function.js";
@@ -333,7 +334,9 @@ const functionEntry = (
 
     const name = namespaceFunctionExportName(cIdentifier, fn.name, namespace.cSymbolPrefixes);
 
-    return { kind: "function", namespace, name, doc: fn.doc, fn };
+    const finishFn = matchStaticFinishFunction(docsContext, fn, namespace.functions);
+
+    return { kind: "function", namespace, name, doc: callableDescription(fn, finishFn), fn };
 };
 
 const classEntry = (namespace: GirNamespace, klass: GirClass): GiSymbolEntry | undefined => {

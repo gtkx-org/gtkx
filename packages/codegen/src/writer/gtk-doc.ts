@@ -157,7 +157,13 @@ const docBookToMarkdown = (text: string): string => {
     return replaceDocBookTags(text).replaceAll(BLANK_LINE_RUN_PATTERN, "\n\n").trim();
 };
 
-const replaceDelimited = (raw: string, bounds: [string, string], render: (body: string) => string): string => {
+/** Replaces each block between two delimiters, given its body, and the text around the blocks. */
+const replaceDelimited = (
+    raw: string,
+    bounds: [string, string],
+    render: (body: string) => string,
+    renderText: (text: string) => string = (text) => text,
+): string => {
     const [open, close] = bounds;
     let result = "";
     let cursor = 0;
@@ -175,12 +181,12 @@ const replaceDelimited = (raw: string, bounds: [string, string], render: (body: 
             break;
         }
 
-        result += raw.slice(cursor, start);
+        result += renderText(raw.slice(cursor, start));
         result += render(raw.slice(start + open.length, end));
         cursor = end + close.length;
     }
 
-    return result + raw.slice(cursor);
+    return result + renderText(raw.slice(cursor));
 };
 
 const protectCodeBlocks = (raw: string, protect: (value: string) => string): string =>
@@ -268,4 +274,4 @@ const gtkDocToMarkdown = (
     return text;
 };
 
-export { type DocLinks, gtkDocToMarkdown };
+export { type DocLinks, gtkDocToMarkdown, replaceDelimited };

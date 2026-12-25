@@ -5,16 +5,12 @@ import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { shouldOmitPrimaryReturn } from "../../analysis/descriptor-render.js";
 import { nulTerminatedByteParams } from "../../analysis/nul-terminated-bytes.js";
-import {
-    documentedParameters,
-    type InputParameter,
-    parameterIdentifier,
-    renamesWithInstance,
-} from "../../analysis/param-structure.js";
+import { documentedParameters, parameterIdentifier, renamesWithInstance } from "../../analysis/param-structure.js";
 import { renderJsDoc } from "../../writer/doc.js";
+import { promiseDoc } from "../../writer/promise-doc.js";
 import { externalFinishOwner, keptReadyCallback } from "./async.js";
-import { annotationSpec, THROWS_TEXT } from "./doc-spec.js";
-import { isCallbackParameter, returnedOutParameters, shouldTrimFinishBoolean } from "./method.js";
+import { annotationSpec, returnsDoc, THROWS_TEXT } from "./doc-spec.js";
+import { isCallbackParameter, isCancellable, returnedOutParameters, shouldTrimFinishBoolean } from "./method.js";
 
 type CallableDocOptions = {
     excludedParameters?: ReadonlySet<GirParameter>;
@@ -23,8 +19,6 @@ type CallableDocOptions = {
     paramDocs?: Map<string, string> | undefined;
 };
 
-const WHITESPACE_RUN_PATTERN = /\s+/g;
-
 const PERMANENT_CALLBACK_NOTE =
     "The callback stays installed, because no call can remove it. When your listeners come and go, install one " +
     "callback that forwards to them.";
@@ -32,6 +26,8 @@ const PERMANENT_CALLBACK_NOTE =
 const UNTYPED_CALLBACK_NOTE =
     "GTKX calls a `GObject.Callback` with no arguments and discards its result, because the library does not declare " +
     "its signature.";
+
+const ABORTABLE_DOC = "a `Gio.Cancellable`, or an `AbortSignal`, that cancels the operation";
 
 const FUNCTION_NOTES: Map<string, string> = new Map([
     ["atspi_device_listener_add_callback", PERMANENT_CALLBACK_NOTE],
@@ -135,21 +131,6 @@ const nulTerminatedNote = (context: ModuleContext, callable: GirCallable): strin
     ].join("\n");
 };
 
-const tupleBullet = (name: string, doc: string | undefined): string | undefined => {
-    const text = (doc ?? "").replaceAll(WHITESPACE_RUN_PATTERN, " ").trim();
-
-    return text.length === 0 ? undefined : `- \`${name}\`: ${text}`;
-};
-
-const tupleReturnsText = (primary: string | undefined, outs: InputParameter[]): string | undefined => {
-    const bullets = [
-        tupleBullet("result", primary),
-        ...outs.map(({ parameter, index }) => tupleBullet(parameterIdentifier(parameter, index), parameter.doc)),
-    ].filter((bullet) => bullet !== undefined);
-
-    return bullets.length === 0 ? undefined : `Tuple of:\n\n${bullets.join("\n")}`;
-};
-
 const returnsText = (
     context: ModuleContext,
     fn: GirFunction,
@@ -158,17 +139,8 @@ const returnsText = (
 ): string | undefined => {
     const outs = returnedOutParameters(context, fn, excludedParameters);
     const isPrimaryOmitted = isPrimaryTrimmed || shouldOmitPrimaryReturn(context.library, fn.returnValue);
-    const primary = isPrimaryOmitted ? undefined : fn.returnValue.doc;
 
-    if (outs.length === 0) {
-        return primary;
-    }
-
-    if (isPrimaryOmitted && outs.length === 1) {
-        return outs[0]?.parameter.doc;
-    }
-
-    return tupleReturnsText(primary, outs);
+    return returnsDoc(isPrimaryOmitted ? undefined : fn.returnValue, outs);
 };
 
 const docIdentifiers = (callable: GirFunction, renames?: Map<string, string>): Map<string, string> => {
@@ -185,12 +157,23 @@ const docIdentifiers = (callable: GirFunction, renames?: Map<string, string>): M
 const canCallableThrow = (callable: GirFunction, finishFn: GirFunction | undefined): boolean =>
     callable.throws || finishFn?.throws === true;
 
+/** The library's documentation of a callable, or what it says of the promise when `finishFn` makes it return one. */
+const callableDescription = (callable: GirFunction, finishFn: GirFunction | undefined): string | undefined =>
+    finishFn === undefined || callable.doc === undefined ? callable.doc : promiseDoc(callable.doc);
+
+const withAbortableDoc = (context: ModuleContext, callable: GirFunction): GirFunction => ({
+    ...callable,
+    parameters: callable.parameters.map((parameter) =>
+        isCancellable(context, parameter) ? { ...parameter, doc: ABORTABLE_DOC } : parameter,
+    ),
+});
+
 const callableSpec = (context: ModuleContext, callable: GirFunction, options: CallableDocOptions): JsDocSpec => ({
     ...annotationSpec(context.docLinks, callable.annotations),
     identifiers: docIdentifiers(callable, options.renames),
     params: documentedParameters(
         context.library,
-        callable,
+        options.finishFn === undefined ? callable : withAbortableDoc(context, callable),
         (parameter) =>
             options.excludedParameters?.has(parameter) === true ||
             (options.finishFn !== undefined && isCallbackParameter(context, parameter)),
@@ -207,9 +190,9 @@ const callableSpec = (context: ModuleContext, callable: GirFunction, options: Ca
 
 const callableDoc = (context: ModuleContext, callable: GirFunction, options: CallableDocOptions = {}): string =>
     renderJsDoc(
-        callable.doc,
+        callableDescription(callable, options.finishFn),
         callableNote(context, callable, options.finishFn),
         callableSpec(context, callable, options),
     );
 
-export { callableDoc, callableNote, callableSpec, docIdentifiers };
+export { callableDescription, callableDoc, callableNote, callableSpec, docIdentifiers };

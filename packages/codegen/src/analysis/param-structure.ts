@@ -26,15 +26,18 @@ type RenderHandlerType = (
     parameter: GirParameter,
 ) => string;
 
-type HandlerResultOptions = {
+type HandlerOutputOptions = {
     library: Library;
     signal: GirCallable;
-    renderType: (ref: TypeId | undefined, isNullable: boolean, transfer: ParameterTransfer) => string;
     shouldIncludeCallerAllocated: boolean;
-    isOptOut: boolean;
     shouldExcludeOut?: (parameter: GirParameter) => boolean;
     /** Whether the primary value only says that the call succeeded, so outputs leave it out. */
     isSuccessPrimary?: boolean;
+};
+
+type HandlerResultOptions = HandlerOutputOptions & {
+    renderType: (ref: TypeId | undefined, isNullable: boolean, transfer: ParameterTransfer) => string;
+    isOptOut: boolean;
 };
 
 const isInputParameter = (options: {
@@ -349,6 +352,16 @@ const isHandlerOutParameter = (options: {
     return shouldIncludeCallerAllocated && isCallerAllocatedOut(parameter);
 };
 
+/** The parameters that a handler returns values for, after the value it returns itself. */
+const handlerOutputParameters = (options: HandlerOutputOptions): GirParameter[] => {
+    const { library, signal, shouldIncludeCallerAllocated, shouldExcludeOut = () => false } = options;
+
+    return signal.parameters.filter(
+        (parameter) =>
+            isHandlerOutParameter({ library, parameter, shouldIncludeCallerAllocated }) && !shouldExcludeOut(parameter),
+    );
+};
+
 const scalarResultType = (primary: string | undefined, isOptOut: boolean): string => {
     if (primary === undefined) {
         return "void";
@@ -358,20 +371,15 @@ const scalarResultType = (primary: string | undefined, isOptOut: boolean): strin
 };
 
 const renderHandlerResultType = (options: HandlerResultOptions): string => {
-    const { library, signal, renderType, shouldIncludeCallerAllocated, isOptOut } = options;
-    const shouldExcludeOut = options.shouldExcludeOut ?? (() => false);
+    const { library, signal, renderType, isOptOut } = options;
 
     const primary = isVoidPrimaryReturn(library, signal.returnValue)
         ? undefined
         : renderType(signal.returnValue.type, signal.returnValue.nullable, signal.returnValue.transferOwnership);
 
-    const outTypes = signal.parameters
-        .filter(
-            (parameter) =>
-                isHandlerOutParameter({ library, parameter, shouldIncludeCallerAllocated }) &&
-                !shouldExcludeOut(parameter),
-        )
-        .map((parameter) => renderType(parameter.type, parameter.nullable, parameter.transferOwnership));
+    const outTypes = handlerOutputParameters(options).map((parameter) =>
+        renderType(parameter.type, parameter.nullable, parameter.transferOwnership),
+    );
 
     if (outTypes.length === 0) {
         return scalarResultType(primary, isOptOut);
@@ -393,10 +401,12 @@ export {
     handlerRenames,
     renamesWithInstance,
     handlerParameters,
+    handlerOutputParameters,
     renderHandlerParameters,
     renderSignalHandlerParameters,
     signalHandlerCallable,
     foldOutParamShape,
     renderHandlerResultType,
+    type HandlerOutputOptions,
     type InputParameter,
 };

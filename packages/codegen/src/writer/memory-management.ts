@@ -41,6 +41,7 @@ const OWNED_BY_CALLER = /\bowned\s+by\s+(?:the\s+)?caller\b/i;
 const CALLER_RESPONSIBILITY = /\b(?:caller|calling\s+code)\s+(?:is|becomes|remains)\s+responsible\s+for\b/i;
 const CLEANUP_RESPONSIBILITY = /\bresponsible\s+for\s+(?:freeing|unreferencing|releasing|destroying)\b/i;
 const OBJECT_OWNERSHIP = /\bobjects?\s+(?:are|is)\s+(?:referenced|owned)\b/i;
+const FILE_DESCRIPTOR = /\bfile descriptors?\b|`\w*fds?`/i;
 const TAKES_OWNERSHIP = /\btakes?\s+(?:the\s+)?ownership\b/i;
 const TRAILING_CLEANUP_CLAUSE = /,\s+(?:so|otherwise|and\s+(?:it|they)\s+(?:should|must|need|will|can|is|are))\b/i;
 const CLEANUP_CLAUSE_BOUNDARIES = [
@@ -227,11 +228,12 @@ const isCallerCleanupResponsibility = (text: string): boolean =>
     CALLER_RESPONSIBILITY.test(text) && CLEANUP_RESPONSIBILITY.test(text);
 
 const hasOwnershipCleanupStart = (text: string): boolean =>
-    CALLER_OWNERSHIP.test(text) ||
-    OWNED_BY_CALLER.test(text) ||
-    isCallerCleanupResponsibility(text) ||
-    OBJECT_OWNERSHIP.test(text) ||
-    TAKES_OWNERSHIP.test(text);
+    !FILE_DESCRIPTOR.test(text) &&
+    (CALLER_OWNERSHIP.test(text) ||
+        OWNED_BY_CALLER.test(text) ||
+        isCallerCleanupResponsibility(text) ||
+        OBJECT_OWNERSHIP.test(text) ||
+        TAKES_OWNERSHIP.test(text));
 
 const hasFreeOrUnrefAction = (text: string): boolean =>
     FREE_ACTION.test(text) || UNREF_ACTION.test(text) || QUOTED_UNREF_ACTION.test(text);
