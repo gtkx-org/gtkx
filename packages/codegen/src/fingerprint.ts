@@ -1,10 +1,4 @@
-import {
-    type ControlledProp,
-    type ElementPropsExport,
-    type ModuleExport,
-    PROVIDED_OBJECTS,
-    REQUIRED_CONSTRUCT_PROPS,
-} from "@gtkx/config/elements";
+import type { ControlledProp, ElementPropsExport, ModuleExport } from "@gtkx/config/elements";
 import { createHash, type Hash } from "node:crypto";
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -174,14 +168,15 @@ const hashPackageCode = (hash: Hash, label: string, root: string): void => {
 const computeCodegenHash = (): string => {
     const hash = createHash("sha256");
     hash.update(dependencyVersions().join(","));
-    hash.update(JSON.stringify(REQUIRED_CONSTRUCT_PROPS));
-    hash.update(JSON.stringify(PROVIDED_OBJECTS));
     hashPackageCode(hash, "codegen", PACKAGE_ROOT);
     hashTree(hash, "overrides", OVERRIDES_ROOT);
-    const utilsRoot = packageRootFor("@gtkx/utils");
 
-    if (utilsRoot !== undefined) {
-        hashPackageCode(hash, "@gtkx/utils", utilsRoot);
+    for (const name of ["@gtkx/config", "@gtkx/utils"]) {
+        const root = packageRootFor(name);
+
+        if (root !== undefined) {
+            hashPackageCode(hash, name, root);
+        }
     }
 
     return hash.digest("hex");
