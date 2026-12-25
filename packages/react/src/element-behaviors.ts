@@ -30,6 +30,7 @@ import { getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIs
 import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
+import { placeLayoutManager } from "./reconciler/apply-props.js";
 import {
     appending,
     applicationCreator,
@@ -1368,6 +1369,19 @@ const removeEntry = (menu: Gio.Menu, index: number): void => {
     }
 };
 
+const layoutManagerSlot = holdingOneChild(
+    slot<Gtk.Widget, Gtk.LayoutManager>("layoutManager", Gtk.LayoutManager, {
+        attach: (widget, manager) => {
+            placeLayoutManager(widget, manager);
+        },
+        detach: (widget, _manager, { isParentRemoved, remaining }) => {
+            if (!isParentRemoved) {
+                placeLayoutManager(widget, remaining.at(-1));
+            }
+        },
+    }),
+);
+
 const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 
 /**
@@ -1800,7 +1814,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 "addController",
                 "removeController",
             ),
-            setterSlot<Gtk.Widget, Gtk.LayoutManager>("layoutManager", Gtk.LayoutManager, "setLayoutManager"),
+            layoutManagerSlot,
             slot<Gtk.Widget, Gio.ActionGroup>("actionGroups", Gio.ActionGroup, {
                 attach: (widget, group, info) => {
                     actionGroupsFor(widget).set(group, actionGroupPrefix(info.props));

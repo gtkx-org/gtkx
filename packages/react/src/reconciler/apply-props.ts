@@ -19,9 +19,11 @@ import { getExactWrapperClass, getObjectPropertyDefault, isDerivedType, signalNa
 import {
     camelCase,
     CONSTRUCT_ONLY_PROP_CHANGE,
+    createLogger,
     drain,
     isDeepEqual,
     kebabCase,
+    type Logger,
     lowerFirst,
     toCamelIdentifier,
     unsanitizeIdentifier,
@@ -56,6 +58,7 @@ import {
     DEFAULT_SLOT,
     ELEMENT_KIND,
     type ElementNode,
+    elementNodes,
     isBoundaryHidden,
     isPageNode,
     isUncommitted,
@@ -135,6 +138,9 @@ const PAGE_NAME_PROP = "name";
  */
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 
+/** The layout manager a widget has of its own, and the props React removed since the widget last got another one. */
+type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
+
 /** A popover that opened, and whether GTK found room for it, which it decides as it lays out the next frame. */
 type ShownPopover = { isPlaced: boolean };
 const accessibleDirty: Map<ElementNode, Props | null> = new Map();
@@ -156,7 +162,9 @@ const changedActives: Set<ElementNode> = new Set();
 const heldProps: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const leftHolders: WeakMap<Gtk.Widget | Gtk.LayoutManager, LeftHolder[]> = new WeakMap();
 const pendingHandovers: Map<ElementNode, Map<string, Handover>> = new Map();
+const ownLayouts: WeakMap<GObject.Object, OwnLayout> = new WeakMap();
 const takenPageNames: Map<StackPage, { name: string; interim: string }> = new Map();
+const log: Logger = createLogger("react");
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -282,6 +290,21 @@ const unsupportedPropError = (typeName: string, name: string): Error =>
     );
 
 /**
+ * Throws for a prop that the library of `typeName` does not support, and warns in development about one that throws
+ * only under `future.v3ExactPropTypes`.
+ */
+const refuseUnsupportedProp = (typeName: string, info: TypeInfo, name: string): void => {
+    if (info.unsupportedProps.has(name)) {
+        throw unsupportedPropError(typeName, name);
+    }
+
+    if (process.env.NODE_ENV !== "production" && info.flaggedUnsupportedProps.has(name)) {
+        const { message } = unsupportedPropError(typeName, name);
+        log.warn(`${message} GTKX 3 will throw here; set future.v3ExactPropTypes to throw now.`);
+    }
+};
+
+/**
  * Whether `target` has a property or setter to write the prop to. A slot and a prop the element does not know have
  * none: they take a value React renders nothing for as they take `null`, and an unknown prop throws for any other.
  */
@@ -291,8 +314,8 @@ const isWritableProp = (
     { name, value }: Omit<PropDelta, "prevValue">,
     consumed: Set<string>,
 ): boolean => {
-    if (value !== null && value !== undefined && info.unsupportedProps.has(name)) {
-        throw unsupportedPropError(target.typeName, name);
+    if (value !== null && value !== undefined) {
+        refuseUnsupportedProp(target.typeName, info, name);
     }
 
     if (isKnownProp(info, Reflect.getPrototypeOf(target.object), name)) {
@@ -368,6 +391,27 @@ const writeProperty = (object: GObject.Object, name: string, value: unknown): vo
     }
 };
 
+/**
+ * Gives `widget` the layout manager `manager` and keeps the widget's own one, which a grid and a fixed go on using for
+ * their children. A center box only tells its layout manager about a widget when that widget changes.
+ */
+const setLayoutManager = (widget: Gtk.Widget, manager: Gtk.LayoutManager | null): void => {
+    const current = widget.getLayoutManager();
+    const own = ownLayouts.get(widget);
+
+    if (own === undefined || own.manager === current) {
+        ownLayouts.set(widget, { manager: current, removed: new Set() });
+    }
+
+    if (widget instanceof Gtk.CenterBox && manager instanceof Gtk.CenterLayout) {
+        manager.setStartWidget(widget.getStartWidget());
+        manager.setCenterWidget(widget.getCenterWidget());
+        manager.setEndWidget(widget.getEndWidget());
+    }
+
+    widget.setLayoutManager(manager);
+};
+
 const writeValue = (object: GObject.Object, name: string, value: unknown): void => {
     if (hasSameText(object, name, value) || recordWhileHidden(object, name, value)) {
         return;
@@ -383,6 +427,12 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
                 writeEditableText(object, value);
             } else if (name === EDITING_PROP && object instanceof Gtk.EditableLabel && value === true) {
                 startEditing(object);
+            } else if (
+                name === LAYOUT_MANAGER_PROP &&
+                object instanceof Gtk.Widget &&
+                (value === null || value instanceof Gtk.LayoutManager)
+            ) {
+                setLayoutManager(object, value);
             } else {
                 keepingMenuPlace(object, name, () => {
                     writeProperty(object, name, coerceProperty(object, name, value));
@@ -417,6 +467,7 @@ const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void 
     const value = declaredDefault(object, name);
 
     if (value !== undefined && (value !== null || !info.neverNull.has(name))) {
+        ownLayouts.get(object)?.removed.add(name);
         writeValue(object, name, value);
     }
 };
@@ -1638,6 +1689,34 @@ const placeDependingProps = (node: ElementNode, write: () => void, returning: re
     committedControlled.add(node);
 };
 
+/**
+ * Gives `widget` the layout manager of its `layoutManager` element, or its own one again without an element. The props
+ * that the widget keeps in its layout manager, such as `spacing`, keep their rendered values, and those that React
+ * removed while another layout manager was in use get their defaults.
+ */
+const placeLayoutManager = (widget: Gtk.Widget, placed: Gtk.LayoutManager | undefined): void => {
+    const node = elementNodes.get(widget);
+    const own = ownLayouts.get(widget);
+
+    if (node === undefined) {
+        setLayoutManager(widget, placed ?? own?.manager ?? null);
+
+        return;
+    }
+
+    placeDependingProps(node, () => {
+        const removed = [...(own?.removed ?? [])].filter((name) => node.props[name] === undefined);
+        const before = Object.fromEntries(removed.map((name) => [name, Reflect.get(widget, name)]));
+        setLayoutManager(widget, placed ?? own?.manager ?? null);
+
+        for (const name of removed) {
+            if (isChangedByPlacement(before, name, Reflect.get(widget, name))) {
+                resetPlain(widget, typeInfoFor(node.typeName), name);
+            }
+        }
+    });
+};
+
 const isChangedByPlacement = (before: Props, name: string, current: unknown): boolean =>
     !Object.hasOwn(before, name) || !isSameNativeValue(before[name], current);
 
@@ -2239,6 +2318,7 @@ export {
     hidesThroughVisible,
     restoreControlledProps,
     placeDependingProps,
+    placeLayoutManager,
     releaseHandovers,
     restorePageNames,
     returningProps,
@@ -2258,5 +2338,5 @@ export {
     canPlaceElement,
     isEmptyNode,
     refuseUnknownLazyProps,
-    unsupportedPropError,
+    refuseUnsupportedProp,
 };

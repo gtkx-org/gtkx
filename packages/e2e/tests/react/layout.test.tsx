@@ -9,7 +9,12 @@ import { AdwLayout, AdwLayoutSlot, AdwMultiLayoutView } from "@gtkx/jsx/adw";
 import {
     GtkBox,
     GtkBoxLayout,
+    type GtkBoxProps,
     GtkButton,
+    GtkCalendar,
+    GtkCenterBox,
+    type GtkCenterBoxProps,
+    GtkCenterLayout,
     GtkConstraint,
     GtkConstraintGuide,
     GtkConstraintLayout,
@@ -26,12 +31,13 @@ import {
     type GtkOverlayLayoutChildProps,
     type GtkOverlayProps,
     GtkSizeGroup,
+    GtkSwitch,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useMemo, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type Constructor<T> = abstract new (...args: never[]) => T;
@@ -489,9 +495,39 @@ const SpacedBox = ({ boxRef, spacing }: BoxRef & { spacing: number }) => (
     <GtkBox ref={boxRef} layoutManager={<GtkBoxLayout spacing={spacing} />} />
 );
 
-const OptionalLayoutBox = ({ boxRef, shouldShow }: BoxRef & { shouldShow: boolean }) => (
-    <GtkBox ref={boxRef} layoutManager={shouldShow ? <GtkBoxLayout spacing={8} /> : null} />
+type BuildLayout = (ref: RefObject<Gtk.Widget | null>, layoutManager?: GtkBoxProps["layoutManager"]) => ReactElement;
+
+const buildLabelBox: BuildLayout = (ref, layoutManager) => (
+    <GtkBox ref={ref as Ref<Gtk.Box>} layoutManager={layoutManager}>
+        <GtkLabel label="First" />
+        <GtkLabel label="Second" />
+    </GtkBox>
 );
+
+/** Widgets whose class declares a layout manager, sets it up for each instance, or makes one for each instance. */
+const OWN_LAYOUTS: { name: string; build: BuildLayout }[] = [
+    { name: "GtkBox", build: buildLabelBox },
+    {
+        name: "GtkCalendar",
+        build: (ref, layoutManager) => <GtkCalendar ref={ref as Ref<Gtk.Calendar>} layoutManager={layoutManager} />,
+    },
+    {
+        name: "GtkSwitch",
+        build: (ref, layoutManager) => <GtkSwitch ref={ref as Ref<Gtk.Switch>} layoutManager={layoutManager} />,
+    },
+];
+
+const expectShown = (...labels: string[]): Promise<void> =>
+    waitFor(() => {
+        for (const label of labels) {
+            expect(screen.getByText(label).getWidth()).toBeGreaterThan(0);
+        }
+    });
+
+const measureNatural = (ref: RefObject<Gtk.Widget | null>): (number | undefined)[] =>
+    [Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL].map(
+        (orientation) => ref.current?.measure(orientation, -1)[1],
+    );
 
 const SwitchableLayoutBox = ({ boxRef, shouldUseGrid }: BoxRef & { shouldUseGrid: boolean }) => (
     <GtkBox ref={boxRef} layoutManager={shouldUseGrid ? <GtkGridLayout /> : <GtkBoxLayout spacing={4} />} />
@@ -1342,12 +1378,203 @@ describe("render - layoutManager prop lifecycle", () => {
         expect(box.getLayoutManager()).toHaveObjectProperty("spacing", 20);
     });
 
-    it("clears the layout manager slot when the wrapper element is unmounted", async () => {
+    it.each(OWN_LAYOUTS)("gives a $name its own layout manager back when the element is removed", async ({ build }) => {
+        const ref = createRef<Gtk.Widget>();
+        const { rerender } = await render(build(ref));
+        const size = measureNatural(ref);
+        const manager = ref.current?.getLayoutManager();
+        await rerender(build(ref, <GtkBoxLayout spacing={40} />));
+        expect(ref.current?.getLayoutManager()).toHaveObjectProperty("spacing", 40);
+        const criticals = await collectCriticals(() => rerender(build(ref)));
+        expect(criticals).toEqual([]);
+        expect(ref.current?.getLayoutManager()).toBe(manager);
+        expect(measureNatural(ref)).toEqual(size);
+    });
+
+    it("lays a widget out as without the element when it was built with one", async () => {
+        const [first, second] = [createRef<Gtk.Widget>(), createRef<Gtk.Widget>()];
+        const ui = (layoutManager?: ReactElement) => (
+            <GtkBox>
+                {buildLabelBox(first, layoutManager)}
+                {buildLabelBox(second)}
+            </GtkBox>
+        );
+        const { rerender } = await render(ui(<GtkBoxLayout spacing={40} />));
+        await rerender(ui());
+        expect(measureNatural(first)).toEqual(measureNatural(second));
+        expect(measureNatural(first)[0]).toBeGreaterThan(0);
+    });
+
+    it("keeps the props of the widget when the element comes and goes, and those that change in between", async () => {
         const boxRef = createRef<Gtk.Box>();
-        const { rerender } = await render(<OptionalLayoutBox boxRef={boxRef} shouldShow={true} />);
-        expect(boxRef.current?.getLayoutManager()).toBeInstanceOf(Gtk.BoxLayout);
-        await rerender(<OptionalLayoutBox boxRef={boxRef} shouldShow={false} />);
-        expect(boxRef.current?.getLayoutManager()).toBeNull();
+        const ui = (spacing: number, layoutManager?: ReactElement) => (
+            <GtkBox
+                ref={boxRef}
+                orientation={Gtk.Orientation.VERTICAL}
+                spacing={spacing}
+                layoutManager={layoutManager}
+            />
+        );
+        const { rerender } = await render(ui(6));
+        await rerender(ui(6, <GtkBoxLayout />));
+        expect(boxRef.current).toHaveObjectProperty("spacing", 6);
+        expect(boxRef.current).toHaveObjectProperty("orientation", Gtk.Orientation.VERTICAL);
+        await rerender(ui(12, <GtkBoxLayout />));
+        await rerender(ui(12));
+        expect(boxRef.current).toHaveObjectProperty("spacing", 12);
+        expect(boxRef.current).toHaveObjectProperty("orientation", Gtk.Orientation.VERTICAL);
+    });
+
+    it.each([
+        { name: "a mounted box", isMounted: true },
+        { name: "a new box", isMounted: false },
+    ])("resets a prop that is removed while the element is on $name", async ({ isMounted }) => {
+        const boxRef = createRef<Gtk.Box>();
+        const onNotifySpacing = vi.fn();
+        const ui = (props: Pick<GtkBoxProps, "spacing" | "orientation" | "layoutManager">) => (
+            <GtkBox ref={boxRef} onNotifySpacing={onNotifySpacing} {...props} />
+        );
+        const rendered = { spacing: 6, orientation: Gtk.Orientation.VERTICAL };
+        const { rerender } = await render(ui(isMounted ? rendered : { ...rendered, layoutManager: <GtkBoxLayout /> }));
+        await rerender(ui({ ...rendered, layoutManager: <GtkBoxLayout /> }));
+        await rerender(ui({ layoutManager: <GtkBoxLayout /> }));
+        await rerender(ui({}));
+        expect(boxRef.current).toHaveObjectProperty("spacing", 0);
+        expect(boxRef.current).toHaveObjectProperty("orientation", Gtk.Orientation.HORIZONTAL);
+        expect(onNotifySpacing).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "a layout manager element", createLayoutManager: () => <GtkCenterLayout /> },
+        { name: "a layout manager", createLayoutManager: () => new Gtk.CenterLayout() },
+    ])("lays out the widgets of a center box given $name", async ({ createLayoutManager }) => {
+        const ref = createRef<Gtk.CenterBox>();
+        const ui = (layoutManager?: GtkCenterBoxProps["layoutManager"]) => (
+            <GtkCenterBox
+                ref={ref}
+                layoutManager={layoutManager}
+                startWidget={<GtkLabel label="Start" />}
+                endWidget={<GtkLabel label="End" />}
+            />
+        );
+        const { rerender } = await render(ui());
+        const size = measureNatural(ref);
+        await rerender(ui(createLayoutManager()));
+        expect(measureNatural(ref)).toEqual(size);
+        expect(size[0]).toBeGreaterThan(0);
+    });
+
+    it("lays out the widgets of a center box that change while the element is there", async () => {
+        const ref = createRef<Gtk.CenterBox>();
+        const ui = (label: string, layoutManager?: ReactElement) => (
+            <GtkCenterBox
+                ref={ref}
+                layoutManager={layoutManager}
+                startWidget={<GtkLabel key={label} label={label} />}
+                endWidget={<GtkLabel label="End" />}
+            />
+        );
+        const { rerender } = await render(ui("Start"));
+        const [width = 0] = measureNatural(ref);
+        await rerender(ui("Start", <GtkCenterLayout />));
+        expect(measureNatural(ref)[0]).toBe(width);
+        await rerender(ui("A longer start", <GtkCenterLayout />));
+        await rerender(ui("A longer start"));
+        expect(measureNatural(ref)[0]).toBeGreaterThan(width);
+    });
+
+    it("places the children that a grid gets after its layout manager element is removed", async () => {
+        const ref = createRef<Gtk.Grid>();
+        const ui = (columns: string[], layoutManager?: ReactElement) => (
+            <GtkGrid ref={ref} layoutManager={layoutManager} columnSpacing={columns.length}>
+                {columns.map((label) => (
+                    <GtkLabel key={label} label={label} />
+                ))}
+            </GtkGrid>
+        );
+        const { rerender } = await render(ui(["One"]));
+        await rerender(ui(["One"], <GtkGridLayout />));
+        await rerender(ui(["One"]));
+        const criticals = await collectCriticals(() => rerender(ui(["One", "Two"])));
+        expect(criticals).toEqual([]);
+        expect(ref.current).toHaveObjectProperty("columnSpacing", 2);
+    });
+
+    it("moves the children that a fixed gets after its layout manager element is removed", async () => {
+        const ref = createRef<Gtk.Fixed>();
+        const ui = (labels: string[], layoutManager?: ReactElement) => (
+            <GtkFixed ref={ref} layoutManager={layoutManager}>
+                {labels.map((label) => (
+                    <GtkLabel key={label} label={label} />
+                ))}
+            </GtkFixed>
+        );
+        const { rerender } = await render(ui(["One"]));
+        await rerender(ui(["One"], <GtkFixedLayout />));
+        await rerender(ui(["One"]));
+        const criticals = await collectCriticals(async () => {
+            await rerender(ui(["One", "Two"]));
+            const child = screen.getByText<Gtk.Label>("Two");
+            ref.current?.move(child, 30, 40);
+            await expectPositionAt(ref.current as Gtk.Fixed, child, 30, 40);
+        });
+        expect(criticals).toEqual([]);
+    });
+
+    it("keeps placing the children of a grid that is given a layout manager", async () => {
+        const ref = createRef<Gtk.Grid>();
+        const manager = new Gtk.GridLayout();
+        const ui = (labels: string[]) => (
+            <GtkGrid ref={ref} layoutManager={manager} columnSpacing={labels.length}>
+                {labels.map((label) => (
+                    <GtkLabel key={label} label={label} />
+                ))}
+            </GtkGrid>
+        );
+        const { rerender } = await render(ui(["One"]));
+        await collectCriticals(() => rerender(ui(["One", "Two"])));
+        expect(ref.current).toHaveObjectProperty("columnSpacing", 2);
+        expect(ref.current?.getLayoutManager()).toBe(manager);
+        await expectShown("One", "Two");
+    });
+
+    it("keeps showing the children of a fixed that is given a layout manager", async () => {
+        const manager = new Gtk.FixedLayout();
+        const labels = Array.from({ length: 20 }, (_, index) => `Label ${String(index)}`);
+        const ui = (shown: string[]) => (
+            <GtkFixed layoutManager={manager}>
+                {shown.map((label) => (
+                    <GtkLabel key={label} label={label} />
+                ))}
+            </GtkFixed>
+        );
+        const { rerender } = await render(ui([]));
+        await collectCriticals(() => rerender(ui(labels)));
+        await expectShown(...labels);
+    });
+
+    it("gives a widget its own layout manager back when an element that replaced a layout manager is removed", async () => {
+        const ref = createRef<Gtk.Widget>();
+        const { rerender } = await render(buildLabelBox(ref));
+        const own = ref.current?.getLayoutManager();
+        await rerender(buildLabelBox(ref, new Gtk.BoxLayout()));
+        await rerender(buildLabelBox(ref, <GtkBoxLayout />));
+        await rerender(buildLabelBox(ref));
+        expect(ref.current?.getLayoutManager()).toBe(own);
+    });
+
+    it("takes back the layout manager object that an element stood in for", async () => {
+        const boxRef = createRef<Gtk.Box>();
+        const manager = new Gtk.BoxLayout();
+        const ui = (layoutManager?: Gtk.LayoutManager | ReactElement) => (
+            <GtkBox ref={boxRef} layoutManager={layoutManager} />
+        );
+        const { rerender } = await render(ui(manager));
+        await rerender(ui(<GtkBoxLayout />));
+        expect(boxRef.current?.getLayoutManager()).not.toBe(manager);
+        const criticals = await collectCriticals(() => rerender(ui(manager)));
+        expect(criticals).toEqual([]);
+        expect(boxRef.current?.getLayoutManager()).toBe(manager);
     });
 
     it("replaces an existing layout manager when a new one mounts", async () => {
