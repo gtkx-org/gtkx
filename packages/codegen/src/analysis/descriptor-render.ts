@@ -1063,7 +1063,11 @@ const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean
  * Whether a callback or virtual method receives an argument, or the record an inout pointer holds, as a read-only view,
  * rather than as storage to fill.
  */
-const isReadonlyArgument = (context: LibraryContext, parameter: GirParameter, borrower: Borrower): boolean =>
+const isReadonlyArgument = (
+    context: LibraryContext,
+    parameter: GirParameter,
+    borrower: Borrower | undefined,
+): boolean =>
     (parameter.direction === "in" || inoutHandleIndirection(context.library, parameter) === 2) &&
     !parameter.callerAllocates &&
     isReadonlyView(context, parameter, borrower);

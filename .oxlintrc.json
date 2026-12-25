@@ -303,6 +303,13 @@
                 "react/set-state-in-effect": "off"
             },
             "plugins": ["react"]
+        },
+        {
+            "files": ["website/figures/tutorial/**/*.{ts,tsx}"],
+            "rules": {
+                "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "inheritedMethods": false } }]
+            },
+            "plugins": ["typescript"]
         }
     ]
 }

@@ -112,6 +112,27 @@ type VfuncDescriptor = {
     /** Integer an implementation of a slot that can throw returns when it throws; zero by default. */
     errorReturn?: number;
     canCall?: boolean;
+    /** Set on a slot that starts an asynchronous operation, which one method that returns a promise overrides. */
+    async?: AsyncVfuncDescriptor;
+};
+
+/**
+ * How one method that returns a promise fills the slot that starts an asynchronous operation and the slot that
+ * finishes it. Positions count the arguments of the starting slot that an override takes in its C shape, which leave
+ * out the instance.
+ */
+type AsyncVfuncDescriptor = {
+    /** The slot that reports the operation's result. */
+    finish: VfuncDescriptor;
+    /** Position of the `Gio.AsyncReadyCallback`, which the method does not take. */
+    callbackIndex: number;
+    /** Position of the `Gio.Cancellable`, in whose place the method takes an `AbortSignal`. */
+    cancellableIndex?: number;
+    /**
+     * Position of the address of the buffer that the bytes the method resolves with fill, which the method does not
+     * take. The buffer's size is the next argument, and the finishing slot returns the number of bytes.
+     */
+    bufferIndex?: number;
 };
 
 /**
@@ -1069,6 +1090,7 @@ export {
     type InterfaceProperty,
     type StaticBase,
     type VfuncDescriptor,
+    type AsyncVfuncDescriptor,
     type WrapperClass,
     type NativeIdentity,
     type NativeInstance,

@@ -1,6 +1,6 @@
 ---
 title: "Advanced Subclassing"
-description: "Construction order, disposal, inherited properties, class setup, interface delegation and vfunc errors for registered GObject classes."
+description: "Construction order, disposal, JavaScript-valued and inherited properties, class setup, interface delegation, vfunc errors and asynchronous vfuncs for registered GObject classes."
 ---
 
 # Advanced Subclassing
@@ -18,6 +18,36 @@ Objects created by native code do not run the JavaScript constructor or its fiel
 As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive, such as after `runDispose()` or when a window is destroyed. An object released by GTK is usually disposed after its JavaScript object has been garbage-collected; GTKX then skips the override, which could no longer reach the instance's JavaScript state, and runs the parent implementation. Stop timers and other JavaScript-driven work where it is started, such as in `vfuncUnmap` or an effect cleanup, rather than relying on `vfuncDispose`. The same goes for a [default handler](/guide/subclassing#default-handlers) such as `onDestroy`. Signal handlers and emission hooks are not called for such an object either. For a widget that JavaScript never referenced, `onDestroy` receives an instance that is valid only until the handler returns.
 
 A widget is never collected while an object it keeps holds a callback that refers to the widget, such as an event controller the constructor adds with a handler that calls `this.queueDraw()`, or an animation in a field whose target updates `this`. Every instance React mounts then stays in memory after it unmounts. In a controller's handler, reach the widget through the controller, as in `click.getWidget()`, or add the controller in `vfuncRoot` and remove it in `vfuncUnroot`. Skip an animation and clear its field in `vfuncUnmap`. Handlers connected to the widget's own signals do not keep it alive.
+
+## Holding a JavaScript value
+
+Declare a property with `GObject.paramSpecJsobject` when its value has no GType, such as the array a chart draws. Its element then takes the value as a prop, with no [element behavior](/guide/jsx-elements#custom-props) for an app to configure:
+
+```tsx
+import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
+
+class SparklineBase extends Gtk.Widget {
+    declare values: number[] | null;
+}
+
+const Sparkline = registerClass(SparklineBase, {
+    typeName: "ExampleSparkline",
+    properties: { values: GObject.paramSpecJsobject("values", null, null, GObject.ParamFlags.READWRITE) },
+});
+
+const SparklineElement = createElementComponent<GtkWidgetProps<InstanceType<typeof Sparkline>>>(
+    "ExampleSparkline",
+    Sparkline,
+);
+
+const Week = () => <SparklineElement values={[1, 3, 2]} />;
+```
+
+The property is `null` until it is set and after a render omits the prop. It notifies when it is set to another value, not when the value changes in place, so pass a new array for new data. The value may refer to the object that holds it without keeping the object in memory.
 
 ## Overriding an inherited property
 
@@ -65,6 +95,31 @@ Release the delegate in `vfuncUnroot`, which runs however the widget leaves its 
 ## Reporting a vfunc error
 
 Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`, and converts other exceptions into a native error. The native caller may ignore the error, so outside production GTKX also prints an exception that is not a `GLib.Error`. A virtual function without an error channel cannot report failure that way; see [Error Handling](/guide/error-handling).
+
+## Asynchronous virtual functions
+
+With [`future.v3AsyncVfuncs`](/guide/upgrading-to-3), one method that returns a promise implements a virtual function that starts an operation, such as `acquire_async`, together with the one that finishes it:
+
+```ts
+import * as Gio from "@gtkx/gi/gio";
+import { registerClass } from "@gtkx/runtime";
+import { setTimeout } from "node:timers/promises";
+
+class ServerLockBase extends Gio.Permission {
+    protected override async vfuncAcquireAsync(signal: AbortSignal): Promise<boolean> {
+        await setTimeout(10, undefined, { signal });
+        return true;
+    }
+}
+
+const ServerLock = registerClass(ServerLockBase, { typeName: "ExampleServerLock" });
+```
+
+Pass the signal to what the method awaits: it aborts when the caller cancels the operation, which then fails with `Gio.IOErrorEnum.CANCELLED` however the method settles. Any other rejection fails the operation as [a thrown error](#reporting-a-vfunc-error) does. `super.vfuncAcquireAsync(signal)` returns a promise too.
+
+Without the flag, the method takes a `Gio.Cancellable` and a `Gio.AsyncReadyCallback` and completes a `Gio.Task`, whose result `vfuncAcquireFinish` returns.
+
+To serve data as a `Gio.InputStream`, implement `vfuncReadAsync`, which only the flag adds. Resolve with at most `count` bytes, and with an empty `Uint8Array` at the end. Such a stream has no synchronous `read()`.
 
 ## GtkBuilder and `.ui` files
 

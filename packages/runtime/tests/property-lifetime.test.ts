@@ -1,3 +1,4 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
@@ -15,6 +16,16 @@ const Holder = registerClass(
         properties: {
             held: GObject.paramSpecObject("held", null, null, Payload, GObject.ParamFlags.READWRITE),
         },
+    },
+);
+
+const Chart = registerClass(
+    class PropertyLifetimeChart extends GObject.Object {
+        declare series: Map<string, object> | null;
+    },
+    {
+        typeName: "GtkxRuntimePropertyLifetimeChart",
+        properties: { series: GObject.paramSpecJsobject("series", null, null, GObject.ParamFlags.READWRITE) },
     },
 );
 
@@ -100,4 +111,40 @@ test("rejected object properties preserve the current value without retaining ei
 
     expect(references.holder.deref()).toBeUndefined();
     expect(references.accepted.deref()).toBeUndefined();
+});
+
+test("a JavaScript value that refers to the object whose property holds it does not keep the object alive", async () => {
+    const references = (() => {
+        const chart = new Chart({ series: new Map() });
+        const series = new Map<string, object>([["owner", chart]]);
+        GObject.setProperty(chart, "series", series);
+        expect(GObject.getProperty(chart, "series")).toBe(series);
+
+        return { chart: new WeakRef(chart), series: new WeakRef(series) };
+    })();
+
+    await collectUntilReleased(references.chart, references.series);
+
+    expect(references.chart.deref()).toBeUndefined();
+    expect(references.series.deref()).toBeUndefined();
+});
+
+test("replacing a JavaScript value releases the previous one while native code holds the object", async () => {
+    const store = new Gio.ListStore({ itemType: Chart });
+    const first = (() => {
+        const series = new Map<string, object>();
+        store.append(new Chart({ series }));
+
+        return new WeakRef(series);
+    })();
+    const getChart = (): InstanceType<typeof Chart> => store.getItem(0) as InstanceType<typeof Chart>;
+
+    await collectUntilReleased(new WeakRef(getChart()));
+    expect(getChart().series).toBe(first.deref());
+    expect(getChart().series).toBeInstanceOf(Map);
+
+    GObject.setProperty(getChart(), "series", null);
+    await collectUntilReleased(first);
+
+    expect(first.deref()).toBeUndefined();
 });

@@ -825,6 +825,20 @@ type FutureOptions = {
      * development
      */
     v3InvalidTextErrors?: boolean | undefined;
+    /**
+     * Whether one method that returns a promise implements an asynchronous virtual method, as
+     * `vfuncAcquireAsync(signal)` does for a `Gio.Permission`, and `super.vfuncAcquireAsync(signal)` returns a promise.
+     * The signal aborts when the caller cancels the operation, and a rejection is the operation's error. The method that
+     * finishes the operation, such as `vfuncAcquireFinish`, is then no longer a virtual method, and a class that
+     * defines one fails to register. A `Gio.InputStream` also takes `vfuncReadAsync`, which resolves with the bytes.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * @defaultValue `false`: the method takes a `Gio.Cancellable` and a `Gio.AsyncReadyCallback`, completes a
+     * `Gio.Task`, and a second method returns the task's result
+     */
+    v3AsyncVfuncs?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -875,6 +889,7 @@ type ResolvedConfig = {
         v3ExactItemIds: boolean;
         v3ExactPropTypes: boolean;
         v3InvalidTextErrors: boolean;
+        v3AsyncVfuncs: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1065,6 +1080,7 @@ const futureSchema = z.strictObject({
     v3ExactItemIds: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3InvalidTextErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3AsyncVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1265,6 +1281,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ExactItemIds: config.future?.v3ExactItemIds === true,
         v3ExactPropTypes: config.future?.v3ExactPropTypes === true,
         v3InvalidTextErrors: config.future?.v3InvalidTextErrors === true,
+        v3AsyncVfuncs: config.future?.v3AsyncVfuncs === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

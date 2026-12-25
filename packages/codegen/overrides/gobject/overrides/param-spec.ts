@@ -1,5 +1,5 @@
 import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
-import { newParamSpecOverride, wrapHandle } from "@gtkx/runtime/internal";
+import { getJsObjectType, newParamSpecOverride, wrapHandle } from "@gtkx/runtime/internal";
 import type {
     Camelized,
     Dashed,
@@ -7,7 +7,7 @@ import type {
     ReadableProperties,
     WritableProperties,
 } from "@gtkx/runtime/internal";
-import { type $ParamSpec, ParamSpec as GeneratedParamSpec } from "../gobject.js";
+import { type $ParamSpec, type ParamFlags, ParamSpec as GeneratedParamSpec, paramSpecObject } from "../gobject.js";
 
 /** A parameter specification describing a GObject property. */
 interface ParamSpec extends GeneratedParamSpec {}
@@ -57,4 +57,27 @@ const ParamSpec: WrapperClass<typeof $ParamSpec, ParamSpec> & {
     override: typeof overrideProperty;
 } = Object.assign(GeneratedParamSpec, { override: overrideProperty });
 
-export { ParamSpec };
+/**
+ * Creates the specification of a property that holds any JavaScript value, such as the array a chart draws, as
+ * `GObject.ParamSpec.jsobject` does in GJS. Declare the property's type on the class, as in
+ * `declare values: number[] | null`.
+ *
+ * The property holds the value itself, not a copy, and is `null` until it is set. Setting it to another value notifies,
+ * and changing the value in place does not, so set a new array instead of adding to the one the property holds.
+ *
+ * @param name canonical name of the property specified
+ * @param nick nick name for the property specified
+ * @param blurb description of the property specified
+ * @param flags flags for the property specified
+ * @returns a newly created parameter specification
+ */
+function paramSpecJsobject(
+    name: string,
+    nick: string | null,
+    blurb: string | null,
+    flags: ParamFlags,
+): DescriptorFreePropertySpec<ParamSpec> {
+    return paramSpecObject(name, nick, blurb, getJsObjectType(), flags);
+}
+
+export { ParamSpec, paramSpecJsobject };

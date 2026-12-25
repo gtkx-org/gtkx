@@ -366,7 +366,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
         property.name,
         result,
     );
-    return typeof result === "function" ? result.bind(obj) : result;
+    return typeof result === "function" && descriptor !== undefined ? result.bind(obj) : result;
 }
 
 /** Reads a GObject property by name, converting it as the object's generated types or its `GObject.ParamSpec` say. */

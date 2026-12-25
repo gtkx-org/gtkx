@@ -8,6 +8,7 @@ import {
     Object as GObject,
     ParamFlags,
     paramSpecDouble,
+    paramSpecJsobject,
     paramSpecObject,
     paramSpecString,
     setProperty,
@@ -104,6 +105,24 @@ const Gauge = registerClass(GaugeBase, {
 type Gauge = InstanceType<typeof Gauge>;
 
 const GaugeElement = createElementComponent<GtkWidgetProps<Gauge>>("GtkxGauge", Gauge);
+
+const Sparkline = registerClass(
+    class Sparkline extends Gtk.Widget {
+        declare values: number[] | null;
+        declare format: ((value: number) => string) | null;
+    },
+    {
+        typeName: "GtkxSparkline",
+        properties: {
+            values: paramSpecJsobject("values", null, null, ParamFlags.READWRITE),
+            format: paramSpecJsobject("format", null, null, ParamFlags.READWRITE | ParamFlags.CONSTRUCT_ONLY),
+        },
+    },
+);
+
+type Sparkline = InstanceType<typeof Sparkline>;
+
+const SparklineElement = createElementComponent<GtkWidgetProps<Sparkline>>("GtkxSparkline", Sparkline);
 
 class RowBase extends Gtk.Widget {
     override vfuncMeasure(orientation: Gtk.Orientation, forSize: number): [number, number, number, number] {
@@ -358,6 +377,33 @@ describe("createElementComponent for a type codegen does not cover", () => {
         gauge.emit("level-cleared");
         expect(onLevelReached).toHaveBeenCalledWith(3, gauge);
         expect(onLevelCleared).toHaveBeenCalledWith(gauge);
+    });
+
+    it("takes a JavaScript value for a property a registered class declares to hold one", async () => {
+        const onNotifyValues = vi.fn();
+        const ref = createRef<Sparkline>();
+        const format = (value: number): string => value.toFixed(1);
+        const values = [1, 3, 2];
+        const { rerender } = await render(
+            <SparklineElement ref={ref} values={values} format={format} onNotifyValues={onNotifyValues} />,
+        );
+        const sparkline = ref.current;
+        assert(sparkline !== null);
+        expect(sparkline.values).toBe(values);
+        expect(sparkline.format).toBe(format);
+
+        const changed = [4];
+        await rerender(<SparklineElement ref={ref} values={changed} format={format} onNotifyValues={onNotifyValues} />);
+        expect(ref.current).toBe(sparkline);
+        expect(sparkline.values).toBe(changed);
+
+        await rerender(<SparklineElement ref={ref} format={format} onNotifyValues={onNotifyValues} />);
+        expect(sparkline.values).toBeNull();
+
+        sparkline.values = values;
+        await waitFor(() => {
+            expect(onNotifyValues).toHaveBeenCalledExactlyOnceWith(values, sparkline);
+        });
     });
 
     it("reports a change of a property a registered class declares", async () => {

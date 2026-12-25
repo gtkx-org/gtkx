@@ -42,6 +42,7 @@ import { CONST_VALUE_T, LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./l
 import { fromNative, toNative } from "./native-value.js";
 import { wrapCallbackValue } from "./callback.js";
 import { toClosure } from "./closure.js";
+import { isJsObjectType, type JsObject, newJsObject } from "./js-object.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import {
     INT32_MAXIMUM,
@@ -718,9 +719,20 @@ const builtInValueGetter = (fundamental: bigint): ValueGetter | undefined =>
 const builtInValueSetter = (fundamental: bigint): ValueType["set"] | undefined =>
     PLAIN_VALUE_SETTERS.get(fundamental) ?? WRAPPED_VALUE_SETTERS.get(fundamental);
 
+const jsObjectValueType: ValueType = {
+    set: (value, jsValue) => {
+        objectValueType.set(value, jsValue == null ? null : newJsObject(jsValue));
+    },
+    get: (value) => (wrapObject(objectValueType.get(value)) as JsObject | null)?.value ?? null,
+};
+
 const exactValueType = (type: bigint): ValueType | undefined => {
     if (type === TYPE_GTYPE) {
         return typeValueType;
+    }
+
+    if (isJsObjectType(type)) {
+        return jsObjectValueType;
     }
 
     return type === getStrvType() ? strvValueType : undefined;

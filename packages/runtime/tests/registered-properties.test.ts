@@ -95,3 +95,79 @@ test("declaring one property under two keys throws a TypeError", () => {
         }),
     ).toThrow(TypeError);
 });
+
+type Chart = { points: Map<string, number>; format: ((value: number) => string) | null };
+
+const Sparkline = registerClass(
+    class RegisteredPropertiesSparkline extends GObject.Object {
+        declare chart: Chart | null;
+        declare label: unknown;
+    },
+    {
+        typeName: "GtkxRuntimeRegisteredPropertiesSparkline",
+        properties: {
+            chart: GObject.paramSpecJsobject("chart", null, null, GObject.ParamFlags.READWRITE),
+            label: GObject.paramSpecJsobject(
+                "label",
+                null,
+                null,
+                GObject.ParamFlags.READWRITE | GObject.ParamFlags.CONSTRUCT,
+            ),
+        },
+    },
+);
+
+test("a property that holds a JavaScript value keeps the value itself through every read and write", () => {
+    const chart: Chart = { points: new Map([["monday", 3]]), format: (value) => value.toFixed(1) };
+    const constructed = new Sparkline({ chart });
+    const written = new Sparkline();
+
+    expect(written.chart).toBeNull();
+    GObject.setProperty(written, "chart", constructed.chart);
+
+    expect(constructed.chart).toBe(chart);
+    expect(written.chart).toBe(chart);
+    expect(GObject.getProperty(written, "chart")).toBe(chart);
+
+    written.chart = null;
+
+    expect(GObject.getProperty(written, "chart")).toBeNull();
+});
+
+test.each([[1.5], ["text"], [true], [12n], [Symbol.iterator], [[1, "two"]], [() => 3], [new Date(0)]])(
+    "a property that holds a JavaScript value takes %s",
+    (label) => {
+        const sparkline = new Sparkline({ label });
+
+        expect(sparkline.label).toBe(label);
+        expect(GObject.getProperty(sparkline, "label")).toBe(label);
+    },
+);
+
+test("a property that holds a JavaScript value notifies when it is set to another value", () => {
+    const sparkline = new Sparkline();
+    const chart: Chart = { points: new Map(), format: null };
+    const seen: (Chart | null)[] = [];
+    sparkline.on("notify::chart", () => {
+        seen.push(sparkline.chart);
+    });
+
+    sparkline.chart = chart;
+    sparkline.chart = chart;
+    sparkline.chart = null;
+
+    expect(seen).toEqual([chart, null]);
+});
+
+test("a binding copies a JavaScript value between two objects", () => {
+    const source = new Sparkline();
+    const target = new Sparkline();
+    source.bindProperty("chart", target, "chart", GObject.BindingFlags.BIDIRECTIONAL);
+    const chart: Chart = { points: new Map(), format: null };
+
+    source.chart = chart;
+    expect(target.chart).toBe(chart);
+
+    target.chart = null;
+    expect(source.chart).toBeNull();
+});

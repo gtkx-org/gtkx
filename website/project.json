@@ -117,7 +117,7 @@
         "figures": {
             "cache": false,
             "dependsOn": ["^build", "gtkx:bindings"],
-            "command": "vitest run",
+            "command": "node generate-tutorial-bindings.ts && vitest run",
             "options": {
                 "cwd": "{projectRoot}/figures"
             }

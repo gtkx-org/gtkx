@@ -1281,6 +1281,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3OptionalSchemaPath: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactItemIds: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactPropTypes: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3AsyncVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -7795,6 +7796,175 @@ describe("generated bindings", () => {
             ],
             pipe: [true, [true, true]],
         });
+    });
+
+    it("implements an async virtual method as one that returns a promise under future.v3AsyncVfuncs", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3AsyncVfuncs: true } });
+        const consumer = `import { setTimeout as delay } from "node:timers/promises";
+            import {
+                AsyncInitable, type AsyncReadyCallback, type AsyncResult, Cancellable, DBusProxy, File, FileInfo,
+                FileQueryInfoFlags, Icon, InetAddress, InetAddressMask, InputStream, IOErrorEnum, ioErrorQuark,
+                LoadableIcon, MemoryInputStream, Permission,
+            } from "@gtkx/gi/gio";
+            import { Bytes, Error as GLibError } from "@gtkx/gi/glib";
+            import { Object as GObject } from "@gtkx/gi/gobject";
+            import { callParent, registerClass } from "@gtkx/runtime";
+            const encoder = new TextEncoder();
+            const failure = (error: unknown): unknown =>
+                error instanceof GLibError ? [error.domain === ioErrorQuark(), error.code] : (error as Error).name;
+            const settled = (promise: Promise<unknown>): Promise<unknown> => promise.catch(failure);
+
+            type Mode = "granted" | "denied" | "busy" | "broken" | "slow";
+            const aborts: Mode[] = [];
+            class LockBase extends Permission {
+                mode: Mode = "granted";
+                protected override async vfuncAcquireAsync(signal: AbortSignal): Promise<boolean> {
+                    signal.addEventListener("abort", () => aborts.push(this.mode));
+                    await delay(this.mode === "slow" ? 60_000 : 0, undefined, { signal });
+                    if (this.mode === "busy") throw new GLibError(ioErrorQuark(), IOErrorEnum.BUSY, "taken");
+                    if (this.mode === "broken") throw new RangeError("broken");
+                    return this.mode === "granted";
+                }
+            }
+            const Lock = registerClass(LockBase, { typeName: "GtkxAsyncVfuncLock" });
+            const acquire = (mode: Mode, cancellable: AbortSignal | Cancellable | null = null): Promise<unknown> => {
+                const lock = new Lock();
+                lock.mode = mode;
+                return settled(lock.acquireAsync(cancellable));
+            };
+            const acquired = [await acquire("granted"), await acquire("denied"), await acquire("busy"), await acquire("broken")];
+
+            const controller = new AbortController();
+            const aborted = acquire("slow", controller.signal);
+            controller.abort();
+            const cancellable = new Cancellable();
+            const cancelled = acquire("slow", cancellable);
+            cancellable.cancel();
+            const stopped = [await aborted, await cancelled, await acquire("slow", cancellable), await acquire("granted", cancellable)];
+
+            class GreetingBase extends InputStream {
+                chunks = ["hello ", "", "world"].map((chunk) => encoder.encode(chunk));
+                protected override async vfuncReadAsync(count: number, _priority: number, signal: AbortSignal): Promise<Uint8Array> {
+                    await delay(0, undefined, { signal });
+                    return this.chunks.shift() ?? new Uint8Array(count + 1);
+                }
+            }
+            const Greeting = registerClass(GreetingBase, { typeName: "GtkxAsyncVfuncGreeting" });
+            const greeting = new Greeting();
+            const text = (bytes: Bytes): string => Buffer.from(bytes.getData() ?? []).toString();
+            const read = [
+                text(await greeting.readBytesAsync(64, 0)),
+                text(await greeting.readBytesAsync(64, 0)),
+                text(await greeting.readBytesAsync(64, 0)),
+                await settled(greeting.readBytesAsync(64, 0)),
+            ];
+
+            class SkippingBase extends MemoryInputStream {
+                protected override async vfuncSkipAsync(count: number, priority: number, signal: AbortSignal): Promise<number> {
+                    const skipped = await super.vfuncSkipAsync(count, priority, signal);
+                    return skipped * 10 + Number(await callParent(SkippingBase, "vfuncSkipAsync", this, 1, priority, signal));
+                }
+            }
+            const Skipping = registerClass(SkippingBase, { typeName: "GtkxAsyncVfuncSkipping" });
+            const skipping = new Skipping();
+            skipping.addBytes(new Bytes(encoder.encode("abcdefgh")));
+
+            class DraftBase extends GObject {
+                async vfuncSetAttributesAsync(info: FileInfo, _flags: FileQueryInfoFlags, _priority: number, _signal: AbortSignal): Promise<FileInfo> {
+                    const applied = info.dup();
+                    applied.setAttributeString("draft::state", "applied");
+                    return applied;
+                }
+            }
+            const Draft = registerClass(DraftBase, { typeName: "GtkxAsyncVfuncDraft", implements: [File] });
+            const attributes = new FileInfo();
+            const drafted = await new Draft().setAttributesAsync(attributes, FileQueryInfoFlags.NONE, 0);
+            const { signal } = new AbortController();
+            const native = await File.newForPath(".").vfuncSetAttributesAsync(attributes, FileQueryInfoFlags.NONE, 0, signal);
+
+            class MaskBase extends InetAddressMask {
+                async vfuncInitAsync(priority: number, signal: AbortSignal): Promise<boolean> {
+                    return DBusProxy.prototype.vfuncInitAsync.call(this, priority, signal);
+                }
+            }
+            const Mask = registerClass(MaskBase, { typeName: "GtkxAsyncVfuncMask", implements: [AsyncInitable] });
+            const initialize = async (address: string, length: number): Promise<unknown[]> => {
+                const mask = new Mask({ address: InetAddress.newFromString(address), length });
+                const result = await settled(mask.vfuncInitAsync(0, signal));
+                try {
+                    return [result, mask.toString()];
+                } catch {
+                    return [result, "throws"];
+                }
+            };
+
+            class PictureBase extends GObject {
+                async vfuncLoadAsync(size: number, _signal: AbortSignal): Promise<[InputStream, string]> {
+                    return [skipping, \`image/\${String(size)}\`];
+                }
+            }
+            const Picture = registerClass(PictureBase, { typeName: "GtkxAsyncVfuncPicture", implements: [Icon, LoadableIcon] });
+            const [picture, type] = await new Picture().loadAsync(48);
+
+            class CallbackLockBase extends Permission {}
+            Object.assign(CallbackLockBase.prototype, {
+                vfuncAcquireAsync(_cancellable: Cancellable | null, _callback: AsyncReadyCallback | null): void {},
+                vfuncAcquireFinish(_result: AsyncResult): boolean {
+                    return true;
+                },
+            });
+            const register = (): unknown => {
+                try {
+                    return registerClass(CallbackLockBase, { typeName: "GtkxAsyncVfuncCallbackLock" });
+                } catch {
+                    return "throws";
+                }
+            };
+            console.log(JSON.stringify({
+                acquired,
+                stopped,
+                aborts,
+                read,
+                skipped: await skipping.skipAsync(3, 0),
+                attributes: [drafted.getAttributeString("draft::state"), native instanceof FileInfo],
+                initialized: [await initialize("10.0.0.0", 8), await initialize("192.168.1.1", 16)],
+                picture: [picture === skipping, type],
+                register: register(),
+            }));`;
+        expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            acquired: [true, false, [true, 26], [false, 0]],
+            stopped: ["AbortError", [true, 19], [true, 19], [true, 19]],
+            aborts: ["slow", "slow"],
+            read: ["hello ", "", "world", [false, 0]],
+            skipped: 31,
+            attributes: ["applied", true],
+            initialized: [
+                [true, "10.0.0.0/8"],
+                [[true, 13], "throws"],
+            ],
+            picture: [true, "image/48"],
+            register: "throws",
+        });
+        const refused = (method: string): string[] =>
+            diagnostics(
+                directory.path,
+                `import { type AsyncReadyCallback, type AsyncResult, type Cancellable, Permission } from "@gtkx/gi/gio";
+                export class Lock extends Permission { ${method} }`,
+            );
+        expect(
+            refused("override vfuncAcquireAsync(_: Cancellable | null, done: AsyncReadyCallback | null): void {}"),
+        ).not.toEqual([]);
+        expect(refused("override vfuncAcquireFinish(_: AsyncResult): boolean { return true; }")).not.toEqual([]);
     });
 
     it("adds and removes tables of action entries on every action map like GJS", async () => {

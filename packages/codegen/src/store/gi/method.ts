@@ -1245,6 +1245,7 @@ const parameterCallExpression = (context: ModuleContext, parameter: GirParameter
 export {
     isAsyncReadyCallback,
     isCallbackParameter,
+    isCancellable,
     isNullableInput,
     isRequiredParameter,
     LOOKED_UP_CALLBACK_DEPRECATION,

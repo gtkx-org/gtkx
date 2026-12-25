@@ -2,6 +2,7 @@ import type { AnyClass } from "@gtkx/utils";
 import { bindVfunc, type BindVfuncOptions } from "./native.js";
 import { type Arg, argumentRejection, requiresInputArg } from "./arg.js";
 import { type CallPlan, compileCallPlan } from "./call.js";
+import { asyncVfuncInvoker } from "./async-vfunc.js";
 import { callLayout } from "./call-layout.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { buildNativeArgTypes, fromNativeCallable, nullReturnRejection } from "./fn.js";
@@ -76,6 +77,15 @@ function bindOptionsFor(
 }
 
 function buildInvoker(slot: ResolvedSlot, vtable: VtableOwner, caller: string): Invoker {
+    const start = buildSlotInvoker(slot, vtable, caller);
+    const pair = slot.descriptor.async;
+
+    return pair === undefined
+        ? start
+        : asyncVfuncInvoker(start, buildSlotInvoker({ ...slot, descriptor: pair.finish }, vtable, caller), pair);
+}
+
+function buildSlotInvoker(slot: ResolvedSlot, vtable: VtableOwner, caller: string): Invoker {
     const { descriptor } = slot;
 
     if (descriptor.canCall === false) {
