@@ -112,6 +112,40 @@ A response closes an alert dialog that handles `onResponse`, even while the app 
     <figcaption>Captured from the sample above after a wrong password.</figcaption>
 </figure>
 
+The sample reads the password from its entry once, when the user submits, instead of copying it into state on every edit. [Passwords](/guide/forms#passwords) explains why.
+
+### Shortcuts while a dialog is open
+
+A window receives none of the keys pressed in an Adwaita dialog that is open over it. The accelerators in `actionAccels` and the window's own shortcut controllers do not run, whatever their scope. Put a shortcut that belongs to the dialog in the dialog's `controllers`.
+
+For a key that must work at any time, such as one that locks the app, give the window a shortcut controller whose `propagationLimit` is `NONE`:
+
+```tsx
+import * as Gtk from "@gtkx/gi/gtk";
+import {
+    GtkNamedAction,
+    GtkShortcut,
+    GtkShortcutController,
+    GtkShortcutTrigger,
+} from "@gtkx/jsx/gtk";
+
+const LockShortcut = () => (
+    <GtkShortcutController
+        propagationLimit={Gtk.PropagationLimit.NONE}
+        shortcuts={
+            <GtkShortcut
+                trigger={<GtkShortcutTrigger accelerator="<Control>l" />}
+                action={<GtkNamedAction actionName="win.lock" />}
+            />
+        }
+    />
+);
+```
+
+Add it as `controllers={<LockShortcut />}` on the window that declares `win.lock`. Keep the default `LOCAL` scope, because a `GLOBAL` shortcut does not run while the dialog is open even with this limit. If `actionAccels` binds the same key, so that menus show it, the action still runs once.
+
+The window's other event controllers are limited in the same way. A `GtkEventControllerKey` that restarts an idle timer, for example, needs the same `propagationLimit`.
+
 ### Preferences subpages
 
 Render an `AdwNavigationPage` as a child of `AdwPreferencesDialog` to open a subpage, and stop rendering it from `onPopped`, which runs when the user goes back:
@@ -284,5 +318,19 @@ To return an object that React renders, commit the state with [`flushSync`](/ref
 <<< @/figures/guide/modals-popup-view.tsx [src/browser.tsx]
 
 [`createRoot`](/reference/@gtkx/react/index/functions/createRoot) describes independent roots, which keep a tab's widget and state when libadwaita transfers the tab to another window.
+
+### Tooltips that show widgets
+
+`tooltipText` and `tooltipMarkup` take only text. To show widgets, set `hasTooltip`, commit them with `flushSync` in `onQueryTooltip`, and pass them to the tooltip's `setCustom`. GTK shows what the tooltip holds when the handler returns, so without `flushSync` it opens empty:
+
+<<< @/figures/guide/modals-tooltip.tsx [src/components/member-avatar.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-modals-tooltip-light.png" width="360" height="200" loading="lazy" alt="A window titled Team with a round AL avatar, and a dark tooltip below it that shows the avatar again beside the name Ada Lovelace and the team Analytical Engines." />
+    <img class="result-dark" src="/figures/guide-modals-tooltip-dark.png" width="360" height="200" loading="lazy" alt="A window titled Team with a round AL avatar, and a dark tooltip below it that shows the avatar again beside the name Ada Lovelace and the team Analytical Engines." />
+    <figcaption>Captured from the sample above with the pointer on the avatar.</figcaption>
+</figure>
+
+The card mounts only when GTK asks for it, so a list of avatars does not render every card and run its queries up front. `onUnmap` removes the card when the tooltip hides. `onLeave` removes it when the pointer only passed over the avatar: GTK asks for the tooltip then too, but never shows it.
 
 The exported API is in the [@gtkx/react reference](/reference/@gtkx/react/).

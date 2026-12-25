@@ -13,7 +13,7 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
-import { GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { rootElement } from "@gtkx/react";
 import { StoryCatalog, Storybook } from "@gtkx/storybook/explorer";
@@ -53,6 +53,7 @@ import { About } from "./guide/modals-about-dialog.js";
 import { MainWindow } from "./guide/native-state-breakpoint.js";
 import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
+import { MemberAvatar } from "./guide/modals-tooltip.js";
 import { UnlockDialog } from "./guide/modals-unlock-dialog.js";
 import { App as DrawerApp } from "./guide/navigation-drawer.js";
 import { Cards } from "./guide/navigation-modal.js";
@@ -930,6 +931,20 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         <SampleWindow title="Notes" width={480} height={600}>
             <About onClose={() => {}} />
         </SampleWindow>,
+    ],
+    [
+        "guide-modals-tooltip",
+        <SampleWindow title="Team" width={360} height={200}>
+            <GtkBox halign={Gtk.Align.CENTER} valign={Gtk.Align.START} marginTop={24}>
+                <MemberAvatar name="Ada Lovelace" team="Analytical Engines" />
+            </GtkBox>
+        </SampleWindow>,
+        {
+            prepare: async () => {
+                await userEvent.hover(screen.getByRole(Gtk.AccessibleRole.IMG), { x: 24, y: 47 });
+                await screen.findByText("Analytical Engines");
+            },
+        },
     ],
     [
         "guide-actions-main-menu",
