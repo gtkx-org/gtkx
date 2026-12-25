@@ -30,6 +30,7 @@ export { createNavigationPageComponent } from "./components/navigation-page.js";
 export { createPortaledComponent } from "./components/portaled.js";
 export { createCallbackActionComponent, createShortcutTriggerComponent } from "./components/shortcut.js";
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
+export { createSvgComponent } from "./components/svg.js";
 /** @internal */
 export { createPreferencesWindowComponent, createWindowComponent } from "./components/window.js";
 export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
@@ -60,7 +61,9 @@ export type {
     GtkCustomLayoutElementProps,
     GtkShortcutTriggerElementProps,
     GtkMediaFileElementProps,
+    GtkSvgElementProps,
     GtkOverlayProps,
+    GtkOverlayLayoutChildProps,
     GtkTextViewProps,
     GtkTextTagProps,
     GtkTextChildAnchorProps,

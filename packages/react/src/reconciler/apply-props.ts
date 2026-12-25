@@ -967,13 +967,17 @@ const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
 const isSameLocalTime = (prev: unknown, next: unknown): boolean =>
     !(prev instanceof GLib.DateTime && next instanceof GLib.DateTime) || prev.getUtcOffset() === next.getUtcOffset();
 
+const isSameBytes = (prev: Uint8Array, next: Uint8Array): boolean =>
+    prev.length === next.length && prev.every((byte, index) => byte === next[index]);
+
 /**
  * Whether two values are the same native object, or two of one class whose `equal` method finds them equal, as for
- * `Gdk.RGBA`. Arrays are the same when their items are.
+ * `Gdk.RGBA`. Arrays and byte arrays are the same when their items are.
  */
 const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
     Object.is(prev, next) ||
     (Array.isArray(prev) && Array.isArray(next) && isSameArray(prev, next)) ||
+    (prev instanceof Uint8Array && next instanceof Uint8Array && isSameBytes(prev, next)) ||
     (isEquatableValue(prev) &&
         isEquatableValue(next) &&
         Object.getPrototypeOf(prev) === Object.getPrototypeOf(next) &&
