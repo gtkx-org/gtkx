@@ -539,11 +539,79 @@ type GtkMediaFileElementProps = {
     inputStream?: Gio.InputStream | null | undefined;
 };
 
+/**
+ * Props of a `Gtk.Svg` element. SVG with other bytes, another `resource` or other `features` builds a new object, which
+ * the widget showing the element switches to and the `ref` receives. Loading reports what it cannot parse to `onError`.
+ *
+ * @example
+ * ```tsx
+ * const Sketch = ({ text, isPlaying }: { text: string; isPlaying: boolean }) => (
+ *     <GtkPicture paintable={<GtkSvg bytes={Buffer.from(text)} playing={isPlaying} />} />
+ * );
+ * ```
+ */
+type GtkSvgElementProps = {
+    /** SVG to show, such as `Buffer.from(text)`. It takes the place of `resource`. */
+    bytes?: GLib.Bytes | Uint8Array | null | undefined;
+    /** Resource to load the SVG from. */
+    resource?: string | null | undefined;
+    /**
+     * Whether the animations of the SVG run. They run on the frame clock of the widget that takes the element as a prop,
+     * such as the `paintable` of a `GtkPicture`, and pause while that widget is not on screen. To play an SVG that a
+     * widget gets as an object, such as the one in the element's `ref`, give it the widget's frame clock with
+     * `setFrameClock`.
+     */
+    playing?: boolean | null | undefined;
+};
+
 /** Props of a `Gtk.Overlay` element, whose `children` is the widget the overlays sit above. */
 type GtkOverlayProps = {
-    /** Widgets stacked over the main child. */
+    /** Widgets stacked over the main child. A `GtkOverlayLayoutChild` around one gives it a `position`. */
     overlay?: SlotNode | null | undefined;
 } & ChildrenProps;
+
+/** A size in pixels. */
+type OverlaySize = { width: number; height: number };
+
+/** A place in a `Gtk.Overlay`, in pixels from its top left corner, rounded to whole ones. */
+type OverlayChildPosition = {
+    x: number;
+    y: number;
+    /** Width of the child, which gets at least its minimum one; defaults to its natural width. */
+    width?: number | undefined;
+    /** Height of the child, which gets at least its minimum one; defaults to its natural height at its width. */
+    height?: number | undefined;
+};
+
+/** Props of a `Gtk.OverlayLayoutChild` element, around a widget in the `overlay` of a `GtkOverlay`. */
+type GtkOverlayLayoutChildProps = {
+    /**
+     * Returns the place of the widget from the size of the overlay, `area`, and the `natural` size of the widget. The
+     * place may lie outside the overlay. Without it, the widget's alignment and margins place it. A widget that
+     * `onGetChildPosition` of the overlay places stays where that puts it. GTK calls `position` each time it lays the
+     * overlay out, so it must be quick and must not set state.
+     *
+     * @example
+     * ```tsx
+     * <GtkOverlay
+     *     overlay={pins.map(({ id, x, y }) => (
+     *         <GtkOverlayLayoutChild
+     *             key={id}
+     *             position={(area, natural) => ({
+     *                 x: x * area.width - natural.width / 2,
+     *                 y: y * area.height - natural.height / 2,
+     *             })}
+     *         >
+     *             <GtkButton label={id} />
+     *         </GtkOverlayLayoutChild>
+     *     ))}
+     * >
+     *     <GtkPicture paintable={photo} />
+     * </GtkOverlay>
+     * ```
+     */
+    position?: ((area: OverlaySize, natural: OverlaySize) => OverlayChildPosition) | null | undefined;
+};
 
 /** Props of a `Gtk.TextView` element, whose `children` is its `GtkTextBuffer`. */
 type GtkTextViewProps = {
@@ -995,7 +1063,11 @@ export {
     type GtkCustomLayoutElementProps,
     type GtkShortcutTriggerElementProps,
     type GtkMediaFileElementProps,
+    type GtkSvgElementProps,
     type GtkOverlayProps,
+    type GtkOverlayLayoutChildProps,
+    type OverlayChildPosition,
+    type OverlaySize,
     type GtkTextViewProps,
     type GtkTextViewOverlayChildProps,
     type TextViewOverlayPosition,

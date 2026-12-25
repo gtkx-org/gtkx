@@ -23,6 +23,8 @@ import {
     GtkLabel,
     GtkOverlay,
     GtkOverlayLayoutChild,
+    type GtkOverlayLayoutChildProps,
+    type GtkOverlayProps,
     GtkSizeGroup,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
@@ -1115,6 +1117,149 @@ describe("render - GtkOverlayLayoutChild", () => {
         expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Removable" })).not.toBeNull();
         await rerender(<RemovableOverlayApp overlayRef={overlayRef} shouldShow={false} />);
         expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Removable" })).toBeNull();
+    });
+});
+
+describe("render - GtkOverlayLayoutChild position", () => {
+    type Position = GtkOverlayLayoutChildProps["position"];
+
+    type SheetProps = {
+        position?: Position;
+        width?: number;
+        label?: string;
+        onGetChildPosition?: GtkOverlayProps["onGetChildPosition"];
+    };
+
+    const Sheet = ({ position, width = 400, label = "pin", onGetChildPosition }: SheetProps): ReactNode => (
+        <GtkBox>
+            <GtkOverlay
+                name="sheet"
+                widthRequest={width}
+                heightRequest={300}
+                onGetChildPosition={onGetChildPosition}
+                overlay={
+                    <GtkOverlayLayoutChild position={position}>
+                        <GtkLabel name="pin" label={label} wrap halign={Gtk.Align.START} valign={Gtk.Align.START} />
+                    </GtkOverlayLayoutChild>
+                }
+            >
+                <GtkLabel label="Photo" />
+            </GtkOverlay>
+        </GtkBox>
+    );
+
+    const getBoundsIn = (name: string, widget: Gtk.Widget): number[] => {
+        const [, bounds] = widget.computeBounds(screen.getByName(name, { as: Gtk.Overlay }));
+
+        return [bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight()];
+    };
+
+    const expectPinAt = (x: number, y: number): Promise<void> =>
+        waitFor(() => {
+            const pin = screen.getByName("pin");
+            expect(pin.getWidth()).toBeGreaterThan(0);
+            expect(getBoundsIn("sheet", pin).slice(0, 2)).toEqual([x, y]);
+        });
+
+    const center: Position = (area, natural) => ({
+        x: area.width / 2 - natural.width / 2,
+        y: area.height / 2 - natural.height / 2,
+    });
+
+    const expectPinCentered = (width: number): Promise<void> => {
+        const [, natural] = screen.getByName("pin").getPreferredSize();
+
+        return expectPinAt(Math.round(width / 2 - natural.width / 2), Math.round(150 - natural.height / 2));
+    };
+
+    it("places a child from the size of the overlay and its own, and follows both", async () => {
+        const { rerender } = await render(<Sheet position={center} />);
+        await expectPinCentered(400);
+
+        await rerender(<Sheet position={center} width={600} />);
+        await expectPinCentered(600);
+
+        await rerender(<Sheet position={center} width={600} label="a longer pin" />);
+        await expectPinCentered(600);
+    });
+
+    it("moves a child when its position changes, and returns it to its alignment without one", async () => {
+        const { rerender } = await render(<Sheet position={() => ({ x: 30, y: 40 })} />);
+        await expectPinAt(30, 40);
+
+        await rerender(<Sheet position={() => ({ x: -10.4, y: -5.6 })} />);
+        await expectPinAt(-10, -6);
+
+        await rerender(<Sheet />);
+        await expectPinAt(0, 0);
+    });
+
+    it("gives a child the size its position holds, and at least its minimum one", async () => {
+        const chart = (width: number, height?: number) => (
+            <GtkOverlay
+                name="sheet"
+                widthRequest={400}
+                heightRequest={300}
+                overlay={
+                    <GtkOverlayLayoutChild position={() => ({ x: 10, y: 20, width, height })}>
+                        <GtkLabel name="chart" label="a label that wraps" wrap widthRequest={60} />
+                    </GtkOverlayLayoutChild>
+                }
+            >
+                <GtkLabel label="Sheet" />
+            </GtkOverlay>
+        );
+        const getSize = () => getBoundsIn("sheet", screen.getByName("chart")).slice(2);
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(chart(200, 100));
+            await waitFor(() => {
+                expect(getSize()).toEqual([200, 100]);
+            });
+
+            await rerender(chart(1));
+            await waitFor(() => {
+                const { width, height } = screen.getByName("chart").getPreferredSize()[0];
+                expect(getSize()[0]).toBe(width);
+                expect(getSize()[1]).toBeGreaterThanOrEqual(height);
+            });
+
+            await rerender(chart(1, 1));
+            await waitFor(() => {
+                const chartLabel = screen.getByName("chart");
+                const [width = 0] = getSize();
+                expect(getSize()[1]).toBe(chartLabel.measure(Gtk.Orientation.VERTICAL, width)[0]);
+            });
+        });
+        expect(criticals).toEqual([]);
+    });
+
+    it("leaves a child where onGetChildPosition puts it, whichever of the two comes first", async () => {
+        const placeAt100: GtkOverlayProps["onGetChildPosition"] = (_child, allocation) => {
+            allocation.x = 100;
+            allocation.y = 100;
+            allocation.width = 80;
+            allocation.height = 40;
+
+            return true;
+        };
+        const position: Position = () => ({ x: 30, y: 40 });
+        const { rerender } = await render(<Sheet position={position} />);
+        await expectPinAt(30, 40);
+
+        await rerender(<Sheet position={position} onGetChildPosition={placeAt100} />);
+        await expectPinAt(100, 100);
+
+        await rerender(<Sheet position={position} onGetChildPosition={() => false} />);
+        await expectPinAt(30, 40);
+
+        await rerender(<Sheet onGetChildPosition={placeAt100} />);
+        await expectPinAt(100, 100);
+
+        await rerender(<Sheet position={position} onGetChildPosition={placeAt100} />);
+        await expectPinAt(100, 100);
+
+        await rerender(<Sheet key="both" position={position} onGetChildPosition={placeAt100} />);
+        await expectPinAt(100, 100);
     });
 });
 

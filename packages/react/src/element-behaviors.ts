@@ -15,6 +15,8 @@ import type {
     DragSourceIcon,
     LevelBarOffset,
     MainOption,
+    OverlayChildPosition,
+    OverlaySize,
     ScaleMark,
     TabExtraDropTarget,
 } from "./prop-types.js";
@@ -1412,9 +1414,44 @@ const glAreaRender: ElementBehavior<Gtk.GLArea> = {
     },
 };
 
+type OverlayChildPositioner = (area: OverlaySize, natural: OverlaySize) => OverlayChildPosition;
+
+const overlayChildPositioners: WeakMap<Gtk.Widget, OverlayChildPositioner | null> = new WeakMap();
+const positioningOverlays: WeakSet<Gtk.Overlay> = new WeakSet();
+
+const placeOverlayChild = (child: Gtk.Widget, allocation: Gdk.Rectangle): boolean => {
+    const position = overlayChildPositioners.get(child) ?? null;
+    const overlay = child.getParent();
+
+    if (position === null || overlay === null) {
+        return false;
+    }
+
+    const [minimum, natural] = child.getPreferredSize();
+    const place = position({ width: overlay.getWidth(), height: overlay.getHeight() }, natural);
+    const width = Math.max(minimum.width, Math.round(place.width ?? natural.width));
+    const [minimumHeight, naturalHeight] = child.measure(Gtk.Orientation.VERTICAL, width);
+    allocation.x = Math.round(place.x);
+    allocation.y = Math.round(place.y);
+    allocation.width = width;
+    allocation.height = Math.max(minimumHeight, Math.round(place.height ?? naturalHeight));
+
+    return true;
+};
+
+/** Places the children of `overlay` that give their own position, after the `onGetChildPosition` handler it has. */
+const placePositionedChildren = (overlay: Gtk.Overlay): void => {
+    positioningOverlays.add(overlay);
+    overlay.off("get-child-position", placeOverlayChild).on("get-child-position", placeOverlayChild);
+};
+
 const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
     update: (overlay, prev, next) => {
         if (!Object.is(prev.onGetChildPosition, next.onGetChildPosition)) {
+            if (positioningOverlays.has(overlay)) {
+                placePositionedChildren(overlay);
+            }
+
             overlay.queueAllocate();
         }
 
@@ -1632,6 +1669,24 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkOverlay: {
         behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay"), overlayChildPosition],
+    },
+    GtkOverlayLayoutChild: {
+        behaviors: [
+            value<Gtk.LayoutChild, OverlayChildPositioner | null>(
+                "position",
+                (layoutChild, position) => {
+                    const child = layoutChild.getChildWidget();
+                    const overlay = child.getParent();
+                    overlayChildPositioners.set(child, position);
+
+                    if (overlay instanceof Gtk.Overlay) {
+                        placePositionedChildren(overlay);
+                        overlay.queueAllocate();
+                    }
+                },
+                null,
+            ),
+        ],
     },
     GtkSpinButton: {
         behaviors: [spinOutput],

@@ -240,7 +240,7 @@ Wrap each child of the grid in `GtkGridLayoutChild` and give it the cell's `colu
     <figcaption>Captured from the <a href="#grid-cells">grid sample</a> above.</figcaption>
 </figure>
 
-Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates. The element configures the object that the layout manager of the child's parent creates for it, so it works in any widget with that layout manager, such as a `GtkBox` given `layoutManager={<GtkGridLayout />}`, and for a layout child class registered with `registerClass`.
+Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates, or `GtkOverlayLayoutChild`, whose `position` places a widget of a `GtkOverlay` from both of their sizes. The element configures the object that the layout manager of the child's parent creates for it, so it works in any widget with that layout manager, such as a `GtkBox` given `layoutManager={<GtkGridLayout />}`, and for a layout child class registered with `registerClass`.
 
 ### Stack pages
 

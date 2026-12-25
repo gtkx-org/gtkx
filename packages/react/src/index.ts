@@ -50,6 +50,8 @@ export type {
     LevelBarOffset,
     MainOption,
     MenuItem,
+    OverlayChildPosition,
+    OverlaySize,
     ScaleMark,
     Style,
     TabExtraDropTarget,

@@ -6,6 +6,7 @@ import { createLogger, drain, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { DetachInfo, ElementBehavior, Props } from "./registry.js";
 import { getTypeName } from "../utils/dismissal.js";
+import { recordSvgWidget } from "../utils/svg-playback.js";
 import {
     applyAdoptedProps,
     discardAccessible,
@@ -899,6 +900,7 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): bo
     writeNamedChild(parent, entry);
     wireBufferView(entry.node, parent);
     wireBufferEditable(entry.node, parent);
+    recordSvgWidget(parent.object, entry.object);
 
     return true;
 };

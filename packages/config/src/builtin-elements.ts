@@ -354,6 +354,10 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
             constructOnly: ["file", "inputStream"],
         },
     },
+    GtkSvg: {
+        component: internal("createSvgComponent"),
+        props: { ...internal("GtkSvgElementProps"), composition: "factory" },
+    },
     GtkHeaderBar: {
         props: internal("GtkHeaderBarProps"),
     },
@@ -398,6 +402,9 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     GtkLayoutChild: {
         isLazy: true,
+    },
+    GtkOverlayLayoutChild: {
+        props: internal("GtkOverlayLayoutChildProps"),
     },
     GtkStackPage: {
         isLazy: true,
