@@ -136,6 +136,18 @@ fn validate_flow(codec: &Codec, flow: Flow) -> anyhow::Result<()> {
     }
 }
 
+/// Whether an asynchronous call takes an array argument only when it is empty: its items are copies
+/// of records that hold pointers, which stay valid only as long as the records they are copied from.
+fn must_be_empty(codec: &Codec) -> bool {
+    matches!(
+        codec,
+        Codec::Array(array)
+            if array.is_unread_when_empty()
+                && array.has_inline_record_items()
+                && inline_record_capability(&array.item_codec) != InlineRecordCapability::ValueSafe
+    )
+}
+
 fn validate_call_argument(codec: &Codec, retained: bool) -> anyhow::Result<()> {
     if codec.value_layout().is_some() {
         anyhow::ensure!(
@@ -172,6 +184,9 @@ fn validate_call_argument(codec: &Codec, retained: bool) -> anyhow::Result<()> {
                 caller_owned: true,
             },
         ),
+        _ if retained && must_be_empty(codec) => {
+            validate_flow(codec, Flow::ToNative { retained: false })
+        }
         _ => validate_flow(codec, Flow::ToNative { retained }),
     }
 }
@@ -200,6 +215,25 @@ fn validate_callback_argument(codec: &Codec) -> anyhow::Result<()> {
     }
 }
 
+fn is_asynchronous(arg_codecs: &[Codec]) -> bool {
+    arg_codecs.iter().any(
+        |codec| matches!(codec, Codec::Callback(callback) if callback.scope == CallbackScope::Async),
+    )
+}
+
+/// The arguments that a call takes only as an empty array.
+pub(crate) fn empty_array_arguments(arg_codecs: &[Codec]) -> Vec<usize> {
+    if !is_asynchronous(arg_codecs) {
+        return Vec::new();
+    }
+    arg_codecs
+        .iter()
+        .enumerate()
+        .filter(|(_, codec)| must_be_empty(codec))
+        .map(|(index, _)| index)
+        .collect()
+}
+
 pub(crate) fn validate_call_signature(
     arg_codecs: &[Codec],
     return_codec: &Codec,
@@ -208,9 +242,7 @@ pub(crate) fn validate_call_signature(
         return_codec.value_layout().is_none(),
         "By-value record returns are unsupported"
     );
-    let retained = arg_codecs.iter().any(
-        |codec| matches!(codec, Codec::Callback(callback) if callback.scope == CallbackScope::Async),
-    );
+    let retained = is_asynchronous(arg_codecs);
 
     for codec in arg_codecs {
         validate_call_argument(codec, retained)?;

@@ -10,7 +10,9 @@ import * as Regress from "@gtkx/gi/regress";
 
 import { callParent, getClassType, getInstanceType, registerClass, typeIsA } from "@gtkx/runtime";
 
-import { assert, expect, test } from "vitest";
+import { alloc, wrapHandle } from "@gtkx/runtime/internal";
+
+import { assert, expect, test, vi } from "vitest";
 
 import { drainGC, expectReleased } from "./helpers/memory.js";
 
@@ -442,6 +444,66 @@ test("a vfunc that returns a count and throws reports failure to a C caller that
 
     assert(error instanceof Gio.IOErrorEnum);
     expect(error.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
+});
+
+class Forwarding extends Gio.MemoryOutputStream {
+    writeVectorsSync(vectors: Gio.OutputVector[]): [boolean, number] {
+        return super.vfuncWritevFn(vectors, null);
+    }
+
+    startWritingVectors(vectors: Gio.OutputVector[], callback: Gio.AsyncReadyCallback | null): void {
+        super.vfuncWritevAsync(vectors, GLib.PRIORITY_DEFAULT, null, callback);
+    }
+
+    finishWritingVectors(result: Gio.AsyncResult): [boolean, number] {
+        return super.vfuncWritevFinish(result);
+    }
+
+    startWritingBytes(bytes: Uint8Array<ArrayBuffer>, callback: Gio.AsyncReadyCallback | null): void {
+        super.vfuncWriteAsync(bytes, GLib.PRIORITY_DEFAULT, null, callback);
+    }
+}
+
+const ForwardingStream = registerClass(Forwarding, { typeName: uniqueName("GtkxForwardingStream") });
+const OUTPUT_VECTOR_SIZE = 16;
+const outputVector = (): Gio.OutputVector => wrapHandle(alloc(OUTPUT_VECTOR_SIZE), Gio.OutputVector);
+
+test("a parent's asynchronous vfunc completes for an empty array of records", async () => {
+    const stream = new ForwardingStream();
+    const { promise, resolve } = Promise.withResolvers<Gio.AsyncResult>();
+
+    stream.startWritingVectors([], (_source, result) => {
+        resolve(result);
+    });
+
+    expect(stream.finishWritingVectors(await promise)).toEqual([true, 0]);
+});
+
+test("a parent's asynchronous vfunc refuses records it would read after they are freed", () => {
+    const stream = new ForwardingStream();
+    const callback = vi.fn<Gio.AsyncReadyCallback>();
+    const vector = outputVector();
+
+    expect(stream.writeVectorsSync([vector])).toEqual([true, 0]);
+    expect(() => {
+        stream.startWritingVectors([vector], callback);
+    }).toThrow();
+    expect(callback).not.toHaveBeenCalled();
+});
+
+test("a parent's asynchronous vfunc takes an empty array without a callback, and no other", () => {
+    const stream = new ForwardingStream();
+
+    expect(() => {
+        stream.startWritingVectors([], null);
+        stream.startWritingBytes(new Uint8Array(), null);
+    }).not.toThrow();
+    expect(() => {
+        stream.startWritingVectors([outputVector()], null);
+    }).toThrow();
+    expect(() => {
+        stream.startWritingBytes(new Uint8Array([1]), null);
+    }).toThrow();
 });
 
 test("object returning vfuncs report the ref counts their transfer annotations imply, and every object is released", async () => {

@@ -39,7 +39,7 @@ The runtime's shared conversion plans serve calls, fields, callbacks, references
 
 Ownership is directional. The generated descriptor supplies those rules, and the relevant codec acquires, copies, transfers, or releases memory accordingly.
 
-Pending transfers are committed after the native call. Until then, temporary storage can release allocations if preparation fails. For asynchronous calls, runtime recognizes the GIO completion-callback signature and the addon retains the required argument storage and owners until completion. Runtime identifies completion callbacks heuristically; native code validates the selected callback and manages the retained memory.
+Pending transfers are committed after the native call. Until then, temporary storage can release allocations if preparation fails. For asynchronous calls, runtime recognizes the GIO completion-callback signature and the addon retains the required argument storage and owners until completion. An array of records that hold pointers copies the records but not what they point to, so an asynchronous call takes such an array only when it is empty. Runtime identifies completion callbacks heuristically; native code validates the selected callback and manages the retained memory.
 
 This logic is especially relevant when changing byte arrays, string arrays, callback scopes, or inout parameters. The sources are [`ffi/stash.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/ffi/stash.rs), [`ffi/stash/storage.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/ffi/stash/storage.rs), and the asynchronous retention path in `api/call.rs`.
 
