@@ -554,7 +554,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         _connection: DBusConnection,
         _sender: string | null,
         _objectPath: string,
-        _interfaceName: string,
+        _interfaceName: string | null,
         methodName: string,
         parameters: Variant,
         invocation: unknown,

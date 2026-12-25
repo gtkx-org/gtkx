@@ -8,7 +8,9 @@ import {
     type RegisterClassVfunc as NativeRegisterClassVfunc,
 } from "./native.js";
 import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
+import type { DeclaredSignalEmitMap, DeclaredSignalMap } from "./declared-signal-types.js";
 import type { Descriptor } from "./descriptor-types.js";
+import type { FutureTypes } from "./future-types.js";
 import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
 import { asyncVfuncFinish, asyncVfuncStart } from "./async-vfunc.js";
 import { wrapCallback } from "./callback.js";
@@ -97,11 +99,6 @@ type InstalledNames<TProperties> = string extends keyof TProperties
     ? never
     : Camelized<Dashed<keyof TProperties & string>>;
 
-/** Declared signal names in their original and canonical spellings. */
-type DeclaredSignalBase<TSignals> = (keyof TSignals & string) | Dashed<keyof TSignals & string>;
-/** Declared signal names, including detailed forms. */
-type DeclaredSignalName<TSignals> = DeclaredSignalBase<TSignals> | `${DeclaredSignalBase<TSignals>}::${string}`;
-
 /** The `notify` names of the declared properties. */
 type DeclaredNotifyName<TProperties> = string extends keyof TProperties
     ? never
@@ -110,29 +107,33 @@ type DeclaredNotifyName<TProperties> = string extends keyof TProperties
 /** Handler map of a registered instance: inherited and interface signals plus declared ones. */
 type RegisteredSignalMap<TSignalSurface, TProperties, TSignals> = TSignalSurface &
     Record<DeclaredNotifyName<TProperties>, TSignalSurface["notify" & keyof TSignalSurface]> &
-    Record<DeclaredSignalName<TSignals>, (...args: never[]) => unknown>;
+    DeclaredSignalMap<TSignals>;
 
 /** Emission map of a registered instance: inherited and interface signals plus declared ones. */
 type RegisteredSignalEmitMap<TSignalEmitSurface, TProperties, TSignals> = TSignalEmitSurface &
     Record<DeclaredNotifyName<TProperties>, TSignalEmitSurface["notify" & keyof TSignalEmitSurface]> &
-    Record<DeclaredSignalName<TSignals>, { args: unknown[]; result: unknown }>;
+    DeclaredSignalEmitMap<TSignals>;
 
 /** Signal methods added for declared names. */
-type DeclaredSignalMethods<TSignals, TBlockedMembers extends PropertyKey> = Pick<
+type DeclaredSignalMethods<
+    TSignals,
+    TBlockedMembers extends PropertyKey,
+    THandlers = DeclaredSignalMap<TSignals>,
+    TEmissions = DeclaredSignalEmitMap<TSignals>,
+> = Pick<
     {
-        connect(
-            signal: DeclaredSignalName<TSignals>,
-            handler: (...args: never[]) => unknown,
+        connect<K extends keyof THandlers & string>(
+            signal: K,
+            handler: THandlers[K],
             isAfter?: boolean,
         ): SignalHandlerId;
-        emit(sigName: DeclaredSignalName<TSignals>, ...args: unknown[]): unknown;
-        on(sigName: DeclaredSignalName<TSignals>, callback: (...args: never[]) => unknown, isAfter?: boolean): unknown;
-        once(
-            sigName: DeclaredSignalName<TSignals>,
-            callback: (...args: never[]) => unknown,
-            isAfter?: boolean,
+        emit<K extends keyof TEmissions & string>(
+            sigName: K,
+            ...args: (TEmissions[K] & { args: unknown[] })["args"]
         ): unknown;
-        off(sigName: DeclaredSignalName<TSignals>, callback: (...args: never[]) => unknown): unknown;
+        on<K extends keyof THandlers & string>(sigName: K, callback: THandlers[K], isAfter?: boolean): unknown;
+        once<K extends keyof THandlers & string>(sigName: K, callback: THandlers[K], isAfter?: boolean): unknown;
+        off<K extends keyof THandlers & string>(sigName: K, callback: THandlers[K]): unknown;
     },
     Exclude<"connect" | "emit" | "off" | "on" | "once", TBlockedMembers>
 >;
@@ -408,7 +409,10 @@ type SignalGType = bigint | AnyClass<TypedClass> | TypedEnum;
 type SignalSpec = {
     /** `GObject.SignalFlags` bit mask, defaulting to `RUN_FIRST`. */
     flags?: number;
-    /** Argument GTypes, defaulting to none. */
+    /**
+     * Argument GTypes, defaulting to none. Under `future.v3ExactHandlerTypes`, they type the handlers and emissions of
+     * the signal, and a `TypedGType` types an argument whose GType does not say what it holds.
+     */
     paramTypes?: SignalGType[];
     /** Return GType, defaulting to none. */
     returnType?: SignalGType;
@@ -552,10 +556,13 @@ const SIGNAL_OVERRIDE_PATTERN = /^on[A-Z]/;
  * @returns A base class with the constructors and static members of `base`, whose instances carry the declared signals
  * in their type.
  */
-function withSignals<T extends AnyClass, TSignals extends Record<string, SignalSpec>>(
+function withSignals<T extends AnyClass, const TSignals extends Record<string, SignalSpec>>(
     base: T,
     signals: TSignals & NoInfer<LowerCaseSignals<TSignals>>,
-): SignalClass<T, Record<keyof TSignals & string, SignalSpec>>;
+): SignalClass<
+    T,
+    "v3ExactHandlerTypes" extends keyof FutureTypes ? TSignals : Record<keyof TSignals & string, SignalSpec>
+>;
 
 function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyClass {
     const klass: AnyClass = class extends base {};
@@ -599,12 +606,17 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
 function registerClass<
     T extends AnyClass<TypedClass>,
     TProperties extends Record<string, PropertySpec> = Record<never, PropertySpec>,
-    TSignals extends Record<string, SignalSpec> = Record<never, SignalSpec>,
+    const TSignals extends Record<string, SignalSpec> = Record<never, SignalSpec>,
     const TInterfaces extends readonly Interface<never>[] = readonly [],
 >(
     klass: T,
     options?: RegisterClassOptions<T["prototype"], TProperties, TSignals, TInterfaces>,
-): RegisteredClass<T, TProperties, Record<keyof TSignals & string, SignalSpec>, TInterfaces>;
+): RegisteredClass<
+    T,
+    TProperties,
+    "v3ExactHandlerTypes" extends keyof FutureTypes ? TSignals : Record<keyof TSignals & string, SignalSpec>,
+    TInterfaces
+>;
 
 function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): AnyClass {
     assertUnregistered(klass);

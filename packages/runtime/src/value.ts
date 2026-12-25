@@ -215,7 +215,7 @@ const PLAIN_VALUE_TYPES: Partial<Record<Descriptor["kind"], ValueType>> = {
     object: objectValueType,
 };
 
-const PLAIN_VALUE_GETTERS: Map<bigint, ValueGetter> = new Map([
+const PLAIN_VALUE_GETTERS: Map<bigint, ValueGetter> = new Map<bigint, ValueGetter>([
     [TYPE_BOOLEAN, booleanValueType.get],
     [TYPE_CHAR, scharValueType.get],
     [TYPE_UCHAR, ucharValueType.get],
@@ -231,7 +231,7 @@ const PLAIN_VALUE_GETTERS: Map<bigint, ValueGetter> = new Map([
     [TYPE_FLAGS, flagsValueType.get],
 ]);
 
-const PLAIN_VALUE_SETTERS: Map<bigint, ValueType["set"]> = new Map([
+const PLAIN_VALUE_SETTERS: Map<bigint, ValueType["set"]> = new Map<bigint, ValueType["set"]>([
     [TYPE_BOOLEAN, booleanValueType.set],
     [TYPE_CHAR, scharValueType.set],
     [TYPE_UCHAR, ucharValueType.set],
@@ -247,7 +247,7 @@ const PLAIN_VALUE_SETTERS: Map<bigint, ValueType["set"]> = new Map([
     [TYPE_FLAGS, flagsValueType.set],
 ]);
 
-const WRAPPED_VALUE_SETTERS: Map<bigint, ValueType["set"]> = new Map([
+const WRAPPED_VALUE_SETTERS: Map<bigint, ValueType["set"]> = new Map<bigint, ValueType["set"]>([
     [TYPE_STRING, setStringValue],
     [TYPE_OBJECT, handleSetter(objectValueType)],
     [TYPE_INTERFACE, handleSetter(objectValueType)],

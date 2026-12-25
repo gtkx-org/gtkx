@@ -21,8 +21,8 @@ type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: P
  *
  * Each emission runs the handler from the latest committed render, so it does not have to be stable and a changing
  * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
- * object is not a subscription target. A registered class's declared signals are accepted by name; annotate the
- * handler's parameters. A signal no generated type declares, such as `source-setup` on GStreamer's `playbin`, is named
+ * object is not a subscription target. A registered class's declared signals are accepted by name; the handler's
+ * parameters are typed under `future.v3ExactHandlerTypes`, so annotate them without it. A signal no generated type declares, such as `source-setup` on GStreamer's `playbin`, is named
  * with `GObject.undeclared`, and its handler receives `unknown` arguments, converted as their GTypes say.
  *
  * @param signal The signal name, optionally with a `::detail` suffix.

@@ -57,6 +57,7 @@ const BINDING_FLAGS = [
     "v3ExactItemIds",
     "v3ExactPropTypes",
     "v3AsyncVfuncs",
+    "v3ExactHandlerTypes",
 ] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
@@ -78,6 +79,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3ExactItemIds: future?.v3ExactItemIds === true,
     v3ExactPropTypes: future?.v3ExactPropTypes === true,
     v3AsyncVfuncs: future?.v3AsyncVfuncs === true,
+    v3ExactHandlerTypes: future?.v3ExactHandlerTypes === true,
 });
 
 const INTERNAL_NS_ID = 0;
@@ -250,6 +252,7 @@ class Library {
             nsId,
             hasNullableReturns: this.futureValue.v3NullableReturns,
             hasExactOutputs: this.futureValue.v3ExactOutputTypes,
+            hasExactHandlers: this.futureValue.v3ExactHandlerTypes,
             findType: (name) => this.findTypeByName(nsId, name),
             addPrimitive: (category) => this.addPrimitive(category),
             addVarargs: () => this.addVarargs(),

@@ -62,7 +62,10 @@ const WRAPPED_FUNDAMENTALS: Set<bigint> = new Set([TYPE_BOXED, TYPE_INTERFACE, T
 const isWideUnsignedValue: ValueGuard = wideIntegerGuardFor(0n, UINT64_MAXIMUM);
 const MAX_SAFE: number = Number.MAX_SAFE_INTEGER;
 
-const WHOLE_NUMBER_RANGES: Map<bigint, [minimum: number, maximum: number]> = new Map([
+const WHOLE_NUMBER_RANGES: Map<bigint, [minimum: number, maximum: number]> = new Map<
+    bigint,
+    [minimum: number, maximum: number]
+>([
     [TYPE_CHAR, [INT8_MINIMUM, INT8_MAXIMUM]],
     [TYPE_UCHAR, [0, UINT8_MAXIMUM]],
     [TYPE_INT, [INT32_MINIMUM, INT32_MAXIMUM]],
@@ -75,7 +78,7 @@ const WHOLE_NUMBER_RANGES: Map<bigint, [minimum: number, maximum: number]> = new
     [TYPE_UINT64, [0, MAX_SAFE]],
 ]);
 
-const SCALAR_GUARDS: Map<bigint, ValueGuard> = new Map([
+const SCALAR_GUARDS: Map<bigint, ValueGuard> = new Map<bigint, ValueGuard>([
     [TYPE_BOOLEAN, isBooleanValue],
     [TYPE_STRING, isStringValue],
     [TYPE_CHAR, integerGuardFor(INT8_MINIMUM, INT8_MAXIMUM)],

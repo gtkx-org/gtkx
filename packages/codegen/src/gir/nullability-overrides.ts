@@ -289,6 +289,21 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
 ]);
 
 /**
+ * What a handler receives or returns that can be NULL, keyed as in {@link NULLABILITY_OVERRIDES}. The types include
+ * `null` only under `future.v3ExactHandlerTypes`.
+ *
+ * TODO: Remove each once every GLib release that GTKX supports carries the annotation.
+ * https://github.com/gtkx-org/gtkx/issues/3180
+ */
+const V3_NULLABLE_HANDLER_VALUES: ReadonlySet<string> = new Set([
+    /* The connection is NULL when none could be made or the one the name is on has closed. */
+    "GBusNameLostCallback:connection",
+    "GBusNameVanishedCallback:connection",
+    /* NULL answers the read with an error. */
+    "GDBusInterfaceGetPropertyFunc:return",
+]);
+
+/**
  * Results that can be NULL where neither GIR nor the documentation of the result tells codegen so: return values and
  * parameters, keyed as in {@link NULLABILITY_OVERRIDES}. They include `null` only under `future.v3NullableReturns`.
  *
@@ -483,4 +498,4 @@ const CONSTRUCT_NULLABILITY_OVERRIDES: ReadonlyMap<string, boolean> = new Map([
     ["Gtk.TextView:buffer", false],
 ]);
 
-export { CONSTRUCT_NULLABILITY_OVERRIDES, NULLABILITY_OVERRIDES, V3_NULLABLE_RESULTS };
+export { CONSTRUCT_NULLABILITY_OVERRIDES, NULLABILITY_OVERRIDES, V3_NULLABLE_HANDLER_VALUES, V3_NULLABLE_RESULTS };

@@ -1,7 +1,9 @@
 import { tOpaquePointer, tPointerValue, tSizeOrAll } from "../../analysis/descriptor.js";
+import { callbackIgnoredParameters } from "../../analysis/callback-shape.js";
 import { isNullOnlyHashTable } from "../../analysis/hash-table-admission.js";
 import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
 import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/utils";
+import { callbackAsFunction } from "../../gir/callback.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
@@ -208,6 +210,31 @@ const isValueRead = (parameter: GirParameter): boolean =>
 
 const isBytesRead = (parameter: GirParameter): boolean => parameter.direction === "in";
 
+/**
+ * The function that a closure parameter takes, where the override tables name the callback it is invoked as. A closure
+ * gets no location for an error, so it receives the callback's arguments without that one.
+ */
+const closureHandlerTsType = (context: ModuleContext, parameter: GirParameter): string | undefined => {
+    if (parameter.closureSignature !== undefined) {
+        return renderParameterTsType(context, parameter.closureSignature);
+    }
+
+    const type = underlyingType(context.library, parameter.closureHandler);
+
+    if (type?.kind !== "callback") {
+        return undefined;
+    }
+
+    const fn = callbackAsFunction(type.value);
+    const excludedParameters = new Set([
+        ...callbackIgnoredParameters(context.library, type.value),
+        ...fn.parameters.filter(({ cType }) => cType === "GError**"),
+    ]);
+    const signature = renderMethodSignature(context, fn, excludedParameters, "from-native");
+
+    return `((${signature}) => ${renderMethodReturnType(context, fn, { excludedParameters, direction: "to-native" })})`;
+};
+
 const parameterAnnotation = (
     context: ModuleContext,
     fn: GirFunction,
@@ -234,13 +261,14 @@ const parameterAnnotation = (
     }
 
     const isNullable = parameter.nullable || isForcedNullable;
+    const handler = closureHandlerTsType(context, parameter);
     const base =
         direction === "to-native"
             ? renderParameterTsType(context, parameter.type, {
                   isNullable,
                   isValueWidened: isValueRead(parameter),
                   isBytesWidened: isBytesRead(parameter),
-                  isClosureWidened: parameter.closureSignature === undefined,
+                  isClosureWidened: handler === undefined,
                   isTextWidened: true,
                   canAcceptTypedArrayViews: parameter.transferOwnership === "none",
               })
@@ -249,9 +277,7 @@ const parameterAnnotation = (
                   isReadonly: isReadonlyArgument(context, parameter, callbackBorrower(parameter)),
               });
 
-    return parameter.closureSignature === undefined
-        ? base
-        : `${base} | ${renderParameterTsType(context, parameter.closureSignature)}`;
+    return handler === undefined ? base : `${base} | ${handler}`;
 };
 
 const omittableParameters = (
