@@ -1,5 +1,6 @@
 import type { Config } from "@gtkx/config";
 import type * as GObject from "@gtkx/gi/gobject";
+import type { FutureTypes } from "@gtkx/runtime";
 import type { ElementType, ReactElement } from "react";
 
 /** The props of a host element or node, as React passes them through the reconciler. */
@@ -43,21 +44,24 @@ type DetachInfo = {
 
 /**
  * The props of an element as the hooks of its behaviors receive them. No prop but `children` holds an element there:
- * `create` receives the object built from the element, and any other element goes to `attach`. A prop whose type names
- * no object beside the element can hold any object.
+ * `create` receives the object built from the element, and any other element goes to `attach`. Under
+ * `future.v3ExactPropTypes`, a prop has the type of the values other than elements that it takes, and one whose type
+ * names no object beside the element can hold any object. Without the flag, each prop has the type that `P` declares.
  *
  * @typeParam P The element's props, such as `GtkWindowProps`.
  */
-type HookProps<P> = {
-    [K in keyof P]: K extends "children"
-        ? P[K]
-        : | Exclude<P[K], ReactElement>
-          | ([Extract<P[K], ReactElement>] extends [never]
-                ? never
-                : [Extract<P[K], object>] extends [ReactElement]
-                  ? GObject.Object
-                  : never);
-};
+type HookProps<P> = "v3ExactPropTypes" extends keyof FutureTypes
+    ? {
+          [K in keyof P]: K extends "children"
+              ? P[K]
+              : | Exclude<P[K], ReactElement>
+                | ([Extract<P[K], ReactElement>] extends [never]
+                      ? never
+                      : [Extract<P[K], object>] extends [ReactElement]
+                        ? GObject.Object
+                        : never);
+      }
+    : P;
 
 type ProjectElementConfig = NonNullable<NonNullable<Config["elements"]>["config"]>[string];
 

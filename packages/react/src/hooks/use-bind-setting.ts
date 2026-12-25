@@ -1,7 +1,7 @@
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gio from "@gtkx/gi/gio";
-import { getInstanceType } from "@gtkx/runtime";
+import { type FutureTypes, getInstanceType } from "@gtkx/runtime";
 import { propertyValueType, type UndeclaredName, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
 import { useLayoutEffect } from "react";
@@ -13,6 +13,9 @@ import type { WritablePropertyName } from "./use-property.js";
 const NUMBER_KEY_TYPES = ["n", "q", "i", "u", "x", "t", "h", "d"] as const;
 
 type NumberKind = (typeof NUMBER_KEY_TYPES)[number];
+
+/** Key kinds that GSettings refuses for an enum property, which the types accept without `future.v3ExactPropTypes`. */
+type RefusedEnumKind = "v3ExactPropTypes" extends keyof FutureTypes ? never : NumberKind | "y";
 
 /**
  * Key kinds GSettings binds to a property holding `V`, as far as TypeScript tells property types apart: a `number`
@@ -26,7 +29,7 @@ type BindableKind<V> = [V] extends [boolean]
       : [V] extends [number]
         ? `${number}` extends `${V}`
             ? NumberKind | "y"
-            : "s" | "as" | "enum" | "flags"
+            : "s" | "as" | "enum" | "flags" | RefusedEnumKind
         : [V] extends [string]
           ? "s" | "ay" | "o" | "g" | "enum"
           : [V] extends [readonly string[]]
@@ -113,7 +116,7 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
  * or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to
  * an enum; and `as` to a flags type. It binds no key to a float property. `tsc` rejects the pairs it can tell apart,
  * but not a float property from a double one; for a float property, read the key with `useSetting` and pass the value
- * as the prop.
+ * as the prop. It rejects a number key for an enum property only under `future.v3ExactPropTypes`.
  *
  * @throws When no `SettingsProvider` for the schema is rendered above, the object has no such property, or GSettings
  * cannot bind the key to the property's type.

@@ -15,6 +15,7 @@ const applied: [key: string, value: string | null][] = [];
 
 const RecordingBackend = registerClass(
     class extends Gio.SettingsBackend {
+        // @ts-expect-error the result includes null only under future.v3NullableReturns
         protected override vfuncRead(): GLib.Variant | null {
             return null;
         }

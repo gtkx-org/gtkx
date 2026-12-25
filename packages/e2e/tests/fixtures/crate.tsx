@@ -5,8 +5,10 @@ import { createElementComponent } from "@gtkx/react";
 import { defineBehavior } from "@gtkx/react/config";
 import { registerClass } from "@gtkx/runtime";
 
+type LidProps = { lid?: Gtk.Widget | ReactElement };
+
 class CrateBase extends Gtk.Box {
-    builtWith: Gtk.Widget | undefined;
+    builtWith: LidProps["lid"];
 }
 
 const Crate = registerClass(CrateBase, { typeName: "GtkxE2eCrate" });
@@ -14,12 +16,12 @@ type Crate = InstanceType<typeof Crate>;
 
 const OpenCrate = registerClass(class extends CrateBase {}, { typeName: "GtkxE2eOpenCrate" });
 
-type CrateProps = GtkBoxProps<Crate> & { lid?: Gtk.Widget | ReactElement };
+type CrateProps = GtkBoxProps<Crate> & LidProps;
 
 const CrateElement = createElementComponent<CrateProps>("GtkxE2eCrate", Crate);
 const OpenCrateElement = createElementComponent<CrateProps>("GtkxE2eOpenCrate", OpenCrate);
 
-const createdLids: (Gtk.Widget | undefined)[] = [];
+const createdLids: LidProps["lid"][] = [];
 
 const building = (cls: typeof Crate) =>
     defineBehavior<Crate, CrateProps>({

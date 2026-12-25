@@ -42,6 +42,9 @@
             "path": "./tsconfig.test.json"
         },
         {
+            "path": "./tests/react/exact-prop-types/tsconfig.json"
+        },
+        {
             "path": "./tests/react/optional-schema-path/tsconfig.json"
         }
     ]
