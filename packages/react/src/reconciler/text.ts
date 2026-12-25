@@ -4,12 +4,14 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
+import { isValidElement } from "react";
+import { future } from "virtual:gtkx-config";
 import type { ContentChild, ContentKind, ElementNode, Instance, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
 import { applyAccessibleProps } from "../utils/accessible-props.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node.js";
-import { applyMutation, applyPlacement, applyWrite, moveSignalTarget } from "./signals.js";
+import { applyMutation, applyPlacement, applyWrite, connectHandler, moveSignalTarget } from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 
@@ -94,6 +96,10 @@ const writtenContents: WeakMap<Gtk.TextBuffer, WrittenContent> = new WeakMap();
  * reports every change to a buffer's text with `changed`.
  */
 const heldTexts: WeakMap<Gtk.TextBuffer, string | null> = new WeakMap();
+/** The buffers whose last user action GTKX keeps open until React commits what the handlers of that edit rendered. */
+const openActions: Set<Gtk.TextBuffer> = new Set();
+/** The buffers whose text an undo or a redo changed in the event that React has yet to commit. */
+const undoneBuffers: Set<Gtk.TextBuffer> = new Set();
 const TEXT_CONTENT_KINDS: Set<ContentKind> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
@@ -816,6 +822,96 @@ const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, written
     });
 };
 
+/** Ends the user action that GTKX keeps open on `buffer`, if it does. */
+const endUserAction = (buffer: Gtk.TextBuffer): void => {
+    if (openActions.delete(buffer)) {
+        applyWrite(TEXT_PROP, () => {
+            buffer.endUserAction();
+        });
+    }
+};
+
+/** Keeps the user action that `buffer` is ending open, since GTK adds nothing to one that has ended. */
+const keepUserAction = (buffer: Gtk.TextBuffer): void => {
+    if (buffer.getEnableUndo()) {
+        openActions.add(buffer);
+        applyWrite(TEXT_PROP, () => {
+            buffer.beginUserAction();
+        });
+    }
+};
+
+/**
+ * Whether a buffer element with `props` renders the text of its buffer, through `text` or as children. An element holds
+ * its children in a fragment, after its routed props, whether it is given any or not.
+ */
+const rendersText = (props: Props): boolean => {
+    const children: unknown = Array.isArray(props.children) ? props.children.at(-1) : props.children;
+
+    return props[TEXT_PROP] !== undefined || (isValidElement<Props>(children) && children.props.children !== undefined);
+};
+
+/**
+ * Watches the undo history of the buffer of `node`. While the element renders the buffer's text, each user action stays
+ * open until {@link settleHistory}, so the text React renders in answer to an edit joins it. Turning the history off
+ * ends the action at once, as GTK cannot end one in a history that was turned off and on again. An undo or a redo keeps
+ * its text, as {@link leavesUndoneText} says, unless GTKX restores the rendered text after every change.
+ */
+const watchHistory = (node: ElementNode): void => {
+    const buffer = node.object;
+
+    if (!(buffer instanceof Gtk.TextBuffer)) {
+        return;
+    }
+
+    connectHandler(
+        node,
+        "history:end-user-action",
+        "end-user-action",
+        () => {
+            if (rendersText(node.props)) {
+                keepUserAction(buffer);
+            }
+        },
+        true,
+    );
+    connectHandler(
+        node,
+        "history:enable-undo",
+        "notify::enable-undo",
+        () => {
+            endUserAction(buffer);
+        },
+        false,
+    );
+
+    for (const signal of ["undo", "redo"]) {
+        connectHandler(
+            node,
+            `history:${signal}`,
+            signal,
+            () => {
+                if (node.props[TEXT_PROP] === undefined || !future.v3ControlledRestore) {
+                    undoneBuffers.add(buffer);
+                }
+            },
+            false,
+        );
+    }
+};
+
+/** Whether an edit, an undo or a redo waits for {@link settleHistory}. */
+const hasUnsettledHistory = (): boolean => openActions.size > 0 || undoneBuffers.size > 0;
+
+/** Ends the user actions that GTKX keeps open. Call it once React has committed the updates that the event caused. */
+const settleHistory = (): void => {
+    for (const buffer of openActions) {
+        endUserAction(buffer);
+    }
+
+    undoneBuffers.clear();
+};
+
 const insertObject = (buffer: Gtk.TextBuffer, iter: Gtk.TextIter, object: InlineObject): void => {
     if (object instanceof Gtk.TextChildAnchor) {
         buffer.insertChildAnchor(iter, object);
@@ -855,10 +951,37 @@ const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: Co
     insertText(buffer, iter, content.text.slice(pieceStart, to));
 };
 
-/** Applies `edits`, in the order they appear in the buffer, from the last, so each finds its characters in place. */
+/** Whether `edit` adds or removes an object, which GTK's undo history does not record. */
+const editsObject = ({ held, heldFrom, heldTo, content, from, to }: ContentEdit): boolean =>
+    held.slice(heldFrom, heldTo).includes(OBJECT_CHAR) || content.text.slice(from, to).includes(OBJECT_CHAR);
+
+/**
+ * Whether `buffer` stays as an undo or a redo left it, without the `edits` that would make it hold what the handlers
+ * rendered for that text. They differ after an edit that a handler refused, which stays in the buffer until the
+ * rendered text changes, and a write would clear the history.
+ */
+const leavesUndoneText = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): boolean =>
+    undoneBuffers.has(buffer) && edits.length > 0 && !edits.some(editsObject);
+
+/**
+ * Applies `edits`, in the order they appear in the buffer, from the last, so each finds its characters in place. Those
+ * that answer a user action join it, so one undo takes back both. Any others, and those that add or remove an object,
+ * clear the undo history, as GTK's own `set_text` does.
+ */
 const applyEdits = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): void => {
+    const isAnswer = openActions.has(buffer) && !edits.some(editsObject);
+
+    if (!isAnswer) {
+        endUserAction(buffer);
+        buffer.beginIrreversibleAction();
+    }
+
     for (const edit of edits.toReversed()) {
         applyEdit(buffer, edit);
+    }
+
+    if (!isAnswer) {
+        buffer.endIrreversibleAction();
     }
 };
 
@@ -877,8 +1000,8 @@ const diffRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): ContentEdit[] => {
 
 /**
  * Applies `edits` of the content children of `node` to its `buffer`, so the tags on the rest stay. As a `text` write
- * does, it replaces the undo history and keeps the cursor and the selection, except that the first text of an empty
- * buffer leaves the cursor after it. The handlers of the other properties it changes run after the commit.
+ * does, it keeps the cursor and the selection, except that the first text of an empty buffer leaves the cursor after
+ * it. The handlers of the other properties it changes run after the commit.
  */
 const writeEdits = (node: ElementNode, buffer: Gtk.TextBuffer, edits: ContentEdit[]): void => {
     if (edits.length === 0) {
@@ -890,9 +1013,7 @@ const writeEdits = (node: ElementNode, buffer: Gtk.TextBuffer, edits: ContentEdi
     applyPlacement(node, () => {
         applyWrite(TEXT_PROP, () => {
             keepingBufferSelection(buffer, () => {
-                buffer.beginIrreversibleAction();
                 applyEdits(buffer, edits);
-                buffer.endIrreversibleAction();
 
                 return isEmpty ? [] : edits;
             });
@@ -902,10 +1023,15 @@ const writeEdits = (node: ElementNode, buffer: Gtk.TextBuffer, edits: ContentEdi
 
 /**
  * Writes `text` to `buffer`, changing only the characters that differ from what it holds, and returns those changes in
- * the order they appear in it: none when the buffer already holds `text`.
+ * the order they appear in it: none when the buffer already holds `text`, or keeps what an undo or a redo left there.
  */
 const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): TextChange[] => {
     const edits = diffContent(buffer, 0, buffer.getCharCount(), { text, objects: new Map() });
+
+    if (leavesUndoneText(buffer, edits)) {
+        return [];
+    }
+
     applyEdits(buffer, edits);
     holdText(buffer, text);
 
@@ -1227,6 +1353,11 @@ const syncBuffer = (node: ElementNode): void => {
     const written = writtenContents.getOrInsertComputed(buffer, trackContent);
     const change = outsideChange(buffer, written);
     const edits = diffRuns(buffer, layout.runs);
+
+    if (leavesUndoneText(buffer, edits)) {
+        return;
+    }
+
     const changes = [...edits, change];
     writeEdits(node, buffer, edits);
 
@@ -1308,6 +1439,9 @@ export {
     heldText,
     hasSameText,
     keepingBufferSelection,
+    watchHistory,
+    hasUnsettledHistory,
+    settleHistory,
     replaceBufferText,
     keepingEditableSelection,
     writeEditableText,
