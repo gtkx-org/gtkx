@@ -1062,6 +1062,19 @@ const menuItemAttributes = Object.entries(MENU_ITEM_ATTRIBUTES).map(([prop, attr
     }),
 );
 
+/** A link of a menu item, which takes its model from an element or as the value of the prop. */
+const menuItemLink = (
+    prop: "submenu" | "section",
+    setter: "setSubmenu" | "setSection",
+): ElementBehavior<Gio.MenuItem>[] => [
+    setterSlot<Gio.MenuItem, Gio.MenuModel>(prop, Gio.MenuModel, setter),
+    value<Gio.MenuItem, unknown>(prop, (item, model) => {
+        if (model instanceof Gio.MenuModel) {
+            item[setter](model);
+        }
+    }),
+];
+
 type CustomChildHost = Gtk.PopoverMenu | Gtk.PopoverMenuBar | Gtk.MenuButton;
 type CustomChildMenu = Gtk.PopoverMenu | Gtk.PopoverMenuBar;
 
@@ -1797,9 +1810,14 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     item.setActionAndTargetValue(name, target);
                 }
             }),
+            value<Gio.MenuItem, GLib.Variant | null>("target", (item, target) => {
+                if (target !== null) {
+                    item.setAttributeValue(Gio.MENU_ATTRIBUTE_TARGET, target);
+                }
+            }),
             ...menuItemAttributes,
-            setterSlot<Gio.MenuItem, Gio.MenuModel>("submenu", Gio.MenuModel, "setSubmenu"),
-            setterSlot<Gio.MenuItem, Gio.MenuModel>("section", Gio.MenuModel, "setSection"),
+            ...menuItemLink("submenu", "setSubmenu"),
+            ...menuItemLink("section", "setSection"),
         ],
     },
     GtkColumnView: {

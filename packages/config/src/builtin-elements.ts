@@ -477,7 +477,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         component: internal("createMenuItemComponent"),
         props: {
             ...internal("MenuItemProps"),
-            constructOnly: ["label", "action", ...Object.keys(MENU_ITEM_ATTRIBUTES)],
+            constructOnly: ["label", "action", "target", ...Object.keys(MENU_ITEM_ATTRIBUTES)],
         },
     },
     GtkColumnView: {

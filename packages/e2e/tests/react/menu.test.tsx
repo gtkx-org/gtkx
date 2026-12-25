@@ -370,6 +370,24 @@ describe("render - Menu items", () => {
             to: { label: "Mute", icon: "audio-volume-muted-symbolic" },
             attributes: { icon: "audio-volume-muted-symbolic" },
         },
+        {
+            change: "target is added",
+            from: { label: "2×", action: "win.speed" },
+            to: { label: "2×", action: "win.speed", target: GLib.Variant.newDouble(2) },
+            attributes: { action: "win.speed", target: 2 },
+        },
+        {
+            change: "target changes",
+            from: { label: "Next", action: "win.speed", target: GLib.Variant.newDouble(1) },
+            to: { label: "Next", action: "win.speed", target: GLib.Variant.newDouble(2) },
+            attributes: { action: "win.speed", target: 2 },
+        },
+        {
+            change: "target is removed",
+            from: { label: "2×", action: "win.speed", target: GLib.Variant.newDouble(2) },
+            to: { label: "2×", action: "win.speed" },
+            attributes: { action: "win.speed", target: undefined },
+        },
     ])("replaces only the entry whose $change", async ({ from, to, attributes }) => {
         const { menu, change } = await renderEntry(from);
         const changes = recordItemsChanged(menu);
@@ -409,6 +427,54 @@ describe("render - Menu items", () => {
         expect(itemLabel(requireLink(submenuAt(menu, 1)), 0)).toBe("Older");
     });
 
+    it("keeps an entry when its target becomes an equal variant", async () => {
+        const drawEntry = (): GMenuItemProps => ({ action: "win.speed", target: GLib.Variant.newDouble(2) });
+        const { menu, change } = await renderEntry(drawEntry());
+        const changes = recordItemsChanged(menu);
+        await change(drawEntry());
+        expect(changes).toEqual([]);
+    });
+
+    it.each<"submenu" | "section">(["submenu", "section"])(
+        "adds, replaces and removes an existing model as the %s of an entry",
+        async (link) => {
+            const { menu, change } = await renderEntry({ label: "Open", [link]: <RecentMenu /> });
+            const today = buildMenu([{ label: "Today", action: "win.today" }]);
+            const older = buildMenu([{ label: "Older", action: "win.older" }]);
+
+            await change({ label: "Open", [link]: today });
+            expect(menu.getItemLink(1, link)).toBe(today);
+            await change({ label: "Open", [link]: older });
+            expect(menu.getItemLink(1, link)).toBe(older);
+            await change({ label: "Open" });
+            expect(menu.getItemLink(1, link)).toBeNull();
+            expect([today.getNItems(), older.getNItems()]).toEqual([1, 1]);
+        },
+    );
+
+    it("keeps the section of an existing model when keyed entries change order", async () => {
+        const menuRef = createRef<Gio.Menu>();
+        const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
+        const EditorMenu = ({ labels }: { labels: string[] }) => (
+            <GtkTextView
+                extraMenu={
+                    <GMenu ref={menuRef}>
+                        <GMenuItem section={spelling} />
+                        {labels.map((label) => (
+                            <GMenuItem key={label} label={label} />
+                        ))}
+                    </GMenu>
+                }
+            />
+        );
+        const { rerender } = await render(<EditorMenu labels={["Cut", "Copy"]} />);
+        await rerender(<EditorMenu labels={["Copy", "Cut"]} />);
+        const menu = requireLink(menuRef.current);
+
+        expect(sectionAt(menu, 0)).toBe(spelling);
+        expect([itemLabel(menu, 1), itemLabel(menu, 2)]).toEqual(["Copy", "Cut"]);
+    });
+
     it("adds a menu item with a label and detailed action", async () => {
         const model = await renderPopoverMenu([{ label: "Item 1", action: "win.item1" }]);
         expect(model.getNItems()).toBe(1);
@@ -431,6 +497,17 @@ describe("render - Menu items", () => {
             expect(itemAction(model, index)).toBe("win.open");
             expect(itemTarget(model, index)).toBe(target?.print(true) ?? null);
         }
+    });
+
+    it("writes a given target in place of the one in the action", async () => {
+        const model = await renderPopoverMenu([
+            { label: "Plain", action: "win.open", target: GLib.Variant.newString("todo.md") },
+            { label: "Detailed", action: "win.open('notes.md')", target: GLib.Variant.newString("todo.md") },
+            { label: "Without", action: "win.open('notes.md')", target: null },
+        ]);
+
+        expect([0, 1, 2].map((index) => itemAction(model, index))).toEqual(["win.open", "win.open", "win.open"]);
+        expect([0, 1, 2].map((index) => itemTarget(model, index))).toEqual(["'todo.md'", "'todo.md'", "'notes.md'"]);
     });
 
     it("rejects a detailed action name GLib cannot parse", async () => {
@@ -546,6 +623,19 @@ describe("render - Menu sections", () => {
         expect(itemLabel(model, 0)).toBe("Section Title");
         expect(requireLink(sectionAt(model, 0)).getNItems()).toBe(1);
     });
+
+    it("links an existing model as a section or submenu", async () => {
+        const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
+        const languages = buildMenu([{ label: "English", action: "win.english" }]);
+        const model = await renderPopoverMenu([
+            { label: "Insert Sketch…", action: "win.insert" },
+            { section: spelling },
+            { label: "Languages", submenu: languages },
+        ]);
+
+        expect(sectionAt(model, 1)).toBe(spelling);
+        expect(submenuAt(model, 2)).toBe(languages);
+    });
 });
 
 describe("render - Menu change notification", () => {
@@ -569,6 +659,38 @@ describe("render - Menu change notification", () => {
             [1, 0, 1],
         ]);
         expect(itemLabel(model, 1)).toBe("Save As");
+    });
+
+    it("replaces only the entry whose target or existing model changes", async () => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
+        const drawItems = (speed: number, section: Gio.MenuModel): MenuItem[] => [
+            { label: "Open", action: "win.open" },
+            { label: "Next", action: "win.speed", target: GLib.Variant.newDouble(speed) },
+            { section },
+        ];
+        const draw = (items: MenuItem[]) => <GtkPopoverMenu ref={ref} menuModel={<GMenu items={items} />} />;
+        const { rerender } = await render(draw(drawItems(1, spelling)));
+        const model = requireModel(ref.current);
+        const changes = recordItemsChanged(model);
+
+        await rerender(draw(drawItems(1, spelling)));
+        expect(changes.splice(0)).toEqual([]);
+
+        await rerender(draw(drawItems(2, spelling)));
+        expect(itemTarget(model, 1)).toBe("2.0");
+        expect(changes.splice(0)).toEqual([
+            [1, 1, 0],
+            [1, 0, 1],
+        ]);
+
+        const other = buildMenu([{ label: "Ignore", action: "win.ignore" }]);
+        await rerender(draw(drawItems(2, other)));
+        expect(sectionAt(model, 2)).toBe(other);
+        expect(changes).toEqual([
+            [2, 1, 0],
+            [2, 0, 1],
+        ]);
     });
 
     it.each([
@@ -938,6 +1060,60 @@ describe("render - PopoverMenu actions", () => {
         expect(item).toBeEnabled();
         await userEvent.click(item);
         expect(activationCount).toBe(1);
+    });
+
+    it.each([
+        { type: "number", target: () => GLib.Variant.newDouble(2) },
+        { type: "string", target: () => GLib.Variant.newString("Bob's notes.md") },
+        { type: "tuple", target: () => new GLib.Variant("(is)", [2, "todo.md"]) },
+    ])("activates an action with the $type target of a menu item", async ({ target }) => {
+        const parameters: unknown[] = [];
+
+        await render(
+            <GtkApplication applicationId={uniqueAppId()} flags={APP_FLAGS}>
+                <GtkApplicationWindow
+                    actions={
+                        <GSimpleAction
+                            name="choose"
+                            parameterType={target().getType()}
+                            onActivate={(parameter) => {
+                                parameters.push(parameter?.deepUnpack());
+                            }}
+                        />
+                    }
+                >
+                    <GtkMenuButton
+                        label="Actions"
+                        menuModel={<GMenu items={[{ label: "Choose", action: "win.choose", target: target() }]} />}
+                    />
+                </GtkApplicationWindow>
+            </GtkApplication>,
+            { container: rootElement },
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Actions" }));
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Choose" }));
+        expect(parameters).toEqual([target().deepUnpack()]);
+    });
+
+    it("activates an entry of an existing model shown as a section", async () => {
+        const corrections: unknown[] = [];
+        const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
+
+        await render(
+            <GtkApplication applicationId={uniqueAppId()} flags={APP_FLAGS}>
+                <GtkApplicationWindow
+                    actions={<GSimpleAction name="correct" onActivate={() => corrections.push("correct")} />}
+                >
+                    <GtkMenuButton label="Actions" menuModel={<GMenu items={[{ section: spelling }]} />} />
+                </GtkApplicationWindow>
+            </GtkApplication>,
+            { container: rootElement },
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Actions" }));
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Correct" }));
+        expect(corrections).toEqual(["correct"]);
     });
 
     it("invokes actions a window adds with addActionEntries", async () => {

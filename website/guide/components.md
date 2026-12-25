@@ -5,7 +5,7 @@ description: "Render lists, tables and dropdowns from React state, and show toas
 
 # Components
 
-`@gtkx/components` renders native collections from data and render functions, either managing their GTK models and factories or handing them to you through hooks, and shares toasts through a provider. Its `StatefulAction` declares an [action with state](/guide/actions#parameters-and-state) from a plain value.
+`@gtkx/components` renders native collections from data and render functions, either managing their GTK models and factories or handing them to you through hooks, and shares toasts through a provider. Its `StatefulAction` and `ParameterAction` declare an [action with a state or a parameter](/guide/actions#parameters-and-state) that is a plain value.
 
 `@gtkx/components` is a separate install:
 

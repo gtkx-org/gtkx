@@ -700,7 +700,7 @@ type ToastProviderProps = {
     children?: ReactNode | undefined;
 };
 
-/** The `Gio.SimpleAction` props {@link StatefulAction} keeps, with the name it requires. */
+/** The `Gio.SimpleAction` props {@link StatefulAction} and {@link ParameterAction} keep, with the name they require. */
 type StatefulActionBaseProps = Omit<
     GSimpleActionProps,
     "name" | "state" | "parameterType" | "onActivate" | "onChangeState"
@@ -729,6 +729,14 @@ type TypedStatefulActionProps<S extends string> = StatefulActionBaseProps & {
     state: VariantInput<S>;
     /** Called with the state a menu item, a button or an activation requests; render it as `state` to accept it. */
     onStateChange?: ((state: VariantValue<S>) => void) | null | undefined;
+};
+
+/** Props of a {@link ParameterAction} whose parameter has the GVariant type `parameterType`. */
+type ParameterActionProps<S extends string> = StatefulActionBaseProps & {
+    /** GVariant type string of the parameter, such as `"u"` or `"(is)"`; it cannot change while the action is rendered. */
+    parameterType: S;
+    /** Called with the target of the menu item or button that activates the action. */
+    onActivate?: ((parameter: VariantValue<S>) => void) | null | undefined;
 };
 
 export {
@@ -783,4 +791,5 @@ export {
     type ToastProviderProps,
     type StatefulActionProps,
     type TypedStatefulActionProps,
+    type ParameterActionProps,
 };
