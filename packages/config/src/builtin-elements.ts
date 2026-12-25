@@ -598,7 +598,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         component: internal("createMultiLayoutViewComponent"),
     },
     AdwDialog: {
-        props: internal("AdwBreakpointsProps"),
+        props: internal("AdwDialogProps"),
         component: internal("createDialogComponent"),
         omittedProps: ["child"],
     },
@@ -641,18 +641,25 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("ChildrenProps"),
     },
     AdwPreferencesDialog: {
-        acceptedChildTypes: ["AdwPreferencesPage"],
-        props: internal("ChildrenProps"),
+        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage"],
+        props: internal("AdwPreferencesDialogProps"),
+        component: internal("createPreferencesDialogComponent"),
     },
     AdwPreferencesWindow: {
-        acceptedChildTypes: ["AdwPreferencesPage"],
-        props: internal("ChildrenProps"),
+        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage"],
+        props: internal("AdwPreferencesDialogProps"),
+        component: internal("createPreferencesWindowComponent"),
     },
     AdwPreferencesGroup: {
         props: internal("ChildrenProps"),
     },
     AdwTabView: {
         props: internal("ChildrenProps"),
+    },
+    AdwNavigationPage: {
+        ...SINGLE_CHILD_CONFIG,
+        props: internal("AdwNavigationPageProps"),
+        component: internal("createNavigationPageComponent"),
     },
     AdwNavigationView: {
         acceptedChildTypes: ["AdwNavigationPage"],

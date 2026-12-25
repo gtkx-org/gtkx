@@ -63,7 +63,32 @@ const Notice = ({ onClose }: { onClose: () => void }) => (
 );
 ```
 
-Specialized dialogs keep the same lifecycle. Place their content in the supported JSX slots; for example, `AdwPreferencesDialog` takes `AdwPreferencesPage` children.
+Specialized dialogs keep the same lifecycle. Place their content in the supported JSX slots; for example, `AdwPreferencesDialog` takes `AdwPreferencesPage` children, and [subpages](#preferences-subpages).
+
+A dialog that is declared outside the window it concerns, such as one in a root of its own, names a widget of that window as its `parent`. This one opens over the window that shows the tab, also after the user has moved the tab to another window:
+
+```tsx
+import type * as Adw from "@gtkx/gi/adw";
+import { AdwAlertDialog } from "@gtkx/jsx/adw";
+
+const CloseTabDialog = ({
+    page,
+    onResponse,
+}: {
+    page: Adw.TabPage;
+    onResponse: (response: string) => void;
+}) => (
+    <AdwAlertDialog
+        parent={page.getChild()}
+        heading="Close Tab?"
+        responses={[
+            { id: "cancel", label: "Cancel" },
+            { id: "close", label: "Close" },
+        ]}
+        onResponse={onResponse}
+    />
+);
+```
 
 Without `onClosed`, the close button and Escape do nothing and the dialog stays open, as described in [Closing](#closing). To confirm before closing, for example when there are unsaved changes, set `canClose={false}` and handle `onCloseAttempt`, then stop rendering the dialog once the user confirms. Unmounting always closes the dialog.
 
@@ -86,6 +111,57 @@ A response closes an alert dialog that handles `onResponse`, even while the app 
     <img class="result-dark" src="/figures/guide-modals-unlock-dialog-dark.png" width="480" height="360" loading="lazy" alt="A window titled Vault, dimmed behind an alert dialog with the heading Unlock, the body Wrong password. Try again., an empty password entry, and Cancel and Unlock buttons, Unlock highlighted." />
     <figcaption>Captured from the sample above after a wrong password.</figcaption>
 </figure>
+
+### Preferences subpages
+
+Render an `AdwNavigationPage` as a child of `AdwPreferencesDialog` to open a subpage, and stop rendering it from `onPopped`, which runs when the user goes back:
+
+```tsx
+import {
+    AdwActionRow,
+    AdwHeaderBar,
+    AdwNavigationPage,
+    AdwPreferencesDialog,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwStatusPage,
+    AdwToolbarView,
+} from "@gtkx/jsx/adw";
+import { useState } from "react";
+
+const BoardSettings = ({ onClose }: { onClose: () => void }) => {
+    const [member, setMember] = useState<string | null>(null);
+
+    return (
+        <AdwPreferencesDialog title="Board Settings" onClosed={onClose}>
+            <AdwPreferencesPage title="Members">
+                <AdwPreferencesGroup>
+                    {["Ada", "Grace"].map((name) => (
+                        <AdwActionRow
+                            key={name}
+                            title={name}
+                            activatable
+                            onActivated={() => setMember(name)}
+                        />
+                    ))}
+                </AdwPreferencesGroup>
+            </AdwPreferencesPage>
+            {member !== null && (
+                <AdwNavigationPage
+                    title={member}
+                    onPopped={() => setMember(null)}
+                >
+                    <AdwToolbarView top={<AdwHeaderBar />}>
+                        <AdwStatusPage title={member} />
+                    </AdwToolbarView>
+                </AdwNavigationPage>
+            )}
+        </AdwPreferencesDialog>
+    );
+};
+```
+
+Render a second page after the first to open it on top. A component in the dialog or in a subpage shows [toasts](/guide/components#toasts) in the dialog with `useToast()`.
 
 ### About dialog metadata
 
@@ -123,6 +199,7 @@ The app decides what is open by what it renders. A close button, Escape, a gestu
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | Adwaita dialogs                                        | `onClosed` or `onCloseAttempt`; `onResponse` on `AdwAlertDialog`                                                               | The dialog stays open.                                                                                                            |
 | `AdwTabPage` in a JSX `AdwTabView`                     | A `close-page` handler on the view: `onClosePage` or one connected with [`useSignal`](/guide/native-state#connecting-a-signal) | The tab stays.                                                                                                                    |
+| Subpages of `AdwPreferencesDialog`                     | `onPopped`                                                                                                                     | The page closes. To show it again, stop rendering it first.                                                                       |
 | `AdwBottomSheet` given `open`                          | `onNotifyOpen` or `onCloseAttempt`                                                                                             | The sheet stays open.                                                                                                             |
 | Open-state props                                       | Rendering the new value, usually from the matching `onNotify…` handler                                                         | GTKX restores the rendered value before the next frame.                                                                           |
 | Windows                                                | `onCloseRequest`                                                                                                               | The window closes, so the user can always close it. Under `future.v3ControlledRestore`, a window given `visible` stays open.      |
@@ -132,7 +209,7 @@ The open-state props are `showSidebar` on `AdwOverlaySplitView`, `showContent` o
 
 [Controlled Props](/guide/controlled-props#windows-popovers-and-menus) describes how the `v3ControlledRestore` future flag treats `visible` on windows and popovers and `active` on `GtkMenuButton`.
 
-In development, GTKX warns once per element type when nothing answers, naming the handler to add. It also warns when a window other than the last one, a dialog or a popover closed while the app still renders it open, as when an `onClosed` handler only logs.
+In development, GTKX warns once per element type when nothing answers, naming the handler to add. It also warns when a window other than the last one, a dialog, a subpage or a popover closed while the app still renders it open, as when an `onClosed` handler only logs.
 
 ## createPortal
 

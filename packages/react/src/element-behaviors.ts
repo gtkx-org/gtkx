@@ -74,6 +74,7 @@ import {
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
+import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
 import { charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
@@ -97,7 +98,6 @@ type AdwContentSetter = Adw.ApplicationWindow | Adw.BottomSheet | Adw.OverlaySpl
 type BreakpointHost = Adw.ApplicationWindow | Adw.Window | Adw.Dialog;
 type PrefixSuffixRow = Adw.ActionRow | Adw.EntryRow | Adw.ExpanderRow;
 type PackingBar = Gtk.HeaderBar | Gtk.ActionBar | Adw.HeaderBar;
-type PreferencesPageHost = Adw.PreferencesDialog | Adw.PreferencesWindow;
 
 const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
@@ -420,12 +420,25 @@ const removeAssistantPage = (assistant: Gtk.Assistant, child: Gtk.Widget): void 
     }
 };
 
-const preferencesPages = methodSlot<PreferencesPageHost, Adw.PreferencesPage>(
+const preferencesPages = methodSlot<PreferencesHost, Adw.PreferencesPage>(
     "children",
     Adw.PreferencesPage,
     "add",
     "remove",
 );
+
+/** The element of a subpage opens and closes it; the slot keeps the stack in JSX order. */
+const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.NavigationPage, {
+    attach: (host, _page, info) => {
+        recordSubpages(host, info.children as readonly Adw.NavigationPage[]);
+    },
+    detach: (host, _page, info) => {
+        recordSubpages(host, info.remaining);
+    },
+    reorder: (host, _page, info) => {
+        reorderSubpages(host, info.children as readonly Adw.NavigationPage[]);
+    },
+});
 
 const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
 const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogResponse): void => {
@@ -2253,10 +2266,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwPreferencesDialog: {
-        behaviors: [preferencesPages],
+        behaviors: [preferencesPages, subpages],
     },
     AdwPreferencesWindow: {
-        behaviors: [preferencesPages],
+        behaviors: [preferencesPages, subpages],
     },
     AdwPreferencesGroup: {
         behaviors: [methodSlot<Adw.PreferencesGroup, Gtk.Widget>("children", Gtk.Widget, "add", "remove")],
