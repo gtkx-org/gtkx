@@ -1,6 +1,11 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { type DependencyList, useEffectEvent, useLayoutEffect } from "react";
+import { type DependencyList, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { afterLayout } from "../utils/after-layout.js";
+
+type ScheduledAction = { inputs: DependencyList; cancel: (() => void) | undefined };
+
+const isSameList = (previous: DependencyList, next: DependencyList): boolean =>
+    previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]));
 
 /**
  * Runs an action once GTK has laid out a widget, such as scrolling a newly mounted row into view or focusing it.
@@ -25,16 +30,34 @@ function useAfterLayout<W extends Gtk.Widget>(
     dependencies: DependencyList = [],
 ): void {
     const run = useEffectEvent(action);
+    const scheduledRef = useRef<ScheduledAction | null>(null);
 
     useLayoutEffect(() => {
-        if (widget == null) {
+        const inputs = [widget, ...dependencies];
+
+        if (scheduledRef.current !== null && isSameList(scheduledRef.current.inputs, inputs)) {
             return;
         }
 
-        return afterLayout(widget, () => {
-            run(widget);
-        });
-    }, [widget, ...dependencies]);
+        scheduledRef.current?.cancel?.();
+        scheduledRef.current = {
+            inputs,
+            cancel:
+                widget == null
+                    ? undefined
+                    : afterLayout(widget, () => {
+                          run(widget);
+                      }),
+        };
+    });
+
+    useLayoutEffect(
+        () => () => {
+            scheduledRef.current?.cancel?.();
+            scheduledRef.current = null;
+        },
+        [],
+    );
 }
 
 export { useAfterLayout };

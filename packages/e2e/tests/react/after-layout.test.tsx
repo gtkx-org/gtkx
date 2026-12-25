@@ -2,7 +2,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkDrawingArea, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
 import { useAfterLayout } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { useState } from "react";
+import { type DependencyList, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type Reveal = (row: Gtk.Button) => void;
@@ -37,9 +37,14 @@ const Rows = ({ target, reveal }: { target: number; reveal: Reveal }) => {
     );
 };
 
-type TimelineProps = { zoom: number; offset: number; runs: [offset: number, width: number][] };
+type TimelineProps = {
+    zoom: number;
+    offset: number;
+    runs: [offset: number, width: number][];
+    createDependencies?: (offset: number) => DependencyList;
+};
 
-const Timeline = ({ zoom, offset, runs }: TimelineProps) => {
+const Timeline = ({ zoom, offset, runs, createDependencies = (value) => [value] }: TimelineProps) => {
     const [area, setArea] = useState<Gtk.DrawingArea | null>(null);
     const [scrolled, setScrolled] = useState<Gtk.ScrolledWindow | null>(null);
 
@@ -50,12 +55,12 @@ const Timeline = ({ zoom, offset, runs }: TimelineProps) => {
             hadjustment?.setValue(offset);
             runs.push([hadjustment?.getValue() ?? 0, content.getWidth()]);
         },
-        [offset],
+        createDependencies(offset),
     );
 
     return (
         <GtkScrolledWindow ref={setScrolled} widthRequest={200} heightRequest={120}>
-            <GtkDrawingArea ref={setArea} contentWidth={2000 * zoom} contentHeight={100} />
+            <GtkDrawingArea ref={setArea} accessibleLabel="Timeline" contentWidth={2000 * zoom} contentHeight={100} />
         </GtkScrolledWindow>
     );
 };
@@ -122,7 +127,12 @@ describe("useAfterLayout", () => {
             expect(runs).toHaveLength(1);
         });
 
-        await rerender(<Timeline zoom={1} offset={100} runs={runs} />);
+        await rerender(<Timeline zoom={2} offset={100} runs={runs} />);
+        await waitFor(() => {
+            expect(screen.getByLabelText("Timeline").getWidth()).toBe(4000);
+        });
+        expect(runs).toHaveLength(1);
+
         await rerender(<Timeline zoom={4} offset={6400} runs={runs} />);
         await waitFor(() => {
             expect(runs).toHaveLength(2);
@@ -132,5 +142,21 @@ describe("useAfterLayout", () => {
             [100, 2000],
             [6400, 8000],
         ]);
+    });
+
+    it("runs again after each commit when a dependency is new in every render", async () => {
+        const runs: [offset: number, width: number][] = [];
+        const createDependencies = (offset: number) => [{ offset }];
+        const { rerender } = await render(
+            <Timeline zoom={1} offset={100} runs={runs} createDependencies={createDependencies} />,
+        );
+        await waitFor(() => {
+            expect(runs.at(-1)).toEqual([100, 2000]);
+        });
+
+        await rerender(<Timeline zoom={2} offset={100} runs={runs} createDependencies={createDependencies} />);
+        await waitFor(() => {
+            expect(runs.at(-1)).toEqual([100, 4000]);
+        });
     });
 });
