@@ -1342,6 +1342,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactItemIds: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactPropTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3AsyncVfuncs: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3ProvidedObjectErrors: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -9296,6 +9297,38 @@ describe("generated bindings", () => {
                 export const wider: keyof FutureTypes = "v3WiderPropTypes";`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
+
+    it.each([false, true])(
+        "leaves out elements of objects only GtkSourceView creates under future.v3ProvidedObjectErrors: %s",
+        async (isOn) => {
+            using directory = createProject();
+            const { gi, jsx } = resolveStore(directory.path);
+            if (jsx === null) throw new Error("JSX store was not resolved");
+            await runCodegen({
+                libraries: ["GtkSource-5"],
+                girPath: resolveGirPath(undefined, directory.path),
+                gi,
+                jsx,
+                future: { v3ProvidedObjectErrors: isOn },
+            });
+            const provided = [
+                "GtkSourceAnnotations",
+                "GtkSourceCompletionContext",
+                "GtkSourceGutter",
+                "GtkSourceGutterLines",
+                "GtkSourceHover",
+                "GtkSourceHoverContext",
+                "GtkSourceHoverDisplay",
+                "GtkSourceLanguage",
+                "GtkSourceStyleScheme",
+            ].map((name) => `elements.push("${name}");`);
+            const consumer = `import "@gtkx/jsx/gtksource";
+                import type { JSX } from "react";
+                export const elements: (keyof JSX.IntrinsicElements)[] = ["GtkSourceView", "GtkSourceCompletion"];
+                ${expectedLines(provided, !isOn).join("\n")}`;
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
 
     it("types read-only properties holding a parent-owned object as elements of its class", async () => {
         using directory = createProject();

@@ -346,6 +346,33 @@ const PROVIDED_OBJECTS: Record<string, string> = {
         "GTK creates the style context of each widget itself. Style a widget with its cssClasses or style prop instead.",
 };
 
+/**
+ * GtkSourceView types that `PROVIDED_OBJECTS` leaves out, keyed and worded as it is. Their elements throw and leave the
+ * generated JSX only under `future.v3ProvidedObjectErrors`.
+ */
+const PROVIDED_SOURCE_OBJECTS: Record<string, string> = {
+    GtkSourceAnnotations:
+        "a source view uses only the annotations object its getAnnotations() returns. Add providers to that one in an " +
+        "effect instead.",
+    GtkSourceCompletionContext:
+        "a source view creates one for each completion and passes it to the methods of its completion providers.",
+    GtkSourceGutter:
+        "a source view shows only the gutters its getGutter() returns. Insert renderers into those in an effect instead.",
+    GtkSourceGutterLines: "a source view creates one for each frame and passes it to the renderers of its gutters.",
+    GtkSourceHover:
+        "a source view uses only the hover its getHover() returns. Set the properties of that one and add providers to " +
+        "it in an effect instead.",
+    GtkSourceHoverContext:
+        "a source view creates one for each hover and passes it to the methods of its hover providers.",
+    GtkSourceHoverDisplay: "a source view creates its own and passes it to the methods of its hover providers.",
+    GtkSourceLanguage:
+        "only a GtkSource.LanguageManager creates one that highlights text. Pass a buffer the language that its " +
+        "getLanguage() returns instead.",
+    GtkSourceStyleScheme:
+        "only a GtkSource.StyleSchemeManager creates one that has styles. Pass a buffer the scheme that its getScheme() " +
+        "returns instead.",
+};
+
 /** The built-in props types that take the element's own type as their type argument, for callbacks that receive it. */
 const SELF_TYPED_PROPS: ModuleExport[] = [internal("GtkDrawingAreaProps"), internal("GtkScaleProps")];
 
@@ -741,6 +768,7 @@ export {
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
     PROVIDED_OBJECTS,
+    PROVIDED_SOURCE_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
     SELF_FILLED_PROPS,

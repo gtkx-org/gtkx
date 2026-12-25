@@ -1,4 +1,4 @@
-import { defaultPropName, PROVIDED_OBJECTS } from "@gtkx/config/elements";
+import { defaultPropName } from "@gtkx/config/elements";
 import { sanitizeTypeIdentifier, toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../gir/class.js";
 import type { Library } from "../gir/library.js";
@@ -23,7 +23,7 @@ import {
 import { acceptedChildTypesFor } from "../store/jsx/accepted-child-types.js";
 import { elementPropTypeFor } from "../store/jsx/element-prop-imports.js";
 import { LAZY_CHILDREN_PROP } from "../store/jsx/element-prop-types.js";
-import { isMountableElement } from "../store/jsx/generated-elements.js";
+import { isMountableElement, isProvidedElement } from "../store/jsx/generated-elements.js";
 import {
     getGlibName,
     type GlibNamedClass,
@@ -129,10 +129,10 @@ const frontmatter = (entry: GlibNamedClass, links: DocLinks): string => {
     return `---\ndescription: ${JSON.stringify(description)}\n---`;
 };
 
-const importBlock = (entry: GlibNamedClass): string => {
+const importBlock = (library: Library, entry: GlibNamedClass): string => {
     const specifier = `@gtkx/jsx/${namespaceDirectory(entry.namespace)}`;
 
-    return isMountableElement(entry)
+    return isMountableElement(library, entry)
         ? `\`\`\`tsx\nimport { ${entry.glibName} } from "${specifier}";\n\`\`\``
         : `\`\`\`ts\nimport type { ${entry.glibName}Props } from "${specifier}";\n\`\`\``;
 };
@@ -644,19 +644,19 @@ const placementSection = (entry: GlibNamedClass, context: ElementPageContext): s
     return ["## Children", intro, placementExample(placement)];
 };
 
-const unmountableNote = (entry: GlibNamedClass): string[] => {
-    if (isMountableElement(entry)) {
+const unmountableNote = (library: Library, entry: GlibNamedClass): string[] => {
+    if (isMountableElement(library, entry)) {
         return [];
     }
 
-    return PROVIDED_OBJECTS[entry.glibName] === undefined
+    return isProvidedElement(library, entry)
         ? [
-              `Abstract base: \`${entry.glibName}Props\` supplies inherited props for concrete elements. ` +
-                  `\`${entry.glibName}\` does not export a renderable JSX component.`,
-          ]
-        : [
               `\`${entry.glibName}\` does not export a renderable JSX component: only its library creates a ` +
                   "working instance.",
+          ]
+        : [
+              `Abstract base: \`${entry.glibName}Props\` supplies inherited props for concrete elements. ` +
+                  `\`${entry.glibName}\` does not export a renderable JSX component.`,
           ];
 };
 
@@ -670,8 +670,8 @@ const renderElementPage = (entry: GlibNamedClass, context: ElementPageContext): 
         docMarkdown(links, entry.klass.doc),
         ...gtkxNotes(entry),
         ...annotationNotes(links, entry.klass.annotations),
-        ...unmountableNote(entry),
-        importBlock(entry),
+        ...unmountableNote(context.library, entry),
+        importBlock(context.library, entry),
         ...placementSection(entry, context),
         ...hierarchySection(entry, context),
         ...staticMethodsSection(entry, context, selfType),

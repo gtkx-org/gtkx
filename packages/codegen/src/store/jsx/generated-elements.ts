@@ -1,5 +1,6 @@
-import { PROVIDED_OBJECTS } from "@gtkx/config/elements";
+import { PROVIDED_OBJECTS, PROVIDED_SOURCE_OBJECTS } from "@gtkx/config/elements";
 import { join } from "node:path";
+import type { Library } from "../../gir/library.js";
 import type { GlibNamedClass } from "./intrinsic-elements.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import { arrayGuard, hasFields, isBoolean, isString } from "../../guards.js";
@@ -24,17 +25,22 @@ type GeneratedElement = {
 
 const ELEMENTS_FILENAME = "elements.json";
 
-const isMountableElement = (entry: GlibNamedClass): boolean =>
-    PROVIDED_OBJECTS[entry.glibName] === undefined &&
+/** Whether only its library creates working instances of the element's type. */
+const isProvidedElement = (library: Library, { glibName }: GlibNamedClass): boolean =>
+    PROVIDED_OBJECTS[glibName] !== undefined ||
+    (library.future.v3ProvidedObjectErrors && PROVIDED_SOURCE_OBJECTS[glibName] !== undefined);
+
+const isMountableElement = (library: Library, entry: GlibNamedClass): boolean =>
+    !isProvidedElement(library, entry) &&
     (!entry.klass.isAbstract || factoryElementPropTypeFor(entry.glibName) !== undefined);
 
-const collectGeneratedElements = (intrinsicElements: GlibNamedClass[]): GeneratedElement[] =>
+const collectGeneratedElements = (library: Library, intrinsicElements: GlibNamedClass[]): GeneratedElement[] =>
     intrinsicElements
         .map((entry) => ({
             namespace: entry.namespace.name,
             directory: namespaceDirectory(entry.namespace),
             glibName: entry.glibName,
-            isMountable: isMountableElement(entry),
+            isMountable: isMountableElement(library, entry),
         }))
         .toSorted((a, b) => a.glibName.localeCompare(b.glibName));
 
@@ -68,6 +74,7 @@ export {
     ELEMENTS_FILENAME,
     collectGeneratedElements,
     isMountableElement,
+    isProvidedElement,
     readGeneratedElements,
     renderGeneratedElements,
     type GeneratedElement,

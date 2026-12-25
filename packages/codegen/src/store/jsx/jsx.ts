@@ -368,7 +368,7 @@ const renderJsxAugmentation = (
     context: RenderPropBlockContext,
 ): string => {
     const elementLines = namespaceElements
-        .filter(isMountableElement)
+        .filter((entry) => isMountableElement(context.girIndex.library, entry))
         .map(
             (entry) =>
                 `${getDoc(links, entry.klass)}${entry.glibName}: ${renderIntrinsicElementProps(entry, context)};`,

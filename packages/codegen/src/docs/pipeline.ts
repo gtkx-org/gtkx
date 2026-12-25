@@ -97,8 +97,8 @@ const namespaceIndexPage = (
 
             return `| [${entry.glibName}](${link}) | ${description} |`;
         });
-    const elements = entries.filter(isMountableElement);
-    const bases = entries.filter((entry) => !isMountableElement(entry));
+    const elements = entries.filter((entry) => isMountableElement(library, entry));
+    const bases = entries.filter((entry) => !isMountableElement(library, entry));
     const description = `Reference pages for JSX elements and inherited base props in the ${namespace.name} namespace.`;
 
     return [
@@ -277,10 +277,12 @@ const namespacePages = (input: {
         name,
         directory,
         link: linkStyle === "file" ? `${basePath}/${directory}/index.md` : `${basePath}/${directory}/`,
-        elements: elements.filter(isMountableElement).map((entry) => ({
-            text: entry.glibName,
-            link: linkByGlibName.get(entry.glibName) ?? "",
-        })),
+        elements: elements
+            .filter((entry) => isMountableElement(pageContext.library, entry))
+            .map((entry) => ({
+                text: entry.glibName,
+                link: linkByGlibName.get(entry.glibName) ?? "",
+            })),
     };
 
     const pages: Page[] = elements.map((entry) => ({

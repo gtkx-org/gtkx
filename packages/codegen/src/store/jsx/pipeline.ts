@@ -68,7 +68,7 @@ const generateJsxFiles = (library: Library, options: JsxGenerationOptions = {}):
         components: options.components ?? {},
     });
 
-    return { namespaces, intrinsicElementCount, elements: collectGeneratedElements(intrinsicElements) };
+    return { namespaces, intrinsicElementCount, elements: collectGeneratedElements(library, intrinsicElements) };
 };
 
 const orderedIntrinsicNamespaces = (intrinsicElements: GlibNamedClass[]): GirNamespace[] => {

@@ -1,4 +1,4 @@
-import { PROVIDED_OBJECTS } from "@gtkx/config/elements";
+import { PROVIDED_OBJECTS, PROVIDED_SOURCE_OBJECTS } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { typeFromName } from "@gtkx/runtime";
@@ -63,11 +63,34 @@ const STYLE_MANAGER_MESSAGE =
     "<AdwStyleManager> constructs a style manager of its own, which libadwaita does not support beside the one it " +
     "keeps for the display. Pass it as the styleManager prop of <AdwApplication> instead, which configures that one";
 
+const refusedObjects: Record<string, string> = future.v3ProvidedObjectErrors
+    ? { ...PROVIDED_OBJECTS, ...PROVIDED_SOURCE_OBJECTS }
+    : PROVIDED_OBJECTS;
+const warnedTypes: Set<string> = new Set();
+
+const warnProvidedSourceObject = (typeName: string): void => {
+    const instead = PROVIDED_SOURCE_OBJECTS[typeName];
+
+    if (instead === undefined || warnedTypes.has(typeName)) {
+        return;
+    }
+
+    warnedTypes.add(typeName);
+    log.warn(
+        `<${typeName}> constructs an object that has no effect in a source view: ${instead} GTKX 3 will throw here; ` +
+            "set future.v3ProvidedObjectErrors to throw now.",
+    );
+};
+
 const refuseProvidedObject = (typeName: string): void => {
-    const instead = PROVIDED_OBJECTS[typeName];
+    const instead = refusedObjects[typeName];
 
     if (instead !== undefined) {
         throw new Error(`<${typeName}> cannot be rendered: ${instead}`);
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        warnProvidedSourceObject(typeName);
     }
 
     if (typeName !== "AdwStyleManager") {
