@@ -63,6 +63,22 @@ export const App = () => (
 );
 ```
 
+Components outside the application element mount in every launch, even a second one or one with `--help`, and run their effects there. A second launch then ends only once the work they started has ended. Put a component that loads data, such as a provider, inside the element, so that only the running instance loads it:
+
+```tsx [src/app.tsx]
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { quit } from "@gtkx/react";
+import { NotesProvider } from "./notes-provider.js";
+
+export const App = () => (
+    <AdwApplication>
+        <NotesProvider>
+            <AdwApplicationWindow title="Notes" onCloseRequest={quit} />
+        </NotesProvider>
+    </AdwApplication>
+);
+```
+
 ### Work without a window
 
 D-Bus activation and autostart launch an app with `--gapplication-service`, which starts it without activating it, so its windows wait until something asks for them. Render the components that have to run in such a launch in `startupChildren`:
@@ -159,7 +175,7 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 
 `gtkx dev` waits a few seconds after the application quits. If the process is still running then, it prints a warning naming the kinds of pending work, such as `Timeout` for a timer, `TCPSocketWrap` for an open connection or `ProcessWrap` for a child process, and stops. Run the built bundle to see the same work keep a production process alive.
 
-Unmounting a widget takes it out of its parent, but GTK disposes of the widget only once JavaScript collects its object, a few seconds later. Work that a widget ends when it is disposed keeps running until then, such as the shell that a `VteTerminal` started, so end that work in the cleanup of the effect that started it. An object that should go on working after the unmount, such as a file monitor or a media pipeline, needs [a reference that outlives the component](/guide/native-state#connecting-a-signal).
+Unmounting a widget takes it out of its parent, but GTK disposes of the widget only once JavaScript collects its object, a few seconds later. Work that a widget ends when it is disposed keeps running until then, such as the shell that a `VteTerminal` started or the key capture of a `GtkSearchEntry`, so end that work in the cleanup of the effect or ref that started it. An object that should go on working after the unmount, such as a file monitor or a media pipeline, needs [a reference that outlives the component](/guide/native-state#connecting-a-signal).
 
 ### Cleanups while the app quits
 
@@ -226,7 +242,40 @@ export const App = () => (
 );
 ```
 
-A handler that answers after asynchronous work should call `setExitStatus` and `done()` when that work completes.
+A handler that answers after asynchronous work must also hold the application until that work completes. Nothing else holds it before it activates, so without the hold a first launch ends before it opens a window:
+
+```ts
+import type * as Gio from "@gtkx/gi/gio";
+import { loadNotes } from "./notes.js";
+
+const answer = async (
+    commandLine: Gio.ApplicationCommandLine,
+    application: Gio.Application,
+): Promise<void> => {
+    application.hold();
+
+    try {
+        await loadNotes();
+        application.activate();
+    } catch (error) {
+        console.error(error);
+        commandLine.setExitStatus(1);
+    } finally {
+        commandLine.done();
+        application.release();
+    }
+};
+
+export const handleCommandLine = (
+    commandLine: Gio.ApplicationCommandLine,
+    application: Gio.Application,
+): number => {
+    void answer(commandLine, application);
+    return 0;
+};
+```
+
+The exit status set here reaches a second launch. A first launch exits with the value that the handler returned.
 
 The `mainOptions` prop declares the options the application accepts. GLib parses them in the launching process and lists them in `--help`. The `onHandleLocalOptions` handler reads them there, before the launch reaches the primary instance, and returns `-1` to continue the launch or an exit status to end it. With `HANDLES_COMMAND_LINE`, the `command-line` handler reads them from `commandLine.getOptionsDict()`. The list can't change once the application has started, and a render with a different list throws, so define it outside the component. The `optionContextParameterString`, `optionContextSummary` and `optionContextDescription` props set the rest of the `--help` text:
 

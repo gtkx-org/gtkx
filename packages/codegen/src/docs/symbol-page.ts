@@ -55,7 +55,7 @@ import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js
 import { isStaticKind, type OverrideMembers, overrideMembersFor, type PageMember } from "./override-members.js";
 import {
     annotationNotes,
-    callableDocMarkdown,
+    docWithNote,
     classMethodEntries,
     deprecationMeta,
     docMarkdown,
@@ -767,7 +767,7 @@ const recordInstanceEntries = (context: ModuleContext, record: GirRecord): Signa
         entries.push({
             name: rendered.name,
             signature: rendered.signature,
-            doc: callableDocMarkdown(tags, callable.doc, callableNote(context, callable, undefined)),
+            doc: docWithNote(tags, callable.doc, callableNote(context, callable, undefined)),
             tags,
         });
     }
@@ -891,7 +891,7 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
         return {
             name,
             signature: functionSignature({ context, name, fn, siblings, keyword: "" }),
-            doc: callableDocMarkdown(tags, fn.doc, callableNote(context, fn, finishFn)),
+            doc: docWithNote(tags, fn.doc, callableNote(context, fn, finishFn)),
             tags,
         };
     });

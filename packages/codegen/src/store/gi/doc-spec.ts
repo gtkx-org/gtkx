@@ -16,6 +16,31 @@ const UNREADABLE_NOTIFY_DEPRECATION = {
     doc: "GObject never emits `notify` for this property, because it cannot be read. It will be removed in 3.0.",
 };
 
+/** What a library's documentation of a property leaves out about its JSX prop, keyed by `GtkType:property-name`. */
+const PROP_NOTES: Map<string, string> = new Map([
+    [
+        "GtkSearchEntry:key-capture-widget",
+        [
+            "An entry that unmounts keeps capturing the widget's keys until JavaScript collects it. When the entry can",
+            "unmount before the widget, leave this prop out and let the entry's `ref` set the widget and clear it again:",
+            "",
+            "```tsx",
+            "const window = useParentWindow();",
+            "",
+            "<GtkSearchEntry",
+            "    ref={(entry) => {",
+            "        entry?.setKeyCaptureWidget(window);",
+            "        return () => entry?.setKeyCaptureWidget(null);",
+            "    }}",
+            "/>",
+            "```",
+        ].join("\n"),
+    ],
+]);
+
+const propNoteFor = (glibName: string | undefined, property: GirProperty): string | undefined =>
+    PROP_NOTES.get(`${glibName}:${property.name}`);
+
 const annotationSpec = (links: DocLinks, annotations: GirAnnotations): JsDocSpec => ({
     links,
     deprecated: annotations.isDeprecated
@@ -58,4 +83,13 @@ const selfHandlerSpec = (links: DocLinks, library: Library, signal: GirCallable)
     return { ...spec, params: [...(spec.params ?? []), { name: "self", doc: SELF_PARAM_DOC }] };
 };
 
-export { annotationSpec, getDoc, handlerSpec, notifySpec, selfHandlerSpec, signalHandlerSpec, THROWS_TEXT };
+export {
+    annotationSpec,
+    getDoc,
+    handlerSpec,
+    notifySpec,
+    propNoteFor,
+    selfHandlerSpec,
+    signalHandlerSpec,
+    THROWS_TEXT,
+};

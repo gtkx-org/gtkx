@@ -178,6 +178,16 @@ These changes restart the app and reset its state. The terminal usually names th
 - a lockfile change from installing or updating dependencies
 - any other change that Fast Refresh cannot patch
 
+### Attaching a debugger ends an app that uses WebKit
+
+`node inspect -p <pid>` and the **Attach to Node Process** command of VS Code end the app with `SIGSEGV`. They send it `SIGUSR1`, which opens Node's inspector, but once the app calls into WebKit, its JavaScript engine uses that signal for its garbage collector. Give the engine another signal, here `SIGPWR`:
+
+```bash
+JSC_SIGNAL_FOR_GC=30 npx gtkx dev
+```
+
+WebKit then prints `ERROR: invalid option: JSC_SIGNAL_FOR_GC=30`, which you can ignore: the setting still works.
+
 ## Testing
 
 ### Sway does not start in a container
