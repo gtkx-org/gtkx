@@ -1,6 +1,6 @@
 import { ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 
 type Task = { id: string; title: string };
@@ -16,22 +16,24 @@ export function TaskList() {
     const [selectedIds, setSelectedIds] = useState(["milk", "dentist"]);
 
     return (
-        <ListView<Task>
-            items={tasks.map((task) => ({ id: task.id, value: task }))}
-            selectionMode={Gtk.SelectionMode.MULTIPLE}
-            selectedIds={selectedIds}
-            onSelectionChanged={setSelectedIds}
-            renderItem={({ item }) => (
-                <GtkLabel
-                    halign={Gtk.Align.START}
-                    marginStart={12}
-                    marginEnd={12}
-                    marginTop={12}
-                    marginBottom={12}
-                >
-                    {item.title}
-                </GtkLabel>
-            )}
-        />
+        <GtkScrolledWindow vexpand>
+            <ListView<Task>
+                items={tasks.map((task) => ({ id: task.id, value: task }))}
+                selectionMode={Gtk.SelectionMode.MULTIPLE}
+                selectedIds={selectedIds}
+                onSelectionChanged={setSelectedIds}
+                renderItem={({ item }) => (
+                    <GtkLabel
+                        halign={Gtk.Align.START}
+                        marginStart={12}
+                        marginEnd={12}
+                        marginTop={12}
+                        marginBottom={12}
+                    >
+                        {item.title}
+                    </GtkLabel>
+                )}
+            />
+        </GtkScrolledWindow>
     );
 }

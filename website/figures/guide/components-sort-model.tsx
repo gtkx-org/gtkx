@@ -5,6 +5,7 @@ import {
     GtkColumnViewColumn,
     GtkLabel,
     GtkMultiSelection,
+    GtkScrolledWindow,
     GtkSortListModel,
     GtkStringList,
     GtkStringSorter,
@@ -22,26 +23,28 @@ export function CityTable() {
 
     return (
         <>
-            <GtkColumnView
-                ref={setView}
-                model={
-                    <GtkMultiSelection
-                        model={
-                            <GtkSortListModel
-                                model={<GtkStringList strings={cities} />}
-                                sorter={view?.getSorter()}
-                            />
-                        }
+            <GtkScrolledWindow vexpand>
+                <GtkColumnView
+                    ref={setView}
+                    model={
+                        <GtkMultiSelection
+                            model={
+                                <GtkSortListModel
+                                    model={<GtkStringList strings={cities} />}
+                                    sorter={view?.getSorter()}
+                                />
+                            }
+                        />
+                    }
+                >
+                    <GtkColumnViewColumn
+                        title="City"
+                        expand
+                        factory={factory}
+                        sorter={<GtkStringSorter expression={name} />}
                     />
-                }
-            >
-                <GtkColumnViewColumn
-                    title="City"
-                    expand
-                    factory={factory}
-                    sorter={<GtkStringSorter expression={name} />}
-                />
-            </GtkColumnView>
+                </GtkColumnView>
+            </GtkScrolledWindow>
             {cells}
         </>
     );

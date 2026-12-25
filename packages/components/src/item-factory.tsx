@@ -1038,13 +1038,13 @@ function itemArgs<T>(
  * filter or sort model, or a `Gtk.TreeListModel`. It never changes. `cells` changes when `render` or an option
  * changes, and then every cell renders again, so keep `render` stable with the React Compiler or `useCallback`.
  *
- * GTK keeps a list item for each visible row and binds it to another item as the list scrolls or changes. By default a
- * cell's content is keyed by its item, so its state stays with the item and a list item bound to another item mounts
- * new content. With `shouldRecycle`, the content and its state stay with the list item, and a rebind renders it again
- * in place; state that belongs to the item must then live outside the cell. A cell renders again when its list item
- * is bound to another item, when its `ItemObject` gets a new value, and, if its render read `position`, when its row
- * moves. Cells that GTK binds within a frame commit before that frame is painted, together with the other updates that
- * are pending in it.
+ * GTK keeps a list item for each of about 200 items around the visible rows and binds it to another item as the list
+ * scrolls or changes. By default a cell's content is keyed by its item, so its state stays with the item while GTK keeps
+ * the item bound, and a list item bound to another item mounts new content with new widgets. With `shouldRecycle`, the
+ * content and its state stay with the list item, and a rebind renders it again in place; state that belongs to the item
+ * must then live outside the cell. A cell renders again when its list item is bound to another item, when its
+ * `ItemObject` gets a new value, and, if its render read `position`, when its row moves. Cells that GTK binds within a
+ * frame commit before that frame is painted, together with the other updates that are pending in it.
  *
  * A cell unmounts when its row leaves the list, even while JavaScript still holds the row, as after a test query. A cell
  * whose content renders no widget unmounts only when GTK tears its list item down, which for a held row waits for the

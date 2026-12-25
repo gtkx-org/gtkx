@@ -49,6 +49,9 @@ type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
 /**
  * Renders a Gtk.ListView from declarative items or sections, with per-row rendering,
  * controlled selection, and controlled tree expansion.
+ *
+ * The view scrolls only inside a `GtkScrolledWindow`; anywhere else it asks for the height of all its rows. GTK keeps
+ * about 200 items bound around the rows on screen, and each of them has a mounted row.
  */
 const ListView: ListViewComponent = function ListView(props: ListViewProps): ReactNode {
     const { renderItem, renderHeader, rowProps, expanderDescriptions, shouldRecycle, ref } = props;

@@ -39,6 +39,9 @@ type GridViewComponent = <T = unknown, I extends string = string>(props: GridVie
 /**
  * Renders a Gtk.GridView of uniform cells from declarative items, with per-cell
  * rendering and controlled selection.
+ *
+ * The view scrolls only inside a `GtkScrolledWindow`; anywhere else it asks for the height of all its rows. GTK keeps
+ * about 30 items bound for each of its `maxColumns` around the ones on screen, and each of them has a mounted cell.
  */
 const GridView: GridViewComponent = function GridView(props: GridViewProps): ReactNode {
     const { renderItem, rowProps, shouldRecycle, ref } = props;
