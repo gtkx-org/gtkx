@@ -33,10 +33,6 @@ const useMismatchedProperty = (toggle: Gtk.Switch) =>
     // @ts-expect-error a string key does not bind to a boolean property
     useBindSetting({ schema: SCHEMA, key: "label", object: toggle, property: "active" });
 
-const useIntegerKeyForEnum = (view: Gtk.TextView) =>
-    // @ts-expect-error an integer key does not bind to an enum property
-    useBindSetting({ schema: appSchema, key: "count", object: view, property: "wrapMode" });
-
 const useEnumKeyForInteger = (view: Gtk.TextView) =>
     // @ts-expect-error an enum key does not bind to an integer property
     useBindSetting({ schema: appSchema, key: "wrap-mode", object: view, property: "leftMargin" });
@@ -247,6 +243,17 @@ describe("useBindSetting", () => {
         ).rejects.toThrow();
     });
 
+    it("rejects an integer key for an enum property, which the types accept", async () => {
+        const ref = createRef<Gtk.TextView>();
+        await render(<GtkTextView ref={ref} />);
+
+        await expect(
+            renderHookWithSettings(appSchema, () => {
+                useBindSetting({ schema: appSchema, key: "count", object: ref.current, property: "wrapMode" });
+            }),
+        ).rejects.toThrow();
+    });
+
     it("rejects a schema no provider above supplies", async () => {
         const ref = createRef<Gtk.Switch>();
         await render(<GtkSwitch ref={ref} />);
@@ -286,7 +293,6 @@ describe("useBindSetting", () => {
 
     it("accepts only properties of a type the key binds to", () => {
         expectTypeOf(useMismatchedProperty).toBeFunction();
-        expectTypeOf(useIntegerKeyForEnum).toBeFunction();
         expectTypeOf(useEnumKeyForInteger).toBeFunction();
         expectTypeOf(useStringPropertyForBoolean).toBeFunction();
     });

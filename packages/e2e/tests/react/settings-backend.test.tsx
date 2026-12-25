@@ -13,6 +13,7 @@ const TextBackend = registerClass(
     class extends Gio.SettingsBackend {
         stored = new Map<string, string>();
 
+        // @ts-expect-error the result includes null only under future.v3NullableReturns
         protected override vfuncRead(key: string, type: GLib.VariantType, isDefault: boolean): GLib.Variant | null {
             const text = this.stored.get(key);
 

@@ -31,12 +31,11 @@ import {
     GtkLabel,
     type GtkLabelProps,
     type GtkListBoxProps,
-    type GtkViewportProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent, createPortal, rootElement, useApplication } from "@gtkx/react";
 import { defineBehavior, type ElementBehavior, ELEMENTS, type Props } from "@gtkx/react/config";
-import { callParent, type NativeInstance, registerClass, withSignals } from "@gtkx/runtime";
+import { callParent, registerClass, withSignals } from "@gtkx/runtime";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
@@ -693,36 +692,25 @@ describe("behavior props", () => {
         });
     });
 
-    it("types a prop that takes an element as the values other than elements that it takes", () => {
-        defineBehavior<Gtk.Viewport, GtkViewportProps>({
-            create: (props) => {
-                expectTypeOf(props.hadjustment).toEqualTypeOf<NativeInstance<Gtk.Adjustment> | null | undefined>();
+    it("types a prop that takes an element as its props type declares it", () => {
+        type BadgeProps = { badge?: ReactElement };
 
-                return new Gtk.Viewport(props);
-            },
-            constructOnly: ["hadjustment"],
-            update: (viewport, prev, { hadjustment, children }) => {
-                expectTypeOf(prev.hadjustment).toEqualTypeOf<NativeInstance<Gtk.Adjustment> | null | undefined>();
-                expectTypeOf(children).toEqualTypeOf<GtkViewportProps["children"]>();
-                viewport.setHadjustment(hadjustment ?? null);
+        defineBehavior<Gtk.Frame, BadgeProps>({
+            create: (props: BadgeProps) => {
+                expectTypeOf(props.badge).toEqualTypeOf<ReactElement | undefined>();
 
-                return ["hadjustment"];
-            },
-            committed: (_viewport, { hadjustment }) => {
-                expectTypeOf(hadjustment).toEqualTypeOf<NativeInstance<Gtk.Adjustment> | null | undefined>();
-            },
-        });
-    });
-
-    it("types a prop that takes only an element as an object", () => {
-        defineBehavior<Gtk.Frame, { badge?: ReactElement; count?: number }>({
-            create: ({ badge, count }) => {
-                expectTypeOf(badge).toEqualTypeOf<GObject | undefined>();
-                expectTypeOf(count).toEqualTypeOf<number | undefined>();
-
-                return new Gtk.Frame({ child: badge instanceof Gtk.Widget ? badge : null });
+                return new Gtk.Frame();
             },
             constructOnly: ["badge"],
+            update: (_frame, prev, next) => {
+                expectTypeOf(prev.badge).toEqualTypeOf<ReactElement | undefined>();
+                expectTypeOf(next.badge).toEqualTypeOf<ReactElement | undefined>();
+
+                return ["badge"];
+            },
+            committed: (_frame, { badge }) => {
+                expectTypeOf(badge).toEqualTypeOf<ReactElement | undefined>();
+            },
         });
     });
 

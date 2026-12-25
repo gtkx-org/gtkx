@@ -7586,6 +7586,33 @@ describe("generated bindings", () => {
     });
 
     it.each([
+        { mode: "without null by default", v3NullableReturns: false },
+        { mode: "with null under future.v3NullableReturns", v3NullableReturns: true },
+    ])("types the value a settings backend reads $mode", async ({ v3NullableReturns }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            future: { v3NullableReturns },
+        });
+        const read = ["return super.vfuncRead(key, type, isDefault);"];
+        const override = ["protected override vfuncRead(): Variant | null { return null; }"];
+        const consumer = `import { SettingsBackend } from "@gtkx/gi/gio";
+            import type { Variant, VariantType } from "@gtkx/gi/glib";
+            export class ReadingBackend extends SettingsBackend {
+                protected override vfuncRead(key: string, type: VariantType, isDefault: boolean): Variant {
+                    ${expectedLines(read, !v3NullableReturns).join("\n")}
+                }
+            }
+            export class EmptyBackend extends SettingsBackend {
+                ${expectedLines(override, v3NullableReturns).join("\n")}
+            }`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it.each([
         {
             mode: "as GIR annotates them by default",
             v3ExactOutputTypes: false,

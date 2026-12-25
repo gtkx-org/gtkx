@@ -789,7 +789,7 @@ type FutureOptions = {
      */
     v3ExactItemIds?: boolean | undefined;
     /**
-     * Whether the types refuse what GTKX cannot use in props and signal names:
+     * Whether the types refuse what GTKX cannot use in props, signal names and bound settings:
      *
      * - A prop that only refers to a widget shown elsewhere, such as `mnemonicWidget` on a `GtkLabel`, takes the widget
      *   and no element, which would build one that is shown nowhere.
@@ -802,12 +802,16 @@ type FutureOptions = {
      * - A signal name after `notify::` must be a property that the object's type declares. Narrow the object to the class
      *   that has the property, or mark the name with `GObject.undeclared`, as the body of a class must for the properties
      *   that `registerClass` installs on it.
+     * - The hooks of an `ElementBehavior` receive no element in a prop other than `children`. A prop that takes only an
+     *   element holds the object built from it, typed `GObject.Object`.
+     * - `useBindSetting` takes no number key for an enum property. Declare the key with the enum.
      *
      * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
      * a pnpm workspace, must set it alike.
      *
      * @defaultValue `false`: the types accept all of these. The widget is shown nowhere, the text is dropped, writing to
-     * the record throws, `drawFunc` receives a `Gtk.DrawingArea`, and the handler of the misspelled name never runs
+     * the record throws, `drawFunc` receives a `Gtk.DrawingArea`, the handler of the misspelled name never runs, a
+     * behavior's hook receives an object typed as an element, and binding the key throws
      */
     v3ExactPropTypes?: boolean | undefined;
     /**
