@@ -36,6 +36,7 @@ These releases corrected types that did not match the library, so code that comp
 | Passing `registerClass` a class that does not extend a GObject class, or declaring a signal with an upper-case letter                                                         | Extend `GObject.Object`, and name the signal in lower case, as in `count-changed`.                                              | 2.5   |
 | A function that runs in a forked child, such as the child setup of `GLib.spawnAsync`                                                                                          | Pass `null`; JavaScript cannot run there.                                                                                       | 2.5   |
 | Reading only the boolean of `getChannelBindingData` of `Gio.TlsConnection` and `Gio.DtlsConnection`                                                                           | Read it from the first item of `[boolean, Uint8Array]`.                                                                         | 2.5   |
+| A second argument to `GObject.Object.getv`                                                                                                                                    | Call `getv(names)`, which returns the values.                                                                                   | 2.5   |
 | A ready handler of `Gio.File.copyAsync` or `moveAsync` whose source is a `GObject.Object`                                                                                     | Type the handler as `Gio.AsyncReadyCallback`, whose source can be `null`, or leave it out and await the promise that 2.3 added. | 2.2.2 |
 | Binding a setting with `useBindSetting` to a property of another type, such as a string key to `active`                                                                       | Bind a property that takes the type of the key.                                                                                 | 2.2   |
 | A value that can be `undefined` for a required argument, such as the `prefix` of `GLib.prefixErrorLiteral`                                                                    | Pass a value.                                                                                                                   | 2.1   |
@@ -57,6 +58,33 @@ It no longer generates these functions either, because the wrapper releases the 
 - `Gtk.targetTableFree` of GTK 3
 - `Poppler.Page.freeAnnotMapping`, `freeFormFieldMapping`, `freeImageMapping`, `freeLinkMapping`, `freeTextAttributes` and `selectionRegionFree`
 - `Soup.headerFreeParamList`
+
+## Removed in 2.5
+
+GTKX 2.5 no longer generates these functions, because they did not work from JavaScript or were not safe to call:
+
+| API                                                                                   | What to change                                                                                     |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `getText`, `getTextIncludeTrailingSpaces` and `getTextRange` of `Vte.Terminal`        | Call `getTextFormat`, or `getTextRangeFormat` for a range.                                         |
+| `Gio.Socket.receiveMessages` and `sendMessages`                                       | Call `receiveBytesFrom` and `sendTo` for each datagram.                                            |
+| `Gio.DBusConnection.registerSubtree`                                                  | Export each object with [`Gio.exportDBusObject`](/guide/dbus).                                     |
+| `GObject.typeRegisterStatic` and `typeRegisterDynamic`                                | Register the class with [`registerClass`](/guide/subclassing).                                     |
+| `Gtk.Widget.addMnemonicLabel`                                                         | Set `mnemonicWidget` on the label.                                                                 |
+| `Gtk.PadController.setActionEntries`                                                  | Call `setAction` for each entry.                                                                   |
+| `Pango.FontDescription.mergeStatic`                                                   | Call `merge`.                                                                                      |
+| `Secret.Value.unrefToPassword`                                                        | Call `getText`.                                                                                    |
+| `OSTree.Repo.traverseReachableRefs`                                                   | Call `traverseCommit` for each ref. It returns what it finds.                                      |
+| `setUniform2fv`, `setUniform2iv` and the same for 3 and 4 values, of `GstGL.GLShader` | Call `setUniform2f`, `setUniform2i` and so on for each element, with a name such as `"colors[1]"`. |
+
+It no longer generates these functions either. Delete the calls; nothing replaces them:
+
+- `Gio.DBusInterfaceInfo.cacheBuild` and `cacheRelease`
+- `GLib.Date.clear`, `GLib.Queue.freeFull` and `GLib.Tuples.destroy`
+- `GLib.parseDebugString`
+- `GLib.Source.new`
+- `Gst.MiniObject.setQdata`
+- `Pango.AttrIterator.destroy`
+- Functions that need a record which an app can neither create nor receive, such as the methods of `GLib.Cond`, `GLib.Scanner` and `GstBase.ByteReader`
 
 ## Removed in 2.2
 
