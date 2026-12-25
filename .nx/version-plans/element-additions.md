@@ -2,4 +2,4 @@
 __default__: minor
 ---
 
-`GtkSvg` takes the SVG to show as `bytes`, and `playing` runs its animations while the widget that shows it is on screen, also after its source changes. `GtkOverlayLayoutChild` takes a `position` that places its widget in the `GtkOverlay`.
+`GtkSvg` takes the SVG to show as `bytes` and runs its animations with `playing`, `GtkOverlayLayoutChild` takes `position`, `GtkScale` takes `formatValueFunc`, `GtkFlowBox` takes `selectedIndex` and `AdwCarousel` takes `page`. `future.v3ControlledRestore` now also covers `date` on `GtkCalendar` and the color and font that dialog buttons hold.

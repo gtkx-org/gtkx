@@ -2,4 +2,4 @@
 __default__: minor
 ---
 
-`userEvent` pointer helpers now act on accessible objects that are not widgets, such as the points of a chart, and a label's link can be found by its text and clicked. `gtkx_query_widgets` finds these objects when a query sets `nonWidgets`.
+`userEvent` pointer helpers now act on accessible objects that are not widgets, such as the points of a chart, and on the links of a label, and `gtkx_query_widgets` finds these objects with `nonWidgets`. Scrolling, zooming and rotating take the point to act at, and hovering shows the widget's tooltip at once.
