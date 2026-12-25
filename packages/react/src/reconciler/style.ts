@@ -276,4 +276,4 @@ function updateStyle(widget: Gtk.Widget, prev: Props, next: Props, state: StyleS
     }
 }
 
-export { applyStyle, commitStyle, flushStyles, releaseCssClasses, releaseStyle, styleRuleFor, updateStyle };
+export { commitStyle, flushStyles, releaseCssClasses, releaseStyle, styleRuleFor, updateStyle };

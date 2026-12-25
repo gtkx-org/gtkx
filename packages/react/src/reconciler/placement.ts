@@ -73,6 +73,7 @@ const droppingNodes: WeakMap<GObject.Object, WeakRef<ElementNode | LazyNode>> = 
 const pendingReattaches: Map<ElementNode, Map<string, PlaceableNode>> = new Map();
 const pendingSlotClears: Map<ElementNode, Set<string>> = new Map();
 const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
+const adoptingNodes: WeakMap<GObject.Object, LazyNode> = new WeakMap();
 const log: Logger = createLogger("react");
 let attachCount = 0;
 
@@ -304,6 +305,11 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
     }
 
     node.adopted = object;
+
+    if (object !== null) {
+        adoptingNodes.set(object, node);
+    }
+
     node.propertyHost = object === null ? null : createElementNode(node.typeName, object, node.dispatch, null);
 
     if (node.propertyHost === null) {
@@ -326,6 +332,9 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
         placeChild(node.propertyHost, DEFAULT_SLOT, child, null);
     }
 };
+
+/** The lazy node that adopted `object`, such as a page a container created, if one did. */
+const lazyNodeFor = (object: GObject.Object): LazyNode | undefined => adoptingNodes.get(object);
 
 const notifyAdoption = (node: LazyNode): void => {
     if (node.adoptionListeners.size > 0) {
@@ -1339,6 +1348,7 @@ export {
     flushSlotClears,
     isKeptOut,
     isPlaced,
+    lazyNodeFor,
     queueDroppedCheck,
     queueSlotCheck,
     placeChild,

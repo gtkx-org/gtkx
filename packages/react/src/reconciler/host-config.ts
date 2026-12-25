@@ -28,6 +28,7 @@ import {
     hasControlledChanges,
     canPlaceElement,
     isEmptyNode,
+    keepAnimatedProps,
     refuseUnknownLazyProps,
     leaveHeldValues,
     releaseFunctions,
@@ -66,9 +67,11 @@ import {
     isMounting,
     isUncommitted,
     LAZY_KIND,
+    type LazyNode,
     lazyTarget,
     markUncommitted,
     nodeObject,
+    PROP_KIND,
     type PropNode,
     type SignalTarget,
     subtree,
@@ -338,8 +341,9 @@ const hostConfig = {
     commitUpdate: (instance: Instance, _type: string, prevProps: Props, nextProps: Props): void => {
         validateAnchorMoves(instance);
 
-        if (prevProps !== nextProps) {
-            updateInstance(instance, prevProps, nextProps);
+        if (prevProps !== nextProps && instance.kind !== PROP_KIND) {
+            const { props } = instance;
+            updateInstance(instance, props, keepAnimatedProps(props, prevProps, nextProps));
         }
     },
     hideInstance: (instance: Instance): void => {
@@ -733,7 +737,7 @@ const insertSubtree = (child: AnyNode, attach: () => void): void => {
     );
 };
 
-const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
+const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Props): void => {
     if (instance.kind === ELEMENT_KIND) {
         assertPropsCanChange(instance.typeName, prev, next);
         applyElementProps(instance, prev, next);
@@ -888,4 +892,4 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     return node;
 };
 
-export { dispatchEvent, hidesChildNamed, isMutatingTree, reconciler, type InspectionConfig };
+export { dispatchEvent, getOrCreateContainerNode, hidesChildNamed, isMutatingTree, reconciler, type InspectionConfig };

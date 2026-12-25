@@ -80,6 +80,7 @@ import {
     disconnectHandler,
     isApplyingWrite,
     releaseNotifies,
+    scheduleQueuedNotifies,
     settleQueuedNotifies,
     whileInserting,
 } from "./signals.js";
@@ -91,6 +92,7 @@ import {
     keepingBufferSelection,
     keepingEditableSelection,
     deferTagProps,
+    flushTextHosts,
     markTextDirty,
     replaceBufferText,
     TEXT_PROP,
@@ -1414,6 +1416,22 @@ const checkDefaultValues = (typeName: string, info: TypeInfo, props: Props): voi
 };
 
 /**
+ * Runs the behaviors of the element and writes its `style` and `cssClasses`, and returns the names of the props that
+ * this leaves nothing to write for.
+ */
+const applyConsumedProps = (node: ElementNode, info: TypeInfo, prev: Props, next: Props): Set<string> => {
+    const consumed = runBehaviorUpdates(node, info, prev, next);
+
+    if (node.object instanceof Gtk.Widget) {
+        updateStyle(node.object, prev, next, node);
+        consumed.add("style");
+        consumed.add("cssClasses");
+    }
+
+    return consumed;
+};
+
+/**
  * Applies `next` to the element. On an update the render's handlers are connected before any prop is written, so they
  * hear the signals the writes emit; when the element is created, they are connected after its initial props.
  */
@@ -1427,13 +1445,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
         checkDefaultValues(node.typeName, info, next);
     }
 
-    const consumed = runBehaviorUpdates(node, info, prev, next);
-    if (node.object instanceof Gtk.Widget) {
-        updateStyle(node.object, prev, next, node);
-        consumed.add("style");
-        consumed.add("cssClasses");
-    }
-
+    const consumed = applyConsumedProps(node, info, prev, next);
     watchControlledProps(node, info, next, consumed);
     watchChildPositions(node, info, next);
     node.behaviorProps = new Set(consumed);
@@ -2127,6 +2139,56 @@ const flushWindows = (): void => {
     });
 };
 
+/**
+ * Writes `values`, which an animation gives props of `node` between two renders, as an update that changes only them
+ * does, and keeps them as the props of `node`. {@link flushAnimatedProps} finishes the writes.
+ */
+const applyAnimatedProps = (node: ElementNode, values: Props): void => {
+    const info = typeInfoFor(node.typeName);
+    const prev = node.props;
+    const next = { ...prev, ...values };
+    const consumed = applyConsumedProps(node, info, prev, next).union(node.behaviorProps);
+
+    if (hasGivenProp(info.controlledProps, values)) {
+        committedControlled.add(node);
+    }
+
+    if (!deferTagProps(node)) {
+        applyValueEntries(node, info, { prev, next }, consumed);
+    }
+
+    markAccessible(node, prev);
+    queueCommittedHooks(node, info);
+    node.props = next;
+};
+
+/**
+ * The props an update of React from `prev` to `next` gives an element or page whose props are `current`: a value that
+ * an animation wrote stays unless the update changes the prop.
+ */
+const keepAnimatedProps = (current: Props, prev: Props, next: Props): Props => {
+    if (current === prev) {
+        return next;
+    }
+
+    const kept = Object.entries(current).filter(([name]) => Object.is(prev[name], next[name]));
+
+    return { ...next, ...Object.fromEntries(kept) };
+};
+
+/** Does for the writes of {@link applyAnimatedProps}, once for all of them, what the end of a commit does for its own. */
+const flushAnimatedProps = (): void => {
+    flushGroups();
+    releaseHandovers();
+    flushHandovers();
+    flushDependentProps();
+    flushControlledProps();
+    flushTextHosts(rewriteProps);
+    flushAccessible();
+    flushCommittedHooks();
+    scheduleQueuedNotifies();
+};
+
 /** Whether the user changed a controlled prop that has not been restored yet. */
 const hasControlledChanges = (): boolean => changedControlled.size > 0;
 
@@ -2141,6 +2203,9 @@ const restoreControlledProps = (): void => {
 
 export {
     applyActivityVisibility,
+    applyAnimatedProps,
+    flushAnimatedProps,
+    keepAnimatedProps,
     commitElement,
     discardAccessible,
     flushAccessible,
