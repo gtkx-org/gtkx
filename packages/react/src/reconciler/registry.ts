@@ -101,7 +101,9 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
     /**
      * Applies changed props and returns the names it consumed, which are then not set as GObject properties.
      * A prop that no behavior consumes and that is not a property of the element throws, unless React renders nothing
-     * for its value, as for `false` or an empty array.
+     * for its value, as for `false` or an empty array. On a `GMenuItem`, a changed prop other than a
+     * callback builds a new item, because the menu keeps a copy of the old one, so `update` receives the new item and
+     * no previous props.
      */
     update?: (
         object: T,
@@ -119,7 +121,7 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
     /**
      * Props the behavior can only apply while the element is being built, because the library exposes no
      * counterpart to whatever applied them. Changing one after it has been applied throws instead of
-     * silently applying the new value on top of the old.
+     * silently applying the new value on top of the old, except on a `GMenuItem`, where the change builds a new item.
      */
     constructOnly?: (keyof P & string)[];
 };

@@ -3,7 +3,6 @@ import type { NativeInstance } from "@gtkx/runtime";
 import * as Gio from "@gtkx/gi/gio";
 import type { ChildrenProps, CustomChildrenProps, MenuItem, MenuItemProps, MenuProps } from "../prop-types.js";
 import type { Props } from "../reconciler/registry.js";
-import { typeInfoFor } from "../reconciler/metadata.js";
 import { createElementComponent, Prop, useBuildKey } from "./element.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 
@@ -16,16 +15,29 @@ const customChildId = (slot: string): string | null =>
 
 const isMenuModel = (link: unknown): link is NativeInstance<Gio.MenuModel> => link instanceof Gio.MenuModel;
 
-/** The model in a link, or the type and key of each element, by which React keeps the menu that the element renders. */
+/**
+ * The model in a link, or the type and key of each element, also in a fragment, by which React keeps the menu that the
+ * element renders.
+ */
 const getLinkIdentity = (link: MenuItemProps["submenu"]): unknown[] =>
     isMenuModel(link)
         ? [link]
-        : Children.toArray(link).flatMap((child) => (isValidElement(child) ? [child.type, child.key] : []));
+        : Children.toArray(link).flatMap((child) =>
+              isValidElement<ChildrenProps>(child)
+                  ? [child.type, child.key, child.type === Fragment ? getLinkIdentity(child.props.children) : []]
+                  : [],
+          );
 
 const createMenuItemComponent = (Component: NamedComponent<Props>): NamedComponent<MenuItemProps> => {
     const MenuItem = (props: MenuItemProps & Props): ReactNode => {
-        const attributes = [...typeInfoFor("GMenuItem").declaredConstructOnly].map((name) => props[name]);
-        const key = useBuildKey([attributes, getLinkIdentity(props.submenu), getLinkIdentity(props.section)]);
+        const key = useBuildKey([
+            {
+                ...props,
+                ref: null,
+                submenu: getLinkIdentity(props.submenu),
+                section: getLinkIdentity(props.section),
+            },
+        ]);
 
         return <Fragment key={key}>{Component(props)}</Fragment>;
     };
