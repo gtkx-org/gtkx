@@ -11,7 +11,7 @@ GTKX 3.0 will make the behavior behind each `future` flag the default and remove
 
 ### Turn on the future flags
 
-A project that `npm create gtkx` scaffolds has every flag on. In an older project, set one flag in `gtkx.config.ts`, run `tsc --noEmit` and your tests, and fix what changes before you enable the next.
+A project that `npm create gtkx` scaffolds has every flag on. In an older project, set one flag in `gtkx.config.ts`:
 
 ```ts
 export default defineConfig({
@@ -19,6 +19,14 @@ export default defineConfig({
     future: { v3ControlledRestore: true },
 });
 ```
+
+Regenerate the bindings, which many flags change and `tsc` reads, then check the types:
+
+```bash
+npx gtkx codegen && npx tsc --noEmit
+```
+
+Run your tests too, and fix what changes before you enable the next flag.
 
 [`FutureOptions`](/reference/@gtkx/config/index/type-aliases/FutureOptions) describes each flag in full:
 
@@ -56,7 +64,17 @@ The flags from `v3SignalHandlerArguments` to `v3UseGlitter`, `v3WiderPropTypes`,
 
 ### Replace deprecated APIs
 
-Your editor strikes through a deprecated name and shows its replacement, and `tsc` accepts the name until 3.0.
+Your editor strikes through a deprecated name and shows its replacement, and `tsc` accepts the name until 3.0. To list a project's deprecated uses, also in CI, run the [`no-deprecated`](https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-deprecated) rule of [Oxlint](https://oxc.rs/docs/guide/usage/linter/type-aware), which reads the types:
+
+```bash
+npm install --save-dev oxlint oxlint-tsgolint
+npx gtkx codegen
+npx oxlint --type-aware -A all -D typescript/no-deprecated src
+```
+
+The last command fails while it finds a deprecated use. It also reports what the libraries themselves deprecate, such as `GtkComboBoxText`; the messages about GTKX's own APIs name 3.0. typescript-eslint has the same rule, [`@typescript-eslint/no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/), for a project whose TypeScript version it supports.
+
+The rule does not report some uses in this table, so search for them: the `trusted` arguments, a missing `itemClass`, the `notify::` names and the `children` of a dialog.
 
 | Deprecated                                                                                                       | Use instead                                                                                                                 | Package            | Since |
 | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------ | ----- |

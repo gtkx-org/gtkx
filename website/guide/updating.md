@@ -13,9 +13,43 @@ npx gtkx upgrade
 
 [`gtkx dev`](/guide/cli#new-releases) tells you when a newer release is available on the dist-tag your project follows.
 
-To move a 1.x project to 2.0, follow [Upgrading to 2.0](/guide/upgrading-to-2) instead.
+To move a 1.x project to 2.0, follow [Upgrading to 2.0](/guide/upgrading-to-2) instead. To prepare a 2.x project for 3.0, and to list the deprecated APIs it still uses, follow [Upgrading to 3.0](/guide/upgrading-to-3).
 
 Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. A prerelease can remove an API that an earlier prerelease added, as [Releases](/releases#prereleases) explains, along with how to pin an exact release. A security fix can change or remove an API in a [minor release](/releases#deprecations); the sections below list what to change.
+
+## Type corrections
+
+These releases corrected types that did not match the library, so code that compiled before can fail `tsc` after you update. Run `gtkx codegen` before `tsc`, because `tsc` reads the generated bindings. From 2.10 on, a correction that rejects such code waits behind a [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags) instead.
+
+| No longer compiles                                                                                                                                                            | What to change                                                                                                                  | Since |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Changing the `items`, `sections`, `columns` or ID array read from the props of a list component, as in `props.items.sort()`                                                   | Copy the array first, as in `props.items.toSorted()`.                                                                           | 2.8   |
+| `new` on a class whose working objects only its library creates, such as `Gtk.PrintContext`                                                                                   | Use the object that the library hands you, such as the one the `draw-page` signal passes.                                       | 2.8   |
+| `null` for a prop or setter that refuses it, such as `label` on `GtkLabel`, `spacing` on `GtkBox` or `Gio.Notification.setBody`                                               | Pass `undefined` to leave a prop out, as in `label={title ?? undefined}`, and call the setter only with a value.                | 2.5   |
+| Using a value that can be `null` without a check, such as `iconName` of an `Adw.ActionRow`, the value its `onNotifyIconName` receives, or a record field that holds a pointer | Handle the `null`.                                                                                                              | 2.5   |
+| Leaving out a property that the library needs, such as `file` of `Gio.FileIcon` or `swipeable` of `AdwSwipeTracker`                                                           | Pass the property.                                                                                                              | 2.5   |
+| `new` or an element for an object that only its library creates, such as `Gio.InetAddress` or `GtkSettings`                                                                   | Get the object from the library, as with `Gio.InetAddress.newFromString` or `Gtk.Settings.getDefault`.                          | 2.5   |
+| An element for a prop that takes an object which its library creates, such as `selectedPage` on `AdwTabView`                                                                  | Pass the object, such as one that you keep in state from a ref.                                                                 | 2.5   |
+| Writing a record field that holds a pointer, a string or an array's length, such as `font` of `Pango.Analysis`, or any field of a record that its library keeps               | Copy the record to change it, or set the value through a function of its library.                                               | 2.5   |
+| A handler for `useSignal` with `isImmediate: true` whose parameters cannot be `undefined`                                                                                     | Make the parameters optional; the immediate call passes none.                                                                   | 2.5   |
+| A key other than `"true"` or `"false"` for a `GLib.Variant` dictionary with boolean keys                                                                                      | Use those keys.                                                                                                                 | 2.5   |
+| Passing `registerClass` a class that does not extend a GObject class, or declaring a signal with an upper-case letter                                                         | Extend `GObject.Object`, and name the signal in lower case, as in `count-changed`.                                              | 2.5   |
+| A function that runs in a forked child, such as the child setup of `GLib.spawnAsync`                                                                                          | Pass `null`; JavaScript cannot run there.                                                                                       | 2.5   |
+| Reading only the boolean of `getChannelBindingData` of `Gio.TlsConnection` and `Gio.DtlsConnection`                                                                           | Read it from the first item of `[boolean, Uint8Array]`.                                                                         | 2.5   |
+| A second argument to `GObject.Object.getv`                                                                                                                                    | Call `getv(names)`, which returns the values.                                                                                   | 2.5   |
+| A ready handler of `Gio.File.copyAsync` or `moveAsync` whose source is a `GObject.Object`                                                                                     | Type the handler as `Gio.AsyncReadyCallback`, whose source can be `null`, or leave it out and await the promise that 2.3 added. | 2.2.2 |
+| Binding a setting with `useBindSetting` to a property of another type, such as a string key to `active`                                                                       | Bind a property that takes the type of the key.                                                                                 | 2.2   |
+| A value that can be `undefined` for a required argument, such as the `prefix` of `GLib.prefixErrorLiteral`                                                                    | Pass a value.                                                                                                                   | 2.1   |
+
+## Changed in 2.10
+
+GTKX 2.10 adds to these types, so code that depends on their earlier form can need an edit:
+
+| API                                                                                                                                         | What to change                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| The setter of `useSetting`, which also takes an updater function                                                                            | Where you take the type of the value from the setter's parameter, take it from the value, as in `typeof name`.         |
+| `toHaveAccessibleState`, `toHaveAccessibleProperty` and `toHaveValue` of `matchers` in `@gtkx/testing`, which also take asymmetric matchers | Assert with `expect`. In a matcher of your own, pass its `this`, as in `matchers.toHaveValue.call(this, received, 3)`. |
+| `Config` of `@gtkx/testing`, which has the new `isReactStrictMode`                                                                          | Set it in an object that you type as `Config`, or type the object as `Partial<Config>`.                                |
 
 ## Removed in 2.7.2
 
@@ -34,6 +68,33 @@ It no longer generates these functions either, because the wrapper releases the 
 - `Gtk.targetTableFree` of GTK 3
 - `Poppler.Page.freeAnnotMapping`, `freeFormFieldMapping`, `freeImageMapping`, `freeLinkMapping`, `freeTextAttributes` and `selectionRegionFree`
 - `Soup.headerFreeParamList`
+
+## Removed in 2.5
+
+GTKX 2.5 no longer generates these functions, because they did not work from JavaScript or were not safe to call:
+
+| API                                                                                   | What to change                                                                                     |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `getText`, `getTextIncludeTrailingSpaces` and `getTextRange` of `Vte.Terminal`        | Call `getTextFormat`, or `getTextRangeFormat` for a range.                                         |
+| `Gio.Socket.receiveMessages` and `sendMessages`                                       | Call `receiveBytesFrom` and `sendTo` for each datagram.                                            |
+| `Gio.DBusConnection.registerSubtree`                                                  | Export each object with [`Gio.exportDBusObject`](/guide/dbus).                                     |
+| `GObject.typeRegisterStatic` and `typeRegisterDynamic`                                | Register the class with [`registerClass`](/guide/subclassing).                                     |
+| `Gtk.Widget.addMnemonicLabel`                                                         | Set `mnemonicWidget` on the label.                                                                 |
+| `Gtk.PadController.setActionEntries`                                                  | Call `setAction` for each entry.                                                                   |
+| `Pango.FontDescription.mergeStatic`                                                   | Call `merge`.                                                                                      |
+| `Secret.Value.unrefToPassword`                                                        | Call `getText`.                                                                                    |
+| `OSTree.Repo.traverseReachableRefs`                                                   | Call `traverseCommit` for each ref. It returns what it finds.                                      |
+| `setUniform2fv`, `setUniform2iv` and the same for 3 and 4 values, of `GstGL.GLShader` | Call `setUniform2f`, `setUniform2i` and so on for each element, with a name such as `"colors[1]"`. |
+
+It no longer generates these functions either. Delete the calls; nothing replaces them:
+
+- `Gio.DBusInterfaceInfo.cacheBuild` and `cacheRelease`
+- `GLib.Date.clear`, `GLib.Queue.freeFull` and `GLib.Tuples.destroy`
+- `GLib.parseDebugString`
+- `GLib.Source.new`
+- `Gst.MiniObject.setQdata`
+- `Pango.AttrIterator.destroy`
+- Functions that need a record which an app can neither create nor receive, such as the methods of `GLib.Cond`, `GLib.Scanner` and `GstBase.ByteReader`
 
 ## Removed in 2.2
 

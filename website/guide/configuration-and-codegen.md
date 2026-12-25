@@ -269,7 +269,7 @@ Debian 13 and Ubuntu 24.04 ship GTK and libadwaita releases older than the minim
 
 ## Generated bindings
 
-<span id="what-codegen-emits"></span>Run generation after installing dependencies or changing the configured libraries:
+<span id="what-codegen-emits"></span>Run generation after installing dependencies, or after changing the configured libraries or a [`future` flag that changes the bindings](/guide/upgrading-to-3#turn-on-the-future-flags), and before `tsc`, which reads what it generates:
 
 ```bash
 gtkx codegen
