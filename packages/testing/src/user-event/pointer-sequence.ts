@@ -8,7 +8,7 @@ import { future } from "virtual:gtkx-config";
 import { ancestors, TOPLEVELS, traverse } from "../traversal.js";
 import { blockHandlers, unblockHandlers } from "./blocked-handlers.js";
 import { controllersOn, queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
-import { enterMenuItem, isMenuItem } from "./menu-item.js";
+import { enterMenuItem, isMenuItem, trackMenuItemRest } from "./menu-item.js";
 import type { UserEventState } from "./state.js";
 
 type Point = { x: number; y: number };
@@ -732,8 +732,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
                 takesEmulatedMotion(controller, widget) &&
                 receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
             ) {
-                const { x, y } = pointIn(widget);
-                runWithEventState(controller, sequence.eventState, () => controller.emit("motion", x, y));
+                emitMotion(controller, widget, pointIn(widget), sequence.eventState);
             }
         }
 
@@ -922,6 +921,20 @@ const takesEmulatedMotion = (
     owner: Gtk.Widget,
 ): controller is Gtk.EventControllerMotion =>
     controller instanceof Gtk.EventControllerMotion && (hasSignalListener(controller) || !isMotionEventReader(owner));
+
+/** Emits `motion` on a motion controller of the widget, whose handlers read the given state as the event's. */
+const emitMotion = (
+    controller: Gtk.EventControllerMotion,
+    owner: Gtk.Widget,
+    { x, y }: Point,
+    eventState: Gdk.ModifierType,
+): void => {
+    runWithEventState(controller, eventState, () => controller.emit("motion", x, y));
+
+    if (isMenuItem(owner)) {
+        trackMenuItemRest();
+    }
+};
 
 /** The motion controllers GTK runs on the widget for pointer events on `target`. */
 const motionControllersFor = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
@@ -1183,7 +1196,7 @@ const hoverPhase = (
         }
 
         if (takesEmulatedMotion(controller, owner)) {
-            runWithEventState(controller, modifiers, () => controller.emit("motion", x, y));
+            emitMotion(controller, owner, { x, y }, modifiers);
         } else if (
             controller instanceof Gtk.GestureStylus &&
             (pointer.tool !== null || !controller.getStylusOnly()) &&
