@@ -283,7 +283,7 @@ Every screen below the owner belongs to it, including those whose tabs never mov
 </Tabs.Navigator>
 ```
 
-The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.9.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
+The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
 
 ## Tabs without the navigator
 
