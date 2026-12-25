@@ -31,6 +31,7 @@ import { annotationSpec, notifySpec, propNoteFor, selfHandlerSpec } from "../gi/
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isReadonlySignalArgument } from "../gi/signal.js";
+import { isDocumentedProp } from "./element-prop-imports.js";
 import { isLazyElement } from "./element-prop-types.js";
 import { buildGirIndex, getChain, type GirIndex, type GirTypeEntry } from "./gir-index.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
@@ -308,7 +309,9 @@ const appendPropertyLines = (
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
     const spec = annotationSpec(elementDocLinksFor(state.owner.library, state.owner.namespace), property.annotations);
-    const doc = renderJsDoc(property.doc, propNoteFor(getGlibName(declaring.klass), property), spec);
+    const doc = isDocumentedProp(getGlibName(state.owner.klass), jsName)
+        ? renderJsDoc(undefined, undefined, spec)
+        : renderJsDoc(property.doc, propNoteFor(getGlibName(declaring.klass), property), spec);
     const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);

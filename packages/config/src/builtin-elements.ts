@@ -350,6 +350,16 @@ const PROVIDED_OBJECTS: Record<string, string> = {
 const SELF_TYPED_PROPS: ModuleExport[] = [internal("GtkDrawingAreaProps"), internal("GtkScaleProps")];
 
 /**
+ * The props that a built-in props type documents although the library documents their properties too. The generated
+ * declaration of such a prop leaves out the library's description, so that editors show the one of the props type.
+ */
+const DOCUMENTED_PROPS: (ModuleExport & { props: string[] })[] = [
+    { ...internal("GtkMediaFileElementProps"), props: ["file", "inputStream"] },
+    { ...internal("GtkSvgElementProps"), props: ["playing", "resource"] },
+    { ...internal("GtkWindowProps"), props: ["transientFor"] },
+];
+
+/**
  * Built-in GTK and Adwaita element metadata: base props, component wrappers, omitted properties,
  * and parent-created objects. Contains no behaviors and can be imported without loading GI bindings.
  */
@@ -726,6 +736,7 @@ export {
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
     COMMITTED_PROPS,
+    DOCUMENTED_PROPS,
     EXCLUSIVE_PROPS,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
