@@ -5,15 +5,21 @@ import type { AnyNode } from "./node.js";
 import { removedWidgets } from "./focus.js";
 import { applyMutation } from "./signals.js";
 
-/** The dialogs that libadwaita is fading out, each with the removals that wait until it has left its window. */
-const closingDialogs: Map<Adw.Dialog, (() => void)[]> = new Map();
+/**
+ * The dialogs that libadwaita is fading out and the subpages of dialogs that it is sliding out, each with the removals
+ * that wait until it has left its window.
+ */
+const closingWidgets: Map<Gtk.Widget, (() => void)[]> = new Map();
 
-/** The closing dialogs whose content React may still be removing, which it does before it removes the dialog. */
-const unmountingDialogs: Set<Adw.Dialog> = new Set();
+/** The closing widgets whose content React may still be removing, which it does before it removes the widget. */
+const unmountingWidgets: Set<Gtk.Widget> = new Set();
 
-const finishClosing = (dialog: Adw.Dialog): void => {
-    const removals = closingDialogs.get(dialog) ?? [];
-    closingDialogs.delete(dialog);
+const isClosing = (widget: Gtk.Widget): boolean => closingWidgets.has(widget);
+
+/** Runs the removals that wait for `widget`, which has left its window or is shown again. */
+const finishClosing = (widget: Gtk.Widget): void => {
+    const removals = closingWidgets.get(widget) ?? [];
+    closingWidgets.delete(widget);
 
     for (const remove of removals) {
         remove();
@@ -27,39 +33,43 @@ const presentDialog = (dialog: Adw.Dialog, parent: Gtk.Window | null): void => {
 };
 
 /**
- * Closes `dialog`. One that is over a window stays on screen until its animation ends, and what React removes with it
- * stays in it until then, as {@link removeOnceClosed} says.
+ * Takes `widget` off the screen with `close`. One that libadwaita animates stays there until its animation ends, and
+ * what React removes with it stays in it until then, as {@link removeOnceClosed} says.
  */
-const closeDialog = (dialog: Adw.Dialog): void => {
-    applyMutation(() => {
-        dialog.forceClose();
-    });
+const closeWidget = (widget: Gtk.Widget, close: () => void): void => {
+    applyMutation(close);
 
-    if (dialog.getMapped() && !closingDialogs.has(dialog)) {
-        closingDialogs.set(dialog, []);
-        unmountingDialogs.add(dialog);
-        onceSignal(dialog, "notify::root", () => {
-            finishClosing(dialog);
+    if (widget.getMapped() && !isClosing(widget)) {
+        closingWidgets.set(widget, []);
+        unmountingWidgets.add(widget);
+        onceSignal(widget, "notify::root", () => {
+            finishClosing(widget);
         });
     }
 };
 
+const closeDialog = (dialog: Adw.Dialog): void => {
+    closeWidget(dialog, () => {
+        dialog.forceClose();
+    });
+};
+
 /**
- * Makes `remove`, which takes `node` out, wait until the dialog that React removes with `node` has closed. Returns
- * whether it waits. The removal of an element that leaves others mounted in a closing dialog, such as the children of a
- * portal, does not wait, because React goes on placing elements beside it.
+ * Makes `remove`, which takes `node` out, wait until the dialog or the subpage that React removes with `node` has
+ * closed. Returns whether it waits. The removal of an element that leaves others mounted in a closing dialog, such as
+ * the children of a portal, does not wait, because React goes on placing elements beside it.
  */
 const removeOnceClosed = (node: AnyNode, remove: () => void): boolean => {
     const widgets = removedWidgets(node);
 
-    for (const [dialog, removals] of closingDialogs) {
-        const isDialog = widgets.includes(dialog);
+    for (const [closing, removals] of closingWidgets) {
+        const isWidget = widgets.includes(closing);
 
-        if (isDialog || (unmountingDialogs.has(dialog) && widgets.some((widget) => widget.isAncestor(dialog)))) {
+        if (isWidget || (unmountingWidgets.has(closing) && widgets.some((widget) => widget.isAncestor(closing)))) {
             removals.push(remove);
 
-            if (isDialog) {
-                unmountingDialogs.delete(dialog);
+            if (isWidget) {
+                unmountingWidgets.delete(closing);
             }
 
             return true;
@@ -69,9 +79,9 @@ const removeOnceClosed = (node: AnyNode, remove: () => void): boolean => {
     return false;
 };
 
-/** Ends the commit for the closing dialogs: React has removed what it removes with them. */
-const settleClosingDialogs = (): void => {
-    unmountingDialogs.clear();
+/** Ends the commit for the closing widgets: React has removed what it removes with them. */
+const settleClosingWidgets = (): void => {
+    unmountingWidgets.clear();
 };
 
-export { closeDialog, presentDialog, removeOnceClosed, settleClosingDialogs };
+export { closeDialog, closeWidget, finishClosing, isClosing, presentDialog, removeOnceClosed, settleClosingWidgets };

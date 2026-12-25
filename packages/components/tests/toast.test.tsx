@@ -2,8 +2,17 @@
 import { type ToastController, ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwToastOverlay } from "@gtkx/jsx/adw";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import {
+    AdwNavigationPage,
+    AdwPreferencesDialog,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwPreferencesWindow,
+    AdwToastOverlay,
+    AdwWindow,
+} from "@gtkx/jsx/adw";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { createPortal, rootElement } from "@gtkx/react";
 import { render, renderHook, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useLayoutEffect } from "react";
 import { future } from "virtual:gtkx-config";
@@ -331,5 +340,215 @@ describe.runIf(future.v3ToastShowErrors)("render - toast without a mounted overl
         const controller = await renderAfterOverlayUnmounts();
 
         expect(() => controller.show({ title: "Unattached" })).toThrow();
+    });
+});
+
+const ShowButton = ({ label, title }: { label: string; title: string }): ReactNode => {
+    const { show } = useToast();
+
+    return (
+        <GtkButton
+            label={label}
+            onClicked={() => {
+                show({ title, buttonLabel: "Undo" });
+            }}
+        />
+    );
+};
+
+const DismissButton = (): ReactNode => {
+    const { dismissAll } = useToast();
+
+    return <GtkButton label="Clear" onClicked={dismissAll} />;
+};
+
+const clickButton = (name: string) => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name }));
+
+const isToastIn = async (title: string, host: Gtk.Widget | null): Promise<boolean> => {
+    const toast = await screen.findByText(title);
+
+    return host !== null && toast.isAncestor(host);
+};
+
+const PreferencesContent = ({ children }: { children: ReactNode }): ReactNode => (
+    <AdwPreferencesPage title="General">
+        <AdwPreferencesGroup>{children}</AdwPreferencesGroup>
+    </AdwPreferencesPage>
+);
+
+describe("toasts in a preferences dialog", () => {
+    const renderPreferences = async (children: ReactNode, beside: ReactNode = null) => {
+        const dialog = createRef<Adw.PreferencesDialog>();
+        const overlay = createRef<Adw.ToastOverlay>();
+        const element = (isOpen: boolean): ReactNode => (
+            <ToastProvider>
+                <AdwWindow defaultWidth={600} defaultHeight={500}>
+                    <ToastOverlay ref={overlay}>
+                        <GtkBox>{beside}</GtkBox>
+                    </ToastOverlay>
+                    {isOpen && (
+                        <AdwPreferencesDialog ref={dialog} onClosed={() => {}}>
+                            {children}
+                        </AdwPreferencesDialog>
+                    )}
+                </AdwWindow>
+            </ToastProvider>
+        );
+        const { rerender } = await render(element(true), { container: rootElement });
+
+        return { dialog: dialog.current, overlay, close: () => rerender(element(false)) };
+    };
+
+    it("shows and dismisses those raised inside the dialog in the dialog", async () => {
+        const { dialog } = await renderPreferences(
+            <PreferencesContent>
+                <ShowButton label="Rename" title="Renamed" />
+                <DismissButton />
+            </PreferencesContent>,
+        );
+
+        await clickButton("Rename");
+        expect(await isToastIn("Renamed", dialog)).toBe(true);
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Undo" }));
+        await clickButton("Rename");
+        await clickButton("Clear");
+
+        await waitFor(() => {
+            expect(screen.queryByText("Renamed")).toBeNull();
+        });
+    });
+
+    it("shows those raised in each of its subpages in the dialog", async () => {
+        const { dialog } = await renderPreferences(
+            <>
+                <AdwNavigationPage title="First">
+                    <ShowButton label="Show first" title="From the first" />
+                </AdwNavigationPage>
+                <AdwNavigationPage title="Second">
+                    <ShowButton label="Show second" title="From the second" />
+                </AdwNavigationPage>
+            </>,
+        );
+
+        await clickButton("Show second");
+        expect(await isToastIn("From the second", dialog)).toBe(true);
+        dialog?.popSubpage();
+        await clickButton("Show first");
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Undo" }));
+
+        expect(await isToastIn("From the first", dialog)).toBe(true);
+    });
+
+    it("shows those raised elsewhere, while the dialog is open, in the window", async () => {
+        const captured: { controller: ToastController | null } = { controller: null };
+        const { dialog, overlay } = await renderPreferences(
+            <PreferencesContent>
+                <GtkLabel>row</GtkLabel>
+            </PreferencesContent>,
+            <Probe
+                onController={(controller) => {
+                    captured.controller = controller;
+                }}
+            />,
+        );
+
+        captured.controller?.show({ title: "From the window" });
+
+        expect(await isToastIn("From the window", dialog)).toBe(false);
+        expect(await isToastIn("From the window", overlay.current)).toBe(true);
+    });
+
+    it("shows those raised by content portaled out of the dialog in the dialog", async () => {
+        const captured: { controller: ToastController | null } = { controller: null };
+        const { dialog } = await renderPreferences(
+            <PreferencesContent>
+                {createPortal(
+                    <Probe
+                        onController={(controller) => {
+                            captured.controller = controller;
+                        }}
+                    />,
+                    new Gtk.Box(),
+                )}
+            </PreferencesContent>,
+        );
+
+        captured.controller?.show({ title: "From a portal" });
+
+        expect(await isToastIn("From a portal", dialog)).toBe(true);
+    });
+
+    it("prefers a ToastOverlay or a ToastProvider rendered in the dialog", async () => {
+        const nested = createRef<Adw.ToastOverlay>();
+        const own = createRef<Adw.ToastOverlay>();
+        await renderPreferences(
+            <PreferencesContent>
+                <ToastOverlay ref={nested}>
+                    <ShowButton label="Tag" title="Tagged" />
+                </ToastOverlay>
+                <ToastProvider>
+                    <ToastOverlay ref={own}>
+                        <ShowButton label="Move" title="Moved" />
+                    </ToastOverlay>
+                </ToastProvider>
+            </PreferencesContent>,
+        );
+
+        await clickButton("Move");
+        expect(await isToastIn("Moved", own.current)).toBe(true);
+        await clickButton("Tag");
+        expect(await isToastIn("Tagged", nested.current)).toBe(true);
+    });
+
+    it("shows those raised once the dialog has closed in the window", async () => {
+        const captured: { controller: ToastController | null } = { controller: null };
+        const { overlay, close } = await renderPreferences(
+            <PreferencesContent>
+                <Probe
+                    onController={(controller) => {
+                        captured.controller = controller;
+                    }}
+                />
+            </PreferencesContent>,
+        );
+        await close();
+
+        captured.controller?.show({ title: "Finished" });
+
+        expect(await isToastIn("Finished", overlay.current)).toBe(true);
+    });
+
+    it("needs no ToastProvider", async () => {
+        const dialog = createRef<Adw.PreferencesDialog>();
+        await render(
+            <AdwWindow defaultWidth={600} defaultHeight={500}>
+                <AdwPreferencesDialog ref={dialog} onClosed={() => {}}>
+                    <PreferencesContent>
+                        <ShowButton label="Rename" title="Renamed" />
+                    </PreferencesContent>
+                </AdwPreferencesDialog>
+            </AdwWindow>,
+            { container: rootElement },
+        );
+
+        await clickButton("Rename");
+
+        expect(await isToastIn("Renamed", dialog.current)).toBe(true);
+    });
+
+    it("works in a preferences window too", async () => {
+        const window = createRef<Adw.PreferencesWindow>();
+        await render(
+            <AdwPreferencesWindow ref={window} defaultWidth={600} defaultHeight={500}>
+                <PreferencesContent>
+                    <ShowButton label="Rename" title="Renamed" />
+                </PreferencesContent>
+            </AdwPreferencesWindow>,
+            { container: rootElement },
+        );
+
+        await clickButton("Rename");
+
+        expect(await isToastIn("Renamed", window.current)).toBe(true);
     });
 });

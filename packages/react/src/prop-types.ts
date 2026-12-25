@@ -944,6 +944,58 @@ type AdwBreakpointsProps = {
     breakpoints?: SlotNode | null | undefined;
 } & ChildrenProps;
 
+/** Props of an `Adw.Dialog` element. */
+type AdwDialogProps = {
+    /**
+     * Widget in the window that the dialog presents over; defaults to the nearest window element, also while it is
+     * `null`. Name it for a dialog that is declared outside the window it concerns, such as one in a root of its own.
+     * The dialog waits while the widget is in no window, and opens again over the new window when the widget moves to
+     * another one.
+     *
+     * @example
+     * ```tsx
+     * const host = new Adw.Bin();
+     * tabView.append(host);
+     * createRoot(host).render(<AdwAlertDialog parent={host} heading="Close Tab?" onResponse={closeTab} />);
+     * ```
+     */
+    parent?: Gtk.Widget | null | undefined;
+} & AdwBreakpointsProps;
+
+/** Props of an `Adw.NavigationPage` element. */
+type AdwNavigationPageProps = {
+    /**
+     * Called when the user goes back from the page, or code pops it from the navigation view that holds it, such as
+     * the one inside an `AdwPreferencesDialog`. Stop rendering the page from here if its element is what shows it, as
+     * for a subpage of a preferences dialog. Unlike `onHidden`, it is not called for a page that another one covers.
+     */
+    onPopped?: ((self: Adw.NavigationPage) => void) | null | undefined;
+} & ChildrenProps;
+
+/** Props of an `Adw.PreferencesDialog` or `Adw.PreferencesWindow` element. */
+type AdwPreferencesDialogProps = {
+    /**
+     * The `AdwPreferencesPage` elements of the dialog, and an `AdwNavigationPage` for each open subpage. Subpages cover
+     * the preferences and each other in JSX order for as long as they are rendered, so stop rendering one from its
+     * `onPopped`.
+     *
+     * @example
+     * ```tsx
+     * <AdwPreferencesDialog title="Board Settings" onClosed={onClose}>
+     *     <MembersPage onOpen={setMember} />
+     *     {member !== null && (
+     *         <AdwNavigationPage title={member} onPopped={() => setMember(null)}>
+     *             <AdwToolbarView top={<AdwHeaderBar />}>
+     *                 <MemberDetails name={member} />
+     *             </AdwToolbarView>
+     *         </AdwNavigationPage>
+     *     )}
+     * </AdwPreferencesDialog>
+     * ```
+     */
+    children?: ReactNode;
+};
+
 /** Props of an `Adw.MultiLayoutView` element. */
 type AdwMultiLayoutViewProps = {
     /** `Adw.Layout` elements added to the view, each holding the content it lays out. */
@@ -1028,5 +1080,8 @@ export {
     type AdwExpanderRowProps,
     type AdwToolbarViewProps,
     type AdwBreakpointsProps,
+    type AdwDialogProps,
+    type AdwNavigationPageProps,
+    type AdwPreferencesDialogProps,
     type AdwMultiLayoutViewProps,
 };

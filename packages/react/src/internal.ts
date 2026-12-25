@@ -20,21 +20,24 @@ export {
     createToggleGroupComponent,
 } from "./components/controlled.js";
 /** @internal */
-export { createDialogComponent } from "./components/dialog.js";
+export { createDialogComponent, createPreferencesDialogComponent } from "./components/dialog.js";
 export { createElementComponent } from "./components/element.js";
 export { createMediaFileComponent } from "./components/media-file.js";
 export { createCustomChildrenComponent, createMenuComponent, createMenuItemComponent } from "./components/menu.js";
+/** @internal */
+export { createNavigationPageComponent } from "./components/navigation-page.js";
 /** @internal */
 export { createPortaledComponent } from "./components/portaled.js";
 export { createCallbackActionComponent, createShortcutTriggerComponent } from "./components/shortcut.js";
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
 /** @internal */
-export { createWindowComponent } from "./components/window.js";
+export { createPreferencesWindowComponent, createWindowComponent } from "./components/window.js";
 export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
 /** @internal */
 export { ParentWindowContext } from "./hooks/use-parent-window.js";
 export { useLatestRef } from "./hooks/use-latest-ref.js";
 export { useMergedRef } from "./hooks/use-merged-refs.js";
+export { ToastContext, type ToastTarget, useToastHost } from "./hooks/use-toast-host.js";
 export type {
     ConstructOnlyMetadata,
     ConstructOnlyPropNames,
@@ -91,6 +94,9 @@ export type {
     AdwExpanderRowProps,
     AdwToolbarViewProps,
     AdwBreakpointsProps,
+    AdwDialogProps,
+    AdwNavigationPageProps,
+    AdwPreferencesDialogProps,
     AdwMultiLayoutViewProps,
 } from "./prop-types.js";
 /** @internal */

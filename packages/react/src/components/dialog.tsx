@@ -1,15 +1,19 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, useCallback, useState } from "react";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
+import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
+import { useProperty } from "../hooks/use-property.js";
 import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
 import type { Props } from "../reconciler/registry.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
+import { withToastTarget } from "./toast-host.js";
 
-type DialogComponentProps = PresentedProps<Adw.Dialog>;
+type DialogComponentProps = PresentedProps<Adw.Dialog> & { parent?: Gtk.Widget | null | undefined };
 
 const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
     const parent = useParentWindow();
@@ -70,19 +74,28 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
 
     /**
      * Creates the dialog again when it moves to another window, because Adwaita cannot present an open dialog over a
-     * second one.
+     * second one. A dialog given a `parent` that is in no window yet waits until it is in one.
      */
-    const DialogOverWindow = (props: DialogComponentProps): ReactNode => {
-        const parent = useParentWindow();
-        const [{ window, moves }, setPresentation] = useState({ window: parent, moves: 0 });
+    const DialogOverWindow = ({ parent, ref, ...props }: DialogComponentProps): ReactNode => {
+        const nearest = useParentWindow();
+        const root = useProperty(parent, "root");
+        const target = parent == null ? nearest : root instanceof Gtk.Window ? root : null;
+        const [dialog, setDialog] = useState<Adw.Dialog | null>(null);
+        const mergedRef = useMergedRef<Adw.Dialog>(ref, setDialog);
+        const [{ window, moves }, setPresentation] = useState({ window: target, moves: 0 });
 
-        if (parent !== null && parent !== window) {
-            setPresentation({ window: parent, moves: window === null ? moves : moves + 1 });
+        if (target !== null && target !== window) {
+            const isShown = window !== null || (dialog !== null && dialog.getRoot() !== null);
+            setPresentation({ window: target, moves: isShown ? moves + 1 : moves });
+        }
+
+        if (parent != null && window === null) {
+            return null;
         }
 
         return (
             <ParentWindowContext value={window}>
-                <PresentedDialog key={moves} {...props} />
+                <PresentedDialog key={moves} ref={mergedRef} {...props} />
             </ParentWindowContext>
         );
     };
@@ -90,5 +103,8 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
     return createPortaledComponent(nameComponent(DialogOverWindow, Component.displayName));
 };
 
+const createPreferencesDialogComponent = (Component: NamedComponent<Props>): NamedComponent<DialogComponentProps> =>
+    createDialogComponent(withToastTarget(Component));
+
 /** @internal */
-export { createDialogComponent };
+export { createDialogComponent, createPreferencesDialogComponent };

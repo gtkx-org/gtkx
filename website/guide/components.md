@@ -229,4 +229,6 @@ Render `Notifications` inside an application window.
 
 Give each window its own `ToastProvider`. A provider shows every toast in the `ToastOverlay` mounted last under it, so under one provider shared by two windows, every toast appears in the window whose overlay mounted last.
 
-`useToast()` and `ToastOverlay` require a provider. [Rename, Trash, and Undo](/tutorial/trash-and-toasts#undo-from-a-toast) adds an Undo button to a trash operation.
+Inside an `AdwPreferencesDialog`, `useToast()` shows its toasts in the dialog and needs no provider. Toasts raised elsewhere while the dialog is open still go to the window.
+
+Everywhere else, `useToast()` and `ToastOverlay` require a provider. [Rename, Trash, and Undo](/tutorial/trash-and-toasts#undo-from-a-toast) adds an Undo button to a trash operation.

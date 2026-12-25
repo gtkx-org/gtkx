@@ -36,7 +36,7 @@ import {
     rewriteProps,
 } from "./apply-props.js";
 import { attachChild, detachChild, hideNode, revealNode, syncVisibility } from "./child-routing.js";
-import { removeOnceClosed, settleClosingDialogs } from "./closing-dialogs.js";
+import { removeOnceClosed, settleClosingWidgets } from "./closing-dialogs.js";
 import {
     keepPlacementError,
     placeMounting,
@@ -250,7 +250,7 @@ const hostConfig = {
     },
     resetAfterCommit: (containerInfo: HostContainer): void => {
         treeMutation.isRunning = false;
-        settleClosingDialogs();
+        settleClosingWidgets();
         settleCommit(containerInfo, () => {
             flushGroups();
             releaseHandovers();

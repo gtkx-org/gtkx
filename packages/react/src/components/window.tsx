@@ -9,6 +9,7 @@ import type { Props } from "../reconciler/registry.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
+import { withToastTarget } from "./toast-host.js";
 
 type WindowComponentProps = PresentedProps<Gtk.Window> & {
     application?: Gtk.Application | null | undefined;
@@ -110,6 +111,9 @@ const withWindowDefaults = (Component: NamedComponent<WindowComponentProps>): Na
 const createWindowComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createPortaledComponent(withWindowDefaults(createPresentedWindowComponent(Component)));
 
+const createPreferencesWindowComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
+    createWindowComponent(withToastTarget(Component));
+
 export { createPresentedWindowComponent };
 /** @internal */
-export { createWindowComponent };
+export { createPreferencesWindowComponent, createWindowComponent };
