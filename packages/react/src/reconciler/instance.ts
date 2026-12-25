@@ -38,6 +38,8 @@ const constructInput = (info: TypeInfo, props: Props): Props =>
             !(name === "active" && props.group instanceof Gtk.Widget) &&
             !info.childNamingProps.has(name) &&
             !info.anchoredProps.has(name) &&
+            !info.committedProps.has(name) &&
+            !(value === null && info.selfFilledProps.has(name)) &&
             (info.createProps.has(name) ||
                 info.constructOnly.has(name) ||
                 (info.construct.has(name) && !isClaimedByWidget(value))),

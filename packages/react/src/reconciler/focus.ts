@@ -1,4 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { onceSignal } from "@gtkx/runtime";
 import { type AnyNode, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 
 /** The outermost widgets below `node`, which leave their parents when React removes it. */
@@ -126,4 +127,25 @@ const watchHiddenFocus = (widget: Gtk.Widget): void => {
     });
 };
 
-export { focusWithin, keepingFocus, regrabFocus, releaseFocus, removedWidgets, watchHiddenFocus };
+/**
+ * Focuses the field of `label`, which React just mounted, once the label is on screen, if it is still being edited. GTK
+ * focuses the field when editing starts, which has no effect on a label that is built with `editing` and only then put
+ * in a window.
+ */
+const focusEditing = (label: Gtk.EditableLabel): void => {
+    if (!label.getEditing()) {
+        return;
+    }
+
+    if (label.getMapped()) {
+        label.grabFocus();
+    } else {
+        onceSignal(label, "map", () => {
+            queueMicrotask(() => {
+                focusEditing(label);
+            });
+        });
+    }
+};
+
+export { focusEditing, focusWithin, keepingFocus, regrabFocus, releaseFocus, removedWidgets, watchHiddenFocus };

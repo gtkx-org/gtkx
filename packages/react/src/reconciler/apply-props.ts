@@ -1429,7 +1429,14 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     watchChildPositions(node, info, next);
     node.behaviorProps = new Set(consumed);
     if (initialized !== undefined) {
-        for (const name of [...Object.keys(initialized), ...info.childNamingProps]) {
+        const selfFilled = [...info.selfFilledProps].filter((name) => next[name] === null);
+
+        for (const name of [
+            ...Object.keys(initialized),
+            ...info.childNamingProps,
+            ...info.committedProps,
+            ...selfFilled,
+        ]) {
             consumed.add(name);
         }
     }
@@ -1541,8 +1548,13 @@ const applyAdoptedProps = (
     }
 };
 
+/**
+ * Whether the construct prop `name` of `node` returns to `value` when something else changes it, which `null` does not
+ * do for a prop that the object fills itself.
+ */
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
     value !== undefined &&
+    !(value === null && info.selfFilledProps.has(name)) &&
     isReadableProperty(info, name) &&
     info.construct.has(name) &&
     !info.shorthandProps.has(name) &&
@@ -1666,12 +1678,18 @@ const flushObjectProps = (): ElementNode[] => {
     return managed;
 };
 
+const hasCommittedProps = (node: ElementNode): boolean => typeInfoFor(node.typeName).committedProps.size > 0;
+
+/** `nodes` in order, except that those with props written once React commits them follow the windows a commit shows. */
+const committedPropsLast = (nodes: Iterable<ElementNode>): ElementNode[] =>
+    [...nodes].toSorted((a, b) => Number(hasCommittedProps(a)) - Number(hasCommittedProps(b)));
+
 /**
  * Restores the construct props of the elements the commit inserted, then those that placing native objects changed on
  * the elements already in place.
  */
 const flushDependentProps = (): void => {
-    for (const node of insertedElements) {
+    for (const node of committedPropsLast(insertedElements)) {
         runCommitWork(node, restoreDependentProps);
     }
 
@@ -1733,12 +1751,21 @@ const isAppliedByBehavior = (node: ElementNode, info: TypeInfo, { name, value, p
         runBehaviorUpdates(node, info, { ...node.props, [name]: prevValue }, { ...node.props, [name]: value }),
     ).has(name);
 
+/**
+ * Writes `value` to the controlled prop `name` of `node`. The text a buffer mounts with leaves the cursor after it, as
+ * its `defaultText` does: moving the cursor makes GTK lay out its paragraph, which takes seconds for a long one in a
+ * view that has no size yet.
+ */
 const writeControlledValue = (node: ElementNode, name: string, value: unknown): void => {
-    if (isBufferText(node, name)) {
+    if (!isBufferText(node, name)) {
+        writeValue(node.object, name, value);
+    } else if (insertedElements.has(node)) {
+        applyMutation(() => {
+            writeValue(node.object, name, value);
+        });
+    } else {
         const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
         write(node.object, value as string);
-    } else {
-        writeValue(node.object, name, value);
     }
 };
 
@@ -1897,7 +1924,7 @@ const settleControlledProps = (node: ElementNode): void => {
  * on each other settle, and a value the widget keeps refusing ends the check instead of repeating it.
  */
 const settleControlledNodes = (nodes: Set<ElementNode>): void => {
-    const pending = [...nodes];
+    const pending = committedPropsLast(nodes);
     nodes.clear();
 
     for (const node of pending) {

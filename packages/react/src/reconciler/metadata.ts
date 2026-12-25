@@ -16,6 +16,7 @@ import {
 } from "@gtkx/runtime/internal";
 import {
     BUILTIN_ELEMENTS,
+    COMMITTED_PROPS,
     CONTROLLED_PROPS,
     type ControlledProp,
     defaultPropName,
@@ -24,6 +25,7 @@ import {
     EXPECTED_PARENTS,
     mergeControlledProps,
     REQUIRED_PARENTS,
+    SELF_FILLED_PROPS,
     SET_PROPS,
     SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,
@@ -56,6 +58,8 @@ type TypeInfo = {
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
     unresettableProps: Set<string>;
+    committedProps: Set<string>;
+    selfFilledProps: Set<string>;
     siblingNameProps: Set<string>;
     exclusiveProps: Map<string, string[]>;
     setProps: Map<string, string>;
@@ -167,6 +171,8 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
+    addAll(info.committedProps, COMMITTED_PROPS[ancestor]);
+    addAll(info.selfFilledProps, SELF_FILLED_PROPS[ancestor]);
     addAll(info.siblingNameProps, SIBLING_NAME_PROPS[ancestor]);
     addAll(info.requiredParents, REQUIRED_PARENTS[ancestor]);
 
@@ -324,6 +330,8 @@ const buildTypeInfo = (name: string): TypeInfo => {
         omittedProps: new Set(),
         unsupportedProps: new Set(),
         unresettableProps: new Set(),
+        committedProps: new Set(),
+        selfFilledProps: new Set(),
         siblingNameProps: new Set(),
         exclusiveProps: new Map(),
         setProps: new Map(),

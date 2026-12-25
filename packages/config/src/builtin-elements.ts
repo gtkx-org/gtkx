@@ -185,6 +185,22 @@ const UNRESETTABLE_PROPS: Record<string, string[]> = {
 };
 
 /**
+ * Props that an element is not constructed with but given once React commits it, keyed by GLib type name: GTK lays out a
+ * long paragraph in quadratic time when it realizes a text view that already holds it. Subtypes inherit an entry.
+ */
+const COMMITTED_PROPS: Record<string, string[]> = {
+    GtkTextBuffer: ["text"],
+};
+
+/**
+ * Props that an object fills itself while they are `null`, keyed by GLib type name: a text view makes its own buffer,
+ * and cannot be constructed with a `null` one. Subtypes inherit an entry.
+ */
+const SELF_FILLED_PROPS: Record<string, string[]> = {
+    GtkTextView: ["buffer"],
+};
+
+/**
  * Groups of props of which a widget shows one, keyed by GLib type name: writing one clears the others. Subtypes inherit
  * an entry.
  */
@@ -707,12 +723,14 @@ export {
     CONTENT_SETTER_TYPES,
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
+    COMMITTED_PROPS,
     EXCLUSIVE_PROPS,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
+    SELF_FILLED_PROPS,
     SELF_TYPED_PROPS,
     SET_PROPS,
     SHORTHAND_PROPS,
