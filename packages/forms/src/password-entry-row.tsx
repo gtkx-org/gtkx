@@ -11,6 +11,12 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
  * stay attached beside the form's focus tracking. While validation reports a message, the password field inside the row
  * has it as its accessible description.
  *
+ * While validation fails, the row has the `error` style class and an accessible invalid state, and shows the message as
+ * its tooltip. A correction brings back the classes and the tooltip that the props give.
+ *
+ * When `maxLength` cuts the text, the form keeps the longer value and submits it, and the row is marked invalid until an
+ * edit replaces the value.
+ *
  * The form keeps a copy of the password in the JavaScript heap from the first edit on. For a secret that should stay in
  * the entry until the user submits, render an `AdwPasswordEntryRow` from `@gtkx/jsx/adw` and call `getText()` on its
  * ref in the submit handler.

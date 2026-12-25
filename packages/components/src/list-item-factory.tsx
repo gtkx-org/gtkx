@@ -35,7 +35,9 @@ function listItemArgs<T extends GObject.Object>(
 }
 
 /**
- * Creates a Gtk.SignalListItemFactory that renders objects from an existing native model with React.
+ * Creates a Gtk.SignalListItemFactory that renders objects from an existing native model with React. It is the element
+ * form of {@link useItemFactory}, for a place where a hook cannot be called, such as one column for each entry of an
+ * array.
  */
 function ListItemFactory<T extends GObject.Object>({
     itemClass,

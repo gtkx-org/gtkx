@@ -30,8 +30,24 @@ const UNREADABLE_NOTIFY_DEPRECATION = {
 
 const KEPT_VALUE_NOTE = "The property keeps its last value when the prop is removed or set to `null`.";
 
+const OPEN_STATE_NOTE =
+    "When given, the prop is controlled: GTKX restores its value before the next frame until the app renders another " +
+    "one, usually from the matching `onNotify…` handler. Leaving it out leaves the state to the widget.";
+
+const MAIN_THREAD_DECODE_NOTE =
+    "GTK decodes the file on the main thread as soon as the prop is written, so the window cannot draw until a large " +
+    "image is decoded. To avoid that, load the image into a `Gdk.Texture` with a library that decodes it elsewhere, " +
+    "and pass the texture as `paintable`.";
+
 /** What a library's documentation of a property leaves out about its JSX prop, keyed by `GtkType:property-name`. */
 const PROP_NOTES: Map<string, string> = new Map([
+    ["AdwBottomSheet:open", OPEN_STATE_NOTE],
+    ["AdwNavigationSplitView:show-content", OPEN_STATE_NOTE],
+    ["AdwOverlaySplitView:show-sidebar", OPEN_STATE_NOTE],
+    ["AdwTabOverview:open", OPEN_STATE_NOTE],
+    ["GtkSearchBar:search-mode-enabled", OPEN_STATE_NOTE],
+    ["GtkImage:file", MAIN_THREAD_DECODE_NOTE],
+    ["GtkPicture:file", MAIN_THREAD_DECODE_NOTE],
     [
         "GtkSearchEntry:key-capture-widget",
         [

@@ -423,7 +423,10 @@ type CustomChildrenProps = {
     customChildren?: Record<string, SlotNode> | null | undefined;
 };
 
-/** Props of a `Gtk.Window` element and its subclasses. */
+/**
+ * Props of a `Gtk.Window` element and its subclasses. A hidden `Activity` around the element hides the window, and its
+ * reveal shows the same window again, with the popovers and menus that were open in it.
+ */
 type GtkWindowProps = {
     /**
      * Whether the window is shown. GTKX presents the window when it mounts unless `visible` is `false`, or `visible`
@@ -890,6 +893,10 @@ type GtkApplicationProps = {
      * `actionGroups`. They never run an action in the `actionGroups` of a widget inside the window, although a menu
      * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog that is open
      * over it.
+     *
+     * An accelerator runs its action before the focused widget sees the key, so one on a key that text fields use, such
+     * as Delete, takes the key from them. Bind such a key with a `GtkShortcutController` in the window's `controllers`,
+     * which runs after the focused widget.
      */
     actionAccels?: ArrayProp<ActionAccel> | null | undefined;
     /**
@@ -1000,7 +1007,11 @@ type AlertDialogResponse = {
     isEnabled?: boolean;
 };
 
-/** Props of an `Adw.AlertDialog` element. */
+/**
+ * Props of an `Adw.AlertDialog` element. A response closes a dialog that handles `onResponse` or `onClosed`, even while
+ * the app still renders it, so an error shown in its `body` cannot keep it open. To ask again, stop rendering the
+ * dialog from `onResponse` and render it again.
+ */
 type AdwAlertDialogProps = {
     /** Buttons the dialog offers, added and removed as the list changes. */
     responses?: ArrayProp<AlertDialogResponse> | null | undefined;
@@ -1046,7 +1057,10 @@ type AdwBreakpointsProps = {
     breakpoints?: SlotNode | null | undefined;
 } & ChildrenProps;
 
-/** Props of an `Adw.Dialog` element. */
+/**
+ * Props of an `Adw.Dialog` element. A hidden `Activity` around the element closes the dialog without calling
+ * `onClosed`, and its reveal shows the same dialog again.
+ */
 type AdwDialogProps = {
     /**
      * Widget in the window that the dialog presents over; defaults to the nearest window element, also while it is
