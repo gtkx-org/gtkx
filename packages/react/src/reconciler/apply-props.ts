@@ -81,6 +81,7 @@ import {
     isApplyingWrite,
     releaseNotifies,
     settleQueuedNotifies,
+    whileInserting,
 } from "./signals.js";
 import { commitStyle, updateStyle } from "./style.js";
 import {
@@ -128,6 +129,7 @@ type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 type ShownPopover = { isPlaced: boolean };
 const accessibleDirty: Map<ElementNode, Props | null> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
+const mountingWindows: Set<ElementNode> = new Set();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
@@ -657,11 +659,14 @@ const isEntryBufferText = (
     name === TEXT_PROP && node.object instanceof Gtk.EntryBuffer && node.bufferEditable !== null;
 
 /**
- * Whether `value`, given to `name`, would show the window of `node` before React commits it. {@link flushDependentProps}
- * shows it once the commit has placed its titlebar, which GTK gives a realized window only with a warning.
+ * Whether `value`, given to `name`, would show the window of `node` before {@link flushWindows} does, while the commit
+ * that mounts it still has to give it its titlebar, which GTK gives a realized window only with a warning, or to write
+ * what it shows.
  */
-const showsUncommittedWindow = (node: ElementNode, name: string, value: unknown): boolean =>
-    name === VISIBLE_PROP && value === true && node.object instanceof Gtk.Window && isUncommitted(node);
+const showsMountingWindow = (node: ElementNode, name: string, value: unknown): boolean =>
+    name === VISIBLE_PROP &&
+    value === true &&
+    (mountingWindows.has(node) || (isUncommitted(node) && node.object instanceof Gtk.Window));
 
 const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consumed: Set<string>): void => {
     const { name, value, prevValue } = delta;
@@ -698,7 +703,7 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
         return;
     }
 
-    if (showsUncommittedWindow(node, name, value)) {
+    if (showsMountingWindow(node, name, value)) {
         return;
     }
 
@@ -1276,6 +1281,7 @@ const flushAccessible = (): void => {
 const discardAccessible = (node: ElementNode): void => {
     accessibleDirty.delete(node);
     insertedElements.delete(node);
+    mountingWindows.delete(node);
     placedPositions.delete(node);
     dependentPropsDirty.delete(node);
     dependentValuesBefore.delete(node);
@@ -1619,7 +1625,7 @@ const restoreDependentProps = (node: ElementNode): void => {
 
             if (isSameNativeValue(current, value)) {
                 settleQueuedNotifies(node.object, name);
-            } else if (isChangedByPlacement(before, name, current)) {
+            } else if (isChangedByPlacement(before, name, current) && !showsMountingWindow(node, name, value)) {
                 writeRendered(node, info, name, value);
             }
         }
@@ -1647,6 +1653,10 @@ const commitElement = (node: ElementNode): void => {
 
     if (node.object instanceof Gtk.Widget) {
         commitStyle(node.object);
+    }
+
+    if (node.object instanceof Gtk.Window && (node.props[VISIBLE_PROP] ?? node.props.defaultVisible) === true) {
+        mountingWindows.add(node);
     }
 
     if (node.content.length > 0) {
@@ -1681,18 +1691,12 @@ const flushObjectProps = (): ElementNode[] => {
     return managed;
 };
 
-const hasCommittedProps = (node: ElementNode): boolean => typeInfoFor(node.typeName).committedProps.size > 0;
-
-/** `nodes` in order, except that those with props written once React commits them follow the windows a commit shows. */
-const committedPropsLast = (nodes: Iterable<ElementNode>): ElementNode[] =>
-    [...nodes].toSorted((a, b) => Number(hasCommittedProps(a)) - Number(hasCommittedProps(b)));
-
 /**
  * Restores the construct props of the elements the commit inserted, then those that placing native objects changed on
  * the elements already in place.
  */
 const flushDependentProps = (): void => {
-    for (const node of committedPropsLast(insertedElements)) {
+    for (const node of insertedElements) {
         runCommitWork(node, restoreDependentProps);
     }
 
@@ -1912,6 +1916,7 @@ const settleControlledProps = (node: ElementNode): void => {
             settleQueuedNotifies(node.object, name);
         } else if (
             !isRefusedOpening(node, value) &&
+            !showsMountingWindow(node, name, value) &&
             !namesMissingChild(node, info, name, value) &&
             !isDeferredOpening(node, info, name, value) &&
             !isAppliedByBehavior(node, info, { name, value, prevValue })
@@ -1927,7 +1932,7 @@ const settleControlledProps = (node: ElementNode): void => {
  * on each other settle, and a value the widget keeps refusing ends the check instead of repeating it.
  */
 const settleControlledNodes = (nodes: Set<ElementNode>): void => {
-    const pending = committedPropsLast(nodes);
+    const pending = [...nodes];
     nodes.clear();
 
     for (const node of pending) {
@@ -2069,7 +2074,12 @@ const writeDefaultProps = (node: ElementNode): void => {
     if (hasGivenProp(info.defaultProps, node.props)) {
         applyMutation(() => {
             for (const [name, prop] of Object.entries(info.defaultProps)) {
-                if (node.props[name] === undefined || node.props[prop] !== undefined || node.behaviorProps.has(name)) {
+                if (
+                    node.props[name] === undefined ||
+                    node.props[prop] !== undefined ||
+                    node.behaviorProps.has(name) ||
+                    showsMountingWindow(node, prop, node.props[name])
+                ) {
                     continue;
                 }
 
@@ -2094,6 +2104,27 @@ const writeDefaultProps = (node: ElementNode): void => {
             warnUnreportedProps(node, info);
         }
     }
+};
+
+/** Shows the window of `node`, holding the signals of its widgets as {@link whileInserting} says. */
+const showMountedWindow = (node: ElementNode): void => {
+    const widgets = [node, ...elementsBelow(node)].filter(({ object }) => object instanceof Gtk.Widget);
+
+    whileInserting(widgets, () => {
+        applyMutation(() => {
+            writeValue(node.object, VISIBLE_PROP, true);
+        });
+    });
+};
+
+/**
+ * Shows the windows that the commit mounts with `visible` or `defaultVisible`, once everything else that the commit
+ * writes is in place.
+ */
+const flushWindows = (): void => {
+    drain(mountingWindows, (node) => {
+        runCommitWork(node, showMountedWindow);
+    });
 };
 
 /** Whether the user changed a controlled prop that has not been restored yet. */
@@ -2121,6 +2152,7 @@ export {
     flushHandovers,
     flushObjectProps,
     flushCommittedHooks,
+    flushWindows,
     queueCommittedHooks,
     hasControlledChanges,
     hidesThroughVisible,

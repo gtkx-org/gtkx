@@ -24,6 +24,7 @@ import {
     flushHandovers,
     flushObjectProps,
     flushPlacedPositions,
+    flushWindows,
     hasControlledChanges,
     canPlaceElement,
     isEmptyNode,
@@ -290,6 +291,7 @@ const hostConfig = {
 
             flushDefaultProps();
             flushControlledProps();
+            flushWindows();
             flushEditing();
             flushCommittedHooks();
             scheduleQueuedNotifies();
