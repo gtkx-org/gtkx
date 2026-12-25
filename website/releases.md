@@ -13,7 +13,7 @@ Every GTKX package, `create-gtkx` included, is released under one version number
 - **Minor releases** ship when their changes are ready. They add features, deprecate APIs and introduce new behaviors as opt-ins.
 - **Patch releases** fix bugs.
 
-A project that runs without deprecation warnings on the last minor release of a line can move to the next major release without code changes, provided its system meets that release's minimum Node.js and GNOME versions.
+A project that turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags) and [uses no deprecated API](/guide/upgrading-to-3#replace-deprecated-apis) on the last minor release of a line can move to the next major release without code changes, provided its system meets that release's minimum Node.js and GNOME versions.
 
 ## Supported versions
 
@@ -34,6 +34,8 @@ A new project depends on `^` ranges of the release that created it, which also a
 
 A stable API is removed only in a major release, after an earlier minor release has warned about it. A renamed API keeps working under its old name, marked `@deprecated` with the release that deprecated it, so editors flag it. A behavior change prints a warning from the CLI and offers an opt-in to the new behavior. GTKX 1.6 was that minor release for 2.0; [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6) lists its warnings.
 
+A type correction that rejects code which compiled on an earlier release waits behind a [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags) until the next major release. Releases before 2.10 made some without a flag; [Updating GTKX](/guide/updating#type-corrections) lists them with what to change.
+
 A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. [Updating GTKX](/guide/updating) then lists what to change in a section for that release, such as [Removed in 2.2](/guide/updating#removed-in-2-2), and the security advisory names the change too.
 
 A major release never deprecates an API. GTKX 2.0 predates the release schedule, so it also renames and removes some APIs that 1.6 did not warn about; [Upgrading to 2.0](/guide/upgrading-to-2) lists them.
@@ -42,4 +44,6 @@ A major release never deprecates an API. GTKX 2.0 predates the release schedule,
 
 - The [changelog](https://github.com/gtkx-org/gtkx/releases) has the notes for every release, with breaking changes listed separately.
 - The [blog](/blog/) has release announcements.
+- [Updating GTKX](/guide/updating) moves a project to a newer 2.x release and lists what to change for it.
 - [Upgrading to 2.0](/guide/upgrading-to-2) moves a 1.x project to 2.0.
+- [Upgrading to 3.0](/guide/upgrading-to-3) prepares a 2.x project for 3.0.

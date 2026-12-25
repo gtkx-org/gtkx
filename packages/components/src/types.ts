@@ -544,7 +544,12 @@ type ColumnViewProps<T = unknown, S = unknown, I extends string = string> = Omit
 
 /** The declarative collection props {@link DropDown} and `ComboRow` add on top of their widget's own. */
 type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & {
-    /** Id of the currently selected item, making the selection controlled. */
+    /**
+     * Id of the currently selected item, making the selection controlled. With `undefined`, the widget shows its first
+     * item as chosen, because GTK always selects an item of a drop-down that has any, and `onSelectionChanged` reports
+     * neither that item nor the user choosing it. For a choice that the user has yet to make, start the items with one
+     * that stands for none, and pass its id.
+     */
     selectedId?: ItemId<I> | undefined;
     /**
      * Called with the selected id when the user or the widget changes the selection, or when `selectedId` names an
