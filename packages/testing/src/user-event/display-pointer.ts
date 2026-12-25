@@ -372,6 +372,20 @@ const getAim = (widget: Gtk.Widget, point: Point): Aim => {
 };
 
 /**
+ * Where the aim is on the display while the pointer rests at a point of it: as far from the pointer as GDK reports, or
+ * null when the pointer is not over the aim's window. A pressed pointer stays over the window that took the press.
+ */
+const locateAim = (display: Gdk.Display, at: Point, aim: Aim): Point | null => {
+    const [surface, x, y] = getPointerDevice(display).getSurfaceAtPosition();
+    const landed = surface === null ? null : toToplevelPoint({ surface, point: { x, y } });
+    const goal = toToplevelPoint(aim);
+
+    return landed?.surface === goal.surface
+        ? { x: at.x + goal.point.x - landed.point.x, y: at.y + goal.point.y - landed.point.y }
+        : null;
+};
+
+/**
  * The most moves it takes to reach a point of a window that grew behind another one: to where the point probably is and
  * to the middle of the monitor, to both again once the window is raised, and to where GDK's report puts the point.
  */
@@ -389,7 +403,8 @@ const REACH_MOVES = 5;
  * the pointer has not landed on the point after `actionabilityTimeout` and at least `REACH_MOVES` moves, as each move
  * waits for a frame, which takes long on a slow machine.
  */
-const reach = async (pointer: DisplayPointer, { surface: goalSurface, point: aim, estimate }: Aim): Promise<Point> => {
+const reach = async (pointer: DisplayPointer, aim: Aim): Promise<Point> => {
+    const { surface: goalSurface, point: goal, estimate } = aim;
     const display = goalSurface.getDisplay();
     const device = getPointerDevice(display);
     const monitor = getMonitorArea(goalSurface);
@@ -401,7 +416,7 @@ const reach = async (pointer: DisplayPointer, { surface: goalSurface, point: aim
         await moveTo(pointer, display, at);
         const [surface, x, y] = device.getSurfaceAtPosition();
 
-        if (surface === goalSurface && isOnPoint(x, aim.x) && isOnPoint(y, aim.y)) {
+        if (surface === goalSurface && isOnPoint(x, goal.x) && isOnPoint(y, goal.y)) {
             return at;
         }
 
@@ -409,18 +424,14 @@ const reach = async (pointer: DisplayPointer, { surface: goalSurface, point: aim
             throw usageError(new Error(UNREACHABLE));
         }
 
-        const landed = surface === null ? null : toToplevelPoint({ surface, point: { x, y } });
-        const goal = toToplevelPoint({ surface: goalSurface, point: aim });
+        const located = locateAim(display, at, aim);
+        const { surface: toplevel } = toToplevelPoint(aim);
 
-        if (landed?.surface === goal.surface) {
-            at = { x: at.x + goal.point.x - landed.point.x, y: at.y + goal.point.y - landed.point.y };
-        } else {
-            if (landed !== null && goal.surface instanceof Gdk.Toplevel) {
-                await raise(pointer, goal.surface);
-            }
-
-            at = at === estimate ? middle : estimate;
+        if (located === null && surface !== null && toplevel instanceof Gdk.Toplevel) {
+            await raise(pointer, toplevel);
         }
+
+        at = located ?? (at === estimate ? middle : estimate);
     }
 };
 
@@ -468,6 +479,7 @@ export {
     getAim,
     isHeadlessDisplay,
     isReachable,
+    locateAim,
     moveTo,
     openDisplayPointer,
     getPointerDevice,

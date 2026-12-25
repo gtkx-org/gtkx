@@ -607,7 +607,8 @@ const beginDrag = async (dragging: DisplayDrag, toward: DragOffset): Promise<voi
     const deadline = now() + getConfig().asyncUtilTimeout;
 
     do {
-        await moveTo(pointer, display, { x: from.x + direction.x * distance, y: from.y + direction.y * distance });
+        dragging.at = { x: from.x + direction.x * distance, y: from.y + direction.y * distance };
+        await moveTo(pointer, display, dragging.at);
         distance = distance === threshold + 2 ? threshold + 1 : threshold + 2;
     } while (!followBegunDrag(dragging) && dragSources.some((source) => source.isActive()) && now() < deadline);
 };

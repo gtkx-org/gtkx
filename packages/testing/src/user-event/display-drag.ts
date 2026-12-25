@@ -7,9 +7,11 @@ import { ancestors } from "../traversal.js";
 import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 import {
+    clampToDisplay,
     closeDisplayPointer,
     type DisplayPointer,
     getAim,
+    locateAim,
     moveTo,
     openDisplayPointer,
     pickUnderPointer,
@@ -147,14 +149,21 @@ const followBegunDrag = (dragging: DisplayDrag): boolean => {
 const hasEnded = ({ drag, isTaken }: DisplayDrag): boolean => drag === null || isTaken !== null;
 
 /**
+ * More moves than it takes until a widget has begun its drag, the compositor has started it and GTK has received where
+ * it is.
+ */
+const PULL_MOVES = 5;
+
+/**
  * Moves the pressed pointer toward a point of the display until the widget it pressed begins a drag, as a tab does once
- * the pointer is far enough from its tab bar.
+ * the pointer is far enough from its tab bar. Rejects when none has begun after `asyncUtilTimeout` and at least
+ * `PULL_MOVES` moves, as each move waits for a frame, which takes long on a slow machine.
  */
 const pullDrag = async (dragging: DisplayDrag, toward: Point): Promise<void> => {
     const deadline = now() + getConfig().asyncUtilTimeout;
 
-    while (!followBegunDrag(dragging)) {
-        if (now() >= deadline) {
+    for (let move = 0; !followBegunDrag(dragging); move++) {
+        if (move >= PULL_MOVES && now() >= deadline) {
             throw usageError(
                 new Error("Neither the widget nor a drag source attached to it or its ancestors began a drag"),
             );
@@ -176,7 +185,8 @@ const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?:
         watchDrag(dragging, widget);
 
         if (!followBegunDrag(dragging) && !isReorder(dragging.source, widget)) {
-            await pullDrag(dragging, aim.estimate);
+            const { display } = dragging;
+            await pullDrag(dragging, clampToDisplay(display, locateAim(display, dragging.at, aim) ?? aim.estimate));
         }
 
         dragging.at = await reach(dragging.pointer, aim);
