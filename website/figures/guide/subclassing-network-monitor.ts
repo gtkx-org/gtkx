@@ -2,9 +2,16 @@ import * as Gio from "@gtkx/gi/gio";
 import { Object } from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
 
-class OfflineMonitorBase extends Object implements Gio.NetworkMonitorImpl {
+class OfflineMonitorBase
+    extends Object
+    implements Gio.InitableImpl, Gio.NetworkMonitorImpl
+{
     declare __signals__?: Gio.NetworkMonitorSignals;
     declare __signalEmit__?: Gio.NetworkMonitorSignalEmit;
+
+    vfuncInit(): boolean {
+        return true;
+    }
 
     vfuncCanReach(): boolean {
         return false;
@@ -17,5 +24,5 @@ class OfflineMonitorBase extends Object implements Gio.NetworkMonitorImpl {
 
 export const OfflineMonitor = registerClass(OfflineMonitorBase, {
     typeName: "ExampleOfflineMonitor",
-    implements: [Gio.NetworkMonitor],
+    implements: [Gio.Initable, Gio.NetworkMonitor],
 });

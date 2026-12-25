@@ -494,7 +494,11 @@ type GtkCallbackActionElementProps = {
 
 /** Callbacks defining a `Gtk.CustomLayout`; updates keep the native layout instance. */
 type GtkCustomLayoutElementProps = {
-    /** Request mode, defaulting to constant size. */
+    /**
+     * Returns whether the widget's height depends on its width or its width on its height, usually the mode of its
+     * child. With the default, `Gtk.SizeRequestMode.CONSTANT_SIZE`, `measure` always receives `-1` as `forSize`, so
+     * content that wraps gets the height of one line.
+     */
     requestMode?: Gtk.CustomRequestModeFunc | null | undefined;
     /**
      * Computes the owning widget's sizes, returned as `[minimum, natural, minimumBaseline, naturalBaseline]`. A new
