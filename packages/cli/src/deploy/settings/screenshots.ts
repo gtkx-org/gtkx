@@ -41,7 +41,9 @@ const baseForRemote = (root: string, remote: string): string | null => {
         return null;
     }
 
-    return trimTrailingSlash(repository.file(readRepositoryPrefix(root), { committish: readDefaultBranch(root) }));
+    const base = repository.file(readRepositoryPrefix(root), { committish: readDefaultBranch(root) });
+
+    return base === null ? null : trimTrailingSlash(base);
 };
 
 const resolveScreenshotBaseUrl = ({ root, deploy }: ScreenshotRequest): string | null => {
