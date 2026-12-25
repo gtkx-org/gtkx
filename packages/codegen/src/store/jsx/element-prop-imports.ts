@@ -1,4 +1,4 @@
-import { type ElementPropsExport, SELF_TYPED_PROPS } from "@gtkx/config/elements";
+import { DOCUMENTED_PROPS, type ElementPropsExport, type ModuleExport, SELF_TYPED_PROPS } from "@gtkx/config/elements";
 
 type ElementPropTypeRef = ElementPropsExport & { type: string };
 type ElementProps = Record<string, ElementPropsExport>;
@@ -34,9 +34,22 @@ const elementBasePropTypeFor = (glibName: string): ElementPropTypeRef | undefine
     return props?.composition === "factory" ? undefined : props;
 };
 
+const isSameExport = (left: ModuleExport, right: ModuleExport): boolean =>
+    left.module === right.module && left.export === right.export;
+
 /** Whether the props type takes the element's own type as its type argument. */
 const isSelfTypedProps = (props: ElementPropsExport): boolean =>
-    SELF_TYPED_PROPS.some((typed) => typed.module === props.module && typed.export === props.export);
+    SELF_TYPED_PROPS.some((typed) => isSameExport(typed, props));
+
+/** Whether the props type of the element named `glibName` documents `jsName` in place of the library. */
+const isDocumentedProp = (glibName: string | undefined, jsName: string): boolean => {
+    const declared = glibName === undefined ? undefined : elementPropTypeFor(glibName);
+
+    return (
+        declared !== undefined &&
+        DOCUMENTED_PROPS.some((documented) => isSameExport(documented, declared) && documented.props.includes(jsName))
+    );
+};
 
 const isInheritedFactoryProps = (glibName: string, ancestor: string, props: ElementPropsExport | undefined): boolean =>
     ancestor !== glibName && props?.composition === "factory";
@@ -79,6 +92,7 @@ export {
     inheritablePropsNameFor,
     elementBasePropTypeFor,
     isSelfTypedProps,
+    isDocumentedProp,
     configuredConstructOnlyPropsFor,
     inheritableConfiguredConstructOnlyPropsFor,
     type ElementProps,

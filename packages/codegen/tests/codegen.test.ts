@@ -286,7 +286,8 @@ const deprecatedCalls = (root: string, source: string): boolean[] => {
     return calls;
 };
 
-const propDocumentation = (root: string, source: string, component: string): Record<string, string> => {
+/** The documentation of the props that each parameter of the functions `source` exports takes. */
+const propDocumentation = (root: string, source: string): Record<string, Record<string, string>[]> => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
     const program = ts.createProgram([file], {
@@ -300,14 +301,21 @@ const propDocumentation = (root: string, source: string, component: string): Rec
     const checker = program.getTypeChecker();
     const consumer = program.getSourceFile(file);
     const symbol = consumer && checker.getSymbolAtLocation(consumer);
-    const exported = symbol && checker.getExportsOfModule(symbol).find(({ name }) => name === component);
-    const [signature] = exported === undefined ? [] : checker.getTypeOfSymbol(exported).getCallSignatures();
-    const [props] = signature?.getParameters() ?? [];
+    const propsDocumentation = (props: ts.Symbol) =>
+        Object.fromEntries(
+            checker
+                .getTypeOfSymbol(props)
+                .getProperties()
+                .map((prop) => [prop.name, ts.displayPartsToString(prop.getDocumentationComment(checker))]),
+        );
 
     return Object.fromEntries(
-        (props === undefined ? [] : checker.getTypeOfSymbol(props).getProperties()).map((prop) => [
-            prop.name,
-            ts.displayPartsToString(prop.getDocumentationComment(checker)),
+        (symbol === undefined ? [] : checker.getExportsOfModule(symbol)).map((exported) => [
+            exported.name,
+            checker
+                .getTypeOfSymbol(exported)
+                .getCallSignatures()
+                .flatMap((signature) => signature.getParameters().map(propsDocumentation)),
         ]),
     );
 };
@@ -11202,10 +11210,33 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 properties: { capacity: paramSpecInt("capacity", null, null, 0, 100, 0, ParamFlags.READWRITE) },
             });
             export const ServiceElement = createElementComponent<GApplicationProps<InstanceType<typeof Service>>>("ConsumerDocumentedService", Service);`;
-        expect(propDocumentation(directory.path, consumer, "ServiceElement")).toHaveProperty(
+        expect(propDocumentation(directory.path, consumer).ServiceElement?.[0]).toHaveProperty(
             "capacity",
             "Requests served at once.",
         );
+    });
+
+    it("shows what a built-in props type documents in place of the library's text", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const { props } = await readBuiltinElementsForDocs();
+        const consumer = Object.entries(props).map(([name, declared]) => {
+            const namespace = /^(?:Adw|Gtk)/.exec(name)?.[0].toLowerCase() ?? "gio";
+            const shown = `import("@gtkx/jsx/${namespace}").${name}Props`;
+            return `export declare const ${name}: (shown: ${shown}, declared: import("${declared.module}").${declared.export}) => void;`;
+        });
+        const documented = Object.entries(propDocumentation(directory.path, consumer.join("\n"))).flatMap(
+            ([name, [shown = {}, declared = {}]]) =>
+                Object.entries(declared)
+                    .filter(([prop, text]) => text !== "" && prop in shown)
+                    .map(([prop, text]) => ({ prop: `${name}.${prop}`, text, shown: shown[prop] })),
+        );
+        expect(documented.map(({ prop }) => prop)).toEqual(
+            expect.arrayContaining(["GtkMediaFile.file", "GtkWindow.transientFor"]),
+        );
+        expect(documented.filter(({ text, shown }) => shown !== text)).toEqual([]);
     });
 
     it("finds GIR files in the gir-1.0 directory under the introspection libdir", async () => {
