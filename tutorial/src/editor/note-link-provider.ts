@@ -70,26 +70,11 @@ class NoteLinkProviderBase extends GObject.Object implements GtkSource.Completio
         return ch === "[" && openLinkAt(iter)?.query === "";
     }
 
-    vfuncPopulateAsync(
-        context: GtkSource.CompletionContext,
-        cancellable: Gio.Cancellable | null,
-        callback: Gio.AsyncReadyCallback | null,
-    ): void {
+    vfuncPopulateAsync(context: GtkSource.CompletionContext): Promise<Gio.ListModel> {
         const model = Gio.ListStore.new(NoteLinkProposal);
         model.splice(0, 0, proposals(this.noteNames(), context));
-        const value = new GObject.Value();
-        value.init(Gio.ListStore);
-        value.setObject(model);
-        Gio.Task.new(this, cancellable, callback).returnValue(value);
-    }
 
-    vfuncPopulateFinish(result: Gio.AsyncResult): Gio.ListModel {
-        const [, model] = result instanceof Gio.Task ? result.propagateValue() : [false, null];
-        if (!(model instanceof Gio.ListStore)) {
-            throw new Error("Completion task returned no model");
-        }
-
-        return model;
+        return Promise.resolve(model);
     }
 
     vfuncRefilter(context: GtkSource.CompletionContext, model: Gio.ListModel): void {
