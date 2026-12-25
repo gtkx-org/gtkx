@@ -6023,7 +6023,7 @@ describe("generated bindings", () => {
         );
     });
 
-    it("reads read-only container properties by name through the descriptors their GIR declares", async () => {
+    it("reads read-only container properties by name as their GIR, or the getter it names, types them", async () => {
         using directory = createProject();
         const library = join(directory.path, "libgtkx-shelf.so");
         const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
@@ -6042,6 +6042,7 @@ describe("generated bindings", () => {
         ]);
         const property = (name: string, type: string) =>
             `<property name="${name}" writable="0" transfer-ownership="none">${type}</property>`;
+        const shelf = '<instance-parameter name="self"><type name="Shelf" c:type="GtkxShelf*"/></instance-parameter>';
         writeFileSync(
             join(directory.path, "Shelf-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6055,6 +6056,25 @@ describe("generated bindings", () => {
                    <constructor name="new" c:identifier="gtkx_shelf_new">
                      <return-value transfer-ownership="full"><type name="Shelf" c:type="GtkxShelf*"/></return-value>
                    </constructor>
+                   <method name="get_volumes" c:identifier="gtkx_shelf_get_volumes">
+                     <return-value transfer-ownership="full">
+                       <type name="GLib.List" c:type="GList*"><type name="GObject.Object"/></type>
+                     </return-value>
+                     <parameters>${shelf}</parameters>
+                   </method>
+                   <method name="add_volume" c:identifier="gtkx_shelf_add_volume">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       ${shelf}
+                       <parameter name="volume" transfer-ownership="none">
+                         <type name="GObject.Object" c:type="GObject*"/>
+                       </parameter>
+                     </parameters>
+                   </method>
+                   <property name="volumes" introspectable="0" transfer-ownership="none">
+                     <attribute name="org.gtk.Property.get" value="gtkx_shelf_get_volumes"/>
+                     <type/>
+                   </property>
                    ${property("items", '<array name="GLib.PtrArray"><type name="GObject.Object"/></array>')}
                    ${property("names", '<type name="GLib.List"><type name="utf8"/></type>')}
                    ${property("labels", '<type name="GLib.HashTable"><type name="utf8"/><type name="utf8"/></type>')}
@@ -6070,7 +6090,14 @@ describe("generated bindings", () => {
             const items: GObject.Object[] | null = GObject.getProperty(shelf, "items");
             const names: string[] | null = GObject.getProperty(shelf, "names");
             const labels = GObject.getProperty(shelf, "labels");
+            const readVolumes = (): GObject.Object[] => GObject.getProperty(shelf, "volumes");
+            const noVolumes = readVolumes();
+            const volume = new GObject.Object({});
+            shelf.addVolume(volume);
+            const volumes: GObject.Object[] = shelf.volumes;
             console.log(JSON.stringify({
+                noVolumes,
+                volumes: [readVolumes(), volumes].map((read) => read.map((item) => item === volume)),
                 items: items?.map((item) => item instanceof GObject.Object),
                 names,
                 labels: labels === null ? null : Object.fromEntries(labels),
@@ -6083,6 +6110,8 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({
+            noVolumes: [],
+            volumes: [[true], [true]],
             items: [true, true],
             names: ["first", "second"],
             labels: { mode: "shuffle" },

@@ -1,6 +1,6 @@
 /**
  * Renders React elements as GTK widgets: render roots, portals, and hooks for the application, windows,
- * GObject properties, signals, list models, frames, layout and GSettings.
+ * GObject properties, signals, list models, frames, layout, D-Bus and GSettings.
  *
  * @packageDocumentation
  */
@@ -20,6 +20,7 @@ export { SettingsProvider, type SettingsProviderProps } from "./components/setti
 export { useAfterLayout } from "./hooks/use-after-layout.js";
 export { useApplication } from "./hooks/use-application.js";
 export { useBindSetting } from "./hooks/use-bind-setting.js";
+export { useDBusObject } from "./hooks/use-dbus-object.js";
 export { useListModelItems } from "./hooks/use-list-model-items.js";
 export { useParentWindow } from "./hooks/use-parent-window.js";
 export { useProperty } from "./hooks/use-property.js";

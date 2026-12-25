@@ -12,6 +12,7 @@ import "@gtkx/react";
 import { once, registerClass } from "@gtkx/runtime";
 import { future } from "virtual:gtkx-config";
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { openConnection } from "../helpers/dbus.js";
 
 const SHAPES_XML = `<node>
   <!-- Every argument shape the helpers pack and unpack -->
@@ -94,6 +95,25 @@ const PLAYLIST_XML = `<node>
   </interface>
 </node>`;
 
+const DECK_XML = `<node>
+  <interface name="com.example.Deck">
+    <method name="Describe">
+      <arg type="s" name="title" direction="out"/>
+    </method>
+    <property name="Title" type="s" access="read"/>
+    <property name="Tracks" type="as" access="read"/>
+    <property name="Artwork" type="s" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="invalidates"/>
+    </property>
+    <property name="Position" type="x" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="false"/>
+    </property>
+    <property name="Identity" type="s" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="const"/>
+    </property>
+  </interface>
+</node>`;
+
 const LOCKS_XML = `<node>
   <interface name="com.example.Locks">
     <method name="Take">
@@ -134,20 +154,6 @@ afterEach(() => {
         cleanup();
     }
 });
-
-const openConnection = (): Promise<Gio.DBusConnection> => {
-    const address = process.env.DBUS_SESSION_BUS_ADDRESS;
-
-    if (address === undefined) {
-        throw new Error("The test needs its private session bus");
-    }
-
-    return Gio.DBusConnection.newForAddress(
-        address,
-        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
-        null,
-    );
-};
 
 const connect = async (): Promise<Gio.DBusConnection> => {
     const connection = await openConnection();
@@ -800,6 +806,48 @@ describe("exportDBusObject and createDBusProxy", () => {
         expect([await nameAt("/a"), await nameAt("/b"), sized.Size]).toEqual(["first", "second", 5]);
         second[Symbol.dispose]();
         expect([await nameAt("/a"), await nameAt("/b")]).toEqual(["first", null]);
+    });
+
+    it("replaces the implementation and reports the values that differ in one signal", async () => {
+        const service = await connect();
+        const createDeck = (title: string, position: number, tracks = ["first"]) => ({
+            Describe: () => title,
+            Title: title,
+            Tracks: tracks,
+            Artwork: `${title}.png`,
+            Position: position,
+            Identity: `Deck ${position}`,
+        });
+        const deck = Gio.exportDBusObject(service, "/a", DECK_XML, "com.example.Deck", createDeck("Mix", 1));
+        disposeAfterTest(deck);
+        const proxy = await Gio.createDBusProxy(
+            await connect(),
+            service.getUniqueName(),
+            "/a",
+            DECK_XML,
+            "com.example.Deck",
+        );
+        const changes: unknown[] = [];
+        proxy.connect("g-properties-changed", (changed, invalidated) => {
+            changes.push([changed.recursiveUnpack(), invalidated]);
+        });
+
+        deck.setImplementation(createDeck("Mix", 2));
+        deck.setImplementation(createDeck("Live", 3));
+        deck.setImplementation(createDeck("Live", 3, ["first", "second"]));
+        const untyped: Gio.DBusExportedObject = deck;
+        expect(() => {
+            untyped.setImplementation({ ...createDeck("Refused", 4), Tracks: 5 });
+        }).toThrow(TypeError);
+        expect(() => {
+            untyped.setImplementation({ Title: "Refused" });
+        }).toThrow(TypeError);
+
+        await expect(proxy.Describe()).resolves.toBe("Live");
+        expect(changes).toEqual([
+            [{ Title: "Live" }, ["Artwork"]],
+            [{ Tracks: ["first", "second"] }, []],
+        ]);
     });
 
     it("rejects malformed XML, a missing interface, an invalid path and an incomplete implementation", async () => {

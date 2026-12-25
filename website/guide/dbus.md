@@ -82,6 +82,45 @@ The application element registers the app on the session bus under its applicati
 
 A method that replies with the path of an object that a component exports, such as a new session, must set the state that renders the component inside [`flushSync`](/reference/@gtkx/react/index/functions/flushSync). Otherwise, the client can receive the path before the object exists.
 
+### Following props and state
+
+When the values of the interface come from props or state, export the object with [`useDBusObject`](/reference/@gtkx/react/index/functions/useDBusObject) instead. It takes the methods and the readable properties on each render:
+
+```tsx [src/components/counter-service.tsx]
+import { useApplication, useDBusObject } from "@gtkx/react";
+import { COUNTER_XML } from "../counter-interface.js";
+
+type CounterServiceProps = {
+    value: number;
+    onValueChanged: (value: number) => void;
+};
+
+export const CounterService = ({
+    value,
+    onValueChanged,
+}: CounterServiceProps) => {
+    const application = useApplication();
+
+    useDBusObject(
+        application.getDbusConnection(),
+        "/com/example/Counter",
+        COUNTER_XML,
+        "com.example.Counter",
+        {
+            Increment(step) {
+                onValueChanged(value + step);
+                return value + step;
+            },
+            Value: value,
+        },
+    );
+
+    return null;
+};
+```
+
+A commit that changes values reports them to clients in one `PropertiesChanged` signal. The state that a method sets is committed before the client gets the reply, so a method here needs no `flushSync`.
+
 ### When D-Bus starts the app
 
 With [`deploy.isDbusActivatable`](/guide/advanced-packaging#desktop-actions), a call to the app's bus name launches the app [without activating it](/guide/application-lifecycle#work-without-a-window), so an object exported from the application element's children does not exist until the user opens the app. Render the component in `startupChildren` to export the object in every launch:
@@ -278,13 +317,13 @@ export const exportTabs = (connection: Gio.DBusConnection, managerPath: string) 
 
 ## Consuming a service
 
-`Gio.createDBusProxy(connection, busName, objectPath, xml, interfaceName, options)` resolves with a `Gio.DBusProxy` that has a method for each D-Bus method and a property for each readable D-Bus property. A method takes the `in` arguments and resolves with the `out` arguments, as an implementation returns them. A property reads the proxy's cached value, which `g-properties-changed` reports when it changes, and `setRemoteProperty` writes one. Each D-Bus signal arrives as the detailed signal `g-signal::<name>`, and its parameters unpack with the signal's signature in parentheses:
+`Gio.createDBusProxy(connection, busName, objectPath, xml, interfaceName, options)` resolves with a `Gio.DBusProxy` that has a method for each D-Bus method and a property for each readable D-Bus property. A method takes the `in` arguments and resolves with the `out` arguments, as an implementation returns them. A property reads the proxy's cached value, [`useProperty`](/guide/native-state#following-a-property) follows it in a component, and `setRemoteProperty` writes it:
 
 ```tsx [src/components/counter-button.tsx]
 import * as Gio from "@gtkx/gi/gio";
 import { GtkButton } from "@gtkx/jsx/gtk";
-import { useSignal } from "@gtkx/react";
-import { use, useState } from "react";
+import { useProperty } from "@gtkx/react";
+import { use } from "react";
 import { COUNTER_XML } from "../counter-interface.js";
 
 const createCounter = async () =>
@@ -300,16 +339,11 @@ const counterPromise = createCounter();
 
 export const CounterButton = () => {
     const counter = use(counterPromise);
-    const [value, setValue] = useState(counter.Value);
-
-    useSignal(counter, "g-signal::Changed", (_sender, _signal, parameters) => {
-        const [changed] = parameters.deepUnpack<"(u)">();
-        setValue(changed);
-    });
+    const value = useProperty(counter, "Value");
 
     return (
         <GtkButton
-            label={`Count: ${value}`}
+            label={`Count: ${value ?? "unknown"}`}
             onClicked={() => counter.Increment(1, { timeoutMsec: 5_000 })}
         />
     );
@@ -318,7 +352,16 @@ export const CounterButton = () => {
 
 Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy. The component holds the proxy while it is mounted. A proxy that no code can reach any more [loses its handlers](/guide/native-state#connecting-a-signal).
 
-`connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to these signals as they do to any other. The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair; take its descriptors with `stealFds()` as well.
+Each D-Bus signal arrives as the detailed signal `g-signal::<name>`, and its parameters unpack with the signal's signature in parentheses. `connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to it as they do to any other:
+
+```ts
+useSignal(counter, "g-signal::Changed", (_sender, _signal, parameters) => {
+    const [value] = parameters.deepUnpack<"(u)">();
+    onChanged(value);
+});
+```
+
+The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair; take its descriptors with `stealFds()` as well.
 
 A failed call rejects with a `GLib.Error`, and `Gio.DBusError.getRemoteError(error)` returns its D-Bus error name. A reply whose type the XML does not declare rejects as well. `createDBusProxy` throws when the XML is malformed or does not declare the interface, when the bus name, the path or the interface name is invalid, and when a D-Bus member has the name of a `Gio.DBusProxy` member, such as a method called `call`.
 

@@ -1,5 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkDrawingArea, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
 import { useAfterLayout } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { useState } from "react";
@@ -33,6 +33,29 @@ const Rows = ({ target, reveal }: { target: number; reveal: Reveal }) => {
                     <GtkButton key={index} label={`Row ${index}`} ref={index === target ? setRow : undefined} />
                 ))}
             </GtkBox>
+        </GtkScrolledWindow>
+    );
+};
+
+type TimelineProps = { zoom: number; offset: number; runs: [offset: number, width: number][] };
+
+const Timeline = ({ zoom, offset, runs }: TimelineProps) => {
+    const [area, setArea] = useState<Gtk.DrawingArea | null>(null);
+    const [scrolled, setScrolled] = useState<Gtk.ScrolledWindow | null>(null);
+
+    useAfterLayout(
+        area,
+        (content) => {
+            const hadjustment = scrolled?.getHadjustment();
+            hadjustment?.setValue(offset);
+            runs.push([hadjustment?.getValue() ?? 0, content.getWidth()]);
+        },
+        [offset],
+    );
+
+    return (
+        <GtkScrolledWindow ref={setScrolled} widthRequest={200} heightRequest={120}>
+            <GtkDrawingArea ref={setArea} contentWidth={2000 * zoom} contentHeight={100} />
         </GtkScrolledWindow>
     );
 };
@@ -90,5 +113,24 @@ describe("useAfterLayout", () => {
 
         expect(revealed.map(([label]) => label)).toEqual(["Row 3", "Row 7"]);
         expect(revealed.every(([, height]) => height > 0)).toBe(true);
+    });
+
+    it("runs again after GTK lays out each commit that changes a dependency", async () => {
+        const runs: [offset: number, width: number][] = [];
+        const { rerender } = await render(<Timeline zoom={1} offset={100} runs={runs} />);
+        await waitFor(() => {
+            expect(runs).toHaveLength(1);
+        });
+
+        await rerender(<Timeline zoom={1} offset={100} runs={runs} />);
+        await rerender(<Timeline zoom={4} offset={6400} runs={runs} />);
+        await waitFor(() => {
+            expect(runs).toHaveLength(2);
+        });
+
+        expect(runs).toEqual([
+            [100, 2000],
+            [6400, 8000],
+        ]);
     });
 });

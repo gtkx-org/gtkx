@@ -3,16 +3,21 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 
 type ObjectValueCache<T extends object, V> = {
     object: T | null;
-    signal: string;
+    key: string;
     value: V;
     isStale: boolean;
 };
 
+/**
+ * Returns what `read` reads off `object`, reading it again when the object emits `signal` or when `key` changes, which
+ * names the value among those the signal reports.
+ */
 function useObjectValue<T extends object, V>(
     object: T | null | undefined,
     signal: string,
     read: (object: T | null) => V,
     isEqual: (previous: V, next: V) => boolean = Object.is,
+    key: string = signal,
 ): V {
     const resolved = object ?? null;
     const cacheRef = useRef<ObjectValueCache<T, V> | null>(null);
@@ -45,7 +50,7 @@ function useObjectValue<T extends object, V>(
 
     const getSnapshot = (): V => {
         const cache = cacheRef.current;
-        const isSameSource = cache !== null && cache.object === resolved && cache.signal === signal;
+        const isSameSource = cache !== null && cache.object === resolved && cache.key === key;
 
         if (isSameSource && !cache.isStale) {
             return cache.value;
@@ -53,7 +58,7 @@ function useObjectValue<T extends object, V>(
 
         const next = read(resolved);
         const value = isSameSource && isEqual(cache.value, next) ? cache.value : next;
-        cacheRef.current = { object: resolved, signal, value, isStale: false };
+        cacheRef.current = { object: resolved, key, value, isStale: false };
 
         return value;
     };
