@@ -119,8 +119,10 @@ import {
     canAcceptText,
     enclosingHost,
     flushTextHosts,
+    hasUnsettledHistory,
     markTextDirty,
     releaseTextResource,
+    settleHistory,
     textRestrictionError,
     validateAnchorMoves,
     validateContentMix,
@@ -459,6 +461,7 @@ const restoreAfterEvent = (): void => {
     controlledRestore.isScheduled = false;
     reconciler.flushSyncWork();
     restoreControlledProps();
+    settleHistory();
 };
 
 /**
@@ -474,7 +477,7 @@ const isMutatingTree = (): boolean => treeMutation.isRunning;
 const dispatchEvent: Dispatch = (fn) => {
     const result = priority.withDiscrete(fn);
 
-    if (hasControlledChanges() && !controlledRestore.isScheduled) {
+    if ((hasControlledChanges() || hasUnsettledHistory()) && !controlledRestore.isScheduled) {
         controlledRestore.isScheduled = true;
         queueMicrotask(restoreAfterEvent);
     }

@@ -102,6 +102,7 @@ import {
     markTextDirty,
     replaceBufferText,
     TEXT_PROP,
+    watchHistory,
     writeEditableText,
 } from "./text.js";
 
@@ -621,26 +622,7 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     }
 
     applyWrite(TEXT_PROP, () => {
-        keepingBufferSelection(buffer, () => {
-            buffer.beginIrreversibleAction();
-            const change = replaceBufferText(buffer, text);
-            buffer.endIrreversibleAction();
-
-            return change;
-        });
-    });
-};
-
-/** Writes `text` to `buffer` as one user action, which its undo history records instead of clearing. */
-const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
-    applyWrite(TEXT_PROP, () => {
-        keepingBufferSelection(buffer, () => {
-            buffer.beginUserAction();
-            const change = replaceBufferText(buffer, text);
-            buffer.endUserAction();
-
-            return change;
-        });
+        keepingBufferSelection(buffer, () => replaceBufferText(buffer, text));
     });
 };
 
@@ -1680,6 +1662,8 @@ const commitElement = (node: ElementNode): void => {
         mountingWindows.add(node);
     }
 
+    watchHistory(node);
+
     if (node.content.length > 0) {
         markTextDirty(node);
     }
@@ -1792,8 +1776,7 @@ const writeControlledValue = (node: ElementNode, name: string, value: unknown): 
             writeValue(node.object, name, value);
         });
     } else {
-        const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
-        write(node.object, value as string);
+        applyBufferText(node.object, value as string);
     }
 };
 
