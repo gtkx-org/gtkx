@@ -5,7 +5,7 @@ import {
     RETURN_ARRAY_LENGTH_OVERRIDES,
 } from "./array-length-overrides.js";
 import { PARAMETER_C_TYPE_OVERRIDES } from "./c-type-overrides.js";
-import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
+import { PARAMETER_CLOSURE_HANDLERS, PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
 import {
     type DirectionOverride,
@@ -17,7 +17,7 @@ import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
 import { HIDDEN_SYMBOLS, LOOKED_UP_CALLBACKS, UNUSABLE_CALLBACK_SYMBOLS } from "./hidden-symbols.js";
 import { IGNORED_TRUST_PARAMETERS } from "./ignored-trust-parameters.js";
-import { NULLABILITY_OVERRIDES, V3_NULLABLE_RESULTS } from "./nullability-overrides.js";
+import { NULLABILITY_OVERRIDES, V3_NULLABLE_HANDLER_VALUES, V3_NULLABLE_RESULTS } from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import {
     type GirCallable,
@@ -64,7 +64,8 @@ const applyReturnOverrides = (
     returnValue.nullable =
         NULLABILITY_OVERRIDES.get(key) ??
         (returnValue.nullable ||
-            (context.hasNullableReturns && (V3_NULLABLE_RESULTS.has(key) || isNullDocumented(node))));
+            (context.hasNullableReturns && (V3_NULLABLE_RESULTS.has(key) || isNullDocumented(node))) ||
+            (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
 };
 
 const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]> = {
@@ -88,7 +89,9 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
         parameter.isNeverNull = NULLABILITY_OVERRIDES.get(key) === false;
         parameter.nullable =
             NULLABILITY_OVERRIDES.get(key) ??
-            (parameter.nullable || (context.hasNullableReturns && V3_NULLABLE_RESULTS.has(key)));
+            (parameter.nullable ||
+                (context.hasNullableReturns && V3_NULLABLE_RESULTS.has(key)) ||
+                (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
         parameter.isSizeOrAll = SIZE_OR_ALL_PARAMETERS.has(key);
         parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
         parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
@@ -212,10 +215,16 @@ const applyReleasedParameters = (fn: GirFunction): void => {
 
 const applyClosureSignatures = (fn: GirFunction, context: ParseContext): void => {
     for (const parameter of fn.parameters) {
-        const signature = PARAMETER_CLOSURE_SIGNATURES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
+        const key = `${fn.cIdentifier ?? ""}:${parameter.name}`;
+        const signature = PARAMETER_CLOSURE_SIGNATURES.get(key);
+        const handler = context.hasExactHandlers ? PARAMETER_CLOSURE_HANDLERS.get(key) : undefined;
 
         if (signature !== undefined) {
             parameter.closureSignature = context.findType(signature);
+        }
+
+        if (handler !== undefined) {
+            parameter.closureHandler = context.findType(handler);
         }
     }
 };

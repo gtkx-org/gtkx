@@ -1,15 +1,21 @@
+import type { Variant } from "@gtkx/gi/glib";
 import {
     type AnyClass,
     type ClosureCallback,
     disconnectSignal,
     type NativeInstance,
+    TYPE_OBJECT as objectType,
+    TYPE_PARAM as paramType,
     type TypedClass,
     type TypedEnum,
+    type TypedGType,
+    TYPE_VARIANT as variantType,
 } from "@gtkx/runtime";
 import { addWrapperHandler, borrowsEmitter, getHandle, overrideSignalClassClosure } from "@gtkx/runtime/internal";
 import {
     type Closure,
     type Object as GObjectObject,
+    type ParamSpec,
     signalConnectClosure as connectClosure,
     signalConnectClosureById as connectClosureById,
     signalOverrideClassClosure as overrideClassClosure,
@@ -31,8 +37,6 @@ export {
     TYPE_INVALID,
     TYPE_LONG,
     TYPE_NONE,
-    TYPE_OBJECT,
-    TYPE_PARAM,
     TYPE_POINTER,
     TYPE_STRING,
     TYPE_UCHAR,
@@ -40,7 +44,6 @@ export {
     TYPE_UINT64,
     TYPE_ULONG,
     TYPE_UNICHAR,
-    TYPE_VARIANT,
 } from "@gtkx/runtime";
 export { disconnectSignal as signalDisconnect } from "@gtkx/runtime";
 export {
@@ -51,6 +54,13 @@ export {
     undeclared,
 } from "@gtkx/runtime/internal";
 export * from "./gobject.js";
+
+/** GType tag for the base GObject type. */
+export const TYPE_OBJECT: TypedGType<GObjectObject> = objectType;
+/** GType tag for the base GParam type. */
+export const TYPE_PARAM: TypedGType<ParamSpec> = paramType;
+/** GType tag for GVariant. */
+export const TYPE_VARIANT: TypedGType<Variant> = variantType;
 
 /**
  * Disconnects the handler connected to `instance` under `handlerId`, such as an id that `GObject.signalConnect` or the

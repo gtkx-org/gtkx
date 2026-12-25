@@ -122,7 +122,7 @@ const Counter = registerClass(CounterBase, { typeName: "ExampleCounter" });
 
 `registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body.
 
-Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
+With [`future.v3ExactHandlerTypes`](/guide/upgrading-to-3), handlers and `emit` take their types from `paramTypes`; without it, annotate the parameters of your handlers. Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
 
 ### Default handlers
 

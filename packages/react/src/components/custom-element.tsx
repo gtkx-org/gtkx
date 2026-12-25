@@ -5,11 +5,24 @@ import type {
     TypedSignalHandler,
 } from "@gtkx/runtime/internal";
 import type { ReactNode, Ref } from "react";
-import { type AnyClass, getClassType, TYPE_INVALID, typeFromName, typeName } from "@gtkx/runtime";
+import {
+    type AnyClass,
+    type FutureTypes,
+    getClassType,
+    type SignalArguments,
+    TYPE_INVALID,
+    typeFromName,
+    typeName,
+} from "@gtkx/runtime";
 import { isUnregisteredClass, unregisteredLabel } from "@gtkx/runtime/internal";
 import * as internal from "../internal.js";
 import { findComponent } from "../reconciler/metadata.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
+
+/** The handler of a declared signal, which the element also passes the object that emits it. */
+type RegisteredSignalHandler<Self, Name extends string> = "v3ExactHandlerTypes" extends keyof FutureTypes
+    ? (...args: [...args: SignalArguments<Self, Name>, self: Self]) => unknown
+    : TypedSignalHandler<Self, Name>;
 
 /** Props for the properties, with their notifications, and signals that registering `Self`'s class declared. */
 type RegisteredElementProps<Self, K extends keyof Self = RegisteredPropertyName<Self> & keyof Self> = {
@@ -21,7 +34,7 @@ type RegisteredElementProps<Self, K extends keyof Self = RegisteredPropertyName<
         | undefined;
 } & {
     [Name in RegisteredSignalName<Self> as `on${Capitalize<Camelized<Name>>}`]?:
-        | TypedSignalHandler<Self, Name>
+        | RegisteredSignalHandler<Self, Name>
         | undefined;
 };
 

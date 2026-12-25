@@ -1,4 +1,5 @@
 import type { Descriptor } from "./descriptor-types.js";
+import type { FutureTypes } from "./future-types.js";
 import { bind } from "./bind.js";
 import {
     type ArrayDescriptor,
@@ -36,6 +37,17 @@ type TypedEnum = {
     readonly [enumTypeTag]: true;
 };
 
+/**
+ * A GType whose values are `TValue` in JavaScript, as the `GObject.TYPE_*` constants are typed under
+ * `future.v3ExactHandlerTypes`. Without the flag it is a `bigint`.
+ */
+type TypedGType<TValue> = "v3ExactHandlerTypes" extends keyof FutureTypes
+    ? bigint & {
+          /** Type-level slot holding the type of the GType's values; no GType ever carries it. */
+          readonly __value__?: TValue;
+      }
+    : bigint;
+
 type ResolvableKind = "enum" | "flags" | "boxed" | "matchInfo" | "fundamental" | "array";
 type ResolvableDescriptor = Extract<Descriptor, { kind: ResolvableKind }>;
 
@@ -62,35 +74,35 @@ const TYPE_NONE: bigint = typeFromName("void");
 /** GType tag for the base GInterface type. */
 const TYPE_INTERFACE: bigint = typeFromName("GInterface");
 /** GType tag for `gchar` (signed 8-bit integer). */
-const TYPE_CHAR: bigint = typeFromName("gchar");
+const TYPE_CHAR: TypedGType<number> = typeFromName("gchar");
 /** GType tag for `guchar` (unsigned 8-bit integer). */
-const TYPE_UCHAR: bigint = typeFromName("guchar");
+const TYPE_UCHAR: TypedGType<number> = typeFromName("guchar");
 /** GType tag for `gboolean`. */
-const TYPE_BOOLEAN: bigint = typeFromName("gboolean");
+const TYPE_BOOLEAN: TypedGType<boolean> = typeFromName("gboolean");
 /** GType tag for `gint`. */
-const TYPE_INT: bigint = typeFromName("gint");
+const TYPE_INT: TypedGType<number> = typeFromName("gint");
 /** GType tag for `guint`. */
-const TYPE_UINT: bigint = typeFromName("guint");
+const TYPE_UINT: TypedGType<number> = typeFromName("guint");
 /** GType tag for `glong`. */
-const TYPE_LONG: bigint = typeFromName("glong");
+const TYPE_LONG: TypedGType<bigint> = typeFromName("glong");
 /** GType tag for `gulong`. */
-const TYPE_ULONG: bigint = typeFromName("gulong");
+const TYPE_ULONG: TypedGType<bigint> = typeFromName("gulong");
 /** GType tag for `gint64`. */
-const TYPE_INT64: bigint = typeFromName("gint64");
+const TYPE_INT64: TypedGType<bigint> = typeFromName("gint64");
 /** GType tag for `guint64`. */
-const TYPE_UINT64: bigint = typeFromName("guint64");
+const TYPE_UINT64: TypedGType<bigint> = typeFromName("guint64");
 /** GType tag for the base GEnum type. */
-const TYPE_ENUM: bigint = typeFromName("GEnum");
+const TYPE_ENUM: TypedGType<number> = typeFromName("GEnum");
 /** GType tag for the base GFlags type. */
-const TYPE_FLAGS: bigint = typeFromName("GFlags");
+const TYPE_FLAGS: TypedGType<number> = typeFromName("GFlags");
 /** GType tag for `gfloat`. */
-const TYPE_FLOAT: bigint = typeFromName("gfloat");
+const TYPE_FLOAT: TypedGType<number> = typeFromName("gfloat");
 /** GType tag for `gdouble`. */
-const TYPE_DOUBLE: bigint = typeFromName("gdouble");
+const TYPE_DOUBLE: TypedGType<number> = typeFromName("gdouble");
 /** GType tag for `gchararray` (a nul-terminated C string). */
-const TYPE_STRING: bigint = typeFromName("gchararray");
+const TYPE_STRING: TypedGType<string> = typeFromName("gchararray");
 /** GType tag for `gpointer` (an opaque pointer). */
-const TYPE_POINTER: bigint = typeFromName("gpointer");
+const TYPE_POINTER: TypedGType<null> = typeFromName("gpointer");
 /** GType tag for the base GBoxed type. */
 const TYPE_BOXED: bigint = typeFromName("GBoxed");
 /** GType tag for the base GParam type. */
@@ -98,11 +110,11 @@ const TYPE_PARAM: bigint = typeFromName("GParam");
 /** GType tag for the base GObject type. */
 const TYPE_OBJECT: bigint = typeFromName("GObject");
 /** GType tag for a GType value itself. */
-const TYPE_GTYPE: bigint = typeFromName("GType");
+const TYPE_GTYPE: TypedGType<bigint> = typeFromName("GType");
 /** GType tag for GVariant. */
 const TYPE_VARIANT: bigint = typeFromName("GVariant");
 /** GType tag for a Unicode character stored as `guint`. */
-const TYPE_UNICHAR: bigint = typeFromName("guint");
+const TYPE_UNICHAR: TypedGType<number> = typeFromName("guint");
 const getErrorType: () => bigint = lazyType("GError");
 const getMatchInfoType = lazyType("GtkxMatchInfo");
 const getStrvType = (): bigint => resolveType(LIB, "g_strv_get_type");
@@ -367,4 +379,5 @@ export {
     resolveDescriptorType,
     type TypedClass,
     type TypedEnum,
+    type TypedGType,
 };

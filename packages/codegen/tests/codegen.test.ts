@@ -9042,12 +9042,166 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it.each([false, true])(
+        "types the handlers of declared signals from paramTypes under future.v3ExactHandlerTypes: %s",
+        async (isOn) => {
+            using directory = createProject();
+            const { gi, jsx } = resolveStore(directory.path);
+            if (jsx === null) throw new Error("JSX store was not resolved");
+            await runCodegen({
+                libraries: ["Gtk-4.0"],
+                girPath: resolveGirPath(undefined, directory.path),
+                gi,
+                jsx,
+                future: { v3ExactHandlerTypes: isOn },
+            });
+            const refused = [
+                "grid.connect('grid-resized', (columns) => { const label: string = columns; return label; });",
+                "grid.on('grid-resized', (columns: string) => columns);",
+                "grid.connect('paste-requested', (text, extra) => [text, extra]);",
+                "signalConnect(grid, 'grid-resized', (columns: string) => columns);",
+                "useSignal(grid, 'grid-resized', (columns) => { const label: string = columns; return label; });",
+                "grid.emit('grid-resized', 'wide', 2);",
+                "grid.emit('grid-resized', 1);",
+                "grid.emit('paste-requested', null);",
+                "createElement(GridElement, { onPasteRequested: (text: number) => text });",
+                "createElement(GridElement, { onPasteRequested: (text, self: Button) => [text, self] });",
+            ];
+            const exact = [
+                "grid.connect('grid-resized', (columns, rows) => rows.toFixed() + columns.toFixed());",
+                "grid.on('paste-requested', (text) => text.length).once('paste-requested', (text) => text.length);",
+                "grid.connect('paste-requested::plain', (text) => text.length);",
+                "grid.connect('moved', (id, align, widget, color) => [id + 1n, align === Align.END, widget.getWidth(), color.red]);",
+                "grid.connect('described', (value, note, item) => [value.unpack(), note?.length, item.notify('name')]);",
+                "grid.connect('turned', (gravity) => gravity.toFixed());",
+                "useSignal(grid, 'grid-resized', (columns, rows) => rows.toFixed() + columns.toFixed());",
+                "createElement(GridElement, { onGridResized: (columns, rows, self) => self.getWidth() * columns * rows + self.gap });",
+                "createElement(GridElement, { onPasteRequested: (text, self) => [text.length, self.gap] });",
+                "createElement(GridElement, { onCleared: (self) => self.gap });",
+            ];
+            const consumer = `import { createElement } from "react";
+            import { RGBA } from "@gtkx/gi/gdk";
+            import { Variant } from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import { signalConnect } from "@gtkx/gi/gobject";
+            import { Align, type Button, Widget } from "@gtkx/gi/gtk";
+            import { Gravity } from "@gtkx/gi/pango";
+            import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
+            import { createElementComponent, useSignal } from "@gtkx/react";
+            import { registerClass, type SignalClass, type SignalSpec, type TypedGType, withSignals } from "@gtkx/runtime";
+            class GridBase extends withSignals(Widget, {
+                "grid-resized": { paramTypes: [GObject.TYPE_INT, GObject.TYPE_INT] },
+                cleared: {},
+            }) {
+                gap = 0;
+                resize(columns: number, rows: number): void {
+                    this.connect("grid-resized", (width: number, height: number) => width * height);
+                    this.emit("grid-resized", columns, rows);
+                    this.emit("cleared");
+                }
+            }
+            export const Grid = registerClass(GridBase, {
+                typeName: "ConsumerGrid",
+                signals: {
+                    "paste-requested": { flags: GObject.SignalFlags.DETAILED, paramTypes: [GObject.TYPE_STRING] },
+                    moved: { paramTypes: [GObject.TYPE_INT64, Align, Widget, RGBA] },
+                    turned: { paramTypes: [Gravity] },
+                    described: {
+                        paramTypes: [
+                            GObject.TYPE_VARIANT,
+                            GObject.TYPE_STRING as TypedGType<string | null>,
+                            GObject.TYPE_OBJECT,
+                        ],
+                    },
+                    opaque: { paramTypes: [GObject.typeFromName("GStrv")] },
+                },
+            });
+            export type Grid = InstanceType<typeof Grid>;
+            export const GridElement = createElementComponent<GtkWidgetProps<Grid>>("ConsumerGrid", Grid);
+            const grid = new Grid();
+            grid.connect("grid-resized", (columns: number, rows: number) => columns * rows);
+            grid.connect("grid-resized", () => {});
+            grid.connect("moved", (id: bigint, align: Align) => [id, align]);
+            grid.emit("moved", 1, Align.END, grid, new RGBA());
+            grid.emit("moved", 1n, Align.END, grid, new RGBA());
+            grid.emit("described", new Variant("s", "a"), null, grid);
+            grid.emit("opaque", ["a"]);
+            signalConnect(grid, "paste-requested", (text: string) => text.length);
+            export const useGrid = (current: Grid | null): void => {
+                useSignal(current, "grid-resized", (columns: number, rows: number) => columns * rows);
+                useSignal(current, "paste-requested", (text?: string) => text, { isImmediate: true });
+            };
+            createElement(GridElement, { onPasteRequested: (text: string, self: Widget) => [text, self] });
+            declare const wideSignals: Record<string, { paramTypes?: bigint[] }>;
+            const Wide = registerClass(class extends GObject.Object {}, { typeName: "ConsumerWide", signals: wideSignals });
+            new Wide().connect("anything", (...values) => values.length);
+            new Wide().emit("anything", 1, "two");
+            declare const Named: SignalClass<typeof Widget, Record<"named", SignalSpec>>;
+            export const connectNamed = (named: InstanceType<typeof Named>) => named.connect("named", () => {});
+            ${[...expectedLines(refused, !isOn), ...expectedLines(exact, isOn)].join("\n")}`;
+            expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+        },
+    );
+
+    it.each([false, true])(
+        "types the functions that GIO invokes as closures under future.v3ExactHandlerTypes: %s",
+        async (isOn) => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+            await runCodegen({
+                libraries: ["Gio-2.0"],
+                girPath: resolveGirPath(undefined, directory.path),
+                gi,
+                future: { v3ExactHandlerTypes: isOn },
+            });
+            const refused = [
+                "Gio.busOwnName(SESSION, NAME, OWN, (connection: Gio.Settings) => connection, null, null);",
+                "Gio.busOwnName(SESSION, NAME, OWN, null, null, (connection: Gio.DBusConnection) => connection);",
+                "Gio.busWatchName(SESSION, NAME, WATCH, (connection, name) => { const count: number = name; }, null);",
+                "bus.registerObject('/a', info, null, () => 'text', null);",
+                "settings.bindWithMapping('key', target, 'name', GET, () => 'text', null);",
+            ];
+            const exact = [
+                "Gio.busOwnName(SESSION, NAME, OWN, (connection, name) => [connection.getUniqueName(), name.length], null, null);",
+                "Gio.busOwnName(SESSION, NAME, OWN, null, (connection) => connection.close(null), (connection, name) => connection?.close(null) ?? name.length);",
+                "Gio.busOwnNameOnConnection(bus, NAME, OWN, (connection) => connection.getUniqueName(), (connection) => connection?.getUniqueName());",
+                "Gio.busWatchName(SESSION, NAME, WATCH, (connection, name, owner) => [connection.getUniqueName(), owner.length], (connection) => connection?.getUniqueName());",
+                "Gio.busWatchNameOnConnection(bus, NAME, WATCH, (connection, name, owner) => owner.length, (connection, name) => name.length);",
+                "bus.registerObject('/a', info, (bus, sender, path, iface, method, args, call) => call.returnValue(method === 'Get' ? args : null), null, null);",
+                "bus.registerObject('/a', info, null, (bus, sender, path, iface, name) => name.length > 0 ? new Variant('s', path) : null, null);",
+                "bus.registerObject('/a', info, null, null, (bus, sender, path, iface, name, value) => value.getString()[0] === name);",
+                "bus.registerObjectWithClosures2('/a', info, (bus, sender, path, iface, method, args, call) => call.returnValue(args), null, null);",
+                "bus.registerObjectWithClosures2('/a', info, null, (bus, sender, path) => new Variant('s', path), (bus, sender, path, iface, name, value) => value.isContainer());",
+                "settings.bindWithMapping('key', target, 'name', GET, (value, variant) => { value.setString(variant.getString()[0]); return true; }, null);",
+                "settings.bindWithMapping('key', target, 'name', GET, null, (value, type) => type.isBasic() ? new Variant('s', value.getString() ?? '') : null);",
+            ];
+            const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import { Variant } from "@gtkx/gi/glib";
+            import type { Object as GObject, Value } from "@gtkx/gi/gobject";
+            const SESSION = Gio.BusType.SESSION;
+            const NAME = "org.example.Ping";
+            const OWN = Gio.BusNameOwnerFlags.NONE;
+            const WATCH = Gio.BusNameWatcherFlags.NONE;
+            const GET = Gio.SettingsBindFlags.GET;
+            declare const bus: Gio.DBusConnection;
+            declare const info: Gio.DBusInterfaceInfo;
+            declare const settings: Gio.Settings;
+            declare const target: GObject;
+            Gio.busOwnName(SESSION, NAME, OWN, (connection: Gio.DBusConnection, name: string) => [connection, name], null, null);
+            Gio.busWatchName(SESSION, NAME, WATCH, () => {}, (connection: Gio.DBusConnection | null) => connection);
+            settings.bindWithMapping("key", target, "name", GET, (value: Value, variant: Variant) => value.getString() === "" || variant.isContainer(), null);
+            ${[...expectedLines(refused, !isOn), ...expectedLines(exact, isOn)].join("\n")}`;
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
+
     it.each([
         "v3ExactNavigationTypes",
         "v3TypedFormChoices",
         "v3OptionalSchemaPath",
         "v3ExactItemIds",
         "v3ExactPropTypes",
+        "v3ExactHandlerTypes",
     ] as const)("declares future.%s to the types of GTKX's packages", async (flag) => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

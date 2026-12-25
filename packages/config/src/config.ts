@@ -839,6 +839,25 @@ type FutureOptions = {
      * `Gio.Task`, and a second method returns the task's result
      */
     v3AsyncVfuncs?: boolean | undefined;
+    /**
+     * Whether handlers have the types of the arguments they receive:
+     *
+     * - A signal declared with `withSignals` or the `signals` option of `registerClass` takes its types from
+     *   `paramTypes`, in `connect`, `useSignal`, `emit` and the `on…` prop of the class's element, which also passes the
+     *   element's object. `GObject.TYPE_INT` stands for a `number`, and a class or an enumeration for its own values.
+     *   For an argument that can be `null`, or a GType that carries no type, say what it holds, as in
+     *   `GObject.TYPE_STRING as TypedGType<string | null>` with the `TypedGType` of `@gtkx/runtime`.
+     * - The functions given to `Gio.busOwnName`, `Gio.busWatchName`, `Gio.DBusConnection.registerObject` and
+     *   `Gio.Settings.bindWithMapping` have typed parameters. The connection is `null` for a name that is lost or
+     *   vanishes with it.
+     *
+     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
+     * a pnpm workspace, must set it alike.
+     *
+     * @defaultValue `false`: the parameters of these handlers are `never` unless you annotate them, which nothing
+     * checks, and `emit` takes any arguments for a declared signal
+     */
+    v3ExactHandlerTypes?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -890,6 +909,7 @@ type ResolvedConfig = {
         v3ExactPropTypes: boolean;
         v3InvalidTextErrors: boolean;
         v3AsyncVfuncs: boolean;
+        v3ExactHandlerTypes: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1081,6 +1101,7 @@ const futureSchema = z.strictObject({
     v3ExactPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3InvalidTextErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3AsyncVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ExactHandlerTypes: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1282,6 +1303,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ExactPropTypes: config.future?.v3ExactPropTypes === true,
         v3InvalidTextErrors: config.future?.v3InvalidTextErrors === true,
         v3AsyncVfuncs: config.future?.v3AsyncVfuncs === true,
+        v3ExactHandlerTypes: config.future?.v3ExactHandlerTypes === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

@@ -47,6 +47,8 @@ type ParseContext = {
     hasNullableReturns: boolean;
     /** Whether `future.v3ExactOutputTypes` is on. */
     hasExactOutputs: boolean;
+    /** Whether `future.v3ExactHandlerTypes` is on. */
+    hasExactHandlers: boolean;
     findType(name: string): TypeId;
     addPrimitive(category: PrimitiveCategory): TypeId;
     addVarargs(): TypeId;

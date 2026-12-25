@@ -114,6 +114,7 @@ const PACKAGE_TYPE_FLAGS = [
     "v3OptionalSchemaPath",
     "v3ExactItemIds",
     "v3ExactPropTypes",
+    "v3ExactHandlerTypes",
 ] as const;
 
 /** Declares the flags that types of GTKX's packages follow, since those packages are compiled before a project sets them. */

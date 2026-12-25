@@ -125,6 +125,7 @@ export {
     TYPE_VARIANT,
     type TypedClass,
     type TypedEnum,
+    type TypedGType,
     typeFromName,
     typeInterfaces,
     typeIsA,
