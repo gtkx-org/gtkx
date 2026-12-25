@@ -64,7 +64,15 @@ import {
     registerElements,
 } from "./reconciler/registry.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
-import { keepingPlaces, notePlaces, restorePlaces } from "./reconciler/menu-places.js";
+import {
+    findMenuHost,
+    itemRange,
+    keepingPlaces,
+    linkedMenuModels,
+    MENU_LINKS,
+    removeMenuEntry,
+    restorePlaces,
+} from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import {
     recordWhileHidden,
@@ -1157,7 +1165,6 @@ type CustomChildren = {
     isSyncing: boolean;
 };
 
-const MENU_LINKS = [Gio.MENU_LINK_SECTION, Gio.MENU_LINK_SUBMENU];
 const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
 
 const customChildMenu = (host: CustomChildHost): CustomChildMenu | null => {
@@ -1188,12 +1195,6 @@ const getPopoverMenus = (menu: CustomChildMenu): Gtk.PopoverMenu[] => {
 
     return popovers;
 };
-
-const linkedMenuModels = (model: Gio.MenuModel, index: number): Gio.MenuModel[] =>
-    MENU_LINKS.flatMap((link) => model.getItemLink(index, link) ?? []);
-
-const itemRange = (position: number, count: number): number[] =>
-    Array.from({ length: count }, (_, offset) => position + offset);
 
 const hasCustomItem = (model: Gio.MenuModel, position: number, count: number): boolean =>
     itemRange(position, count).some(
@@ -1274,7 +1275,19 @@ const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void 
     } finally {
         state.isSyncing = false;
     }
+
+    if (state.ids.size === 0) {
+        disconnectAll(state);
+    }
 };
+
+const customChildrenFor = (host: CustomChildHost): CustomChildren =>
+    customChildren.getOrInsertComputed(host, () => ({
+        ids: new Map(),
+        connections: [],
+        models: new Set(),
+        isSyncing: false,
+    }));
 
 const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): void => {
     const menu = customChildMenu(host);
@@ -1335,12 +1348,7 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
             return;
         }
 
-        const state = customChildren.getOrInsertComputed(host, () => ({
-            ids: new Map(),
-            connections: [],
-            models: new Set(),
-            isSyncing: false,
-        }));
+        const state = customChildrenFor(host);
         state.ids.set(child, id);
         syncCustomChildren(host, state);
 
@@ -1360,6 +1368,32 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
             disconnectAll(state);
         }
     },
+};
+
+const isCustomChildHost = (object: GObject.Object | null): object is CustomChildHost =>
+    object instanceof Gtk.PopoverMenu || object instanceof Gtk.PopoverMenuBar || object instanceof Gtk.MenuButton;
+
+/** The hosts whose menus lost a custom item and still list it. */
+const staleHosts: WeakSet<CustomChildHost> = new WeakSet();
+
+/**
+ * Removes the entry at `index` of the rendered `menu`. A host that loses a custom item gets its menu anew, so that the
+ * item can come back, once for all the items of a menu that is removed itself.
+ */
+const removeEntry = (menu: Gio.Menu, index: number, isMenuRemoved: boolean): void => {
+    const element = findMenuHost(menu);
+    const host = isCustomChildHost(element) ? element : null;
+    const shown = host && customChildMenu(host);
+
+    if (host !== null && hasCustomItem(menu, index, 1)) {
+        staleHosts.add(host);
+    }
+
+    removeMenuEntry(menu, index, shown === null ? [] : getPopoverMenus(shown));
+
+    if (host !== null && !isMenuRemoved && staleHosts.delete(host)) {
+        syncCustomChildren(host, customChildrenFor(host));
+    }
 };
 
 const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
@@ -1991,14 +2025,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     restorePlaces();
                 },
                 reorder: (menu, item, info) => {
-                    notePlaces(menu, info.previousIndex);
-                    menu.remove(info.previousIndex);
+                    removeEntry(menu, info.previousIndex, false);
                     menu.insertItem(info.index, item);
                     restorePlaces();
                 },
                 detach: (menu, _item, info) => {
-                    notePlaces(menu, info.index);
-                    menu.remove(info.index);
+                    removeEntry(menu, info.index, info.isParentRemoved);
+                    restorePlaces();
                 },
             }),
         ],

@@ -1,14 +1,15 @@
 import type { GMenuProps } from "@gtkx/jsx/gio";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
-import { GtkButton, GtkLabel, GtkMenuButton, GtkPopoverMenu } from "@gtkx/jsx/gtk";
-import { render, screen, userEvent } from "@gtkx/testing";
+import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkMenuButton, GtkPopoverMenu, GtkPopoverMenuBar } from "@gtkx/jsx/gtk";
+import { isNativeHandleAlive } from "@gtkx/runtime/internal";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
-import { gcUntil } from "../helpers/native-utils.js";
+import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type Items = NonNullable<GMenuProps["items"]>;
 type HeldSection = { section: Gtk.Widget; menuBox: WeakRef<Gtk.Widget> };
@@ -43,7 +44,7 @@ const entryText = (entry: Gtk.Widget): string | null => {
 const shownEntries = async (): Promise<(string | null)[]> => {
     const entries = await screen.findAllByRole(Gtk.AccessibleRole.MENU_ITEM);
 
-    return entries.map(entryText);
+    return entries.filter((entry) => entry.getCssName() === "modelbutton").map(entryText);
 };
 
 const requireParent = (widget: Gtk.Widget): Gtk.Widget => {
@@ -181,6 +182,223 @@ describe("an application's menu that changes while it is not shown", () => {
             await rerender(<GtkMenuButton label="Card" menuModel={menu} />);
             await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
             expect(await shownEntries()).toEqual(["Archive", "Move To"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+});
+
+const PLAN: Items[number] = { label: "Plan" };
+const DONE: Items[number] = { label: "Done" };
+const COLUMNS: Items[number] = { label: "Columns", submenu: [{ label: "Backlog" }] };
+const TODAY: Items[number] = { label: "Today", section: [PLAN, COLUMNS] };
+const LATER: Items[number] = { label: "Later", section: [DONE] };
+const MORE: Items[number] = { label: "More", submenu: [PLAN, COLUMNS] };
+
+const requireEntry = (name: string): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name });
+
+const openEntries = async (names: string[]): Promise<void> => {
+    for (const name of names) {
+        await userEvent.click(requireEntry(name));
+    }
+};
+
+/** Runs `change`, which takes the menu entry or submenu of `find` out of its menu, and waits until it is released. */
+const changeMenu = async (find: () => Gtk.Widget, change: () => Promise<void>): Promise<void> => {
+    const witness = finalizationWitness(find());
+    await change();
+    await gcUntil(() => !isNativeHandleAlive(witness));
+    expect(isNativeHandleAlive(witness)).toBe(false);
+};
+
+const requireColumns = (): Gtk.Widget => requireEntry("Columns");
+
+const requireColumnsMenu = (): Gtk.Widget => {
+    const menu = requireEntry("Backlog").getAncestor(Gtk.PopoverMenu);
+
+    if (menu === null) {
+        throw new Error("Expected the entry to be in a menu");
+    }
+
+    return menu;
+};
+
+/** Points at "Plan" and moves on to the entry after it with the keyboard. */
+const moveToDone = async (): Promise<void> => {
+    await userEvent.hover(requireEntry("Plan"));
+    await waitFor(() => {
+        expect(requireEntry("Plan")).toHaveFocus();
+    });
+    await userEvent.keyboard("{ArrowDown}");
+    expect(requireEntry("Done")).toHaveFocus();
+};
+
+const SlidingMenu = ({ items, isOpen = true }: { items: Items; isOpen?: boolean }) => (
+    <GtkButton label="Card">
+        <GtkPopoverMenu visible={isOpen} menuModel={<GMenu items={items} />} />
+    </GtkButton>
+);
+
+const NestedMenu = ({ menuModel }: { menuModel: ReactElement }) => (
+    <GtkBox>
+        <GtkEntry />
+        <GtkButton label="Card">
+            <GtkPopoverMenu visible flags={Gtk.PopoverMenuFlags.NESTED} menuModel={menuModel} />
+        </GtkButton>
+    </GtkBox>
+);
+
+const MenuBar = ({ menuModel }: { menuModel: ReactElement }) => (
+    <GtkPopoverMenuBar
+        menuModel={
+            <GMenu>
+                <GMenuItem label="File" submenu={menuModel} />
+            </GMenu>
+        }
+    />
+);
+
+const nestedHosts = [
+    { host: "a nested menu", Host: NestedMenu, open: ["Columns"] },
+    { host: "a menu bar", Host: MenuBar, open: ["File", "Columns"] },
+];
+
+describe("an open menu whose entries change", () => {
+    it.each([
+        {
+            change: "its section moves",
+            open: ["Columns"],
+            from: [TODAY, LATER],
+            to: [LATER, TODAY],
+            outer: ["Done", "Plan", "Columns"],
+        },
+        {
+            change: "the entry around it moves",
+            open: ["More", "Columns"],
+            from: [MORE, DONE],
+            to: [DONE, MORE],
+            outer: ["More", "Plan", "Columns"],
+        },
+    ])("keeps the shown submenu and its back button when $change", async ({ open, from, to, outer }) => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<SlidingMenu items={from} />);
+            await openEntries(open);
+            await changeMenu(requireColumns, () => rerender(<SlidingMenu items={to} />));
+            expect(await shownEntries()).toEqual(["Columns", "Backlog"]);
+
+            await userEvent.click(requireEntry("Columns"));
+            expect(await shownEntries()).toEqual(outer);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("shows its first page when the shown submenu leaves with a section of an application's menu", async () => {
+        const section = new Gio.Menu();
+        section.appendSubmenu("Columns", columnMenu());
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<SlidingMenu items={[{ section }, DONE]} />);
+            await openEntries(["Columns"]);
+            await changeMenu(requireColumns, () => rerender(<SlidingMenu items={[DONE]} />));
+            expect(await shownEntries()).toEqual(["Done"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("goes back from a submenu whose section moved before the menu opened", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<SlidingMenu isOpen={false} items={[TODAY, LATER]} />);
+            await rerender(<SlidingMenu isOpen={false} items={[LATER, TODAY]} />);
+            await gcUntil(() => false, 10);
+            await rerender(<SlidingMenu items={[LATER, TODAY]} />);
+            await openEntries(["Columns"]);
+            expect(await shownEntries()).toEqual(["Columns", "Backlog"]);
+
+            await userEvent.click(requireEntry("Columns"));
+            expect(await shownEntries()).toEqual(["Done", "Plan", "Columns"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    describe.each(nestedHosts)("in $host", ({ Host, open }) => {
+        it.each([
+            {
+                change: "gets another label",
+                to: [PLAN, DONE, { ...COLUMNS, label: "Lists" }],
+                shown: ["Plan", "Done", "Lists"],
+            },
+            { change: "is removed", to: [PLAN, DONE], shown: ["Plan", "Done"] },
+        ])("goes on to the other entries after the entry of the open submenu $change", async ({ to, shown }) => {
+            const criticals = await collectCriticals(async () => {
+                const { rerender } = await render(<Host menuModel={<GMenu items={[PLAN, DONE, COLUMNS]} />} />);
+                await openEntries(open);
+                expect(await shownEntries()).toEqual(["Plan", "Done", "Columns", "Backlog"]);
+
+                await changeMenu(requireColumnsMenu, () => rerender(<Host menuModel={<GMenu items={to} />} />));
+                await moveToDone();
+                expect(await shownEntries()).toEqual(shown);
+            });
+
+            expect(criticals).toEqual([]);
+        });
+    });
+
+    it("goes on to the other entries after the open submenu is removed while the focus is outside the menu", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<NestedMenu menuModel={<GMenu items={[PLAN, DONE, COLUMNS]} />} />);
+            await openEntries(["Columns"]);
+            await act(() => void screen.getByRole(Gtk.AccessibleRole.TEXT_BOX).grabFocus());
+            await changeMenu(requireColumnsMenu, () =>
+                rerender(<NestedMenu menuModel={<GMenu items={[PLAN, DONE]} />} />),
+            );
+            expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toHaveFocus();
+
+            await moveToDone();
+            expect(await shownEntries()).toEqual(["Plan", "Done"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("goes on to the entries of the menu that replaces its own while a submenu is open", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(
+                <NestedMenu menuModel={<GMenu key="card" items={[PLAN, DONE, COLUMNS]} />} />,
+            );
+            await openEntries(["Columns"]);
+            await changeMenu(requireColumnsMenu, () =>
+                rerender(<NestedMenu menuModel={<GMenu key="list" items={[PLAN, DONE, RESTORE]} />} />),
+            );
+            await moveToDone();
+            expect(await shownEntries()).toEqual(["Plan", "Done", "Restore"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe("a menu whose only custom child leaves with its entry", () => {
+    const DueDateMenu = ({ hasDueDate }: { hasDueDate: boolean }) => (
+        <GtkButton label="Card">
+            <GtkPopoverMenu
+                visible
+                menuModel={<GMenu items={hasDueDate ? [DUE_DATE, PLAN] : [PLAN]} />}
+                customChildren={hasDueDate ? { "due-date": <GtkLabel label="Due Date" /> } : {}}
+            />
+        </GtkButton>
+    );
+
+    it("shows the child again when both come back", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<DueDateMenu hasDueDate />);
+            await rerender(<DueDateMenu hasDueDate={false} />);
+            expect(screen.queryByText("Due Date")).toBeNull();
+            await gcUntil(() => false, 10);
+
+            await rerender(<DueDateMenu hasDueDate />);
+            expect(screen.getByText("Due Date")).toBeVisible();
         });
 
         expect(criticals).toEqual([]);
