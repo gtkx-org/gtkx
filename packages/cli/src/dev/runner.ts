@@ -1,13 +1,5 @@
 import type { EnvironmentModuleGraph, EnvironmentModuleNode, InlineConfig, Plugin, ViteDevServer } from "vite";
-import {
-    APPLICATION_ID_IN_USE,
-    CONSTRUCT_ONLY_PROP_CHANGE,
-    error,
-    errorCode,
-    formatCauses,
-    getErrorChain,
-    warn,
-} from "@gtkx/utils";
+import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, formatCauses, warn } from "@gtkx/utils";
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { linkedSourcePackages } from "../internal/linked-packages.js";
@@ -163,20 +155,11 @@ const SAVE_ACTION = "File changed";
 const RETRY_ACTION = "Retrying pending save";
 const NONE_REJECTED: ReadonlySet<EnvironmentModuleNode> = new Set();
 
-/** What to print of `cause`, its stacks naming source lines: Vite logs the error of a module it loads without its causes. */
-const unreportedDetail = (server: ViteDevServer, cause: unknown): unknown => {
-    if (!(cause instanceof Error)) {
-        return cause;
-    }
-
-    for (const link of getErrorChain(cause)) {
-        server.ssrFixStacktrace(link);
-    }
-
-    return server.config.logger.hasErrorLogged(cause)
+/** What to print of `cause`: Vite logs the error of a module it loads without its causes. */
+const unreportedDetail = (server: ViteDevServer, cause: unknown): unknown =>
+    cause instanceof Error && server.config.logger.hasErrorLogged(cause)
         ? `${cause.message.replace(/\n.*/s, "")}${formatCauses(cause)}`
         : cause;
-};
 
 const STOPPED_FAILURE = "Application error; stopped the application. Fix the error and save again to restart it.";
 const KEPT_FAILURE = "Application error; keeping the dev server up. Fix the error and save again.";

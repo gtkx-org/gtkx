@@ -1,5 +1,4 @@
 import type { ExtractedKey, ExtractedKeysMap, Logger, Plugin, TranslationResult } from "i18next-cli";
-import { type NodePath, parseSync as parseBabelSync, traverse, types } from "@babel/core";
 import { isPathWithin, toPosixPath } from "@gtkx/utils";
 import { type GetTextTranslationRecord, po } from "gettext-parser";
 import { findKeys, getTranslations } from "i18next-cli";
@@ -8,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { CatalogProject } from "./catalogs.js";
+import { type NodePath, parseSync as parseBabelSync, traverse, types } from "../internal/babel.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { installedDirectory, isLinkedSource } from "../internal/linked-packages.js";
 import { createStagingDirectory } from "../internal/output-directory.js";

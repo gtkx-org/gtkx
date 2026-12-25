@@ -40,6 +40,7 @@ const startDevToolsFrontend = async () => {
     const sockets = new WebSocketServer({ noServer: true });
     const connections: string[][] = [];
     const received: { event: string; payload: unknown }[] = [];
+    const trees: [number, number, number, ...number[]][] = [];
     let isOpen = false;
     let attempts = 0;
     let rendererID = 0;
@@ -60,6 +61,7 @@ const startDevToolsFrontend = async () => {
                 received.push(message);
                 if (message.event === "operations") {
                     [rendererID] = message.payload;
+                    trees.push(message.payload);
                     names.push(...stringTable(message.payload));
                 }
             });
@@ -74,6 +76,15 @@ const startDevToolsFrontend = async () => {
         connections,
         attempts: () => attempts,
         rendererID: () => rendererID,
+        elementID: (name: string) => {
+            for (const operations of trees) {
+                const nameID = stringTable(operations).findIndex((text) => text.includes(name)) + 1;
+                const changes = operations.slice(3 + operations[2]);
+                const added = changes.findIndex((change, index) => change === 1 && changes[index + 5] === nameID);
+                if (nameID > 0 && added !== -1) return changes[added + 1];
+            }
+            return undefined;
+        },
         payloads: (event: string) =>
             received.filter((message) => message.event === event).map(({ payload }) => payload),
         send: (event: string, payload?: unknown) => {
@@ -2968,6 +2979,132 @@ describe("gtkx dev", () => {
                 await expect.poll(() => status().classes).toEqual(outlined);
                 project.write("unmount", "");
                 await expect.poll(() => status().classes).toEqual(plain);
+            },
+            ["--devtools"],
+        );
+    });
+
+    it("gives React DevTools the source lines of elements and hooks", async () => {
+        using project = createProject();
+        await using frontend = await startDevToolsFrontend();
+        vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
+        frontend.open();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            [
+                `import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";`,
+                `import { useState } from "react";`,
+                `const Counter = () => {`,
+                `    const [count, setCount] = useState(0);`,
+                `    return <GtkButton label={String(count)} onClicked={() => setCount(count + 1)} />;`,
+                `};`,
+                `export const Content = () => (`,
+                `    <GtkBox>`,
+                `        <Counter />`,
+                `    </GtkBox>`,
+                `);`,
+            ].join("\n"),
+        );
+        await withSession(
+            "dev",
+            project.root,
+            readyPath,
+            async () => {
+                await expect.poll(() => frontend.elementID("Counter")).toBeDefined();
+                frontend.send("inspectElement", {
+                    forceFullData: true,
+                    id: frontend.elementID("Counter"),
+                    path: null,
+                    rendererID: frontend.rendererID(),
+                    requestID: 1,
+                });
+                await expect.poll(() => frontend.payloads("inspectedElement")).toHaveLength(1);
+                const [{ value }] = frontend.payloads("inspectedElement") as [
+                    {
+                        value: {
+                            stack: [name: string, file: string, line: number][];
+                            hooks: { data: { hookSource: { fileName: string; lineNumber: number } }[] };
+                        };
+                    },
+                ];
+                const file: unknown = expect.stringMatching(/\/src\/content\.tsx$/);
+                expect(value.stack[0]?.slice(1, 3)).toEqual([file, 9]);
+                expect(value.hooks.data[0]?.hookSource).toMatchObject({ fileName: file, lineNumber: 4 });
+            },
+            ["--devtools"],
+        );
+    });
+
+    it("outlines the widgets of the components that render while React DevTools highlights updates", async () => {
+        using project = createProject();
+        await using frontend = await startDevToolsFrontend();
+        vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
+        frontend.open();
+        const readyPath = join(project.root, "ready.txt");
+        const outlinesPath = join(project.root, "outlines.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
+            import { appendFileSync } from "node:fs";
+            import { useState } from "react";
+            const observe = (name) => (button) => {
+                button?.connect("notify::css-classes", () => {
+                    const isOutlined = button.getCssClasses().some((cssClass) => cssClass.startsWith("gtkx-devtools"));
+                    appendFileSync(${JSON.stringify(outlinesPath)}, name + (isOutlined ? " outlined" : " plain") + "\\n");
+                });
+            };
+            const observeFirst = observe("First");
+            const observeSecond = observe("Second");
+            const First = () => {
+                const [label] = useState("first");
+                return <GtkButton label={label} ref={observeFirst} />;
+            };
+            const Second = () => {
+                const [label] = useState("second");
+                return <GtkButton label={label} ref={observeSecond} />;
+            };
+            export const Content = () => <GtkBox><First /><Second /></GtkBox>;`,
+        );
+        const outlines = (name: string): string[] =>
+            existsSync(outlinesPath)
+                ? readFileSync(outlinesPath, "utf8")
+                      .split("\n")
+                      .filter((line) => line.startsWith(name))
+                      .map((line) => line.slice(name.length + 1))
+                : [];
+        const render = (name: string, label: string) => {
+            frontend.send("overrideValueAtPath", {
+                type: "hooks",
+                id: frontend.elementID(name),
+                hookID: 0,
+                path: [],
+                value: label,
+                rendererID: frontend.rendererID(),
+            });
+        };
+        await withSession(
+            "dev",
+            project.root,
+            readyPath,
+            async () => {
+                await expect.poll(() => frontend.elementID("Second")).toBeDefined();
+                frontend.send("highlightHostInstance", {
+                    id: frontend.elementID("First"),
+                    rendererID: frontend.rendererID(),
+                    displayName: null,
+                    hideAfterTimeout: false,
+                    openBuiltinElementsPanel: false,
+                    scrollIntoView: false,
+                });
+                await expect.poll(() => outlines("First")).toEqual(["outlined"]);
+                frontend.send("setTraceUpdatesEnabled", true);
+                render("Second", "rendered");
+                await expect.poll(() => outlines("Second").at(0)).toBe("outlined");
+                await expect.poll(() => outlines("Second").at(-1)).toBe("plain");
+                expect(outlines("First")).toEqual(["outlined"]);
             },
             ["--devtools"],
         );

@@ -17,7 +17,6 @@ export {
     errorCode,
     errorMessage,
     formatChildProcessError,
-    getErrorChain,
     normalizeError,
 } from "./error/index.ts";
 export { isFastRefreshing, setFastRefreshing } from "./fast-refresh.ts";

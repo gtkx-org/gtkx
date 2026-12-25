@@ -1,3 +1,4 @@
+import { setSourceMapsSupport } from "node:module";
 import { styleText } from "node:util";
 import { normalizeError } from "@gtkx/utils";
 import { buildErrorMessage, createServerModuleRunner, type DevEnvironment, type EnvironmentModuleGraph } from "vite";
@@ -63,11 +64,13 @@ const createModuleEvaluator = (moduleGraph: EnvironmentModuleGraph): ModuleEvalu
 
 /**
  * Creates the loader of a dev session's modules. It loads them as Vite's `ssrLoadModule` does, except that every
- * property a CommonJS package exports can be imported by name, as in the build and in tests, and that a module saved
- * while Vite transforms it runs with the saved code.
+ * property a CommonJS package exports can be imported by name, as in the build and in tests, that a module saved while
+ * Vite transforms it runs with the saved code, and that stacks name positions in the sources.
  */
 const createModuleLoader = (environment: DevEnvironment): DevModuleLoader => {
     transformSavedCode(environment);
+    // Vite's own interceptor turns the source maps off when the runner closes, while the application may still run.
+    setSourceMapsSupport(true, { nodeModules: true, generatedCode: true });
     const runner = createServerModuleRunner(environment, {
         hmr: false,
         sourcemapInterceptor: false,

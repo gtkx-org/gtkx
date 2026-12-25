@@ -168,10 +168,6 @@ const reload = async (state: StorybookState, changedPath?: string): Promise<void
         state.hasFailedLoad = false;
     } catch (error) {
         state.hasFailedLoad = true;
-        if (error instanceof Error) {
-            state.server.ssrFixStacktrace(error);
-        }
-
         state.handle.reportStorybookError(error);
     }
 };
