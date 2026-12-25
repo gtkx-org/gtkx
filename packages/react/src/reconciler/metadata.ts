@@ -88,6 +88,7 @@ const NAME = 0;
 const FLAGS = 1;
 const NEVER_NULL = 2;
 const ACCESSIBLE_TYPE = "GtkAccessible";
+const WIDGET_TYPE = "GtkWidget";
 const CONTENT_KINDS: Record<string, ContentKind> = {
     GtkLabel: "label",
     GtkTextBuffer: "buffer",
@@ -391,6 +392,10 @@ const getTypeInfo = (object: object): TypeInfo | undefined => {
 
 const hasProperty = (info: TypeInfo, accessor: string): boolean => Object.hasOwn(info.properties, accessor);
 
+/** Whether `accessor` is the property GtkWidget declares, and not one of that name that a subclass declares itself. */
+const isWidgetProperty = (info: TypeInfo, accessor: string): boolean =>
+    hasProperty(info, accessor) && info.properties[accessor] === registeredElementProperties[WIDGET_TYPE]?.[accessor];
+
 const hasSetter = (prototype: object | null, name: string): boolean => {
     let current = prototype;
 
@@ -434,6 +439,7 @@ export {
     isKnownProp,
     isReadableProperty,
     isReadOnlyProperty,
+    isWidgetProperty,
     propertyNameFor,
     findComponent,
     typeInfoFor,

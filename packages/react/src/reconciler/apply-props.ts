@@ -29,7 +29,12 @@ import {
 import { closestMatch } from "leven";
 import { Fragment, isValidElement, type ReactElement } from "react";
 import type { ElementBehavior, Props } from "./registry.js";
-import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
+import {
+    applyAccessibleProps,
+    isAccessibleProp,
+    isNeutralWidgetProp,
+    updateAccessibleProps,
+} from "../utils/accessible-props.js";
 import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
@@ -110,7 +115,7 @@ type PropChange = { prev: Props; next: Props };
 
 const CHILDREN_PROP = "children";
 const REACT_RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key"]);
-const UNWRITTEN_PROPS = new Set(["ref", "key", "style", "cssClasses"]);
+const UNWRITTEN_PROPS = new Set(["ref", "key", "style"]);
 const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
@@ -1226,8 +1231,11 @@ const applyHandlers = (target: SignalTarget, info: TypeInfo, prev: Props, next: 
     });
 };
 
-const isWrittenName = (info: TypeInfo, name: string): boolean =>
-    !UNWRITTEN_PROPS.has(name) && !((isHandlerName(name) || isAccessibleProp(name)) && !hasProperty(info, name));
+/** Whether GTK may rewrite accessible attributes itself when the prop `name` of an element of the type changes. */
+const mayRewriteAccessible = (info: TypeInfo, name: string): boolean =>
+    !UNWRITTEN_PROPS.has(name) &&
+    !isNeutralWidgetProp(info, name) &&
+    !((isHandlerName(name) || isAccessibleProp(name)) && !hasProperty(info, name));
 
 const isFragment = (value: unknown): value is ReactElement<Props> =>
     isValidElement<Props>(value) && value.type === Fragment;
@@ -1243,22 +1251,22 @@ const isSameChildren = (prev: unknown, next: unknown): boolean =>
 const isChangedProp = (name: string, prev: Props, next: Props): boolean =>
     name === CHILDREN_PROP ? !isSameChildren(prev[name], next[name]) : !Object.is(prev[name], next[name]);
 
-const changesWrittenProp = (info: TypeInfo, prev: Props, next: Props): boolean =>
+const changesRewritingProp = (info: TypeInfo, prev: Props, next: Props): boolean =>
     [...Object.keys(prev), ...Object.keys(next)].some(
-        (name) => isChangedProp(name, prev, next) && isWrittenName(info, name),
+        (name) => isChangedProp(name, prev, next) && mayRewriteAccessible(info, name),
     );
 
 /**
- * Writes the accessible props of `object`, all of them for a new element or when the update changes another prop,
- * since GTK rewrites some accessible attributes itself when other properties change, as a label does its accessible
- * label when its text changes. Any other update writes only the accessible props that changed.
+ * Writes the accessible props of `object`, all of them for a new element or when the update changes a prop through
+ * which GTK may rewrite accessible attributes itself, as a label does its accessible label when its text changes. Any
+ * other update writes only the accessible props that changed.
  */
 const applyAccessible = (object: GObject.Object, info: TypeInfo, prev: Props | null, next: Props): void => {
     if (!info.isAccessible) {
         return;
     }
 
-    if (prev === null || changesWrittenProp(info, prev, next)) {
+    if (prev === null || changesRewritingProp(info, prev, next)) {
         applyAccessibleProps(object as Gtk.Accessible, prev, next);
     } else {
         updateAccessibleProps(object as Gtk.Accessible, prev, next);
