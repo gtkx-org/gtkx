@@ -29,6 +29,10 @@ const PERMANENT_CALLBACK_NOTE =
     "The callback stays installed, because no call can remove it. When your listeners come and go, install one " +
     "callback that forwards to them.";
 
+const UNTYPED_CALLBACK_NOTE =
+    "GTKX calls a `GObject.Callback` with no arguments and discards its result, because the library does not declare " +
+    "its signature.";
+
 const FUNCTION_NOTES: Map<string, string> = new Map([
     ["atspi_device_listener_add_callback", PERMANENT_CALLBACK_NOTE],
     ["atspi_event_listener_register_from_callback", PERMANENT_CALLBACK_NOTE],
@@ -43,6 +47,16 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
     ["gupnp_service_proxy_add_notify_full", PERMANENT_CALLBACK_NOTE],
     ["gupnp_service_proxy_add_raw_notify", PERMANENT_CALLBACK_NOTE],
 ]);
+
+const untypedCallbackNote = (context: ModuleContext, callable: GirFunction): string | undefined => {
+    const isUntyped = callable.parameters.some(({ type }) => {
+        const name = type === undefined ? undefined : context.library.nameFor(type);
+
+        return name?.namespaceName === "GObject" && name.typeName === "Callback";
+    });
+
+    return isUntyped ? UNTYPED_CALLBACK_NOTE : undefined;
+};
 
 const callbackFinishNote = (
     context: ModuleContext,
@@ -96,6 +110,7 @@ const callableNote = (
     const notes = [
         FUNCTION_NOTES.get(callable.cIdentifier ?? ""),
         nulTerminatedNote(context, callable),
+        untypedCallbackNote(context, callable),
         callbackFinishNote(context, callable, finishFn),
         readyCallbackNote(context, callable, finishFn),
     ].filter((note): note is string => note !== undefined);
