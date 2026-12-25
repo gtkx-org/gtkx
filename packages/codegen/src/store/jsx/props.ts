@@ -27,7 +27,7 @@ import { ancestorChain } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { elementDocLinksFor } from "../gi/doc-links.js";
-import { annotationSpec, notifySpec, selfHandlerSpec } from "../gi/doc-spec.js";
+import { annotationSpec, notifySpec, propNoteFor, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isReadonlySignalArgument } from "../gi/signal.js";
@@ -308,7 +308,7 @@ const appendPropertyLines = (
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
     const spec = annotationSpec(elementDocLinksFor(state.owner.library, state.owner.namespace), property.annotations);
-    const doc = renderJsDoc(property.doc, undefined, spec);
+    const doc = renderJsDoc(property.doc, propNoteFor(getGlibName(declaring.klass), property), spec);
     const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);

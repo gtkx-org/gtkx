@@ -160,6 +160,50 @@ const load = async (view: WebKit.WebView, html: string) => {
 
 The filter runs inside the handler, so it sees every emission, while a loop that awaits `once` again misses an emission that follows another in the same turn. The handlers `once` connects return nothing, so a signal that asks its handlers for an answer gets the default one: after `load-failed`, WebKit still shows its error page. To keep it from showing, connect a handler that returns `true` after calling `once`: returning `true` ends the emission, so a handler connected before `once` would keep `once` from seeing `load-failed`.
 
+### Calls that run their own main loop
+
+A few calls return only when a dialog closes or a loop quits, and run GLib's main loop themselves until then: `Gtk.PrintOperation.run` without `allowAsync`, `WebKit.PrintOperation.runDialog` and `GLib.MainLoop.run`. GTK still draws and calls your signal handlers, but Node's event loop stands still. Timers, network requests and promises wait, and so do React updates, except those that a handler commits with [`flushSync`](/reference/@gtkx/react/index/functions/flushSync). A download, for example, stalls behind the open dialog.
+
+Use an asynchronous call instead. A web page's `window.print()` opens WebKit's dialog with such a loop, so handle `onPrint` and ask for the settings with `Gtk.PrintDialog`:
+
+```tsx
+import * as Gtk from "@gtkx/gi/gtk";
+import type * as WebKit from "@gtkx/gi/webkit";
+import { WebKitWebView } from "@gtkx/jsx/webkit";
+import { useParentWindow } from "@gtkx/react";
+import type { Ref } from "react";
+
+const print = async (
+    operation: WebKit.PrintOperation,
+    window: Gtk.Window | null,
+): Promise<void> => {
+    try {
+        const setup = await new Gtk.PrintDialog().setup(window);
+        operation.setPrintSettings(setup.getPrintSettings());
+        operation.setPageSetup(setup.getPageSetup());
+        operation.print();
+    } catch (error) {
+        if (!Gtk.DialogError.isDismissal(error)) console.error(error);
+    }
+};
+
+export const PageView = ({ ref }: { ref: Ref<WebKit.WebView | null> }) => {
+    const parentWindow = useParentWindow();
+
+    return (
+        <WebKitWebView
+            ref={ref}
+            onPrint={(operation) => {
+                void print(operation, parentWindow);
+                return true;
+            }}
+        />
+    );
+};
+```
+
+To print from a button of your own, pass `print` a `new WebKit.PrintOperation({ webView })`.
+
 ### Callback-only methods and external finish owners
 
 A method whose finish function codegen cannot pair stays callback-based, and its declaration names the annotated finish owner. Follow that library's async contract and finish the result on its actual owning instance; see [Gio.AsyncResult](https://docs.gtk.org/gio/iface.AsyncResult.html) for the native completion model.

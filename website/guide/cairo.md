@@ -205,7 +205,7 @@ pdf.finish();
 
 <<< @/figures/guide/cairo-print.tsx [src/components/print-button.tsx]
 
-With `allowAsync`, `run` returns while the dialog is open and the operation's `done` signal reports the result; without it, `run` returns only once the dialog closes. To write a PDF without the dialog, set the operation's `exportFilename` and run it with `Gtk.PrintOperationAction.EXPORT`. The [`GtkPrintOperation` documentation](https://docs.gtk.org/gtk4/class.PrintOperation.html) covers page setup, print settings and previews.
+With `allowAsync`, `run` returns while the dialog is open and the operation's `done` signal reports the result; without it, `run` returns only once the dialog closes, and [Node's event loop waits until then](/guide/calling-native-apis#calls-that-run-their-own-main-loop). To write a PDF without the dialog, set the operation's `exportFilename` and run it with `Gtk.PrintOperationAction.EXPORT`. The [`GtkPrintOperation` documentation](https://docs.gtk.org/gtk4/class.PrintOperation.html) covers page setup, print settings and previews.
 
 ## Release contexts you create
 

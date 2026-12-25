@@ -239,7 +239,7 @@ const inlineValueMarkdown = (links: DocLinks, doc: string | undefined, identifie
     valueDocMarkdown(links, doc, identifiers).replaceAll(WHITESPACE_RUN, " ").trim();
 const plainText = (links: DocLinks, doc: string | undefined): string => stripMarkdown(docMarkdown(links, doc));
 
-const callableDocMarkdown = (tags: JsDocSpec, doc: string | undefined, note: string | undefined): string =>
+const docWithNote = (tags: JsDocSpec, doc: string | undefined, note: string | undefined): string =>
     [docMarkdown(tags.links, doc, tags.identifiers), note ?? ""].filter((text) => text.length > 0).join("\n\n");
 
 const markdownSummary = (markdown: string): string => {
@@ -424,7 +424,7 @@ const staticEntry = (options: StaticSectionOptions, callable: GirFunction): Sign
     return {
         name: signature.name,
         signature: signature.signature,
-        doc: callableDocMarkdown(tags, callable.doc, callableNote(options.context, callable, finishFn)),
+        doc: docWithNote(tags, callable.doc, callableNote(options.context, callable, finishFn)),
         tags,
     };
 };
@@ -502,7 +502,7 @@ const instanceMethodEntries = (signatureContext: ModuleContext, klass: GirClass)
         entries.push({
             name: methodExportName(method),
             signature: signatureText(rendered),
-            doc: callableDocMarkdown(tags, method.doc, instanceMemberNote(signatureContext, method, scope)),
+            doc: docWithNote(tags, method.doc, instanceMemberNote(signatureContext, method, scope)),
             tags,
         });
     }
@@ -521,7 +521,7 @@ export {
     renderDocsSignalSignature,
     renderDocsSignalHandlerType,
     annotationNotes,
-    callableDocMarkdown,
+    docWithNote,
     deprecationMeta,
     docMarkdown,
     firstSentence,

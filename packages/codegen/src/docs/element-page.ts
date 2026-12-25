@@ -13,7 +13,7 @@ import { ancestorChain } from "../gir/ancestry.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { type GirProperty, isConstructableProperty } from "../gir/property.js";
 import { elementDocLinksFor } from "../store/gi/doc-links.js";
-import { annotationSpec } from "../store/gi/doc-spec.js";
+import { annotationSpec, propNoteFor } from "../store/gi/doc-spec.js";
 import {
     isDescriptorFreeRead,
     resolveAccessor,
@@ -43,6 +43,7 @@ import {
     annotationNotes,
     deprecationMeta,
     docMarkdown,
+    docWithNote,
     elementSignatureContext,
     firstSentence,
     implementsLine,
@@ -185,11 +186,13 @@ const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
         ...(hasDescriptorFreeSetter(hiddenAccessor) ? ["instance write with `GObject.setProperty`"] : []),
     ];
 
+    const tags = annotationSpec(ownerLinks(context, owner), property.annotations);
+
     return {
         name: jsName,
         meta: propertyMetaLine({ library: context.library, type, property, accessNotes, origin: owner.origin }),
-        doc: docMarkdown(ownerLinks(context, owner), property.doc),
-        tags: annotationSpec(ownerLinks(context, owner), property.annotations),
+        doc: docWithNote(tags, property.doc, propNoteFor(owner.glibName, property)),
+        tags,
     };
 };
 
