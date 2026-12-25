@@ -48,6 +48,7 @@ import {
 } from "./commit-errors.js";
 import { releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
+import { forgetPlaces } from "./menu-places.js";
 import { typeInfoFor } from "./metadata.js";
 import {
     type AnyNode,
@@ -266,6 +267,7 @@ const hostConfig = {
             }
 
             restorePageNames();
+            forgetPlaces();
             flushLayoutChildren();
             flushAncestorChecks();
             countCommit();

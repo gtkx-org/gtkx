@@ -379,8 +379,17 @@ type MenuProps = {
     items?: ArrayProp<MenuItem> | null | undefined;
 } & ChildrenProps;
 
+/**
+ * Props of a `Gio.MenuItem` element. A menu keeps a copy of each item, so a changed prop builds a new item, which takes
+ * the place of the entry and reaches the `ref`.
+ */
 type MenuItemProps = MenuItemAttributes & {
+    /**
+     * `GMenu` that the entry opens. An element of another type or with another `key` replaces the entry. A component
+     * passed here must render its `GMenu` from the start and keep it, because the entry does not follow a later one.
+     */
     submenu?: SlotNode;
+    /** `GMenu` whose entries the menu shows below the label, as a section. The rules of `submenu` apply to it too. */
     section?: SlotNode;
 };
 
