@@ -324,7 +324,11 @@ type Style = StyleProperties & CustomProperties & Partial<Record<`&${string}`, S
 
 /** Objects a widget takes through a method call rather than a property. */
 type GtkWidgetProps = {
-    /** Text direction override; `null`, omission or `Gtk.TextDirection.NONE` restores GTK's default direction. */
+    /**
+     * Text direction of this widget alone; `null`, omission or `Gtk.TextDirection.NONE` restores GTK's default
+     * direction. Its children keep the default direction, and so do the icon and the label that a widget creates itself.
+     * To give a button's icon a direction, render a `GtkImage` with its own `textDirection` in place of `iconName`.
+     */
     textDirection?: Gtk.TextDirection | null | undefined;
     /**
      * `Gtk.EventController` elements added to the widget in the order they are rendered. Within one propagation phase,
