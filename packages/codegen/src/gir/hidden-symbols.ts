@@ -237,6 +237,23 @@ const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([
     "PangoXft.RendererClass.composite_trapezoids",
 ]);
 
+/**
+ * Slots of an abstract class's struct that its library calls without checking for an implementation, each with the slots
+ * whose implementations together keep the library from calling it. Where the bindings omit such a slot, `registerClass`
+ * refuses a subclass that inherits it empty. GIR does not say which slots a library requires.
+ */
+const REQUIRED_VTABLE_SLOTS: ReadonlyMap<string, Record<string, readonly string[]>> = new Map<
+    string,
+    Record<string, readonly string[]>
+>([
+    ["Gio.DBusInterfaceSkeletonClass", { get_vtable: [] }],
+    ["Gio.InputStreamClass", { read_fn: ["read_async", "skip"] }],
+    ["Gio.SocketAddressClass", { to_native: [] }],
+    ["Gio.SocketControlMessageClass", { deserialize: [], serialize: [] }],
+    ["GstBadAudio.NonstreamAudioDecoderClass", { decode: [] }],
+    ["Soup.AuthClass", { update: [] }],
+]);
+
 /** Record fields keyed by `<record C type>.<field>`, which GIR declares as one value where the record holds an array. */
 const HIDDEN_FIELDS: Set<string> = new Set([
     "GFileAttributeInfoList.infos",
@@ -281,4 +298,11 @@ const UNUSABLE_CALLBACK_SYMBOLS: Map<string, string> = new Map([
  */
 const LOOKED_UP_CALLBACKS: ReadonlySet<string> = new Set(["gst_debug_remove_log_function:func"]);
 
-export { HIDDEN_FIELDS, HIDDEN_SYMBOLS, HIDDEN_VTABLE_SLOTS, LOOKED_UP_CALLBACKS, UNUSABLE_CALLBACK_SYMBOLS };
+export {
+    HIDDEN_FIELDS,
+    HIDDEN_SYMBOLS,
+    HIDDEN_VTABLE_SLOTS,
+    LOOKED_UP_CALLBACKS,
+    REQUIRED_VTABLE_SLOTS,
+    UNUSABLE_CALLBACK_SYMBOLS,
+};

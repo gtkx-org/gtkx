@@ -133,7 +133,7 @@ Pass the signal to what the method awaits: it aborts when the caller cancels the
 
 Without the flag, the method takes a `Gio.Cancellable` and a `Gio.AsyncReadyCallback` and completes a `Gio.Task`, whose result `vfuncAcquireFinish` returns.
 
-To serve data as a `Gio.InputStream`, implement `vfuncReadAsync`, which only the flag adds. Resolve with at most `count` bytes, and with an empty `Uint8Array` at the end. Such a stream has no synchronous `read()`.
+To serve data as a `Gio.InputStream`, implement `vfuncReadAsync`, which only the flag adds, and `vfuncSkip`; `registerClass` refuses a stream that leaves either out. Resolve `vfuncReadAsync` with at most `count` bytes, and with an empty `Uint8Array` at the end. Such a stream has no synchronous `read()`, so `vfuncSkip` can throw `Gio.IOErrorEnum.NOT_SUPPORTED`.
 
 ## GtkBuilder and `.ui` files
 

@@ -1,4 +1,4 @@
-import { sanitizeTypeIdentifier, toCamelIdentifier } from "@gtkx/utils";
+import { sanitizeTypeIdentifier, sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
@@ -60,7 +60,7 @@ import { type FieldOwner, renderRecordFieldAccessor } from "./record-field-acces
 import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
 import { renderSignalDeclarations, renderSignalMembers, renderSignalRegistration } from "./signal.js";
-import { renderVfuncMembers, renderVfuncMetadata } from "./vtable.js";
+import { renderUnfillableSlots, renderVfuncMembers, renderVfuncMetadata, unfillableSlotNames } from "./vtable.js";
 
 type ImplementedRef = {
     typeRef: string;
@@ -211,6 +211,7 @@ const appendMemberDeclarations = (options: MemberDeclarationsOptions): void => {
     }
 
     appendClassStructDeclaration(context, klass, className, implemented);
+    appendUnfillableSlotDeclaration(context, klass, className);
     appendInterfaceMerge(context, klass, className, implemented);
 };
 
@@ -385,6 +386,13 @@ const appendClassRegistrations = (context: ModuleContext, klass: GirClass, targe
         appendElementMetadata(context, klass);
     }
 
+    const unfillableSlots = renderUnfillableSlots(context, klass);
+
+    if (unfillableSlots !== undefined) {
+        context.addRuntimeInternalImport("registerUnfillableSlots");
+        context.collectRegistration(`registerUnfillableSlots(${targetName}, ${unfillableSlots});`);
+    }
+
     appendReadablePropertyRegistration(context, klass, targetName);
     appendClassStructRegistration(context, klass, targetName);
 };
@@ -444,6 +452,28 @@ const appendClassStructDeclaration = (
     context.declare({
         name: className,
         code: `export interface ${className} {\n    /** The class struct \`classInit\` receives for a subclass. */\n    __classStruct__?: ${[...own, ...inherited].join(" & ")};\n}`,
+    });
+};
+
+/**
+ * Types an instance with the slots that keep `registerClass` from accepting a subclass. GIR does not say whether a
+ * library's own subclass fills them, so each states that it has none, which takes precedence over what the prerequisite
+ * of an interface carries, and `registerClass` finds out.
+ */
+const appendUnfillableSlotDeclaration = (context: ModuleContext, klass: GirClass, className: string): void => {
+    const [own = [], ...inherited] = Array.from(
+        ancestorChain(context.library, klass, context.namespace.name),
+        (ancestor) => unfillableSlotNames(context, ancestor.namespaceName, ancestor.klass),
+    );
+
+    if (own.length === 0 && inherited.flat().length === 0) {
+        return;
+    }
+
+    context.addRuntimeInternalImport("unfillableSlots");
+    context.declare({
+        name: className,
+        code: `export interface ${className} {\n    [unfillableSlots]?: ${own.map(sourceStringLiteral).join(" | ") || "never"};\n}`,
     });
 };
 
