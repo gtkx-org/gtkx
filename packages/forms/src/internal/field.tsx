@@ -33,8 +33,12 @@ type FieldWidgetOptions<Widget extends FieldWidget> = {
 
 type FieldBinding = Pick<ControllerRenderProps, "ref" | "disabled" | "onBlur">;
 
-type EditableFieldBinding = FieldBinding & Pick<ControllerRenderProps, "name">;
+type EditableFieldBinding = FieldBinding & Pick<ControllerRenderProps, "name" | "onChange">;
 
+/**
+ * The form's value of a field, and how to read the value its row shows. The row is read after each commit that passes a
+ * new object, so create one in every render: a commit can change what the row can show and keep the form's value.
+ */
 type ShownValue<Widget, Value> = {
     value: Value;
     read: (widget: Widget) => Value;
@@ -49,6 +53,12 @@ type FieldWidgetBinding<Widget extends FieldWidget> = {
     sensitive: boolean | undefined;
     tooltipText: string | null | undefined;
     accessibleInvalid: Gtk.AccessibleInvalidState;
+};
+
+type EditableFieldWidgetBinding<Widget extends FieldWidget, Value> = {
+    binding: FieldWidgetBinding<Widget>;
+    /** Stores the value the row shows after an edit, which ends the mark of a value the row could not show. */
+    report: (value: Value) => void;
 };
 
 const log: Logger = createLogger("forms");
@@ -129,7 +139,7 @@ const useCoercedValue = <Widget, Value>(
     widgetRef: RefObject<Widget | null>,
     name: string,
     shown: ShownValue<Widget, Value>,
-): boolean => {
+): [isCoerced: boolean, setIsCoerced: (isCoerced: boolean) => void] => {
     const [isCoerced, setIsCoerced] = useState(false);
     const warnedValue = useRef<{ value: Value } | null>(null);
 
@@ -149,9 +159,9 @@ const useCoercedValue = <Widget, Value>(
                 `Form field "${name}" holds a value its row cannot show; the row is marked invalid until an edit replaces the value`,
             );
         }
-    });
+    }, [widgetRef, name, shown]);
 
-    return isCoerced;
+    return [isCoerced, setIsCoerced];
 };
 
 const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
@@ -159,9 +169,9 @@ const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
     state: FieldState,
     props: FieldWidgetOptions<Widget>,
     shown: ShownValue<Widget, Value>,
-): FieldWidgetBinding<Widget> => {
+): EditableFieldWidgetBinding<Widget, Value> => {
     const widgetRef = useRef<Widget | null>(null);
-    const isCoerced = useCoercedValue(widgetRef, field.name, shown);
+    const [isCoerced, setIsCoerced] = useCoercedValue(widgetRef, field.name, shown);
     const binding = useFieldWidget(
         field,
         { ...state, invalid: state.invalid || isCoerced },
@@ -181,7 +191,13 @@ const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
         }
     }, [binding.accessibleInvalid, message]);
 
-    return binding;
+    return {
+        binding,
+        report: (value) => {
+            setIsCoerced(false);
+            field.onChange(value);
+        },
+    };
 };
 
 const widgetProps = <Props extends Partial<Record<FormFieldPropName, unknown>>>(

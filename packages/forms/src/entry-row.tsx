@@ -20,7 +20,7 @@ function EntryRow<
     const rowProps = widgetProps(props);
 
     const value = field.value ?? "";
-    const binding = useEditableFieldWidget(field, fieldState, rowProps, {
+    const { binding, report } = useEditableFieldWidget(field, fieldState, rowProps, {
         value,
         read: (row: Adw.EntryRow) => row.getText(),
     });
@@ -31,7 +31,7 @@ function EntryRow<
             {...binding}
             text={value}
             onNotifyText={(text, row) => {
-                field.onChange(text ?? "");
+                report(text ?? "");
                 rowProps.onNotifyText?.(text, row);
             }}
         />

@@ -1,11 +1,12 @@
 import type { ComboRowProps } from "@gtkx/components";
 import type * as Adw from "@gtkx/gi/adw";
+import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { ComboRow } from "@gtkx/components";
 import { GtkLabel, GtkListBox } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type Ref } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 type ProbeProps = {
     comboRef: Ref<Adw.ComboRow>;
@@ -144,6 +145,27 @@ describe("render - ComboRow", () => {
         expect(ref.current).toHaveObjectProperty("subtitle", "By date");
         await rerender(draw("By creation date"));
         expect(ref.current).toHaveObjectProperty("subtitle", "By creation date");
+    });
+
+    it("keeps the app's expression for its subtitle when the selected item changes its text", async () => {
+        const ref = createRef<Adw.ComboRow>();
+        const props = { comboRef: ref, expression: Gtk.ConstantExpression.newForValue("Sorted"), useSubtitle: true };
+        const { rerender } = await render(<ComboShell {...props} items={items} selectedId="size" />);
+        expect(ref.current).toHaveObjectProperty("subtitle", "Sorted");
+        const renamed = items.map((item) => (item.id === "size" ? { ...item, value: "By file size" } : item));
+        await rerender(<ComboShell {...props} items={renamed} selectedId="size" />);
+        expect(ref.current).toHaveObjectProperty("subtitle", "Sorted");
+    });
+
+    it("does not report the expression it replaces when the selected item changes its text", async () => {
+        const ref = createRef<Adw.ComboRow>();
+        const onNotifyExpression = vi.fn<() => void>();
+        const props = { comboRef: ref, onNotifyExpression, useSubtitle: true };
+        const { rerender } = await render(<ComboShell {...props} items={items} selectedId="size" />);
+        const renamed = items.map((item) => (item.id === "size" ? { ...item, value: "By file size" } : item));
+        await rerender(<ComboShell {...props} items={renamed} selectedId="size" />);
+        expect(ref.current).toHaveObjectProperty("subtitle", "By file size");
+        expect(onNotifyExpression).not.toHaveBeenCalled();
     });
 
     it("renders custom item templates", async () => {
