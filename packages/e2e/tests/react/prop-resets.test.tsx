@@ -463,7 +463,7 @@ describe("an equal boxed value", () => {
     const day = (date: number) => GLib.DateTime.newUtc(2026, 12, date, 0, 0, 0);
     const shownDay = () => screen.getByName<Gtk.Calendar>("due").getDate().format("%F");
 
-    it("leaves a calendar on the month the user moved to", async () => {
+    it.skipIf(future.v3ControlledRestore)("leaves a calendar on the month the user moved to", async () => {
         const { rerender } = await render(calendar(day(24)));
         const next = within(screen.getByName("due")).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Next Month" });
         await userEvent.click(next);

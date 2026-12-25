@@ -1,15 +1,22 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import type * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
+import * as Pango from "@gtkx/gi/pango";
 import { AdwEntryRow, AdwTabOverview, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
+    GtkCalendar,
     GtkCheckButton,
+    GtkColorDialog,
+    GtkColorDialogButton,
     GtkDropDown,
     GtkEntry,
     GtkEntryBuffer,
     GtkExpander,
+    GtkFontDialogButton,
     GtkLabel,
     GtkListBox,
     GtkNotebook,
@@ -23,7 +30,7 @@ import {
     GtkTextView,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, type TypeOptions, userEvent } from "@gtkx/testing";
+import { act, render, screen, type TypeOptions, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -67,6 +74,9 @@ const dropDownRef = createRef<Gtk.DropDown>();
 const expanderRef = createRef<Gtk.Expander>();
 const notebookRef = createRef<Gtk.Notebook>();
 const textViewRef = createRef<Gtk.TextView>();
+const calendarRef = createRef<Gtk.Calendar>();
+const colorButtonRef = createRef<Gtk.ColorDialogButton>();
+const fontButtonRef = createRef<Gtk.FontDialogButton>();
 
 const mounted = <T,>(ref: { current: T | null }): T => {
     if (ref.current === null) {
@@ -74,6 +84,24 @@ const mounted = <T,>(ref: { current: T | null }): T => {
     }
 
     return ref.current;
+};
+
+const DATES = new Map([20, 24].map((day) => [day, GLib.DateTime.newLocal(2026, 12, day, 0, 0, 0) ?? undefined]));
+const COLORS = new Map([
+    ["rgb(255,0,0)", new Gdk.RGBA({ red: 1, green: 0, blue: 0, alpha: 1 })],
+    ["rgb(51,209,122)", new Gdk.RGBA({ red: 51 / 255, green: 209 / 255, blue: 122 / 255, alpha: 1 })],
+]);
+const FONTS = new Map(["Sans 12", "Serif 20"].map((name) => [name, Pango.FontDescription.fromString(name)]));
+const LANGUAGES = new Map(["en", "de"].map((name) => [name, Pango.Language.fromString(name) ?? undefined]));
+
+const pickGreen = async (): Promise<void> => {
+    await userEvent.click(within(mounted(colorButtonRef)).getByRole(Gtk.AccessibleRole.BUTTON));
+    const dialog = await screen.findByRole(Gtk.AccessibleRole.DIALOG, { name: "Pick a color" });
+    await userEvent.keyboard(within(dialog).getByRole(Gtk.AccessibleRole.RADIO, { name: "Green" }), "{Space}");
+    await userEvent.click(within(dialog).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Select" }));
+    await waitFor(() => {
+        expect(screen.queryByRole(Gtk.AccessibleRole.DIALOG, { name: "Pick a color" })).toBeNull();
+    });
 };
 
 const viewText = (): string => mounted(textViewRef).getBuffer().text;
@@ -303,6 +331,89 @@ const CASES: ControlledCase<boolean | number | string>[] = [
         ),
         change: () => userEvent.click(screen.getByText("Third")),
         read: () => mounted(notebookRef).getCurrentPage(),
+    },
+    {
+        name: "GtkCalendar date",
+        initial: 24,
+        changed: 20,
+        field: ({ value, onUserChange }) => (
+            <GtkCalendar
+                ref={calendarRef}
+                date={DATES.get(value as number)}
+                onNotifyDate={() => onUserChange(mounted(calendarRef).getDate().getDayOfMonth())}
+            />
+        ),
+        change: () => userEvent.click(within(mounted(calendarRef)).getByText("20")),
+        read: () => mounted(calendarRef).getDate().getDayOfMonth(),
+    },
+    {
+        name: "GtkColorDialogButton rgba",
+        initial: "rgb(255,0,0)",
+        changed: "rgb(51,209,122)",
+        field: ({ value, onUserChange }) => (
+            <GtkColorDialogButton
+                ref={colorButtonRef}
+                dialog={<GtkColorDialog title="Pick a color" />}
+                rgba={COLORS.get(value as string)}
+                onNotifyRgba={() => onUserChange(mounted(colorButtonRef).getRgba().toString())}
+            />
+        ),
+        change: pickGreen,
+        read: () => mounted(colorButtonRef).getRgba().toString(),
+    },
+    {
+        name: "GtkFontDialogButton fontDesc",
+        initial: "Sans 12",
+        changed: "Serif 20",
+        field: ({ value, onUserChange }) => (
+            <GtkFontDialogButton
+                ref={fontButtonRef}
+                fontDesc={FONTS.get(value as string)}
+                onNotifyFontDesc={(fontDesc) => onUserChange(fontDesc?.toString() ?? "")}
+            />
+        ),
+        change: async () => {
+            await act(() => {
+                mounted(fontButtonRef).setFontDesc(Pango.FontDescription.fromString("Serif 20"));
+            });
+        },
+        read: () => mounted(fontButtonRef).getFontDesc()?.toString() ?? "",
+    },
+    {
+        name: "GtkFontDialogButton fontFeatures",
+        initial: "tnum",
+        changed: "smcp",
+        field: ({ value, onUserChange }) => (
+            <GtkFontDialogButton
+                ref={fontButtonRef}
+                fontFeatures={value as string}
+                onNotifyFontFeatures={(features) => onUserChange(features ?? "")}
+            />
+        ),
+        change: async () => {
+            await act(() => {
+                mounted(fontButtonRef).setFontFeatures("smcp");
+            });
+        },
+        read: () => mounted(fontButtonRef).getFontFeatures() ?? "",
+    },
+    {
+        name: "GtkFontDialogButton language",
+        initial: "en",
+        changed: "de",
+        field: ({ value, onUserChange }) => (
+            <GtkFontDialogButton
+                ref={fontButtonRef}
+                language={LANGUAGES.get(value as string)}
+                onNotifyLanguage={(language) => onUserChange(language?.toString() ?? "")}
+            />
+        ),
+        change: async () => {
+            await act(() => {
+                mounted(fontButtonRef).setLanguage(Pango.Language.fromString("de"));
+            });
+        },
+        read: () => mounted(fontButtonRef).getLanguage()?.toString() ?? "",
     },
 ];
 

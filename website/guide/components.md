@@ -187,7 +187,7 @@ GTK gives each row of a list, grid or column view its minimum height. Content wh
 
 ### GtkListBox
 
-`GtkListBox` takes JSX rows directly, making it suitable for short lists such as a sidebar or settings group. Its `selectedIndex` prop controls the selected row:
+`GtkListBox` takes JSX rows directly, making it suitable for short lists such as a sidebar or settings group. Its `selectedIndex` prop controls the selected row, as it does the selected child of a `GtkFlowBox`:
 
 <<< @/figures/guide/components-list-box.tsx [src/sidebar.tsx]
 

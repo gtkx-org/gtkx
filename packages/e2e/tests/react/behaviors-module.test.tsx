@@ -209,8 +209,8 @@ describe("a behavior's committed hook", () => {
 
     it("lets an element act on the children React places with it", async () => {
         const flowBoxRef = createRef<Gtk.FlowBox>();
-        const flowBox = (selectedIndex: number) => (
-            <GtkFlowBox ref={flowBoxRef} selectedIndex={selectedIndex}>
+        const flowBox = (chosenIndex: number) => (
+            <GtkFlowBox ref={flowBoxRef} chosenIndex={chosenIndex}>
                 {["One", "Two", "Three"].map((label) => (
                     <GtkLabel key={label} label={label} />
                 ))}

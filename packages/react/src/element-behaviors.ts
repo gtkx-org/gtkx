@@ -68,6 +68,7 @@ import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pa
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
+import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 import { watchTabPageOrigins } from "./utils/tab-page-origins.js";
 import { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer } from "./utils/text-view-overlay.js";
@@ -766,8 +767,6 @@ const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
     stack.remove(child);
 };
 
-const settlingCarousels: WeakSet<Adw.Carousel> = new WeakSet();
-
 const distanceFromCenter = (carousel: Adw.Carousel, page: Gtk.Widget): number => {
     const [, bounds] = page.computeBounds(carousel);
     const center = bounds.getCenter();
@@ -775,11 +774,19 @@ const distanceFromCenter = (carousel: Adw.Carousel, page: Gtk.Widget): number =>
     return Math.hypot(center.x - carousel.getWidth() / 2, center.y - carousel.getHeight() / 2);
 };
 
-/** The page `carousel` showed when it was last laid out, which its position does not name once its pages change. */
-const findShownPage = (carousel: Adw.Carousel): Gtk.Widget | undefined =>
-    Array.from({ length: carousel.getNPages() }, (_, index) => carousel.getNthPage(index))
-        .toSorted((page, other) => distanceFromCenter(carousel, page) - distanceFromCenter(carousel, other))
-        .at(0);
+/**
+ * The page `carousel` came to rest on, or the one it showed when it was last laid out if it has not scrolled to a page
+ * it still has. Its position does not name that page once its pages change.
+ */
+const findShownPage = (carousel: Adw.Carousel): Gtk.Widget | undefined => {
+    const page = shownPages.get(carousel);
+
+    return page?.getParent() === carousel
+        ? page
+        : getCarouselPages(carousel)
+              .toSorted((first, second) => distanceFromCenter(carousel, first) - distanceFromCenter(carousel, second))
+              .at(0);
+};
 
 /**
  * Calls `onScroll` if `carousel` scrolls before its next layout. A running scroll moves the carousel in the update phase
@@ -798,25 +805,29 @@ const watchScroll = (carousel: Adw.Carousel, clock: Gdk.FrameClock, onScroll: ()
 };
 
 /**
- * TODO: libadwaita 1.9 does not follow the page a carousel shows when several of its pages are reordered, and may show
- * another page. Remove this once a libadwaita release keeps the shown page and GTKX requires it.
+ * TODO: libadwaita 1.9 does not follow the page a carousel shows when several of its pages are reordered, added or
+ * removed at once, and may show another page. Remove this once a libadwaita release keeps the shown page and GTKX
+ * requires it.
  * https://github.com/gtkx-org/gtkx/issues/2642
  */
 const keepShownPage = (carousel: Adw.Carousel): void => {
     const clock = carousel.getFrameClock();
 
-    if (settlingCarousels.has(carousel) || clock === null || carousel.getWidth() === 0) {
+    if (formerIndices.has(carousel) || clock === null || carousel.getWidth() === 0) {
         return;
     }
 
     const shown = findShownPage(carousel);
     let isScrolling = !Number.isInteger(carousel.getPosition());
-    settlingCarousels.add(carousel);
+    formerIndices.set(
+        carousel,
+        getCarouselPages(carousel).findIndex((page) => page === shown),
+    );
     watchScroll(carousel, clock, () => {
         isScrolling = true;
     });
     afterLayout(carousel, () => {
-        settlingCarousels.delete(carousel);
+        formerIndices.delete(carousel);
 
         if (shown?.getParent() === carousel && !isScrolling) {
             applyWrite("page", () => {
@@ -2103,9 +2114,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             slot<Adw.Carousel, Gtk.Widget>("children", Gtk.Widget, {
                 attach: (carousel, child, info) => {
+                    keepShownPage(carousel);
                     carousel.insert(child, info.index);
                 },
                 detach: (carousel, child) => {
+                    keepShownPage(carousel);
                     carousel.remove(child);
                 },
                 reorder: (carousel, child, info) => {

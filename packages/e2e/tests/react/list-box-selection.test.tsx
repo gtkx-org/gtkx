@@ -43,6 +43,19 @@ describe("list box selection", () => {
         expect(getSelectedIndex(boxRef.current)).toBe(2);
     });
 
+    it("selects only the row at the index in a box that lets the user select several", async () => {
+        const boxRef = createRef<Gtk.ListBox>();
+        const build = (selectedIndex: number) => (
+            <GtkListBox ref={boxRef} selectionMode={Gtk.SelectionMode.MULTIPLE} selectedIndex={selectedIndex}>
+                <GtkListBoxRow />
+                <GtkListBoxRow />
+            </GtkListBox>
+        );
+        const { rerender } = await render(build(0));
+        await rerender(build(1));
+        expect(boxRef.current?.getSelectedRows().map((row) => row.getIndex())).toEqual([1]);
+    });
+
     it("clears the selection for -1", async () => {
         const { boxRef, rerender } = await renderProbe({ count: 3, selectedIndex: 1 });
         await rerender(<BoxProbe boxRef={boxRef} count={3} selectedIndex={-1} />);
