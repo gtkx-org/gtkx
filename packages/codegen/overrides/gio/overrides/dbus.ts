@@ -184,13 +184,16 @@ type Implementation<Description extends InterfaceDescription, Flags> = Implement
  * XML when it is a string literal.
  *
  * Each method is called with its `in` arguments, unpacked as `GLib.Variant.deepUnpack()` unpacks them, followed by the
- * `Gio.DBusMethodInvocation`, which gives the sender and the message with its file descriptors. It returns its `out`
- * arguments, or a promise of them: nothing, the one value, or an array of them. When they carry file descriptors
- * (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. The descriptors in the list stay open
- * until it is garbage collected; under `future.v3ClosedReplyDescriptors` they close once the reply is sent, so return a
- * new list from each call. Each readable property is read from the object, and each writable one is assigned its
- * unpacked value. The arrays it returns or holds are `readonly` when `Flags`, the project's `future` flags unless
- * given, includes `v3WiderPropTypes`; {@link exportDBusObject} takes them `readonly` either way.
+ * `Gio.DBusMethodInvocation`, which gives the sender and the message with its file descriptors. An `h` argument is an
+ * index into `invocation.getMessage().getUnixFdList()`. Take the descriptors with the list's `stealFds()` and close each
+ * of them: its `get()` returns a duplicate and leaves the original open until the message is garbage collected.
+ *
+ * A method returns its `out` arguments, or a promise of them: nothing, the one value, or an array of them. When they
+ * carry file descriptors (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. The descriptors in
+ * the list stay open until it is garbage collected; under `future.v3ClosedReplyDescriptors` they close once the reply is
+ * sent, so return a new list from each call. Each readable property is read from the object, and each writable one is
+ * assigned its unpacked value. The arrays it returns or holds are `readonly` when `Flags`, the project's `future` flags
+ * unless given, includes `v3WiderPropTypes`; {@link exportDBusObject} takes them `readonly` either way.
  */
 type DBusImplementation<
     Xml extends string = string,
@@ -200,7 +203,9 @@ type DBusImplementation<
 
 type Exported<Description extends InterfaceDescription> = {
     /**
-     * Emits one of the interface's signals to every client, packing the arguments with the signal's signature.
+     * Emits one of the interface's signals to every client that subscribed to it on the bus, packing the arguments with
+     * the signal's signature. To address a single client, call `Gio.DBusConnection.emitSignal()` with its unique name,
+     * such as the caller's from `invocation.getSender()`.
      *
      * @param name the signal's name
      * @param args the signal's arguments
@@ -719,10 +724,11 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * Each D-Bus method becomes a method that takes the `in` arguments, packed with their signature, and an optional
  * {@link DBusCallOptions}, and resolves with the `out` arguments unpacked as `GLib.Variant.deepUnpack()` unpacks
  * them: nothing, the one value, or an array of them. When they carry file descriptors (`h`), it resolves with the value
- * and the `Gio.UnixFDList` that holds them. A failed call rejects with a `GLib.Error`, whose D-Bus error name
- * `Gio.DBusError.getRemoteError()` reads, and a reply whose type the XML does not declare rejects with a `GLib.Error`
- * in the `Gio.IOErrorEnum` domain. A method whose name D-Bus does not allow, and a call with a timeout below -1, reject
- * with a `TypeError`.
+ * and the `Gio.UnixFDList` that holds them. Take them with the list's `stealFds()` and close each of them: its `get()`
+ * returns a duplicate and leaves the original open until the list is garbage collected. A failed call rejects with a
+ * `GLib.Error`, whose D-Bus error name `Gio.DBusError.getRemoteError()` reads, and a reply whose type the XML does not
+ * declare rejects with a `GLib.Error` in the `Gio.IOErrorEnum` domain. A method whose name D-Bus does not allow, and a
+ * call with a timeout below -1, reject with a `TypeError`.
  *
  * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
  * name has no owner or the service reported the property as invalidated; `g-properties-changed` reports changes, and

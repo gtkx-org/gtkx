@@ -30,7 +30,7 @@ XML that is not a literal, such as a file read at run time, works the same way a
 
 ## Exporting an object
 
-`Gio.exportDBusObject(connection, objectPath, xml, interfaceName, implementation)` exports the implementation at the path. Each method receives its `in` arguments followed by the `Gio.DBusMethodInvocation`, and returns its `out` arguments: nothing, the one value, or an array of several. It may be `async`. A client reading or writing a property reads or assigns the implementation's property of that name, so a getter and a setter can compute it. The returned object emits the interface's signals with `emitSignal`, tells clients that a property changed with `emitPropertyChanged`, and unexports the object when disposed:
+`Gio.exportDBusObject(connection, objectPath, xml, interfaceName, implementation)` exports the implementation at the path. Each method receives its `in` arguments followed by the `Gio.DBusMethodInvocation`, and returns its `out` arguments: nothing, the one value, or an array of several. It may be `async`. A client reading or writing a property reads or assigns the implementation's property of that name, so a getter and a setter can compute it. The returned object emits the interface's signals to every client with `emitSignal`, tells clients that a property changed with `emitPropertyChanged`, and unexports the object when disposed:
 
 ```ts [src/counter-service.ts]
 import * as Gio from "@gtkx/gi/gio";
@@ -80,6 +80,77 @@ export const CounterService = () => {
 
 The application element registers the app on the session bus under its application ID before it renders its children, so the connection is ready when the effect runs. `getDbusObjectPath()` is the application's object path, which can hold the object or a path below it. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
 
+### When D-Bus starts the app
+
+With [`deploy.isDbusActivatable`](/guide/advanced-packaging#desktop-actions), a call to the app's bus name launches the app [without activating it](/guide/application-lifecycle#work-without-a-window), so an object exported from the application element's children does not exist until the user opens the app. Render the component in `startupChildren` to export the object in every launch:
+
+```tsx
+<AdwApplication startupChildren={<CounterService />}>
+```
+
+The call that launches the app still fails with `UnknownMethod`, because it arrives before the application starts. If the object must answer that call, as a GNOME Shell search provider must, export it on the session bus from the first effect of a component beside the application element:
+
+```tsx [src/app.tsx]
+import * as Gio from "@gtkx/gi/gio";
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { useEffect } from "react";
+import { exportCounter } from "./counter-service.js";
+
+const CounterService = () => {
+    useEffect(() => {
+        const connection = Gio.busGetSync(Gio.BusType.SESSION, null);
+        const counter = exportCounter(connection, "/com/example/Counter");
+        return () => counter[Symbol.dispose]();
+    }, []);
+
+    return null;
+};
+
+export const App = () => (
+    <>
+        <CounterService />
+        <AdwApplication inactivityTimeout={30_000}>
+            <AdwApplicationWindow title="Counter" />
+        </AdwApplication>
+    </>
+);
+```
+
+An app launched this way ends about ten seconds after it starts, even if it has just answered a call. To keep it running for the `inactivityTimeout` after each call, hold the application while the method runs:
+
+```ts
+Increment(step) {
+    const application = Gio.Application.getDefault();
+    application?.hold();
+    value += step;
+    application?.release();
+    return value;
+},
+```
+
+### Without an application
+
+An export and an owned bus name do not keep a Node process running. A service without an application element must hold the event loop with [`keepAlive`](/guide/workers#keeping-a-helper-process-alive), or it exits before a client can call it:
+
+```ts [src/service.ts]
+import * as Gio from "@gtkx/gi/gio";
+import { keepAlive } from "@gtkx/runtime";
+import { exportCounter } from "./counter-service.js";
+
+keepAlive(true);
+
+Gio.busOwnName(
+    Gio.BusType.SESSION,
+    "com.example.Counter",
+    Gio.BusNameOwnerFlags.NONE,
+    (connection) => exportCounter(connection, "/com/example/Counter"),
+    null,
+    () => keepAlive(false),
+);
+```
+
+The last handler runs when the service loses the name or cannot get it, and lets the process end.
+
 ### Errors
 
 A method that throws, or whose promise rejects, replies with an error. A `GLib.Error` keeps its D-Bus error name, so throw one from `Gio.DBusError.newForDbusError(name, message)` for a specific name; an error from a call to another service passes on that service's name. Any other error replies `org.freedesktop.DBus.Error.Failed` with its message. A property getter or setter that throws replies `org.freedesktop.DBus.Error.Failed` with a generic message, because GDBus takes no error from a property handler:
@@ -96,7 +167,20 @@ Increment(step) {
 
 ### The caller and file descriptors
 
-`invocation.getSender()` returns the caller's unique name. An `h` argument is an index into the file descriptors of the message: `invocation.getMessage().getUnixFdList()?.get(index)` returns a duplicate descriptor, which the method closes. A method whose `out` arguments include an `h` returns its result and a `Gio.UnixFDList` holding the descriptors as a pair:
+`invocation.getSender()` returns the caller's unique name. An `h` argument is an index into the file descriptors of the message. Take the descriptors with `stealFds()` and close every one, or the service keeps the caller's files open:
+
+```ts
+Read(index, invocation) {
+    const descriptors = invocation.getMessage().getUnixFdList()?.stealFds() ?? [];
+    try {
+        return readFileSync(descriptors[index] ?? -1, "utf8");
+    } finally {
+        for (const descriptor of descriptors) closeSync(descriptor);
+    }
+},
+```
+
+A method whose `out` arguments include an `h` returns its result and a `Gio.UnixFDList` holding the descriptors as a pair:
 
 ```ts
 Open() {
@@ -105,6 +189,90 @@ Open() {
 ```
 
 Return a new list from each call. Under [`future.v3ClosedReplyDescriptors`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3closedreplydescriptors) the service closes its descriptors once the reply is sent, so a client that closes its copy releases the lock that a descriptor stands for. Without the flag they stay open until the list is garbage collected.
+
+### Signals to one client
+
+`emitSignal` on the exported object reaches every client that subscribed to the signal on the bus. A client can also wait for a signal addressed to it alone, as GTK does for a portal's `Response`, and then misses one sent to everyone. Send it with the connection's `emitSignal`, which takes the client's unique name first:
+
+```ts
+Increment(step, invocation) {
+    value += step;
+    connection.emitSignal(
+        invocation.getSender(),
+        objectPath,
+        "com.example.Counter",
+        "Changed",
+        new Variant("(u)", [value]),
+    );
+    return value;
+},
+```
+
+### Objects that come and go
+
+A service whose objects come and go, such as one per tab or device, announces them through `org.freedesktop.DBus.ObjectManager`. Export that interface like any other, at a path above the objects:
+
+```ts [src/tab-service.ts]
+import * as Gio from "@gtkx/gi/gio";
+import { Variant } from "@gtkx/gi/glib";
+
+const TAB_XML = `<node>
+  <interface name="com.example.Tab">
+    <property name="Title" type="s" access="read"/>
+  </interface>
+</node>`;
+
+const MANAGER_XML = `<node>
+  <interface name="org.freedesktop.DBus.ObjectManager">
+    <method name="GetManagedObjects">
+      <arg type="a{oa{sa{sv}}}" name="objects" direction="out"/>
+    </method>
+    <signal name="InterfacesAdded">
+      <arg type="o" name="object"/>
+      <arg type="a{sa{sv}}" name="interfaces"/>
+    </signal>
+    <signal name="InterfacesRemoved">
+      <arg type="o" name="object"/>
+      <arg type="as" name="interfaces"/>
+    </signal>
+  </interface>
+</node>`;
+
+type Tab = { Title: string };
+
+const describeTab = (tab: Tab) => ({ "com.example.Tab": { Title: new Variant("s", tab.Title) } });
+
+export const exportTabs = (connection: Gio.DBusConnection, managerPath: string) => {
+    const tabs = new Map<string, Tab>();
+    const manager = Gio.exportDBusObject(
+        connection,
+        managerPath,
+        MANAGER_XML,
+        "org.freedesktop.DBus.ObjectManager",
+        {
+            GetManagedObjects: () =>
+                Object.fromEntries([...tabs].map(([path, tab]) => [path, describeTab(tab)])),
+        },
+    );
+
+    return (name: string, tab: Tab): Disposable => {
+        const path = `${managerPath}/${name}`;
+        const exported = Gio.exportDBusObject(connection, path, TAB_XML, "com.example.Tab", tab);
+        tabs.set(path, tab);
+        manager.emitSignal("InterfacesAdded", path, describeTab(tab));
+
+        return {
+            [Symbol.dispose]() {
+                tabs.delete(path);
+                exported[Symbol.dispose]();
+                manager.emitSignal("InterfacesRemoved", path, ["com.example.Tab"]);
+            },
+        };
+    };
+};
+```
+
+`GetManagedObjects` answers a client that connects later, and the signals tell connected clients what changed. `Gio.DBusObjectManagerClient` follows both.
 
 ## Consuming a service
 
@@ -148,7 +316,7 @@ export const CounterButton = () => {
 
 Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy. The component holds the proxy while it is mounted. A proxy that no code can reach any more [loses its handlers](/guide/native-state#connecting-a-signal).
 
-`connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to these signals as they do to any other. The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair.
+`connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to these signals as they do to any other. The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair; take its descriptors with `stealFds()` as well.
 
 A failed call rejects with a `GLib.Error`, and `Gio.DBusError.getRemoteError(error)` returns its D-Bus error name. A reply whose type the XML does not declare rejects as well. `createDBusProxy` throws when the XML is malformed or does not declare the interface, when the bus name, the path or the interface name is invalid, and when a D-Bus member has the name of a `Gio.DBusProxy` member, such as a method called `call`.
 
@@ -187,4 +355,4 @@ const getNameOwner = async (proxy: Gio.DBusProxy, name: string) => {
 - An exported method's error that is not a `GLib.Error` replies `org.freedesktop.DBus.Error.Failed`, whatever its `name`.
 - Dispose the export instead of calling `unexport()`.
 
-Exporting objects through `Gio.DBusObjectManagerServer` is not supported: it takes `Gio.DBusInterfaceSkeleton` implementations, and JavaScript cannot supply the method table a skeleton returns, so the bindings omit `vfuncGetVtable`.
+Exporting objects through `Gio.DBusObjectManagerServer` is not supported: it takes `Gio.DBusInterfaceSkeleton` implementations, and JavaScript cannot supply the method table a skeleton returns, so the bindings omit `vfuncGetVtable`. Exporting a subclass of `Gio.DBusInterfaceSkeleton` is not supported either, as in GJS. [Export the object manager's interface](#objects-that-come-and-go) with `Gio.exportDBusObject` instead.
