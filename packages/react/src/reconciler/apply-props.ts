@@ -33,7 +33,7 @@ import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from ".
 import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
-import { watchHiddenFocus } from "./focus.js";
+import { startEditing, watchHiddenFocus } from "./focus.js";
 import {
     getPropertyName,
     hasProperty,
@@ -111,6 +111,7 @@ const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const VISIBLE_PROP = "visible";
+const EDITING_PROP = "editing";
 const GROUP_PROP = "group";
 const ACTIVE_PROP = "active";
 const TITLEBAR_PROP = "titlebar";
@@ -351,6 +352,8 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
         runPropWrite(object, name, value, () => {
             if (name === TEXT_PROP && object instanceof Gtk.Editable && typeof value === "string") {
                 writeEditableText(object, value);
+            } else if (name === EDITING_PROP && object instanceof Gtk.EditableLabel && value === true) {
+                startEditing(object);
             } else {
                 Reflect.set(object, name, coerceProperty(object, name, value));
             }

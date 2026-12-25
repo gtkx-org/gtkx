@@ -11,6 +11,7 @@ import {
     GtkButton,
     GtkEditableLabel,
     GtkEntry,
+    GtkEventControllerFocus,
     GtkFrame,
     GtkLabel,
     type GtkLabelProps,
@@ -317,22 +318,86 @@ describe("an editable label that mounts with editing", () => {
         expect(label.current?.getStateFlags()).toSatisfy(hasFocusWithin);
     });
 
-    it("leaves the focus where it is while an Activity hides it", async () => {
+    it("leaves the focus where it is in a hidden Activity, also once that is shown", async () => {
         const entry = createRef<Gtk.Entry>();
-        const app = (hasLabel: boolean) => (
+        const app = (hasLabel: boolean, mode: "hidden" | "visible") => (
             <GtkBox>
                 <GtkEntry ref={entry} />
                 {hasLabel && (
-                    <Activity mode="hidden">
+                    <Activity mode={mode}>
                         <GtkEditableLabel defaultText="Sign-in screen" editing />
                     </Activity>
                 )}
             </GtkBox>
         );
-        const { rerender } = await render(app(false));
+        const { rerender } = await render(app(false, "hidden"));
         await act(() => entry.current?.grabFocus());
-        await rerender(app(true));
+        await rerender(app(true, "hidden"));
         expect(entry.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+        await rerender(app(true, "visible"));
+        expect(entry.current?.getNextSibling()?.getMapped()).toBe(true);
+        expect(entry.current?.getStateFlags()).toSatisfy(hasFocusWithin);
+    });
+});
+
+describe("an editable label that starts editing in an update", () => {
+    const renderBesideEntry = async (build: (isEditing: boolean, isShown: boolean) => ReactNode) => {
+        const entry = createRef<Gtk.Entry>();
+        const onLeave = vi.fn();
+        const app = (isEditing: boolean, isShown: boolean) => (
+            <GtkBox>
+                <GtkEntry ref={entry} controllers={<GtkEventControllerFocus onLeave={onLeave} />} />
+                {build(isEditing, isShown)}
+            </GtkBox>
+        );
+        const { rerender } = await render(app(false, false));
+        await act(() => entry.current?.grabFocus());
+
+        return {
+            onLeave,
+            label: entry.current?.getNextSibling() as Gtk.EditableLabel,
+            update: (isEditing: boolean, isShown: boolean) => rerender(app(isEditing, isShown)),
+        };
+    };
+
+    const buildInActivity = (isEditing: boolean, isShown: boolean) => (
+        <Activity mode={isShown ? "visible" : "hidden"}>
+            <GtkEditableLabel defaultText="Sign-in screen" editing={isEditing} />
+        </Activity>
+    );
+
+    const buildWithVisible = (isEditing: boolean, isShown: boolean) => (
+        <GtkEditableLabel defaultText="Sign-in screen" visible={isShown} editing={isEditing} />
+    );
+
+    it("leaves the focus where it is in a hidden Activity, also once that is shown", async () => {
+        const { onLeave, label, update } = await renderBesideEntry(buildInActivity);
+        await update(true, false);
+        await waitFor(() => {
+            expect(label.editing).toBe(true);
+        });
+        await update(true, true);
+        expect(label.getMapped()).toBe(true);
+        expect(label.editing).toBe(true);
+        expect(onLeave).not.toHaveBeenCalled();
+    });
+
+    it("leaves the focus where it is until its visible prop shows it", async () => {
+        const { onLeave, label, update } = await renderBesideEntry(buildWithVisible);
+        await update(true, false);
+        expect(label.editing).toBe(true);
+        expect(onLeave).not.toHaveBeenCalled();
+        await update(true, true);
+        expect(label.getStateFlags()).toSatisfy(hasFocusWithin);
+    });
+
+    it.each([
+        ["Activity", buildInActivity],
+        ["visible prop", buildWithVisible],
+    ])("takes the focus when the same update shows it through its %s", async (_name, build) => {
+        const { label, update } = await renderBesideEntry(build);
+        await update(true, true);
+        expect(label.getStateFlags()).toSatisfy(hasFocusWithin);
     });
 });
 

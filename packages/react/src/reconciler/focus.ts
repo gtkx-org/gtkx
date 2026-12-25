@@ -1,6 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal } from "@gtkx/runtime";
 import { type AnyNode, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
+import { isWithinHiddenActivity } from "./on-screen.js";
 
 /** The outermost widgets below `node`, which leave their parents when React removes it. */
 const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
@@ -148,4 +149,50 @@ const focusEditing = (label: Gtk.EditableLabel): void => {
     }
 };
 
-export { focusEditing, focusWithin, keepingFocus, regrabFocus, releaseFocus, removedWidgets, watchHiddenFocus };
+const startedOffScreen: Set<Gtk.EditableLabel> = new Set();
+
+/**
+ * Starts the editing of `label`, which GTK focuses even off screen, taking the focus from a widget on screen. A label
+ * that is not on screen gets the focus from {@link flushEditing} instead.
+ */
+const startEditing = (label: Gtk.EditableLabel): void => {
+    const field = label.getDelegate();
+
+    if (label.getMapped() || !(field instanceof Gtk.Widget)) {
+        label.startEditing();
+
+        return;
+    }
+
+    const canFocus = field.getCanFocus();
+    startedOffScreen.add(label);
+    field.setCanFocus(false);
+    label.startEditing();
+    field.setCanFocus(canFocus);
+};
+
+/**
+ * Focuses the labels that {@link startEditing} started off screen, once they are on screen. One in a hidden `Activity`
+ * is left out, as is one that mounts there.
+ */
+const flushEditing = (): void => {
+    for (const label of startedOffScreen) {
+        if (!isWithinHiddenActivity(label)) {
+            focusEditing(label);
+        }
+    }
+
+    startedOffScreen.clear();
+};
+
+export {
+    flushEditing,
+    focusEditing,
+    focusWithin,
+    keepingFocus,
+    regrabFocus,
+    releaseFocus,
+    removedWidgets,
+    startEditing,
+    watchHiddenFocus,
+};

@@ -46,7 +46,7 @@ import {
     throwKeptError,
     throwPlacementError,
 } from "./commit-errors.js";
-import { focusEditing, releaseFocus } from "./focus.js";
+import { flushEditing, focusEditing, releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
 import { forgetPlaces } from "./menu-places.js";
 import { typeInfoFor } from "./metadata.js";
@@ -290,6 +290,7 @@ const hostConfig = {
 
             flushDefaultProps();
             flushControlledProps();
+            flushEditing();
             flushCommittedHooks();
             scheduleQueuedNotifies();
         });
