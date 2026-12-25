@@ -95,11 +95,11 @@ function SpinRow<
     const rowProps = widgetProps(props);
 
     const value = field.value ?? 0;
-    const binding = useEditableFieldWidget(field, fieldState, rowProps, {
+    const { binding, report } = useEditableFieldWidget(field, fieldState, rowProps, {
         value,
         read: (row: Adw.SpinRow) => row.getValue(),
     });
-    const handlers = useValueHandlers(rowProps, field.onChange);
+    const handlers = useValueHandlers(rowProps, report);
 
     return <AdwSpinRow {...rowProps} {...binding} {...handlers} value={value} />;
 }

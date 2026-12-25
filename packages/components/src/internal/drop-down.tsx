@@ -5,7 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import type * as Pango from "@gtkx/gi/pango";
 import { GtkBox, GtkImage, GtkLabel } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
-import { useLatestRef } from "@gtkx/react/internal";
+import { applyWrite, useLatestRef } from "@gtkx/react/internal";
 import { omit } from "@gtkx/utils";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DropDownOwnProps, ListItem, ListItemRenderer } from "../types.js";
@@ -132,13 +132,17 @@ const createExpression = (itemText: RefObject<ItemTextGetter>): Gtk.Expression =
 
 /**
  * AdwComboRow reads the selected item's text for its subtitle only when the selected item or the expression changes.
- * Items keep their objects when their value changes in place, so the expression of a combo row is replaced when the
- * selected item's text changes without a selection change.
+ * Items keep their objects when their value changes in place, so a combo row without an expression of the app's own gets
+ * a new one when the selected item's text changes without a selection change.
  */
-const useItemTextExpression = (widget: SelectableWidget | null, itemText: ItemTextGetter): Gtk.Expression => {
+const useItemTextExpression = (
+    widget: SelectableWidget | null,
+    itemText: ItemTextGetter,
+    hasOwnExpression: boolean,
+): Gtk.Expression => {
     const shown = useRef<ShownSelection>({ object: null, text: "" });
     const latestItemText = useLatestRef(itemText);
-    const [expression, setExpression] = useState(() => createExpression(latestItemText));
+    const [expression] = useState(() => createExpression(latestItemText));
 
     useLayoutEffect(() => {
         if (widget === null || widget instanceof Gtk.DropDown) {
@@ -150,8 +154,10 @@ const useItemTextExpression = (widget: SelectableWidget | null, itemText: ItemTe
         const isRenamed = object !== null && object === shown.current.object && text !== shown.current.text;
         shown.current = { object, text };
 
-        if (isRenamed) {
-            setExpression(createExpression(latestItemText));
+        if (isRenamed && !hasOwnExpression) {
+            applyWrite("expression", () => {
+                widget.setExpression(createExpression(latestItemText));
+            });
         }
     });
 
@@ -337,7 +343,7 @@ function DropDownBase(props: DropDownBaseProps & DropDownComponentProps): ReactN
     const collection = useCollectionData({ componentName, items, sections, isFlat: true });
     const handleNotifySelected = useDropDownSelection({ widget, collection, props });
     const selected = useProperty(widget, "selected");
-    const textExpression = useItemTextExpression(widget, itemText);
+    const textExpression = useItemTextExpression(widget, itemText, props.expression !== undefined);
     const { expression = textExpression } = props;
     const renderLabel = useMemo(() => defaultRenderer(itemText, itemLabel), [itemText, itemLabel]);
     const renderFace = renderItem ?? renderLabel;

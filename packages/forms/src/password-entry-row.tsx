@@ -24,7 +24,7 @@ function PasswordEntryRow<
     const rowProps = widgetProps(props);
 
     const value = field.value ?? "";
-    const binding = useEditableFieldWidget(field, fieldState, rowProps, {
+    const { binding, report } = useEditableFieldWidget(field, fieldState, rowProps, {
         value,
         read: (row: Adw.PasswordEntryRow) => row.getText(),
     });
@@ -35,7 +35,7 @@ function PasswordEntryRow<
             {...binding}
             text={value}
             onNotifyText={(text, row) => {
-                field.onChange(text ?? "");
+                report(text ?? "");
                 rowProps.onNotifyText?.(text, row);
             }}
         />

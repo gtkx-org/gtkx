@@ -39,6 +39,7 @@ type FormRefs = {
 };
 
 type ResetFieldsProps = FormRefs & { control: Control<FormValues> };
+type WideningFormProps = Pick<FormRefs, "entryRef" | "spinRef"> & { isWide: boolean };
 
 const SORT_ITEMS = [
     { id: "name", value: "By name" },
@@ -199,6 +200,43 @@ const BlurForm = ({ entryRef }: { entryRef: RefObject<Adw.EntryRow | null> }): R
     );
 };
 
+const WideningForm = ({ entryRef, spinRef, isWide }: WideningFormProps): ReactNode => {
+    const form = useForm<{ code: string; weight: number }>({ defaultValues: { code: "abcde", weight: 30 } });
+
+    return (
+        <FormProvider {...form}>
+            <AdwPreferencesGroup>
+                <SpinRow
+                    ref={spinRef}
+                    name="weight"
+                    title="Weight"
+                    adjustment={
+                        <GtkAdjustment lower={0} upper={isWide ? 40 : 29} stepIncrement={1} pageIncrement={1} />
+                    }
+                />
+                <EntryRow ref={entryRef} name="code" title="Code" maxLength={isWide ? 10 : 4} />
+            </AdwPreferencesGroup>
+        </FormProvider>
+    );
+};
+
+const SwappedRangeForm = ({ spinRef, upper }: Pick<FormRefs, "spinRef"> & { upper: number }): ReactNode => {
+    const form = useForm<{ weight: number }>({ defaultValues: { weight: 30 } });
+
+    return (
+        <FormProvider {...form}>
+            <AdwPreferencesGroup>
+                <SpinRow
+                    ref={spinRef}
+                    name="weight"
+                    title="Weight"
+                    adjustment={<GtkAdjustment key={upper} lower={0} upper={upper} stepIncrement={1} />}
+                />
+            </AdwPreferencesGroup>
+        </FormProvider>
+    );
+};
+
 const OutOfRangeForm = ({ entryRef, spinRef }: Pick<FormRefs, "entryRef" | "spinRef">): ReactNode => {
     const form = useForm<{ code: string; weight: number }>({ defaultValues: { code: "abcdefghij", weight: 30 } });
     const [submitted, setSubmitted] = useState("Not submitted");
@@ -351,5 +389,38 @@ describe("forms - edge cases", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Submit out of range" }));
         expect(await screen.findByName("out-of-range-values")).toHaveTextContent("abc|30");
         expect(spin).toBeInvalid();
+    });
+
+    it("clears the mark of a row when an edit reaches the value the form holds", async () => {
+        const refs = createFormRefs();
+        const { rerender } = await render(
+            <WideningForm entryRef={refs.entryRef} spinRef={refs.spinRef} isWide={false} />,
+        );
+        const spin = requireRef(refs.spinRef);
+        const entry = requireRef(refs.entryRef);
+        expect(spin).toBeInvalid();
+        expect(entry).toBeInvalid();
+        await rerender(<WideningForm entryRef={refs.entryRef} spinRef={refs.spinRef} isWide />);
+        await userEvent.type(entry, "e");
+        await userEvent.keyboard(spin, "{ArrowUp}");
+        expect(spin.getValue()).toBe(30);
+        expect(entry.getText()).toBe("abcde");
+
+        await waitFor(() => {
+            expect(spin).toBeValid();
+            expect(entry).toBeValid();
+        });
+    });
+
+    it("marks a row for as long as its range excludes the value the form holds", async () => {
+        const spinRef = createRef<Adw.SpinRow>();
+        const { rerender } = await render(<SwappedRangeForm spinRef={spinRef} upper={40} />);
+        expect(spinRef.current).toBeValid();
+        await rerender(<SwappedRangeForm spinRef={spinRef} upper={20} />);
+        expect(spinRef.current).toHaveObjectProperty("value", 20);
+        expect(spinRef.current).toBeInvalid();
+        await rerender(<SwappedRangeForm spinRef={spinRef} upper={40} />);
+        expect(spinRef.current).toHaveObjectProperty("value", 30);
+        expect(spinRef.current).toBeValid();
     });
 });
