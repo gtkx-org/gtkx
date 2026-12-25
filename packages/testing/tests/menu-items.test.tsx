@@ -91,6 +91,29 @@ describe("the items of a menu with nested submenus", () => {
         },
     );
 
+    it.each([
+        { helper: "keyboard", press: () => userEvent.keyboard("{ArrowDown}") },
+        { helper: "tab", press: () => userEvent.tab(screen.getByRole(Gtk.AccessibleRole.MENU)) },
+    ])(
+        "leave the focus on the item that $helper moves it to after the pointer entered another one",
+        async ({ press }) => {
+            await userEvent.hover(item("Copy"));
+            await press();
+            await delay(SUBMENU_DELAY * 2);
+
+            expect(item("Share")).toHaveFocus();
+        },
+    );
+
+    it("give the keys to the item the pointer moved to while the submenu of another item is open", async () => {
+        await userEvent.hover(item("Share"));
+        await userEvent.hover(item("Copy"));
+        await userEvent.keyboard("{ArrowDown}");
+
+        expect(item("Share")).toHaveFocus();
+        expect(isShown("Mail")).toBe(false);
+    });
+
     it("are chosen with one click while the submenu of another item is open", async () => {
         await userEvent.click(item("Share"));
         await userEvent.click(item("Rename"));

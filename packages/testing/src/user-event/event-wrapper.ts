@@ -11,6 +11,7 @@ import { getWidgetAccessibleName } from "../widget-accessible-properties.js";
 import { getTypeTag, isDefaultWidgetName } from "../widget-getters.js";
 import { isAllocated, isWindowBlockedByModal } from "../window-state.js";
 import { usageError } from "../usage-error.js";
+import { waitForMenuItemRest } from "./menu-item.js";
 
 const NOT_SENSITIVE = "it is not sensitive (the widget or one of its ancestors is disabled)";
 const NOT_ROOTED = "it is not inside a toplevel (it was removed from the widget tree, or was never added to one)";
@@ -225,27 +226,35 @@ const waitForPointer = (widget: Gtk.Widget): Promise<Gtk.Widget> =>
 
 /** Waits until the widget that `findWidget` returns by then can receive keys, as {@link wrapEvent} does. */
 const waitForKeys = (findWidget: () => Gtk.Widget): Promise<Gtk.Widget> =>
-    runWithActEnvironment(false, () => waitForActionable(findWidget, findEventActionabilityFailure));
-
-const dispatchWhenActionable = (widget: Gtk.Widget, findFailure: FailureFinder, steps: Iterable<Step>): Promise<void> =>
     runWithActEnvironment(false, async () => {
-        await waitForActionable(() => widget, findFailure);
+        await waitForMenuItemRest();
+
+        return waitForActionable(findWidget, findEventActionabilityFailure);
+    });
+
+const dispatchAfter = (wait: () => Promise<Gtk.Widget>, steps: Iterable<Step>): Promise<void> =>
+    runWithActEnvironment(false, async () => {
+        await wait();
         await runStepsInAct(steps);
     });
 
-/** Runs the steps in turn once the widget can receive input, as {@link runStepsInAct} does. */
+/**
+ * Runs the steps in turn once the pointer has rested on the menu item it last moved over and the widget can receive
+ * input, as {@link runStepsInAct} does.
+ */
 const wrapEvent = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
-    dispatchWhenActionable(widget, findEventActionabilityFailure, steps);
+    dispatchAfter(() => waitForKeys(() => widget), steps);
 
 /**
- * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: GTK has laid it out, and it is not behind
- * an open Adwaita dialog or inside a widget of its window or popover whose can-target property is off.
+ * Runs the steps in turn, as {@link runStepsInAct} does, once the widget can receive input and a pointer could reach it:
+ * GTK has laid it out, and it is not behind an open Adwaita dialog or inside a widget of its window or popover whose
+ * can-target property is off.
  */
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> => wrapPointerSteps(widget, steps);
 
 /** Like {@link wrapPointerEvent}, for steps that depend on what the ones before them did. */
 const wrapPointerSteps = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
-    dispatchWhenActionable(widget, createPointerFailureFinder(), steps);
+    dispatchAfter(() => waitForPointer(widget), steps);
 
 /**
  * Joins steps between which React commits only the state their handlers set as they run, and GTK lays out nothing: a

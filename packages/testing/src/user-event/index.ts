@@ -310,7 +310,8 @@ type UserEvent = {
      * `GtkEditableLabel` that is not being edited keeps it, so `{Enter}` starts editing. A widget that cannot take
      * focus and passes it to no child leaves it where it is, so its own key controllers do not receive the keys.
      * Without a widget, the keys go to the focus widget of the active window, as in Testing Library. A key pressed while
-     * a dialog opens waits until the dialog has the focus.
+     * a dialog opens waits until the dialog has the focus. A key pressed after the pointer moved over an item of a
+     * popover menu waits until the pointer has rested on it, when GTK gives the item the focus.
      *
      * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
      * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
