@@ -58,6 +58,10 @@ const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): boolean =
 const isDragged = (label: Gtk.Label, from: Point, to: Point): boolean =>
     label.dragCheckThreshold(Math.trunc(from.x), Math.trunc(from.y), Math.trunc(to.x), Math.trunc(to.y));
 
+/** Whether a pointer pressed at the cursor of a selectable label and now at the point has selected text on the way. */
+const hasDraggedOverText = (label: Gtk.Label, x: number, y: number): boolean =>
+    label.getSelectable() && labelOffsetAt(label, x, y) !== label.getSelectionBounds()[1];
+
 /** Selects the word at a point of a selectable label, from the word start before it to the word end after it. */
 const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
     const offset = labelOffsetAt(label, x, y);
@@ -70,9 +74,10 @@ const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
 /**
  * GTK's own click gesture of a label with links or selectable text. A press claims the sequence, and one elsewhere
  * than on a link of a label that cannot be selected denies it; a single click on a link activates the link at the
- * release, unless the pointer has left it or the label had selected text. A press on a selectable label focuses it and
- * places the cursor at the pressed point, or keeps the selection it lands in until a release near it, as moving away
- * drags the selected text. A second press selects the word there and a third the whole text.
+ * release, unless the pointer has left it or was dragged over selectable text, or the label had selected text. A press
+ * on a selectable label focuses it and places the cursor at the pressed point, or keeps the selection it lands in until
+ * a release near it, as moving away drags the selected text. A second press selects the word there and a third the
+ * whole text.
  */
 const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeGesture => {
     let pressedLink: string | null = null;
@@ -109,7 +114,11 @@ const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeG
                 if (!isDragged(label, selectionPress, { x, y })) {
                     placeLabelCursor(label, x, y);
                 }
-            } else if (pressedLink !== null && label.getCurrentUri() === pressedLink) {
+            } else if (
+                pressedLink !== null &&
+                label.getCurrentUri() === pressedLink &&
+                !hasDraggedOverText(label, x, y)
+            ) {
                 label.emit("activate-link", pressedLink);
             }
         },

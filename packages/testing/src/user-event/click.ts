@@ -8,7 +8,7 @@ import { getWidgetTypeName } from "../widget-getters.js";
 import { type ChildInFlowBox, type RowInListBox, selectFlowBoxChild, selectListBoxRow } from "./box-selection.js";
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { clickButton } from "./display-pointer.js";
-import { canUseDisplayPointer, useDisplayPointer } from "./display-press.js";
+import { canUseDisplayPointer, createPressReset, useDisplayPointer } from "./display-press.js";
 import { editableLabelClickGesture, isEditableLabelText } from "./editable-label-click.js";
 import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
 import { labelClickGesture } from "./label-click.js";
@@ -619,17 +619,13 @@ const clickSteps = function* (sequence: PointerSequence, nPress: number): Genera
     const target = pressTargetFor(widget, point);
 
     if (reachesLibraryGesture(target, widget, button) && canUseDisplayPointer(state, widget, point)) {
-        const gestures = mappedPath(target).flatMap((owner) => queryAllControllers(owner, Gtk.GestureClick));
+        const resetPresses = createPressReset(widget, point);
         sequence.isOnDisplay = true;
         yield () =>
             useDisplayPointer(state, widget, point, (pointer, display) =>
                 clickButton(pointer, display, button, nPress),
             );
-        yield () => {
-            for (const gesture of gestures) {
-                gesture.reset();
-            }
-        };
+        yield resetPresses;
 
         return;
     }

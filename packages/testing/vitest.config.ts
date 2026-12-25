@@ -19,6 +19,7 @@ export default defineConfig({
                 "testing-pointer-crossings",
                 [
                     "tests/drags.test.tsx",
+                    "tests/library-drags.test.tsx",
                     "tests/library-gestures.test.tsx",
                     "tests/menu-items.test.tsx",
                     "tests/pointer-crossings.test.tsx",

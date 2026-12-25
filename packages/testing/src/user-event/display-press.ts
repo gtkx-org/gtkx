@@ -1,5 +1,6 @@
 import type * as Gdk from "@gtkx/gi/gdk";
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
+import { queryAllControllers } from "./controller.js";
 import {
     closeDisplayPointer,
     type DisplayPointer,
@@ -12,6 +13,7 @@ import {
 import {
     findDismissedPopovers,
     lendPointer,
+    mappedPath,
     type PointerOptions,
     type Point,
     pointerPoint,
@@ -56,4 +58,20 @@ const useDisplayPointer = async (
     });
 };
 
-export { canUseDisplayPointer, useDisplayPointer };
+/**
+ * Finds the click gestures that a press at a point of the widget reaches, and returns what resets them, so that they
+ * stop counting presses before GTK's double-click time runs out.
+ */
+const createPressReset = (widget: Gtk.Widget, at?: PointerOptions): (() => void) => {
+    const gestures = mappedPath(pressTargetFor(widget, at)).flatMap((owner) =>
+        queryAllControllers(owner, Gtk.GestureClick),
+    );
+
+    return () => {
+        for (const gesture of gestures) {
+            gesture.reset();
+        }
+    };
+};
+
+export { canUseDisplayPointer, createPressReset, useDisplayPointer };
