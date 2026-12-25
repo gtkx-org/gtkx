@@ -24,7 +24,11 @@ type TocEntry = {
     appendSubEntry: (entry: TocEntry) => void;
 };
 type Toc = { getEntries: () => TocEntry[]; appendEntry: (entry: TocEntry) => void };
-type Buffer = { getSize: () => number };
+type Buffer = {
+    getSize: () => number;
+    copyInto: (source: Buffer, flags: number, offset: number, size: number) => boolean;
+    copyRegion: (flags: number, offset: number, size: number) => Buffer | null;
+};
 declare class BufferPool extends GObject.Object {
     getConfig(): object;
     setConfig(config: object): boolean;
@@ -41,6 +45,8 @@ declare class Device extends GObject.Object {
 const Gst = (await import(join(linkDir, "gst", "index.js"))) as {
     init: (argv?: string[]) => string[];
     Bin: new (props: { name: string | null }) => object;
+    Buffer: { new: () => Buffer; newMemdup: (data: Uint8Array) => Buffer };
+    BufferCopyFlags: { MEMORY: number };
     BufferPool: typeof BufferPool & {
         configSetParams: (config: object, caps: null, size: number, minimum: number, maximum: number) => void;
     };
@@ -102,6 +108,19 @@ test("an entry the same call already uses cannot be handed over, and stays usabl
 
     expect(() => edition.appendSubEntry(edition)).toThrow();
     expect(edition.getUid()).toBe("edition");
+});
+
+test("a size of -1 copies all the data after the offset", () => {
+    const source = Gst.Buffer.newMemdup(new Uint8Array(16));
+    const { MEMORY } = Gst.BufferCopyFlags;
+
+    expect(source.copyRegion(MEMORY, 6, -1)?.getSize()).toBe(10);
+    expect(source.copyRegion(MEMORY, 6, 4)?.getSize()).toBe(4);
+    expect(() => source.copyRegion(MEMORY, 6, -2)).toThrow(RangeError);
+
+    const target = Gst.Buffer.new();
+    expect(target.copyInto(source, MEMORY, 6, -1)).toBe(true);
+    expect(target.getSize()).toBe(10);
 });
 
 test.each([

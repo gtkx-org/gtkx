@@ -83,6 +83,11 @@ type CallbackDescriptor = Extract<Descriptor, { kind: "callback" }>;
 /** Descriptor variant for a pointer to another descriptor's value, for an output or inout argument. */
 type RefDescriptor = Extract<Descriptor, { kind: "ref" }>;
 
+/** Descriptor for a `gsize` whose callee reads `-1` as everything: a `gint64` marked so it refuses a lower value. */
+type SizeOrAllDescriptor = Int64Descriptor & {
+    /** Distinguishes the size from a plain `gint64`. */
+    isSizeOrAll: true;
+};
 /** Descriptor for a `GType`: a `guint64` marked so it resolves to `G_TYPE_GTYPE` rather than an integer. */
 type TypeDescriptor = BigUint64Descriptor & {
     /** Distinguishes a GType from a plain `guint64` when the GLib type and the GValue type are resolved. */
@@ -215,6 +220,8 @@ const uint32T: Uint32Descriptor = { kind: "uint32" };
 const int64T: Int64Descriptor = { kind: "int64" };
 /** Descriptor for a `guint64`, marshalled as a number and rejected outside the 2^53 safe range. */
 const uint64T: Uint64Descriptor = { kind: "uint64" };
+/** Descriptor for a `gsize` argument whose callee reads `-1` as everything, such as the whole string or buffer. */
+const sizeOrAllT: SizeOrAllDescriptor = { kind: "int64", isSizeOrAll: true };
 /** Descriptor for a `gint64`, marshalled as a bigint so the full 64-bit range survives. */
 const bigint64T: BigInt64Descriptor = { kind: "bigint64" };
 /** Descriptor for a `guint64`, marshalled as a bigint so the full 64-bit range survives. */
@@ -267,6 +274,9 @@ const opaqueTypeName = (name: symbol): string => {
     return typeName;
 };
 const fundamentalLifecycles: Map<string, FundamentalLifecycle> = new Map();
+
+const isSizeOrAllDescriptor = (descriptor: Descriptor): descriptor is SizeOrAllDescriptor =>
+    descriptor.kind === "int64" && "isSizeOrAll" in descriptor;
 
 const isGtypeDescriptor = (descriptor: Descriptor): descriptor is TypeDescriptor =>
     descriptor.kind === "biguint64" && "type" in descriptor;
@@ -351,14 +361,24 @@ const hashTableT = (
     ownership,
 });
 
-/** Builds an enum descriptor from a GType function or an explicit set of members. */
-const enumT = (sharedLibrary: string, typeFnName: string, isSigned: boolean, members?: number[]): EnumDescriptor => {
+/** Builds an enum descriptor from a GType function or, for an enum without one, its name and members. */
+const enumT = (
+    sharedLibrary: string,
+    typeFnName: string,
+    isSigned: boolean,
+    name?: string,
+    members?: number[],
+): EnumDescriptor => {
     const result: EnumDescriptor = {
         kind: "enum",
         sharedLibrary,
         getTypeFnName: typeFnName,
         isSigned,
     };
+
+    if (name !== undefined) {
+        result.name = name;
+    }
 
     if (members !== undefined) {
         result.members = members;
@@ -367,8 +387,17 @@ const enumT = (sharedLibrary: string, typeFnName: string, isSigned: boolean, mem
     return result;
 };
 
-/** Builds a flags descriptor from a GType function or an explicit bit mask. */
-const flagsT = (sharedLibrary: string, typeFnName: string, isSigned: boolean, mask?: number): FlagsDescriptor => {
+/**
+ * Builds a flags descriptor from a GType function or, for flags without one, their name. Encoding refuses a value that
+ * sets any of `refusedBits`, the members the bindings leave out because C would keep a caller's memory.
+ */
+const flagsT = (
+    sharedLibrary: string,
+    typeFnName: string,
+    isSigned: boolean,
+    name?: string,
+    refusedBits?: number,
+): FlagsDescriptor => {
     const result: FlagsDescriptor = {
         kind: "flags",
         sharedLibrary,
@@ -376,8 +405,12 @@ const flagsT = (sharedLibrary: string, typeFnName: string, isSigned: boolean, ma
         isSigned,
     };
 
-    if (mask !== undefined) {
-        result.mask = mask;
+    if (name !== undefined) {
+        result.name = name;
+    }
+
+    if (refusedBits !== undefined) {
+        result.refusedBits = refusedBits;
     }
 
     return result;
@@ -754,10 +787,12 @@ export {
     uint32T,
     int64T,
     uint64T,
+    sizeOrAllT,
     bigint64T,
     biguint64T,
     gtypeT,
     isGtypeDescriptor,
+    isSizeOrAllDescriptor,
     float32T,
     float64T,
     booleanT,

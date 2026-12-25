@@ -30,13 +30,16 @@ import {
 import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
 import { coerceGType, getClassType, getHandle, getInstanceType } from "./registry.js";
+import { encodeEnum } from "./scalar-plan.js";
 import type { declaredSignalMember } from "./signal-brand.js";
 import { packTupleResult } from "./tuple.js";
 import {
+    TYPE_ENUM,
     TYPE_INVALID,
     TYPE_NONE,
     type TypedClass,
     type TypedEnum,
+    typeFundamental,
     typeInterfaces,
     typeName,
     typeParent,
@@ -481,6 +484,10 @@ function connectClosureSignal(
     return handlerId;
 }
 
+/** Refuses the argument of an emission for an enum of type `type` that a call taking the enum refuses. */
+const toEmitted = (type: bigint, value: unknown): unknown =>
+    typeFundamental(type) === TYPE_ENUM ? encodeEnum(type, value) : value;
+
 function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSignalTypes, args: unknown[]): unknown {
     const { paramTypes, staticScopes, returnType } = types;
 
@@ -500,7 +507,7 @@ function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSig
         const into = staticScopes?.[index] === true ? intoStaticValue : intoValue;
 
         try {
-            into(value, args[index]);
+            into(value, toEmitted(paramType, args[index]));
         } catch (error) {
             throw rejectArgument(index, error);
         }
@@ -525,10 +532,12 @@ const createEmitValue = (
     isStaticScope: boolean,
 ): { value: ExternalObject<Handle>; read?: () => unknown } => {
     if (!isOutputArg(arg)) {
+        const value = toEmitted(type, arg.value);
+
         return {
             value: isStaticScope
-                ? toStaticValueForType(arg.type, arg.value, type)
-                : toValueForType(arg.type, arg.value, type, true),
+                ? toStaticValueForType(arg.type, value, type)
+                : toValueForType(arg.type, value, type, true),
         };
     }
 

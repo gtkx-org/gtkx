@@ -55,7 +55,6 @@ import {
 } from "./param-spec.js";
 import {
     coerceGType,
-    describeValueKind,
     getHandle,
     getRecordDescriptor,
     getWrapperClass,
@@ -102,6 +101,7 @@ import {
     typeName,
     valueIsA,
 } from "./type.js";
+import { describeValueKind } from "./value-description.js";
 
 type ValueType = {
     set: (value: ExternalObject<Handle>, nativeValue: unknown) => void;

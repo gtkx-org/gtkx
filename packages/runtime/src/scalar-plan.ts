@@ -8,7 +8,6 @@ import {
     bindFunction,
     call as nativeCall,
     type Descriptor as NativeDescriptor,
-    readField,
     type Ref,
 } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
@@ -23,6 +22,7 @@ import { type CallbackDescriptor, isGtypeDescriptor, opaqueTypeName } from "./de
 import { toHashTableEntries } from "./collections.js";
 import { LIB } from "./library.js";
 import { decodeText, decodeTextArray, encodeText } from "./text.js";
+import { describeValue } from "./value-description.js";
 import {
     compileOutputStorage,
     isScalarStorageDescriptor,
@@ -55,7 +55,7 @@ type CallbackShape = {
 type EnumDescriptor = Extract<Descriptor, { kind: "enum" | "flags" }>;
 
 const compilingDescriptors = new WeakSet<Descriptor>();
-const classHandles: Map<string, Map<string, ExternalObject<Handle>>> = new Map();
+const enumClasses: Map<bigint, ExternalObject<Handle>> = new Map();
 const integerT: NativeDescriptor = { kind: "int32" };
 const unsignedT: NativeDescriptor = { kind: "uint32" };
 const typeT: NativeDescriptor = { kind: "biguint64", isDirectWord: false, isType: true };
@@ -105,53 +105,40 @@ const encodeByteArray: Conversion = (value) => {
     });
 };
 
-const enumClass = (descriptor: EnumDescriptor): ExternalObject<Handle> => {
-    const library = classHandles.getOrInsertComputed(descriptor.sharedLibrary, () => new Map());
-    const key = `${descriptor.kind}:${descriptor.getTypeFnName}`;
+const registeredTypeName = (gtype: bigint): string => {
+    const nameCall = nativeBind(
+        LIB,
+        "g_type_name",
+        [compileNativeDescriptor(typeT)],
+        compileDescriptor({ kind: "bytes", ownership: "borrowed" }).compiled,
+        { argOrder: [0] },
+    );
 
-    return library.getOrInsertComputed(key, () => {
+    return decoder.decode(nativeCall(nameCall, [gtype]) as Uint8Array);
+};
+
+const resolveEnumType = ({ sharedLibrary, getTypeFnName }: EnumDescriptor): bigint =>
+    nativeCall(
+        nativeBind(sharedLibrary, getTypeFnName, [], compileNativeDescriptor(typeT), { argOrder: [] }),
+        [],
+    ) as bigint;
+
+const enumTypeName = (descriptor: EnumDescriptor): string =>
+    descriptor.name ?? registeredTypeName(resolveEnumType(descriptor));
+
+const enumClassFor = (gtype: bigint): ExternalObject<Handle> =>
+    enumClasses.getOrInsertComputed(gtype, () => {
         const type = compileNativeDescriptor(typeT);
-        const typeCall = nativeBind(descriptor.sharedLibrary, descriptor.getTypeFnName, [], type, { argOrder: [] });
-        const gtype = nativeCall(typeCall, []) as bigint;
         const fundamentalCall = nativeBind(LIB, "g_type_fundamental", [type], type, { argOrder: [0] });
-        const nameCall = nativeBind(
-            LIB,
-            "g_type_name",
-            [type],
-            compileDescriptor({ kind: "bytes", ownership: "borrowed" }).compiled,
-            {
-                argOrder: [0],
-            },
-        );
-        const fundamentalName = decoder.decode(
-            nativeCall(nameCall, [nativeCall(fundamentalCall, [gtype])]) as Uint8Array,
-        );
-        if (fundamentalName !== (descriptor.kind === "enum" ? "GEnum" : "GFlags")) {
-            throw new TypeError(`Expected a registered ${descriptor.kind} type`);
+        if (registeredTypeName(nativeCall(fundamentalCall, [gtype]) as bigint) !== "GEnum") {
+            throw new TypeError("Expected a registered enum type");
         }
 
         return getTypeClass(gtype);
     });
-};
 
-const explicitMembership = (descriptor: EnumDescriptor): ((value: number) => boolean) => {
-    if (descriptor.kind === "enum") {
-        return (value) => descriptor.members === undefined || descriptor.members.includes(value);
-    }
-
-    return (value) => descriptor.mask === undefined || (value & descriptor.mask) >>> 0 === value >>> 0;
-};
-
-const enumMembership = (descriptor: EnumDescriptor): ((value: number) => boolean) => {
-    if (descriptor.getTypeFnName === "") {
-        return explicitMembership(descriptor);
-    }
-    const handle = enumClass(descriptor);
-    if (descriptor.kind === "flags") {
-        const mask = readField(compileNativeDescriptor(unsignedT), handle, 8) as number;
-
-        return (value) => (value & mask) >>> 0 === value >>> 0;
-    }
+const registeredMembership = (gtype: bigint): ((value: number) => boolean) => {
+    const handle = enumClassFor(gtype);
     const pointer = compileDescriptor(pointerT).compiled;
     const valueCall = nativeBind(LIB, "g_enum_get_value", [pointer, compileNativeDescriptor(integerT)], pointer, {
         argOrder: [0, 1],
@@ -167,32 +154,63 @@ const enumMembership = (descriptor: EnumDescriptor): ((value: number) => boolean
     };
 };
 
-const enumPlan = (descriptor: EnumDescriptor): PlanDefinition => {
-    const abi = descriptor.isSigned ? integerT : unsignedT;
-    const minimum = descriptor.isSigned ? -0x80_00_00_00 : 0;
-    const maximum = descriptor.isSigned ? 0x7f_ff_ff_ff : 0xff_ff_ff_ff;
+const enumMembership = (descriptor: EnumDescriptor): ((value: number) => boolean) => {
+    if (descriptor.kind === "flags") {
+        const { refusedBits = 0 } = descriptor;
+
+        return (value) => (value & refusedBits) === 0;
+    }
+    if (descriptor.getTypeFnName === "") {
+        return (value) => descriptor.members === undefined || descriptor.members.includes(value);
+    }
+
+    return registeredMembership(resolveEnumType(descriptor));
+};
+
+const enumEncoder = (
+    isSigned: boolean,
+    typeName: () => string,
+    membership: () => (value: number) => boolean,
+): Conversion => {
+    const minimum = isSigned ? -0x80_00_00_00 : 0;
+    const maximum = isSigned ? 0x7f_ff_ff_ff : 0xff_ff_ff_ff;
     let contains: ((value: number) => boolean) | undefined;
 
-    return {
-        abi,
-        encode(value) {
-            if (!Number.isSafeInteger(value)) {
-                throw new TypeError("Expected an integer enumeration value");
-            }
-            const number = value as number;
-            if (number < minimum || number > maximum) {
-                throw new RangeError("Enumeration value exceeds its storage range");
-            }
-            contains ??= enumMembership(descriptor);
-            if (!contains(number)) {
-                throw new RangeError("Enumeration value is not declared by its type");
-            }
+    return (value) => {
+        if (!Number.isSafeInteger(value)) {
+            throw new TypeError(`Expected a value of type '${typeName()}', got ${describeValue(value)}`);
+        }
+        const number = value as number;
+        contains ??= membership();
+        if (number < minimum || number > maximum || !contains(number)) {
+            throw new RangeError(`${number} is not a value of type '${typeName()}'`);
+        }
 
-            return number;
-        },
-        decode: identity,
+        return number;
     };
 };
+
+const enumPlan = (descriptor: EnumDescriptor): PlanDefinition => ({
+    abi: descriptor.isSigned ? integerT : unsignedT,
+    encode: enumEncoder(
+        descriptor.isSigned,
+        () => enumTypeName(descriptor),
+        () => enumMembership(descriptor),
+    ),
+    decode: identity,
+});
+
+const enumEncoders: Map<bigint, Conversion> = new Map();
+
+/** Checks `value` for a GValue of the registered enum type `gtype`, which refuses what a call taking the enum does. */
+const encodeEnum = (gtype: bigint, value: unknown): unknown =>
+    enumEncoders.getOrInsertComputed(gtype, () =>
+        enumEncoder(
+            true,
+            () => registeredTypeName(gtype),
+            () => registeredMembership(gtype),
+        ),
+    )(value);
 
 const codepoint = (value: number): number => {
     if (!Number.isSafeInteger(value) || value < 0 || value > 0x10_ff_ff || (value >= 0xd8_00 && value <= 0xdf_ff)) {
@@ -804,6 +822,7 @@ export {
     compileCallbackDescriptor,
     compileDescriptor,
     compileDescriptors,
+    encodeEnum,
     resultRejection,
     signalDefaultReturn,
     toAbi,

@@ -1138,8 +1138,8 @@ const recordExpression = (
     );
 };
 
-const flagsMask = (resolved: Extract<EntityType, { kind: "enum" }>): number =>
-    resolved.value.members.reduce((mask, member) => (mask | Number(member.value)) >>> 0, 0);
+const hiddenBits = (resolved: Extract<EntityType, { kind: "enum" }>): number =>
+    resolved.value.hiddenMembers.reduce((bits, member) => (bits | Number(member.value)) >>> 0, 0);
 
 const enumMembers = (resolved: Extract<EntityType, { kind: "enum" }>): number[] =>
     resolved.value.members.map((member) => Number(member.value));
@@ -1151,9 +1151,11 @@ const enumExpression = (resolved: Extract<EntityType, { kind: "enum" }>): string
     const isBitfield = resolved.value.kind === "bitfield";
 
     if (getter === undefined || getter === "" || lib === undefined) {
+        const name = `${resolved.namespace.name}.${resolved.value.name}`;
+
         return isBitfield
-            ? tFlags("", "", isSigned, flagsMask(resolved))
-            : tEnum("", "", isSigned, enumMembers(resolved));
+            ? tFlags("", "", isSigned, name, hiddenBits(resolved))
+            : tEnum("", "", isSigned, name, enumMembers(resolved));
     }
 
     return isBitfield ? tFlags(lib, getter, isSigned) : tEnum(lib, getter, isSigned);

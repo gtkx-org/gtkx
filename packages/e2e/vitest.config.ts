@@ -27,6 +27,8 @@ const DBUS_TEST = "tests/react/dbus.test.tsx";
 
 const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
 
+const INVALID_TEXT_TEST = "tests/react/invalid-text.test.tsx";
+
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
 
 const VIM_INPUT_METHOD_TEST = "tests/react/vim-input-method.test.tsx";
@@ -65,6 +67,7 @@ export default defineConfig({
                 ["tests/react/settings.test.tsx"],
                 "gtkx.setting-write-errors.config.ts",
             ),
+            project("react-e2e-invalid-text-errors", [INVALID_TEXT_TEST], "gtkx.invalid-text-errors.config.ts"),
             project("react-e2e-collect-wrappers", COLLECT_WRAPPERS_TESTS, "gtkx.collect-wrappers.config.ts"),
             project(
                 "react-e2e-style-manager-element-errors",

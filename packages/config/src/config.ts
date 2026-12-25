@@ -810,6 +810,17 @@ type FutureOptions = {
      * the record throws, `drawFunc` receives a `Gtk.DrawingArea`, and the handler of the misspelled name never runs
      */
     v3ExactPropTypes?: boolean | undefined;
+    /**
+     * Whether a string from a native library that is not valid UTF-8 throws where JavaScript reads it, as in GJS: from
+     * the call that returns it, a property or field that holds it, or before a callback or signal handler that takes
+     * it runs. The usual source is the path of a file whose name is in another encoding, such as
+     * `Gio.File.getPath()` for a file named in Latin-1. `Gio.File.getUri()` identifies such a file, and
+     * `Gio.File.getParseName()` names it for display. The flag applies once the app imports `@gtkx/react`.
+     *
+     * @defaultValue `false`: the string reads with U+FFFD in place of its invalid bytes, and GTKX logs a warning in
+     * development
+     */
+    v3InvalidTextErrors?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -859,6 +870,7 @@ type ResolvedConfig = {
         v3OptionalSchemaPath: boolean;
         v3ExactItemIds: boolean;
         v3ExactPropTypes: boolean;
+        v3InvalidTextErrors: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1048,6 +1060,7 @@ const futureSchema = z.strictObject({
     v3OptionalSchemaPath: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactItemIds: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactPropTypes: z.boolean({ error: "must be a boolean" }).optional(),
+    v3InvalidTextErrors: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 /** The names of the flags `future` takes, in the order they were added. */
@@ -1247,6 +1260,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3OptionalSchemaPath: config.future?.v3OptionalSchemaPath === true,
         v3ExactItemIds: config.future?.v3ExactItemIds === true,
         v3ExactPropTypes: config.future?.v3ExactPropTypes === true,
+        v3InvalidTextErrors: config.future?.v3InvalidTextErrors === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

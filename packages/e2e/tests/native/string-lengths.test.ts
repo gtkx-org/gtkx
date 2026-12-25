@@ -100,6 +100,22 @@ test("only -1 reads as the whole string where the function documents -1 alone", 
     expect(() => GLib.uriParseParams("a=1", -2, "&", GLib.UriParamsFlags.NONE)).toThrow(RangeError);
 });
 
+test("a length C declares unsigned takes -1 for the whole string", () => {
+    const text = "[Palette]\nName=Größe\nColor=#ffffff";
+    const readColor = (length: number): string => {
+        const file = new GLib.KeyFile();
+        file.loadFromData(text, length, GLib.KeyFileFlags.NONE);
+
+        return file.getString("Palette", "Color");
+    };
+
+    expect(readColor(-1)).toBe("#ffffff");
+    expect(readColor(Buffer.byteLength(text))).toBe("#ffffff");
+    expect(readColor(Buffer.byteLength(text) - 1)).toBe("#fffff");
+    expect(() => readColor(-2)).toThrow(RangeError);
+    expect(() => readColor(Buffer.byteLength(text) + 1)).toThrow(RangeError);
+});
+
 test("a count of characters is measured in the string's characters", () => {
     expect(GLib.utf8Substring("héllo", 1, 3)).toBe("él");
     expect(GLib.utf8Substring("héllo", 0, -1)).toBe("héllo");

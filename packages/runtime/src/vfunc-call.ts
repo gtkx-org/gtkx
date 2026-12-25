@@ -10,11 +10,11 @@ import {
     getClassType,
     getInterfaceVfuncRegistry,
     getVfuncRegistry,
-    instanceClassName,
     resolveWrapperType,
     type VfuncDescriptor,
 } from "./registry.js";
 import { TYPE_INVALID, typeInterfaces, typeIsA, typeParent } from "./type.js";
+import { instanceClassName } from "./value-description.js";
 import { type RefSeeds, seedsFor } from "./vfunc-seeds.js";
 import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, vfuncArgs } from "./vfunc.js";
 

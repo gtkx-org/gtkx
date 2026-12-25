@@ -69,6 +69,7 @@ const tVoid: string = descriptorName("void");
 const tBoolean: string = descriptorName("boolean");
 const tUint8: string = descriptorName("uint8");
 const tUint64: string = descriptorName("uint64");
+const tSizeOrAll: string = descriptorName("sizeOrAll");
 const tGtype: string = descriptorName("gtype");
 const tBuffer: string = descriptorName("buffer");
 const tTransferredBuffer: string = descriptorName("transferredBuffer");
@@ -171,20 +172,22 @@ const tRef = (inner: string, isInout = false): string => call("ref", [inner, isI
 const tHashTable = (key: string, value: string, ownership: Ownership): string =>
     call("hashTable", [key, value, sourceStringLiteral(ownership)]);
 
-const tEnum = (lib: string, typeFnName: string, isSigned: boolean, members?: number[]): string =>
+const tEnum = (lib: string, typeFnName: string, isSigned: boolean, name?: string, members?: number[]): string =>
     call("enum", [
         sourceStringLiteral(lib),
         sourceStringLiteral(typeFnName),
         String(isSigned),
+        name === undefined ? undefined : sourceStringLiteral(name),
         members === undefined ? undefined : `[${members.join(", ")}]`,
     ]);
 
-const tFlags = (lib: string, typeFnName: string, isSigned: boolean, mask?: number): string =>
+const tFlags = (lib: string, typeFnName: string, isSigned: boolean, name?: string, refusedBits = 0): string =>
     call("flags", [
         sourceStringLiteral(lib),
         sourceStringLiteral(typeFnName),
         String(isSigned),
-        mask === undefined ? undefined : `0x${mask.toString(16)}`,
+        name === undefined ? undefined : sourceStringLiteral(name),
+        refusedBits === 0 ? undefined : `0x${refusedBits.toString(16)}`,
     ]);
 
 const tByteArray = (ownership: Ownership): string => call("byteArray", [sourceStringLiteral(ownership)]);
@@ -265,6 +268,7 @@ export {
     tVoid,
     tBoolean,
     tUint8,
+    tSizeOrAll,
     tUint64,
     tGtype,
     tBuffer,

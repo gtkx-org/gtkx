@@ -28,6 +28,7 @@ import {
 } from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
 import { HANDED_OVER_PARAMETERS, RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAMETERS } from "./released-parameters.js";
+import { SIZE_OR_ALL_PARAMETERS } from "./size-or-all-parameters.js";
 import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
 import { VARIANT_TYPE_PARAMETERS } from "./variant-type-parameters.js";
@@ -88,6 +89,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
         parameter.nullable =
             NULLABILITY_OVERRIDES.get(key) ??
             (parameter.nullable || (context.hasNullableReturns && V3_NULLABLE_RESULTS.has(key)));
+        parameter.isSizeOrAll = SIZE_OR_ALL_PARAMETERS.has(key);
         parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
         parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
         parameter.isHandedOver = HANDED_OVER_PARAMETERS.has(key);

@@ -24,6 +24,7 @@ type GirEnum = {
     errorDomain: string | undefined;
     introspectable: boolean;
     members: EnumMember[];
+    hiddenMembers: EnumMember[];
 };
 
 const enumMemberFromNode = (node: RawNode): EnumMember => ({
@@ -32,18 +33,24 @@ const enumMemberFromNode = (node: RawNode): EnumMember => ({
     cIdentifier: attr(node, "c:identifier"),
 });
 
-const enumFromNode = (node: RawNode, kind: EnumKind): GirEnum => ({
-    kind,
-    ...documentedFromNode(node),
-    cType: attr(node, "c:type"),
-    glibTypeName: attr(node, "glib:type-name"),
-    glibGetType: attr(node, "glib:get-type"),
-    errorDomain: attr(node, "glib:error-domain"),
-    introspectable: isAttrTrue(node, "introspectable", true),
-    members: getChildren(node, "member")
-        .map(enumMemberFromNode)
-        .filter((member) => member.cIdentifier === undefined || !HIDDEN_SYMBOLS.has(member.cIdentifier)),
-});
+const isHiddenMember = ({ cIdentifier }: EnumMember): boolean =>
+    cIdentifier !== undefined && HIDDEN_SYMBOLS.has(cIdentifier);
+
+const enumFromNode = (node: RawNode, kind: EnumKind): GirEnum => {
+    const members = getChildren(node, "member").map(enumMemberFromNode);
+
+    return {
+        kind,
+        ...documentedFromNode(node),
+        cType: attr(node, "c:type"),
+        glibTypeName: attr(node, "glib:type-name"),
+        glibGetType: attr(node, "glib:get-type"),
+        errorDomain: attr(node, "glib:error-domain"),
+        introspectable: isAttrTrue(node, "introspectable", true),
+        members: members.filter((member) => !isHiddenMember(member)),
+        hiddenMembers: members.filter(isHiddenMember),
+    };
+};
 
 const enumMemberKey = (name: string): string => escapeIdentifierStart(name.toUpperCase().replaceAll("-", "_"));
 

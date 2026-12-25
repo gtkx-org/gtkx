@@ -23,6 +23,8 @@ type T = {
     int64: typeof helpers.int64T;
     /** Descriptor for a `guint64`, marshalled as a number and rejected outside the 2^53 safe range. */
     uint64: typeof helpers.uint64T;
+    /** Descriptor for a `gsize` argument whose callee reads `-1` as everything, such as the whole string or buffer. */
+    sizeOrAll: typeof helpers.sizeOrAllT;
     /** Descriptor for a `gint64`, marshalled as a bigint so the full 64-bit range survives. */
     bigint64: typeof helpers.bigint64T;
     /** Descriptor for a `guint64`, marshalled as a bigint so the full 64-bit range survives. */
@@ -116,6 +118,7 @@ const t: T = {
     uint32: helpers.uint32T,
     int64: helpers.int64T,
     uint64: helpers.uint64T,
+    sizeOrAll: helpers.sizeOrAllT,
     bigint64: helpers.bigint64T,
     biguint64: helpers.biguint64T,
     gtype: helpers.gtypeT,

@@ -28,6 +28,7 @@ import {
     typeParent,
     valueIsA,
 } from "./type.js";
+import { describeValueKind, instanceClassName } from "./value-description.js";
 import { initializeWrapper } from "./wrapper-brand.js";
 
 /**
@@ -918,22 +919,6 @@ function getOrCreateWrapper(handle: ExternalObject<Handle>, fallbackClass?: () =
     return wrapperFor(handle, registerWrapper, fallbackClass);
 }
 
-function instanceClassName(instance: object): string {
-    return (instance as { constructor?: { name?: string } }).constructor?.name ?? "object";
-}
-
-function describeValueKind(value: unknown): string {
-    if (value === null) {
-        return "null";
-    }
-
-    if (typeof value !== "object") {
-        return typeof value;
-    }
-
-    return instanceClassName(value);
-}
-
 /** Whether a value wraps a native object or record. */
 function hasHandle(value: unknown): boolean {
     return WrapperHandle.find(value) !== undefined;
@@ -1044,7 +1029,6 @@ export {
     classLabel,
     coerceGType,
     collectWrappers,
-    describeValueKind,
     getClassStructClass,
     getClassType,
     getInstanceType,
@@ -1071,7 +1055,6 @@ export {
     getInterfaceProperties,
     getOrCreateWrapper,
     getInterfaceVfuncRegistry,
-    instanceClassName,
     isCallScopedWrapper,
     isDerivedType,
     isUnregisteredClass,

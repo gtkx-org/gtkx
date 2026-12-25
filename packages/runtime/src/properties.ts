@@ -25,7 +25,6 @@ import {
     getInstanceType,
     getInterfaceProperties,
     getOrCreateWrapper,
-    instanceClassName,
     type InterfaceProperty,
     isUnregisteredClass,
     unregisteredLabel,
@@ -53,6 +52,7 @@ import {
     type ValueWriter,
     valueWriterFor,
 } from "./value.js";
+import { describeValue, instanceClassName } from "./value-description.js";
 
 type PropertyCheck = {
     name: string;
@@ -273,21 +273,8 @@ const newParamSpecOverride = (name: string, source: bigint | AnyClass): External
     return paramSpecOverrideNew(canonicalName, findSourceSpec(source, canonicalName)) as ExternalObject<Handle>;
 };
 
-function describeValue(value: unknown): string {
-    if (typeof value === "string") {
-        return JSON.stringify(value);
-    }
-
-    if (typeof value === "function") {
-        return isUnregisteredClass(value) ? unregisteredLabel(value) : "a function";
-    }
-
-    if (typeof value === "object" && value !== null) {
-        return instanceClassName(value);
-    }
-
-    return String(value);
-}
+const describePropertyValue = (value: unknown): string =>
+    isUnregisteredClass(value) ? unregisteredLabel(value) : describeValue(value);
 
 /** The name of an object's GType, or of its JavaScript class while no native instance is bound, as during construction. */
 const ownerLabel = (instance: object): string => typeName(getInstanceType(instance)) ?? instanceClassName(instance);
@@ -300,7 +287,7 @@ function propertyMessage(instance: object, check: PropertyCheck, tail: string): 
 }
 
 function refusalTail(check: PropertyCheck, value: unknown, reason: string): string {
-    return `cannot set property '${check.propertyName}' to ${describeValue(value)}; ${reason}`;
+    return `cannot set property '${check.propertyName}' to ${describePropertyValue(value)}; ${reason}`;
 }
 
 /** The error for `null` given to the property named `name` of `instance`, which a write of the property refuses. */
@@ -344,7 +331,7 @@ function missingRefusal(instance: object, names: string[]): TypeError {
 }
 
 function serveTail(check: PropertyCheck, value: unknown, reason: string): string {
-    return `cannot serve property '${check.propertyName}' from ${describeValue(value)}; ${reason}`;
+    return `cannot serve property '${check.propertyName}' from ${describePropertyValue(value)}; ${reason}`;
 }
 
 function holdingRefusal(instance: object, check: PropertyCheck, value: unknown, options?: ErrorOptions): Error {
@@ -391,7 +378,7 @@ function paramSpecRefusal(
 ): RangeError {
     const reason =
         `the value is invalid or out of range for type '${typeLabel(check.valueType)}', ` +
-        `and the property's ParamSpec would replace it with ${describeValue(fromValue(gValue))}`;
+        `and the property's ParamSpec would replace it with ${describePropertyValue(fromValue(gValue))}`;
 
     return new RangeError(propertyMessage(instance, check, refusalTail(check, value, reason)));
 }
