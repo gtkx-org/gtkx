@@ -76,7 +76,7 @@ min-release-age-exclude[]=create-gtkx
 
 ## `gtkx dev`
 
-Runs the app from source and watches the project. Fast Refresh applies most edits to the open window. See [the dev loop](/guide/getting-started#the-dev-loop), [Headless sessions](#headless-sessions) for `--headless`, and [React DevTools](/guide/react-devtools) for `--devtools`.
+Runs the app from source and watches the project. Fast Refresh applies most edits to the open window. See [the dev loop](/guide/getting-started#the-dev-loop), [Headless sessions](#headless-sessions) for `--headless`, [Breakpoints](#breakpoints) for debugging, and [React DevTools](/guide/react-devtools) for `--devtools`.
 
 <!--@include: @/.vitepress/cli/gtkx-dev.md-->
 
@@ -93,6 +93,53 @@ gtkx dev --headless --size 1280x720
 ```
 
 Use Ctrl+C to stop the session and release its display. Later development or test runs reclaim sessions left by interrupted runs; [`gtkx cleanup --dry-run`](#gtkx-cleanup) lists them and `gtkx cleanup` removes them.
+
+### Breakpoints
+
+VS Code's debugger follows the processes that `gtkx dev` and Vitest start, so it stops at breakpoints in the app's source. Add these configurations and start one from **Run and Debug**:
+
+```json [.vscode/launch.json]
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "gtkx dev",
+            "type": "node",
+            "request": "launch",
+            "runtimeExecutable": "npm",
+            "runtimeArgs": ["run", "dev"],
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Current test file",
+            "type": "node",
+            "request": "launch",
+            "runtimeExecutable": "npx",
+            "runtimeArgs": [
+                "vitest",
+                "run",
+                "--test-timeout=0",
+                "${file}"
+            ],
+            "console": "integratedTerminal"
+        }
+    ]
+}
+```
+
+Breakpoints still apply after a Fast Refresh and after `gtkx dev` restarts the app. Without `--test-timeout=0`, a test fails when you pause it for longer than its timeout.
+
+To use another debugger, such as Chrome's at `chrome://inspect`, open the inspector of the running app with `SIGUSR1`. It listens on port 9229 until the app restarts. An app that uses WebKit [needs another setting](/guide/troubleshooting#attaching-a-debugger-ends-an-app-that-uses-webkit) first.
+
+```bash
+pkill -USR1 -f gtkx-dev-runner
+```
+
+`NODE_OPTIONS=--inspect` does not work here: it gives the port to `npx` or `npm`, which does not run the app. For tests, let Vitest open the inspector and wait for the debugger:
+
+```bash
+npx vitest run --inspect-brk --no-file-parallelism
+```
 
 ### New releases
 

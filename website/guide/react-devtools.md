@@ -9,9 +9,47 @@ description: "Inspect the components, props and hooks of a running GTKX app and 
 
 ## Start DevTools
 
-Start DevTools in its own terminal. It is an Electron app, so it needs a display, and npx downloads it on first use.
+DevTools is an Electron app, so it needs a display. On its own, `npx react-devtools` stops with `Electron failed to install correctly` under Node.js 26, because the Electron version it uses unpacks itself with an old `yauzl`. Override that package in your project and allow Electron's install script, next to the entries the file already has:
+
+::: code-group
+
+```json [npm: package.json]
+{
+    "overrides": {
+        "yauzl": "^3.3.1"
+    },
+    "allowScripts": {
+        "electron": true
+    }
+}
+```
+
+```yaml [pnpm: pnpm-workspace.yaml]
+overrides:
+  yauzl: ^3.3.1
+allowBuilds:
+  electron: true
+```
+
+```json [Yarn: package.json]
+{
+    "resolutions": {
+        "yauzl": "^3.3.1"
+    },
+    "dependenciesMeta": {
+        "electron": {
+            "built": true
+        }
+    }
+}
+```
+
+:::
+
+Install DevTools and start it in its own terminal:
 
 ```bash
+npm install --save-dev react-devtools
 npx react-devtools
 ```
 
@@ -35,6 +73,8 @@ REACT_DEVTOOLS_PORT=8098 npx gtkx dev --devtools
 The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Some elements also show an internal component below them: `LazyElement` for one that its parent creates, such as a stack page, `PresentedDialog` for a dialog, and `RebuiltElement` for one that GTKX creates again when a prop changes. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
 
 The **Profiler** tab records renders. Start recording, use the app, then stop to see which components rendered in each commit and how long they took.
+
+The **Suspense** tab is not supported and stays blank. The **Components** tab lists the app's `Suspense` components.
 
 ## Locate widgets
 
