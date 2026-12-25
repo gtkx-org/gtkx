@@ -26,7 +26,7 @@
         "@gtkx/navigation": "workspace:*",
         "@gtkx/storybook": "workspace:*",
         "@gtkx/testing": "workspace:*",
-        "@react-navigation/core": "^7.25.2",
+        "@react-navigation/core": "^7.25.3",
         "@types/mdast": "^4.0.4",
         "@types/react-reconciler": "^0.34.1",
         "@types/write-file-atomic": "^4.0.3",
@@ -41,7 +41,7 @@
         "minisearch": "^7.2.0",
         "react-error-boundary": "^6.1.7",
         "react-reconciler": "^0.34.0",
-        "shiki": "^4.7.0",
+        "shiki": "^4.8.2",
         "typedoc": "^0.28.20",
         "typedoc-plugin-markdown": "^4.14.1",
         "typedoc-plugin-zod": "^1.4.3",
@@ -56,6 +56,6 @@
         "write-file-atomic": "^8.0.0",
         "yaml": "catalog:",
         "zod": "catalog:",
-        "zustand": "^5.1.0"
+        "zustand": "^5.1.1"
     }
 }
