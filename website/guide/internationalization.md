@@ -113,7 +113,7 @@ The generated declarations check keys, contexts and interpolation values.
 
 ## Develop and build
 
-Saving a source file updates the template and the translation types, but not the PO files; codegen or a build merges the changes into them. Saving a PO file restarts the app, because gettext keeps the catalogs it has loaded. `gtkx build` compiles the catalogs into `dist/locale` beside the bundle.
+Saving a source file updates the template and the translation types. Codegen, a build and each start of the app in `gtkx dev` merge the changes into the PO files. Saving a PO file restarts the app, because gettext keeps the catalogs it has loaded. `gtkx build` compiles the catalogs into `dist/locale` beside the bundle.
 
 To see a translation, choose the locale before the app starts:
 
