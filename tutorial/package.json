@@ -58,7 +58,8 @@
         "vitest": "^5.1.2"
     },
     "allowScripts": {
-        "@swc/core": true
+        "@swc/core": true,
+        "esbuild": true
     },
     "author": "GTKX <hello@gtkx.dev>",
     "homepage": "https://gtkx.dev"
