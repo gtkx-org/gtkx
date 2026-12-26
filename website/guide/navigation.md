@@ -193,7 +193,7 @@ To draw the tabs yourself, for example when the user can rename them, pass a [`t
     <figcaption>Captured from the sample above with <code>isNarrow={false}</code>. The sidebar stays beside the content and marks the focused screen.</figcaption>
 </figure>
 
-Keep `isNarrow` in state that a [window breakpoint](/guide/native-state#window-breakpoints) sets. See the [drawer configuration reference](/reference/@gtkx/navigation/type-aliases/DrawerNavigationConfig) for sizing and placement.
+Keep `isNarrow` in state that a [window breakpoint](/guide/adaptive-layouts#window-breakpoints) sets. See the [drawer configuration reference](/reference/@gtkx/navigation/type-aliases/DrawerNavigationConfig) for sizing and placement.
 
 To add your own content to the sidebar, such as a menu button in its header, pass a [`drawerContent`](/reference/@gtkx/navigation/type-aliases/DrawerNavigationConfig#drawercontent) that renders the default `DrawerItemList` among your widgets.
 

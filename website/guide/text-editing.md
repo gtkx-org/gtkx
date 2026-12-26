@@ -39,7 +39,7 @@ When the buffer owns the text, handle `onEndUserAction`, which runs once GTK has
 
 <<< @/figures/guide/native-state-shortcodes.tsx [src/components/editor.tsx]
 
-Cursor positions and iterators count characters, not the units that index a JavaScript string. See [Text offsets](/guide/calling-native-apis#text-offsets-and-string-lengths) before you mix the two.
+Cursor positions and iterators count characters, not the units that index a JavaScript string. See [Text offsets](/guide/native-values#text-offsets) before you mix the two.
 
 ## Style ranges of text
 

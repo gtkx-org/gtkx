@@ -61,7 +61,7 @@ const Notice = ({ onClose }: { onClose: () => void }) => (
 
 To confirm before closing, for example when there are unsaved changes, set `canClose={false}` and handle `onCloseAttempt`, then stop rendering the dialog once the user confirms.
 
-<span id="shortcuts-while-a-dialog-is-open"></span>A window receives none of the keys pressed in a dialog over it. Put the dialog's shortcuts in its `controllers`. [Input and Drag and Drop](/guide/input) covers keys that must work at any time.
+<span id="shortcuts-while-a-dialog-is-open"></span>A window receives none of the keys pressed in a dialog over it. Put the dialog's shortcuts in its `controllers`. To handle keys at any time, see [Keys that work over a dialog](/guide/input#keys-that-work-over-a-dialog).
 
 ### Alert dialogs
 
@@ -156,4 +156,4 @@ Pass `rootElement` from `@gtkx/react` as the target when the object needs React 
 
 See the [`createPortal` reference](/reference/@gtkx/react/index/functions/createPortal) for GTKX's arguments, and React's [portal documentation](https://react.dev/reference/react-dom/createPortal) for context and component lifetime.
 
-<span id="moving-a-mounted-subtree"></span><span id="synchronous-native-callbacks"></span><span id="tooltips-that-show-widgets"></span>[Advanced Elements](/guide/advanced-elements) covers moving a mounted subtree to another parent, updates that a native callback needs at once, and tooltips that show widgets.
+<span id="moving-a-mounted-subtree"></span><span id="synchronous-native-callbacks"></span><span id="tooltips-that-show-widgets"></span>Advanced Elements covers [moving a mounted subtree](/guide/advanced-elements#moving-a-mounted-subtree) to another parent, [updates that a native callback needs at once](/guide/advanced-elements#updates-that-a-native-callback-needs-at-once), and [tooltips that show widgets](/guide/advanced-elements#tooltips-that-show-widgets).

@@ -26,7 +26,7 @@ type MenuItemAttributes = {
     /**
      * Detailed action name the entry activates, ignored when `submenu` or `section` is given. An action with a
      * parameter takes it in `target`, or in the name as GVariant text, as in `win.open('todo.md')`. A name GLib cannot
-     * parse throws. The entry is greyed out while the action is disabled, or when the type of the target is not the
+     * parse throws. The entry is grayed out while the action is disabled, or when the type of the target is not the
      * action's parameter type.
      */
     action?: string | null;

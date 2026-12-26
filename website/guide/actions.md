@@ -135,7 +135,7 @@ export const NoteTab = ({
 );
 ```
 
-<span id="actions-of-the-open-document"></span>A menu outside the widget, such as one in the header bar, does not reach these actions. [Advanced Elements](/guide/advanced-elements) shows how the open document can declare actions for the whole window.
+<span id="actions-of-the-open-document"></span>A menu outside the widget, such as one in the header bar, does not reach these actions. [Advanced Elements](/guide/advanced-elements#a-component-that-renders-in-two-places) shows how the open document can declare actions for the whole window.
 
 ## Menus
 

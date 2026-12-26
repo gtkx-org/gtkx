@@ -70,7 +70,7 @@ Content pages use the [stack's](/guide/navigation#stack-navigator) headers, back
 
 ## Collapsing the panes
 
-`collapseCondition` collapses the panes while an [`Adw.BreakpointCondition`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html) holds, measured against the navigator's size. As with [window breakpoints](/guide/native-state#window-breakpoints), give the window a minimum size the collapsed layout fits. Use `collapsed` when the layout depends on application state instead of size.
+`collapseCondition` collapses the panes while an [`Adw.BreakpointCondition`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html) holds, measured against the navigator's size. As with [window breakpoints](/guide/adaptive-layouts#window-breakpoints), give the window a minimum size the collapsed layout fits. Use `collapsed` when the layout depends on application state instead of size.
 
 Going back to the sidebar of collapsed panes removes the content screens. Turn on the [`v3KeptSplitViewContent`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptsplitviewcontent) future flag to keep them.
 

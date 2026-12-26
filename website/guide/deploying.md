@@ -178,7 +178,7 @@ to choose the arguments for `deploy.flatpak.finishArgs`.
 
 To open files from the file manager, list their types in `deploy.fileAssociations` and set
 `Gio.ApplicationFlags.HANDLES_OPEN` on the application element, which then receives the files in `onOpen`, as
-[Opening links](/guide/navigation#opening-links) shows for URIs.
+[Opening links](/guide/navigation-state#opening-links) shows for URIs.
 
 ### Signing
 

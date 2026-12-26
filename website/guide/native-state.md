@@ -70,7 +70,7 @@ export const EntryLength = () => {
 
 The sample uses the position as the `key`, because GDK can add a monitor before it knows the monitor's connector and the row keeps no state.
 
-Outside a component, every `Gio.ListModel` is iterable: `[...model]` and `for…of` read its items once. Render a large model through a [list view](/guide/components#native-models). <span id="one-property-of-every-item"></span>[Advanced Lists](/guide/advanced-lists) shows how to follow one property of every item.
+Outside a component, every `Gio.ListModel` is iterable: `[...model]` and `for…of` read its items once. Render a large model through a [list view](/guide/advanced-lists#native-models). <span id="one-property-of-every-item"></span>[Advanced Lists](/guide/advanced-lists#follow-a-property-of-every-item) shows how to follow one property of every item.
 
 ## Connecting a signal
 
@@ -111,7 +111,7 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 
 For a signal of an element you render, use its `on…` prop instead. Pass `isAfter: true` to run after the signal's default handler.
 
-`useSignal` holds the object while the component is mounted. Outside a component, keep a reference to the object, or its handlers [stop running](/guide/troubleshooting) once JavaScript collects it.
+`useSignal` holds the object while the component is mounted. Outside a component, keep a reference to the object, or its handlers [stop running](/guide/troubleshooting#a-handler-connected-outside-a-component-stops-running) once JavaScript collects it.
 
 ## Acting after layout
 

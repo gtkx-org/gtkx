@@ -103,7 +103,7 @@ A component that needs an area's size outside `drawFunc`, such as to place an ov
 
 <<< @/figures/guide/cairo-ruler.tsx [src/components/ruler.tsx]
 
-Calling `getWidth()` during render does not work: the first render runs before GTK allocates the widget, and a new size does not render the component again. For a layout that changes at set widths, use [breakpoints](/guide/adaptive-layouts).
+Calling `getWidth()` during render does not work: the first render runs before GTK allocates the widget, and a new size does not render the component again. For a layout that changes at set widths, use [breakpoints](/guide/adaptive-layouts#window-breakpoints).
 
 ## Draw text
 

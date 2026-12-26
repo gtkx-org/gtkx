@@ -148,7 +148,7 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 
 Save state synchronously in a cleanup. A termination signal ends the process as soon as the tree is unmounted, so asynchronous work that a cleanup starts is lost. An [uncaught exception](/guide/error-handling#uncaught-exceptions) ends the process without running the cleanups.
 
-[Advanced Elements](/guide/advanced-elements) covers work that goes on until GTK disposes of an unmounted widget, such as the shell in a `VteTerminal`, and what a cleanup can still use while the application shuts down.
+[Advanced Elements](/guide/advanced-elements#when-an-element-unmounts) covers work that goes on until GTK disposes of an unmounted widget, such as the shell in a `VteTerminal`, and what a cleanup can still use while the application shuts down.
 
 ## Handling termination signals
 

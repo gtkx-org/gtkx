@@ -68,7 +68,7 @@ Handlers don't report what GTKX writes for you. Writing a prop doesn't call that
 - An element that shows one child, such as `GtkScrolledWindow`, takes one: wrap several in a `GtkBox`.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
 
-<span id="content-that-scrolls"></span>If pictures disappear from a page that scrolls, see [Troubleshooting](/guide/troubleshooting).
+<span id="content-that-scrolls"></span>If pictures disappear from a page that scrolls, see [Troubleshooting](/guide/troubleshooting#a-picture-in-a-list-or-a-scrolled-page-has-no-height).
 
 ## Event controllers
 

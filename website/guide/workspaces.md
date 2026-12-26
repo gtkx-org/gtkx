@@ -21,7 +21,7 @@ pnpm create gtkx@latest apps/my-app
 
 The app installs through the workspace and gets no lockfile or package manager configuration of its own, so `pnpm add`, `gtkx upgrade` and other commands run from the app act on the whole workspace.
 
-The package manager reads some settings that the app needs only from the workspace root. The scaffold does not edit the root; when the root lacks an entry, the command prints it, and you add it and run the workspace's install command. If the install fails, see [Troubleshooting](/guide/troubleshooting#dependency-installation-fails-while-scaffolding).
+The package manager reads some settings that the app needs only from the workspace root. The scaffold does not edit the root; when the root lacks an entry, the command prints it, and you add it and run the workspace's install command.
 
 The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root, where AI clients are usually opened. That server starts the app's [MCP server](/guide/mcp) through the workspace's package manager:
 
@@ -122,6 +122,6 @@ Publish the package with your package manager after building it, for example wit
 
 To try a library checkout in an app, install the packed library, such as the file `npm pack` writes, or make both packages of one [monorepo](#monorepos).
 
-A library whose registered classes take props through element behaviors exports those behaviors for each app to include. [Behaviors from a component library](/guide/jsx-elements#behaviors-from-a-component-library) shows both sides.
+A library whose registered classes take props through element behaviors exports those behaviors for each app to include. [Behaviors from a component library](/guide/advanced-elements#behaviors-from-a-component-library) shows both sides.
 
 Test the components [as in an app](/guide/testing#setup), and browse them in [the library's own Storybook explorer](/guide/storybook#stories-from-a-shared-package).

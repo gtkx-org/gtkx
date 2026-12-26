@@ -87,7 +87,7 @@ const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
 
 The element takes its parent type's props and the properties and signals that the registration declares.
 
-<span id="elements-that-cannot-be-children"></span>For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals). Add native placement rules through [custom props](/guide/jsx-elements#custom-props).
+<span id="elements-that-cannot-be-children"></span>For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals). Add native placement rules through [custom props](/guide/advanced-elements#custom-props).
 
 ## Properties
 

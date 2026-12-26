@@ -69,7 +69,7 @@ A target for files dragged from a file manager lists `Gdk.FileList`. [Passing a 
 
 An `onMotion` handler must return the action that the target accepts at that position, such as `Gdk.DragAction.MOVE`. A handler that returns nothing refuses the drop, so `onDrop` never runs. To highlight a target under a drag, give it a [`style`](/guide/css) for `&:drop(active)` instead.
 
-GTK's [drag-and-drop overview](https://docs.gtk.org/gtk4/drag-and-drop.html) covers drag icons and actions, and [Testing](/guide/testing#sliders-and-drag-and-drop) covers `dragAndDrop`.
+GTK's [drag-and-drop overview](https://docs.gtk.org/gtk4/drag-and-drop.html) covers drag icons and actions, and [Testing](/guide/testing#pointer) covers `dragAndDrop`.
 
 ### Drag a widget inside a draggable one
 

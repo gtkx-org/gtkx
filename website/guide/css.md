@@ -118,7 +118,7 @@ See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) 
 
 To see the app in the dark style or in high contrast without changing the desktop's settings, start `gtkx dev` or the tests with the `ADW_DEBUG_COLOR_SCHEME=prefer-dark` and `ADW_DEBUG_HIGH_CONTRAST=1` environment variables.
 
-<span id="start-without-libadwaita-s-stylesheet"></span>[Advanced Configuration](/guide/advanced-configuration) shows how to start an app without libadwaita's stylesheet, and [Advanced Testing](/guide/advanced-testing) shows how to test one with larger text.
+<span id="start-without-libadwaita-s-stylesheet"></span>[Advanced Configuration](/guide/advanced-configuration#start-without-libadwaita-s-stylesheet) shows how to start an app without libadwaita's stylesheet, and [Advanced Testing](/guide/advanced-testing#larger-text) shows how to test one with larger text.
 
 ## Use a bundled font
 
