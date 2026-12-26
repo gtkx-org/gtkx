@@ -13,7 +13,7 @@ npm install @gtkx/gl
 
 <span id="use-the-bindings"></span>Use the Khronos [OpenGL ES](https://registry.khronos.org/OpenGL-Refpages/es3/) and [OpenGL](https://registry.khronos.org/OpenGL-Refpages/gl4/) references for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings, as in `gl.compileShader` and `gl.TRIANGLES`.
 
-GTK gives a `GtkGLArea` an OpenGL ES context when the driver supports one, unless its `allowedApis` asks for desktop OpenGL. In that context a `#version 330 core` shader does not compile, and commands that only desktop OpenGL has, such as `polygonMode`, only record `INVALID_OPERATION`. Write shaders in GLSL ES, as in `#version 300 es`, or pass `allowedApis={Gdk.GLAPI.GL}` for desktop OpenGL.
+GTK gives a `GtkGLArea` an OpenGL ES context when the driver supports one, unless its `allowedApis` asks for desktop OpenGL. In that context a `#version 330 core` shader does not compile, and commands that only desktop OpenGL has fail: `polygonMode`, for example, only records `INVALID_OPERATION`. Write shaders in GLSL ES, as in `#version 300 es`, or pass `allowedApis={Gdk.GLAPI.GL}` for desktop OpenGL.
 
 ## Draw in a widget
 
@@ -145,16 +145,19 @@ export const PulsingArea = () => {
 
 ## Render to a framebuffer of your own
 
-<span id="read-state-and-results-back"></span>Return to the area's framebuffer after an offscreen pass. It is not framebuffer 0, so read its name with [`gl.getParameter`](/reference/@gtkx/gl/functions/getParameter) first:
+<span id="read-state-and-results-back"></span>Return to the area's framebuffer and viewport after an offscreen pass, because GTK sets the viewport only when the area's size changes. The area's framebuffer is not framebuffer 0, so read its name with [`gl.getParameter`](/reference/@gtkx/gl/functions/getParameter) first:
 
 ```ts
 const renderOffscreen = (width: number, height: number) => {
     const size = Math.min(width, height, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const [x, y, w, h] = gl.getParameter(gl.VIEWPORT);
     const framebuffer = gl.genFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.viewport(0, 0, size, size);
     // … attach a size × size target, draw and read the pixels …
     gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+    gl.viewport(x, y, w, h);
     gl.deleteFramebuffer(framebuffer);
 };
 ```
