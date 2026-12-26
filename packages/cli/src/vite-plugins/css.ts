@@ -140,7 +140,7 @@ const injectedCssExpression = (css: string): string =>
     css
         .split(URL_PLACEHOLDER_RE)
         .map((part, index) =>
-            index % 2 === 0 ? JSON.stringify(part) : `JSON.stringify("resource://" + stylesheetUrl${part})`,
+            index % 2 === 0 ? JSON.stringify(part) : `JSON.stringify("resource://" + encodeURI(stylesheetUrl${part}))`,
         )
         .join(" + ");
 

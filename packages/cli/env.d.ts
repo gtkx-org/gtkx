@@ -18,7 +18,10 @@
  * @module
  */
 declare module "*?resource" {
-    /** GResource path of the bundled asset. */
+    /**
+     * GResource path of the bundled asset. Encode it with `encodeURI` in a `resource://` URI, where GLib reads a `%` as
+     * an escape.
+     */
     const path: string;
     export { path };
     export default path;

@@ -238,11 +238,11 @@ afterEach(() => {
 });
 
 describe("gtkx dev", () => {
-    it("applies imported CSS with its relative imports and images in development and production", async () => {
+    it("applies imported CSS with its relative imports and images, one with % in its file name, in development and production", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "style.json");
         project.write(
-            "data/probe.png",
+            "data/100%.png",
             Buffer.from(
                 "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAABmJLR0QA/wD/AP+gvaeTAAAAFklEQVQImWPkOiHHwMDAxMDAwMDAAAALVgD0RY0W+wAAAABJRU5ErkJggg==",
                 "base64",
@@ -253,7 +253,7 @@ describe("gtkx dev", () => {
             "src/styles/theme.css",
             `@import url("./base.css");
             @define-color cli_css_probe rgb(3, 6, 9);
-            .cli-css-probe { color: @cli_css_probe; min-width: 231px; background-image: url("../../data/probe.png"); }
+            .cli-css-probe { color: @cli_css_probe; min-width: 231px; background-image: url("../../data/100%.png"); }
             .cli-css-absolute { background-image: url("/org/gtkx/cssprobe/absolute.png"); }`,
         );
         project.write(
