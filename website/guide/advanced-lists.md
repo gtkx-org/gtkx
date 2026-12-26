@@ -131,4 +131,4 @@ Rows kept outside JavaScript objects, such as millions of values in a typed arra
     <figcaption>Captured from the <a href="#a-model-of-your-own">sample</a> above, showing the first of a million readings.</figcaption>
 </figure>
 
-Your model emits its own `items-changed`. After a re-sort, emit the removal of every row and then the insertion, as `sort` does above. GTK then reads only the rows it shows, and the view starts again at its top with no selection or focus.
+Your model emits its own `items-changed`. After a re-sort, emit the removal of every row and then the insertion, as `sort` does above. GTK then reads only the rows it shows, and the view starts again at its top. The row that was selected or focused no longer is.
