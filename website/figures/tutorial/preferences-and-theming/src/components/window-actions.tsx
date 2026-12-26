@@ -32,6 +32,7 @@ export const useNoteCommands = () => {
     };
 
     const renameNote = async (from: string, to: string): Promise<void> => {
+        closeNoteIfOpen(from);
         openIfShown(await rename(from, to));
     };
 

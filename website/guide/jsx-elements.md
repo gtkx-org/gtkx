@@ -102,7 +102,13 @@ export const VolumeControl = () => (
         <GtkScale
             hexpand
             accessibleLabel="Volume"
-            adjustment={<GtkAdjustment upper={100} />}
+            adjustment={
+                <GtkAdjustment
+                    upper={100}
+                    stepIncrement={1}
+                    pageIncrement={10}
+                />
+            }
         />
     </GtkBox>
 );

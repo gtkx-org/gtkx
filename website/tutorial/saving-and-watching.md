@@ -15,9 +15,9 @@ npm install es-toolkit write-file-atomic
 npm install --save-dev @types/write-file-atomic
 ```
 
-`files.ts` gains `writeNote`, which saves a note's text with write-file-atomic, so the file holds either the old text or the new one, never part of it. `readNote` now returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted:
+`files.ts` gains `writeNote`, which saves a note's text with write-file-atomic, so the file holds either the old text or the new one, never part of it. `readNote` now returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted, and it throws for one that isn't UTF-8 text, which the editor can't show or a save would damage:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{2-9,11,23,28-32,34-51,55-58,60,65-71,77-81} [src/notes/files.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{2-9,11,15,24,29-33,35-57,61-64,66,71-77,83-87} [src/notes/files.ts]
 
 The editor reports each change to its buffer:
 

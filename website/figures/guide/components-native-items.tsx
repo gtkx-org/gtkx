@@ -16,8 +16,13 @@ export function FolderList({ folder }: { folder: Gio.File }) {
     const isLoaded = useProperty(directory, "loading") === false;
     const [selectedIds, setSelectedIds] = useState(["notes.md"]);
     const items = files
-        .map((info) => ({ id: info.getName(), value: info }))
-        .toSorted((a, b) => a.id.localeCompare(b.id));
+        .map((info) => ({
+            id: info.getAttributeAsString("standard::name") ?? "",
+            value: info,
+        }))
+        .toSorted((a, b) =>
+            a.value.getDisplayName().localeCompare(b.value.getDisplayName()),
+        );
 
     return (
         <>
@@ -25,7 +30,7 @@ export function FolderList({ folder }: { folder: Gio.File }) {
                 <GtkDirectoryList
                     ref={setDirectory}
                     file={folder}
-                    attributes="standard::name"
+                    attributes="standard::name,standard::display-name"
                 />,
                 rootElement,
             )}
@@ -37,7 +42,7 @@ export function FolderList({ folder }: { folder: Gio.File }) {
                         selectedIds={selectedIds}
                         onSelectionChanged={setSelectedIds}
                         rowProps={({ item }) => ({
-                            accessibleLabel: item.getName(),
+                            accessibleLabel: item.getDisplayName(),
                         })}
                         renderItem={({ item }) => (
                             <GtkLabel
@@ -47,7 +52,7 @@ export function FolderList({ folder }: { folder: Gio.File }) {
                                 marginTop={12}
                                 marginBottom={12}
                             >
-                                {item.getName()}
+                                {item.getDisplayName()}
                             </GtkLabel>
                         )}
                     />

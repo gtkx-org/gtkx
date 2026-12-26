@@ -14,7 +14,7 @@ export type RectProps = {
     color: [red: number, green: number, blue: number];
 };
 
-export type Rect = { props: RectProps };
+export type Rect = { props: RectProps; isHidden: boolean };
 export type Scene = { rects: Rect[]; onCommit: () => void };
 
 const place = (scene: Scene, rect: Rect, before?: Rect): void => {
@@ -41,7 +41,10 @@ const reconciler = Reconciler({
     noTimeout: -1,
     scheduleTimeout: setTimeout,
     cancelTimeout: clearTimeout,
-    createInstance: (_type: string, props: RectProps): Rect => ({ props }),
+    createInstance: (_type: string, props: RectProps): Rect => ({
+        props,
+        isHidden: false,
+    }),
     createTextInstance: (): Rect => {
         throw new Error("A scene cannot hold text");
     },
@@ -69,6 +72,12 @@ const reconciler = Reconciler({
         next: RectProps,
     ) => {
         rect.props = next;
+    },
+    hideInstance: (rect: Rect): void => {
+        rect.isHidden = true;
+    },
+    unhideInstance: (rect: Rect): void => {
+        rect.isHidden = false;
     },
     detachDeletedInstance: (): void => undefined,
     getInstanceFromNode: (): null => null,

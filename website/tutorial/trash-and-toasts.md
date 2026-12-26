@@ -46,7 +46,7 @@ The `Dialog` union gains a `rename` kind that has the note's name, and `Dialogs`
 
 `src/notes/files.ts` gains the file operations:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,9,97-137} [src/notes/files.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,9,103-143} [src/notes/files.ts]
 
 - Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first. A file created between the two steps is still replaced.
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files; see [Async operations](/guide/calling-native-apis#async-operations).
@@ -63,10 +63,10 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,11,14-15,26-42,46-48,63-64,69-86} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,11,14-15,26-43,47-49,64-65,70-87} [src/components/window-actions.tsx]
 
 - `WindowActions` calls `useOpenNoteName`, so opening and closing a note enables and disables `rename-note` and `trash-note`, and their menu items with them.
-- `renameNote` opens the note under its new name once the file is renamed.
+- `renameNote` closes the note if it is open, so the editor can't save under the old name, and opens it under its new name once the file is renamed.
 - `trashNote` closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
 - The [toast](/guide/components#toasts) that follows has an Undo button. Undo writes the kept text back as a new file and opens the note. The trashed file stays in the trash.
 

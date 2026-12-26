@@ -901,6 +901,24 @@ describe("Notes", () => {
         },
     );
 
+    it.each([
+        ["in another encoding", Buffer.from("Café\n", "latin1")],
+        ["with a zero byte", Buffer.from("Soup\0\n")],
+    ])("leaves a note %s out of the list", async (_content, content) => {
+        writeFileSync(join(notesFolder(), "Menu.md"), content);
+        await render(<App />, { container: rootElement });
+
+        expect(await screen.findByText("Couldn’t read “Menu”")).toBeDefined();
+        expect(
+            await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Groceries",
+            }),
+        ).toBeDefined();
+        expect(
+            screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Menu" }),
+        ).toBeNull();
+    });
+
     it("reloads a linked note when the file it points to changes", async () => {
         const target = addTarget();
         linkNote(target);
