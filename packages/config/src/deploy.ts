@@ -142,7 +142,8 @@ type DeployScreenshotOptions = {
      */
     url?: string | undefined;
     /**
-     * Screenshot path relative to the project root, resolved against `screenshotBaseUrl`.
+     * Screenshot path relative to the project root, resolved against `screenshotBaseUrl`. Write the name as it is on
+     * disk: `gtkx deploy` encodes it for the URL.
      *
      * @defaultValue None; each entry sets `url` or `file`
      */

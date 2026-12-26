@@ -1920,6 +1920,56 @@ export const cards = (count: number) =>
         expect(existsSync(join(app, "build"))).toBe(false);
     });
 
+    it("encodes the path of a screenshot file in its URL", async () => {
+        const app = "apps/notes & tasks";
+        const configFor = (deploy: Record<string, unknown>) =>
+            `export default ${JSON.stringify({
+                applicationId: "org.gtkx.example",
+                codegen: false,
+                agents: { reference: false, rules: false },
+                applicationIcon: "icon.svg",
+                deploy: {
+                    name: "CLI Example",
+                    summary: "Exercises the deployment command",
+                    categories: ["Utility"],
+                    description: ["An example application used to exercise real deployment output."],
+                    developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                    license: "MIT",
+                    node: { source: "host", shouldStrip: false },
+                    screenshots: [{ file: "shots/main window.png" }, { file: "./shots/50% #1?.png" }],
+                    ...deploy,
+                },
+            })};`;
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const root = join(project.root, app);
+        project.write(`${app}/package.json`, readFileSync(join(project.root, "package.json")));
+        project.write(`${app}/src/index.ts`, readFileSync(join(project.root, "src/index.ts")));
+        project.write(`${app}/LICENSE`, "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write(`${app}/icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        const git = (...args: string[]) => promisify(execFile)("git", args, { cwd: project.root });
+        await git("init", "--quiet");
+        await git("remote", "add", "origin", "https://github.com/gtkx-org/studio.git");
+        const deployedUrls = async (deploy: Record<string, unknown>, ...args: string[]) => {
+            project.write(`${app}/gtkx.config.ts`, configFor(deploy));
+            await invoke(["deploy", "--cwd", root, "--print-manifests", "--target", "deb", ...args]);
+            const metainfo = join(root, "build", process.arch, "stage/share/metainfo/org.gtkx.example.metainfo.xml");
+
+            return [...readFileSync(metainfo, "utf8").matchAll(/<image>(.*)<\/image>/g)].map(([, url]) => url);
+        };
+
+        const repository = "https://raw.githubusercontent.com/gtkx-org/studio/main/apps/notes%20%26%20tasks";
+        expect(await deployedUrls({})).toEqual([
+            `${repository}/shots/main%20window.png`,
+            `${repository}/shots/50%25%20%231%3F.png`,
+        ]);
+        const screenshotBaseUrl = "https://example.com/raw%20files/";
+        expect(await deployedUrls({ screenshotBaseUrl }, "--skip-build")).toEqual([
+            "https://example.com/raw%20files/shots/main%20window.png",
+            "https://example.com/raw%20files/shots/50%25%20%231%3F.png",
+        ]);
+    });
+
     it("rejects a project without a deploy section", async () => {
         using project = createProject();
         await expect(invoke(["deploy", "--cwd", project.root, "--print-manifests"])).rejects.toThrow();
