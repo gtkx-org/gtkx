@@ -46,6 +46,8 @@ WebKit, for example, asks where to save a download soon after it announces the d
 
 With a plain `setDownloads`, WebKit can find no `decide-destination` handler, and then saves the file to the Downloads folder without asking.
 
+`freePath` picks a name that no file in the folder has. When the destination exists, WebKit deletes that file and the download fails.
+
 ### Return an object that React renders
 
 Some handlers must return an object, such as the view that a `WebKitWebView` opens a new window in. Commit the state with `flushSync`, then read the element's ref:
