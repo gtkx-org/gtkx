@@ -84,7 +84,7 @@ Pass them to `Intl`, and to `t` as its `locale` option. The `lng` option would a
 
 ## Translate settings schemas
 
-Tools such as `gsettings describe` and dconf Editor show the `<summary>` and `<description>` of the keys in your app's [settings schema](/guide/settings#your-app-s-schema). Codegen extracts these texts into the catalogs, which needs GLib's development files (`glib2-devel` on Fedora). To show the translations, set the schema list's `gettext-domain` to your production `applicationId`:
+Tools such as `gsettings describe` and dconf Editor show the `<summary>` and `<description>` of the keys in your app's [settings schema](/guide/settings#your-app-s-schema). Codegen extracts these texts into the catalogs. To show the translations, set the schema list's `gettext-domain` to your production `applicationId`:
 
 ```xml [data/com.example.Tasks.gschema.xml]
 <schemalist gettext-domain="com.example.Tasks">

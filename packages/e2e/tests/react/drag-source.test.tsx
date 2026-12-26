@@ -37,6 +37,26 @@ describe("drag source icons", () => {
     });
 });
 
+describe("drop target types", () => {
+    it("leaves the target alone when a render repeats its types", async () => {
+        const targetRef = createRef<Gtk.DropTarget>();
+        const board = (types: GObject.Type[]) => (
+            <GtkBox controllers={<GtkDropTarget ref={targetRef} types={types} />} />
+        );
+        const { rerender } = await render(board([Gdk.FileList]));
+        let changes = 0;
+        targetRef.current?.on("notify::formats", () => {
+            changes += 1;
+        });
+
+        await rerender(board([Gdk.FileList]));
+        expect(changes).toBe(0);
+
+        await rerender(board([Gdk.FileList, GObject.TYPE_STRING]));
+        expect(changes).toBe(1);
+    });
+});
+
 type BoardProps = {
     /** The callback of the source or the target that moves the card, which unmounts the source. */
     movesOn: "begin" | "drop";
