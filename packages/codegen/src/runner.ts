@@ -272,7 +272,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
             ? null
             : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
     const libraries = shared?.libraries ?? input.libraries;
-    const girPath = [...(await resolveGlitterGirPath(input, libraries)), ...input.girPath];
+    const girPath = [...(await resolveGlitterGirPath(input, libraries, input.girPath)), ...input.girPath];
 
     if (girPath.length === 0) {
         throw new Error("codegen needs at least one GIR search path; pass the result of resolveGirPath");

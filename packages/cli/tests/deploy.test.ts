@@ -37,13 +37,18 @@ const installedLibrary = (soname: string): string => {
     return realpathSync(path);
 };
 
-const writeGir = (project: ReturnType<typeof createProject>, namespace: string, sharedLibrary: string): void => {
+const writeGir = (
+    project: ReturnType<typeof createProject>,
+    namespace: string,
+    sharedLibrary: string,
+    include = { name: "GLib", version: "2.0" },
+): void => {
     project.write(
         `gir/${namespace}-1.0.gir`,
         `<?xml version="1.0"?>
         <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
           xmlns:c="http://www.gtk.org/introspection/c/1.0">
-          <include name="GLib" version="2.0"/>
+          <include name="${include.name}" version="${include.version}"/>
           <namespace name="${namespace}" version="1.0" shared-library="${sharedLibrary}" c:prefix="${namespace}">
             <function name="ping" c:identifier="${namespace.toLowerCase()}_ping">
               <return-value transfer-ownership="none"><type name="none"/></return-value>
@@ -841,7 +846,8 @@ describe("gtkx deploy", () => {
         using project = createProject({
             codegen: true,
             applicationIcon: "icon.svg",
-            libraries,
+            libraries: ["Shumate-1.0", "Speller-1.0", "Vte-3.91"],
+            girPath: ["gir"],
             future: { v3UseGlitter: true },
             deploy: {
                 name: "CLI Example",
@@ -855,6 +861,7 @@ describe("gtkx deploy", () => {
                 relations: { recommends: { deb: ["cli-example-data"], rpm: ["cli-example-data"] } },
             },
         });
+        writeGir(project, "Speller", "libglib-2.0.so.0", { name: "GtkSource", version: "5" });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         const releases = {
@@ -1186,7 +1193,8 @@ export const cards = (count: number) =>
     it("renders a source Flatpak that builds and installs Glitter without a network under future.v3UseGlitter", async () => {
         using project = createProject({
             applicationIcon: "icon.svg",
-            libraries: ["GtkSource-5"],
+            libraries: ["Speller-1.0"],
+            girPath: ["gir"],
             future: { v3UseGlitter: true },
             deploy: {
                 name: "CLI Example",
@@ -1205,6 +1213,7 @@ export const cards = (count: number) =>
             },
         });
         linkWorkspaceBindings(project.root);
+        writeGir(project, "Speller", "libglib-2.0.so.0", { name: "GtkSource", version: "5" });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');

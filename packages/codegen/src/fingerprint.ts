@@ -1,4 +1,5 @@
 import type { ControlledProp, ElementPropsExport, ModuleExport } from "@gtkx/config/elements";
+import { resolveTypelibPath } from "@gtkx/config/internal";
 import { createHash, type Hash } from "node:crypto";
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -11,7 +12,6 @@ import {
     type PropsDependencies,
 } from "./docs/props-dependencies.js";
 import { EXTERNAL_NAMESPACES } from "./gir/external-namespaces.js";
-import { resolveTypelibPath } from "./gir/gir-path.js";
 import { locateGirFile } from "./gir/libraries.js";
 import type { BindingFlags } from "./gir/library.js";
 import { locateTypelib } from "./gir/typelib.js";

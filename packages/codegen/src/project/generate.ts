@@ -3,10 +3,10 @@ import {
     resolveControlledProps,
     resolveElementComponents,
     resolveElementProps,
+    resolveGirDirs,
     resolveLazyElements,
     resolveOmittedProps,
 } from "@gtkx/config/internal";
-import { resolveGirDirs } from "../gir/gir-path.js";
 import { type CodegenRunnerOptions, type CodegenRunnerResult, runCodegen } from "../runner.js";
 import { type CodegenInputs, resolveCodegenInputs } from "./store.js";
 

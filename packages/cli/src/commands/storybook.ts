@@ -66,7 +66,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                 { ...configOptions, configFile: context.configFile },
                 context.configDependencies,
             );
-            const execArgv = await resolveGlitterArgs(context.config);
+            const execArgv = await resolveGlitterArgs(context.config, cwd);
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;
 

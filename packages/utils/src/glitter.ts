@@ -43,7 +43,7 @@ const LIBRARY_ARCHIVES: Record<string, string> = {
     "Vte-3.91": "vte",
 };
 
-/** The GIR libraries that Glitter has besides those of GTK and libadwaita, for a project that lists them. */
+/** The GIR libraries that Glitter has besides those of GTK and libadwaita, for a project that uses them. */
 const GLITTER_LIBRARIES: string[] = Object.keys(LIBRARY_ARCHIVES);
 
 const RELEASES_URL = "https://github.com/gtkx-org/glitter/releases/download";
@@ -168,7 +168,7 @@ const resolveArchives = async (version: string, platforms: string[], name: strin
  *
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
- * @param libraries - The GIR libraries that a project lists. The folder also holds those that {@link GLITTER_LIBRARIES}
+ * @param libraries - The GIR libraries that a project uses. The folder also holds those that {@link GLITTER_LIBRARIES}
  * names, with their GIR files in `share/gir-1.0`.
  * @returns The folder that holds `glitter.node`, `depends.json` and the libraries in `lib`.
  * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
@@ -202,7 +202,7 @@ const resolveGlitterGir = (version: string): Promise<string> => {
  *
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
- * @param libraries - The GIR libraries that the project lists.
+ * @param libraries - The GIR libraries that the project uses.
  * @throws If the digest of an archive cannot be downloaded, or the release has no build for the architecture.
  */
 const resolveGlitterArchives = (version: string, arch: string, libraries: string[] = []): Promise<GlitterArchive[]> =>

@@ -11,7 +11,7 @@ export default mergeConfig(
             pool: "forks",
             fsModuleCache: true,
             setupFiles: ["./tests/setup.ts"],
-            execArgv: ["--expose-gc", ...(await resolveGlitterArgs(base))],
+            execArgv: ["--expose-gc", ...(await resolveGlitterArgs(base, import.meta.dirname))],
             testTimeout: 30_000,
         },
     }),

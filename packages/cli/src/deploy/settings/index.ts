@@ -178,7 +178,7 @@ const resolveCore = (request: SettingsRequest): ResolvedCore => {
 const resolveDeploySettings = async (request: SettingsRequest): Promise<DeploySettings> => {
     const core = resolveCore(request);
     const deploy = core.identity.deploy;
-    const glitter = await resolveGlitterReleases(request.config, request.arch);
+    const glitter = await resolveGlitterReleases(request.config, request.root, request.arch);
 
     return {
         configFile: request.configFile,

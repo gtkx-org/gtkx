@@ -142,7 +142,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
                     css: config.test?.css ?? true,
                     execArgv: [
                         "--disable-sigusr1",
-                        ...(await resolveGlitterArgs(projectConfig)),
+                        ...(await resolveGlitterArgs(projectConfig, root)),
                         `--import=${headlessPreloadSpecifier(headlessOptions)}`,
                     ],
                     setupFiles: hasConfigFile(root, configFile) ? [ELEMENTS_SETUP_PATH] : [],

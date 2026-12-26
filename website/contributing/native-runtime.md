@@ -95,7 +95,7 @@ Promise wrappers for GIO-style operations remain a separate layer. [`promisify.t
 
 ## Glitter
 
-With `future.v3UseGlitter` on, a process loads GTK and libadwaita, and GtkSourceView, VTE and libshumate when the project lists them, from [Glitter](https://github.com/gtkx-org/glitter) through its addon, `glitter.node`, which takes each other library they need from the system when that copy is new enough and from Glitter otherwise. The process must require `glitter.node` before `@gtkx/native`: the addon and the bindings open libraries by soname and get the copies that are already loaded.
+With `future.v3UseGlitter` on, a process loads GTK and libadwaita, and GtkSourceView, VTE and libshumate when the project uses them, from [Glitter](https://github.com/gtkx-org/glitter) through its addon, `glitter.node`, which takes each other library they need from the system when that copy is new enough and from Glitter otherwise. The process must require `glitter.node` before `@gtkx/native`: the addon and the bindings open libraries by soname and get the copies that are already loaded.
 
 - `gtkx dev`, `gtkx storybook` and the Vitest plugin start Node.js with `--require <directory>/glitter.node`, which forked processes inherit.
 - [`gtkx build`](https://github.com/gtkx-org/gtkx/blob/main/packages/cli/src/vite-plugins/native.ts) copies Glitter into the output and requires it just before the addon.

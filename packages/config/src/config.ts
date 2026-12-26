@@ -363,9 +363,8 @@ type McpOptions = {
 type GlitterOptions = {
     /**
      * A release of the Glitter major version that GTKX pins, such as a security release that came out after this
-     * version of GTKX. GTKX checks the download against the digest that the release publishes. A project that lists
-     * `GtkSource-5` in `libraries` needs 50.27 or later, one that lists `Vte-3.91` 50.28, and one that lists
-     * `Shumate-1.0` 50.30.
+     * version of GTKX. GTKX checks the download against the digest that the release publishes. A project that uses
+     * GtkSourceView needs 50.27 or later, one that uses VTE 50.28, and one that uses libshumate 50.30.
      *
      * Projects that share their bindings, such as the apps of a pnpm workspace, must name the same release.
      *
@@ -646,10 +645,11 @@ type FutureOptions = {
      * Glitter holds GTK 4.22 and libadwaita 1.9. Its GIR files also replace those of the libraries GTK depends on, so
      * the bindings offer the API of GLib 2.84 even where the system has a later one.
      *
-     * Since 2.11, GtkSourceView 5.20, VTE 0.84 and libshumate 1.6 come from Glitter too, for a project that lists
-     * `GtkSource-5`, `Vte-3.91` or `Shumate-1.0` in `libraries`. A terminal of this VTE supports only UTF-8. Other
-     * libraries still come from the system, and so does GStreamer, which `GtkVideo` and `GtkMediaFile` need in version
-     * 1.24 or later to play files.
+     * Since 2.11, GtkSourceView 5.20, VTE 0.84 and libshumate 1.6 come from Glitter too, for a project that has
+     * `GtkSource-5`, `Vte-3.91` or `Shumate-1.0` in `libraries`, or a library whose GIR file includes one of them, such
+     * as `Spelling-1`. A project with `codegen: false` that has no GIR file for such a library must list what the
+     * library includes. A terminal of this VTE supports only UTF-8. Other libraries still come from the system, and so
+     * does GStreamer, which `GtkVideo` and `GtkMediaFile` need in version 1.24 or later to play files.
      *
      * In Glitter's GTK, a menu item that shows a boolean state has the role `MENU_ITEM_CHECKBOX` instead of
      * `MENU_ITEM`, so tests find it by that role.

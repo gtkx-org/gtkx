@@ -1,5 +1,5 @@
 import type { Config } from "@gtkx/config";
-import { resolveGlitterDirs } from "@gtkx/config/internal";
+import { resolveGlitterDirs, resolveGlitterLibraries } from "@gtkx/config/internal";
 import { sortStrings } from "@gtkx/utils";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -34,10 +34,14 @@ const readRelease = (dir: string, libraries: string[]): GlitterRelease => ({
     notices: readParts(dir, "NOTICE"),
 });
 
-const resolveGlitterReleases = async (config: Config, arch: DeployArchName): Promise<GlitterRelease[]> => {
-    const dirs = await resolveGlitterDirs(config, arch);
+const resolveGlitterReleases = async (
+    config: Config,
+    root: string,
+    arch: DeployArchName,
+): Promise<GlitterRelease[]> => {
+    const dirs = await resolveGlitterDirs(config, root, arch);
 
-    return dirs.map((dir) => readRelease(dir, config.libraries ?? []));
+    return dirs.map((dir) => readRelease(dir, resolveGlitterLibraries(config, root)));
 };
 
 export { type GlitterRelease, resolveGlitterReleases };

@@ -1,3 +1,4 @@
+import { GIR_DIRECTORY } from "@gtkx/config/internal";
 import { readElfInfo } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import { endianness } from "node:os";
@@ -12,7 +13,6 @@ const HEADER_SIZE = 112;
 const MAJOR_VERSION_OFFSET = 16;
 const SIZE_OFFSET = 40;
 const SHARED_LIBRARY_OFFSET = 52;
-const GIR_DIRECTORY = "gir-1.0";
 const TYPELIB_DIRECTORY = "girepository-1.0";
 const PREFIX_LIBRARY_DIRECTORIES = ["lib64", "lib"];
 const SHARED_LIBRARY_SEPARATOR = ",";
@@ -145,4 +145,4 @@ const resolveNamespaceLibrary = (
           };
 };
 
-export { GIR_DIRECTORY, SHARED_LIBRARY_SEPARATOR, locateTypelib, resolveNamespaceLibrary };
+export { SHARED_LIBRARY_SEPARATOR, locateTypelib, resolveNamespaceLibrary };

@@ -248,7 +248,7 @@ const resolveConfigWatch = async (
         regenerate: async () => {
             const loaded = await reload();
             await checkBindingSettings(cwd, loaded, options);
-            const execArgv = await resolveGlitterArgs(loaded.config);
+            const execArgv = await resolveGlitterArgs(loaded.config, cwd);
             await runCodegen({ cwd, resolved: loaded, onRegenerate: () => info("regenerating bindings...") });
 
             return { paths: resolvePaths(), execArgv, deployOutDir: loaded.config.deploy?.outDir };

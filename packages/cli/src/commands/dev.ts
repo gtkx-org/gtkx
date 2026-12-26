@@ -57,7 +57,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                 { mode: DEV_MODE, configFile },
                 configDependencies,
             );
-            const execArgv = await resolveGlitterArgs(config);
+            const execArgv = await resolveGlitterArgs(config, cwd);
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;
             const releaseCheck = new AbortController();

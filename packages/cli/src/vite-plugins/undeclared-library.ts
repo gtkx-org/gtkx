@@ -3,7 +3,8 @@ import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, UserConfig } from "vite";
 import { discoverGirNamespaces, resolveStore } from "@gtkx/codegen";
 import { resolveProjectGirPath, storeViewDir } from "@gtkx/codegen/internal";
-import { createConfigLoader, resolveGlitterLibraries, viteProjectRoot } from "@gtkx/config/internal";
+import { createConfigLoader, resolveGlitterVersion, viteProjectRoot } from "@gtkx/config/internal";
+import { GLITTER_LIBRARIES } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -34,9 +35,10 @@ const loadProjectSettings = async (state: PluginState): Promise<ProjectSettings>
     if (state.settings === null) {
         const { config } = await state.loadConfig.load(state.root);
         const girPath = await resolveProjectGirPath(config, state.root);
+        const glitterLibraries = resolveGlitterVersion(config) === null ? [] : GLITTER_LIBRARIES;
         state.settings = {
             girPath,
-            libraries: [...resolveGlitterLibraries(config), ...discoverGirNamespaces(girPath)],
+            libraries: [...glitterLibraries, ...discoverGirNamespaces(girPath)],
             isCodegenDisabled: config.codegen === false,
         };
     }
