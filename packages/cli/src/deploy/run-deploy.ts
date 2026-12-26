@@ -488,7 +488,7 @@ const buildArchPayload = async ({ options, plan, settings, metadata }: BuildPayl
     const addon = await resolveStagedAddon(builtSettings);
     const stage = stagePayload({ settings: builtSettings, node, addon, metadata });
     info(`Staged ${String(stage.length)} files into ${displayPath(builtSettings, builtSettings.paths.stage)}`);
-    const notices = collectNotices({ settings: builtSettings, node, packages: buildManifest.packages });
+    const notices = collectNotices({ settings: builtSettings, node, packages: buildManifest.packages, stage });
 
     return {
         settings: builtSettings,

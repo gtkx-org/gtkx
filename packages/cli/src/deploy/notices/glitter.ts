@@ -1,6 +1,6 @@
 import { glitterSourcesUrl } from "@gtkx/utils";
 import type { DeploySettings, NoticeSection } from "../types.js";
-import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
+import { glitterCopies } from "../glitter.js";
 import { builtLibraries } from "../targets/flatpak-glitter.js";
 
 const TITLE = "GTK and libadwaita";
@@ -8,22 +8,26 @@ const LICENSE_NAME = "LGPL-2.1-or-later and others";
 const BUILT_FILES = ["lib/libgtk-4.so*", "lib/libadwaita-1.so*", "lib/libpango*-1.0.so*"];
 const COPYRIGHT = "The authors of the software that the notice names";
 
-const summaryFor = (carried: string): string[] => [
+const SUMMARY = [
     "This package includes Glitter, GTKX's own build of GTK, libadwaita and other libraries that the app uses,",
     "with the libraries that these need. The app always uses this build, but takes the system's copy of a",
     "library that these need when that copy is newer. The notice below lists each library with its license",
     "and source. The source archive named there holds the exact sources, GTKX's changes and the scripts that",
-    "build the libraries. The license texts are in",
-    `${carried}/licenses.`,
+    "build the libraries. Each copy has the license texts in its licenses directory.",
 ];
 
-const glitterNotices = (settings: DeploySettings): NoticeSection[] => {
-    const carried = `lib/${settings.binaryName}/${GLITTER_DIRNAME}`;
+/** The notices of the copies of Glitter among the files that a package installs at `paths`. */
+const glitterNotices = (settings: DeploySettings, paths: string[]): NoticeSection[] => {
+    const files = glitterCopies(settings.glitter, paths).map((copy) => `${copy}/*`);
+
+    if (files.length === 0) {
+        return [];
+    }
 
     return settings.glitter.map(({ version, notices }) => ({
         title: TITLE,
-        files: [`${carried}/*`],
-        summary: summaryFor(carried),
+        files,
+        summary: SUMMARY,
         notices: [
             {
                 subject: `Glitter ${version}`,

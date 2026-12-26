@@ -1,8 +1,8 @@
+import { isPathWithin } from "@gtkx/utils";
 import { basename } from "node:path";
 import type { DeploySettings, StagedFile } from "./types.js";
 import type { NfpmPackager } from "./nfpm/config.js";
-import { listFilesRecursive } from "../internal/list-files.js";
-import { GLITTER_DIRNAME } from "../vite-plugins/native.js";
+import { glitterCopies } from "./glitter.js";
 import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
 
@@ -132,11 +132,12 @@ const glitterRelations = (
  * need.
  */
 const resolveSystemLibraries = (settings: DeploySettings, staged: StagedFile[]): LibraryUser[] => {
-    const glitterFiles = settings.glitter
-        .flatMap(({ dir }) => listFilesRecursive(dir))
-        .map(({ rel }) => `/${GLITTER_DIRNAME}/${rel}`);
+    const copies = glitterCopies(
+        settings.glitter,
+        staged.map((file) => file.rel),
+    );
     const contained = new Set(staged.map((file) => basename(file.rel)));
-    const appFiles = staged.filter((file) => !glitterFiles.some((path) => file.rel.endsWith(path)));
+    const appFiles = staged.filter((file) => !copies.some((copy) => isPathWithin(copy, file.rel)));
 
     return [...listedLibraries(settings), ...stagedBinaries(settings, appFiles)].map(({ name, sharedLibraries }) => ({
         name,

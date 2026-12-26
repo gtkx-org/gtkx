@@ -20,6 +20,7 @@ import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { renderCopyright } from "../freedesktop/copyright.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
+import { isGlitterIntrospection } from "../glitter.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { renderNotices } from "../notices/render.js";
 import { elfMachineFor } from "../settings/arch.js";
@@ -42,7 +43,6 @@ type StagedMetadata = {
 };
 
 const DIST_ICONS_DIR = "icons";
-const GLITTER_INTROSPECTION = [`${GLITTER_DIRNAME}/share/gir-1.0/`, `${GLITTER_DIRNAME}/lib/girepository-1.0/`];
 const NOTICES_FILENAME = "THIRD-PARTY-NOTICES";
 const NODE_LICENSE_FILENAME = "LICENSE";
 const SHARE_APPLICATIONS = "share/applications";
@@ -65,7 +65,6 @@ const licenseDirFor = (settings: DeploySettings): string => `${SHARE_LICENSES}/$
 const licenseDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/LICENSE`;
 const noticesDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/${NOTICES_FILENAME}`;
 const isIconAsset = (rel: string): boolean => rel === DIST_ICONS_DIR || rel.startsWith(`${DIST_ICONS_DIR}/`);
-const isGlitterIntrospection = (rel: string): boolean => GLITTER_INTROSPECTION.some((dir) => rel.startsWith(dir));
 const isLocaleAsset = (rel: string): boolean => rel === LOCALE_DIRNAME || rel.startsWith(`${LOCALE_DIRNAME}/`);
 const isSchemaAsset = (rel: string): boolean =>
     rel === COMPILED_SCHEMAS_FILENAME || (!rel.includes("/") && rel.endsWith(SCHEMA_SUFFIX));
@@ -85,7 +84,7 @@ const stageRuntimeFiles = (settings: DeploySettings, root: string): StagedFile[]
             (file) =>
                 !isIconAsset(file.rel) &&
                 !BUILD_METADATA_FILENAMES.has(file.rel) &&
-                !isGlitterIntrospection(file.rel) &&
+                !isGlitterIntrospection([GLITTER_DIRNAME], file.rel) &&
                 !isLocaleAsset(file.rel) &&
                 !isSchemaAsset(file.rel),
         )
@@ -104,7 +103,7 @@ const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] =>
     settings.glitter
         .flatMap(({ dir }) => listFilesRecursive(dir))
         .map(({ rel, absPath }) => ({ rel: join(GLITTER_DIRNAME, rel), absPath }))
-        .filter(({ rel }) => !isGlitterIntrospection(rel))
+        .filter(({ rel }) => !isGlitterIntrospection([GLITTER_DIRNAME], rel))
         .map(({ rel, absPath }) => copyInto(root, join(libDirFor(settings), rel), absPath, executableModeFor(absPath)));
 
 const architectureMismatch = (settings: DeploySettings, file: StagedFile): Error =>
