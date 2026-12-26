@@ -45,9 +45,9 @@ GTKX creates the template `po/<applicationId>.pot`, a PO file for each listed lo
 
 Run codegen again after changing messages. It updates the template and merges the changes into the catalogs. Review fuzzy entries before release; removed messages remain as obsolete entries.
 
-Every catalog gets the `Plural-Forms` header that `msginit` writes for its locale, including a catalog that lacked one, before any plural message reaches it. When `msginit` has no plural rule for a locale, such as `ar` or `zh_CN`, the header is a placeholder. Replace it before translating plural messages.
+When `msginit` has no plural rule for a locale, such as `ar` or `zh_CN`, the catalog's `Plural-Forms` header is a placeholder. Replace it before translating plural messages.
 
-Messages come from the `src` directory, or the project root without one, and from the workspace packages the application uses from source, as described in [Workspace sources](/guide/workspaces#workspace-sources). Messages of packages installed from a registry are not extracted: such a package translates its text with [its own catalogs](#translate-a-component-library).
+Messages come from the `src` directory and from the [workspace packages](/guide/workspaces#workspace-sources) the app uses from source.
 
 ## Plurals and context
 
@@ -60,8 +60,6 @@ const label = t("{{count}} file", {
     defaultValue_other: "{{count}} files",
 });
 ```
-
-Counts must be non-negative safe integers. GTKX extraction requires both source forms and rejects i18next options that cannot be represented by this gettext entry, such as ordinal plurals and zero-specific defaults. Write both options out even when the English forms read the same, as in <span v-pre>`{{count}} installed`</span>: the message still gets a plural entry, and languages such as Italian translate it with two forms.
 
 A `Trans` component takes the same options through `tOptions`, with the count in its `count` prop:
 
@@ -86,7 +84,7 @@ A missing contextual entry falls back to the ordinary message. A missing message
 
 ## Comments for translators
 
-A comment that starts with `Translators:` right before a message reaches translators as an extracted comment (`#.`) in the template and in every catalog, as xgettext's `--add-comments=Translators:` does for Meson projects:
+A comment that starts with `Translators:` right before a message reaches translators as an extracted comment (`#.`) in the template and in every catalog:
 
 ```tsx
 // Translators: {{index}} is the number of the new recording.
@@ -98,11 +96,11 @@ const name = t("Recording {{index}}", { index });
 />;
 ```
 
-The comment must come right before the call: it belongs to the next `t` call or `Trans` element when only whitespace and other comments come between them, so code such as `setTitle(` on a line of its own detaches it. Before an element in JSX children, write it as `{/* Translators: ... */}`; a comment goes only to the first message after it, and a message used in several places collects the comment from each place.
+The comment must come right before the call. Before an element in JSX children, write it as `{/* Translators: ... */}`.
 
 ## Use translations in components
 
-Import `useTranslation` and `Trans` from `@gtkx/i18n`, not `react-i18next`. Importing `@gtkx/i18n` configures the gettext backend, and extraction does not follow `react-i18next` imports: their messages never reach the catalogs, and the generated declarations then reject their keys.
+Import `useTranslation` and `Trans` from `@gtkx/i18n`. Messages of components that import them from `react-i18next` never reach the catalogs.
 
 <<< @/figures/guide/internationalization-greeting.tsx [src/greeting.tsx]
 
@@ -118,112 +116,31 @@ Import `useTranslation` and `Trans` from `@gtkx/i18n`, not `react-i18next`. Impo
     <figcaption>The same component under a French locale, with a catalog that translates the message as <code v-pre>Bonjour, {{name}} !</code>.</figcaption>
 </figure>
 
-See [react-i18next's documentation](https://react.i18next.com/latest/usetranslation-hook) for its React APIs and [i18next's formatting guide](https://www.i18next.com/translation-function/formatting) for interpolation and formatting. GTKX supplies the catalog integration: the default namespace uses the application's domain, and the namespace of a [component library's domain](#translate-a-component-library) uses that library's catalogs.
+See [react-i18next's documentation](https://react.i18next.com/latest/usetranslation-hook) for its React APIs and [i18next's formatting guide](https://www.i18next.com/translation-function/formatting) for interpolation and formatting.
 
 ## Keep messages extractable
 
-Use ESM and the original names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`, imported from `@gtkx/i18n`. Keys, explicit `i18nKey` props, `context` and the `defaultValue` options must be string literals. A key without a default text can also be an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union. Pass options as an inline object literal, without spreads or `as const`, and write `Trans` props out rather than spreading them: `t("Open", options)` fails extraction. A `Trans` component can derive its source from static children when `i18nKey` is omitted.
+Import `t`, `useTranslation` and `Trans` from `@gtkx/i18n` under their own names. Write keys, `i18nKey` props, `context` and the `defaultValue` options as string literals, and pass the options as an inline object. A key without a default text can also be an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union.
 
-Extraction rejects aliases and member calls such as `i18n.t(...)`. CommonJS, tagged templates, and ICU MessageFormat are not extraction forms.
+Extraction follows `t` from its import or from a `useTranslation()` call in the same module. A `t` received in any other way, such as a prop, is not extracted.
 
-Extraction follows `t` from its import or from a `useTranslation()` call in the same module. A `t` received in any other way, such as a function parameter, a prop, `withTranslation`, or the `Translation` render prop, is not extracted, and the generated declarations then reject its keys. Helpers outside components can import `t` from `@gtkx/i18n` instead, since gettext uses one language for the whole process.
-
-Generated declarations under `node_modules/.gtkx` extend the upstream translation types. They check message keys and contexts, and the interpolation values of an options object. As in i18next, they do not require the options object itself or a plural message's `count`: <span v-pre>`t("Hello, {{name}}!")`</span> compiles and renders the placeholder unchanged. Run codegen after adding messages; do not edit the declarations.
+Run codegen after adding messages: the generated declarations check keys, contexts and interpolation values.
 
 ## Develop and build
 
-Saving source files updates the template and translation types before Fast Refresh without modifying PO files. Run codegen or a build to merge source changes into those files. A test run updates the translation types and leaves `po/` as it is. Saving a PO file or `LINGUAS` restarts the application because gettext caches catalogs for the lifetime of the process. A broken PO file keeps the application running until you save a fixed one, and the terminal names the file.
+Saving a source file updates the template and the translation types, but not the PO files; codegen or a build merges the changes into them. Saving a PO file restarts the app, because gettext keeps the catalogs it has loaded. `gtkx build` compiles the catalogs into `dist/locale` beside the bundle.
 
-A GNOME-style development profile gives the development build its own application ID, so it can run beside the installed app:
+The gettext domain stays the production ID when a [`$development` block](/guide/configuration-and-codegen#modes-and-shared-configuration) gives the app another application ID.
 
-```ts [gtkx.config.ts]
-import { defineConfig } from "@gtkx/config";
-
-export default defineConfig({
-    applicationId: "com.example.Tasks",
-    $development: { applicationId: "com.example.Tasks.Devel" },
-});
-```
-
-The gettext domain stays the production ID: `gtkx dev` registers `com.example.Tasks.Devel` but keeps using `po/com.example.Tasks.pot` and the same catalogs as tests, builds, and packages. A separate configuration selected with `--config` is a different project setup, so an application ID it changes also names its own template and domain.
-
-`gtkx build` compiles the catalogs into `dist/locale` beside the bundle.
-
-Select the process locale before launch:
+To see a translation, choose the locale before the app starts:
 
 ```bash
 LANG=fr_FR.UTF-8 LANGUAGE=fr gtkx dev
 ```
 
-## Language and formats
+The locale must be installed: `locale -a` lists it.
 
-An application takes its language and formats from the environment it starts in. The first variable that is set decides:
-
-| What                      | Variables                                   |
-| ------------------------- | ------------------------------------------- |
-| Messages                  | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG` |
-| Text direction            | `LC_ALL`, `LC_CTYPE`, `LANG`                |
-| `Intl` and formats in `t` | `LC_ALL`, `LC_MESSAGES`, `LANG`             |
-| Dates in GTK's widgets    | `LC_ALL`, `LC_TIME`, `LANG`                 |
-| Numbers in GTK's widgets  | `LC_ALL`, `LC_NUMERIC`, `LANG`              |
-
-The locale must be installed: `locale -a` lists it. Without it, messages stay in the source language and text runs left to right, while `Intl` and formats in `t` still switch.
-
-### Let the user choose a language
-
-Node.js and GTK read the locale when the process starts, and changing i18next's language does not change gettext's. An app with a language setting therefore starts again in the chosen language. Store the choice in a [GSettings key](/guide/settings#your-app-s-schema), here `language` with the choices `system`, `ar` and `fr`, and compare it with the environment before the first render:
-
-```tsx [src/index.tsx]
-import { createRoot, relaunch } from "@gtkx/react";
-import { readSetting } from "@gtkx/react/settings";
-import schema from "../data/com.example.Tasks.gschema.xml";
-import { App } from "./app.js";
-
-const LOCALES = { ar: "ar_EG.UTF-8", fr: "fr_FR.UTF-8" };
-const language = readSetting(schema, "language");
-
-if (language === "system" || process.env.LC_ALL === LOCALES[language]) {
-    createRoot().render(<App />);
-} else {
-    process.env.LANGUAGE = language;
-    process.env.LC_ALL = LOCALES[language];
-    relaunch();
-}
-```
-
-[`relaunch()`](/guide/application-lifecycle#starting-the-app-again) keeps the environment. When the setting changes, clear both variables before calling it, so that `system` returns to the desktop's language:
-
-```ts [src/apply-language.ts]
-import { relaunch } from "@gtkx/react";
-
-export const applyLanguage = (): void => {
-    delete process.env.LANGUAGE;
-    delete process.env.LC_ALL;
-    relaunch();
-};
-```
-
-`LC_ALL` also replaces the user's formats. To keep them, use `LC_MESSAGES` and `LC_CTYPE` in its place.
-
-### Follow the user's formats
-
-The Formats setting in GNOME's Region & Language panel sets variables such as `LC_TIME` and `LC_NUMERIC`. GTK's widgets follow it, while `Intl` and `t` follow the language of the messages: with English text and Italian formats, a spin button shows `1,25` and the label beside it `1.25`. To follow the setting everywhere, read the locales from the variables:
-
-```ts [src/formats.ts]
-const { LANG, LC_ALL, LC_NUMERIC, LC_TIME } = process.env;
-
-const formatLocale = (name = ""): string | undefined => /^[a-z]+(?:_[A-Z]+)?/.exec(name)?.[0].replace("_", "-");
-
-export const dateLocale = formatLocale(LC_ALL || LC_TIME || LANG);
-export const numberLocale = formatLocale(LC_ALL || LC_NUMERIC || LANG);
-```
-
-Pass them to `Intl`, and to `t` as its `locale` option. The `lng` option would also change the language of the message, which then loses its translation:
-
-```tsx
-<GtkLabel label={dueDate.toLocaleDateString(dateLocale)} />
-<GtkLabel label={t("{{size, number}} GB free", { size, locale: numberLocale })} />
-```
+<span id="language-and-formats"></span><span id="text-direction"></span>[Language and formats](/guide/advanced-internationalization#language-and-formats) lists the variables that choose the language, the text direction and the formats. <span id="let-the-user-choose-a-language"></span><span id="follow-the-user-s-formats"></span>An app can also [let the user choose a language](/guide/advanced-internationalization#let-the-user-choose-a-language) and [follow the user's formats](/guide/advanced-internationalization#follow-the-user-s-formats).
 
 ## Test translations
 
@@ -255,94 +172,13 @@ Name those test files so the main configuration's `include` pattern skips them, 
 gtkx build && vitest run --config vitest.i18n.config.ts
 ```
 
-The locale must be installed: `locale -a` lists it. French comes with `glibc-langpack-fr` on Fedora and with `language-pack-fr` on Ubuntu.
+French comes with `glibc-langpack-fr` on Fedora and with `language-pack-fr` on Ubuntu.
 
-### Test several locales
-
-To test more than one locale, give each a [Vitest project](https://vitest.dev/guide/projects) in the main configuration, instead of a configuration file of its own. This one runs the Arabic and German tests, each in its locale, beside the app's other tests:
-
-```ts [vitest.config.ts]
-import gtkx from "@gtkx/cli/vitest-plugin";
-import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
-
-const localeDir = resolve(import.meta.dirname, "dist/locale");
-const locales = { ar: "ar_EG.UTF-8", de: "de_DE.UTF-8" };
-
-export default defineConfig({
-    test: {
-        projects: [
-            {
-                plugins: [gtkx()],
-                test: { name: "app", include: ["tests/**/*.test.{ts,tsx}"] },
-            },
-            ...Object.entries(locales).map(([language, locale]) => ({
-                plugins: [gtkx({ localeDir })],
-                test: {
-                    name: language,
-                    include: [`tests/**/*.${language}.i18n.tsx`],
-                    env: { LANG: locale, LANGUAGE: language, LC_ALL: locale },
-                },
-            })),
-        ],
-    },
-});
-```
-
-`gtkx build && vitest run` then runs every project, and `--project` picks some of them. The app's own tests need no build:
-
-```bash
-vitest run --project app
-```
-
-## Translate a component library
-
-A [component library](/guide/workspaces#component-libraries) translates its own text with its own catalogs. Declare its gettext domain in `package.json`, publish its `po` directory, and list `@gtkx/i18n` as a peer dependency:
-
-```json [package.json]
-{
-    "name": "example-charts",
-    "files": ["dist", "po"],
-    "gtkx": { "translationDomain": "example-charts" },
-    "peerDependencies": { "@gtkx/i18n": "^2.2.0" }
-}
-```
-
-In the library, `po/` works as in an application: `gtkx codegen` writes the template `po/example-charts.pot` and updates the catalogs `po/LINGUAS` lists. Name the domain as the namespace of every message, because in an application the default namespace is the application's domain:
-
-```tsx
-const { t } = useTranslation("example-charts");
-
-<GtkLabel label={t("No data")} />;
-```
-
-Outside a component, pass the namespace as an option: `t("No data", { ns: "example-charts" })`.
-
-An application that installs the library, from a registry or from its workspace, compiles the library's catalogs with its own in `gtkx dev`, `gtkx build` and `gtkx deploy`, as the domain `<applicationId>.example-charts`, so the packages of two applications never install the same catalog file. The application needs its own `po/` for that, and its catalogs leave out the messages of the library's namespace. When two packages declare the same domain, or a package declares the application's own, GTKX warns and leaves the later package's catalogs out.
-
-GLib translates only into a language the application has a catalog for. A message the library has no translation for shows its source text.
-
-To test the library's translations, compile its catalogs and give the directory to the [Vitest plugin](#test-translations) as `localeDir`:
-
-```bash
-mkdir -p tests/locale/fr/LC_MESSAGES
-msgfmt --output-file tests/locale/fr/LC_MESSAGES/example-charts.mo po/fr.po
-```
-
-## Text direction
-
-GTK chooses the default text direction from the application's locale. Use `textDirection` when the content of a widget needs an explicit direction, such as a left-to-right animation or technical value. It applies to that widget alone, not to its children:
-
-```tsx
-import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
-
-<GtkLabel textDirection={Gtk.TextDirection.LTR}>192.0.2.1</GtkLabel>;
-```
+<span id="test-several-locales"></span>To test more than one locale, see [Test several locales](/guide/advanced-internationalization#test-several-locales). <span id="translate-a-component-library"></span>A component library ships and tests [catalogs of its own](/guide/advanced-internationalization#translate-a-component-library).
 
 ## Translate settings schemas
 
-Codegen, development, and builds also extract the `<summary>` and `<description>` of every [GSettings schema](/guide/settings#your-app-s-schema) your application imports, as a Meson project does by listing the schema in `po/POTFILES.in`. xgettext reads them with the ITS rules GLib installs with its development files (`glib2-devel` on Fedora), so a `<!-- Translators: -->` comment before an element reaches translators as well.
+Codegen also extracts the `<summary>` and `<description>` of every [GSettings schema](/guide/settings#your-app-s-schema) your application imports, which needs GLib's development files (`glib2-devel` on Fedora).
 
 GLib translates the schema text shown by tools such as `gsettings describe` and dconf Editor from the domain named by the schema list's `gettext-domain` attribute. Set it to your production `applicationId`, the application's gettext domain:
 
@@ -357,12 +193,8 @@ GLib translates the schema text shown by tools such as `gsettings describe` and 
 </schemalist>
 ```
 
-Without `gettext-domain`, those tools show the source text.
-
 ## Translate package metadata
 
 A normal `gtkx deploy` refreshes the catalog with application and metadata messages, then compiles and packages the translations. The same PO files supply desktop-entry names, AppStream text, and MIME descriptions.
-
-[`gtkx deploy --skip-build`](/guide/cli#gtkx-deploy) packages the existing build and recompiles existing catalogs without updating PO files. Every locale in `LINGUAS` must already have a catalog.
 
 See [Deploying](/guide/deploying) for the packaging workflow.
