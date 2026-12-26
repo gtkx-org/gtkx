@@ -136,6 +136,8 @@ jobs:
           - name: End-to-end
             args: -t test-asan,e2e
             user: root
+          - name: Typecheck on Glitter
+            args: -t typecheck -c glitter
           - name: Test on Glitter
             args: -t test -c glitter --exclude=gtkx,create-gtkx,storybook-example,@gtkx/cli,@gtkx/codegen,@gtkx/config,@gtkx/mcp,@gtkx/utils,@gtkx/vitest
           - name: End-to-end on Glitter

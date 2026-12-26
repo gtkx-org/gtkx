@@ -7,6 +7,9 @@
         },
         "codegen": {
             "command": "node packages/cli/dist/cli.js codegen --config gtkx.config.base.ts",
+            "configurations": {
+                "glitter": {}
+            },
             "cache": true,
             "dependsOn": ["bindings", "@gtkx/cli:build"],
             "outputs": ["{workspaceRoot}/.gtkx/reference"],

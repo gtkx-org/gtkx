@@ -2,6 +2,7 @@ import { discoverGirNamespaces, resolveGirPath, runCodegen } from "@gtkx/codegen
 import { BASE_COMPILER_OPTIONS, resolveCodegenInputs } from "@gtkx/codegen/internal";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import base from "../../../gtkx.config.base.js";
 
 const modes = ["declarations", "sources"] as const;
 const mode = modes.find((candidate) => candidate === process.argv[2]);
@@ -67,6 +68,7 @@ await runCodegen({
     girPath,
     gi: { ...gi, version: store.runtimeVersion, dependencies: store.giDependencies, shouldKeepSources },
     jsx: { ...jsx, version: store.react.version, dependencies: store.jsxDependencies, shouldKeepSources },
+    future: base.future,
     isForced: true,
 });
 
