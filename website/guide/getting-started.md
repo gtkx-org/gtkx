@@ -166,6 +166,8 @@ Write `src/index.tsx` and `src/app.tsx` as [Application Lifecycle](/guide/applic
 npx gtkx dev
 ```
 
+Add `.gtkx/` to `.gitignore`, because GTKX writes generated files there.
+
 ## Next
 
 - [Tutorial](/tutorial/): build Notes, a Markdown notes app with file watching, search, tests, and packaging.

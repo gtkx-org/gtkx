@@ -109,6 +109,8 @@ export const App = () => {
 };
 ```
 
+Without the [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments) future flag, which a new project turns on, `onOpen` receives the number of files before the hint.
+
 A launch with files calls `onOpen` instead of `onActivate`. When the app already runs, its running instance receives the files. During development, pass a file as an [application argument](/guide/cli#application-arguments). To open links of your own scheme, see [Opening links](/guide/navigation-state#opening-links).
 
 ## Starting at login
