@@ -630,8 +630,9 @@ const hasVisibleText = (text: string | null): text is string => text !== null &&
 
 /**
  * The text that a relation gives a widget, or null when the widget's own text counts instead: when it has no such
- * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred. A target whose text
- * is already being read adds none and keeps the widget's own text out, as with the row around a spin button.
+ * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred. A target that is
+ * still being read, as the row around a spin button, or that already gave its text adds none and keeps the widget's
+ * own text out.
  */
 const getRelatedParts = (
     accessible: Gtk.Accessible,
@@ -653,7 +654,13 @@ const getRelatedParts = (
             isTargetVisited = true;
         } else {
             visited.add(target);
-            parts.push(...getTextParts(target, property, visited, "reference"));
+            const targetParts = getTextParts(target, property, visited, "reference");
+
+            if (targetParts.length === 0) {
+                visited.delete(target);
+            }
+
+            parts.push(...targetParts);
         }
     }
 

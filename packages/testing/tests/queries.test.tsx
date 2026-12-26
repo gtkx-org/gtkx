@@ -36,6 +36,7 @@ import {
     GtkScale,
     GtkScaleButton,
     GtkSearchEntry,
+    GtkSpinButton,
     GtkStringList,
     GtkSwitch,
     GtkToggleButton,
@@ -140,6 +141,29 @@ const LabelledBy = ({ labelled, labeller }: LabelledByProps): ReactNode => {
         <VBox>
             {labelled(target ? [target] : undefined)}
             {labeller(setTarget)}
+        </VBox>
+    );
+};
+
+const EmptyLabelledContent = ({
+    children,
+}: {
+    children: (labels: Gtk.Widget[] | undefined) => ReactNode;
+}): ReactNode => {
+    const [label, setLabel] = useState<Gtk.Widget | null>(null);
+    const [content, setContent] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            <GtkLabel ref={setLabel} />
+            <GtkBox ref={setContent} accessibleRole={Gtk.AccessibleRole.GROUP}>
+                {children(label ? [label] : undefined)}
+            </GtkBox>
+            <GtkEntry
+                name="field"
+                accessibleLabel="own"
+                accessibleLabelledBy={label && content ? [label, content] : undefined}
+            />
         </VBox>
     );
 };
@@ -664,6 +688,31 @@ describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenName
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Advanced" })).not.toBeInstanceOf(
             Adw.ExpanderRow,
         );
+    });
+
+    it("names a widget from every target that is labelled by one empty label, on Glitter alone", async () => {
+        await render(
+            <EmptyLabelledContent>
+                {(labels) => (
+                    <>
+                        <GtkEntry accessibleLabel="one" accessibleLabelledBy={labels} />
+                        <GtkEntry accessibleLabel="two" accessibleLabelledBy={labels} />
+                    </>
+                )}
+            </EmptyLabelledContent>,
+        );
+
+        expect(screen.getByName("field")).toHaveAccessibleName(future.v3UseGlitter ? "one two" : "");
+    });
+
+    it("names a widget from the value of a spin button that its empty label also labels, on Glitter alone", async () => {
+        await render(
+            <EmptyLabelledContent>
+                {(labels) => <GtkSpinButton accessibleLabelledBy={labels} adjustment={<GtkAdjustment upper={10} />} />}
+            </EmptyLabelledContent>,
+        );
+
+        expect(screen.getByName("field")).toHaveAccessibleName(future.v3UseGlitter ? "0" : "");
     });
 
     it.skipIf(future.v3UseGlitter)("leaves a drop-down without an item unnamed by its accessibleLabel", async () => {
