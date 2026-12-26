@@ -17,7 +17,7 @@ To hold the value, render it from state and update the state in the handler that
 
 The handler can also uppercase or format the text, and the field keeps its cursor.
 
-Each prop that the user edits has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM:
+Each prop that GTKX [can hold this way](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3controlledrestore) has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value that the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM:
 
 ```tsx
 <GtkEntry

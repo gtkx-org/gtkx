@@ -40,7 +40,7 @@ Keep these icons outside the `applicationIcon` directory (`data/icons` in scaffo
 
 ## Settings schemas
 
-Import the application's own `.gschema.xml` without a query. GTKX compiles and bundles the schema and generates its types beside it, and the import returns the module the settings hooks read keys through, as in `useSetting(schema, "color-scheme")`; see [Your app's schema](/guide/settings#your-app-s-schema).
+Import the application's own `.gschema.xml` without a query. [Your app's schema](/guide/settings#your-app-s-schema) shows how the settings hooks read it.
 
 <span id="read-system-settings-schemas"></span>To read the settings of a schema installed on the system, such as `org.gnome.desktop.interface`, see [System schemas](/guide/settings#system-schemas).
 
