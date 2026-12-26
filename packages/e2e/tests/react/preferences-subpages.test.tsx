@@ -12,9 +12,9 @@ import {
     AdwWindow,
 } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { rootElement } from "@gtkx/react";
+import { flushSync, rootElement } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { Activity, createRef, type ReactNode, useState } from "react";
+import { Activity, createRef, type ReactNode, useImperativeHandle, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { findShownDialog } from "../helpers/shown-dialog.js";
@@ -23,6 +23,7 @@ type SubpageProps = { title: string; tag?: string; onPopped?: (() => void) | und
 type SettingsProps = { isOpen?: boolean; children?: ReactNode };
 
 const dialog = createRef<Adw.PreferencesDialog>();
+const setMembers = createRef<(titles: string[]) => void>();
 
 const Subpage = ({ title, tag, onPopped }: SubpageProps): ReactNode => (
     <AdwNavigationPage title={title} tag={tag} onPopped={onPopped}>
@@ -49,6 +50,7 @@ const Settings = ({ isOpen = true, children }: SettingsProps): ReactNode => (
 
 const Members = ({ initial, onPopped }: { initial: string[]; onPopped?: (title: string) => void }): ReactNode => {
     const [open, setOpen] = useState(initial);
+    useImperativeHandle(setMembers, () => setOpen);
 
     return (
         <Settings>
@@ -89,6 +91,13 @@ const shownPage = (): string => {
 
     return page instanceof Adw.NavigationPage ? page.getTitle() : "";
 };
+
+const checkAtUnmap = (widget: Gtk.Widget, check: () => boolean): Promise<boolean> =>
+    new Promise((resolve) => {
+        widget.once("unmap", () => {
+            resolve(check());
+        });
+    });
 
 describe("the subpages of a preferences dialog", () => {
     it("shows a page rendered as a child while it is mounted", async () => {
@@ -206,53 +215,61 @@ describe("the subpages of a preferences dialog", () => {
     });
 
     it.each([
-        { by: "the user goes back", pop: () => act(() => void dialog.current?.popSubpage()) },
-        { by: "the app stops rendering it", pop: (close: () => Promise<void>) => close() },
+        { by: "the user goes back", pop: () => void dialog.current?.popSubpage() },
+        { by: "the app stops rendering it", pop: () => setMembers.current?.([]) },
     ])("keeps the content of a page until it has slid out when $by", async ({ pop }) => {
-        const settings = (isOpen: boolean): ReactNode => (
-            <Settings>{isOpen && <Subpage title="Ada" onPopped={() => void rerender(settings(false))} />}</Settings>
-        );
-        const { rerender } = await renderSettings(settings(true), true);
+        await renderSettings(<Members initial={["Ada"]} />, true);
         const content = await screen.findByText("About Ada");
         const page = content.getAncestor(Adw.NavigationPage);
-        const isKept = new Promise<boolean>((resolve) => {
-            content.once("unmap", () => {
-                resolve(page !== null && content.isAncestor(page));
-            });
-        });
+
+        if (page === null) {
+            throw new Error("The content is not in a page");
+        }
+
+        const isKept = checkAtUnmap(page, () => content.isAncestor(page));
 
         const criticals = await collectCriticals(async () => {
-            await pop(() => rerender(settings(false)));
-            expect(page?.getMapped()).toBe(true);
+            await act(() => {
+                flushSync(pop);
+                expect(content.getMapped()).toBe(true);
+            });
             expect(await isKept).toBe(true);
             await waitFor(() => {
                 expect(page).not.toBeRooted();
             });
         });
 
-        expect(page !== null && content.isAncestor(page)).toBe(false);
+        expect(content.isAncestor(page)).toBe(false);
         expect(criticals).toEqual([]);
     });
 
     it("keeps an open page while the dialog fades out", async () => {
-        const settings = (isOpen: boolean): ReactNode => (
-            <Settings isOpen={isOpen}>
-                <Subpage title="Ada" />
-            </Settings>
-        );
-        const { rerender } = await renderSettings(settings(true), true);
+        const setOpen = createRef<(isOpen: boolean) => void>();
+        const App = (): ReactNode => {
+            const [isOpen, set] = useState(true);
+            useImperativeHandle(setOpen, () => set);
+
+            return (
+                <Settings isOpen={isOpen}>
+                    <Subpage title="Ada" />
+                </Settings>
+            );
+        };
+        await renderSettings(<App />, true);
         const content = await screen.findByText("About Ada");
         const closing = await findShownDialog(content);
         const view = findView("Ada");
+        const isKept = checkAtUnmap(
+            closing,
+            () => view.getVisiblePage()?.getTitle() === "Ada" && content.isAncestor(closing),
+        );
 
-        await rerender(settings(false));
-
-        expect(closing.getMapped()).toBe(true);
-        expect(view.getVisiblePage()?.getTitle()).toBe("Ada");
-        expect(content.getMapped()).toBe(true);
-        await waitFor(() => {
-            expect(closing).not.toBeRooted();
+        await act(() => {
+            flushSync(() => setOpen.current?.(false));
+            expect(content.getMapped()).toBe(true);
         });
+
+        expect(await isKept).toBe(true);
     });
 
     it("takes a page away while an Activity hides it", async () => {
