@@ -59,7 +59,7 @@ Export the package's source, so that apps run without building it first and `gtk
 }
 ```
 
-Extend an app's `tsconfig.json`, so the editor checks the package's components as it checks the app's:
+Extend an app's `tsconfig.json` and include its `src/gtkx-env.d.ts`, so the editor checks the package's components and [asset imports](/guide/assets) as it checks the app's:
 
 ```json [packages/ui/tsconfig.json]
 {
@@ -67,7 +67,7 @@ Extend an app's `tsconfig.json`, so the editor checks the package's components a
     "compilerOptions": {
         "types": ["react"]
     },
-    "include": ["src/**/*"]
+    "include": ["src/**/*", "../../apps/my-app/src/gtkx-env.d.ts"]
 }
 ```
 
@@ -141,7 +141,7 @@ Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@g
 
 [`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`. The library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file. The build copies the stylesheets, images and other files that those modules import beside them, so keep the files under `src` and import each one. Import your own modules by relative paths, since the built files keep a [module alias](/guide/configuration-and-codegen#module-aliases) that resolves to `src`.
 
-Publish the package with your package manager after building it, for example with `npm publish`. The styles that the library adds rank below the app's, so an app can restyle the library's widgets whatever the order and specificity of the rules.
+Publish the package with your package manager after building it, for example with `npm publish`. The library's stylesheets and `css` classes rank below the app's, so an app can restyle the library's widgets whatever the order and specificity of the rules. The `style` prop ranks above both, so don't use it for what an app may restyle.
 
 To try a library checkout in an app, install the packed library, such as the file `npm pack` writes, or make both packages of one [monorepo](#monorepos).
 
