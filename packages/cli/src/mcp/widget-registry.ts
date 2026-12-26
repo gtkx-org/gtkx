@@ -1,4 +1,4 @@
-import * as Gtk from "@gtkx/gi/gtk";
+import type * as Gtk from "@gtkx/gi/gtk";
 
 /** An accessible object that is not a widget, and the widget that exposes it. */
 type ExposedObject = { object: Gtk.Accessible; widget: Gtk.Widget };
@@ -10,9 +10,9 @@ class WidgetRegistry {
     private exposedById: Map<string, ExposedObject> = new Map();
     private toplevelWindows: Gtk.Window[] = [];
 
-    refresh(): void {
+    refresh(toplevelWindows: Gtk.Window[]): void {
         this.widgetById.clear();
-        this.toplevelWindows = Gtk.Window.listToplevels() as Gtk.Window[];
+        this.toplevelWindows = toplevelWindows;
 
         for (const window of this.toplevelWindows) {
             this.register(window);

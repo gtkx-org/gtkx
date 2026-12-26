@@ -1,3 +1,4 @@
+import { once } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
@@ -58,11 +59,20 @@ const connect = (backend: DevToolsBackend, url: string): void => {
     backend.connectToDevTools({ websocket: current, retryConnectionDelay: 0, isReloadAndProfileSupported: false });
 };
 
-const connectDevTools = async (): Promise<void> => {
+/** Loads GTK, so it must not run before the application sets its text domain, as in `McpClient`. */
+const inspectWidgets = async (hook: DevToolsHook): Promise<void> => {
+    const { inspectWithDevTools } = await import("./devtools-inspector.js");
+    inspectWithDevTools(hook);
+};
+
+const connectDevTools = (): void => {
     const backend = loadBackend();
     backend.initialize();
-    const { inspectWithDevTools } = await import("./devtools-inspector.js");
-    inspectWithDevTools(Reflect.get(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__") as DevToolsHook);
+    const hook = Reflect.get(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__") as DevToolsHook;
+    hook.on(
+        "renderer",
+        once(() => void inspectWidgets(hook)),
+    );
     connect(backend, `ws://localhost:${Number(process.env.REACT_DEVTOOLS_PORT) || DEFAULT_PORT}`);
 };
 

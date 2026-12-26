@@ -22,7 +22,9 @@ type DevToolsAgent = {
 };
 
 type DevToolsHook = {
+    reactDevtoolsAgent?: DevToolsAgent | null;
     renderers: Map<number, { rendererPackageName: string; rendererConfig?: InspectionConfig }>;
+    on(event: "renderer", listener: () => void): void;
     on(event: "react-devtools", listener: (agent: DevToolsAgent) => void): void;
 };
 
@@ -176,7 +178,7 @@ const startPicking = (hook: DevToolsHook, agent: DevToolsAgent): void => {
 };
 
 const inspectWithDevTools = (hook: DevToolsHook): void => {
-    hook.on("react-devtools", (agent) => {
+    const inspect = (agent: DevToolsAgent): void => {
         agent.addListener("showNativeHighlight", (instances) => {
             clearOutlines(highlighted);
             outlineInstances(hook, highlighted, instances, HIGHLIGHT);
@@ -204,7 +206,13 @@ const inspectWithDevTools = (hook: DevToolsHook): void => {
             removeOutlineStyles();
             stopPicking();
         });
-    });
+    };
+
+    if (hook.reactDevtoolsAgent) {
+        inspect(hook.reactDevtoolsAgent);
+    }
+
+    hook.on("react-devtools", inspect);
 };
 
 export { type DevToolsHook, inspectWithDevTools };

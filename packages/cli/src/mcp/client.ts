@@ -1,5 +1,5 @@
 import * as Gio from "@gtkx/gi/gio";
-import * as Gtk from "@gtkx/gi/gtk";
+import type * as Gtk from "@gtkx/gi/gtk";
 import {
     isConnectionClosedError,
     type JSONRPCRequest,
@@ -10,7 +10,6 @@ import {
 } from "@gtkx/mcp/internal";
 import { error, errorMessage, info, normalizeError } from "@gtkx/utils";
 import * as net from "node:net";
-import { dispatch } from "./handlers.js";
 import type { TestingModuleLoader } from "./testing-loader.js";
 import { WidgetRegistry } from "./widget-registry.js";
 
@@ -167,14 +166,21 @@ class McpClient {
         );
     }
 
-    private handleRequest(request: JSONRPCRequest): Promise<Result> {
-        const defaultApp = Gio.Application.getDefault();
+    /**
+     * Loads GTK here and not with this module. GLib decides once, at its first message, whether the process translates,
+     * and GTK can cause that message as it loads, which must not come before the application sets its text domain.
+     */
+    private async handleRequest(request: JSONRPCRequest): Promise<Result> {
+        const [{ Application, Window }, { dispatch }] = await Promise.all([
+            import("@gtkx/gi/gtk"),
+            import("./handlers.js"),
+        ]);
 
-        if (!(defaultApp instanceof Gtk.Application)) {
+        if (!(Gio.Application.getDefault() instanceof Application)) {
             throw new TypeError(this.notRunningMessage());
         }
 
-        this.registry.refresh();
+        this.registry.refresh(Window.listToplevels() as Gtk.Window[]);
 
         return dispatch(request.method, request.params, {
             registry: this.registry,

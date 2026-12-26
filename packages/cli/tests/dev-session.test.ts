@@ -1,7 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "@gtkx/mcp/server";
-import { spawn } from "node:child_process";
+import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
     existsSync,
@@ -18,6 +19,7 @@ import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import {
@@ -273,6 +275,78 @@ describe("gtkx dev sessions", () => {
                 .poll(() => readFileSync(join(app, "po/org.gtkx.example.pot"), "utf8"))
                 .toContain('#: ../../packages/ui/src/index.ts:2\nmsgid "Goodbye, {{name}}!"');
         });
+    });
+
+    it("shows a library's translations only in the languages that the application lists, as the built app does", async () => {
+        using project = createProject();
+        const textPath = join(project.root, "text.txt");
+        const catalog = (translation: string) =>
+            `msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "No data"\nmsgstr "${translation}"\n`;
+        vi.stubEnv("LANG", "fr_FR.UTF-8");
+        vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
+        vi.stubEnv("LANGUAGE", "fr");
+        writeWidgetApp(
+            project,
+            join(project.root, "ready.txt"),
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { useNoData } from "example-charts";
+            import { writeFileSync } from "node:fs";
+            export const Content = () => (
+                <GtkLabel
+                    label={useNoData()}
+                    onMap={(label) => {
+                        writeFileSync(${JSON.stringify(textPath)}, label.label);
+                        if (process.env.NODE_ENV === "production") process.exit(0);
+                    }}
+                />
+            );`,
+        );
+        project.write(
+            "package.json",
+            JSON.stringify({ name: "cli-example", type: "module", dependencies: { "example-charts": "1.0.0" } }),
+        );
+        project.write("po/LINGUAS", "de\n");
+        project.write("po/de.po", catalog("Keine Daten"));
+        project.write(
+            "node_modules/example-charts/package.json",
+            JSON.stringify({
+                name: "example-charts",
+                version: "1.0.0",
+                type: "module",
+                exports: "./index.js",
+                gtkx: { translationDomain: "example-charts" },
+                peerDependencies: { "@gtkx/i18n": "*" },
+            }),
+        );
+        project.write("node_modules/example-charts/po/LINGUAS", "fr\n");
+        project.write("node_modules/example-charts/po/fr.po", catalog("Aucune donnée"));
+        project.write(
+            "node_modules/example-charts/index.js",
+            `import { useTranslation } from "@gtkx/i18n";
+            export const useNoData = () => {
+                const { t } = useTranslation("example-charts");
+                return t("No data");
+            };`,
+        );
+        const texts: string[] = [];
+        const readText = () => {
+            texts.push(readFileSync(textPath, "utf8"));
+            rmSync(textPath);
+            return Promise.resolve();
+        };
+
+        await withSession("dev", project.root, textPath, readText);
+        await withSession("dev", project.root, textPath, readText, ["--devtools"]);
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+            await readText();
+        } finally {
+            stopDisplay();
+        }
+
+        expect(texts).toEqual(["No data", "No data", "No data"]);
     });
 
     it("restarts for a saved schema beside unused modules that do not parse or import unusable ones, but not while the schema is missing", async () => {
