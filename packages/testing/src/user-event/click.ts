@@ -15,7 +15,14 @@ import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
 import { isMenuItem } from "./menu-item.js";
-import { isClickTransparent, isColumnHeader, isFactoryRow, type NativeClick, nativeClickFor } from "./native-click.js";
+import {
+    isClickTransparent,
+    isColumnHeader,
+    isFactoryRow,
+    isTab,
+    type NativeClick,
+    nativeClickFor,
+} from "./native-click.js";
 import {
     approachPress,
     createPointerSequence,
@@ -100,6 +107,27 @@ const pressClaimingGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     released: (nPress, x, y) => {
         gesture.emit("released", nPress, x, y);
     },
+});
+
+/**
+ * GTK's own click gesture whose press handler reads a real event: that of a range, which claims the press to move the
+ * slider, or the one that opens a link button's context menu, which denies a primary press. Without a real event, a
+ * press focuses the widget and sets that state, and the slider stays where it is.
+ */
+const focusingClickGesture = (
+    widget: Gtk.Widget,
+    gesture: Gtk.GestureClick,
+    state: Gtk.EventSequenceState,
+): NativeGesture => ({
+    gesture,
+    pressed: () => {
+        if (!widget.hasFocus()) {
+            widget.grabFocus();
+        }
+
+        gesture.setState(state);
+    },
+    released: () => undefined,
 });
 
 /**
@@ -213,14 +241,22 @@ const spinButtonClickGesture = (
 const isSpinStep = (widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.Button && widget.getParent() instanceof Gtk.SpinButton;
 
-/** GTK's own click gestures of a button: its own, and the one a spin button adds to its "+" and "−" for any button. */
+/**
+ * GTK's own click gestures of a button: its own, and the one for any button that a spin button adds to its "+" and "−",
+ * and a link button to itself.
+ */
 const buttonGestureFor = (button: Gtk.Button): GestureModel => {
     const parent = button.getParent();
 
-    return (gesture) =>
-        parent instanceof Gtk.SpinButton && gesture.getButton() === 0
-            ? spinButtonClickGesture(parent, button, gesture)
+    return (gesture) => {
+        if (parent instanceof Gtk.SpinButton && gesture.getButton() === 0) {
+            return spinButtonClickGesture(parent, button, gesture);
+        }
+
+        return button instanceof Gtk.LinkButton && gesture.getButton() === 0
+            ? focusingClickGesture(button, gesture, Gtk.EventSequenceState.DENIED)
             : buttonClickGesture(gesture);
+    };
 };
 
 /**
@@ -375,6 +411,20 @@ const knownGestureFor = (widget: Gtk.Widget): GestureModel | null => {
     return textGestureFor(widget) ?? itemGestureFor(widget);
 };
 
+/**
+ * How GTKX runs the handlers of GTK's own click gestures on a widget whose response to a click it does not know, or null
+ * for a notebook, whose handler reads a real event and leaves a primary press beside the tabs alone.
+ */
+const internalGestureFor = (widget: Gtk.Widget): GestureModel | null => {
+    if (widget instanceof Gtk.Notebook) {
+        return null;
+    }
+
+    return widget instanceof Gtk.Range
+        ? (gesture) => focusingClickGesture(widget, gesture, Gtk.EventSequenceState.CLAIMED)
+        : pressClaimingGesture;
+};
+
 /** GTK's own click gestures on the widget that run for a press of the button, the primary one by default, on `target`. */
 const ownClickGestures = (
     widget: Gtk.Widget,
@@ -442,12 +492,13 @@ const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | 
     }
 
     const authored = authoredTargetFor(widget, scope.target);
+    const model = scope.isInternalAllowed ? internalGestureFor(widget) : null;
 
-    if (authored !== null || !scope.isInternalAllowed) {
+    if (authored !== null || model === null) {
         return authored;
     }
 
-    const internal = ownClickGestures(widget, scope.target).map(pressClaimingGesture);
+    const internal = ownClickGestures(widget, scope.target).map(model);
 
     return internal.length > 0 ? gestureTarget(widget, internal, false) : null;
 };
@@ -469,7 +520,7 @@ const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | nu
     const native = nativeClickFor(widget, widget === scope.clicked);
 
     if (native !== null) {
-        return { widget, gestures: [], isClaiming: true, isHandling: true, native };
+        return { widget, gestures: [], isClaiming: !isTab(widget), isHandling: true, native };
     }
 
     return gestureTargetFor(widget, scope);
