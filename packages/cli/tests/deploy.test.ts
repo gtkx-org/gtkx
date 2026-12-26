@@ -1190,11 +1190,19 @@ export const cards = (count: number) =>
         }
     });
 
-    it("renders a source Flatpak that builds and installs Glitter without a network under future.v3UseGlitter", async () => {
-        using project = createProject({
+    it("renders a source Flatpak that builds Glitter from the patches beside it under future.v3UseGlitter", async () => {
+        using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
+        vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+        const configFor = (flatpak: Record<string, unknown>) => ({
+            applicationId: "org.gtkx.example",
+            codegen: false,
             applicationIcon: "icon.svg",
             libraries: ["Speller-1.0"],
             girPath: ["gir"],
+            agents: { reference: false, rules: false },
             future: { v3UseGlitter: true },
             deploy: {
                 name: "CLI Example",
@@ -1209,57 +1217,48 @@ export const cards = (count: number) =>
                 flatpak: {
                     mode: "source",
                     source: { url: "https://example.org/cli-example.git", commit: "0".repeat(40) },
+                    ...flatpak,
                 },
             },
         });
+        using project = createProject(configFor({ runtime: "org.gtkx.Platform", runtimeVersion: "1" }));
         linkWorkspaceBindings(project.root);
         writeGir(project, "Speller", "libglib-2.0.so.0", { name: "GtkSource", version: "5" });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
-        const manifest = parse(
-            readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
-        ) as {
-            modules: {
-                "build-options": { env: Record<string, string> };
-                sources: Record<string, unknown>[];
-                "build-commands": string[];
-            }[];
+        const deploy = (...args: string[]) =>
+            invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak", ...args]);
+        await installRuntime(installation.path, "org.gtkx.Platform", []);
+        expect(await deploy()).not.toContain("GtkSource-5");
+
+        const config = configFor({ modules: [{ name: "libspelling" }] });
+        project.write("gtkx.config.ts", `export default ${JSON.stringify(config)};`);
+        await deploy("--skip-build");
+        const output = join(project.root, "build", process.arch, "targets/flatpak");
+        const manifest = parse(readFileSync(join(output, "org.gtkx.example.yml"), "utf8")) as {
+            "runtime-version": string;
+            cleanup: string[];
+            modules: unknown[];
         };
-        const module = manifest.modules.at(-1);
-        expect(module?.["build-options"].env.XDG_CACHE_HOME).toBe("/run/build/cli-example/flatpak-node/cache");
-        for (const [platform, arch] of Object.entries({
-            arm64: "aarch64",
-            "arm64-gir": "aarch64",
-            "arm64-gtksourceview": "aarch64",
-            x64: "x86_64",
-            "x64-gir": "x86_64",
-            "x64-gtksourceview": "x86_64",
-        })) {
-            const archive = `glitter-${GLITTER_VERSION}-linux-${platform}.tar.xz`;
-            const digest = module?.sources.find((source) => String(source.url).endsWith(`/${archive}`))?.sha256;
-            const location = {
-                dest: `flatpak-node/cache/gtkx/glitter/${GLITTER_VERSION}`,
-                "only-arches": [arch],
-            };
-            expect(digest).toMatch(/^[\da-f]{64}$/);
-            expect(module?.sources).toContainEqual({
-                type: "file",
-                url: `https://github.com/gtkx-org/glitter/releases/download/${GLITTER_VERSION}/${archive}`,
-                sha256: digest,
-                ...location,
-            });
-            expect(module?.sources).toContainEqual({
-                type: "inline",
-                "dest-filename": `${archive}.sha256`,
-                contents: digest,
-                ...location,
-            });
-        }
-        expect(module?.["build-commands"]).toContain(
-            "test ! -d dist/glitter || cp -a dist/glitter ${FLATPAK_DEST}/lib/cli-example/glitter",
+        const env: unknown = expect.objectContaining({ GTKX_GLITTER_PREFIX: "/app" });
+        const buildOptions: unknown = expect.objectContaining({ env });
+        expect(manifest["runtime-version"]).toBe(String(Number.parseInt(GLITTER_VERSION, 10)));
+        expect(manifest.modules).toEqual([
+            "glitter/glitter.json",
+            "glitter/gtksourceview.json",
+            "glitter/gir.json",
+            { name: "libspelling" },
+            expect.objectContaining({ name: "cli-example", "build-options": buildOptions }),
+        ]);
+        expect(manifest.cleanup).toEqual(
+            expect.arrayContaining(["Gtk-4.0", "GtkSource-5"].map((name) => `/lib/girepository-1.0/${name}.typelib`)),
         );
+        const patches = manifest.modules
+            .filter((module) => typeof module === "string")
+            .flatMap((module) => readFileSync(join(output, module), "utf8").match(/[^"]+\.patch/g) ?? []);
+        expect(patches).not.toEqual([]);
+        expect(patches.filter((patch) => !existsSync(join(output, "glitter", patch)))).toEqual([]);
     });
 
     it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {

@@ -9,6 +9,12 @@ type GlitterConfig = Pick<Config, "future" | "glitter">;
 /** The file in a Glitter directory that opens its libraries when a process requires it. */
 const GLITTER_LOADER_FILENAME = "glitter.node";
 
+/**
+ * The prefix that a project's Glitter is installed in, where the dynamic linker finds it, or undefined when each app
+ * carries its own copy. The manifest of a source Flatpak sets it, since it builds Glitter into `/app`.
+ */
+const installedGlitterPrefix = (): string | undefined => process.env.GTKX_GLITTER_PREFIX;
+
 const resolveGlitterVersion = (config: GlitterConfig): string | null =>
     config.future?.v3UseGlitter === true ? (config.glitter?.version ?? GLITTER_VERSION) : null;
 
@@ -32,7 +38,8 @@ const resolveGlitterLibraries = (config: Config, root: string): string[] =>
 
 /**
  * The directory that holds a project's Glitter for one architecture, with the libraries that
- * {@link resolveGlitterLibraries} finds, as a list. It is empty for a project that uses the system's libraries.
+ * {@link resolveGlitterLibraries} finds, as a list. It is empty for a project that uses the system's libraries, and
+ * where `GTKX_GLITTER_PREFIX` names the prefix that Glitter is installed in.
  *
  * @param root - The directory that the project's `girPath` is relative to.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
@@ -41,12 +48,14 @@ const resolveGlitterLibraries = (config: Config, root: string): string[] =>
 const resolveGlitterDirs = async (config: Config, root: string, arch: string): Promise<string[]> => {
     const version = resolveGlitterVersion(config);
 
-    return version === null ? [] : [await resolveGlitter(version, arch, resolveGlitterLibraries(config, root))];
+    return version === null || installedGlitterPrefix() !== undefined
+        ? []
+        : [await resolveGlitter(version, arch, resolveGlitterLibraries(config, root))];
 };
 
 /**
- * The Node.js arguments that load a project's Glitter into a process before anything opens GTK. They are empty for a
- * project that uses the system's libraries.
+ * The Node.js arguments that load a project's Glitter into a process before anything opens GTK. They are empty where
+ * {@link resolveGlitterDirs} is.
  *
  * @param root - The directory that the project's `girPath` is relative to.
  * @throws If the release of Glitter cannot be downloaded or has no build for this architecture.
@@ -74,6 +83,12 @@ const resolveGlitterGirPath = async (
 
     if (version === null) {
         return [];
+    }
+
+    const prefix = installedGlitterPrefix();
+
+    if (prefix !== undefined) {
+        return [join(prefix, "share", GIR_DIRECTORY)];
     }
 
     const girDir = await resolveGlitterGir(version);

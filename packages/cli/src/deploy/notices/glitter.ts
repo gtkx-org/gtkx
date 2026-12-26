@@ -1,9 +1,11 @@
 import { glitterSourcesUrl } from "@gtkx/utils";
 import type { DeploySettings, NoticeSection } from "../types.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
+import { builtLibraries } from "../targets/flatpak-glitter.js";
 
 const TITLE = "GTK and libadwaita";
 const LICENSE_NAME = "LGPL-2.1-or-later and others";
+const BUILT_FILES = ["lib/libgtk-4.so*", "lib/libadwaita-1.so*", "lib/libpango*-1.0.so*"];
 const COPYRIGHT = "The authors of the software that the notice names";
 
 const summaryFor = (carried: string): string[] => [
@@ -34,4 +36,30 @@ const glitterNotices = (settings: DeploySettings): NoticeSection[] => {
     }));
 };
 
-export { glitterNotices };
+/** The notices of a Flatpak whose manifest builds Glitter from source. */
+const builtGlitterNotices = (settings: DeploySettings): NoticeSection[] =>
+    settings.glitter.map(({ version }) => ({
+        title: TITLE,
+        files: [
+            ...BUILT_FILES,
+            ...builtLibraries(settings)
+                .flatMap((library) => settings.sharedLibraries[library] ?? [])
+                .map((sharedLibrary) => `lib/${sharedLibrary}*`),
+        ],
+        summary: [
+            "This package carries these libraries with GTKX's changes. Its manifest builds them from their upstream",
+            "sources, and the source archive named below holds the changes. The license texts are in",
+            `share/licenses/${settings.applicationId}.`,
+        ],
+        notices: [
+            {
+                subject: `Glitter ${version}`,
+                license: LICENSE_NAME,
+                source: glitterSourcesUrl(version),
+                copyright: [],
+                text: null,
+            },
+        ],
+    }));
+
+export { builtGlitterNotices, glitterNotices };

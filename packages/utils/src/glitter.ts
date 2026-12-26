@@ -1,24 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, join } from "node:path";
 import { sortStrings } from "./array/index.ts";
-import { cacheRoot } from "./cache-root.ts";
 import { cachedDigest, cacheDir, type DigestRequest, downloadFile, publishedDigest } from "./download.ts";
 import { type ExternalTool, missingToolLines, resolveExecutable, tryResolveExecutable } from "./process/index.ts";
-
-/** One archive of a Glitter release, for a build that has no network access and must be given it. */
-type GlitterArchive = {
-    /** The address that the release publishes the archive at. */
-    url: string;
-    /** The SHA-256 digest of the archive. */
-    sha256: string;
-    /**
-     * Where {@link resolveGlitter} and {@link resolveGlitterGir} find the archive, relative to the user's cache folder.
-     * For a release other than {@link GLITTER_VERSION}, a file beside it with `.sha256` added to its name must hold the
-     * digest.
-     */
-    cachePath: string;
-};
 
 /** The release of Glitter that GTKX pins. */
 const GLITTER_VERSION = "50.30";
@@ -63,6 +48,10 @@ const pinnedDigestFor = (platform: string): string => {
     return digest;
 };
 
+/**
+ * Lists the archives of their own that a release has for `libraries`, each by the end of its name, such as `vte` for
+ * `Vte-3.91`. In a source Flatpak, the file of the same name builds the library.
+ */
 const libraryArchivesFor = (libraries: string[]): string[] =>
     sortStrings(new Set(libraries.flatMap((library) => LIBRARY_ARCHIVES[library] ?? [])));
 
@@ -87,28 +76,16 @@ const digestRequest = (version: string, archive: string): DigestRequest => {
     };
 };
 
-const describeArchive = async (version: string, platform: string): Promise<GlitterArchive> => {
-    const archive = `${unpackedPath(version, platform)}.tar.xz`;
-
-    return {
-        url: releaseUrl(version, basename(archive)),
-        sha256:
-            version === GLITTER_VERSION
-                ? pinnedDigestFor(platform)
-                : await cachedDigest(digestRequest(version, archive)),
-        cachePath: relative(dirname(cacheRoot()), archive),
-    };
-};
-
 const downloadArchive = async (version: string, platform: string, dest: string): Promise<string> => {
-    const { url, sha256 } = await describeArchive(version, platform);
+    const request = digestRequest(version, dest);
+    const isPinned = version === GLITTER_VERSION;
 
     return downloadFile({
-        url,
+        url: releaseUrl(version, basename(dest)),
         dest,
         label: `Glitter ${version} for ${platform}`,
-        digest: sha256,
-        freshDigest: version === GLITTER_VERSION ? undefined : () => publishedDigest(digestRequest(version, dest)),
+        digest: isPinned ? pinnedDigestFor(platform) : await cachedDigest(request),
+        freshDigest: isPinned ? undefined : () => publishedDigest(request),
     });
 };
 
@@ -197,18 +174,16 @@ const resolveGlitterGir = (version: string): Promise<string> => {
 };
 
 /**
- * Finds the archives with which {@link resolveGlitter} and {@link resolveGlitterGir} need no network on a machine of one
- * architecture. It downloads at most their digests.
+ * Finds the modules of a Flatpak manifest that build a release of Glitter from source, as {@link resolveGlitter} finds
+ * its libraries.
  *
  * @param version - The release, such as {@link GLITTER_VERSION}.
- * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
- * @param libraries - The GIR libraries that the project uses.
- * @throws If the digest of an archive cannot be downloaded, or the release has no build for the architecture.
+ * @returns The folder that holds the patches and the files a manifest includes: `glitter.json`, which builds GTK,
+ * libadwaita and Pango, `gtksourceview.json`, `vte.json`, `libshumate.json`, and `gir.json`, which builds the GIR files
+ * of GLib that codegen reads and the installed app does not need.
+ * @throws If the release cannot be downloaded or has another digest, or if `tar` or `xz` is not installed.
  */
-const resolveGlitterArchives = (version: string, arch: string, libraries: string[] = []): Promise<GlitterArchive[]> =>
-    Promise.all(
-        [...platformsFor(arch, libraries), `linux-${arch}-gir`].map((platform) => describeArchive(version, platform)),
-    );
+const resolveGlitterFlatpak = (version: string): Promise<string> => resolveArchives(version, ["flatpak"], "flatpak");
 
 /** The address of the sources of a release of Glitter, with its patches and the scripts that build it. */
 const glitterSourcesUrl = (version: string): string => releaseUrl(version, `glitter-${version}-sources.tar`);
@@ -216,9 +191,9 @@ const glitterSourcesUrl = (version: string): string => releaseUrl(version, `glit
 export {
     GLITTER_LIBRARIES,
     GLITTER_VERSION,
-    type GlitterArchive,
     glitterSourcesUrl,
+    libraryArchivesFor,
     resolveGlitter,
-    resolveGlitterArchives,
+    resolveGlitterFlatpak,
     resolveGlitterGir,
 };

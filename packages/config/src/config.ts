@@ -637,7 +637,8 @@ type FutureOptions = {
      * `gtkx storybook` and Vitest load its libraries into the app and into the Node.js processes it forks.
      * `gtkx build` copies them into the `glitter` directory beside the bundle, where the built app and its processes
      * find them. Every package that `gtkx deploy` makes carries them there too, so a Debian or RPM package depends on
-     * the libraries that Glitter needs from the system instead of on GTK and libadwaita.
+     * the libraries that Glitter needs from the system instead of on GTK and libadwaita. A source Flatpak builds them
+     * from source into `/app/lib` instead.
      *
      * GTKX downloads the release that `glitter.version` names into `gtkx/glitter` in the user's cache directory, once
      * for all projects.

@@ -157,7 +157,7 @@ const hasModule = (bundle: Rollup.OutputBundle, path: string): boolean =>
         (output) => output.type === "chunk" && output.moduleIds.some((id) => stripQuery(id) === path),
     );
 
-function gtkxNative(root: string, glitterDirs: string[]): Plugin {
+function gtkxNative(root: string, glitterDirs: string[], usesGlitter: boolean): Plugin {
     let cachedLoaderPath: string | undefined;
     let addons: AddonReferences | null = null;
 
@@ -227,7 +227,7 @@ function gtkxNative(root: string, glitterDirs: string[]): Plugin {
             if (!hasModule(bundle, loaderPath())) {
                 delete bundle[BINDING_FILENAME];
                 delete bundle[GLITTER_LOADER_PATH];
-            } else if (glitterDirs.length === 0) {
+            } else if (!usesGlitter) {
                 warn(
                     "The built app loads the system's GTK and libadwaita. GTKX 3 will build it with its own copies of " +
                         "them; set future.v3UseGlitter to do so now.",
