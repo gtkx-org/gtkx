@@ -49,7 +49,7 @@ export const compress = async (source: Gio.File, target: Gio.File) => {
     const output = await target.replaceAsync(
         null,
         false,
-        Gio.FileCreateFlags.NONE,
+        Gio.FileCreateFlags.REPLACE_DESTINATION,
         GLib.PRIORITY_DEFAULT,
     );
 
@@ -58,6 +58,8 @@ export const compress = async (source: Gio.File, target: Gio.File) => {
 ```
 
 Keep the `discard` step, or a copy that fails can destroy the user's file. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so the file would later be replaced with the part that was written. Closing the stream with a canceled `Gio.Cancellable` keeps the old file. An aborted `AbortSignal` does not work here, because the call then rejects without closing the stream.
+
+When `target` is a symbolic or hard link, only `REPLACE_DESTINATION` keeps the old file: without it, GIO empties the file before the copy starts. A copy that succeeds replaces the link with a regular file.
 
 Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`. When that stream is destroyed, Node ends the loop without an error and aborts `signal`, so `writeTo` checks it before it closes the file.
 
