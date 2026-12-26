@@ -51,7 +51,7 @@ A component outside the application element mounts in every launch, even a secon
 
 <span id="command-line-apps"></span><span id="commands-without-a-display"></span>To read the arguments of a launch, declare options or run a command without a window, see [Command-Line Apps](/guide/command-line).
 
-<span id="running-without-react"></span><span id="keeping-a-helper-process-alive"></span>An app that uses the generated bindings without React has no application element. It constructs the application and awaits its `runAsync()`, whose documentation in your editor and in the [`gtkx docs`](/guide/cli#gtkx-docs) pages has an example.
+<span id="running-without-react"></span><span id="keeping-a-helper-process-alive"></span>An app that uses the generated bindings without React has no application element. It constructs the application and awaits its `runAsync()`, whose documentation in your editor has an example.
 
 ### When the app ends
 
