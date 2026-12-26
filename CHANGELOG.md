@@ -1,3 +1,37 @@
+## 2.11.1 (2026-12-26)
+
+### Fixes
+
+- `getChannelBindingData` of `Gio.TlsConnection` and `Gio.DtlsConnection` is available under `v3UseGlitter`. ([#3295](https://github.com/gtkx-org/gtkx/pull/3295))
+- The generated bindings now have the right ownership for the results of `Adw.EntryRow.getAttributes`, `Gdk.TextureDownloader.getColorState` and other functions whose value stays with its object or caller. ([#3341](https://github.com/gtkx-org/gtkx/pull/3341))
+- Error messages, warnings and API documentation are worded more plainly. ([#3313](https://github.com/gtkx-org/gtkx/pull/3313))
+- `userEvent` presses a `GtkLinkButton`, and the label of a scale's mark, without a GTK critical. A click on the page of a `GtkNotebook` or on a tab now also reaches the click gestures around it, as a user's click does. A key pressed with `userEvent.keyboard` no longer logs one in the dialog of a `GtkFontDialogButton`, in the interactive search of a `GtkTreeView`, or in a widget beside the `GtkSearchEntry` that captures its keys. ([#3324](https://github.com/gtkx-org/gtkx/pull/3324))
+- The API reference says which props keep their last value when they are removed, such as the `iconName` of a button. ([#3283](https://github.com/gtkx-org/gtkx/pull/3283))
+- With `v3UseGlitter`, `gtkx deploy` treats a helper command's own copy of Glitter as it treats the app's: it neither warns about its libraries nor requires them in an RPM package, names the copy in the package's notices, and leaves out its GIR files and typelibs. ([#3316](https://github.com/gtkx-org/gtkx/pull/3316))
+- `gtkx deploy` packages a helper command's `gtkx.node` and Glitter for the architecture of the package, as it does the app's, and fails when one built for another architecture would remain. ([#3336](https://github.com/gtkx-org/gtkx/pull/3336))
+- The API reference says which notes about GTK's behavior do not apply with `v3UseGlitter`. ([#3276](https://github.com/gtkx-org/gtkx/pull/3276))
+- With `v3UseGlitter`, `@gtkx/testing` finds a `GtkDropDown` by its `accessibleLabel`, and `toHaveAccessibleDescription` reads a widget's own description when its `described-by` target has none, as a screen reader does there. ([#3287](https://github.com/gtkx-org/gtkx/pull/3287))
+- With `v3UseGlitter`, a widget labelled twice by the same empty label keeps its own accessible name, and a text buffer is released with its last user after some of its text was selected. ([#3294](https://github.com/gtkx-org/gtkx/pull/3294))
+- `v3UseGlitter` now uses Glitter 50.37, in which another application receives a copied or dragged texture or file, a quick drag that starts in a header bar no longer moves the window, a screen reader names the button of an `AdwSpinRow` without its value, an entry notifies every change of its `text-length`, and a typed key starts a search in a `GtkSearchBar` with every kind of entry. ([#3345](https://github.com/gtkx-org/gtkx/pull/3345))
+- The editor help for `?font` imports no longer says that a bundled font needs no registration at run time. ([#3289](https://github.com/gtkx-org/gtkx/pull/3289))
+- `gtkx deploy` installs the symbolic links in a directory that `extraFiles` lists, and fails for a broken one. Links in an icon theme directory are no longer left out either. ([#3325](https://github.com/gtkx-org/gtkx/pull/3325))
+- Correct the editor help of `closeTab`, `startupChildren`, a menu item's `label`, `deploy.isDbusActivatable` and `StorybookConfig`. ([#3335](https://github.com/gtkx-org/gtkx/pull/3335))
+- The editor help of `actionAccels`, `useListModel` and `tabBar` covers open popovers, a selection held in state and dragging a tab. ([#3343](https://github.com/gtkx-org/gtkx/pull/3343))
+- A render that repeats the `types` of a `GtkDropTarget` no longer writes them again. ([#3343](https://github.com/gtkx-org/gtkx/pull/3343))
+- `gtkx docs` and the API reference of `gtkx mcp` now show the examples, remarks and other tags of a prop's or method's documentation, such as the `GtkSearchEntry` sample of `GtkSearchBar`'s `entry`, and the notes on a whole element, such as why a keyed `GtkTextChildAnchor` cannot move past another. ([#3344](https://github.com/gtkx-org/gtkx/pull/3344))
+- The help of `gtkx docs` says that it also writes pages for GTK and libadwaita. ([#3321](https://github.com/gtkx-org/gtkx/pull/3321))
+- `gtkx dev` now prints which settings schema restarts the app, when you save the schema and when you add or drop its import. ([#3322](https://github.com/gtkx-org/gtkx/pull/3322))
+- `gtkx dev` and `gtkx storybook` load your modules again once you create a file that one of them could not import, also when that is not the module you saved, or when it imports the file by an alias or with `?raw` or `?url`. ([#3311](https://github.com/gtkx-org/gtkx/pull/3311))
+- `gtkx dev` and `gtkx storybook` show a component library's translations only in the languages that your app's `po/LINGUAS` lists, as the built app does. ([#3317](https://github.com/gtkx-org/gtkx/pull/3317))
+- The deprecation notes of `indentOf`, `SignalBaseClass`, `SettingsSchemaOf` and `overlayRef` name the replacement in Oxlint too. ([#3343](https://github.com/gtkx-org/gtkx/pull/3343))
+- The reference for `useItemFactory` says how to name a list row for screen readers, that of `breakpoints` says that one applies at a time, and that of an entry's `text` says that it stays when the prop is removed. ([#3292](https://github.com/gtkx-org/gtkx/pull/3292))
+- `@gtkx/testing` joins the texts of several `labelled-by`, `described-by` or `error-message` targets in the order of the relation, as GTK does, and names a widget that is labelled by itself instead of throwing. ([#3294](https://github.com/gtkx-org/gtkx/pull/3294))
+- The editor help for `shouldRecycle` says when GTK creates new rows after a sort all the same. ([#3326](https://github.com/gtkx-org/gtkx/pull/3326))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.11.0 (2026-12-26)
 
 ### Features
