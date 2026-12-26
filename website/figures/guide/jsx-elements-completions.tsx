@@ -2,6 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkEntry,
+    GtkEventControllerFocus,
     GtkEventControllerKey,
     GtkLabel,
     GtkPopover,
@@ -13,7 +14,9 @@ type CompletionsProps = { entry: Gtk.Entry; words: string[] };
 
 function Completions({ entry, words }: CompletionsProps) {
     const text = useProperty(entry, "text");
-    const [index, setIndex] = useState(0);
+    const [isFocused, setIsFocused] = useState(false);
+    const [choice, setChoice] = useState({ text: "", index: 0 });
+    const index = choice.text === text ? choice.index : 0;
     const matches = words.filter(
         (word) => text !== "" && word !== text && word.startsWith(text),
     );
@@ -21,12 +24,13 @@ function Completions({ entry, words }: CompletionsProps) {
 
     return (
         <>
+            <GtkEventControllerFocus onNotifyContainsFocus={setIsFocused} />
             <GtkEventControllerKey
                 propagationPhase={Gtk.PropagationPhase.CAPTURE}
                 onKeyPressed={(keyval) => {
                     if (match === undefined) return false;
                     if (keyval === Gdk.KEY_Down) {
-                        setIndex(index + 1);
+                        setChoice({ text, index: index + 1 });
                         return true;
                     }
                     if (keyval === Gdk.KEY_Tab) {
@@ -37,7 +41,8 @@ function Completions({ entry, words }: CompletionsProps) {
                     return false;
                 }}
             />
-            {match !== undefined &&
+            {isFocused &&
+                match !== undefined &&
                 createPortal(
                     <GtkPopover
                         defaultVisible

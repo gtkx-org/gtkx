@@ -28,6 +28,7 @@ export const SearchPane = () => {
                     start={
                         <GtkToggleButton
                             iconName="system-search-symbolic"
+                            tooltipText="Search"
                             active={searching}
                             onNotifyActive={setSearching}
                         />
