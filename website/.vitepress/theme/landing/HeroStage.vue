@@ -327,7 +327,7 @@ html.dark .stage {
   padding: 6px 6px 0;
   background: var(--stage-tabs);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+  overflow: auto hidden;
 }
 .editor__tab {
   flex: none;
