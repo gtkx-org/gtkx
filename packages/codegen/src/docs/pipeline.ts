@@ -448,7 +448,7 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     const linkStyle = options.linkStyle ?? "url";
     const input = docsFingerprintInput(options);
     setElementProps(input.props);
-    setOmittedProps(input.omittedProps);
+    setOmittedProps(input.omittedProps, resolveBindingFlags(options.future));
     setAcceptedChildTypes(input.acceptedChildTypes);
     setLazyElements(input.lazyElements);
     setControlledProps(input.controlledProps);

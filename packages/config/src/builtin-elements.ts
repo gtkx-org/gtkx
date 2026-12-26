@@ -141,6 +141,20 @@ const UNSUPPORTED_PROPS: Record<string, string[]> = {
 };
 
 /**
+ * Props that `UNSUPPORTED_PROPS` leaves out, keyed as it is. Generated props leave them out, and elements refuse them,
+ * only under `future.v3ExactPropTypes`. Without it, elements take them with a warning in development.
+ */
+const FLAGGED_UNSUPPORTED_PROPS: Record<string, string[]> = {
+    /**
+     * TODO: GTK 4.22 measures a popover with a layout manager without its arrow and its shadow, so a small one asks for
+     * a negative size, which ends the app, and a larger one shows neither. Remove once a GTK release makes room for them
+     * and GTKX requires it.
+     * https://github.com/gtkx-org/gtkx/issues/3246
+     */
+    GtkPopover: ["layoutManager"],
+};
+
+/**
  * Widgets that their library supports only as the child of a widget of certain types, keyed by GLib type name, with
  * those types. Subtypes inherit an entry, and a subtype of one of those types will do. The parent is the widget that
  * holds the widget once it is placed, which may be one inside the element's parent. Elements throw when that parent is
@@ -837,6 +851,7 @@ export {
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
     FLAGGED_PROVIDED_OBJECTS,
+    FLAGGED_UNSUPPORTED_PROPS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,

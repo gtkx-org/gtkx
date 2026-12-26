@@ -51,7 +51,7 @@ type JsxNamespaceContext = {
 
 const generateJsxFiles = (library: Library, options: JsxGenerationOptions = {}): JsxFiles => {
     setElementProps(options.props ?? {});
-    setOmittedProps(options.omittedProps ?? {});
+    setOmittedProps(options.omittedProps ?? {}, library.future);
     setLazyElements(options.lazyElements ?? []);
     setControlledProps(options.controlledProps ?? {});
     const intrinsicElements = collectIntrinsicElementClasses(library);

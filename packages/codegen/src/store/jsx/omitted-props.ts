@@ -1,17 +1,11 @@
+import { FLAGGED_UNSUPPORTED_PROPS } from "@gtkx/config/elements";
 import { upperFirst } from "@gtkx/utils";
+import type { BindingFlags } from "../../gir/library.js";
 
 /** Props left out of the generated element props, keyed by GLib type name. */
 type OmittedProps = Record<string, string[]>;
 
 const omittedProps: Map<string, Set<string>> = new Map();
-
-const setOmittedProps = (props: OmittedProps): void => {
-    omittedProps.clear();
-
-    for (const [glibName, names] of Object.entries(props)) {
-        omittedProps.set(glibName, new Set(names));
-    }
-};
 
 const omittedPropNamesFor = (glibName: string): string[] => [...(omittedProps.get(glibName) ?? [])];
 
@@ -32,6 +26,16 @@ const mergeOmittedProps = (...maps: OmittedProps[]): OmittedProps => {
     }
 
     return merged;
+};
+
+/** Leaves `props` out of the generated element props, with those that only `future.v3ExactPropTypes` leaves out. */
+const setOmittedProps = (props: OmittedProps, future: BindingFlags): void => {
+    omittedProps.clear();
+    const omitted = future.v3ExactPropTypes ? mergeOmittedProps(props, FLAGGED_UNSUPPORTED_PROPS) : props;
+
+    for (const [glibName, names] of Object.entries(omitted)) {
+        omittedProps.set(glibName, new Set(names));
+    }
 };
 
 export {

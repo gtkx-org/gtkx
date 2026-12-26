@@ -52,6 +52,12 @@ const PROP_NOTES: Map<string, string> = new Map([
     ],
     ["GtkFileChooser:filter", "A `GtkFileChooserNative` keeps its last filter when it is removed or set to `null`."],
     [
+        "GtkWidget:layout-manager",
+        "When a layout manager element is removed, the widget gets its own one back. A `GtkPopover` supports " +
+            "none: GTK then makes no room for its arrow and shadow, and the app ends when a small one opens. Set the " +
+            "prop on a widget inside the popover instead.",
+    ],
+    [
         "GtkWindow:title",
         "An `AdwAboutWindow` and an `AdwPreferencesWindow` keep their last title when it is removed or set to `null`.",
     ],

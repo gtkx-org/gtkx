@@ -575,7 +575,7 @@ class ApiReference {
 
     private applyElementConfig(): void {
         setElementProps(this.props);
-        setOmittedProps(this.omittedProps);
+        setOmittedProps(this.omittedProps, this.library.future);
         setAcceptedChildTypes(this.acceptedChildTypes);
         setLazyElements(this.lazyElements);
         setControlledProps(this.controlledProps);

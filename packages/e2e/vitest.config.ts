@@ -32,6 +32,8 @@ const INVALID_TEXT_TEST = "tests/react/invalid-text.test.tsx";
 
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
 
+const POPOVER_LAYOUT_MANAGER_TEST = "tests/react/popover-layout-manager.test.tsx";
+
 const PROVIDED_OBJECTS_TEST = "tests/react/provided-objects.test.tsx";
 
 const VIM_INPUT_METHOD_TEST = "tests/react/vim-input-method.test.tsx";
@@ -88,6 +90,7 @@ export default defineConfig({
                 [PROVIDED_OBJECTS_TEST],
                 "gtkx.provided-object-errors.config.ts",
             ),
+            project("react-e2e-exact-prop-types", [POPOVER_LAYOUT_MANAGER_TEST], "gtkx.exact-prop-types.config.ts"),
             project("react-e2e-real-key-events", [VIM_INPUT_METHOD_TEST], "gtkx.real-key-events.config.ts"),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],

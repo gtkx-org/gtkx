@@ -15,8 +15,8 @@ import {
     placeDependingProps,
     propChangeError,
     queueCommittedHooks,
+    refuseUnsupportedProp,
     returningProps,
-    unsupportedPropError,
     writeNamedChild,
     writeProperty,
     yieldNames,
@@ -846,13 +846,14 @@ const unsupportedChildError = (parent: ElementNode, entry: PlacedChild): Error =
 
 const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void => {
     const ctx: AttachContext = { parent, entry, index };
-    const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
+    const info = typeInfoFor(parent.typeName);
+    const { behaviors } = info;
 
-    if (unsupportedProps.has(entry.slot)) {
-        throw entry.slot === DEFAULT_SLOT
-            ? unsupportedChildError(parent, entry)
-            : unsupportedPropError(parent.typeName, entry.slot);
+    if (entry.slot === DEFAULT_SLOT && info.unsupportedProps.has(entry.slot)) {
+        throw unsupportedChildError(parent, entry);
     }
+
+    refuseUnsupportedProp(parent.typeName, info, entry.slot);
 
     refusePresentedChild(parent, entry);
 
@@ -874,10 +875,7 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
         }
     }
 
-    if (
-        entry.slot === DEFAULT_SLOT ||
-        !isKnownProp(typeInfoFor(parent.typeName), Reflect.getPrototypeOf(parent.object), entry.slot)
-    ) {
+    if (entry.slot === DEFAULT_SLOT || !isKnownProp(info, Reflect.getPrototypeOf(parent.object), entry.slot)) {
         throw unclaimedChildError(parent, entry);
     }
 
