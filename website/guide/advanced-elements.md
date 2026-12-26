@@ -11,7 +11,9 @@ description: "When props and handlers run around a commit, objects a parent owns
 
 GTKX writes a prop again only when its value has changed. It compares two objects with their type's `equal` method where they have one, as `Gio.File` and `GLib.DateTime` do, two arrays item by item, and any other objects by identity. `<GFileIcon file={Gio.File.newForPath(path)} />` therefore builds a new icon only when `path` changes.
 
-A commit calls no handler for the props and children that it writes. GTK's reactions to them do reach your handlers, once the commit and its layout effects have finished, so refs are set by then:
+When a commit writes a prop, it calls no handler that reports a change of value, such as `onChanged` or `onNotifyX`. Other handlers run at once, such as `onMap` when the commit shows a hidden widget.
+
+When a commit adds or removes elements, GTK's reactions reach your handlers once the commit and its layout effects have finished, so refs are set by then:
 
 - `onNotifyX` runs when adding or removing children changed the property, such as the selected page after the selected tab is removed.
 - Signals that a widget emits when it is added to a shown window, such as `onRealize` and `onMap`, run then too.
