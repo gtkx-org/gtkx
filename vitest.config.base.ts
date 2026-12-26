@@ -7,16 +7,16 @@ const INLINE_DEPS: RegExp[] = [/@gtkx\/(?!native)/, /[/\\]\.gtkx[/\\]/];
 const BINDINGS_LINK = fileURLToPath(new URL("node_modules/@gtkx/gi", import.meta.url));
 const RECORD_LOADED_GTK = fileURLToPath(new URL("scripts/record-loaded-gtk.ts", import.meta.url));
 
-const bindingsCacheKey: Plugin = {
+const bindingsCacheKey = (link: string): Plugin => ({
     name: "gtkx:bindings-cache-key",
     configureVitest({ defineCacheKeyGenerator }) {
-        const generation = existsSync(BINDINGS_LINK) ? realpathSync(BINDINGS_LINK) : "";
+        const generation = existsSync(link) ? realpathSync(link) : "";
         defineCacheKeyGenerator(() => generation);
     },
-};
+});
 
 const sourceResolveConfig = defineConfig({
-    plugins: [bindingsCacheKey],
+    plugins: [bindingsCacheKey(BINDINGS_LINK)],
     resolve: {
         alias: [...workspaceAliases].map(([specifier, replacement]) => ({
             find: new RegExp(`^${RegExp.escape(specifier)}$`),
@@ -34,4 +34,4 @@ const sourceResolveConfig = defineConfig({
     },
 });
 
-export { sourceResolveConfig };
+export { bindingsCacheKey, sourceResolveConfig };
