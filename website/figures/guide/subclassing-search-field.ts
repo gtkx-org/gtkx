@@ -2,29 +2,28 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { registerClass } from "@gtkx/runtime";
 
 class SearchFieldBase extends Gtk.Widget implements Gtk.EditableImpl {
-    declare private delegate: Gtk.Text | null;
+    declare private delegate: Gtk.Text;
     declare initDelegate: Gtk.Editable["initDelegate"];
     declare finishDelegate: Gtk.Editable["finishDelegate"];
 
     override vfuncConstructed(): void {
         super.vfuncConstructed();
-        const text = new Gtk.Text({ hexpand: true });
-        text.setParent(this);
-        this.delegate = text;
-        this.initDelegate();
+        this.delegate = new Gtk.Text({ hexpand: true });
     }
 
-    vfuncGetDelegate(): Gtk.Editable | null {
+    vfuncGetDelegate(): Gtk.Editable {
         return this.delegate;
     }
 
-    override vfuncUnroot(): void {
-        if (this.delegate !== null) {
-            this.finishDelegate();
-            this.delegate.unparent();
-            this.delegate = null;
-        }
+    override vfuncRoot(): void {
+        super.vfuncRoot();
+        this.delegate.setParent(this);
+        this.initDelegate();
+    }
 
+    override vfuncUnroot(): void {
+        this.finishDelegate();
+        this.delegate.unparent();
         super.vfuncUnroot();
     }
 }

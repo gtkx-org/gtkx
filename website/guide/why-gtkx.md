@@ -53,7 +53,7 @@ GTKX renders declarative React components, and its native addon is written in Ru
 
 [React Native](https://reactnative.dev) builds native apps with React. Its core targets Android and iOS, and separately maintained [out-of-tree platforms](https://reactnative.dev/docs/out-of-tree-platforms) add others such as macOS and Windows; none of them renders GTK or Adwaita. Its components abstract over the differences between platforms, which makes it the better fit when one codebase must run on several of them.
 
-GTKX targets one platform and exposes all of it: every GTK and Adwaita widget and API the installed libraries provide, under its native name. If you know React Native, you will recognize [navigation](/guide/navigation), which builds on React Navigation.
+GTKX targets one platform and gives you GTK's and Adwaita's own widgets and APIs, under their native names. If you know React Native, you will recognize [navigation](/guide/navigation), which builds on React Navigation.
 
 ### gtk4-rs and Relm4
 

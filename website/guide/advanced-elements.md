@@ -24,7 +24,7 @@ When React removes a widget, `onUnmap` and `onUnrealize` run as GTK takes it out
 
 A removed widget lives until JavaScript collects its object, a few seconds later. Work that a widget ends only when it is disposed, such as the shell that a `VteTerminal` started, keeps running until then. End that work in the cleanup of the effect or ref that started it.
 
-When the app quits, the cleanups inside the application element run while the application is still registered and its D-Bus connection is open, but its windows have already left it. Cleanups above the application element run later, when the application is no longer registered and its windows are destroyed. Settings, files and synchronous D-Bus calls work in both.
+When the app quits, the cleanups inside the application element run while the application is still registered and its D-Bus connection is open. A cleanup above the application element can run after the application has shut down, so put work that needs the application inside the element. Settings, files and synchronous D-Bus calls work in both.
 
 ### Slide children into new places
 

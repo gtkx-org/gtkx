@@ -241,11 +241,11 @@ Registration adds the interface's public members to instances. Inside the class,
 
 ## Delegating `Gtk.Editable`
 
-GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once it exists and `finishDelegate()` before you unparent it. GTKX forwards the interface's properties to the delegate, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
+GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once the widget has it and `finishDelegate()` before you unparent it. GTKX forwards the interface's properties to the delegate, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
 
 <<< @/figures/guide/subclassing-search-field.ts [src/search-field.ts]
 
-Release the delegate in `vfuncUnroot`, which runs however the widget leaves its window, rather than in `vfuncDispose`, which GTKX can skip ([Disposal](#disposal)).
+Attach the delegate in `vfuncRoot` and release it in `vfuncUnroot`, which also run when the widget moves to another parent. Don't release it in `vfuncDispose`, which GTKX can skip ([Disposal](#disposal)).
 
 ## Accessible objects that are not widgets
 
@@ -255,7 +255,7 @@ A widget that draws its content can expose the parts of it, such as the bars of 
 
 Implement every method that `Bar` implements: GTK has no default for them, and calling one that is missing ends the process.
 
-Dispose the `Gtk.ATContext` before its object goes away. Otherwise, once a screen reader has read the object, the app exits with an error status when it quits. Call `runDispose()` on every object you drop, as the effect's cleanup does.
+Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), dispose the `Gtk.ATContext` before its object goes away. Otherwise, once a screen reader has read the object, the app exits with an error status when it quits. Call `runDispose()` on every object you drop, as the effect's cleanup does.
 
 [Role queries](/guide/testing#finding-widgets) find these objects in tests with the `as` option.
 

@@ -25,7 +25,7 @@ With `text` or children, an editable view copies the whole text into state on ea
 - `beginUserAction` and `endUserAction` make the changes between them one undo step.
 - `useProperty` follows the buffer's properties, such as `hasSelection` or `canUndo`. To run code after each edit, such as an autosave, connect to the buffer's `changed` signal with [`useSignal`](/guide/native-state#connecting-a-signal).
 - `setText` replaces the whole text, as when the user opens another document, and clears the undo history. With `defaultText`, give the buffer element a new `key` instead.
-- GTK's undo history leaves out images and child anchors. Insert one between `beginIrreversibleAction` and `endIrreversibleAction`, which clear the history. Otherwise, a later undo can delete the wrong characters.
+- Inserting a child anchor clears the undo history. Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), insert child anchors and images between `beginIrreversibleAction` and `endIrreversibleAction`, or a later undo can delete the wrong characters.
 
 For a `GtkSourceView`, create a `GtkSource.Buffer` in the same way.
 
@@ -74,6 +74,8 @@ A `GtkTextChildAnchor` element holds a widget between two characters of a buffer
 
 ## Open at a line
 
-<span id="extend-a-selection"></span>GTK measures the lines of a text view in idle callbacks that follow the layout, so in a long text a scroll from [`useAfterLayout`](/guide/native-state#acting-after-layout) alone stops at the wrong line. Scroll from an idle callback of default priority, which GLib runs once GTK has measured them:
+<span id="extend-a-selection"></span>Move the cursor to the line and scroll to it once the view has a size, in [`useAfterLayout`](/guide/native-state#acting-after-layout):
 
 <<< @/figures/guide/native-state-text-line.tsx [src/components/text-at-line.tsx]
+
+Without Glitter, GTK measures the lines of a long text only after the layout, and the scroll stops at the wrong line. Call `scrollToMark` from a `GLib.idleAdd` callback of default idle priority there.

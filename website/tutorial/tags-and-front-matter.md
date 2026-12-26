@@ -19,7 +19,7 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 <<< @/figures/tutorial/tags-and-front-matter/src/notes/note.ts{3,5,7-8,15-16,20-55,69-81} [src/notes/note.ts]
 
 - `frontmatter` makes the parser recognize the block only at the very start of the file, and `frontmatterFromMarkdown` turns it into a `yaml` node, the first child of the root. A file without the block has no tags.
-- `FrontMatter` is a zod schema for what the block may hold: `tags` as a list (`tags: [home, reading]`) or a single tag (`tags: home`). A leading `#` is dropped, so `home` and `#home` are the same tag.
+- `FrontMatter` is a zod schema for what the block may hold: `tags` as a list (`tags: [home, reading]`) or a single tag (`tags: home`). A leading `#`, which YAML accepts only inside quotes, is dropped.
 - A YAML or schema problem, such as `tags: 2026`, which YAML reads as a number, leaves the note without tags and puts the message in `tagsError`. The note still loads and shows in the list, and the preview shows the message.
 
 ## Filter the list

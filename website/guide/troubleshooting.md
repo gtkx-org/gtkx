@@ -209,7 +209,7 @@ because the production build dropped Adw.EnumListItem, ...
 
 ### The app freezes when it opens a popover at startup
 
-The popover does not appear, timers stop firing and the window stops repainting. GTK blocks until the compositor answers a popup, and some compositors, such as Sway, never answer one for a window they have not shown yet. Open the popover with its [`visible` prop](/guide/modals-and-portals#popovers), which GTKX applies once the window is painted. Call `popup()` or `setVisible(true)` only from something that happens later, such as a click.
+In a project that uses [the system's GTK](/guide/configuration-and-codegen#gtk-from-the-system), the popover does not appear, timers stop firing and the window stops repainting. GTK blocks until the compositor answers a popup, and some compositors, such as Sway, never answer one for a window they have not shown yet. Open the popover with its [`visible` prop](/guide/modals-and-portals#popovers), which GTKX applies once the window is painted. Call `popup()` or `setVisible(true)` only from something that happens later, such as a click.
 
 ### A menu item or button stays grayed out
 
