@@ -25,8 +25,7 @@ export default defineConfig({
 });
 ```
 
-Without a `deploy` block, the command stops and suggests a starter configuration. The
-[configuration API reference](/reference/@gtkx/config/) describes the packaging settings.
+The [configuration API reference](/reference/@gtkx/config/) describes the packaging settings.
 
 ### Application icons
 
@@ -70,26 +69,17 @@ flatpak remote-add --user --if-not-exists flathub \
 
 ## Preview and build
 
-From a scaffolded project on Fedora, preview an RPM:
-
-```bash
-npm run deploy -- --target rpm --print-manifests
-```
-
-With pnpm, run `pnpm run deploy --target rpm --print-manifests`; `pnpm deploy` is pnpm's built-in command and does not run the script.
-
-Use `--target deb` on Debian or Ubuntu. The preview builds and stages the application with its Node.js runtime,
-validates the desktop entry and AppStream metadata, writes them to `build/<arch>/metadata/` and the package manifests to
-`build/<arch>/targets/`, and stops before creating packages.
-
-Remove [`--print-manifests`](/guide/cli#gtkx-deploy) to build the package:
+On Fedora, build an RPM of a scaffolded project:
 
 ```bash
 npm run deploy -- --target rpm
 ```
 
-The finished package is under `build/out`. Install it on a compatible system and open the application from
-the desktop launcher to check the packaged build.
+Use `--target deb` on Debian or Ubuntu. With pnpm, run `pnpm run deploy --target rpm`, because `pnpm deploy` is pnpm's built-in command.
+
+The finished package is under `build/out`. Install it on a compatible system and open the application from the desktop launcher to check the packaged build.
+
+To check the package's metadata first, add `--print-manifests`. It stops before packaging, with the desktop entry and AppStream metadata in `build/<arch>/metadata/` and the package manifests in `build/<arch>/targets/`.
 
 ### Production build output
 
@@ -100,10 +90,7 @@ gtkx build
 gtkx deploy --skip-build
 ```
 
-Keep the files in `dist/` together. Changes to the `deploy` block alone do not need a rebuild.
-
-<span id="child-processes"></span>The build also contains the [child processes](/guide/workers#child-processes) that the
-app starts with `fork`.
+<span id="child-processes"></span>Keep the files in `dist/` together.
 
 ## Runtime and library requirements
 
@@ -140,9 +127,7 @@ GTKX does not infer them from your code.
 
 ## Third-party notices
 
-Packages carry license notices for Node.js, GTKX, Glitter and the bundled JavaScript dependencies. Debian packages
-install them at `/usr/share/doc/<binaryName>/copyright`, and the others at
-`share/licenses/<binaryName>/THIRD-PARTY-NOTICES` below their prefix.
+Packages carry license notices for Node.js, GTKX, Glitter and the bundled JavaScript dependencies.
 
 ## Customize a package
 

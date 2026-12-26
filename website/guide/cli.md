@@ -39,27 +39,6 @@ The new project depends on the major versions that this GTKX release supports, n
 
 So that a project created on the day of a GTKX release still installs it, the scaffold exempts GTKX's own packages, `@gtkx/*` and `create-gtkx`, which `@gtkx/cli` depends on, from the package manager's release-age gate in the configuration it writes. Every other dependency keeps the gate.
 
-::: code-group
-
-```yaml [.yarnrc.yml]
-npmPreapprovedPackages:
-    - "@gtkx/*"
-    - create-gtkx
-```
-
-```yaml [pnpm-workspace.yaml]
-minimumReleaseAgeExclude:
-    - "@gtkx/*"
-    - create-gtkx
-```
-
-```ini [.npmrc]
-min-release-age-exclude[]=@gtkx/*
-min-release-age-exclude[]=create-gtkx
-```
-
-:::
-
 [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run a new release past the gate.
 
 ## `gtkx dev`
@@ -80,7 +59,7 @@ During development, `gtkx dev` passes the arguments after `--` to the applicatio
 gtkx dev --headless --size 1280x720
 ```
 
-Use Ctrl+C to stop the session and release its display. Later development or test runs reclaim sessions left by interrupted runs; [`gtkx cleanup --dry-run`](#gtkx-cleanup) lists them and `gtkx cleanup` removes them.
+Use Ctrl+C to stop the session and release its display.
 
 ### Breakpoints
 

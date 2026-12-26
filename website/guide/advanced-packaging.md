@@ -19,7 +19,7 @@ deno run --allow-all dist/bundle.mjs
 
 ### Standalone executables with Bun
 
-`bun compile`, which Bun's canary builds provide from 1.4.6, compiles the bundle and GTKX's native addon into one executable:
+`bun compile`, available from Bun 1.5, compiles the bundle and GTKX's native addon into one executable:
 
 ```bash
 cd dist

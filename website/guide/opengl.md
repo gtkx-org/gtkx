@@ -64,9 +64,7 @@ export const BufferArea = () => {
 };
 ```
 
-`onRender` and `onResize` already run with the context current. Call `makeCurrent()` before issuing GL commands from other handlers. GTK sets the viewport when the area resizes; use `onResize` for other size-dependent state, such as a camera's aspect ratio, and keep that state in a ref.
-
-Configure the context through JSX before realization. Use `area.getApi()` to choose rendering code compatible with the context that was created. See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
+See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
 
 Fast Refresh keeps a realized area, so after you edit the code that `onRealize` runs, or a shader source it compiles, the area keeps drawing with the objects it built before. Add a `// @refresh reset` comment to the module that renders the area. Each edit then replaces the area.
 

@@ -7,8 +7,6 @@ description: "Run computation away from the UI thread and manage native work out
 
 Move CPU-bound computation to a [Node worker](https://nodejs.org/api/worker_threads.html) so it doesn't block the interface. Native asynchronous I/O can stay on the application thread; [await it](/guide/calling-native-apis#async-operations) instead.
 
-Don't split such work into idle callbacks. GLib's idle work gives way to Node's I/O and timers, so a job split into `GLib.idleAdd` steps slows to a crawl while Node is busy.
-
 ## Moving work to a worker
 
 Start the worker from the application and send its results back as messages:
@@ -106,7 +104,7 @@ When the main thread stays inside one native call for about 100 ms while such a 
 
 ## Keeping a helper process alive
 
-An application element, normally `AdwApplication`, keeps the Node event loop alive, and so does a pending promise from a GTKX method. GLib sources and signal handlers do not. A helper that waits for a `GLib.timeoutAdd` callback, a bus watch or a signal must hold the event loop with [`keepAlive`](/reference/@gtkx/runtime/functions/keepAlive) from `@gtkx/runtime` until it has what it waits for:
+GLib sources and signal handlers do not keep the Node event loop alive. A helper that waits for a `GLib.timeoutAdd` callback, a bus watch or a signal must hold the event loop with [`keepAlive`](/reference/@gtkx/runtime/functions/keepAlive) from `@gtkx/runtime` until it has what it waits for:
 
 ```ts
 import * as GLib from "@gtkx/gi/glib";

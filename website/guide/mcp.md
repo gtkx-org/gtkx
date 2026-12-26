@@ -45,7 +45,7 @@ Start the server in the app's directory, where it reads the configuration and th
 npx gtkx dev
 ```
 
-The app connects automatically, and either side can start first. The connection exists only during development; production builds exclude it. For a session without a display, run [`npx gtkx dev --headless`](/guide/cli#gtkx-dev) and stop it with Ctrl+C. See [Headless sessions](/guide/cli#headless-sessions) for display options.
+The app connects automatically, and either side can start first. The connection exists only during development; production builds exclude it. For a session without a display, run [`npx gtkx dev --headless`](/guide/cli#headless-sessions).
 
 ## Inspect and verify changes
 
@@ -80,7 +80,7 @@ Ask the agent to inspect the running app before changing it, then verify the res
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |
 | `gtkx_get_api_docs`     | Yes       | Read the reference for one symbol or member                            |
 
-<span id="simulated-input"></span><span id="errors"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse. When a program outside the app reads an empty clipboard after an agent copied something, see [Troubleshooting](/guide/troubleshooting#another-program-cannot-read-what-an-agent-copied).
+<span id="simulated-input"></span><span id="errors"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
 
 ### Several apps
 

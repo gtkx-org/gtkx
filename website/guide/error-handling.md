@@ -1,6 +1,6 @@
 ---
 title: "Error Handling"
-description: "Match native errors by domain and code, and see how wrong values, GLib criticals and uncaught exceptions surface."
+description: "Match native errors by domain and code, and see how GLib criticals and uncaught exceptions surface."
 ---
 
 # Error Handling
@@ -37,10 +37,6 @@ const parseKeyFile = (contents: string) => {
 
 The library's documentation, such as GLib's [`GKeyFileError`](https://docs.gtk.org/glib/error.KeyFileError.html), says when each code occurs. To report an error from a class of your own, see [Reporting a vfunc error](/guide/subclassing#reporting-a-vfunc-error).
 
-## Values of the wrong type
-
-A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number that [its type cannot hold](/guide/calling-native-apis#passing-integers). A number outside a property's own range does not always throw, because an assignment calls the property's setter method when it has one: `widget.opacity = 5` sets 1.
-
 ## GLib criticals and warnings
 
 Some native functions report misuse by logging a `CRITICAL` or `WARNING` instead of returning a `GError`. GTKX leaves these messages to GLib, as C and GJS applications do: GLib prints them to standard error, the call returns normally, and the application keeps running. To send them somewhere else, such as a log file, set a writer function with `GLib.logSetWriterFunc`.
@@ -52,8 +48,6 @@ GLib's [`G_DEBUG`](https://docs.gtk.org/glib/running.html) environment variable 
 A function that native code calls, such as a signal handler, a draw function or a timer callback, has no JavaScript caller to catch what it throws. Its exception is an uncaught exception, and so is a render error that no [error boundary](#react-error-boundaries) catches or a promise rejection that nothing handles. Node prints the error and ends the process, which closes the application and loses unsaved work. GJS logs such exceptions and keeps running; GTKX does not, so catch errors inside the callbacks that the application should survive, and show the failure through application state.
 
 To report crashes, listen for Node's [`uncaughtExceptionMonitor`](https://nodejs.org/api/process.html#event-uncaughtexceptionmonitor), which does not change that exit. <span id="addon-panics"></span>Don't keep the application running from an `uncaughtException` listener: Node advises against it, and native state may be invalid after an error inside GTKX's native addon. Turn on [`sourceMaps`](/reference/@gtkx/config/index/type-aliases/Config#sourcemaps) to make a built app's stack traces point into your source.
-
-`gtkx dev` starts the application again on the next save after such an exit, and `gtkx storybook` keeps the explorer open.
 
 ## React error boundaries
 

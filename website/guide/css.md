@@ -112,7 +112,7 @@ const card = css`
 
 Give font sizes in `pt`, `em` or `rem`, which grow with the desktop's Large Text setting. A size in `px`, or a plain number, does not.
 
-See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) for an application preference that switches the scheme through the `styleManager` prop of `AdwApplication`.
+See [Add Preferences](/tutorial/preferences-and-theming#a-settings-schema) for an application preference that switches the scheme through the `styleManager` prop of `AdwApplication`.
 
 To see the app in the dark style or in high contrast without changing the desktop's settings, start `gtkx dev` or the tests with the `ADW_DEBUG_COLOR_SCHEME=prefer-dark` and `ADW_DEBUG_HIGH_CONTRAST=1` environment variables.
 

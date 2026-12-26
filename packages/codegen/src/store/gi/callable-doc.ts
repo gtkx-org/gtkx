@@ -39,6 +39,11 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
     ["atspi_device_listener_add_callback", PERMANENT_CALLBACK_NOTE],
     ["atspi_event_listener_register_from_callback", PERMANENT_CALLBACK_NOTE],
     [
+        "g_idle_add_full",
+        "Idle work gives way to Node's I/O and timers, so a long job split into idle steps slows down while Node is busy. " +
+            "Move such work to a Node worker instead.",
+    ],
+    [
         "g_main_loop_run",
         `The call returns when the loop quits. ${OWN_MAIN_LOOP_NOTE} GTKX already runs GLib's default main context ` +
             "from Node's event loop, so await a promise instead.",
@@ -88,6 +93,11 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
             "parameter types, because with a return type the script gets `0` or `null` without an error. To exchange " +
             "values with a web page, use a script message handler, such as one that " +
             "`WebKit.UserContentManager.registerScriptMessageHandlerWithReply` registers.",
+    ],
+    [
+        "pango_cairo_create_layout",
+        "The layout uses Pango's default font. To draw text in a widget's font, create the layout with the widget's " +
+            "`createPangoLayout`.",
     ],
     [
         "webkit_print_operation_run_dialog",

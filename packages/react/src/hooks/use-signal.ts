@@ -7,7 +7,11 @@ import { useLatestRef } from "./use-latest-ref.js";
 
 /** Options for {@link useSignal}. */
 type UseSignalOptions = {
-    /** Runs the handler after the object's own default handler rather than before it. */
+    /**
+     * Runs the handler after the object's own default handler rather than before it. An `on…` prop always runs before a
+     * default handler that runs last, such as that of `insert-text`. To run after it, keep the element's object in state
+     * from its ref and connect to it here.
+     */
     isAfter?: boolean;
     /** Invokes the handler once, with no arguments, as soon as the signal is connected. */
     isImmediate?: boolean;

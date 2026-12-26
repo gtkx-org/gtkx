@@ -66,7 +66,7 @@ export const EntryLength = () => {
 
 <<< @/figures/guide/native-state-monitor-list.tsx [src/components/monitor-list.tsx]
 
-The sample uses the position as the `key`, because GDK can add a monitor before it knows the monitor's connector and the row keeps no state.
+The rows keep no state, so the sample uses the position as the `key`.
 
 Outside a component, every `Gio.ListModel` is iterable: `[...model]` and `for…of` read its items once. Render a large model through a [list view](/guide/advanced-lists#native-models). <span id="one-property-of-every-item"></span>[Advanced Lists](/guide/advanced-lists#follow-a-property-of-every-item) shows how to follow one property of every item.
 
@@ -107,7 +107,7 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 };
 ```
 
-For a signal of an element you render, use its `on…` prop instead. To run after the signal's default handler, keep the element's object in state from its ref and pass `isAfter: true` to `useSignal`.
+For a signal of an element you render, use its `on…` prop instead.
 
 `useSignal` holds the object while the component is mounted. Outside a component, keep a reference to the object, or its handlers [stop running](/guide/troubleshooting#a-handler-connected-outside-a-component-stops-running) once JavaScript collects it.
 

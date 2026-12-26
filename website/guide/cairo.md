@@ -25,7 +25,7 @@ Add a `GtkDrawingArea` inside your application's JSX tree. Its `drawFunc` receiv
     <figcaption>Captured from the sample above. The area fills the window, so the circle follows the callback's <code>width</code> and <code>height</code> rather than the requested 200 × 120.</figcaption>
 </figure>
 
-Draw only inside this callback: do not update widget properties or React state from it. Keep the context local to the callback: GTKX releases it when the callback returns, and any later call on it throws.
+Draw only inside this callback: do not update widget properties or React state from it.
 
 If drawing data changes in place, such as an `ImageSurface` that event handlers paint into, call `queueDraw()` on the area obtained through its `ref`; a re-render does not repaint it. Use the callback's dimensions when drawing: `contentWidth` and `contentHeight` only request a size.
 
@@ -126,7 +126,7 @@ const Caption = () => (
 );
 ```
 
-`PangoCairo.createLayout(cr)` creates a layout with Pango's default font rather than the widget's, so use it only where there is no widget. <span id="share-values-with-native-libraries"></span>The [PangoCairo documentation](https://docs.gtk.org/PangoCairo/) covers fonts, shaping and layout.
+<span id="share-values-with-native-libraries"></span>The [PangoCairo documentation](https://docs.gtk.org/PangoCairo/) covers fonts, shaping and layout.
 
 ## Render offscreen
 

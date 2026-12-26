@@ -20,11 +20,7 @@ const isEnum = GObject.typeIsA(Gtk.SortType, GObject.TYPE_ENUM);
 const orders = <AdwEnumListModel enumType={Gtk.SortType} />;
 ```
 
-Without [`future.v3WiderPropTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3widerproptypes), a JSX prop takes only the `__type__`, as in `enumType={Gtk.SortType.__type__}`. Don't look the type up with `GObject.typeFromName`, which finds a type only once something has registered it.
-
-## GValues
-
-For a nullable `GObject.Value` parameter, `null` means that there is no value. To pass a null of a certain type, create a `GObject.Value` with that type and set its payload to `null`.
+Without [`future.v3WiderPropTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3widerproptypes), a JSX prop takes only the `__type__`, as in `enumType={Gtk.SortType.__type__}`.
 
 ## Byte arrays
 

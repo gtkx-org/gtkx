@@ -23,7 +23,7 @@ import schema from "../data/com.example.Notes.gschema.xml";
 
 ## The settings instance
 
-`SettingsProvider` creates the `Gio.Settings` instance of a schema and owns it. Wrap the windows inside the application element in it:
+[`SettingsProvider`](/reference/@gtkx/react/index/functions/SettingsProvider) creates the `Gio.Settings` instance of a schema and owns it. Wrap the windows inside the application element in it:
 
 ```tsx [src/app.tsx]
 import { AdwApplication } from "@gtkx/jsx/adw";
@@ -39,8 +39,6 @@ export const App = () => (
     </AdwApplication>
 );
 ```
-
-`useSetting` and `useBindSetting` find the instance by the schema they are given. If your app reads several schemas, nest a provider for each.
 
 <span id="saving-on-confirmation"></span>The provider's [`ref`](/reference/@gtkx/react/index/type-aliases/SettingsProviderProps#ref) receives the instance, for example to hold changes back until the user confirms a dialog.
 
@@ -100,6 +98,6 @@ To read a schema installed on the system, such as `org.gnome.desktop.interface` 
     <figcaption>Captured from the sample above, with its rows inside an <code>AdwPreferencesGroup</code>. The subtitles are the values of the two desktop keys.</figcaption>
 </figure>
 
-Copy the types in `keys` from the installed `.gschema.xml` under `/usr/share/glib-2.0/schemas`, and the numbers in `values` from the `.enums.xml` file that declares the enum. Keep `as const satisfies SettingsSchema`, so that the hooks see literal types.
+[`SettingsSchema`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) says where to find the types and values of an installed schema. Keep `as const satisfies SettingsSchema`, so that the hooks see literal types.
 
 The app reads the schema installed on the user's machine. The provider throws when that machine lacks the schema, so wrap it in an [error boundary](/guide/error-handling#react-error-boundaries) if the app can run without it.

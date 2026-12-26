@@ -9,9 +9,7 @@ Most generated methods take and return plain JavaScript values. Operations that 
 
 ## Async operations
 
-<span id="callback-only-methods-and-external-finish-owners"></span>GTKX turns a pair of native functions that start and finish an operation into one method that returns a promise. Await the method and handle failures with `try`/`catch`. The promise resolves to what the finish function returns, such as `[contents, etag]` for `loadContentsAsync`.
-
-<span id="calls-that-run-their-own-main-loop"></span>A few synchronous calls, such as `Gtk.PrintOperation.run`, stop Node's timers, requests and promises until their dialog closes. Use an asynchronous call instead, as [Troubleshooting](/guide/troubleshooting#timers-and-requests-stop-while-a-print-dialog-is-open) shows.
+<span id="callback-only-methods-and-external-finish-owners"></span><span id="calls-that-run-their-own-main-loop"></span>GTKX turns a pair of native functions that start and finish an operation into one method that returns a promise. Await the method and handle failures with `try`/`catch`. The promise resolves to what the finish function returns, such as `[contents, etag]` for `loadContentsAsync`.
 
 ### Awaiting async operations
 
@@ -93,7 +91,7 @@ Generated classes and interfaces can be passed this way, and so can subclasses r
 
 ## Passing a GValue
 
-When a binding takes a `GObject.Value`, pass the JavaScript value and GTKX infers its type: a string becomes a `gchararray`, a number a `gint` or `gdouble`, and an object its own class's type. For example, a `GtkDragSource` can use this `onPrepare` handler:
+When a binding takes a `GObject.Value`, pass the JavaScript value and GTKX [infers its type](/reference/@gtkx/runtime/type-aliases/JsValue). For example, a `GtkDragSource` can use this `onPrepare` handler:
 
 ```ts
 import * as Gdk from "@gtkx/gi/gdk";

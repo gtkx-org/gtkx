@@ -53,7 +53,7 @@ export const App = () => {
 };
 ```
 
-`TabViewScreenOwner` keeps the screen of a moved tab mounted, such as a terminal with a running shell, after the window that opened the tab closes. Without it, that screen starts again in its new window. The owner also changes which error boundaries catch a screen's errors, as the [`TabViewScreenOwner` reference](/reference/@gtkx/navigation/functions/TabViewScreenOwner) explains.
+[`TabViewScreenOwner`](/reference/@gtkx/navigation/functions/TabViewScreenOwner) keeps the screen of a moved tab mounted, such as a terminal with a running shell, after the window that opened the tab closes. Without it, that screen starts again in its new window.
 
 ## Move tabs between the windows
 

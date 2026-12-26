@@ -63,6 +63,8 @@ To confirm before closing, for example when there are unsaved changes, set `canC
 
 <span id="preferences-subpages"></span>To open a subpage in an `AdwPreferencesDialog`, render an `AdwNavigationPage` as its child.
 
+<span id="about-dialog-metadata"></span>An `AdwAboutDialog` takes extra [links](/reference/@gtkx/react/index/type-aliases/AboutDialogLink), [credits, acknowledgements](/reference/@gtkx/react/index/type-aliases/AboutDialogSection), [licenses](/reference/@gtkx/react/index/type-aliases/AboutDialogLegalSection) and [related apps](/reference/@gtkx/react/index/type-aliases/AboutDialogOtherApp) as array props.
+
 <span id="shortcuts-while-a-dialog-is-open"></span>A window receives none of the keys pressed in a dialog over it. Put the dialog's shortcuts in its `controllers`. To handle keys at any time, see [Keys that work over a dialog](/guide/input#keys-that-work-over-a-dialog).
 
 ### Alert dialogs
@@ -77,20 +79,6 @@ To confirm before closing, for example when there are unsaved changes, set `canC
     <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response.</figcaption>
 </figure>
 
-A response closes the dialog, even while the app still renders it. To ask again, such as after a wrong password, stop rendering the dialog from `onResponse` and render it again.
-
-### About dialog metadata
-
-`AdwAboutDialog` takes its metadata as arrays:
-
-<<< @/figures/guide/modals-about-dialog.tsx [src/dialogs/about.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-modals-about-dialog-light.png" width="480" height="600" loading="lazy" alt="A window titled Notes behind an about dialog headed Notes, with a Details row, a group of Credits, Legal and Acknowledgements rows, and a Calendar row reading Plan your day with an external link icon." />
-    <img class="result-dark" src="/figures/guide-modals-about-dialog-dark.png" width="480" height="600" loading="lazy" alt="A window titled Notes behind an about dialog headed Notes, with a Details row, a group of Credits, Legal and Acknowledgements rows, and a Calendar row reading Plan your day with an external link icon." />
-    <figcaption>Captured from the sample above. Libadwaita puts <code>links</code> under Details, gives each section array its own page, and lists <code>otherApps</code> at the bottom.</figcaption>
-</figure>
-
 ## Popovers
 
 A `GtkPopover` rendered as a child of a widget is anchored to that widget. Open it with `visible`, or with `defaultVisible` when it only starts open. A `GtkMenuButton` opens its popover with `active` or `defaultActive`:
@@ -103,8 +91,6 @@ A `GtkPopover` rendered as a child of a widget is anchored to that widget. Open 
 </GtkButton>
 ```
 
-A popover can be open from the first render. Call its `popup()` method only once the window is on screen, or [the app can freeze](/guide/troubleshooting#the-app-freezes-when-it-opens-a-popover-at-startup).
-
 ## Closing
 
 The app decides what is open by what it renders. A close button, Escape, a gesture or the window manager only asks to close, and the app answers by rendering something else. Until it answers, GTKX keeps the native state matching React as far as the toolkit allows:
@@ -114,6 +100,7 @@ The app decides what is open by what it renders. A close button, Escape, a gestu
 | Adwaita dialogs                                        | `onClosed` or `onCloseAttempt`; `onResponse` on `AdwAlertDialog`       | The dialog stays open.                                  |
 | `AdwBottomSheet` given `open`                          | `onNotifyOpen` or `onCloseAttempt`                                     | The sheet stays open.                                   |
 | Open-state props, such as `showSidebar` and `open`     | Rendering the new value, usually from the matching `onNotify…` handler | GTKX restores the rendered value before the next frame. |
+| Tab pages of `AdwTabView`                              | `onClosePage`                                                          | The tab stays open.                                     |
 | Windows                                                | `onCloseRequest`                                                       | The window closes, so the user can always close it.     |
 | `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed` or `onNotifyVisible`, `onNotifyActive`                      | The popover closes.                                     |
 

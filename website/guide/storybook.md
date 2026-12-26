@@ -7,7 +7,7 @@ description: "Browse native GTKX component stories, edit arguments, record actio
 
 `@gtkx/storybook` runs [CSF3 component stories](https://storybook.js.org/docs/api/csf) in a native Adwaita explorer. It supplies a story navigator, a preview, controls, and an action panel, using the same GTKX runtime and generated bindings as your application.
 
-GTKX reuses Storybook 11's composition APIs. Browser addons, a browser manager, MDX, Autodocs, `play`, loaders, Storybook preview hooks, and static interactive publishing are unsupported. Configured globals are available in context; there is no global toolbar.
+GTKX reuses Storybook 11's composition APIs. Browser addons, a browser manager, MDX, Autodocs, `play`, loaders, Storybook preview hooks, a toolbar for globals, and static interactive publishing are unsupported.
 
 ## Start the explorer
 
@@ -57,25 +57,9 @@ and its stories in `src/button.stories.tsx`:
 
 [`ArgTypes`](/reference/@gtkx/storybook/index/type-aliases/ArgTypes) describes which `argTypes` entries give an argument a row under **Controls**, which keep the row without a control, and how `action` records a callback.
 
-Shared preview configuration belongs in `.storybook/preview.tsx`, exported as an object satisfying `Preview` from `@gtkx/storybook`.
+Shared preview configuration belongs in `.storybook/preview.tsx`, as the default export, an object that satisfies `Preview` from `@gtkx/storybook`.
 
-### Prepare the state a story reads
-
-A component that reads a store needs the store in the right state before it renders. Set the state in [`beforeEach`](/reference/@gtkx/storybook/index/type-aliases/BeforeEach) and return a function that restores it:
-
-```tsx
-export const SignedIn = {
-    beforeEach: () => {
-        session.user = "Ada";
-
-        return () => {
-            session.user = "nobody";
-        };
-    },
-} satisfies Story;
-```
-
-Only the explorer runs it, so a [test that composes the story](#reuse-stories-in-native-tests) sets the state itself.
+<span id="prepare-the-state-a-story-reads"></span>Set up a store that a story reads in [`beforeEach`](/reference/@gtkx/storybook/index/type-aliases/BeforeEach).
 
 ## Reuse stories in native tests
 

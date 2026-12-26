@@ -41,10 +41,6 @@ sudo pacman -S --needed gtk4 glib2
 
 Your app still loads GTK from Glitter, not from the package installed here. On another distribution, install its GTK 4 package and the package that has `glib-compile-resources`.
 
-::: tip Projects without Glitter
-A project whose `gtkx.config.ts` does not turn on `future.v3UseGlitter` runs on the system's GTK and needs [its development packages](/guide/configuration-and-codegen#gtk-from-the-system).
-:::
-
 Run the app from a graphical desktop session.
 
 ## Scaffolding a new app
@@ -104,8 +100,6 @@ For noninteractive creation and existing directories, see [`gtkx create`](/guide
 | `npm run build`  | Bundle the app into `dist/`, whose files must stay together      |
 | `npm start`      | Run that production bundle with Node.js                          |
 | `npm run deploy` | Build a distributable package; see [Deploying](/guide/deploying) |
-
-With pnpm, run the last one as `pnpm run deploy`, because `pnpm deploy` is pnpm's built-in command.
 
 ## Project structure
 

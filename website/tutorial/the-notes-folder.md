@@ -36,7 +36,6 @@ npm install zustand
 
 <<< @/figures/tutorial/the-notes-folder/src/notes/notes-store.ts [src/notes/notes-store.ts]
 
-- `create` returns the store as a hook, `useNotesStore`.
 - `notes` maps each note's name to the note. `open` records the folder in `folder`, empties `notes`, and keeps the promise of the folder's read in `read`.
 - A component passes `useNotes` a selector, such as `(state) => state.notes`, for the value it needs. The hook first passes `read` to React's [`use`](https://react.dev/reference/react/use): while the read runs, the component suspends, and if the read fails, `use` throws its error.
 - `open` returns a function that closes the folder: it aborts the read, so a read that finishes afterwards sets no state.
@@ -76,9 +75,6 @@ The notes screen reads the notes with `useNotes`, so it renders only once the fo
 The app opens the notes folder and shows the screen, inside `FolderBoundary`, in place of the status page:
 
 <<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-13,17-20,26-27,32-36} [src/app.tsx]
-
-- The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects).
-- `defaultWidth` and `defaultHeight` open the window at 360 by 480.
 
 ## Run it
 

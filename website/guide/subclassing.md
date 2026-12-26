@@ -67,7 +67,7 @@ Use the returned class so TypeScript recognizes the registered properties and si
 
 ## Rendering a registered class
 
-Codegen does not emit elements for application-defined classes. Create a component with `createElementComponent`, then render it through JSX:
+Codegen does not emit elements for application-defined classes. Create a component with [`createElementComponent`](/reference/@gtkx/react/index/functions/createElementComponent), then render it through JSX:
 
 ```tsx
 import { GtkAdjustment, type GtkScaleProps } from "@gtkx/jsx/gtk";
@@ -84,8 +84,6 @@ const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
     adjustment={<GtkAdjustment lower={0} upper={100} value={40} />}
 />;
 ```
-
-The element takes its parent type's props and the properties and signals that the registration declares.
 
 <span id="elements-that-cannot-be-children"></span>For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals). Add native placement rules through [custom props](/guide/advanced-elements#custom-props).
 
@@ -118,7 +116,7 @@ class PaddedLabel extends Gtk.Label {
 registerClass(PaddedLabel, { typeName: "ExamplePaddedLabel" });
 ```
 
-Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values, and return [whole numbers](/guide/calling-native-apis#passing-integers) where the slot takes an integer. A direct `Gtk.Widget` subclass whose height depends on its width must also override `vfuncGetRequestMode`.
+Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values, and return [whole numbers](/guide/calling-native-apis#passing-integers) where the slot takes an integer.
 
 <span id="slots-with-no-generated-member"></span>When `super` has no member for a slot, such as `vfuncDispose`, chain with [`callParent`](/reference/@gtkx/runtime/functions/callParent).
 
@@ -157,7 +155,7 @@ To serve data as a `Gio.InputStream`, implement `vfuncReadAsync` and `vfuncSkip`
 
 ## Disposal
 
-GTKX skips `vfuncDispose` once the instance's JavaScript object has been collected, which is usual for a widget that React unmounted. Stop timers in `vfuncUnmap` or in an effect cleanup instead.
+Stop timers in `vfuncUnmap` or in an effect cleanup, because [`vfuncDispose` may not run](/reference/@gtkx/runtime/functions/registerClass).
 
 A widget is never collected while an object it keeps holds a callback that refers to the widget, such as an event controller whose handler calls `this.queueDraw()`. Every instance that React mounts then stays in memory after it unmounts. In a controller's handler, reach the widget through the controller, as in `click.getWidget()`.
 

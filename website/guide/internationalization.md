@@ -16,7 +16,7 @@ xgettext --version
 msgfmt --version
 ```
 
-Codegen, development and builds run the gettext tools (`xgettext`, `msginit`, `msgmerge`, `msgfmt` and others), so they must be on `PATH`. Some distributions package them separately, such as `gettext-tools` on openSUSE.
+Codegen, development and builds run the gettext tools (`xgettext`, `msginit`, `msgmerge`, `msgfmt` and others), so they must be on `PATH`.
 
 ## Create a catalog
 
@@ -61,8 +61,6 @@ const label = t("{{count}} file", {
 
 A `Trans` component takes the same options through `tOptions`, with the count in its `count` prop.
 
-If a build stops with `invalid nplurals value` after you translate a plural message, [the catalog lacks its plural rule](/guide/troubleshooting#a-build-stops-with-invalid-nplurals-value).
-
 Use `context` when the same source text has different meanings:
 
 ```tsx
@@ -85,7 +83,7 @@ const name = t("Recording {{index}}", { index });
 />;
 ```
 
-The comment must come right before the call. Before an element in JSX children, write it as `{/* Translators: ... */}`.
+Before an element in JSX children, write it as `{/* Translators: ... */}`.
 
 ## Use translations in components
 
@@ -107,11 +105,11 @@ See [react-i18next's documentation](https://react.i18next.com/latest/usetranslat
 
 ## Keep messages extractable
 
-Import `t`, `useTranslation` and `Trans` from `@gtkx/i18n` under their own names. Messages that go through any other import, such as `react-i18next`, never reach the catalogs. A key is a string literal or, without a default text, an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union.
+Import `t`, `useTranslation` and `Trans` from `@gtkx/i18n` under their own names. Messages that go through `react-i18next` never reach the catalogs. A key is a string literal or, without a default text, an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union.
 
 Extraction follows `t` from its import or from a `useTranslation()` call in the same module. A `t` received in any other way, such as a prop, is not extracted.
 
-Run codegen after adding messages: the generated declarations check keys, contexts and interpolation values.
+The generated declarations check keys, contexts and interpolation values.
 
 ## Develop and build
 

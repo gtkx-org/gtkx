@@ -121,8 +121,10 @@ type ValueNarrower = (jsValue: unknown) => unknown;
  * - `string[]`: `GStrv`; wrapper instance: its registered GType.
  * - `null`: NULL `gpointer`, matching GJS inference; few callees accept it.
  *
+ * For a nullable parameter, `null` means that there is no value.
+ *
  * Use an explicitly initialized `GObject.Value` for types inference cannot select, such as
- * `guchar` or an enumeration.
+ * `guchar`, an enumeration, or a null of a certain type.
  */
 type JsValue = string | number | bigint | boolean | readonly string[] | TypedClass | null;
 

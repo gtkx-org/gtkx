@@ -65,8 +65,7 @@ Handlers don't report what GTKX writes for you. Writing a prop doesn't call that
 
 ## Child slots
 
-- <span id="content-that-scrolls"></span>An element that shows one child, such as `GtkScrolledWindow`, takes one: wrap several in a `GtkBox`.
-- Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
+<span id="content-that-scrolls"></span>Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
 
 ## Event controllers
 
@@ -136,12 +135,6 @@ To switch pages from state instead, set `visibleChildName` to a page's `name`, a
 
 ## Element reference
 
-<span id="generating-element-reference-docs"></span><span id="unknown-props"></span><span id="required-props"></span><span id="member-names"></span>The generated element reference shows the exact props, slots, and signals for each configured library. [`gtkx docs`](/guide/cli#gtkx-docs) writes reference pages for the project's generated elements to `docs/reference`:
-
-```bash
-gtkx docs
-```
-
-Rerun the command after changing the libraries or `elements.config`.
+<span id="generating-element-reference-docs"></span><span id="unknown-props"></span><span id="required-props"></span><span id="member-names"></span>The generated element reference shows the exact props, slots, and signals for each configured library. [`gtkx docs`](/guide/cli#gtkx-docs) writes it for the libraries and elements of your project.
 
 <span id="objects-a-parent-owns"></span><span id="custom-props"></span><span id="advanced-customizing-elements"></span><span id="props-that-take-an-element"></span><span id="behaviors-from-a-component-library"></span><span id="layer-shell-windows"></span>[Advanced Elements](/guide/advanced-elements) covers objects that a parent creates itself and props of your own.

@@ -5,7 +5,7 @@ description: "When props and handlers run around a commit, objects a parent owns
 
 # Advanced Elements
 
-[JSX Elements](/guide/jsx-elements) covers the props, slots and refs that most components need. This page is for a component that depends on when React commits, renders in more than one place, or needs a prop that GTKX does not have.
+[JSX Elements](/guide/jsx-elements) covers the props, slots and refs that most components need. This page is for a component that depends on when React commits, renders in more than one place, puts a widget in a menu, or needs a prop that GTKX does not have.
 
 ## When props and handlers run around a commit
 
@@ -20,9 +20,9 @@ A handler that returns a value to GTK, such as `onCreateContext`, runs at once.
 
 ### When an element unmounts
 
-When React removes a widget, `onUnmap` and `onUnrealize` run as GTK takes it out of its parent. The widget itself lives until JavaScript collects its object, a few seconds later, and GTK emits `destroy` only then. Release in `onUnrealize` what `onRealize` created, not in `onDestroy`.
+When React removes a widget, `onUnmap` and `onUnrealize` run as GTK takes it out of its parent. GTKX then disconnects its handlers, so `onDestroy` never runs. Release in `onUnrealize` what `onRealize` created.
 
-Work that a widget ends only when it is disposed keeps running until then, such as the shell that a `VteTerminal` started. End that work in the cleanup of the effect or ref that started it.
+A removed widget lives until JavaScript collects its object, a few seconds later. Work that a widget ends only when it is disposed, such as the shell that a `VteTerminal` started, keeps running until then. End that work in the cleanup of the effect or ref that started it.
 
 When the app quits, the cleanups inside the application element run while the application is still registered and its D-Bus connection is open, but its windows have already left it. Cleanups above the application element run later, when the application is no longer registered and its windows are destroyed. Settings, files and synchronous D-Bus calls work in both.
 
@@ -76,6 +76,18 @@ useSignal(adjustment, "notify::value", () => flushSync(() => undefined), {
     isAfter: true,
 });
 ```
+
+## Widgets in menus
+
+A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the element that shows the menu:
+
+<<< @/figures/guide/components-menu-widget.tsx [src/components/app-menu.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-menu-widget-light.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
+    <img class="result-dark" src="/figures/guide-components-menu-widget-dark.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
+    <figcaption>Captured from the sample above with the menu open, in a window that declares <code>win.preferences</code>.</figcaption>
+</figure>
 
 ## A component that renders in two places
 

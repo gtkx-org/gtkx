@@ -107,26 +107,4 @@ Save state synchronously in a cleanup. A termination signal ends the process as 
 
 ## Handling termination signals
 
-GTKX handles `SIGINT`, `SIGTERM` and `SIGHUP`: it quits the application, unmounts the tree, then ends the process with that signal. To do something else first, listen with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events). A listener you add takes over, so finish your cleanup and call `quit()`:
-
-```tsx
-import { quit } from "@gtkx/react";
-import { useEffect } from "react";
-
-export const useQuitOnSignals = (save: () => void): void => {
-    useEffect(() => {
-        const handleSignal = (): void => {
-            save();
-            quit();
-        };
-
-        process.on("SIGINT", handleSignal);
-        process.on("SIGTERM", handleSignal);
-
-        return () => {
-            process.off("SIGINT", handleSignal);
-            process.off("SIGTERM", handleSignal);
-        };
-    }, [save]);
-};
-```
+GTKX handles `SIGINT`, `SIGTERM` and `SIGHUP`: it quits the application, unmounts the tree, then ends the process with that signal. For work that must finish before the application quits, such as an upload, listen with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events) instead. Your listener takes over, so call `quit()` from it when the work is done.

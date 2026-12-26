@@ -38,7 +38,7 @@ export const App = () => (
 );
 ```
 
-A second launch waits until the handler calls [`done()`](https://docs.gtk.org/gio/method.ApplicationCommandLine.done.html). Without that call it waits for several seconds, until JavaScript collects the `commandLine` object. Set the exit status first, because `done()` freezes it.
+A second launch waits until the handler calls [`done()`](https://docs.gtk.org/gio/method.ApplicationCommandLine.done.html).
 
 A handler that answers after asynchronous work must also hold the application until that work completes. Without the hold, a first launch ends before it opens a window:
 

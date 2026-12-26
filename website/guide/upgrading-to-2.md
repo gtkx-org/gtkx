@@ -39,7 +39,7 @@ Stop running apps and dev sessions before the first [`gtkx codegen --force`](/gu
 
 Delete the `future` block and any retired ids under `deprecations.silence`. A graduated flag left at `true` is temporarily accepted with a warning; `false` is rejected because the old behavior no longer exists.
 
-`Adw-1` is the sole default GIR root, and its GIR include generates `Gtk-4.0` transitively. Both namespaces are always present, but neither identifier belongs in `libraries`. List only additional roots:
+GTKX always generates `Adw-1` and `Gtk-4.0`. List only other libraries in `libraries`:
 
 ```ts
 import { defineConfig } from "@gtkx/config";
@@ -50,7 +50,7 @@ export default defineConfig({
 });
 ```
 
-The `"*"` wildcard is gone, and explicitly listing `Adw-1` or `Gtk-4.0` is rejected.
+Listing `Adw-1`, `Gtk-4.0` or the `"*"` wildcard is rejected.
 
 ## Behavior changes
 
@@ -140,7 +140,7 @@ A form `ComboRow` now controls a non-nullable string field. Replace `null` or `u
 
 ### Update internationalization
 
-GTKX now delegates extraction and resource typing to `i18next-cli`. Keep catalog declarations in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`; replace imported aliases, `i18n.t` member calls, dynamic keys, and CommonJS declarations with those static forms. Extraction also no longer follows a `t` received through `withTranslation`, the `Translation` render prop or a function parameter, as 1.6 did: codegen leaves those messages out without an error and keeps their translations as obsolete PO entries, and `tsc` then rejects their keys. Import `t` from `@gtkx/i18n` or call `useTranslation()` in those modules; the next codegen run restores the obsolete translations.
+Keep catalog declarations in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`; replace imported aliases, `i18n.t` member calls, keys that are neither string literals nor typed as a union of them, and CommonJS declarations with those static forms. Extraction also no longer follows a `t` received through `withTranslation`, the `Translation` render prop or a function parameter, as 1.6 did: codegen leaves those messages out without an error and keeps their translations as obsolete PO entries, and `tsc` then rejects their keys. Import `t` from `@gtkx/i18n` or call `useTranslation()` in those modules; the next codegen run restores the obsolete translations.
 
 Replace the removed positional plural overload:
 

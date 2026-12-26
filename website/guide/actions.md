@@ -168,17 +168,7 @@ export const RecentMenu = ({ names }: { names: string[] }) => (
 
 If an item stays grayed out while its action is enabled, see [Troubleshooting](/guide/troubleshooting#a-menu-item-or-button-stays-grayed-out).
 
-### Widgets in menus
-
-A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the element that shows the menu:
-
-<<< @/figures/guide/components-menu-widget.tsx [src/components/app-menu.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-components-menu-widget-light.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
-    <img class="result-dark" src="/figures/guide-components-menu-widget-dark.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
-    <figcaption>Captured from the sample above with the menu open, in a window that declares <code>win.preferences</code>.</figcaption>
-</figure>
+<span id="widgets-in-menus"></span>A popover menu can also [show a widget](/guide/advanced-elements#widgets-in-menus) in place of an item.
 
 ## Buttons
 
@@ -196,7 +186,7 @@ A toggle button for a stateful action shows the action's state.
 
 ## Running an action from code
 
-Call `activateAction` with the action's prefixed name and its parameter or `null`, on a widget inside the window. The window itself has [another method of that name](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence). In this command palette, Enter runs the first match:
+Call `activateAction` with the action's prefixed name and its parameter or `null`, on a widget inside the window. Under [`future.v3InterfaceMethodPrecedence`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence), the window itself has another method of that name. In this command palette, Enter runs the first match:
 
 <<< @/figures/guide/actions-command-palette.tsx [src/components/command-palette.tsx]
 
@@ -229,11 +219,9 @@ export const App = () => (
 
 The keys work in every window that has the action, except [while a dialog is open](/guide/modals-and-portals#dialogs) over it, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
-For a key that text fields use, such as Delete, put a [shortcut controller](#shortcuts-without-an-action) on the window instead of an accelerator, with `<GtkNamedAction actionName="win.trash" />` as the shortcut's action.
-
 ### Shortcuts without an action
 
-For a key that runs code without an action, or that only applies in part of the window, use a `GtkShortcutController` in a widget's `controllers` prop:
+For a key that runs code without an action, that text fields use too, such as Delete, or that only applies in part of the window, use a `GtkShortcutController` in a widget's `controllers` prop:
 
 ```tsx [src/components/search-shortcut.tsx]
 import * as Gtk from "@gtkx/gi/gtk";

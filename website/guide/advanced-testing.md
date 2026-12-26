@@ -1,11 +1,11 @@
 ---
 title: "Advanced Testing"
-description: "Test desktop services, command lines, drawn parts and drops from other apps."
+description: "Test notifications, desktop services, fake timers, command lines, drawn parts and drops from other apps."
 ---
 
 # Advanced Testing
 
-These tasks build on [Testing](/guide/testing), for apps that talk to desktop services, take command-line arguments, draw their own content or take drops from other apps.
+These tasks build on [Testing](/guide/testing), for apps that send notifications, talk to desktop services, take command-line arguments, draw their own content or take drops from other apps.
 
 ## Services on the session bus
 
@@ -24,6 +24,16 @@ export default defineConfig({
 ```
 
 [Exporting an object](/guide/dbus#exporting-an-object) shows how to write the service.
+
+### Notifications
+
+[`findNotification`](/reference/@gtkx/testing/functions/findNotification) waits for a notification the app sent, so a test can click it or one of its buttons. [`queryNotification`](/reference/@gtkx/testing/functions/queryNotification) checks that none is shown.
+
+```ts
+const notification = await findNotification({ title: "Mention in #random" });
+expect(notification.buttons).toEqual(["Mark as read"]);
+await notification.activate("Mark as read");
+```
 
 ### The system bus
 
@@ -51,6 +61,16 @@ afterAll(async () => {
 ```
 
 Turn off `exit-on-close` before you stop the bus, as the sample does. Otherwise GLib ends the worker when the bus goes away, and Vitest reports only that the worker exited unexpectedly.
+
+## Fake timers
+
+Vitest's [fake timers](https://vitest.dev/guide/mocking/timers) replace JavaScript timers only. GLib timeouts keep the real clock, such as the `searchDelay` after which a `GtkSearchEntry` emits `search-changed`. Assert through `waitFor` or a `findBy` query, which let both kinds of timer run, rather than right after `vi.advanceTimersByTime()`:
+
+```ts
+vi.useFakeTimers();
+await user.type(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX), "mus");
+await waitFor(() => expect(screen.queryByText("photos/")).toBeNull());
+```
 
 ## Command-line launches
 

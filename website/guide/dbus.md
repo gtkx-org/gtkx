@@ -324,6 +324,5 @@ export const exportTabs = (
 - Connect to `g-signal::<name>` instead of calling `connectSignal`.
 - Write a property with `setRemoteProperty` instead of assigning it.
 - An exported method receives the invocation as its last argument instead of the file descriptor list, and returns a promise instead of being an `Async` method that replies itself.
-- An exported method's error that is not a `GLib.Error` replies `org.freedesktop.DBus.Error.Failed`, whatever its `name`.
 - Dispose the export instead of calling `unexport()`.
 - [Export the object manager's interface](#objects-that-come-and-go) yourself: `Gio.DBusObjectManagerServer` is not supported.

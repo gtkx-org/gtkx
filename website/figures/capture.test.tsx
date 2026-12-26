@@ -49,7 +49,6 @@ import { TaskList } from "./guide/components-list-view.js";
 import { Editor } from "./guide/components-stack.js";
 import { Documents as TabDocuments } from "./guide/components-tabs.js";
 import { Notifications } from "./guide/components-toasts.js";
-import { About } from "./guide/modals-about-dialog.js";
 import { MainWindow } from "./guide/native-state-breakpoint.js";
 import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
@@ -909,12 +908,6 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         "guide-modals-rename-dialog",
         <SampleWindow title="Lists" width={480} height={360}>
             <RenameDialog onResponse={() => {}} />
-        </SampleWindow>,
-    ],
-    [
-        "guide-modals-about-dialog",
-        <SampleWindow title="Notes" width={480} height={600}>
-            <About onClose={() => {}} />
         </SampleWindow>,
     ],
     [

@@ -51,17 +51,7 @@ A `GtkTextBuffer` takes its text as children. Wrap a range of that text in a `Gt
     <figcaption>Captured from the <a href="#style-ranges-of-text">text tag sample</a> above.</figcaption>
 </figure>
 
-When a text has many ranges of a few styles, as highlighted code does, give each style's elements the same `name`, so that they share one native tag:
-
-```tsx
-<GtkTextBuffer>
-    {tokens.map(({ start, kind, text }) => (
-        <GtkTextTag key={start} name={kind} foreground={colors[kind]}>
-            {text}
-        </GtkTextTag>
-    ))}
-</GtkTextBuffer>
-```
+Give the elements of a style that many ranges repeat, as in highlighted code, the same `name`.
 
 In a short editable field, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types. Pass `true` to `getText` so that it also returns text that an `invisible` tag hides, as this buffer does from `foldStart` on. Otherwise, the next keystroke deletes that text:
 

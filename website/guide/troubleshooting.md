@@ -269,7 +269,8 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 
 - an edit to `gtkx.config.ts`, a `tsconfig.json`, an [environment file](/guide/configuration-and-codegen#environment-files) or a GIR file, and a lockfile change
 - a saved PO file, `LINGUAS` or settings schema
-- adding or dropping an import that brings in a file that the app bundles, such as an asset, a font or a stylesheet
+- adding or dropping an import that brings in a file that the app bundles, such as an asset, a font or a stylesheet, and an edit to such a file
+- an edit to a module that a worker or a child process runs
 - an edit to a module that the entry module imports other than through a component
 - an edit to a module that registers a class with `registerClass`, or to a helper it imports
 - an edit that changes the hook calls of the component that renders the application element

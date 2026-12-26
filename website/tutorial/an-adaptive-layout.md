@@ -12,7 +12,7 @@ Add these props to `Split.Navigator` in `src/app.tsx`:
 
 <<< @/figures/tutorial/an-adaptive-layout/src/app.tsx{70-73} [src/app.tsx]
 
-`collapseCondition` takes a libadwaita [breakpoint condition](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html). While the navigator is 500sp wide or narrower, it shows one pane at a time, and the open note gets a back button. An [`sp`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/enum.LengthUnit.html) grows with the Large Text setting, so readers with larger text get the one-pane layout in wider windows.
+`collapseCondition` takes a libadwaita [breakpoint condition](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html). While the navigator is [500sp](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/enum.LengthUnit.html) wide or narrower, it shows one pane at a time, and the open note gets a back button.
 
 ## Size the sidebar
 

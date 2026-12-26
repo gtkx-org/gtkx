@@ -61,7 +61,7 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 ### Test environment
 
-Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. The worker's session bus has a notifications service, so a test can [act on the notifications](#notifications) the app sends. Portals, keyrings and other desktop services are absent; [Services on the session bus](/guide/advanced-testing#services-on-the-session-bus) shows how a test provides one.
+Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. The worker's session bus has a notifications service, so a test can [act on the notifications](/guide/advanced-testing#notifications) the app sends. Portals, keyrings and other desktop services are absent; [Services on the session bus](/guide/advanced-testing#services-on-the-session-bus) shows how a test provides one.
 
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
@@ -143,8 +143,6 @@ For hooks, use `renderHook` and assert on `result.current`.
 
 Prefer `screen.getByRole` with a `Gtk.AccessibleRole` enum and an accessible name. `screen` searches open toplevel windows, including dialogs and popovers. Use `within(container)` to restrict a query to a subtree.
 
-Turn on the [`v3SpokenNames`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3spokennames) future flag to find widgets by the name a screen reader speaks.
-
 GTKX follows [Testing Library's query conventions](https://testing-library.com/docs/queries/about/). Other query families match label text, placeholders, display values, or the widget's `name` prop; see the [query reference](/reference/@gtkx/testing/).
 
 Queries exclude widgets that are not mapped, including content on inactive stack pages.
@@ -185,7 +183,7 @@ Use `type` to enter text in a field, and [`keyboard`](/reference/@gtkx/testing/t
 
 ### Pointer
 
-<span id="hover-and-the-pointer"></span>`hover(widget)` moves the pointer onto a widget. The other helpers do not move it, so call `hover` first to run hover handlers. With the [`v3PointerCrossings`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3pointercrossings) future flag, every pointer helper moves the pointer first. `hover` also shows the widget's tooltip at once:
+<span id="hover-and-the-pointer"></span>`hover(widget)` moves the pointer onto a widget and shows its tooltip at once:
 
 ```tsx
 await userEvent.hover(chart, { x: 150, y: 50 });
@@ -200,27 +198,7 @@ expect(await screen.findByText("December")).toBeVisible();
 
 `fireEvent(object, signalName, ...args)` emits a GObject signal directly. Await its promise so the resulting React updates finish before asserting. Use it when testing a signal handler or a tree without a visible window. Wrap state changes made outside these helpers in `act`.
 
-For asynchronous assertions, use `waitFor`; for a widget leaving the tree, use `waitForElementToBeRemoved`.
-
-### Notifications
-
-[`findNotification`](/reference/@gtkx/testing/functions/findNotification) waits for a notification the app sent, so a test can click it or one of its buttons. [`queryNotification`](/reference/@gtkx/testing/functions/queryNotification) checks that none is shown.
-
-```ts
-const notification = await findNotification({ title: "Mention in #random" });
-expect(notification.buttons).toEqual(["Mark as read"]);
-await notification.activate("Mark as read");
-```
-
-### Fake timers
-
-Vitest's [fake timers](https://vitest.dev/guide/mocking/timers) replace JavaScript timers only. GLib timeouts keep the real clock, such as the `searchDelay` after which a `GtkSearchEntry` emits `search-changed`. Assert through `waitFor` or a `findBy` query, which let both kinds of timer run, rather than right after `vi.advanceTimersByTime()`:
-
-```ts
-vi.useFakeTimers();
-await user.type(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX), "mus");
-await waitFor(() => expect(screen.queryByText("photos/")).toBeNull());
-```
+<span id="notifications"></span><span id="fake-timers"></span>For asynchronous assertions, use `waitFor`; for a widget leaving the tree, use `waitForElementToBeRemoved`. Under Vitest's fake timers, see [Fake timers](/guide/advanced-testing#fake-timers).
 
 ## Assertions and debugging
 

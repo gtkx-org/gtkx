@@ -48,13 +48,9 @@ An invalid row gets Adwaita's `error` style and shows the message as its tooltip
 
 The rows do not add a persistent error label. Render one beside the row when your application needs visible feedback.
 
-## Focus and disabled fields
+## Disabled fields
 
-Form focus operations, including focus on the first invalid field, reach the native row through `grabFocus()`.
-
-Leaving the row marks the field touched and runs blur validation.
-
-`disabled` makes a row insensitive and omits its value from submission. Use the native `sensitive={false}` prop when the value should remain in the submitted form. Disabling the whole form also disables its rows.
+<span id="focus-and-disabled-fields"></span>`disabled` makes a row insensitive and omits its value from submission. Use the native `sensitive={false}` prop when the value should remain in the submitted form. Disabling the whole form also disables its rows.
 
 ## Other GTK controls
 

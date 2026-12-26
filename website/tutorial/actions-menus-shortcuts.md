@@ -73,8 +73,7 @@ Which dialog is open is React state. `Window` keeps a `dialog` value that the Ke
 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/about.tsx [src/dialogs/about.tsx]
 
-- `onClosed` sets `dialog` back to `none` when the user closes the dialog; see [Dialogs](/guide/modals-and-portals#dialogs).
-- [About dialog metadata](/guide/modals-and-portals#about-dialog-metadata) covers the credit and legal sections.
+`onClosed` sets `dialog` back to `none` when the user closes the dialog; see [Dialogs](/guide/modals-and-portals#dialogs).
 
 ## Run it
 

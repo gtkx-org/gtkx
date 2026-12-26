@@ -13,7 +13,7 @@ npm install @gtkx/components
 
 See the [component reference](/reference/@gtkx/components/) for props.
 
-<span id="tabs"></span><span id="native-tab-configuration"></span><span id="grid-cells"></span><span id="stack-pages"></span><span id="widgets-in-menus"></span>Tabs are on [Tab View Navigator](/guide/tab-view-navigator#tabs-without-the-navigator), grid cells and stack pages on [JSX Elements](/guide/jsx-elements#child-objects), and widgets in menus on [Actions and Shortcuts](/guide/actions#widgets-in-menus).
+<span id="tabs"></span><span id="native-tab-configuration"></span><span id="grid-cells"></span><span id="stack-pages"></span><span id="widgets-in-menus"></span>Tabs are on [Tab View Navigator](/guide/tab-view-navigator#tabs-without-the-navigator), grid cells and stack pages on [JSX Elements](/guide/jsx-elements#child-objects), and widgets in menus on [Advanced Elements](/guide/advanced-elements#widgets-in-menus).
 
 ## List components
 
@@ -38,7 +38,7 @@ Pass `ListView` its `items` as `{ id, value }` pairs, and a `renderItem`. Select
 
 To render a tree, nest items in [`children`](/reference/@gtkx/components/type-aliases/ListItem#children), and control the expanded rows with `expandedIds` and `onExpandedChange`.
 
-IDs give rows their identity. A row keeps its component state while its ID stays among the same siblings. A row that scrolls away unmounts and loses its state, so keep state that must last, such as a draft, outside the row.
+A row keeps its component state under its [`id`](/reference/@gtkx/components/type-aliases/ListItem#id). A row that scrolls away unmounts and loses that state, so keep state that must last, such as a draft, outside the row.
 
 To scroll to an item, pass the view from the component's `ref` and the item's ID to [`scrollToItem`](/reference/@gtkx/components/functions/scrollToItem).
 
