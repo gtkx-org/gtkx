@@ -11,7 +11,7 @@ const EXEC_RESERVED_CHARACTERS = /[\s"'\\><~|&;$*?#()`]/;
 
 const RESERVED_KEYS = new Map([
     ["DBusActivatable", "use `deploy.isDbusActivatable` instead"],
-    ["Version", "it names the desktop entry spec version, not the application's"],
+    ["Version", "it is the desktop entry spec version, not the application's"],
 ]);
 
 const quoteExecToken = (token: string): string => {

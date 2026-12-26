@@ -5,7 +5,7 @@ description: "Follow GObject properties, signals and list models from components
 
 # Native State
 
-<span id="settings"></span><span id="your-app-s-schema"></span><span id="the-settings-instance"></span><span id="reading-and-writing-a-key"></span><span id="binding-a-key-to-a-property"></span><span id="system-schemas"></span>Some state lives in native objects rather than in React: the dark style in `Adw.StyleManager`, the clipboard's contents, the user's preferences in [GSettings](/guide/settings). Props cover the objects JSX renders; these hooks cover everything else and the objects you hold through a ref.
+<span id="settings"></span><span id="your-app-s-schema"></span><span id="the-settings-instance"></span><span id="reading-and-writing-a-key"></span><span id="binding-a-key-to-a-property"></span><span id="system-schemas"></span>Some state is kept in native objects rather than in React: the dark style in `Adw.StyleManager`, the clipboard's contents, the user's preferences in [GSettings](/guide/settings). Props cover the objects JSX renders; these hooks cover everything else and the objects you hold through a ref.
 
 <span id="window-breakpoints"></span>[Adaptive Layouts](/guide/adaptive-layouts) covers layouts that follow the window's width, and <span id="tanstack-query"></span>[React Libraries](/guide/react-libraries) connects libraries such as TanStack Query to GTK.
 

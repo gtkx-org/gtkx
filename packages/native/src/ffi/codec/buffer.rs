@@ -3,17 +3,17 @@ use crate::handle::{DeclaredType, Handle, TypeName};
 
 #[derive(Debug, Clone)]
 pub struct BufferCodec {
-    /// Whether the instance a handle references changes hands with the call: a decoded one
+    /// Whether the instance a handle references changes ownership with the call: a decoded one
     /// becomes JavaScript's, and an encoded one must be JavaScript's and passes to the callee.
     pub ownership: Ownership,
     /// The name a library gives the pointer type, such as `Gst.ClockID`. A handle decoded through
-    /// the codec carries it, and only a handle that carries it encodes: not a handle of another
+    /// the codec has it, and only a handle that has it encodes: not a handle of another
     /// name or of none, and not a typed array.
     pub name: Option<TypeName>,
 }
 
 impl BufferCodec {
-    /// The pointer a handle references, refusing one that does not carry the codec's name.
+    /// The pointer a handle references, refusing one that does not have the codec's name.
     fn handle_ptr(&self, value: Unknown<'_>) -> anyhow::Result<*mut c_void> {
         let Some(expected) = &self.name else {
             return value::opaque_ptr(value, "buffer");
@@ -57,7 +57,7 @@ impl BufferCodec {
     }
 
     /// Passes the callee the instance an owned handle references and ends the handle, so passing
-    /// it again throws instead of handing C an instance it has already taken.
+    /// it again throws instead of giving C an instance it has already taken.
     fn hand_over(&self, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
         match value.get_type()? {
             ValueType::External => {

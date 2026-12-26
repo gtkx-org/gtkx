@@ -24,7 +24,7 @@ import type { ReactNode, RefObject } from "react";
  */
 type ListItem<T = unknown, I extends string = string> = {
     /**
-     * Stable identifier that names the item in selection, in expansion and in {@link findPosition}, which look for it
+     * Stable identifier for the item in selection, in expansion and in {@link findPosition}, which look for it
      * in every section and tree branch. Keep it unique in the whole view, not only among its siblings: GTKX logs a
      * warning in development when two items of the view share an id, and counts nested items once their row expands.
      * A row keeps its component state, selection and keyboard focus while its id stays among the same siblings, also
@@ -36,7 +36,7 @@ type ListItem<T = unknown, I extends string = string> = {
      * place, and the view keeps its scroll position. An id repeated among siblings pairs rows by their order.
      */
     id: I;
-    /** Payload handed to the cell renderer as `ListItemRenderArgs.item`. */
+    /** Payload passed to the cell renderer as `ListItemRenderArgs.item`. */
     value: T;
     /** Child items in an acyclic tree, read only as rows are drawn. */
     children?: ArrayProp<ListItem<T, I>> | undefined;
@@ -58,7 +58,7 @@ type ListItem<T = unknown, I extends string = string> = {
 type ListSection<S = unknown, T = unknown, I extends string = string> = {
     /** Stable identifier, unique among sections, used to track the section across updates. */
     id: string;
-    /** Payload handed to the section header renderer as `ListSectionRenderArgs.section`. */
+    /** Payload passed to the section header renderer as `ListSectionRenderArgs.section`. */
     value: S;
     /**
      * Items belonging to this section. A section without items shows no header, because a section of a GTK model holds
@@ -83,7 +83,7 @@ type ListItemRenderArgs<T> = {
 };
 
 /**
- * Properties applied to the row that carries one item: the Gtk.ListItem of a list or grid, or the
+ * Properties applied to the row that shows one item: the Gtk.ListItem of a list or grid, or the
  * Gtk.ColumnViewRow of a table. Neither is a widget, so these are the only handles they offer; anything
  * omitted falls back to the row's own default, which leaves the accessibility strings unset rather than
  * setting them to an empty string. A {@link ListItemFactory} in a column of a `GtkColumnView` applies them to the
@@ -166,7 +166,7 @@ type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
     itemClass?: (abstract new (...args: never[]) => T) | undefined;
     renderItem: ListItemRenderer<T>;
     /**
-     * Resolves the props of the row carrying one model object, such as its screen-reader label. In a list view, a
+     * Resolves the props of the row that shows one model object, such as its screen-reader label. In a list view, a
      * screen reader names a row only from these props, not from the content `renderItem` draws in it; grid and column
      * view cells without a label take their name from that content.
      */
@@ -267,7 +267,7 @@ type FlattenListModelOptions<S, T> = {
 /** Per-row properties shared by the collection views. */
 type RowPropsProps<T> = {
     /**
-     * Resolves the props of the row carrying one item, such as its screen-reader label. In a {@link ListView}, a
+     * Resolves the props of the row that shows one item, such as its screen-reader label. In a {@link ListView}, a
      * screen reader names a row only from these props, not from the content `renderItem` draws in it; a
      * {@link GridView} cell or {@link ColumnView} row without a label takes its name from that content.
      */
@@ -278,7 +278,7 @@ type RowPropsProps<T> = {
 type RecyclingProps = {
     /**
      * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another item renders
-     * its content again in place, without creating new widgets. State that belongs to the item must then live outside
+     * its content again in place, without creating new widgets. State that belongs to the item must then be kept outside
      * the cell. By default the content is keyed by its item's id, and a list item bound to another item mounts new
      * content with new widgets, which costs more when the view scrolls or its items are sorted often. In a
      * {@link ColumnView} it applies to every column.
@@ -450,7 +450,7 @@ type ExpansionProps<I extends string = string> = {
     defaultExpandedIds?: readonly ItemId<I>[] | undefined;
     /**
      * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or when
-     * `expandedIds` names a row that does not show expanded, because it cannot expand, a collapsed row hides it, or it
+     * `expandedIds` lists a row that does not show expanded, because it cannot expand, a collapsed row hides it, or it
      * has not loaded yet. Any other `expandedIds` change is not reported back, and neither is one that leaves the same
      * rows expanded.
      *
@@ -460,7 +460,7 @@ type ExpansionProps<I extends string = string> = {
     onExpandedChange?: ((ids: I[]) => void) | null | undefined;
     /**
      * Wording announced for the expander of every row that can expand, describing what activating it does.
-     * Omitting it leaves those expanders described only by the row they carry, and rows that cannot expand or
+     * Omitting it leaves those expanders described only by the row they contain, and rows that cannot expand or
      * that hide their expander are never described.
      */
     expanderDescriptions?: ExpanderDescriptions | null | undefined;
@@ -535,7 +535,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     ViewableItemsProps<I> &
     RowMenuProps<I> &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
-        /** Columns to render, in order; each carries its own cell renderer. */
+        /** Columns to render, in order; each has its own cell renderer. */
         columns: readonly ColumnViewColumn<T>[];
     };
 
@@ -558,7 +558,7 @@ type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & 
      */
     selectedId?: ItemId<I> | undefined;
     /**
-     * Called with the selected id when the user or the widget changes the selection, or when `selectedId` names an
+     * Called with the selected id when the user or the widget changes the selection, or when `selectedId` is the id of an
      * item that is not in the collection. The widget then shows another item, and this reports the id of that one.
      * Called with `null` when the collection becomes empty. Any other `selectedId` change is not reported back, and a
      * collection that is still empty reports nothing.
@@ -579,7 +579,7 @@ type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & 
     renderListItem?: ListItemRenderer<T> | null | undefined;
 };
 
-/** A drop-down-shaped widget's props with its model and factories swapped for the declarative collection props. */
+/** The props of a drop-down or a similar widget, with its model and factories swapped for the declarative collection props. */
 type DropDownWidgetProps<Widget, T, S, I extends string = string> = Omit<
     Widget,
     "model" | "factory" | "listFactory" | "headerFactory" | "defaultSelected" | keyof DropDownOwnProps<T, S, I>
@@ -726,7 +726,7 @@ type StatefulActionProps<T extends boolean | string = boolean | string> = Statef
 type TypedStatefulActionProps<S extends string> = StatefulActionBaseProps & {
     /** GVariant type string of the state, such as `"i"` or `"as"`; it cannot change while the action is rendered. */
     stateType: S;
-    /** State the action reports, in the JavaScript shape of `stateType`. */
+    /** State the action reports, as a JavaScript value of type `stateType`. */
     state: VariantInput<S>;
     /** Called with the state a menu item, a button or an activation requests; render it as `state` to accept it. */
     onStateChange?: ((state: VariantValue<S>) => void) | null | undefined;

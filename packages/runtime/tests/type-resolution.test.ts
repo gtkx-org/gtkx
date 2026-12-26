@@ -13,7 +13,7 @@ test("type registration functions resolve to their registered GTypes", () => {
     expect(resolveType(library, "g_bytes_get_type")).toBe(type);
 });
 
-test("type queries throw for a GType that names no registered type", () => {
+test("type queries throw for a GType that is not a registered type", () => {
     const unregistered = 0x1000_0000n;
     const bytes = resolveType(library, "g_bytes_get_type");
     const getTypeName = t.bind(library, "g_type_name", [t.gtype], t.string("borrowed"));

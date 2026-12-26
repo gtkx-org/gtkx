@@ -32,7 +32,7 @@ describe("gtkx codegen", () => {
 
     it.each([
         { name: "without a configuration file", config: null },
-        { name: "whose configuration names no application ID", config: { codegen: false } },
+        { name: "whose configuration sets no application ID", config: { codegen: false } },
     ])("tests a component library $name", async ({ config }) => {
         using project = createProject({ codegen: config === null });
         if (config === null) {
@@ -80,7 +80,7 @@ describe("gtkx codegen", () => {
 
     it.each([
         { name: "without a configuration file", config: null },
-        { name: "whose configuration names no application ID", config: { libraries: ["Gio-2.0"] } },
+        { name: "whose configuration sets no application ID", config: { libraries: ["Gio-2.0"] } },
     ])("generates bindings and documentation for a component library $name", async ({ config }) => {
         using project = createProject({ codegen: true });
         if (config === null) {
@@ -325,7 +325,7 @@ describe("gtkx codegen", () => {
         }
     });
 
-    it("hands signal handlers arrays without their lengths and dropped values under future.v3SignalHandlerArguments", async () => {
+    it("gives signal handlers arrays without their lengths and dropped values under future.v3SignalHandlerArguments", async () => {
         using project = createProject({ codegen: true, future: { v3SignalHandlerArguments: true } });
         project.write(
             "tests/signals.test.tsx",
@@ -336,7 +336,7 @@ describe("gtkx codegen", () => {
             import { GtkDrawingArea, GtkDropTarget } from "@gtkx/jsx/gtk";
             import { render, screen, userEvent } from "@gtkx/testing";
             import { expect, test } from "vitest";
-            test("hands an open handler the files and the hint", () => {
+            test("gives an open handler the files and the hint", () => {
                 const app = new Gio.Application({
                     applicationId: "org.gtkx.example.Viewer",
                     flags: Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.NON_UNIQUE,
@@ -349,7 +349,7 @@ describe("gtkx codegen", () => {
                 app.open([Gio.File.newForPath("/tmp/notes.txt")], "view");
                 expect(calls).toEqual([[[expect.any(Gio.File)], "view"]]);
             });
-            test("hands a drop handler the files that were dropped", async () => {
+            test("gives a drop handler the files that were dropped", async () => {
                 const value = new GObject.Value();
                 value.init(Gdk.FileList);
                 value.setBoxed(Gdk.FileList.newFromArray([Gio.File.newForPath("/tmp/notes.txt")]));

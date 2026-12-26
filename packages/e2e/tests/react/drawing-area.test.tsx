@@ -74,7 +74,7 @@ describe("a drawing area rendered from React", () => {
         expect(frames).toHaveLength(drawnFrames);
     });
 
-    it("hands the draw callback a Context whose target wraps as its concrete surface class", async () => {
+    it("gives the draw callback a Context whose target wraps as its concrete surface class", async () => {
         const frame = await drawOnce();
         expect(frame.cr).toBeInstanceOf(Context);
         expect(frame.status).toBe(Status.SUCCESS);

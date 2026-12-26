@@ -182,7 +182,7 @@ const shouldStripRuntime = (settings: DeploySettings, node: DeployNodeConfig, el
 
     warn(
         `Skipping \`strip\` on the bundled Node.js: it was built for ${settings.arch.node} and \`strip\` reads ` +
-            `only ${hostArchName()}. The ${settings.arch.node} packages carry an unstripped runtime.`,
+            `only ${hostArchName()}. The ${settings.arch.node} packages include an unstripped runtime.`,
     );
 
     return false;

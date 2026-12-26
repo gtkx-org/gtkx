@@ -66,7 +66,7 @@ Set the data directory before importing the store: its storage backend reads tha
 
 ## Drive the widgets
 
-Replace `tests/tasks.test.tsx` with these app-level checks. State reset now lives in `tests/setup.ts`:
+Replace `tests/tasks.test.tsx` with these app-level checks. State reset is now in `tests/setup.ts`:
 
 ```tsx [tests/tasks.test.tsx]
 import * as Gtk from "@gtkx/gi/gtk";

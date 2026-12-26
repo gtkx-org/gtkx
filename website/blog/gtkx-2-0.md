@@ -1,6 +1,6 @@
 ---
 title: "GTKX 2.0 is out"
-description: "GTKX 2.0 is the stable release of the 2.x line, with Adwaita bound by default, smaller production builds, GJS-shaped GObject APIs, Storybook, and an upgrade command."
+description: "GTKX 2.0 is the stable release of the 2.x line, with Adwaita bound by default, smaller production builds, GJS-style GObject APIs, Storybook, and an upgrade command."
 label: "GTKX 2.0"
 date: 2026-11-30
 image: /og.png
@@ -44,11 +44,11 @@ GTKX 1.6 previewed the 2.0 behaviors behind opt-in flags. In 2.0 they are the on
 
 ### Adwaita by default, smaller builds
 
-GTK and Adwaita are always bound, so `libraries` in `gtkx.config.ts` names only the extra namespaces an app uses. Generated classes register with their own definitions, and production builds keep only the bindings the app reaches. JSX elements come from per-namespace subpaths such as `@gtkx/jsx/gtk` and `@gtkx/jsx/adw`, and an asset is imported from where it lives with a `?resource`, `?icon`, `?font` or `?url` suffix; see [Assets](/guide/assets).
+GTK and Adwaita are always bound, so `libraries` in `gtkx.config.ts` lists only the extra namespaces an app uses. Generated classes register with their own definitions, and production builds keep only the bindings the app reaches. JSX elements come from per-namespace subpaths such as `@gtkx/jsx/gtk` and `@gtkx/jsx/adw`, and an asset is imported from its own path with a `?resource`, `?icon`, `?font` or `?url` suffix; see [Assets](/guide/assets).
 
-### GObject APIs in the shape of GJS
+### GObject APIs that follow GJS {#gobject-apis-in-the-shape-of-gjs}
 
-More of the GObject surface now takes the shape GJS gives it. Variants are built with `new GLib.Variant(signature, value)` and read with `deepUnpack()`, applications run with `application.runAsync(argv)`, record constructors call the record's native `new` constructor, `bindPropertyFull` takes GJS-style transforms, and constructing an object with an unknown property throws a `TypeError`. GJS examples now translate to GTKX with fewer changes.
+More of the GObject surface now works as in GJS. Variants are built with `new GLib.Variant(signature, value)` and read with `deepUnpack()`, applications run with `application.runAsync(argv)`, record constructors call the record's native `new` constructor, `bindPropertyFull` takes GJS-style transforms, and constructing an object with an unknown property throws a `TypeError`. GJS examples now translate to GTKX with fewer changes.
 
 ### Storybook
 

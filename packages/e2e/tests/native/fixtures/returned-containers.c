@@ -27,7 +27,7 @@ gboolean gtkx_returned_is_freed(void)
     return __asan_address_is_poisoned(recorded);
 }
 
-/* Sums the numbers of the array `produce` hands over, which it counts in its argument. */
+/* Sums the numbers of the array `produce` transfers, which it counts in its argument. */
 gdouble gtkx_returned_sum_owned(gdouble *(*produce)(gint *length))
 {
     gint length = 0;
@@ -39,7 +39,7 @@ gdouble gtkx_returned_sum_owned(gdouble *(*produce)(gint *length))
     return sum;
 }
 
-/* Whether `produce` handed over a record, which this frees. */
+/* Whether `produce` transferred a record, which this frees. */
 gboolean gtkx_returned_take_owned(gpointer (*produce)(void))
 {
     g_autofree gpointer record = produce();
@@ -61,7 +61,7 @@ void gtkx_returned_lend(void (*use)(gint64 *record))
     use(record);
 }
 
-/* Counts the entries of the table `produce` hands over. */
+/* Counts the entries of the table `produce` transfers. */
 guint gtkx_returned_count_owned(GHashTable *(*produce)(void))
 {
     g_autoptr(GHashTable) table = produce();

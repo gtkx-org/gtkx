@@ -7,7 +7,7 @@ description: "Edit and check the GTKX website, follow its house style, register 
 
 ## Edit and preview
 
-The VitePress site lives in `website/`. Run these commands from the repository root:
+The VitePress site is in `website/`. Run these commands from the repository root:
 
 ```bash
 pnpm nx run @gtkx/website:dev
@@ -32,7 +32,7 @@ Guide pages and tutorial chapters explain the architecture and show the common w
 
 Write each page for the reader who arrives at it. The Advanced pages are those in the groups Advanced Interfaces and Advanced Platform, and Advanced Packaging. Every other page covers what most apps need, and a task that few apps have goes on an Advanced page. An edge case goes into the JSDoc of the symbol it concerns, or into [Troubleshooting](/guide/troubleshooting) when a reader would search for its symptom. When you fix a bug, update the JSDoc rather than add a sentence to the guide. Leave out what an error message already says.
 
-Start a page with its purpose and prerequisites. Explain the GTKX-specific steps and link to reference details. Every page ends with a pager to the previous and next sidebar entries, so add a `## Next` section only when the reader's next step leaves the sidebar order, such as Getting Started pointing to the tutorial. Prefer complete, small examples over repeated API inventories. Package READMEs should identify the package, show installation or its intended entry point, and link to the matching guide and reference. Package descriptions and keywords should describe that package's role and relevant integrations.
+Start a page with its purpose and prerequisites. Explain the GTKX-specific steps and link to reference details. Every page ends with a pager to the previous and next sidebar entries, so add a `## Next` section only when the reader's next step leaves the sidebar order, such as Getting Started linking to the tutorial. Prefer complete, small examples over repeated API inventories. Package READMEs should identify the package, show installation or its intended entry point, and link to the matching guide and reference. Package descriptions and keywords should describe that package's role and relevant integrations.
 
 Describe observable behavior and explain its limits. Avoid unsupported performance claims and words such as "easy" or "simple" that substitute for explaining a task.
 
@@ -51,7 +51,7 @@ Before publishing documentation changes:
 
 ## Add or move pages
 
-Guide and tutorial pages live under their version's prefix: `website/guide` for the root version and `website/v1/guide` for `/v1`. Register them in `guideGroups` or `tutorialItems` in `website/.vitepress/versioning.ts`. The build rejects unlisted pages so versions cannot silently diverge. An archived version keeps the sidebar it shipped with: `guideGroupsByVersion` and `tutorialItemsByVersion` give it its own lists.
+Guide and tutorial pages are under their version's prefix: `website/guide` for the root version and `website/v1/guide` for `/v1`. Register them in `guideGroups` or `tutorialItems` in `website/.vitepress/versioning.ts`. The build rejects unlisted pages so versions cannot diverge unnoticed. An archived version keeps the sidebar it shipped with: `guideGroupsByVersion` and `tutorialItemsByVersion` give it its own lists.
 
 Contributor pages follow `main` independently of releases. Register them in a sidebar group in `website/.vitepress/contributing.ts`. They appear in every version's navigation, search, and `llms.txt` exports, and remain at `/contributing/` during promotion.
 
@@ -75,7 +75,7 @@ Regenerate the images after changing a pictured sample:
 pnpm nx run @gtkx/website:figures
 ```
 
-The target renders each sample with `@gtkx/testing` in Adwaita's light and dark styles and writes `website/public/figures/<name>-light.png` and `<name>-dark.png` at scale 2. Commit the images: the site build reads them and needs no display. The capture points `HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` at a temporary directory (`website/figures/setup.ts`), so samples that save data never read or write your own, and gives windows GNOME's default close-only title bar. It pins the interface font to Adwaita Sans 10 and the monospace font to Adwaita Mono, so the text does not depend on your desktop's font settings, and needs [Adwaita Sans and Adwaita Mono](https://gitlab.gnome.org/GNOME/adwaita-fonts), GNOME's interface fonts since GNOME 48, installed system-wide: without them every image changes. The website `typecheck` target checks the sample files, and checks them a second time with every `future` flag on, as a new project compiles them. The capture runs with those bindings too.
+The target renders each sample with `@gtkx/testing` in Adwaita's light and dark styles and writes `website/public/figures/<name>-light.png` and `<name>-dark.png` at scale 2. Commit the images: the site build reads them and needs no display. The capture sets `HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` to a temporary directory (`website/figures/setup.ts`), so samples that save data never read or write your own, and gives windows GNOME's default close-only title bar. It pins the interface font to Adwaita Sans 10 and the monospace font to Adwaita Mono, so the text does not depend on your desktop's font settings, and needs [Adwaita Sans and Adwaita Mono](https://gitlab.gnome.org/GNOME/adwaita-fonts), GNOME's interface fonts since GNOME 48, installed system-wide: without them every image changes. The website `typecheck` target checks the sample files, and checks them a second time with every `future` flag on, as a new project compiles them. The capture runs with those bindings too.
 
 Place the figure where the text says what the reader should see. Its two images follow the site theme, and the caption links the code:
 
@@ -126,7 +126,7 @@ Set `width` and `height` to the window size given in `record.test.tsx`.
 
 ## Brand assets
 
-The mark and the wordmark live in `website/public/`. Use these files instead of setting the name in text next to the mark.
+The mark and the wordmark are in `website/public/`. Use these files instead of setting the name in text next to the mark.
 
 | File                                                | Use                                                                                                                                                                   |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

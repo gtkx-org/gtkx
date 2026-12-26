@@ -10,7 +10,7 @@ We fix open issues ourselves unless one is labelled [`help wanted`](https://gith
 
 Please run what you submit. Before you open a pull request, build the change and see it work: run every code sample a documentation change adds, and the tests a code change touches. This applies however the change was written, AI tools included, and we will close a pull request whose author has not run it.
 
-If an AI tool wrote a commit, that commit should carry the tool's `Co-Authored-By` trailer, which most tools add by default. We will close a pull request whose AI-written commits lack it without review.
+If an AI tool wrote a commit, that commit should keep the tool's `Co-Authored-By` trailer, which most tools add by default. We will close a pull request whose AI-written commits lack it without review.
 
 ## Submit a focused change
 
@@ -24,7 +24,7 @@ Breaking removals require a warning in an earlier minor release. Renamed symbols
 
 A type correction that rejects code which compiled is a behavior change too, even when it only makes a type match what the library does. Put it behind a `v3` `future` flag, such as `v3NullableGetters`, and add the flag to `website/guide/upgrading-to-3.md`.
 
-A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. Give it a `minor` version plan and list what to change under "Removed in 2.N" in `website/guide/updating.md`. The advisory names the change too.
+A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. Give it a `minor` version plan and list what to change under "Removed in 2.N" in `website/guide/updating.md`. The advisory lists the change too.
 
 ## Add a version plan
 

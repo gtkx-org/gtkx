@@ -909,7 +909,7 @@ describe("gtkx build", () => {
                     name: "Recipes",
                     summary: "Packages a workspace package's schema",
                     categories: ["Utility"],
-                    description: ["An example application whose settings schema lives in a workspace package."],
+                    description: ["An example application whose settings schema is in a workspace package."],
                     developer: { id: "dev.gtkx", name: "GTKX" },
                     license: "MIT",
                     node: { source: "host" },
@@ -1617,7 +1617,7 @@ describe("gtkx build", () => {
         }
     });
 
-    it("hands the closures of a production bundle the classes their signatures declare", async () => {
+    it("gives the closures of a production bundle the classes their signatures declare", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         project.write("source.txt", "GTKX");

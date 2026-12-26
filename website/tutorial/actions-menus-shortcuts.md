@@ -33,7 +33,7 @@ The store's `create` action adds the note to the list at once and returns the na
 
 ## Menus
 
-The main menu sits at the end of the sidebar's header bar. `GMenu` describes it as data, and each item names the action it runs:
+The main menu sits at the end of the sidebar's header bar. `GMenu` describes it as data, and each item gives the action it runs:
 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/components/main-menu.tsx [src/components/main-menu.tsx]
 

@@ -51,7 +51,7 @@ const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: strin
 const isSetterNullable = (methods: GirFunction[], setterName: string | undefined): boolean | undefined =>
     methods.find((method) => method.name === setterName)?.parameters[0]?.nullable;
 
-/** The property's getter: the method it names as its getter, or the one that names it with `glib:get-property`. */
+/** The property's getter: the method it gives as its getter, or the one linked to it with `glib:get-property`. */
 const findGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefined => {
     const name = attr(node, "name");
     const getterName = attr(node, "getter");
@@ -63,7 +63,7 @@ const findGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefi
 
 /**
  * The getter whose type an untyped property takes. The scanner leaves out the `getter` of a property whose type it does
- * not know and keeps the attribute that names the getter's C function.
+ * not know and keeps the attribute with the getter's C function.
  */
 const findTypingGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefined => {
     const typeNode = getChild(node, "type");

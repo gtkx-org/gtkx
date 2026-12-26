@@ -44,13 +44,13 @@ The command supports Claude, Cursor, VS Code, and OpenCode project files while p
 
 Once `gtkx dev` is running, an agent can inspect the widget tree, query roles, names, labels, and text, click and type, fire a signal, and take a screenshot. These tools allow changes to be checked in the running app. The reference tools can search the generated API without a running window.
 
-A project can keep that surface small. `mcp.tools` accepts additive and subtractive glob patterns, and `mcp.readOnly` removes the tools that drive the application. Command-line flags override both for an editor that needs a narrower server. Tools also carry MCP read-only and destructive annotations, and screenshots can be written to disk without placing the image in the conversation until the client needs to inspect it. The [MCP guide](/v1/guide/mcp) covers every client and tool.
+A project can limit the tools it exposes. `mcp.tools` accepts additive and subtractive glob patterns, and `mcp.readOnly` removes the tools that drive the application. Command-line flags override both for an editor that needs a narrower server. Tools also have MCP read-only and destructive annotations, and screenshots can be written to disk without placing the image in the conversation until the client needs to inspect it. The [MCP guide](/v1/guide/mcp) covers every client and tool.
 
 ## Previewing 2.0 behavior {#_1-6-tells-you-exactly-what-2-0-will-change}
 
 The 1.6 migration plan makes the previewed behaviors unconditional in 2.0 and removes deprecated paths. Applications can adopt each flag independently and verify it on 1.6. The later beta also introduces changes outside those flags; the [current upgrade guide](/guide/upgrading-to-2) includes them.
 
-Every command that loads `gtkx.config.ts` now prints one grouped warning on stderr when future flags remain unset. The block names each flag, explains the behavior it changes, gives it a stable deprecation ID, and links to the new [Upgrading to 2.0](/v1/guide/upgrading-to-2) guide. It prints once for a given set of pending flags, so a dev server does not repeat it through every process it starts.
+Every command that loads `gtkx.config.ts` now prints one grouped warning on stderr when future flags remain unset. The block lists each flag, explains the behavior it changes, gives it a stable deprecation ID, and links to the new [Upgrading to 2.0](/v1/guide/upgrading-to-2) guide. It prints once for a given set of pending flags, so a dev server does not repeat it through every process it starts.
 
 Set one flag, run `tsc`, and fix the call sites its new type exposes. Resource imports are checked by the build instead, and the default-library flag asks for a manual application check because neither the typechecker nor the build can decide whether loading Adwaita was intended. A warning can be acknowledged temporarily through `deprecations.silence`, but it still counts as unset and still changes under 2.0.
 
@@ -65,7 +65,7 @@ export default defineConfig({
 });
 ```
 
-With the flag on, `libraries` names what the project needs in addition to GTK and Adwaita. A pinned GTK or Adwaita version remains pinned, while redundant default entries are reported so they can be removed. Packages built on Adwaita, including `@gtkx/components/adw`, `@gtkx/forms`, and `@gtkx/navigation`, no longer need every application to repeat the same library entry.
+With the flag on, `libraries` lists what the project needs in addition to GTK and Adwaita. A pinned GTK or Adwaita version remains pinned, while redundant default entries are reported so they can be removed. Packages built on Adwaita, including `@gtkx/components/adw`, `@gtkx/forms`, and `@gtkx/navigation`, no longer need every application to repeat the same library entry.
 
 Binding Adwaita changes generated types, package dependencies, and notices, but does not initialize or restyle an application by itself. That happens when code imports the generated Adwaita module, directly or through a package or the flat `@gtkx/jsx` entry. Turn the flag on, import the surface the application needs, and look at the running app. New scaffolds already opt into this behavior.
 
@@ -84,13 +84,13 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 const AnimatedLabel = animated(GtkLabel);
 ```
 
-The old `animated.GtkLabel` property form remains in 1.6 but is deprecated for 2.0. A dynamic use such as spreading `animated` or calling `Object.keys` has to retain every widget, and `gtkx build` names the file so the lost optimization is visible.
+The old `animated.GtkLabel` property form remains in 1.6 but is deprecated for 2.0. A dynamic use such as spreading `animated` or calling `Object.keys` has to retain every widget, and `gtkx build` prints the file so you can find the lost optimization.
 
 ## Also in 1.6
 
 Source-import discovery now skips every hidden directory rather than special-casing `.git` and `.gtkx`, so a schema or resource import in an editor cache or local scratch directory cannot leak into generated declarations or a build.
 
-The workspace now patches React Navigation's package exports instead of carrying a TypeScript path override. Type resolution consistently selects its published declarations, and GTKX's navigation package and example compile under the same configuration as their consumers.
+The workspace now patches React Navigation's package exports instead of using a TypeScript path override. Type resolution consistently selects its published declarations, and GTKX's navigation package and example compile under the same configuration as their consumers.
 
 The CLI's large codegen and deploy integration suites were split by user scenario and now exercise the built CLI in subprocesses. Coverage output is smaller and its SonarCloud job has more capacity; those changes do not alter application APIs, but they make the release path exercise what is actually published.
 
@@ -102,7 +102,7 @@ GTKX 1.6 has no application-facing runtime break by default. Upgrade every insta
 npm install @gtkx/cli@^1.6.0 @gtkx/react@^1.6.0
 ```
 
-Update the other `@gtkx/*` packages the application uses in the same command. The first CLI run may add the managed agent block and will report any future flags the project has not adopted. Work through those flags one at a time using the typechecker, build, or live application check named by the warning. Replace symbols tagged `Removed in v2` as well. This completes the changes previewed by 1.6. Before upgrading to 2.0, also check its [Node.js, ESM, and internationalization requirements](/guide/upgrading-to-2).
+Update the other `@gtkx/*` packages the application uses in the same command. The first CLI run may add the managed agent block and will report any future flags the project has not adopted. Work through those flags one at a time using the typechecker, build, or live application check given in the warning. Replace symbols tagged `Removed in v2` as well. This completes the changes previewed by 1.6. Before upgrading to 2.0, also check its [Node.js, ESM, and internationalization requirements](/guide/upgrading-to-2).
 
 ## What's next
 

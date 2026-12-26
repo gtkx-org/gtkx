@@ -73,7 +73,7 @@ const registerGeneratedCompletion = (
     return { completion: promise, weak: new WeakRef(callback) };
 };
 
-test("a call scoped callback runs once and hands its return value back to C", () => {
+test("a call scoped callback runs once and passes its return value back to C", () => {
     let calls = 0;
     const returned = Regress.testCallback(() => {
         calls += 1;
@@ -284,7 +284,7 @@ test("a generated async method releases its notified callback after completion",
     expect(weak.deref()).toBeUndefined();
 });
 
-test("an async ready callback handed to C is invoked from the main loop", async () => {
+test("an async ready callback passed to C is invoked from the main loop", async () => {
     const seen: [GObject.Object | null, string][] = [];
     Regress.testAsyncReadyCallback((source, result) => {
         seen.push([source, result instanceof Gio.AsyncResult ? "result" : typeof result]);
@@ -507,7 +507,7 @@ test("array callback arguments arrive without the lengths that size them", () =>
     }
 });
 
-test("a hash table callback receives the table it was handed", () => {
+test("a hash table callback receives the table it was passed", () => {
     const seen: [Map<string, number>][] = [];
     Regress.testHashTableCallback(
         new Map([

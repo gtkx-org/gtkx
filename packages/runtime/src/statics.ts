@@ -21,7 +21,7 @@ function defineStatics<T extends object, S extends Record<string, (...args: neve
 
 /**
  * Gives a generated enum, flags or error domain object the `__type__` GType field generated classes
- * carry, so the object can be passed wherever a GType is taken. The GType is resolved on first read,
+ * have, so the object can be passed wherever a GType is taken. The GType is resolved on first read,
  * which registers the type, and the field is non-enumerable so iterating the object still yields only
  * its members.
  *

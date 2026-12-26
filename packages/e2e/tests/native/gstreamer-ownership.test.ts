@@ -103,7 +103,7 @@ test("an entry joins a table of contents, and its wrapper ends with the referenc
     expect(() => toc.appendEntry(edition)).toThrow();
 });
 
-test("an entry the same call already uses cannot be handed over, and stays usable", () => {
+test("an entry the same call already uses cannot be transferred, and stays usable", () => {
     const edition = Gst.TocEntry.new(Gst.TocEntryType.EDITION, "edition");
 
     expect(() => edition.appendSubEntry(edition)).toThrow();

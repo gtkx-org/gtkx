@@ -22,7 +22,7 @@ type TabTypeBag<
     ParamList: ParamList;
     /** Optional navigator id. */
     NavigatorID: NavigatorID;
-    /** Shape of the navigator state. */
+    /** The navigator state. */
     State: TabNavigationState<ParamList>;
     /** Per-screen options. */
     ScreenOptions: TabNavigationOptions;

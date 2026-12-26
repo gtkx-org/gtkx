@@ -95,7 +95,7 @@ Debian installs the notices in its machine-readable copyright file. The other ta
 
 ## Customize a package
 
-Keep packaging adjustments in `deploy`. Flatpak permissions, extra files, system dependencies, maintainer scripts, and signing all belong there. Use `defineConfig` completion and the [configuration reference](/v1/reference/@gtkx/config/) for their exact shapes.
+Keep packaging adjustments in `deploy`. Flatpak permissions, extra files, system dependencies, maintainer scripts, and signing all belong there. Use `defineConfig` completion and the [configuration reference](/v1/reference/@gtkx/config/) for their exact types.
 
 Flatpak defaults permit display access and hardware rendering. Add network or filesystem access only when the application needs it; use the [Flatpak permission documentation](https://docs.flatpak.org/en/latest/sandbox-permissions.html) to choose `deploy.flatpak.finishArgs`.
 

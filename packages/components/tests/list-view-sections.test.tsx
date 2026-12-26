@@ -147,7 +147,7 @@ const selectedPositions = (ref: RefObject<Gtk.ListView | null>): number[] => {
     const model = ref.current?.getModel();
 
     if (!(model instanceof Gtk.MultiSelection)) {
-        throw new TypeError("Expected the list to carry a multi selection");
+        throw new TypeError("Expected the list to have a multi selection");
     }
 
     const selection = model.getSelection();
@@ -262,7 +262,7 @@ describe("ListView sections", () => {
         expect(ref.current?.getModel()).toHaveObjectProperty("nItems", 4);
     });
 
-    it("does not carry component state between reordered sections", async () => {
+    it("does not mix up component state between reordered sections", async () => {
         const ref = createRef<Gtk.ListView>();
         const draw = (groups: ListSection<string, Named>[]): ReactNode => (
             <ScrollWrapper>
@@ -360,7 +360,7 @@ describe("ListView sections", () => {
 });
 
 describe("ListView sectioned trees", () => {
-    it("expands the rows expandedIds names in any section", async () => {
+    it("expands the rows expandedIds lists in any section", async () => {
         const { ref, to } = await renderFixture({ groups: sections, expandedIds: ["p1"] });
         await expectRowTexts(ref, firstExpandedRows);
         await to({ groups: sections, expandedIds: ["p2"] });

@@ -122,7 +122,7 @@ const INSTRUCTIONS =
     "An error the app raises while handling an interaction, such as a render error or an exception from a signal " +
     "handler, comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as " +
     "it does for any uncaught error. An error from using a tool on the wrong widget, such as typing into a button " +
-    "or clicking one behind an open dialog, comes back only in the tool result, which names what blocks it or the " +
+    "or clicking one behind an open dialog, comes back only in the tool result, which says what blocks it or lists the " +
     "widget to target instead.";
 
 const APPLICATION_ID_DESCRIPTION =
@@ -171,7 +171,7 @@ const widgetPropsShape = {
         maxDepth:
             `How many levels of descendants to include: ${String(DEFAULT_SUBTREE_DEPTH)} by default, and 0 ` +
             `for the widget on its own. At most ${String(MAX_SUBTREE_WIDGETS)} widgets come back whatever ` +
-            "the depth, and any widget whose own direct children were left out carries a `hiddenChildren` count.",
+            "the depth, and any widget whose own direct children were left out has a `hiddenChildren` count.",
     }),
 };
 
@@ -193,7 +193,7 @@ const listAppsShape = {
         .boolean()
         .optional()
         .describe(
-            "If true, wait for at least one app to register before returning. Useful when app is still starting.",
+            "If true, wait for at least one app to register before returning. Use it while the app is still starting.",
         ),
     timeout: z.number().optional().describe("Timeout in milliseconds when waitForApps is true (default: 10000)"),
 };
@@ -225,7 +225,7 @@ const pressKeysShape = {
         widgetId:
             `${WIDGET_ID_DESCRIPTION} A widget that can take focus, or passes it to a child as a menu button ` +
             "does to its button, is focused first, as a user would before typing. One that cannot, such as the switch inside a switch row, leaves the window's focus where it " +
-            "is, and the result names the widget the keys went to and the nearest ancestor that can take focus to " +
+            "is, and the result identifies the widget the keys went to and the nearest ancestor that can take focus to " +
             "press the keys on instead. Omit " +
             "it to press the keys on the focused widget of the active window, or of the first window when none is " +
             "active.",
@@ -521,7 +521,7 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
                 "Find widgets by role, text, name, or label; `options` narrows a role by accessible name and by " +
                 "state, such as the selected rows of a list. Returns each match with its ID and the same " +
                 "fixed summary `gtkx_get_widget_props` returns, with no descendants: a match that has " +
-                "children carries `hiddenChildren`, the count of its direct children left out. Read a " +
+                "children has `hiddenChildren`, the count of its direct children left out. Read a " +
                 "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`. With " +
                 "`options.nonWidgets`, a role also finds accessible objects that are not widgets, such as a label's " +
                 "links or the items a canvas draws, which the widget tree leaves out; " +
@@ -645,7 +645,7 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "row is selected, an expander toggles its row's expansion, and a header sorts its column. A " +
                 "`GtkExpander` toggles only from its title, and a click outside an open menu or popover only closes " +
                 "it. A widget a pointer cannot reach, such as one behind an open dialog, is refused with an error " +
-                "naming what blocks it. A widget inside one that cannot receive pointer input, such as a tab " +
+                "saying what blocks it. A widget inside one that cannot receive pointer input, such as a tab " +
                 "overview title, is refused with the widget ID of the ancestor a pointer lands on instead; click " +
                 "that ID. The result says when nothing on the widget or its ancestors handled the click. Outside a " +
                 "session started with --headless, that includes widgets that handle clicks themselves, such as a " +
@@ -673,7 +673,7 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "of its ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
                 "what it shows under a user's pointer there. The widget's tooltip, if it has one, shows at once and " +
                 "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
-                "an open dialog is refused with an error naming the dialog.",
+                "an open dialog is refused with an error identifying the dialog.",
             inputSchema: widgetPointShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.hover", params, appTimeout);
@@ -690,8 +690,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "not submit; use `gtkx_press_keys` with {Enter} to activate an entry. Typing replaces text that " +
                 "is already selected, as it does for a user: GTK selects an entry's whole text when focus moves " +
                 "into it, such as when a dialog opens on it. Pass `clear` with the full text to set a value. A " +
-                "widget behind an open dialog is refused with an error naming the dialog, and typing while " +
-                "`gtkx_press_keys` holds a modifier is refused with an error naming it.",
+                "widget behind an open dialog is refused with an error identifying the dialog, and typing while " +
+                "`gtkx_press_keys` holds a modifier is refused with an error listing it.",
             inputSchema: typeShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.type", params, appTimeout);
@@ -709,9 +709,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "such as `{Control>}s{/Control}` run the actions bound to them. Keys reach the widget's own key " +
                 "bindings first, such as arrows in a list or slider; otherwise {Tab}, `{Shift>}{Tab}{/Shift}` and " +
                 "arrows move focus between widgets. {Space} or {Enter} also selects or activates GTK's own " +
-                "widgets, such as a color chooser's swatches. The result names the keys that nothing on the " +
+                "widgets, such as a color chooser's swatches. The result lists the keys that nothing on the " +
                 "widget or its ancestors handled. A modifier pressed with `{Control>}` stays held across calls " +
-                "until released with `{/Control}`, and the result names the modifiers left held. Use `gtkx_type` " +
+                "until released with `{/Control}`, and the result lists the modifiers left held. Use `gtkx_type` " +
                 "to enter text in an editable widget. A terminal, a web view or another widget that reads key events " +
                 "itself receives keys only when the app sets `future.v3RealKeyEvents` in gtkx.config.ts.",
             inputSchema: pressKeysShape,
@@ -738,7 +738,7 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "middle button, and `[MouseLeft]` clicks like `gtkx_click`. In a session started with --headless, a " +
                 "click also opens the menus of text fields, terminals and other widgets that handle it themselves. Hold a button with `[MouseRight>]` " +
                 "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
-                "its center. A widget behind an open dialog is refused with an error naming the dialog.",
+                "its center. A widget behind an open dialog is refused with an error identifying the dialog.",
             inputSchema: pointerShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.pointer", params, appTimeout);

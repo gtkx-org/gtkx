@@ -49,7 +49,7 @@ type PageRecord = {
     screenKey: string;
     /** Contexts the mounted screen is wrapped in, which stay the same so that it stays mounted. */
     contexts: readonly Context<unknown>[] | undefined;
-    /** The scene last handed to the home by a navigator that is not the home itself. */
+    /** The scene last passed to the home by a navigator that is not the home itself. */
     scene: TabScene | undefined;
     /** Renders a scene in the home. */
     show: ((scene: TabScene) => void) | undefined;
@@ -117,7 +117,7 @@ const holdPage = (store: PageStore, record: PageRecord): void => {
     }
 };
 
-/** Sets how the home of the tab renders the scenes that navigators hand to it. */
+/** Sets how the home of the tab renders the scenes that navigators pass to it. */
 const setOutlet = (record: PageRecord, show: (scene: TabScene) => void): void => {
     record.show = show;
 
@@ -126,7 +126,7 @@ const setOutlet = (record: PageRecord, show: (scene: TabScene) => void): void =>
     }
 };
 
-/** Hands the scene of the tab to its home, unless the navigator that holds the tab is the home. */
+/** Passes the scene of the tab to its home, unless the navigator that holds the tab is the home. */
 const showScene = (record: PageRecord, scene: TabScene): void => {
     record.contexts ??= [...scene.contexts.keys()];
 

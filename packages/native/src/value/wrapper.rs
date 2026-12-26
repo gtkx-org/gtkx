@@ -361,7 +361,7 @@ pub unsafe fn bound_handle(
 ) -> Option<Unknown<'_>> {
     // SAFETY: the caller passes a live object on the thread `install` ran on, so its qdata holds
     // the `Rc` this thread installed, and nothing replaces or steals it before this returns. The
-    // qdata lives on the object itself, so an object that reuses a freed one's address starts
+    // qdata is on the object itself, so an object that reuses a freed one's address starts
     // without it.
     let handle = unsafe { handle_qdata(gobject)?.as_ref() };
     reference_value(env.raw(), handle.napi_ref.get())?;
@@ -388,7 +388,7 @@ fn release_outgoing_ref(napi_ref: sys::napi_ref, was_strong: bool) {
 /// `gobject` must be a non-null pointer to a live `GObject`, and the caller must hold a strong
 /// reference to it across the call, as `g_object_add_toggle_ref` requires. `napi_ref` must be a
 /// live reference created in the Node environment installed on the current thread, with one
-/// reference count handed over to the wrapper when `is_retained` and none otherwise, and
+/// reference count transferred to the wrapper when `is_retained` and none otherwise, and
 /// `bound_ref` a live reference with no count in the same environment: the caller must not delete
 /// either, `schedule_cleanup` does. The call must happen on the thread the Node environment is
 /// installed on, since it stores a non-`Send` `Rc` in the object's qdata and registers a toggle
@@ -464,8 +464,8 @@ pub unsafe fn schedule_cleanup(
         handle.bound_ref.set(std::ptr::null_mut());
         handle.wrapper_strong.set(false);
     }
-    // SAFETY: the caller hands over the two references `install` received for `generation`,
-    // which nothing else deletes, and the handle no longer names them once its generation matched.
+    // SAFETY: the caller transfers the two references `install` received for `generation`,
+    // which nothing else deletes, and the handle no longer refers to them once its generation matched.
     unsafe {
         sys::napi_delete_reference(env, napi_ref);
         sys::napi_delete_reference(env, bound_ref);
@@ -764,7 +764,7 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
 /// Instances of registered classes go first, in the order they were first wrapped, so their
 /// overrides still find the objects their JavaScript state holds, such as those their constructors
 /// created. The others go newest first, so each goes before the objects that existed when
-/// JavaScript got it, which it may depend on, as an object a view hands to JavaScript can depend on
+/// JavaScript got it, which it may depend on, as an object a view passes to JavaScript can depend on
 /// state the view owns.
 /// An instance of a registered class that native code references keeps the objects its fields hold,
 /// which `find_field_objects` returns for its wrapper, until it is finalized. Those of instances

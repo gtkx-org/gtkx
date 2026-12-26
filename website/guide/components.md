@@ -42,7 +42,7 @@ Keep state that must last, such as a draft, outside the row: a row that scrolls 
 
 To scroll to an item, pass the view from the component's `ref` and the item's ID to [`scrollToItem`](/reference/@gtkx/components/functions/scrollToItem).
 
-To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
+To group rows under headers, pass `sections` in place of `items`: each `ListSection` has a `data` array of items, and `renderHeader` draws the header above each group.
 
 A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#shouldsticktoend) to stay at its newest row while rows arrive. [`shouldStickToStart`](/reference/@gtkx/components/type-aliases/StickToStartProps#shouldsticktostart) does the same for the first row.
 

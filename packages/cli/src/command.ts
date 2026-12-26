@@ -33,7 +33,7 @@ const withSubCommands = <T extends ArgsDef>(
     return {
         ...command,
         /* TODO: citty runs a command's own `run` after the subcommand it dispatched, so `run` is skipped when the
-         * first argument names a subcommand; `withKnownArgs` rejects anything before that name. Remove once citty
+         * first argument is a subcommand; `withKnownArgs` rejects anything before that name. Remove once citty
          * skips it itself.
          * https://github.com/gtkx-org/gtkx/issues/2040
          */

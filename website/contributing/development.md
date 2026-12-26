@@ -87,13 +87,13 @@ For only the root bindings, TypeScript declarations, and widget reference:
 pnpm nx run gtkx:codegen
 ```
 
-The `bindings` target runs the compiled generator with `gtkx.config.base.ts`. It depends only on the generator's build; renderer metadata lives in the config package so React does not need to build first. Packages that consume generated bindings depend on this target explicitly. The public `codegen` target runs the built CLI and also refreshes `.gtkx/reference`.
+The `bindings` target runs the compiled generator with `gtkx.config.base.ts`. It depends only on the generator's build; renderer metadata is in the config package so React does not need to build first. Packages that consume generated bindings depend on this target explicitly. The public `codegen` target runs the built CLI and also refreshes `.gtkx/reference`.
 
 `pnpm codegen` bypasses Nx task-result caching so explicit regeneration also refreshes the generated blocks in `AGENTS.md` and `CLAUDE.md`. These files can contain developer-owned instructions and are never restored from a shared cache. Dependency builds use cached binding and reference outputs during ordinary CI tasks.
 
 Workspace scripts run directly with Node's TypeScript support where possible. Scripts that load generated bindings run with `node --import ./scripts/register-workspace-loader.ts` from the repository root. This preload registers `tsx` and applies the shared TypeScript path aliases to imports inside generated packages under `node_modules`. Generated bindings and handwritten code then resolve to the same workspace modules. Vitest uses the same aliases.
 
-Each application example has its own configuration and codegen target. Its build and development targets refresh project declarations and reuse the workspace bindings. Generated bindings live in the root `node_modules/.gtkx`, with package links under `node_modules/@gtkx`; generated widget reference pages live in the root `.gtkx/reference`.
+Each application example has its own configuration and codegen target. Its build and development targets refresh project declarations and reuse the workspace bindings. Generated bindings are in the root `node_modules/.gtkx`, with package links under `node_modules/@gtkx`; generated widget reference pages are in the root `.gtkx/reference`.
 
 Change the generator, configuration, or source metadata when correcting generated behavior, then regenerate. Editing a generated output alone will be lost on the next run. For widget work, read `.gtkx/reference/index.md` to find the available element props, signals, and methods. [Configuration and Codegen](/guide/configuration-and-codegen) covers the application's view of these outputs.
 
@@ -125,7 +125,7 @@ Use Ctrl+C to stop the development session and release its headless resources. U
 
 ## Change native code
 
-Rust source lives in `packages/native/src`. Formatting and sanitizers use the nightly pinned in [packages/native/tools/rust-toolchain.toml](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/rust-toolchain.toml). After `pnpm install`, install that toolchain from the repository root:
+Rust source is in `packages/native/src`. Formatting and sanitizers use the nightly pinned in [packages/native/tools/rust-toolchain.toml](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/rust-toolchain.toml). After `pnpm install`, install that toolchain from the repository root:
 
 ```bash
 (cd packages/native/tools && rustup show)
@@ -147,7 +147,7 @@ Start the site from the repository root:
 pnpm nx run @gtkx/website:dev
 ```
 
-`@gtkx/website:preview` builds the site and serves the production output. Prose lives in Markdown; navigation, versioning, and theme behavior live in `website/.vitepress`. [Maintaining Documentation](/contributing/documentation) covers style, generated API pages, and page registration; [Publishing Releases](/contributing/releases#documentation-versions) covers version manifests and promotion.
+`@gtkx/website:preview` builds the site and serves the production output. Prose is in Markdown; navigation, versioning, and theme behavior are in `website/.vitepress`. [Maintaining Documentation](/contributing/documentation) covers style, generated API pages, and page registration; [Publishing Releases](/contributing/releases#documentation-versions) covers version manifests and promotion.
 
 ## Prepare a change for review
 

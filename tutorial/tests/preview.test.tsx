@@ -14,7 +14,7 @@ it("renders each Markdown heading as a heading", async () => {
     }
 });
 
-it("hands an activated link to its callback", async () => {
+it("passes an activated link to its callback", async () => {
     const links: string[] = [];
     await render(
         <Links

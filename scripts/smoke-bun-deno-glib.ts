@@ -1,6 +1,6 @@
 /**
  * Run by Bun and Deno from `smoke-bun-deno.ts`: dispatches two idle sources, the first of which
- * queues a chain of microtasks that must run before the second, which must hand a critical it logs
+ * queues a chain of microtasks that must run before the second, which must pass a critical it logs
  * to a JavaScript log writer, and a timeout source, then an idle a JavaScript timer attaches while
  * GLib waits. An idle source must then still run while a timeout above idle priority calls
  * JavaScript and a JavaScript task keeps the event loop busy, and with only that timeout left, GLib

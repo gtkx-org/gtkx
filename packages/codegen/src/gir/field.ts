@@ -55,7 +55,7 @@ const anonymousMemberFromNode = (node: RawNode, isUnion: boolean, context: Parse
 });
 
 /**
- * Parses the fields of a record or union. `owner`, the record's C type, names the parameters of its callback fields in
+ * Parses the fields of a record or union. `owner`, the record's C type, identifies the parameters of its callback fields in
  * the override tables.
  */
 const collectFields = (node: RawNode, context: ParseContext, owner: string | undefined): GirField[] =>

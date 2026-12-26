@@ -1185,7 +1185,7 @@ test.each([
         writeBack: (box: SharedBox, index: number) => (index === 1 ? null : box),
         expected: [0, -1, 2],
     },
-])("an inout boxed callback $action the box it is handed", async ({ writeBack, expected }) => {
+])("an inout boxed callback $action the box it is passed", async ({ writeBack, expected }) => {
     const seen: unknown[] = [];
     const kept = expected.filter((value) => value !== -1).length;
     fillBoxList();
@@ -1211,7 +1211,7 @@ test.each([
     expect(await didSettle(() => sharedBoxesAlive() === 0)).toBe(true);
 });
 
-test("an inout object callback keeps, replaces or removes the object it is handed, and the object it removes is released", async () => {
+test("an inout object callback keeps, replaces or removes the object it is passed, and the object it removes is released", async () => {
     const visitHeld = t.fn(library, "gtkx_callback_object_visit_held", {
         args: [{ type: t.callback([t.ref(t.object("full"), true)], t.void, { scope: "call" }) }],
         returns: t.void,
@@ -1299,7 +1299,7 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
             writeBack: (meta: ListMeta, index: number) => (index === 1 ? null : meta),
             expected: [0, -1, 2],
         },
-    ])("$action the struct it is handed while the box has no other reference", ({ writeBack, expected }) => {
+    ])("$action the struct it is passed while the box has no other reference", ({ writeBack, expected }) => {
         const box = newOwner(7);
         const counts: number[] = [];
         const seen: unknown[] = [];
@@ -1324,7 +1324,7 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
     test.each([
         { source: "another struct its list keeps", other: () => metaListGet(2) },
         { source: "a struct JavaScript owns", other: () => fromNative(listMeta, alloc(16)) },
-    ])("refuses $source in place of the struct it is handed", ({ other }) => {
+    ])("refuses $source in place of the struct it is passed", ({ other }) => {
         const box = newOwner(7);
         fillMetaList();
 

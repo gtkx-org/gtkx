@@ -65,7 +65,7 @@ impl ConstructProperties {
 }
 
 /// Everything here speaks `GObject`: the constructor, the construction reference and the wrapper
-/// the instance carries. A classed, instantiatable type is not enough, since a `GParamSpec` is both
+/// the instance has. A classed, instantiatable type is not enough, since a `GParamSpec` is both
 /// and its class is not a `GObjectClass`, so reading properties out of it is a type confusion.
 fn ensure_instantiable(type_: glib::Type) -> Result<()> {
     if !type_.is_a(glib::Type::OBJECT) {
@@ -168,8 +168,8 @@ fn finish_construction<'env>(
 /// `registerClass` binds them from its `instance_init`, before `constructed` runs, so a
 /// `constructed` override already sees a fully usable wrapper; any other type binds them once
 /// construction has returned. An abstract `gtype` is rejected before anything is constructed.
-/// When construction hands back an instance that already carries a
-/// wrapper — it reached JavaScript and was wrapped before `g_object_new` returned — that existing
+/// When construction returns an instance that already has a wrapper, because it
+/// reached JavaScript and was wrapped before `g_object_new` returned, that existing
 /// wrapper is returned instead of binding `wrapper`, so the caller can adopt it; otherwise the
 /// call returns `null`.
 #[allow(clippy::needless_pass_by_value)]

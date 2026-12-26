@@ -23,7 +23,7 @@ const springsDemo: Demo = {
     description:
         "One useSpring fades and slides the card, an AnimatedLabel built by calling the animated wrapper " +
         "on GtkLabel, between two targets. The preset row switches the spring's config among the exported " +
-        "presets (default, gentle, wobbly, stiff, slow, molasses) — pick a preset, then toggle the card to see " +
+        "presets (default, gentle, wobbly, stiff, slow, molasses). Pick a preset, then toggle the card to see " +
         "its character.",
     component: SpringsDemo,
 };

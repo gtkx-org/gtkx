@@ -29,7 +29,7 @@ type DrawerTypeBag<
     ParamList: ParamList;
     /** Optional navigator id. */
     NavigatorID: NavigatorID;
-    /** Shape of the navigator state. */
+    /** The navigator state. */
     State: DrawerNavigationState<ParamList>;
     /** Per-screen options. */
     ScreenOptions: DrawerNavigationOptions;

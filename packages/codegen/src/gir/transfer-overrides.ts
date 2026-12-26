@@ -20,7 +20,7 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      */
     ["g_unicode_canonical_decomposition", "full"],
     /* TODO: Own the new animation these constructors return until libadwaita annotates them as transfer full.
-     * Remove once every libadwaita release GTKX supports carries the annotation.
+     * Remove once every libadwaita release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1370
      */
     ["adw_spring_animation_new", "full"],
@@ -37,7 +37,7 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      */
     ["gdk_surface_destroy:surface", "full"],
     ["gdk_window_destroy:window", "full"],
-    /* These functions hand over a GPtrArray without a free function, so its elements are the caller's to release.
+    /* These functions transfer a GPtrArray without a free function, so its elements are the caller's to release.
      */
     ["gi_marshalling_tests_gptrarray_utf8_full_inout:parray_", "full"],
     ["gi_marshalling_tests_gptrarray_utf8_full_out:parray_", "full"],
@@ -104,7 +104,7 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["gst_mini_object_take:newdata", "full"],
     ["gst_rtcp_buffer_new_take_data:data", "full"],
     /* gst_buffer_foreach_meta lends the callback each meta its buffer keeps, and frees the one the callback clears
-     * itself, but its metadata hands the meta over.
+     * itself, but its metadata transfers the meta.
      */
     ["GstBufferForeachMetaFunc:meta", "none"],
     /* Unregistering frees the registration handle, but its metadata only lends it.

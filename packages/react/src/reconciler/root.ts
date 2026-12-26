@@ -12,7 +12,7 @@ import { flushQueuedNotifies } from "./signals.js";
 
 type OpaqueRoot = { [opaqueRoot]: true };
 
-/** Error info handed to a caught-error callback, naming the error boundary that stopped the error. */
+/** Error info passed to a caught-error callback, with the error boundary that stopped the error. */
 type CaughtErrorInfo = ErrorInfo & {
     /** The error boundary that caught the error, or `null` when that boundary is not a class component. */
     errorBoundary?: Component<unknown> | null | undefined;
@@ -23,7 +23,7 @@ type RootOptions = {
     /**
      * Called for an error no error boundary caught while React rendered or committed the tree, including one from a
      * write to an element already on screen that GTKX makes once the commit is in place. When such a write sets a
-     * prop, the error names the element and the prop, and one the write raised without naming them is its `cause`.
+     * prop, the error identifies the element and the prop, and one the write raised without them is its `cause`.
      * The error is rethrown when this is omitted, with the component stack at the end of its `stack`.
      */
     onUncaughtError?: ((error: unknown, errorInfo: ErrorInfo) => void) | undefined;

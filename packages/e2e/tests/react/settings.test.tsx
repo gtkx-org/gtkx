@@ -537,7 +537,7 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         expect(isWatched(secondProvided)).toBe(false);
     });
 
-    it("keeps its children mounted when its schema names another path", async () => {
+    it("keeps its children mounted when its schema has another path", async () => {
         const firstPath = "/com/gtkx/test/useSetting/mounted/first/";
         const secondPath = "/com/gtkx/test/useSetting/mounted/second/";
         const first = await renderSettings(profile.id, firstPath);
@@ -857,7 +857,7 @@ describe("SettingsProvider (schema sources)", () => {
         return Gio.SettingsSchemaSource.newFromDirectory(dir, Gio.SettingsSchemaSource.getDefault());
     };
 
-    it("looks the schema up in the source the schema object carries", async () => {
+    it("looks the schema up in the source the schema object has", async () => {
         using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
         const sourced = {
             id: "com.gtkx.test.source",
@@ -942,7 +942,7 @@ describe("SettingsProvider (backends)", () => {
 });
 
 describe("schema imports (ranges)", () => {
-    it("carries the range of each key that has one, as GSettings reports it", () => {
+    it("has the range of each key that has one, as GSettings reports it", () => {
         const settingsSchema = lookupSettingsSchema(ranged);
         const reported = Object.keys(ranged.keys).flatMap((key) => {
             const [kind, bounds] = settingsSchema.getKey(key).getRange().recursiveUnpack() as [string, unknown];

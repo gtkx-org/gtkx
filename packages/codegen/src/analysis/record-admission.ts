@@ -176,7 +176,7 @@ const reachValue = (reach: Reach, ref: TypeId | undefined): void => {
     }
 };
 
-/** Marks the records a callable the application implements receives, and when declaring, every record it names. */
+/** Marks the records a callable the application implements receives, and when declaring, every record it mentions. */
 const reachImplemented = (reach: Reach, callable: GirCallable): void => {
     if (reach.isDeclaring) {
         reachValue(reach, callable.returnValue.type);
@@ -189,7 +189,7 @@ const reachImplemented = (reach: Reach, callable: GirCallable): void => {
     }
 };
 
-/** Marks the records a callback the application holds hands back, and when declaring, every record it names. */
+/** Marks the records a callback the application holds returns, and when declaring, every record it mentions. */
 const reachCallbackValue = (reach: Reach, callable: GirCallable): void => {
     reachValue(reach, callable.returnValue.type);
 
@@ -199,7 +199,7 @@ const reachCallbackValue = (reach: Reach, callable: GirCallable): void => {
 };
 
 /**
- * Marks the records a call hands back and those the callbacks it takes receive, and when declaring, those it accepts in
+ * Marks the records a call returns and those the callbacks it takes receive, and when declaring, those it accepts in
  * place of `null`, which keep the call's signature whole.
  */
 const reachCalled = (reach: Reach, callable: GirFunction): void => {
@@ -390,7 +390,7 @@ const reachTypes = (
 /**
  * The records and handles an application can obtain when calls may take only `passable` records: grown from the
  * records it can construct or receive in a `GObject.Value`, through the calls whose required records and handles it
- * already obtains, until no further call hands out another, so two records whose calls only hand out each other stay
+ * already obtains, until no further call returns another, so two records whose calls only return each other stay
  * out.
  */
 const obtainableTypes = (
@@ -410,9 +410,9 @@ const obtainableTypes = (
 };
 
 /**
- * Narrows the records the calls may take until it reaches the records the remaining calls hand out: a call that takes
- * a record the bindings leave out, or requires a record or handle no application can obtain, is not bound, so it hands
- * out nothing either.
+ * Narrows the records the calls may take until it reaches the records the remaining calls return: a call that takes
+ * a record the bindings leave out, or requires a record or handle no application can obtain, is not bound, so it returns
+ * nothing either.
  */
 const collectAdmission = (library: Library): Admission => {
     const interfaceStructs = interfaceTypeStructs(library);
@@ -456,8 +456,8 @@ const admissionFor = (library: Library): Admission => {
 
 /**
  * Whether the bindings declare a record. They leave out a record without fields and an interface's type struct when no
- * application can obtain one: it has no GType, which a `GObject.Value` can carry, it cannot be constructed and has no
- * static functions, and no generated function, method, signal, virtual method, property or field hands one out in any
+ * application can obtain one: it has no GType, which a `GObject.Value` can hold, it cannot be constructed and has no
+ * static functions, and no generated function, method, signal, virtual method, property or field returns one in any
  * namespace, nor does a generated call accept one in place of `null`. Every other record stays, including a struct
  * with fields that no application can obtain.
  */

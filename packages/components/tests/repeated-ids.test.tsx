@@ -44,7 +44,7 @@ describe.each(views)("a %s given two items with one id", (name, View) => {
         </ScrollWrapper>
     );
 
-    it("warns once per id in development, naming itself and the id", async () => {
+    it("warns once per id in development, giving its own name and the id", async () => {
         const stderr = observeStderr();
         const { rerender } = await render(draw(leaves("groceries", "ideas")));
         expect(stderr).not.toHaveBeenCalled();

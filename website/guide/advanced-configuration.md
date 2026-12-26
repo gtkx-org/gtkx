@@ -9,7 +9,7 @@ These recipes extend [Configuration and Codegen](/guide/configuration-and-codege
 
 ## Libraries that you build yourself
 
-To bind a library that you build alongside the app, list it in `libraries` and point [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) at the directory that holds its GIR file. `gtkx dev` restarts the app when that file changes.
+To bind a library that you build alongside the app, list it in `libraries` and set [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) to the directory that holds its GIR file. `gtkx dev` restarts the app when that file changes.
 
 When the app runs, the dynamic linker loads the library by the name that its GIR file records. Install the library, or set `LD_LIBRARY_PATH` to its build directory for `gtkx dev`, Vitest and the built app, as `meson devenv` does. [Libraries of your own](/guide/advanced-packaging#libraries-of-your-own) shows how a package ships it.
 
@@ -73,7 +73,7 @@ export const HelpPage = () => (
 
 ## Load plugins from outside the project
 
-An app can load modules that are not part of its project, such as plugins in the user's configuration directory. A plugin cannot import `react` or `@gtkx/jsx` by name, because Node.js looks for packages beside the plugin, and a built app carries its copies inside its bundle. Have it export a function that receives them instead:
+An app can load modules that are not part of its project, such as plugins in the user's configuration directory. A plugin cannot import `react` or `@gtkx/jsx` by name, because Node.js looks for packages beside the plugin, and a built app bundles its own copies. Have it export a function that receives them instead:
 
 ```js [~/.config/tasks/plugins/clicks.js]
 export default ({ React, gtk }) =>

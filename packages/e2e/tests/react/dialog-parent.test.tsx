@@ -45,7 +45,7 @@ const Asking = ({ host, dialog }: { host: Gtk.Widget | null; dialog: RefObject<A
 );
 
 describe("the parent of a dialog", () => {
-    it("names the window that a dialog of another root presents over", async () => {
+    it("reports the window that a dialog of another root presents over", async () => {
         const [view] = await renderTabViews(["Main"]);
         const host = new Adw.Bin();
         const dialog = createRef<Adw.Dialog>();

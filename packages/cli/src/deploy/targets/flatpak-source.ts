@@ -206,7 +206,7 @@ const assertInsideProject = (settings: DeploySettings, installed: InstalledFile)
 
     throw new Error(
         `Cannot install "${installed.destination}" from "${installed.source}": a source-mode manifest builds from ` +
-            `your git checkout, so every file it installs has to live inside ${settings.paths.root} and be committed. ` +
+            `your git checkout, so every file it installs has to be inside ${settings.paths.root} and be committed. ` +
             "Move it into the project, or drop it from the source build.",
     );
 };

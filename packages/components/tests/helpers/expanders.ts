@@ -10,7 +10,7 @@ const listRowByName = (name: string): Gtk.TreeListRow => {
     const row = expanderNamed(name).getListRow();
 
     if (row === null) {
-        throw new TypeError("Expected the expander to carry a tree list row");
+        throw new TypeError("Expected the expander to have a tree list row");
     }
 
     return row;

@@ -9,7 +9,7 @@ import type { BoundCustomQueries, DebugUtilities, QueryFamilies, QueryMap } from
  */
 type BoundQueries = QueryFamilies<[]>;
 /**
- * The global screen object's shape: built-in queries scoped to the current
+ * The type of the global screen object: built-in queries scoped to the current
  * toplevels, plus debug utilities.
  */
 type Screen = BoundQueries & DebugUtilities;

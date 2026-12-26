@@ -54,7 +54,7 @@ const DEFAULT_INDENT = "  ";
 const CatalogsSchema = z.looseObject({ catalogs: z.record(z.string(), z.unknown()).optional() }).nullable();
 
 /**
- * The range operator of a spec that names one registry version, or null for other specs, such as `workspace:`,
+ * The range operator of a spec that selects one registry version, or null for other specs, such as `workspace:`,
  * `catalog:`, `file:`, a dist-tag or a range that combines several versions.
  */
 const getRangeOperator = (spec: string): string | null => {

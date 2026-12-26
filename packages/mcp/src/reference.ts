@@ -268,7 +268,7 @@ const apiDocsResult = async (
     const result = await reference.lookup(args.symbol, args.kind);
 
     if (result.outcome === "notFound") {
-        return textError(`No symbol named "${args.symbol}". Use \`gtkx_search_api\` to find the right name.`);
+        return textError(`No symbol named "${args.symbol}". Use \`gtkx_search_api\` to look up the name.`);
     }
 
     if (result.outcome === "ambiguous") {

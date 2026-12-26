@@ -32,7 +32,7 @@ pub const LENT_MEMORY: &str =
 pub const RELEASED_HANDLE: &str = "the value was released early, such as by `[Symbol.dispose]()`, a `using` declaration or a call that took it over, so nothing remains to reach through it";
 
 pub const CALLED_ONCE: &str =
-    "an asynchronous callback a C caller hands over can be called only once";
+    "an asynchronous callback a C caller transfers can be called only once";
 
 pub const OBJECT_RELEASED_AT_EXIT: &str = "the object was released because the application is quitting, so nothing remains to reach through it";
 
@@ -139,7 +139,7 @@ impl BorrowScope {
         scope
     }
 
-    /// Stops collecting and hands back the borrows taken while the scope was open, for the caller
+    /// Stops collecting and returns the borrows taken while the scope was open, for the caller
     /// to invalidate once the memory behind them is gone.
     #[must_use]
     pub fn close(self) -> Vec<Handle> {
@@ -196,9 +196,9 @@ impl FieldStore {
     }
 }
 
-/// What a handle references, so a codec can reject a value of the wrong shape before its pointer
-/// reaches C. `Opaque` is a handle over memory whose shape the handle does not record — a borrowed
-/// pointer, or a field aliasing its owner — and matches anything.
+/// What a handle references, so a codec can reject a value of the wrong kind before its pointer
+/// reaches C. `Opaque` is a handle over memory whose layout the handle does not record, such as a borrowed
+/// pointer or a field aliasing its owner, and matches anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleClass {
     Object,
@@ -334,7 +334,7 @@ struct HandleInner {
 }
 
 /// A shared reference to one native instance. Cloning shares the same instance, so a value that
-/// lives inside another one, such as a struct field read in place, can hold its owner alive for as
+/// is inside another one, such as a struct field read in place, can hold its owner alive for as
 /// long as JavaScript can still reach the field.
 #[derive(Clone)]
 pub struct Handle {
@@ -555,7 +555,7 @@ impl Handle {
         Ok(ptr)
     }
 
-    /// A handle over memory that belongs to whoever handed the pointer over. Built inside a
+    /// A handle over memory that belongs to whoever transferred the pointer. Built inside a
     /// [`BorrowScope`], it joins that scope, so the borrow ends when the scope's owner says so.
     pub fn from_glib_borrow(ptr: *mut c_void) -> Self {
         let lent = OPEN_BORROW_SCOPES.with_borrow(|scopes| !scopes.is_empty());
@@ -566,7 +566,7 @@ impl Handle {
         handle
     }
 
-    /// A handle over an opaque instance a call handed over in full, which JavaScript now owns.
+    /// A handle over an opaque instance a call transferred in full, which JavaScript now owns.
     /// Nothing here knows how to free the instance, so dropping the handle leaves it allocated;
     /// only [`Handle::hand_over`] passes it on.
     #[must_use]
@@ -575,7 +575,7 @@ impl Handle {
     }
 
     /// Ends an owned opaque or boxed handle as a call takes its instance over, so every later use
-    /// throws instead of handing C an instance it no longer has. The caller holds the only lease
+    /// throws instead of giving C an instance it no longer has. The caller holds the only lease
     /// on the handle, so nothing else in progress uses the instance. Any other handle is refused:
     /// an instance C only lent is not JavaScript's to give away.
     pub fn hand_over(&self) -> anyhow::Result<()> {
@@ -584,7 +584,7 @@ impl Handle {
             HandleKind::Boxed(boxed) => {
                 anyhow::ensure!(
                     self.inner.record_leases.get() == 1,
-                    "A value that a native operation still in progress is using cannot be handed over"
+                    "A value that a native operation still in progress is using cannot be transferred"
                 );
                 boxed.forget();
             }
@@ -795,7 +795,7 @@ impl Handle {
         Ok(())
     }
 
-    /// Why the handle records no size, naming what it references.
+    /// Why the handle records no size, saying what it references.
     fn unsized_reason(&self) -> String {
         match &self.inner.kind {
             HandleKind::Object { .. } => format!(
@@ -1010,7 +1010,7 @@ impl Handle {
     /// Ends the handle's reference to its instance, so every later read or write through it,
     /// through any field aliasing it, and through any record that may point into it, other than a
     /// boxed instance, which holds memory of its own, is rejected instead of touching memory whose
-    /// validity has run out. Call it on every handle a [`BorrowScope`] hands back once the lender
+    /// validity has run out. Call it on every handle a [`BorrowScope`] returns once the lender
     /// takes its memory away.
     pub fn invalidate(&self) {
         self.inner.invalidated.set(true);
@@ -1120,7 +1120,7 @@ impl Handle {
     }
 
     /// What kind of instance the handle references, for a codec deciding whether the value it was
-    /// handed is one it can marshal at all.
+    /// passed is one it can marshal at all.
     #[must_use]
     pub fn class(&self) -> HandleClass {
         match &self.inner.kind {
@@ -1147,7 +1147,7 @@ impl Handle {
         }
     }
 
-    /// The release function a fundamental handle holds, which names the fundamental family its
+    /// The release function a fundamental handle holds, which identifies the fundamental family its
     /// instance belongs to without reading anything through the pointer.
     #[must_use]
     pub fn fundamental_unref_fn(&self) -> Option<UnrefFn> {
@@ -1193,7 +1193,7 @@ impl Handle {
         self.as_fundamental().map(Fundamental::as_ptr)
     }
 
-    /// Hands the owned reference over to the caller, which becomes responsible for releasing it.
+    /// Transfers the owned reference to the caller, which becomes responsible for releasing it.
     #[must_use]
     pub fn take_owned(&self) -> Option<glib::Object> {
         match &self.inner.kind {

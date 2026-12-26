@@ -419,7 +419,7 @@ const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[
 
 /**
  * Replaces each `<<< @/` snippet import with the fenced file it imports, so the Markdown copies served next to the
- * pages and the `llms-full.txt` bundles carry the code instead of a path only VitePress can resolve.
+ * pages and the `llms-full.txt` bundles include the code instead of a path only VitePress can resolve.
  */
 const inlineSnippets = async (sourceDirectory: string, source: string): Promise<string> => {
     const imports = [...source.matchAll(snippetImport)];

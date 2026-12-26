@@ -12,7 +12,7 @@ const HEADLESS_HELPER_ENV = "GTKX_HEADLESS_RUNTIME";
 const SOCKET_PATH_LIMIT = 107;
 const SHORT_RUNTIME_ROOT = "/tmp";
 // Sway checks the path of its default IPC socket, `sway-ipc.<uid>.<pid>.sock`, against `sun_path` even when SWAYSOCK
-// names another, which makes it the longest socket path in a runtime directory.
+// is set to another, which makes it the longest socket path in a runtime directory.
 const LONGEST_RUNTIME_SOCKET = join("gtkx-xdg-XXXXXX", "sway-ipc.4294967295.4194304.sock");
 
 const headlessRuntimeRoot = (): string => {

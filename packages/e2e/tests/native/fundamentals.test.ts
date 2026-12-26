@@ -243,7 +243,7 @@ test("a fundamental argument rejects a handle from another family", () => {
     }).toThrow(TypeError);
 });
 
-test("fundamental arguments reject values that carry no native handle", () => {
+test("fundamental arguments reject values that have no native handle", () => {
     // @ts-expect-error a plain object is not a TestFundamentalObject
     expect(() => Regress.testFundamentalArgumentIn({})).toThrow();
     // @ts-expect-error a number is not a TestFundamentalObject
@@ -258,7 +258,7 @@ test("fundamental arguments reject values that carry no native handle", () => {
     expect(() => Regress.testFundamentalArgumentOut(0)).toThrow();
 });
 
-test("fundamental arrays reject elements that carry no native handle", () => {
+test("fundamental arrays reject elements that have no native handle", () => {
     // @ts-expect-error a plain object is not a TestFundamentalObject element
     expect(() => Regress.testArrayOfFundamentalObjectsIn([{}])).toThrow();
     // @ts-expect-error a number is not a TestFundamentalObject element

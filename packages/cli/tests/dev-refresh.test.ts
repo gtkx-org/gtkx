@@ -318,7 +318,7 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
-    it("names the export that is not a component when an edit remounts what the providers of a context render", async () => {
+    it("reports the export that is not a component when an edit remounts what the providers of a context render", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
         const theme = (value: string) =>
@@ -346,7 +346,7 @@ describe("gtkx dev refreshes", () => {
         expect(session.output()).toMatch(/src\/theme\.tsx.*ThemeContext/);
     });
 
-    it("names the module that registers a GObject type when a module it imports is saved", async () => {
+    it("reports the module that registers a GObject type when a module it imports is saved", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Panel } from "./panel.tsx";`, "<Panel />");
         const draw = (text: string) => `export const text = ${JSON.stringify(text)};`;

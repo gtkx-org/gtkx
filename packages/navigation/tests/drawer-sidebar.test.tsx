@@ -89,7 +89,7 @@ describe("drawer - sidebar", () => {
         expect(within(sidebarRow("Settings")).queryByRole(Gtk.AccessibleRole.IMG)).toBeNull();
     });
 
-    it("hands state, navigation and descriptors to a custom drawerContent", async () => {
+    it("passes state, navigation and descriptors to a custom drawerContent", async () => {
         let contentProps: DrawerContentProps | undefined;
         const drawerContent = (props: DrawerContentProps): ReactNode => {
             contentProps = props;

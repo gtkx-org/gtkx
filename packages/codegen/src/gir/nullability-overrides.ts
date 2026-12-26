@@ -4,22 +4,22 @@
  */
 const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     /* TODO: Accept NULL, which removes the action widget, until GTK annotates this parameter as nullable.
-     * Remove once every GTK release GTKX supports carries the annotation.
+     * Remove once every GTK release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1085
      */
     ["gtk_notebook_set_action_widget:widget", true],
     /* TODO: Accept NULL, which disconnects the search bar's entry, until GTK annotates this parameter as nullable.
-     * Remove once every GTK release GTKX supports carries the annotation.
+     * Remove once every GTK release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1569
      */
     ["gtk_search_bar_connect_entry:entry", true],
     /* TODO: Accept NULL, which a connection that is not a message bus connection needs, until GIO annotates this
-     * parameter as nullable. Remove once every GLib release GTKX supports carries the annotation.
+     * parameter as nullable. Remove once every GLib release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2153
      */
     ["g_dbus_object_manager_client_new:name", true],
     /* TODO: Accept NULL, which these setters take to clear or reset their property, until their libraries annotate the
-     * parameters as nullable. Remove each once every release of its library that GTKX supports carries the annotation.
+     * parameters as nullable. Remove each once every release of its library that GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1756
      */
     ["gtk_image_set_from_gicon:icon", true],
@@ -49,20 +49,20 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["pk_progress_set_item_progress:item_progress", true],
     ["i_cal_object_set_owner:owner", true],
     /* TODO: Accept NULL, which selects polkit's default object path, until polkit annotates this parameter as nullable.
-     * Remove once every polkit release GTKX supports carries the annotation.
+     * Remove once every polkit release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1307
      */
     ["polkit_agent_listener_register:object_path", true],
     ["polkit_agent_listener_register_with_options:object_path", true],
     /* TODO: Accept NULL, which restores the default word characters, until VTE annotates this parameter as nullable.
-     * Remove once every VTE release GTKX supports carries the annotation.
+     * Remove once every VTE release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2289
      * https://github.com/gtkx-org/gtkx/issues/2921
      */
     ["vte_terminal_set_word_char_exceptions:exceptions", true],
     /* TODO: Accept NULL, which passes GST_ANALYTICS_MTD_TYPE_ANY, the wildcard that matches any type of analytics
      * metadata, until GStreamer annotates these parameters as nullable.
-     * Remove once every GStreamer release GTKX supports carries the annotation.
+     * Remove once every GStreamer release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2106
      */
     ["gst_analytics_mtd_type_get_name:type", true],
@@ -264,7 +264,7 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["GstTagDemuxClass.parse_tag:tags", true],
     /* TODO: Type these constructors as nullable, since they return NULL for input they cannot use or a service they
      * cannot reach, until their libraries annotate the returns as nullable. Remove each once every release of its
-     * library that GTKX supports carries the annotation.
+     * library that GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2161
      */
     ["atspi_device_a11y_manager_try_new_full:return", true],
@@ -277,12 +277,12 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["up_client_new:return", true],
     ["webkit_web_view_session_state_new:return", true],
     /* TODO: Type the language as nullable, since HarfBuzz stores NULL for the default language tag, until HarfBuzz
-     * annotates the output as nullable. Remove once every HarfBuzz release GTKX supports carries the annotation.
+     * annotates the output as nullable. Remove once every HarfBuzz release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2107
      */
     ["hb_ot_tags_to_script_and_language:language", true],
     /* TODO: Type the object of a signal without an `object` attribute as nullable, until GTK annotates this parameter.
-     * Remove once every GTK release GTKX supports carries the annotation.
+     * Remove once every GTK release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2125
      */
     ["GtkBuilderScopeInterface.create_closure:object", true],
@@ -292,7 +292,7 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
  * What a handler receives or returns that can be NULL, keyed as in {@link NULLABILITY_OVERRIDES}. The types include
  * `null` only under `future.v3ExactHandlerTypes`.
  *
- * TODO: Remove each once every GLib release that GTKX supports carries the annotation.
+ * TODO: Remove each once every GLib release that GTKX supports has the annotation.
  * https://github.com/gtkx-org/gtkx/issues/3180
  */
 const V3_NULLABLE_HANDLER_VALUES: ReadonlySet<string> = new Set([
@@ -307,7 +307,7 @@ const V3_NULLABLE_HANDLER_VALUES: ReadonlySet<string> = new Set([
  * Results that can be NULL where neither GIR nor the documentation of the result tells codegen so: return values and
  * parameters, keyed as in {@link NULLABILITY_OVERRIDES}. They include `null` only under `future.v3NullableReturns`.
  *
- * TODO: Remove each once every release of its library that GTKX supports carries the annotation.
+ * TODO: Remove each once every release of its library that GTKX supports has the annotation.
  * https://github.com/gtkx-org/gtkx/issues/2812
  */
 const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([

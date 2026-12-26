@@ -180,7 +180,7 @@ type MatcherImplementations = {
     /** Asserts the text selected in an editable widget, empty when there is none; with no argument, that there is some. */
     toHaveSelection: TextMatcher;
     /**
-     * Asserts an accessible state GTK holds for the widget, taking the value type that state carries, or an
+     * Asserts an accessible state GTK holds for the widget, taking the value type that state has, or an
      * asymmetric matcher, which is given a boolean state as 0 or 1. With no expected value, asserts only that the
      * state is set to something determinate.
      */
@@ -192,7 +192,7 @@ type MatcherImplementations = {
     ) => MatcherResult;
     /**
      * Asserts an accessible property GTK holds for the widget, taking the value type that property
-     * carries, or an asymmetric matcher. With no expected value, asserts only that the property is set. Numeric
+     * has, or an asymmetric matcher. With no expected value, asserts only that the property is set. Numeric
      * properties compare the way `toHaveValue` and the `value` option of the `ByRole` queries do, within 0.001.
      */
     toHaveAccessibleProperty: (
@@ -276,7 +276,7 @@ type MatcherImplementations = {
     /** Asserts exactly one widget under the received one matches the `ByDisplayValue` query. */
     toContainOneByDisplayValue: ContainmentMatcher<TextQueryArgs>;
     /**
-     * Asserts the widget carries every given style class, each a name, a space-separated list, a regular expression
+     * Asserts the widget has every given style class, each a name, a space-separated list, a regular expression
      * or an asymmetric matcher. Pass `{ exact: true }` last to require exactly that set, which takes only names.
      */
     toHaveClass: (received: unknown, ...args: unknown[]) => MatcherResult;

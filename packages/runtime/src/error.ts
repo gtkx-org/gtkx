@@ -15,7 +15,7 @@ type ErrorLike = Error & {
 };
 
 /**
- * An error enum object carrying its member codes plus an `instanceof` check that
+ * An error enum object with its member codes plus an `instanceof` check that
  * matches wrapped GLib errors belonging to a specific error domain. As in GJS, its
  * `valueOf()` returns the domain quark, so it converts to the quark with `Number()`.
  */

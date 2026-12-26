@@ -45,7 +45,7 @@ export const Window = () => {
 };
 ```
 
-`enabled={false}` grays out every menu item and button that points at the action and stops its accelerators.
+`enabled={false}` grays out every menu item and button that runs the action and stops its accelerators.
 
 ### Parameters and state
 

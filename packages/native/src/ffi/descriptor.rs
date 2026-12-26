@@ -216,7 +216,7 @@ pub enum Descriptor {
         ownership: Ownership,
         is_call_scoped: bool,
         /// A callback returns the object with a floating reference, which its C caller sinks. A
-        /// received object needs no mark, since a floating reference it carries is always sunk.
+        /// received object needs no mark, since a floating reference it has is always sunk.
         is_floating: Option<bool>,
         #[napi(ts_type = "() => bigint")]
         type_resolver: Option<TypeResolver>,
@@ -228,12 +228,12 @@ pub enum Descriptor {
     Buffer {
         ownership: Ownership,
         /// The name a library gives the pointer type, such as `Gst.ClockID`. A handle decoded
-        /// through the descriptor carries it, and an encoded value must be a handle that carries
+        /// through the descriptor has it, and an encoded value must be a handle that has
         /// it.
         name: Option<String>,
     },
     /// A `GMatchInfo` whose subject is retained in a private boxed holder. The optional index
-    /// names an enclosing outbound call's buffer argument, including in callback descriptors.
+    /// refers to an enclosing outbound call's buffer argument, including in callback descriptors.
     /// Inputs must be borrowed; full ownership is supported for received values only.
     /// Array and hash table elements cannot use this descriptor.
     MatchInfo {
@@ -259,7 +259,7 @@ pub enum Descriptor {
         /// The instance is writable only while a single reference to it exists, as a
         /// `GstMiniObject` is, so a callback borrows one it is lent instead of taking a reference,
         /// even when it is reference counted, and so does a call made on an instance lent to a
-        /// callback for one it returns without handing it over. Bindings set it where a virtual
+        /// callback for one it returns without transferring it. Bindings set it where a virtual
         /// method receives a mini object, or a callback one its caller writes to meanwhile, so
         /// that it still can, and where any callback receives a `GstQuery` or a method returns
         /// one, so that the callback can answer it.
@@ -472,7 +472,7 @@ impl Descriptor {
     }
 
     /// Builds the codec of a descriptor whose value is an instance somebody owns, which the
-    /// descriptor names the copy and release functions of.
+    /// descriptor gives the copy and release functions of.
     fn into_instance_codec(self) -> Result<Codec> {
         Ok(match self {
             Self::Boxed {

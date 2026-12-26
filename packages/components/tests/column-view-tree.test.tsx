@@ -117,7 +117,7 @@ describe("ColumnView tree expanders", () => {
         expectTrailingColumnsAligned(ref);
     });
 
-    it("honours the item's own expander flags on the column carrying the expander", async () => {
+    it("honours the item's own expander flags on the column with the expander", async () => {
         const ref = createRef<Gtk.ColumnView>();
         await render(drawTree(ref, []));
         expect(hiddenExpanderCount()).toBe(1);

@@ -397,7 +397,7 @@ class Library {
         return this.futureValue;
     }
 
-    /** The typelibs read for the shared library of a namespace whose GIR names none. */
+    /** The typelibs read for the shared library of a namespace whose GIR gives none. */
     public get typelibFiles(): string[] {
         return this.typelibFilesValue;
     }

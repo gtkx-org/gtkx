@@ -131,7 +131,7 @@ type GiStoreResult = { isRegenerated: boolean; namespaces: number; store: Prepar
  *
  * @param options Libraries, GIR paths, store locations, and generation settings.
  * @returns Regenerated outputs and elapsed time.
- * @throws If there is no GIR directory to search, a `userControlledProps` entry names no property of its type that can
+ * @throws If there is no GIR directory to search, a `userControlledProps` entry matches no property of its type that can
  * be written after construction, or a package of the store's owner that imports the bindings cannot import the store
  * from its real path, as when it is installed above the store or linked from another directory.
  */

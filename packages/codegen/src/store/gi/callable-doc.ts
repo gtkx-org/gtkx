@@ -51,7 +51,7 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
     [
         "g_unix_signal_add_full",
         "For `SIGINT`, `SIGTERM` and `SIGHUP`, listen with Node's `process.on` instead. Removing the last source for a " +
-            "signal resets the signal to its default action, which silently disables GTKX's exit handling and every " +
+            "signal resets the signal to its default action, which disables GTKX's exit handling and every " +
             "`process.on` listener for it.",
     ],
     [

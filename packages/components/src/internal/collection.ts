@@ -262,7 +262,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 /**
  * Gives the collection new data, splicing each group by key. A change between items and sections replaces every group.
  * A change between a flat list and a tree replaces every row, whose item keeps its object, and with it the cells that
- * the listeners hand over to the new rows. Selection and expansion changes GTK makes meanwhile are not reported. GTK
+ * the listeners transfer to the new rows. Selection and expansion changes GTK makes meanwhile are not reported. GTK
  * creates a row that moves anew and collapsed, so the rows expand again when the focus was inside one.
  */
 function syncCollection(state: CollectionState, source: CollectionSource): void {

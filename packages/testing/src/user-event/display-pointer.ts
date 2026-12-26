@@ -193,7 +193,7 @@ const clickButton = async (
     await settle(pointer, display);
 };
 
-/** The unsigned word with the bits of a signed integer, as a request carries it. */
+/** The unsigned word with the bits of a signed integer, as a request encodes it. */
 const toWireInteger = (value: number): number => value >>> 0;
 
 /** Turns the wheel by whole notches where the pointer is. */

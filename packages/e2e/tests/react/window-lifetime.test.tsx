@@ -209,7 +209,7 @@ async function readPagesOfReleasedOwner(
     const owner = create(new Gtk.Label({ label: "Page" }));
     const pages = await read(owner);
     if (!(pages instanceof Gio.ListModel)) {
-        throw new Error("The widget handed out no pages model");
+        throw new Error("The widget returned no pages model");
     }
     expect(pages.getNItems()).toBe(1);
 

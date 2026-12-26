@@ -36,7 +36,7 @@ const PACKAGES = [
                 <article class="card card--7">
                     <div class="card__text">
                         <p class="card__verb">Develop</p>
-                        <h3 class="card__name">Edits land in the open window</h3>
+                        <h3 class="card__name">Edits show in the open window</h3>
                         <p class="card__body">
                             Fast Refresh applies most edits to the open window and keeps its state.
                         </p>

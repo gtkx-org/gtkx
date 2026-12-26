@@ -11,7 +11,7 @@ const GLITTER_LOADER_FILENAME = "glitter.node";
 
 /**
  * The prefix that a project's Glitter is installed in, where the dynamic linker finds it, or undefined when each app
- * carries its own copy. The manifest of a source Flatpak sets it, since it builds Glitter into `/app`.
+ * includes its own copy. The manifest of a source Flatpak sets it, since it builds Glitter into `/app`.
  */
 const installedGlitterPrefix = (): string | undefined => process.env.GTKX_GLITTER_PREFIX;
 
@@ -39,7 +39,7 @@ const resolveGlitterLibraries = (config: Config, root: string): string[] =>
 /**
  * The directory that holds a project's Glitter for one architecture, with the libraries that
  * {@link resolveGlitterLibraries} finds, as a list. It is empty for a project that uses the system's libraries, and
- * where `GTKX_GLITTER_PREFIX` names the prefix that Glitter is installed in.
+ * where `GTKX_GLITTER_PREFIX` is the prefix that Glitter is installed in.
  *
  * @param root - The directory that the project's `girPath` is relative to.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.

@@ -643,7 +643,7 @@ describe("numeric values compare within the resolution GTK publishes", () => {
     });
 });
 
-describe("numeric values carry the staleness GTK publishes them with", () => {
+describe("numeric values keep the staleness GTK publishes them with", () => {
     it("still matches a value GTK held back because it moved by less than 0.001", async () => {
         const ref = createRef<Gtk.Scale>();
         const adjustment = createRef<Gtk.Adjustment>();
@@ -719,7 +719,7 @@ describe("render - access keys", () => {
 });
 
 describe("accessibility - lifetime", () => {
-    it("frees an unmounted widget that carried accessible props", async () => {
+    it("frees an unmounted widget that had accessible props", async () => {
         const ariaRef = createRef<Gtk.Label>();
         const { rerender } = await render(<AccessibleProbe show ariaRef={ariaRef} />);
         const weak = new WeakRef(ariaRef.current as object);

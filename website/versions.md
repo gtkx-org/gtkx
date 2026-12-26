@@ -1,6 +1,6 @@
 ---
 title: "Documentation versions"
-description: "Which GTKX releases gtkx.dev documents, where each one lives, and how long it stays online."
+description: "Which GTKX releases gtkx.dev documents, where to find each one, and how long it stays online."
 ---
 
 # Documentation versions

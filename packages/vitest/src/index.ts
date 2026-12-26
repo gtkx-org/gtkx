@@ -110,7 +110,7 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * inline projects, Vitest fails to start until the root configuration turns it off.
  *
  * When Sway or `dbus-daemon` is missing from `PATH`, Vitest fails to start,
- * before any worker launches, with an error naming each missing tool and, on a
+ * before any worker launches, with an error listing each missing tool and, on a
  * distribution it recognizes, the command that installs it. Loading the
  * configuration without starting Vitest does not require them.
  *

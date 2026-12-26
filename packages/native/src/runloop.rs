@@ -153,7 +153,7 @@ enum Registration {
     Unwatchable,
 }
 
-/// Points the private epoll set at `fd`, adding it when the set has no registration for the open
+/// Makes the private epoll set watch `fd`, adding it when the set has no registration for the open
 /// file the number now refers to.
 fn watch_descriptor(epoll: c_int, fd: c_int, events: u32) -> Registration {
     let mut event = libc::epoll_event {
@@ -345,7 +345,7 @@ impl Round {
     }
 }
 
-/// The descriptors `GLib` polls live in a private epoll set that libuv watches through one poll
+/// The descriptors `GLib` polls are in a private epoll set that libuv watches through one poll
 /// handle. `GLib` closes and reuses descriptors whenever its sources do, so registering them with
 /// libuv directly would leave stale watchers that remove or refuse Node's own handles on reused
 /// numbers.

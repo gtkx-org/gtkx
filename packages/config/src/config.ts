@@ -27,7 +27,7 @@ type ReactCompilerOptions = {
 };
 
 /**
- * The React Compiler options the build hands to `babel-plugin-react-compiler`, with the React version
+ * The React Compiler options the build passes to `babel-plugin-react-compiler`, with the React version
  * GTKX targets filled in.
  */
 type ResolvedReactCompilerOptions = ReactCompilerOptions & {
@@ -91,7 +91,7 @@ type Config = {
     /**
      * Ids of GSettings schemas installed on the system, such as `org.gnome.desktop.interface`, to type for import as
      * `gsettings:<id>`. Codegen reads each from the first schema directory GLib searches that declares it, and fails for
-     * an id that none declares. The import has the shape of a project schema import; the build bundles only that
+     * an id that none declares. The import has the type of a project schema import; the build bundles only that
      * description, and the app reads the installed schema at runtime.
      *
      * @defaultValue None: only the schemas the project ships are typed
@@ -155,7 +155,7 @@ type Config = {
     /**
      * Whether `gtkx dev` tells you when a newer GTKX release is available. At most once a day, after the app has
      * started, it asks the registry through the project's package manager for the release `gtkx upgrade` would move
-     * the project to, and names it when it is newer than the version the project uses. It does not ask in CI or
+     * the project to, and prints it when it is newer than the version the project uses. It does not ask in CI or
      * without an interactive terminal, and stays silent when the registry cannot be reached.
      *
      * @defaultValue `true`
@@ -302,7 +302,7 @@ type ElementConfigOptions = {
 type ElementsOptions = {
     /**
      * Path, relative to the project root, of the module whose default export is the element behavior map, written
-     * with `defineElements` from `@gtkx/react/config`. It is the one place an app registers element behaviors; to
+     * with `defineElements` from `@gtkx/react/config`. It is where an app registers element behaviors; to
      * include the behaviors a component library exports, combine them with the app's own through
      * `mergeElementConfigs`. GTKX loads the module before any of the app's own modules run.
      *
@@ -328,7 +328,7 @@ type AgentsOptions = {
      */
     rules?: boolean | undefined;
     /**
-     * Whether codegen writes the generated element reference to `.gtkx/reference` and points the rules at it.
+     * Whether codegen writes the generated element reference to `.gtkx/reference` and links it from the rules.
      * `false` removes a reference generated earlier.
      *
      * @defaultValue `true` for an application, `false` for a package without an `applicationId`
@@ -496,7 +496,7 @@ type FutureOptions = {
      * JavaScript no longer references it and no JavaScript state is stored on it, as GJS does. The GObject gets a new
      * JavaScript object when it reaches JavaScript again, so a `WeakMap`, `WeakSet`, `WeakRef` or
      * `FinalizationRegistry` that held the old one no longer finds it. A JavaScript object stays while native code
-     * holds its GObject once it carries state: a property assigned to it, a function written to one of its callback
+     * holds its GObject once it has state: a property assigned to it, a function written to one of its callback
      * properties, a signal handler connected through it, or the instance of a class passed to `registerClass`. A
      * property added with `Object.defineProperty` does not count.
      *
@@ -506,7 +506,7 @@ type FutureOptions = {
     /**
      * Whether a production build leaves the environment alone: the bundle no longer prepends its own directory to
      * `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS` as it starts. The app still finds what it bundles. It finds its
-     * settings schemas through the schema source each schema import carries, which `SettingsProvider` and the functions
+     * settings schemas through the schema source each schema import has, which `SettingsProvider` and the functions
      * of `@gtkx/react/settings` look them up in; the icons it bundles from `applicationIcon` through the search path an
      * application element adds to the icon theme as the application starts up; and the fonts it imports with `?font`
      * through the files those imports add to Pango's font map.
@@ -541,7 +541,7 @@ type FutureOptions = {
      */
     v3PointerCrossings?: boolean | undefined;
     /**
-     * Whether `userEvent.keyboard` and the keys `userEvent.type` names in braces reach GTK as real keys: GDK builds each
+     * Whether `userEvent.keyboard` and the keys `userEvent.type` takes in braces reach GTK as real keys: GDK builds each
      * key's `Gdk.KeyEvent` from the key of the keyboard layout that types it, and the window's surface emits it as GDK
      * emits a key from the compositor, so GTK runs its own propagation, input methods, bindings, shortcuts, mnemonics,
      * default activation and focus moves. GTK translates a key pressed with Shift held, so `{Shift>}a` arrives as `A`,
@@ -641,7 +641,7 @@ type FutureOptions = {
      * instead of the system's. Codegen then generates the bindings from Glitter's GIR files, and `gtkx dev`,
      * `gtkx storybook` and Vitest load its libraries into the app and into the Node.js processes it forks.
      * `gtkx build` copies them into the `glitter` directory beside the bundle, where the built app and its processes
-     * find them. Every package that `gtkx deploy` makes carries them there too, so a Debian or RPM package depends on
+     * find them. Every package that `gtkx deploy` makes has them there too, so a Debian or RPM package depends on
      * the libraries that Glitter needs from the system instead of on GTK and libadwaita. A source Flatpak builds them
      * from source into `/app/lib` instead.
      *
@@ -824,7 +824,7 @@ type FutureOptions = {
      * a pnpm workspace, must set it alike.
      *
      * @defaultValue `false`: the ids in these props widen the type of the items' ids, so a misspelled one compiles and
-     * names no item
+     * matches no item
      */
     v3ExactItemIds?: boolean | undefined;
     /**
@@ -895,7 +895,7 @@ type FutureOptions = {
      * - A signal declared with `withSignals` or the `signals` option of `registerClass` takes its types from
      *   `paramTypes`, in `connect`, `useSignal`, `emit` and the `on…` prop of the class's element, which also passes the
      *   element's object. `GObject.TYPE_INT` stands for a `number`, and a class or an enumeration for its own values.
-     *   For an argument that can be `null`, or a GType that carries no type, say what it holds, as in
+     *   For an argument that can be `null`, or a GType that has no type, say what it holds, as in
      *   `GObject.TYPE_STRING as TypedGType<string | null>` with the `TypedGType` of `@gtkx/runtime`.
      * - The functions given to `Gio.busOwnName`, `Gio.busWatchName`, `Gio.DBusConnection.registerObject` and
      *   `Gio.Settings.bindWithMapping` have typed parameters. The connection is `null` for a name that is lost or

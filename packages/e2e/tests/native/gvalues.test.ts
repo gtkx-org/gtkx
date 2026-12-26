@@ -124,7 +124,7 @@ const boxedValue = (b: object): GObject.Value =>
         value.setBoxed(b);
     });
 
-test("gvalue returns and out params carry their C values", () => {
+test("gvalue returns and out params hold their C values", () => {
     expect(GIMarshallingTests.gvalueReturn()).toBe(42);
     expect(GIMarshallingTests.gvalueOut().getInt()).toBe(42);
     expect(GIMarshallingTests.gvalueInt64Out().getInt64()).toBe(2n ** 63n - 1n);
@@ -221,7 +221,7 @@ test("gvalue round trips preserve objects enums flags variants and boxed payload
     expect(boxedBack).not.toBe(boxed);
 });
 
-test("gvalue copy hands back an independent value with the same payload", () => {
+test("gvalue copy returns an independent value with the same payload", () => {
     expect(GIMarshallingTests.gvalueCopy(intValue(42))).toBe(42);
     expect(GIMarshallingTests.gvalueCopy(stringValue("copy me"))).toBe("copy me");
     expect(GIMarshallingTests.gvalueCopy(doubleValue(-1.5))).toBe(-1.5);
@@ -341,7 +341,7 @@ test("values unset and re-initialize to another type", () => {
     expect(GIMarshallingTests.gvalueRoundTrip(value)).toBe(true);
 });
 
-test("reset hands the value back without giving it a second owner", async () => {
+test("reset returns the value without giving it a second owner", async () => {
     const value = stringValue("again");
     value.reset();
     await drainGC();
@@ -368,23 +368,23 @@ test("reset leaves a refcounted payload reachable through the same value", async
 });
 
 test("gvalue params reject values no gtype can be inferred from", () => {
-    // @ts-expect-error a symbol carries no gtype
+    // @ts-expect-error a symbol has no gtype
     expect(() => Regress.testIntValueArg(Symbol("nope"))).toThrow();
-    // @ts-expect-error a plain object carries no gtype
+    // @ts-expect-error a plain object has no gtype
     expect(() => Regress.testIntValueArg({})).toThrow();
-    // @ts-expect-error a function carries no gtype
+    // @ts-expect-error a function has no gtype
     expect(() => Regress.testIntValueArg(() => 42)).toThrow();
     expect(() => Regress.testIntValueArg(2n ** 65n)).toThrow();
     expect(() => {
-        // @ts-expect-error a symbol carries no gtype
+        // @ts-expect-error a symbol has no gtype
         GIMarshallingTests.gvalueFlatArray([Symbol("nope"), "42", true]);
     }).toThrow();
     expect(() => {
-        // @ts-expect-error a plain object carries no gtype
+        // @ts-expect-error a plain object has no gtype
         GIMarshallingTests.gvalueFlatArray([{}, "42", true]);
     }).toThrow();
     expect(() => {
-        // @ts-expect-error a function carries no gtype
+        // @ts-expect-error a function has no gtype
         GIMarshallingTests.gvalueFlatArray([() => 1, "42", true]);
     }).toThrow();
 });

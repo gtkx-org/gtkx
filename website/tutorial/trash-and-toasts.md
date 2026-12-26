@@ -38,7 +38,7 @@ Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 - Picking Rename calls the `renameNote` command from `useNoteCommands`, which [Undo from a toast](#undo-from-a-toast) shows.
 - Enter picks Rename and Escape picks Cancel. Either way `onResponse` calls `onClose`, which unmounts the dialog; see [Dialogs](/guide/modals-and-portals#dialogs).
 
-The `Dialog` union gains a `rename` kind that carries the note's name, and `Dialogs` renders `RenameDialog` for it:
+The `Dialog` union gains a `rename` kind that has the note's name, and `Dialogs` renders `RenameDialog` for it:
 
 <<< @/figures/tutorial/trash-and-toasts/src/dialogs/dialogs.tsx{2,8-9,24-26} [src/dialogs/dialogs.tsx]
 

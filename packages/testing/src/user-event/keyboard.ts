@@ -456,7 +456,7 @@ const capturesKeysOf = (candidate: Gtk.Widget, widget: Gtk.Widget): boolean =>
 
 /**
  * A search entry or search bar with a key capture widget adds a key controller to that widget, which forwards the
- * current event to the entry. The search bar names its controller; the search entry leaves its own unnamed.
+ * current event to the entry. The search bar gives its controller a name; the search entry leaves its own unnamed.
  */
 const isSearchKeyCapture = (controller: Gtk.EventController, widget: Gtk.Widget): boolean => {
     const name = controller.getName();
@@ -658,7 +658,7 @@ const keySourceFor = (widget: Gtk.Widget): KeySource => {
 
 /**
  * Commits the character of a key that the keyboard layout lacks, as GTK's input methods commit a printable key
- * pressed without Control or Alt. Such a key has no keycode, so no key event can carry it to the input method.
+ * pressed without Control or Alt. Such a key has no keycode, so no key event can deliver it to the input method.
  */
 const didCommitCharacter = (inputMethod: Gtk.IMContext, keyval: number, modifiers: Gdk.ModifierType): boolean => {
     const character = String.fromCodePoint(Gdk.keyvalToUnicode(keyval));
@@ -746,7 +746,7 @@ const createKeyEvent = (
 };
 
 /**
- * The key event for the action's key when it carries the action's keyval and the held modifiers, as a real key's
+ * The key event for the action's key when it has the action's keyval and the held modifiers, as a real key's
  * event does, or `null` when the keyboard layout types the keyval only at another Shift level, as `A` without Shift,
  * or not at all.
  */
@@ -989,7 +989,7 @@ const didCommitToFocus = (window: Gtk.Root, keyval: number, modifiers: Gdk.Modif
 };
 
 /**
- * Hands the key to GTK as GDK hands it a key from the compositor: the surface of the window the key goes to emits the
+ * Passes the key to GTK as GDK gives it a key from the compositor: the surface of the window the key goes to emits the
  * key event, and GTK runs its own propagation, input methods, bindings and shortcuts. Returns whether GTK handled it.
  */
 const didGtkHandleKey = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): boolean => {
@@ -1009,7 +1009,7 @@ const didGtkHandleKey = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.M
     return surface.emit("event", event) === true;
 };
 
-/** Hands the key action to GTK with the modifiers held before it, and returns whether GTK handled it. */
+/** Passes the key action to GTK with the modifiers held before it, and returns whether GTK handled it. */
 const didGtkHandleAction = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
     const modifiers = state.modifierState;
     updateModifierState(state, action);
@@ -1030,7 +1030,7 @@ const needsShift = (widget: Gtk.Widget, state: UserEventState, keyval: number): 
 };
 
 /**
- * Hands the key action to GTK as a typist presses the key, with a Shift press before the press and a Shift release
+ * Passes the key action to GTK as a typist presses the key, with a Shift press before the press and a Shift release
  * after the release of a key that needs Shift, unless a Shift key is pressed or released in between, and returns
  * whether it is a press, other than a modifier's, that GTK left unhandled.
  */
@@ -1051,7 +1051,7 @@ const isUnhandledGtkPress = (widget: Gtk.Widget, state: UserEventState, action: 
     return action.isPress && !isHandled && MODIFIER_KEYVAL_TO_MASK[action.keyval] === undefined;
 };
 
-/** Applies the key action with the modifiers held before it, as GTK's key events carry them. */
+/** Applies the key action with the modifiers held before it, as GTK's key events have them. */
 const isUnhandledPress = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
     if (action.isPress) {
         state.hideTooltip?.();

@@ -42,7 +42,7 @@ type TabScreensProps = {
 
 /** Props of {@link TabViewScreenOwner}. */
 type TabViewScreenOwnerProps = {
-    /** The windows whose tab view navigators hand their screens to the owner. */
+    /** The windows whose tab view navigators pass their screens to the owner. */
     children: ReactNode;
 };
 
@@ -90,7 +90,7 @@ const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
 };
 
 /**
- * Ties a tab to the navigator it belongs to: hands the screen over to what keeps it mounted, if that is not this
+ * Ties a tab to the navigator it belongs to: passes the screen to what keeps it mounted, if that is not this
  * navigator, and has the navigators the tab moved out of drop its route once the screen no longer depends on them.
  */
 const HeldTab = ({ record, scene }: HeldTabProps): ReactNode => {
@@ -161,7 +161,7 @@ const NavigatorScreens = ({ store, scenes }: TabScreensProps): ReactNode => {
     );
 };
 
-/** Renders the screens a navigator keeps mounted, and hands over those of its tabs that another place does. */
+/** Renders the screens a navigator keeps mounted, and transfers those of its tabs that another place does. */
 const TabScreens = (props: TabScreensProps): ReactNode => (
     <FiberProvider>
         <NavigatorScreens {...props} />

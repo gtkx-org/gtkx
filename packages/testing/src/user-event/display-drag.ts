@@ -56,7 +56,7 @@ type DisplayDrag = {
 };
 
 const POLL_MS = 1;
-// Every GtkWindow carries this drop target, which takes only X11 root-window drops and no app content.
+// Every GtkWindow has this drop target, which takes only X11 root-window drops and no app content.
 const ROOT_WINDOW_DROP = "gtk-window-rootwindow-drop";
 
 /** What ends each drag in progress, and settles once the drag has ended. */

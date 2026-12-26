@@ -121,7 +121,7 @@ const renderRejectingConstructorDoc = (context: ModuleContext, className: string
         links: context.docLinks,
     });
 
-/** The JSDoc of the interface naming what a constructor's `props` sets, `fields` for a record. */
+/** The JSDoc of the interface for what a constructor's `props` sets, `fields` for a record. */
 const renderConstructorPropsDoc = (
     context: ModuleContext,
     className: string,
@@ -330,7 +330,7 @@ const INITABLE_SUBCLASS_NOTE =
     " An object of a subclass passed to `registerClass` needs a call to its `init` or `initAsync` method before you " +
     "use it. Until it succeeds, the library's methods and most reads of its properties throw an `Error`.";
 
-/** The message of the error `new` on the class throws, which names the factory to call instead when it has one. */
+/** The message of the error `new` on the class throws, which gives the factory to call instead when it has one. */
 const constructionMessage = (context: ModuleContext, spec: ClassConstructorSpec, reason: string): string => {
     const qualified = `${context.namespace.name}.${spec.className}`;
     const hint = constructionHint(context, spec.klass, spec.callables);

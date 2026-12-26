@@ -426,7 +426,7 @@ test("the last connected handler's return value is the one the emitter sees", ()
     expect(obj.emit("sig-with-int64-prop", 0n)).toBe(2n);
 });
 
-test("a string returning signal hands the emitter the string the handler built", () => {
+test("a string returning signal gives the emitter the string the handler built", () => {
     const obj = new Regress.AnnotationObject({});
     const seen: [string, string][] = [];
     obj.connect("attribute-signal", (arg1, arg2) => {
@@ -607,7 +607,7 @@ test("signal ids and names resolve through the GObject signal API", () => {
     expect(GObject.signalLookup("shout", Regress.TestObj)).toBe(0);
 });
 
-test("a declared signal carries its handler's return value back to the emitter", () => {
+test("a declared signal returns its handler's value to the emitter", () => {
     const instance = new Shouting({});
     const heard: string[] = [];
     instance.connect("shout", (text) => {
@@ -1025,7 +1025,7 @@ test("once rejects with what its filter throws and disconnects", async () => {
     expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
 });
 
-test("once rejects with the GLib.Error its rejectOn signal carries and disconnects both handlers", async () => {
+test("once rejects with the GLib.Error its rejectOn signal has and disconnects both handlers", async () => {
     const obj = new Regress.TestObj({});
     const waiting = once(obj, "test", { rejectOn: "sig-with-gerror" });
     expect(connectedHandler(obj, "sig-with-gerror", Regress.TestObj)).not.toBe(0n);
@@ -1037,7 +1037,7 @@ test("once rejects with the GLib.Error its rejectOn signal carries and disconnec
     expect(connectedHandler(obj, "sig-with-gerror", Regress.TestObj)).toBe(0n);
 });
 
-test("once rejects with an Error holding the arguments when its rejectOn signal carries no GLib.Error", async () => {
+test("once rejects with an Error holding the arguments when its rejectOn signal has no GLib.Error", async () => {
     const obj = new Regress.TestObj({});
     const waiting = once(obj, "test", { rejectOn: "sig-with-gerror" });
 

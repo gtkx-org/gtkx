@@ -9,9 +9,9 @@ const BUILT_FILES = ["lib/libgtk-4.so*", "lib/libadwaita-1.so*", "lib/libpango*-
 const COPYRIGHT = "The authors of the software that the notice names";
 
 const summaryFor = (carried: string): string[] => [
-    "This package carries Glitter, GTKX's own build of GTK, libadwaita and other libraries that the app uses,",
+    "This package includes Glitter, GTKX's own build of GTK, libadwaita and other libraries that the app uses,",
     "with the libraries that these need. The app always uses this build, but takes the system's copy of a",
-    "library that these need when that copy is newer. The notice below names each library with its license",
+    "library that these need when that copy is newer. The notice below lists each library with its license",
     "and source. The source archive named there holds the exact sources, GTKX's changes and the scripts that",
     "build the libraries. The license texts are in",
     `${carried}/licenses.`,
@@ -47,7 +47,7 @@ const builtGlitterNotices = (settings: DeploySettings): NoticeSection[] =>
                 .map((sharedLibrary) => `lib/${sharedLibrary}*`),
         ],
         summary: [
-            "This package carries these libraries with GTKX's changes. Its manifest builds them from their upstream",
+            "This package includes these libraries with GTKX's changes. Its manifest builds them from their upstream",
             "sources, and the source archive named below holds the changes. The license texts are in",
             `share/licenses/${settings.applicationId}.`,
         ],

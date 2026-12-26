@@ -221,7 +221,7 @@ test.each([
     { cell: "out-caller-allocated boxed none", use: Shapes.useFillPlain, result: 25 },
     { cell: "out-caller-allocated struct none", use: Shapes.useFillRecord, result: 26 },
 ])(
-    "vfunc.$cell: C reads what the JavaScript vfunc hands over and frees what it owns, and all of it is released",
+    "vfunc.$cell: C reads what the JavaScript vfunc transfers and frees what it owns, and all of it is released",
     async ({ use, result }) => {
         await expectFixtureReleased(() => {
             const provider = new Provider();
@@ -246,7 +246,7 @@ test.each([
     },
 );
 
-test("callback.out gerror full: C reads and frees the error a JavaScript callback hands over", () => {
+test("callback.out gerror full: C reads and frees the error a JavaScript callback transfers", () => {
     expect(Shapes.callCheckFunc(() => [false, Shapes.newError(45)])).toBe(45);
 });
 
@@ -254,7 +254,7 @@ test.each([
     { cell: "boxed-refcounted full", call: () => Shapes.callCountedOutFunc(() => Shapes.Counted.new(46)), result: 46 },
     { cell: "carray-sized<scalar> full", call: () => Shapes.callValuesOutFunc(() => [1, 2, 3]), result: 6 },
 ])(
-    "callback.out $cell: C reads what the JavaScript callback hands over and frees what it owns, and all of it is released",
+    "callback.out $cell: C reads what the JavaScript callback transfers and frees what it owns, and all of it is released",
     async ({ call, result }) => {
         await expectFixtureReleased(() => {
             expect(call()).toBe(result);

@@ -230,7 +230,7 @@ type RenderOptions<Q extends QueryMap = Record<never, never>> = {
 type DebugUtilities = {
     /** Prints the widget tree of the given containers, or of the whole scope, to the console. */
     debug: (element?: Container | Container[], options?: PrettyWidgetOptions) => void;
-    /** Prints the accessible roles found in the scope, with the widgets carrying each one. */
+    /** Prints the accessible roles found in the scope, with the widgets with each one. */
     logRoles: () => void;
     /**
      * Captures what is on screen, which is the active toplevel window: GTK4 exposes no position for

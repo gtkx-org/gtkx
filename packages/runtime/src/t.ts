@@ -51,7 +51,7 @@ type T = {
      */
     buffer: typeof helpers.bufferT;
     /**
-     * Descriptor for an opaque `gpointer` that changes hands in full. One a call returns stays allocated until it
+     * Descriptor for an opaque `gpointer` that changes ownership in full. One a call returns stays allocated until it
      * is passed back; a call that takes one accepts only such a handle and ends it, so passing it again throws.
      */
     transferredBuffer: typeof helpers.transferredBufferT;
@@ -71,7 +71,7 @@ type T = {
     ref: typeof helpers.refT;
     /** Describes a pointer to a single scalar value. */
     indirect: typeof helpers.indirectT;
-    /** Describes an integer carried in a pointer word. */
+    /** Describes an integer stored in a pointer word. */
     pointerValue: typeof helpers.pointerValueT;
     /** Builds a descriptor for a `GHashTable`, marshalled as an array of key/value pairs. */
     hashTable: typeof helpers.hashTableT;
@@ -91,7 +91,7 @@ type T = {
     gArray: typeof helpers.gArrayT;
     /** Builds a descriptor for a `GByteArray`. */
     byteArray: typeof helpers.byteArrayT;
-    /** Builds a descriptor for a C array whose length is carried by another argument. */
+    /** Builds a descriptor for a C array whose length is in another argument. */
     sizedArray: typeof helpers.sizedArrayT;
     /** Builds a descriptor for a C array of a fixed length. */
     fixedArray: typeof helpers.fixedArrayT;

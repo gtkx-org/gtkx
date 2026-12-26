@@ -11,7 +11,7 @@ use crate::ffi::lifecycle::{FunctionResolver, TypeResolver};
 use crate::handle::{Access, Boxed, BoxedFreeFn, DeclaredType, Handle, HandleClass};
 
 const POINTER_TYPE: &str = "it is registered as a plain pointer type rather than a boxed one, so \
-                            nothing names the functions that would copy or free it";
+                            no functions are known that would copy or free it";
 
 fn is_boxed_type(type_: glib::Type) -> bool {
     type_.is_a(glib::Type::BOXED)
@@ -26,7 +26,7 @@ unsafe fn is_floating_closure(closure: *mut glib::gobject_ffi::GClosure) -> bool
     (unsafe { glib::ffi::g_atomic_int_get(closure.cast()) } & FLOATING) != 0
 }
 
-/// Takes a closure's floating reference as the real one a transfer hands over, as
+/// Takes a closure's floating reference as the real one a transfer transfers, as
 /// `acquire_decoded_ref` does for an object: GIR cannot mark a return as floating, so a closure
 /// returned in full may be floating, and a consumer that sinks it would then take the reference
 /// the handle owns.
@@ -173,7 +173,7 @@ impl BoxedCodec {
         Ok(type_)
     }
 
-    /// The function that releases what [`Encoder::ref_for_transfer`] hands back, given the copy
+    /// The function that releases what [`Encoder::ref_for_transfer`] returns, given the copy
     /// alone.
     pub(crate) fn copy_free_fn(&self) -> anyhow::Result<BoxedFreeFn> {
         Ok(Boxed::free_fn_for(self.copy_type()?))
@@ -199,7 +199,7 @@ impl BoxedCodec {
 
         if let Some(type_) = type_.filter(|type_| is_boxed_type(*type_)) {
             if type_ == glib::Closure::static_type() {
-                // SAFETY: the transfer hands the handle a reference to the live closure `ptr`.
+                // SAFETY: the transfer gives the handle a reference to the live closure `ptr`.
                 unsafe { sink_transferred_closure(ptr.cast()) };
             }
             return Ok(Boxed::from_glib_full(type_, ptr).into());
@@ -213,8 +213,8 @@ impl BoxedCodec {
                 self.type_name
             ),
             None => bail!(
-                "Cannot take ownership of boxed type '{}': no type available, so nothing names the \
-                 function that would free it",
+                "Cannot take ownership of boxed type '{}': no type available, so no function \
+                 is known that would free it",
                 self.type_name
             ),
         }
@@ -240,8 +240,8 @@ impl BoxedCodec {
         match type_ {
             Some(_) => Ok(Handle::from_glib_borrow(ptr).with_access(self.view_access)),
             None => bail!(
-                "Cannot copy boxed type '{}': no type available, so nothing names the function \
-                 that would copy it",
+                "Cannot copy boxed type '{}': no type available, so no function \
+                 is known that would copy it",
                 self.type_name
             ),
         }

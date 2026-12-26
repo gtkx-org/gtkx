@@ -258,7 +258,7 @@ const findSourceSpec = (source: bigint | AnyClass, name: string): ExternalObject
 
 /**
  * Creates the handle of a `GParamSpec` that redirects to the property `source` declares under
- * `name` — the equivalent of `g_param_spec_override`, which introspection does not expose.
+ * `name`, the equivalent of `g_param_spec_override`, which introspection does not expose.
  *
  * Throws when `source` is neither a GType nor a registered class or interface, and when it
  * declares no property under `name`.
@@ -589,7 +589,7 @@ const holdsUndescribedElements = (valueType: bigint): boolean =>
 
 /**
  * Throws when a property holds a `GPtrArray`, `GArray`, `GHashTable` or `gpointer`, whose elements GObject does not
- * record the type of, so only a descriptor that names them can read it.
+ * record the type of, so only a descriptor that gives them can read it.
  */
 function assertReadableWithoutDescriptor(instance: object, name: string): void {
     const check = objectPropertyCheckFor(instance, name);
@@ -1243,7 +1243,7 @@ function installPropertyDispatch(klass: AnyClass, dispatch: PropertyDispatch): v
 
 /**
  * The GObject name a class registered with `registerClass` installed an accessor under, or
- * `undefined` when the accessor names no property the class declared itself.
+ * `undefined` when the accessor matches no property the class declared itself.
  */
 function getDeclaredPropertyName(object: object, accessor: string): string | undefined {
     const declared = (object as Record<PropertyKey, unknown>)[DECLARED_NAMES] as Record<string, string> | undefined;

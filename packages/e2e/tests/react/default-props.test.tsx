@@ -354,7 +354,7 @@ describe("a default that refers to a child", () => {
         expect(warnings).toEqual([]);
     });
 
-    it("shows the page defaultVisiblePageName names only once", async () => {
+    it("shows the page defaultVisiblePageName selects only once", async () => {
         const { rerender } = await render(dialog([]));
         await rerender(dialog(["first", "second"]));
         await act(() => {

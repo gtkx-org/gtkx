@@ -5,7 +5,7 @@ import { ObjectClass as GeneratedObjectClass } from "../gobject.js";
 const peek = (type: bigint | AnyClass): ObjectClass => peekTypeClass(type) as ObjectClass;
 
 /**
- * The class structure for the GObject type, with a static `peek` that hands back the class struct
+ * The class structure for the GObject type, with a static `peek` that returns the class struct
  * of any GObject type so class-level introspection such as `findProperty` and `listProperties`
  * works outside a `classInit` hook.
  */

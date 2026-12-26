@@ -234,7 +234,7 @@ pub(crate) fn type_from_u64(
     if !names_registered_type(gtype) {
         return Err(napi::Error::new(
             napi::Status::InvalidArg,
-            format!("{label} type {type_value} names no registered type"),
+            format!("{label} type {type_value} is not a registered type"),
         ));
     }
     Ok(type_)

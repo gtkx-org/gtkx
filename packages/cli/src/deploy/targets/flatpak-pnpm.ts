@@ -77,7 +77,7 @@ const resolvePnpmPin = (settings: DeploySettings): PnpmPin => {
 
     if (pin === null) {
         throw new Error(
-            `Cannot vendor pnpm for the Flathub sandbox: "packageManager" is "${field}", which carries no sha512 ` +
+            `Cannot vendor pnpm for the Flathub sandbox: "packageManager" is "${field}", which has no sha512 ` +
                 "integrity digest, and every source in a Flathub build has to be hash-pinned. Run " +
                 "`corepack use pnpm@<version>` to rewrite it with its digest.",
         );

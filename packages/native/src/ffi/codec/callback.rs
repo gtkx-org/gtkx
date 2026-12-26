@@ -28,7 +28,7 @@ pub(crate) enum CallbackReleasePolicy {
     AsyncCompletion,
 }
 
-/// Signature of the destroy the callee is handed: `destroyNotify` is a `GDestroyNotify`, taking the
+/// Signature of the destroy the callee is passed: `destroyNotify` is a `GDestroyNotify`, taking the
 /// user data alone, and `closureNotify` is a `GClosureNotify`, taking the user data and the
 /// `GClosure` being finalized.
 #[napi(string_enum = "camelCase")]
@@ -207,7 +207,7 @@ impl CallbackCodec {
         }
         anyhow::ensure!(
             !self.has_user_data && !self.has_destroy,
-            "A bare callback pointer cannot carry closure data"
+            "A bare callback pointer cannot have closure data"
         );
         Ok(ffi::closure::DecodedCallback {
             function: External::new(crate::handle::Handle::function(ptr, owner, false, false)),

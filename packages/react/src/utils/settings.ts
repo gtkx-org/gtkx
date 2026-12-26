@@ -83,7 +83,7 @@ type SettingsSchema<
     ranges?: Readonly<Record<string, SettingRange>>;
     /**
      * Schema source the id is looked up in, or the default source when omitted; see {@link lookupSettingsSchema}. In a
-     * production build, a project schema import carries the source of the compiled schemas beside the bundle, whose
+     * production build, a project schema import has the source of the compiled schemas beside the bundle, whose
      * parent is the default source, unless a package installed them system-wide.
      */
     source?: Gio.SettingsSchemaSource | undefined;
@@ -102,7 +102,7 @@ type SettingKind<V> = [V] extends [boolean]
             ? "as" | "ao" | "ag"
             : string;
 
-/** The part of a {@link TypedSettingsSchema} that carries the value types of its keys. */
+/** The part of a {@link TypedSettingsSchema} that has the value types of its keys. */
 type TypedSettingsValues<T extends object> = {
     /** Value type of each key; declared for types only. */
     readonly __values__?: T;

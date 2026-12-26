@@ -354,7 +354,7 @@ test("object property writes refuse an instance of another type", () => {
     expect(po.someObject).toBeNull();
 });
 
-test("notify fires for the changed property and disconnect stops it, and the param specs it hands over are released", async () => {
+test("notify fires for the changed property and disconnect stops it, and the param specs it transfers are released", async () => {
     await expectReleased(() => {
         const po = new GIMarshallingTests.PropertiesObject({});
         const seen: string[] = [];

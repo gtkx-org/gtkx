@@ -813,7 +813,7 @@ const isAsyncReadyCallback = (context: ModuleContext, parameter: GirParameter): 
     );
 };
 
-/** Refuses each GVariant type string the callee would hand to GLib unchecked, before the call. */
+/** Refuses each GVariant type string the callee would pass to GLib unchecked, before the call. */
 const renderVariantTypeChecks = (context: ModuleContext, fn: GirFunction): string[] =>
     fn.parameters.flatMap((parameter, index) => {
         if (!parameter.isVariantTypeString) {
@@ -1153,7 +1153,7 @@ const planInoutParam = (
     };
 };
 
-/** The descriptor of a hash table that a call takes only `null` for: a handle no function hands out. */
+/** The descriptor of a hash table that a call takes only `null` for: a handle no function returns. */
 const nullOnlyDescriptor = (context: ModuleContext, parameter: GirParameter): string | undefined => {
     if (!isNullOnlyHashTable(context.library, parameter)) {
         return undefined;

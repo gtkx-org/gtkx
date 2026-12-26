@@ -978,7 +978,7 @@ function toValueForType(
 
 /**
  * Same as {@link toValueForType} for a GValue a signal emission uses, except that a boxed value of a boxed `type` goes
- * into the GValue by reference, as `g_signal_emit` passes a parameter whose type carries `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the
+ * into the GValue by reference, as `g_signal_emit` passes a parameter whose type has `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the
  * GValue sees and changes the caller's record, and the GValue keeps that record alive.
  */
 function toStaticValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint): ExternalObject<Handle> {
@@ -994,7 +994,7 @@ function toStaticValueForType(descriptor: Descriptor, jsValue: unknown, type: bi
 
 /**
  * Same as {@link intoValue}, except that a record of the boxed type `value` holds goes in by reference, as
- * `g_signal_emit` passes a parameter whose type carries `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the GValue
+ * `g_signal_emit` passes a parameter whose type has `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the GValue
  * sees and changes the caller's record, and the GValue keeps that record alive.
  */
 function intoStaticValue(value: ExternalObject<Handle>, jsValue: unknown): void {
@@ -1010,7 +1010,7 @@ function intoStaticValue(value: ExternalObject<Handle>, jsValue: unknown): void 
 
 /**
  * Reads what a `GObject.Value` holds as its JavaScript form, wrapping an object, boxed, param, variant,
- * or fundamental payload in the class registered for its GType, and handing back a string, number,
+ * or fundamental payload in the class registered for its GType, and returning a string, number,
  * `bigint`, boolean, or array of strings for the rest.
  *
  * A value of any other type reads as the string its type's registered transform to `gchararray`

@@ -69,7 +69,7 @@ type NavigationContainerProps<ParamList extends object = ReactNavigation.RootPar
      */
     onStateChange?: (state: NavigationState | undefined) => void;
     /**
-     * Theme handed to `useTheme` and option callbacks; defaults to the live Adwaita style state. It does not change
+     * Theme passed to `useTheme` and option callbacks; defaults to the live Adwaita style state. It does not change
      * the native color scheme.
      */
     theme?: ReactNavigation.Theme;

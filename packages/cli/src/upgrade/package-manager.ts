@@ -134,7 +134,7 @@ const getDistTag = (version: string): string => {
 };
 
 /**
- * The newest release that the dist-tag names for any of the packages, which move to it one at a time while it is
+ * The newest release that the dist-tag selects for any of the packages, which move to it one at a time while it is
  * being published.
  */
 const findTaggedRelease = (releases: PackageReleases[], tag: string): string | undefined =>
@@ -181,7 +181,7 @@ const requestedRelease = (releases: PackageReleases[], requested: string): strin
 };
 
 /**
- * Resolves the release an upgrade moves to: `requested` when it names a published version or a dist-tag,
+ * Resolves the release an upgrade moves to: `requested` when it is a published version or a dist-tag,
  * otherwise the newest release that `currentVersion` follows. Throws when the registry lacks that release of one of
  * the packages.
  */

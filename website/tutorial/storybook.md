@@ -35,7 +35,7 @@ A stories file sits next to the component it renders and follows Storybook's [Co
 
 - `title` groups the stories under Preview/Markdown in the explorer's sidebar.
 - `args` gives every story empty Markdown and a link handler. Each story sets `text` to the Markdown it shows, and Tagged starts it with front matter.
-- `render` turns `text` into a note with `toNote` and hands it to `MarkdownPreview`, so a story shows what the app shows for a file with that text, tags included.
+- `render` turns `text` into a note with `toNote` and passes it to `MarkdownPreview`, so a story shows what the app shows for a file with that text, tags included.
 - Formatting declares a text control for `text`, and `action` lists each call to `onActivateLink` under Actions; see [Define stories](/guide/storybook#define-stories).
 
 ## Run it

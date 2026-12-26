@@ -294,7 +294,7 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("names the widget ID a pointer reaches when an MCP click targets a widget it cannot", async () => {
+    it("reports the widget ID a pointer reaches when an MCP click targets a widget it cannot", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
@@ -457,7 +457,7 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("names the focusable ancestor when MCP keys target a widget that cannot take focus", async () => {
+    it("reports the focusable ancestor when MCP keys target a widget that cannot take focus", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
@@ -526,7 +526,7 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("names the open popover that took the MCP keys sent to a widget that cannot take focus", async () => {
+    it("reports the open popover that took the MCP keys sent to a widget that cannot take focus", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(

@@ -32,7 +32,7 @@ The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX s
 
 ### Shared bindings
 
-The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements.config` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
+The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that changes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements.config` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
 
 <span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, and `gtkx deploy` packages the app for those alone.
 
@@ -59,7 +59,7 @@ Export the package's source, so that apps run without building it first and `gtk
 }
 ```
 
-When `exports` names the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn 2 or later write them into the published `package.json`, but npm and Yarn 1 do not.
+When `exports` lists the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn 2 or later write them into the published `package.json`, but npm and Yarn 1 do not.
 
 An app's [Storybook](/guide/storybook) can show the stories of a shared package. Add a pattern that reaches them to the app's Storybook configuration:
 
@@ -127,7 +127,7 @@ For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@g
 
 Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@gtkx/jsx` to the generated bindings, and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`.
 
-[`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`. The library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file. The build copies the stylesheets, images and other files that those modules import beside them, so keep the files under `src` and import each one. Import your own modules by relative paths, since the built files keep a [module alias](/guide/configuration-and-codegen#module-aliases) that points at `src`.
+[`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`. The library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file. The build copies the stylesheets, images and other files that those modules import beside them, so keep the files under `src` and import each one. Import your own modules by relative paths, since the built files keep a [module alias](/guide/configuration-and-codegen#module-aliases) that resolves to `src`.
 
 Publish the package with your package manager after building it, for example with `npm publish`. The styles that the library adds rank below the app's, so an app can restyle the library's widgets whatever the order and specificity of the rules.
 

@@ -511,7 +511,7 @@ const callbackOptionsArg = (
     return options;
 };
 
-/** The `name` option of a callback whose GIR type `ref` names, which names the callback in errors for its results. */
+/** The `name` option of a callback whose GIR type `ref` names, which identifies the callback in errors for its results. */
 const callbackNameOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const name = ref === undefined ? undefined : context.library.nameFor(ref);
 
@@ -903,7 +903,7 @@ const isBorrowedMiniObject = (
 
 /**
  * Whether a method lends its result for as long as a callback is lent the instance it is called on, rather than taking
- * a reference to it: a `Gst.Query` it returns without handing it over, such as the one `Gst.PadProbeInfo.getQuery`
+ * a reference to it: a `Gst.Query` it returns without transferring it, such as the one `Gst.PadProbeInfo.getQuery`
  * reads, which the callback borrows as it would an argument, so that it can answer it.
  */
 const isLentResult = (context: ModuleContext, fn: GirFunction): boolean =>

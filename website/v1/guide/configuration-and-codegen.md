@@ -24,7 +24,7 @@ GTKX 1.x includes `Gtk-4.0` by default. Enabling `v2DefaultLibraries` also inclu
 
 `defineConfig` provides editor completion. The CLI validates the configuration when it loads it. The application ID is required and uses a reverse-DNS name such as `com.example.Tasks`.
 
-Install the corresponding GIR files before generating bindings. Use `girPath` when they live outside the standard search directories. Supplying a newer GIR file changes the declarations, not the library that runs your app.
+Install the corresponding GIR files before generating bindings. Use `girPath` when they are outside the standard search directories. Supplying a newer GIR file changes the declarations, not the library that runs your app.
 
 ### Other settings {#every-option}
 

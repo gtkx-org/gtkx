@@ -1,5 +1,5 @@
 /**
- * The string parameters, keyed by `<C identifier>:<parameter>`, that the callee hands to GLib as a GVariant type string
+ * The string parameters, keyed by `<C identifier>:<parameter>`, that the callee passes to GLib as a GVariant type string
  * without checking it. GLib measures such a string by the type it spells rather than by its terminator, so a call
  * refuses a string `GLib.VariantType.stringIsValid` rejects before it reaches the callee. GIR describes such a
  * parameter as any other string.

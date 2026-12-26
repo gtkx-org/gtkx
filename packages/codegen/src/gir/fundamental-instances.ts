@@ -20,7 +20,7 @@ const declaredRefPair = (cls: GirClass): { refFunc: string; unrefFunc: string } 
 /**
  * Whether a class belongs to a fundamental type without instances: its ancestry has a class GIR marks
  * `glib:fundamental`, but none of those declares how to reference and release an instance. A value of such a type
- * lives in a `GValue` or is an integer, so nothing passed for it points to an instance.
+ * is held in a `GValue` or is an integer, so nothing passed for it points to an instance.
  */
 const isInstancelessFundamental = (library: Library, namespace: GirNamespace, cls: GirClass): boolean => {
     const fundamentals = [...ancestorChain(library, cls, namespace.name)]

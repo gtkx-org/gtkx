@@ -14,7 +14,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 describe("getRoles", () => {
-    it("maps every role of the tree to the widgets that carry it", async () => {
+    it("maps every role of the tree to the widgets that have it", async () => {
         const { container } = await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkButton label="Submit" />

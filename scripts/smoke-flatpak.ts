@@ -1,6 +1,6 @@
 /**
  * Builds `examples/hello-world` on Glitter as a prebuilt Flatpak, installs it for the current user and starts it in a
- * private headless display. It must open its window with only the GTK and libadwaita that it carries, although its
+ * private headless display. It must open its window with only the GTK and libadwaita that it includes, although its
  * runtime has both, and exit with status 0 once that window is closed. The app is uninstalled at the end. Needs
  * `flatpak` and `flatpak-builder`, and downloads the GNOME runtime and SDK when they are not installed.
  */

@@ -92,6 +92,6 @@ test.each([
                 t.cursorArray(t.uint8, { baseParamIndex: 0, sizeParamIndex: 1 }),
             )(new Uint8Array(4), 4, 0),
     },
-])("the error for $site names no address", ({ action }) => {
+])("the error for $site gives no address", ({ action }) => {
     expect(failure(action)).not.toMatch(ADDRESS);
 });

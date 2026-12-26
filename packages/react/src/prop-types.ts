@@ -492,7 +492,7 @@ type GtkShortcutControllerProps = {
 /** Props of a `Gtk.EventControllerKey` element. */
 type GtkEventControllerKeyProps = {
     /**
-     * Input method the controller hands key events to before reporting them, a `Gtk.IMContext` element such as
+     * Input method the controller passes key events to before reporting them, a `Gtk.IMContext` element such as
      * `GtkIMMulticontext`, as `setImContext` sets it. The controller's widget is the input method's client widget
      * while the widget is realized. Removing the element unsets both.
      *
@@ -907,7 +907,7 @@ type GtkApplicationProps = {
      * Components that mount when the application starts, before it activates and its `children` mount, and stay until
      * it shuts down. Use it for work that needs no window, such as answering D-Bus calls or ringing an alarm: an
      * application launched with `--gapplication-service`, as D-Bus activation does and an autostart entry can, starts
-     * without activating. A second launch hands over to the primary instance without starting, so it never mounts them.
+     * without activating. A second launch defers to the primary instance without starting, so it never mounts them.
      *
      * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
      * `release()` once when it ends.

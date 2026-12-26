@@ -160,7 +160,7 @@ const SIGNAL_DOC = "a signal that aborts when the caller cancels the operation";
 
 const vfuncMemberName = (fieldName: string): string => `vfunc${pascalCase(fieldName)}`;
 
-/** The vtable slots a member stands for, as its documentation names them. */
+/** The vtable slots a member stands for, as its documentation lists them. */
 const slotLabel = ({ field, pair }: VtableSlot): string =>
     pair === undefined
         ? `\`${field.name}\` vtable slot`
@@ -841,7 +841,7 @@ const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
 
 const isCallableSlot = (slot: VtableSlot): boolean => !UNCALLABLE_SLOT_KEYS.has(slot.key);
 
-/** The parameters of an override of the slot in its C shape. */
+/** The parameters of an override of the slot in its C signature. */
 const slotInputParameters = (context: ModuleContext, slot: VtableSlot): GirParameter[] => {
     const parameters = slotParamPlan(context, slot.callback).parameters.slice(slot.hasInstanceArg ? 1 : 0);
     const folded = foldedLengthParameters(context.library, slot.callback);
@@ -979,7 +979,7 @@ const requiredArgIndices = (context: ModuleContext, slot: VtableSlot, parameters
         (index > 0 || !slot.hasInstanceArg) && isRequiredParameter(context, parameter) ? [index] : [],
     );
 
-/** Where an override in the C shape takes the arguments that the runtime adapts for the method of a paired slot. */
+/** Where an override with the C signature takes the arguments that the runtime adapts for the method of a paired slot. */
 const renderAsyncPair = (context: ModuleContext, vtable: Vtable, slot: VtableSlot, pair: AsyncPair): string => {
     const inputs = slotInputParameters(context, slot);
     const positions = [

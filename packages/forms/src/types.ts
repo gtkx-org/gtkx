@@ -80,7 +80,7 @@ type FormChoiceId<TValue> = "v3TypedFormChoices" extends keyof FutureTypes
 
 /**
  * Props for an ID-based Adwaita combo row controlled by React Hook Form. With `control` passed, TypeScript infers every
- * type parameter, so renderers get the item and section types of `items` or `sections`; naming the form type explicitly
+ * type parameter, so renderers get the item and section types of `items` or `sections`; giving the form type explicitly
  * leaves them `unknown`. Under `future.v3TypedFormChoices`, the ids of the choices, which `onSelectionChanged` also
  * receives, have the type of the field; without it, they are any `string`.
  */

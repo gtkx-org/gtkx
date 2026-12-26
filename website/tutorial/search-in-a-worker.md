@@ -39,14 +39,14 @@ The first effect starts the worker and terminates it on unmount. The second send
 
 - `onChanged` stores the entry's text in `query` on every edit, so the list narrows as you type. Update the text from `onChanged`, not `onSearchChanged`; see [Updating from a handler](/guide/controlled-props#updating-from-a-handler).
 - `onStopSearch` empties the query when you press Escape.
-- `accessibleLabel` names the entry for screen readers and for the tests of [Test the App](/tutorial/testing).
+- `accessibleLabel` gives the entry its name for screen readers and for the tests of [Test the App](/tutorial/testing).
 - The list keeps only the notes in the matches, still newest first, and a status page replaces it when none match.
 
 ## Focus search with Ctrl+F
 
 `FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. While the list shows, it handles Ctrl+F from anywhere in the window and focuses the entry that `searchEntry` holds; see [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
 
-The shortcuts dialog from [Keyboard shortcuts](/tutorial/actions-menus-shortcuts#keyboard-shortcuts) lists the key. Ctrl+F belongs to no action, so its item names the keys with `accelerator`:
+The shortcuts dialog from [Keyboard shortcuts](/tutorial/actions-menus-shortcuts#keyboard-shortcuts) lists the key. Ctrl+F belongs to no action, so its item gives the keys with `accelerator`:
 
 <<< @/figures/tutorial/search-in-a-worker/src/dialogs/shortcuts.tsx{25-28} [src/dialogs/shortcuts.tsx]
 

@@ -44,7 +44,7 @@ type GirFunction = {
     movedTo: string | undefined;
     shadowedBy: string | undefined;
     finishFunc: string | undefined;
-    /** The property the method gets, as GIR names it with `glib:get-property`. */
+    /** The property the method gets, as GIR declares it with `glib:get-property`. */
     getProperty: string | undefined;
     instance: GirParameter | undefined;
     parameters: GirParameter[];

@@ -143,7 +143,7 @@ type UserEvent = {
      * The `containsPointer` and `isPointer` of a motion controller report the pointer as GTK's do, and notify after
      * `leave` and before `enter`. A property binding does not follow them: it reads the value GTK keeps, which only a
      * real pointer sets. `motion` and `proximity` handlers read the modifiers held with `keyboard` from
-     * `getCurrentEventState()`, and `enter` and `leave` handlers read none, as GTK's crossings carry no event. Under
+     * `getCurrentEventState()`, and `enter` and `leave` handlers read none, as GTK's crossings have no event. Under
      * `future.v3PointerCrossings`, the widgets the pointer leaves lose the `:hover` state and those it is over take it,
      * and a pointer that moves onto a popover or another window first leaves every widget it was over, as GTK's
      * crossings do.
@@ -228,7 +228,7 @@ type UserEvent = {
      * the others and lifts at the last, so a single sample taps. The press, each motion and the release reach the
      * gestures of the widget and its ancestors as a mouse's do in {@link UserEvent.drag}, and stylus gestures emit `down`, `motion` and `up` at
      * each sample's point. In their handlers, `getAxis` reads the sample's axes: an axis the sample omits keeps its
-     * earlier value, and one no sample gives reads 0. `getDeviceTool()` returns the tool, whose `getAxes()` names the
+     * earlier value, and one no sample gives reads 0. `getDeviceTool()` returns the tool, whose `getAxes()` lists the
      * axes the samples give. Each sample is an event of its own, so `getBacklog()` reports no backlog. The tool
      * hovers only under `future.v3PointerCrossings`: it first moves onto the first sample's point as `hover` moves a
      * mouse, and stylus gestures emit `proximity` there with a pressure of 0. Rejects when neither the widget nor an
@@ -243,7 +243,7 @@ type UserEvent = {
      * and motion controllers there see the pointer enter. The drag is an in-app one, so `getDrag()` on the `Gdk.Drop`
      * returns it, where a drop from another app gives `null`. Resolves once the drop ends, whether a target took it or
      * refused it. With `whileOver`, the drag rests on the widget before the button is released, and can go on to
-     * another one. The display's pointer does not see the modifiers held with `keyboard`, so the drop cannot carry an
+     * another one. The display's pointer does not see the modifiers held with `keyboard`, so the drop cannot have an
      * action chosen with them, such as a copy with Control. When another window of the app covers the point, the
      * widget's window is raised and becomes active. Rejects when no drop target is attached to the widget the drag ends
      * on or an ancestor, or the pointer cannot reach the point, as when the widget is scrolled out of view or in a
@@ -261,7 +261,7 @@ type UserEvent = {
      * `GtkColumnView`, which GTK does without a drag. The columns stay in place where GTK does not let a user reorder
      * them either, because the title claims the press. Resolves once the drag ends, whether the target took the drop
      * or refused it. With `whileOver`, the drag rests on the target before the button is released, and can go on to a
-     * widget that has appeared meanwhile. As with `drop`, the drop cannot carry an action chosen with modifiers held
+     * widget that has appeared meanwhile. As with `drop`, the drop cannot have an action chosen with modifiers held
      * with `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves onto the source as `hover` moves it,
      * and leaves the widgets there once the drag has begun, so a handle that shows only on hover can be dragged. The
      * window of either widget is raised as for {@link UserEvent.drop}. Rejects when no drag begins, content is given
@@ -325,15 +325,15 @@ type UserEvent = {
      * field, reaches no key controller after it, and a key's release stops at the key controller that handled its
      * press. A character the keyboard layout lacks, such as `é` on a US layout, goes to the input method as committed
      * text. Keys no widget handles reach the window's bindings, so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys
-     * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
-     * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
+     * move focus. Each key has the modifiers held before it: the press of `{Control>}` has none and its
+     * release has Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
      * when the modifiers change. While a key or shortcut controller handles a key, its `getCurrentEventState()`
      * reports the key's modifiers. A key controller receives the keycode of the key that types the keyval with those
      * modifiers in the keyboard layout, and its `getCurrentEvent()` and `getGroup()` read the `Gdk.KeyEvent` GDK
      * builds for that key. GTK itself does not see that event, so the controller's `forward()` fails. A keyval the
      * layout types only at another Shift level, such as `A` without `{Shift>}`, or not at all, arrives with keycode 0
      * and no event. Legacy controllers the app adds receive the press and release of each key in the keyboard layout
-     * as the `Gdk.KeyEvent` GDK builds for it, which their `getCurrentEvent()` returns meanwhile. These events carry
+     * as the `Gdk.KeyEvent` GDK builds for it, which their `getCurrentEvent()` returns meanwhile. These events have
      * no time, so their `getTime()` is 0. As in Testing Library, input that nothing handles is not an error.
      *
      * Some key handlers in GTK and its libraries read the event GTK is delivering to their controller, which
@@ -434,7 +434,7 @@ type ScrollReport = { isHandled: boolean };
  * pointer helper, moved it; the cleanup after a test that rendered clears what this default instance still holds,
  * without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until GTK has laid out the
  * target and a pointer can reach it; when the target or an ancestor inside its window or popover has `canTarget` off,
- * they reject naming the nearest ancestor a pointer would land on.
+ * they reject with the nearest ancestor a pointer would land on.
  *
  * Helpers send one key, click or pointer motion after another, and React commits the state its handlers set, also from
  * a promise or a timer without a delay, before the next one. A helper resolves while work that a handler started goes on
@@ -493,7 +493,7 @@ const userEventReports = {
 
 /**
  * Releases the modifiers and buttons the default instance still holds and forgets where its pointer is, so they do not
- * carry into the next test.
+ * affect the next test.
  */
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;

@@ -63,7 +63,7 @@ describe("tab view navigator behavior", () => {
         expect(pageTitles(view)).toEqual(["Notes", "First"]);
     });
 
-    it("hands the tab whose menu opens over with the params of its screen", async () => {
+    it("passes the tab whose menu opens with the params of its screen", async () => {
         const opened: (string | undefined)[] = [];
         const menu = new Gio.Menu();
         menu.append("Close", "win.close");

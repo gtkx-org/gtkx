@@ -59,7 +59,7 @@ impl FundamentalCodec {
             return Ok(None);
         }
         // SAFETY: `ptr` is a live instance of the instantiatable declared type or a subtype, so it
-        // begins with a `GTypeInstance` whose class GLib set before handing the instance out.
+        // begins with a `GTypeInstance` whose class GLib set before returning the instance.
         let actual = unsafe {
             glib::Type::from_glib((*(*ptr.cast::<gobject_ffi::GTypeInstance>()).g_class).g_type)
         };

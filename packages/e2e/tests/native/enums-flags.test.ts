@@ -39,7 +39,7 @@ test("marshalling flags members mirror the C header values including masks", () 
     expect(GIMarshallingTests.ExtraFlags.VALUE2).toBe(2_147_483_648);
 });
 
-test("regress enum members carry negative, character and unsigned values", () => {
+test("regress enum members have negative, character and unsigned values", () => {
     expect(Regress.TestEnum.VALUE1).toBe(0);
     expect(Regress.TestEnum.VALUE2).toBe(1);
     expect(Regress.TestEnum.VALUE3).toBe(-1);
@@ -58,7 +58,7 @@ test("regress enum members carry negative, character and unsigned values", () =>
     expect(Regress.TestReferenceEnum.FIVE).toBe(-217);
 });
 
-test("registered enums, flags and error domains carry their GType and stand in for it", () => {
+test("registered enums, flags and error domains have their GType and stand in for it", () => {
     expect(GObject.typeName(GIMarshallingTests.GEnum.__type__)).toBe("GIMarshallingTestsGEnum");
     expect(GObject.typeName(GIMarshallingTests.Flags.__type__)).toBe("GIMarshallingTestsFlags");
     expect(GObject.typeName(Regress.TestError.__type__)).toBe("RegressTestError");

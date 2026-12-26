@@ -307,7 +307,7 @@ const value = <P extends GObject.Object, V>(
     return behavior;
 };
 
-/** The prop that `behavior` applies when {@link value} made it, which names the only prop its `update` consumes. */
+/** The prop that `behavior` applies when {@link value} made it, which is the only prop its `update` consumes. */
 const valuePropFor = (behavior: ElementBehavior): string | undefined => valueProps.get(behavior);
 
 const clearList = <P extends GObject.Object, I>(object: P, items: I[], hooks: ListHooks<P, I>): void => {

@@ -59,7 +59,7 @@ A boundary also catches a rejected promise that a component reads with `use`. If
 
 ## Reporting render errors
 
-An error that a boundary catches never becomes an uncaught exception, so `uncaughtExceptionMonitor` does not see it. To report it, pass `onCaughtError` to `createRoot`. `onUncaughtError` receives the render errors that no boundary catches. Both handlers also receive the component stack, which names the components that failed:
+An error that a boundary catches never becomes an uncaught exception, so `uncaughtExceptionMonitor` does not see it. To report it, pass `onCaughtError` to `createRoot`. `onUncaughtError` receives the render errors that no boundary catches. Both handlers also receive the component stack, which lists the components that failed:
 
 ```tsx [src/index.tsx]
 import { createRoot } from "@gtkx/react";

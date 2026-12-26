@@ -164,7 +164,7 @@ impl<'a> ReadCtx<'a> {
     }
 
     /// Marks the memory as lent by the caller for the length of a single call, the way a C caller
-    /// passes an argument to a callback. A codec that can hand JavaScript the caller's own instance
+    /// passes an argument to a callback. A codec that can give JavaScript the caller's own instance
     /// rather than a copy does so for a lent read, so that writes reach what the caller reads back.
     #[must_use]
     pub fn lent(self) -> Self {
@@ -222,7 +222,7 @@ pub trait Encoder {
     }
 
     /// Rejects a handle that does not reference an instance of the type this codec marshals. The
-    /// default accepts anything, for a codec whose value carries no type of its own.
+    /// default accepts anything, for a codec whose value has no type of its own.
     fn check_instance(&self, _handle: &Handle) -> anyhow::Result<()> {
         Ok(())
     }
@@ -283,11 +283,11 @@ pub trait Encoder {
     }
 
     /// The instance a call takes over for the argument `value`: a reference or copy of the callee's
-    /// own, unless the codec hands over the one the argument's handle owns.
+    /// own, unless the codec transfers the one the argument's handle owns.
     ///
     /// # Safety
     ///
-    /// `ptr` must be the pointer `value` holds, which carries the requirements
+    /// `ptr` must be the pointer `value` holds, which must meet the requirements
     /// [`Encoder::ref_for_transfer`] states.
     unsafe fn transfer_argument(
         &self,
@@ -303,7 +303,7 @@ pub trait Encoder {
     /// `ptr` must be null or a live pointer to an instance of the type this codec describes, so
     /// that the reference/copy operation the concrete codec performs (`g_object_ref`,
     /// `g_boxed_copy`, a fundamental `ref` function, ...) is the correct one for it. The returned
-    /// pointer carries full ownership and must be released with the matching free function.
+    /// pointer is fully owned and must be released with the matching free function.
     unsafe fn ref_for_transfer(&self, ptr: *mut c_void) -> anyhow::Result<*mut c_void> {
         Ok(ptr)
     }
@@ -313,7 +313,7 @@ pub trait Encoder {
 pub trait Decoder {
     /// # Safety
     ///
-    /// Any pointer carried by `src` must be null or a live pointer to an instance of the type
+    /// Any pointer in `src` must be null or a live pointer to an instance of the type
     /// this codec describes, and must stay valid for the duration of the call. For
     /// `ReadSource::Slot` the pointer must additionally point at an initialized machine word.
     /// `env` must be the environment of the thread currently running the JavaScript main loop.
@@ -572,8 +572,8 @@ impl Codec {
     }
 
     /// The function a container calls to release an element it received from this codec: the
-    /// one that releases the copy or reference [`Encoder::ref_for_transfer`] hands over, or none
-    /// for an element handed over as it is.
+    /// one that releases the copy or reference [`Encoder::ref_for_transfer`] transfers, or none
+    /// for an element transferred as it is.
     pub(crate) fn transfer_destroy(&self) -> anyhow::Result<glib::ffi::GDestroyNotify> {
         match self {
             Self::Object(object) if object.ownership.is_full() => {
@@ -628,7 +628,7 @@ impl Codec {
     }
 
     /// Whether a call made on an instance lent to a running callback lends the result it returns
-    /// without handing it over for as long, instead of taking a reference to it: a mini object
+    /// without transferring it for as long, instead of taking a reference to it: a mini object
     /// writable only while unique, such as the `GstQuery` a probe reads from its
     /// `GstPadProbeInfo`, so that the callback can answer it.
     pub(crate) fn is_lent_with_receiver(&self) -> bool {
@@ -696,7 +696,7 @@ impl Codec {
         matches!(self, Codec::Integer(_) | Codec::BigInt(_) | Codec::Float(_))
     }
 
-    /// Whether an argument encoded by this codec can hand the callee a view's memory.
+    /// Whether an argument encoded by this codec can give the callee a view's memory.
     fn can_lend_view(&self) -> bool {
         match self {
             Self::Buffer(_) | Self::Array(_) => true,
@@ -705,7 +705,7 @@ impl Codec {
         }
     }
 
-    /// Whether a callee handed this value can run JavaScript: a callback, an object whose signal
+    /// Whether a callee passed this value can run JavaScript: a callback, an object whose signal
     /// handlers, vfunc overrides or finalizer can be JavaScript, or a record or container that can
     /// hold either.
     fn reaches_javascript(&self) -> bool {

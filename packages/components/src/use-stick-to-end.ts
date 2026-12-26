@@ -104,7 +104,7 @@ function scrollToEdgeItem(follower: Follower, view: ItemView): void {
     follower.anchor = follower.hasNewItems ? "unmeasured-edge" : "edge";
 }
 
-/** Whether a view whose edge had no place yet shows what GTK shows of one that nobody has scrolled since. */
+/** Whether a view whose edge had no place yet shows what GTK shows of one that has not been scrolled since. */
 function isEdgeReached({ edge, anchor }: Follower, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean {
     const place = findRowPlace(findEdgeRow(list, edge), list);
     const isShown = isOnScreen(place, adjustment);

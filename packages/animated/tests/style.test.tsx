@@ -184,7 +184,7 @@ describe("animated - style", () => {
         expect(renders).toEqual([{ minWidth: NARROW }]);
     });
 
-    it("lands a style and GObject properties in the same write pass", async () => {
+    it("writes a style and GObject properties in the same pass", async () => {
         const labelRef = createRef<Gtk.Label>();
         await render(<Combined labelRef={labelRef} />, ANIMATED);
 
@@ -267,7 +267,7 @@ describe("animated - style edge cases", () => {
 });
 
 describe("animated - springs inside a style object", () => {
-    it("animates the object a spring hook returns, handed straight to style", async () => {
+    it("animates the object a spring hook returns, passed straight to style", async () => {
         const labelRef = createRef<Gtk.Label>();
         await render(<WholeObject labelRef={labelRef} />, ANIMATED);
         await expectChannel(labelRef.current, "blue");

@@ -68,7 +68,7 @@ test("transfer none returns the same instance and transfer full returns fresh on
     expect(GIMarshallingTests.Object.fullOutUninitialized()).toEqual([false, null]);
 });
 
-test("call.out object full: the caller owns the object C hands over, and it is released", async () => {
+test("call.out object full: the caller owns the object C transfers, and it is released", async () => {
     await expectReleased(() => {
         const object = GIMarshallingTests.Object.fullOut();
         expect(object.int).toBe(0);
@@ -153,7 +153,7 @@ test("floating references are sunk on construction and on return", () => {
     expect(fromProps.isFloating()).toBe(false);
 });
 
-test("a list store hands back the identical wrapper it was given", () => {
+test("a list store returns the identical wrapper it was given", () => {
     const store = Gio.ListStore.new(Regress.TestObj);
     const item = new Regress.TestObj({ int: 5 });
     store.append(item);

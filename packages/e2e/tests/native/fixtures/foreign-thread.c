@@ -197,7 +197,7 @@ static gpointer run_filter_job(gpointer data)
     return NULL;
 }
 
-/* Calls the filter on a new thread, which hands it two tokens, and joins the thread. Returns the value of the filtered
+/* Calls the filter on a new thread, which gives it two tokens, and joins the thread. Returns the value of the filtered
  * token if the filter returns that token, and -1 otherwise. */
 gint gtkx_foreign_filter_joined(GtkxForeignFilter filter, gpointer user_data)
 {

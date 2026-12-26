@@ -13,7 +13,7 @@ import { boxedKinds, fundamentalKinds, kindFor, transferFor } from "../../../nat
 type Direction = "to C" | "to JavaScript";
 
 /**
- * Every position the shape recorder reports, with the directions a value takes there: to C when JavaScript hands it
+ * Every position the shape recorder reports, with the directions a value takes there: to C when JavaScript gives it
  * over, to JavaScript when C does.
  */
 const shapePositions: Record<string, Direction[]> = {
@@ -37,12 +37,12 @@ const shapePositions: Record<string, Direction[]> = {
 };
 
 /**
- * Shape cells the native suite cannot exercise, each group with the reason. A cell names a position, a kind and a
+ * Shape cells the native suite cannot exercise, each group with the reason. A cell gives a position, a kind and a
  * transfer as the recorder reports them, such as `vfunc.return fundamental full`.
  */
 const shapeExclusions: { reason: string; cells: string[] }[] = [
     {
-        reason: "A match info points into its subject string, which JavaScript owns, so the native layer refuses to hand C one in full in any position (validate_flow in packages/native/src/ffi/codec/admission.rs). Binding such a function throws.",
+        reason: "A match info points into its subject string, which JavaScript owns, so the native layer refuses to give C one in full in any position (validate_flow in packages/native/src/ffi/codec/admission.rs). Binding such a function throws.",
         cells: ["call.in matchinfo full"],
     },
 ];
@@ -54,7 +54,7 @@ const shapeExclusions: { reason: string; cells: string[] }[] = [
 const releaseExclusions: { reason: string; cells: string[] }[] = [];
 
 /**
- * Whether a cell carries a GObject or a fundamental, such as a variant or a param spec. LeakSanitizer cannot report
+ * Whether a cell has a GObject or a fundamental, such as a variant or a param spec. LeakSanitizer cannot report
  * such a value while a JavaScript wrapper still points at it, so a test that marshals the cell must then await
  * `expectReleased`.
  */

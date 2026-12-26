@@ -33,7 +33,7 @@ GI bindings also work without React: generated functions and classes call the ru
 
 ## Packages
 
-All paths below are relative to the repository root. Package names normally match their directory under `packages/`; `packages/create-gtkx` publishes as `create-gtkx`. The map describes current package contents; [Development Principles](/contributing/principles) defines their required boundaries. Dependency ranges live in [package manifests](https://github.com/gtkx-org/gtkx/tree/main/packages) and the shared [pnpm catalog](https://github.com/gtkx-org/gtkx/blob/main/pnpm-workspace.yaml). The pnpm and Cargo lockfiles record the resolved dependency versions.
+All paths below are relative to the repository root. Package names normally match their directory under `packages/`; `packages/create-gtkx` publishes as `create-gtkx`. The map describes current package contents; [Development Principles](/contributing/principles) defines their required boundaries. Dependency ranges are in [package manifests](https://github.com/gtkx-org/gtkx/tree/main/packages) and the shared [pnpm catalog](https://github.com/gtkx-org/gtkx/blob/main/pnpm-workspace.yaml). The pnpm and Cargo lockfiles record the resolved dependency versions.
 
 ### Core and generation
 
@@ -71,7 +71,7 @@ All paths below are relative to the repository root. Package names normally matc
 | `@gtkx/vitest`    | Worker preload and isolated headless display and session-bus infrastructure.                                                                   |
 | `@gtkx/e2e`       | Private integration suite spanning the renderer, generated bindings, runtime, native bridge, and testing APIs.                                 |
 
-[`examples/`](https://github.com/gtkx-org/gtkx/tree/main/examples) contains runnable applications, the GTK and Adwaita demos, and native stories. Examples consume workspace packages. `tutorial/` lives outside the pnpm workspace so the tutorial can also verify installation and execution as an external consumer.
+[`examples/`](https://github.com/gtkx-org/gtkx/tree/main/examples) contains runnable applications, the GTK and Adwaita demos, and native stories. Examples consume workspace packages. `tutorial/` is outside the pnpm workspace so the tutorial can also verify installation and execution as an external consumer.
 
 ## Generation and execution
 
@@ -104,7 +104,7 @@ Consider a component that renders a button and updates a label when the button i
 5. GTK delivers the button's signal through the GLib main context. The runtime calls the connected JavaScript handler, and the renderer gives that handler React's discrete event priority.
 6. The handler changes React state. React reconciles again, and the renderer updates the existing native label where the element's identity permits reuse.
 
-React's component tree and the native object tree have different shapes. The [renderer page](/contributing/react-renderer) explains those differences.
+React's component tree and the native object tree have different structures. The [renderer page](/contributing/react-renderer) explains those differences.
 
 ## One owning event-loop thread
 
@@ -112,7 +112,7 @@ The native addon acquires GLib's default [main context](https://docs.gtk.org/gli
 
 The generated GIO application override invokes GLib's local command-line handling to register and activate an application without entering a blocking `g_application_run()` loop. The application keeps the Node loop alive while active, and its teardown releases that hold. React's application component waits for activation before rendering its children.
 
-The owning-thread requirement extends to native wrappers and widget operations. Worker threads are useful for computation with plain data, which can be sent back to the owning thread. Details and source links are in [Native Runtime](/contributing/native-runtime).
+The owning-thread requirement extends to native wrappers and widget operations. Use worker threads for computation with plain data, which can be sent back to the owning thread. Details and source links are in [Native Runtime](/contributing/native-runtime).
 
 The CLI supervises its application runner, forwards shutdown signals, and forces termination if shutdown times out. The runner exits when its IPC connection to the CLI closes. [Native UI integration](/contributing/testing#native-ui-integration) covers how headless sessions are released and reclaimed.
 
@@ -159,7 +159,7 @@ Oxfmt checks handwritten source and configuration formatting. Codescythe checks 
 
 | Observable problem                                                           | Start reading                                                                                                                         |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| A generated method has an incorrect type, argument order, or return shape.   | `packages/codegen/src/gir`, `analysis`, and `store/gi`.                                                                               |
+| A generated method has an incorrect type, argument order, or return type.    | `packages/codegen/src/gir`, `analysis`, and `store/gi`.                                                                               |
 | A correctly described call produces an invalid value or loses native memory. | `packages/runtime/src/fn.ts`, then `packages/native/src/ffi/codec` and `packages/native/src/handle.rs`.                               |
 | A JSX prop is missing or has the wrong type.                                 | `packages/codegen/src/store/jsx` and `packages/config/src/builtin-elements.ts`.                                                       |
 | A prop type is correct but the widget receives the wrong update.             | `packages/react/src/reconciler/apply-props.ts` and the registered element behaviors.                                                  |

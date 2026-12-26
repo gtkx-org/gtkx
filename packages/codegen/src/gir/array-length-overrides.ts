@@ -7,7 +7,7 @@ type ArrayLength = string | number;
  */
 const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<string, ArrayLength>([
     /* TODO: Size the old PIN by its own length, as the synchronous gck_session_set_pin does, until Gck stops
-     * annotating it with the new PIN's length. Remove once every Gck release GTKX supports carries the fix.
+     * annotating it with the new PIN's length. Remove once every Gck release GTKX supports has the fix.
      * https://github.com/gtkx-org/gtkx/issues/1596
      */
     ["gck_session_set_pin_async:old_pin", "n_old_pin"],
@@ -122,7 +122,7 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<strin
      */
     ["g_unix_open_pipe:fds", 2],
     /* GIR types these binary SHA-256 checksums as a pointer to one byte. ostree-core.c reads or writes
-     * OSTREE_SHA256_DIGEST_LEN (32) bytes through them, and ostree_repo_write_content_finish hands over the checksum
+     * OSTREE_SHA256_DIGEST_LEN (32) bytes through them, and ostree_repo_write_content_finish transfers the checksum
      * that ostree_repo_write_content annotates as `(array fixed-size=32)`.
      */
     ["ostree_checksum_inplace_to_bytes:buf", 32],
@@ -134,7 +134,7 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<strin
     /* GIR declares these channel mappings without their length. codec-utils.c reads one entry for each channel. */
     ["gst_codec_utils_opus_create_caps:channel_mapping", "channels"],
     ["gst_codec_utils_opus_create_header:channel_mapping", "channels"],
-    /* GIR types these arrays as a pointer to one element. Their C documentation names the parameter that holds their
+    /* GIR types these arrays as a pointer to one element. Their C documentation says which parameter holds their
      * length.
      */
     ["g_unichar_fully_decompose:result", "result_len"],

@@ -195,7 +195,7 @@ export const TaskRow = ({ task, canReorder, previousId, nextId }: TaskRowProps) 
 };
 ```
 
-`onPrepare` carries the task ID and uses the row as the drag icon. A `TYPE_STRING` payload arrives through GTK's external input boundary as a [GObject.Value](https://docs.gtk.org/gobject/struct.Value.html), so the drop handler verifies that its string names a task before sending both IDs to the store. The key controller sends the current row and its previous or next neighbor to the same action.
+`onPrepare` provides the task ID and uses the row as the drag icon. A `TYPE_STRING` payload arrives through GTK's external input boundary as a [GObject.Value](https://docs.gtk.org/gobject/struct.Value.html), so the drop handler verifies that its string is the ID of a task before sending both IDs to the store. The key controller sends the current row and its previous or next neighbor to the same action.
 
 When reordering is unavailable, the row has none of these controllers and exposes no keyboard-shortcut metadata.
 

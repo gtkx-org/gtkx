@@ -114,7 +114,7 @@ declare module "*?inline" {
 }
 
 /**
- * Installs a plain stylesheet's rules globally for the app's lifetime. A relative `url()` bundles the file it names as
+ * Installs a plain stylesheet's rules globally for the app's lifetime. A relative `url()` bundles the file at that path as
  * a GResource, and a relative `@import` loads that stylesheet before the file's own rules. A CSS module (`.module.css`)
  * is rejected.
  *

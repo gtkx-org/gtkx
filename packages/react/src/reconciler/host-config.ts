@@ -135,7 +135,7 @@ type HostContainer = Container | RenderRoot;
 type HostContext = { isParentOwned: boolean; refusesText: boolean };
 
 /**
- * The translation between host instances and the objects they create, which the renderer hands React DevTools as
+ * The translation between host instances and the objects they create, which the renderer gives React DevTools as
  * `rendererConfig` in development so a development tool can highlight and pick widgets.
  */
 type InspectionConfig = {

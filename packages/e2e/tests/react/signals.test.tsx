@@ -904,7 +904,7 @@ describe("user event signals", () => {
         });
     });
 
-    it("keeps a removed widget's focus handlers quiet while the focus moves out of it", async () => {
+    it("calls none of a removed widget's focus handlers while the focus moves out of it", async () => {
         const log: string[] = [];
         const editorRef = createRef<Gtk.Text>();
         const panel = (isEditing: boolean) => (
@@ -1158,7 +1158,7 @@ describe("handler props - a property name codegen escaped", () => {
     });
 });
 
-describe("handler props - a signal only the registered type carries", () => {
+describe("handler props - a signal only the registered type has", () => {
     it("connects a handler prop to a signal the class declared", async () => {
         const handleFlipped = recordCalls();
         const beaconRef = createRef<InstanceType<typeof BeaconLabel>>();
@@ -1214,7 +1214,7 @@ describe("handler props - a signal only the registered type carries", () => {
         expect(activateLinks.calls.length).toBeGreaterThan(0);
     });
 
-    it("throws for a handler prop naming no signal of the element", async () => {
+    it("throws for a handler prop matching no signal of the element", async () => {
         await expect(render(<BeaconProbe {...{ onDataChangd: recordCalls() }} label="beacon" />)).rejects.toThrow();
     });
 
@@ -1226,7 +1226,7 @@ describe("handler props - a signal only the registered type carries", () => {
 });
 
 describe("user event signals (digit boundaries)", () => {
-    it("connects a handler prop naming a signal whose word starts with a digit", async () => {
+    it("connects a handler prop for a signal whose word starts with a digit", async () => {
         const handleLevel = recordCalls();
         const beaconRef = createRef<InstanceType<typeof BeaconLabel>>();
         await render(<BeaconProbe {...{ onLevel2Changed: handleLevel }} ref={beaconRef} label="beacon" />);

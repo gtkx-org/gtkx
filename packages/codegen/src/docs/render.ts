@@ -93,7 +93,7 @@ const LEADING_NAMESPACES = ["Adw", "Gtk"];
 const WHITESPACE_RUN = /\s+/g;
 
 /**
- * A context for the documented namespace that qualifies the types it names with their namespace, as reference pages
+ * A context for the documented namespace that qualifies the types it mentions with their namespace, as reference pages
  * show them.
  */
 class DocsSignatureContext extends ModuleContext {
@@ -106,7 +106,7 @@ class DocsSignatureContext extends ModuleContext {
     }
 }
 
-/** A context for the page of an element, whose documentation names a signal by the prop that handles it. */
+/** A context for the page of an element, whose documentation refers to a signal by the prop that handles it. */
 class ElementSignatureContext extends DocsSignatureContext {
     override get docLinks(): DocLinks {
         return elementDocLinksFor(this.library, this.namespace);

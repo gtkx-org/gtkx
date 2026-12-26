@@ -190,7 +190,7 @@ describe.each([
             expect(onSelectionChanged.mock.calls).toEqual([[[]]]);
         });
 
-        it("is reported as cleared when selectedIds names it while another row or none was selected", async () => {
+        it("is reported as cleared when selectedIds lists it while another row or none was selected", async () => {
             const onSelectionChanged = vi.fn();
             const tree = (ids: string[]) => (
                 <Tree items={items} selectedIds={ids} onSelectionChanged={onSelectionChanged} expandedIds={[]} />

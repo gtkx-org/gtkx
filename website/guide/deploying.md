@@ -56,7 +56,7 @@ architecture.
 Every deployment needs `desktop-file-validate`, `appstreamcli`, `tar` and `xz`. An application with
 [translation catalogs](/guide/internationalization) also needs GNU gettext. Flatpak needs `flatpak` and either
 `flatpak-builder` or the `org.flatpak.Builder` Flatpak. AppImage needs `file` and the libatomic library. The command
-names each tool that it misses. To build packages in CI, see
+lists each tool that it misses. To build packages in CI, see
 [Continuous integration](/guide/testing#continuous-integration).
 
 Flatpak builds install the GNOME runtime and SDK from a remote named `flathub` in your user installation; a
@@ -96,7 +96,7 @@ npx gtkx deploy --skip-build
 
 For prebuilt deployments, GTKX bundles Node.js with the application. See [DeployNodeOptions](/reference/@gtkx/config/index/type-aliases/DeployNodeOptions).
 
-With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, every package also carries Glitter in
+With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, every package also includes Glitter in
 `lib/<binaryName>/glitter`, or in `lib` in a [source Flatpak](#publishing-on-flathub), and the app always runs on that
 GTK and libadwaita. Glitter adds about 45 MB to the installed application and between 15 and 20 MB to a Debian package,
 an RPM or an AppImage. Without the flag, GTK and libadwaita come from the host system or the Flatpak runtime.
@@ -112,7 +112,7 @@ a package gets them depends on its format:
 - **Debian** packages cannot do so. List the packages that ship those libraries in `deploy.depends.deb`, for example
   `["libwebkitgtk-6.0-4"]`, or the app fails to start on a system without them.
 - <span id="libraries-a-flatpak-needs"></span>**Flatpak** packages use the GNOME runtime, which lacks some libraries. A
-  deployment names them, and [Libraries a Flatpak needs](/guide/advanced-packaging#libraries-a-flatpak-needs) shows how
+  deployment lists them, and [Libraries a Flatpak needs](/guide/advanced-packaging#libraries-a-flatpak-needs) shows how
   to build them into the package.
 - <span id="libraries-an-appimage-needs"></span>An **AppImage** cannot declare dependencies, so publish what it needs
   from the host alongside it. [Libraries an AppImage needs](/guide/advanced-packaging#libraries-an-appimage-needs) lists
@@ -127,7 +127,7 @@ GTKX does not infer them from your code.
 
 ## Third-party notices
 
-Packages carry license notices for Node.js, GTKX, Glitter and the bundled JavaScript dependencies.
+Packages include license notices for Node.js, GTKX, Glitter and the bundled JavaScript dependencies.
 
 ## Customize a package
 
@@ -140,7 +140,7 @@ To open files from the file manager, list their types in `deploy.fileAssociation
 
 ### Signing
 
-Packages are unsigned until [`deploy.signing`](/reference/@gtkx/config/index/type-aliases/DeploySigningOptions) names a
+Packages are unsigned until [`deploy.signing`](/reference/@gtkx/config/index/type-aliases/DeploySigningOptions) sets a
 key for their format: a private key file for Debian and RPM packages, and a key of your GPG keyring for Flatpaks and
 AppImages.
 

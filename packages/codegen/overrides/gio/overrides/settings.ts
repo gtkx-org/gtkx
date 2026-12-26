@@ -175,7 +175,7 @@ const Settings: WrapperClass<
         /**
          * `new Gio.Settings(props)` creates an instance and sets the properties that `props` gives.
          *
-         * @throws when `props` names no installed schema, omits the path that a relocatable schema needs, or gives
+         * @throws when `props` is not an installed schema, omits the path that a relocatable schema needs, or gives
          * a path other than the schema's own
          */
         new (...args: ConstructorParameters<typeof $Settings>): Settings;

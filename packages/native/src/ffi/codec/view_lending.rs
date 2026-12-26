@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use super::Codec;
 use super::prelude::*;
 
-/// How a synchronous call hands its callee the memory of typed array and `DataView` arguments.
+/// How a synchronous call gives its callee the memory of typed array and `DataView` arguments.
 ///
 /// Node-API offers no way to keep JavaScript from detaching, transferring or shrinking an
 /// `ArrayBuffer`, so the callee may only hold a view's own memory while JavaScript cannot run. A

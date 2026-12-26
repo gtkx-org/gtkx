@@ -49,7 +49,7 @@ const recordHeritage = (context: ModuleContext, isErrorSubclass: boolean): strin
 };
 
 /**
- * The descriptor a boxed record's class registers, so a value converted from a `GValue` carries the record's size, and
+ * The descriptor a boxed record's class registers, so a value converted from a `GValue` has the record's size, and
  * a signal handler borrows the record where a callback would.
  */
 const registeredDescriptor = (context: ModuleContext, record: GirRecord): string | undefined => {

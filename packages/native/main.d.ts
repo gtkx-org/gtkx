@@ -97,7 +97,7 @@ declare module "./index.js" {
     export type Collector = (result: unknown, ...outputs: unknown[]) => unknown;
     /**
      * Calls the native function a signature is bound to with `values`, the arguments in order. A signature with
-     * reference arguments hands its result and outputs to `collect` when it is given.
+     * reference arguments passes its result and outputs to `collect` when it is given.
      */
     export type BoundFunction = (
         options: CallOptions | undefined,

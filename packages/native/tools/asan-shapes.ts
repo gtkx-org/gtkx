@@ -110,7 +110,7 @@ const getOwnership = (descriptor: Descriptor): string | undefined => {
     return "ownership" in descriptor ? descriptor.ownership : undefined;
 };
 
-/** The GIR transfer of a descriptor: `none`, `container` or `full`, or `-` for a value nobody owns. */
+/** The GIR transfer of a descriptor: `none`, `container` or `full`, or `-` for a value without an owner. */
 const transferFor = (descriptor: Descriptor): string => {
     const value = descriptor.kind === "ref" ? descriptor.innerDescriptor : descriptor;
     const ownership = getOwnership(value);
@@ -169,7 +169,7 @@ const creditReleaseCheck = (): void => {
 
 /**
  * Wraps the native binding so that every value it marshals records its shape cell, `<position> <kind> <transfer>`,
- * such as `call.return glist<object> container`. A value C hands to a JavaScript callback, vfunc or signal handler
+ * such as `call.return glist<object> container`. A value C passes to a JavaScript callback, vfunc or signal handler
  * counts when C invokes it. The recorder finds descriptors and signatures through weak maps and keeps only their
  * shapes, so it holds no reference to a descriptor, a signature or a wrapper.
  */

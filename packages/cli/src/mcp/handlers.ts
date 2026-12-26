@@ -422,7 +422,7 @@ const emissionNote = (isRealized: boolean, isMapped: boolean): string => {
     if (isRealized && isMapped) {
         return (
             "The signal was emitted. Default handlers that animate, such as a button activate, settle " +
-            "asynchronously, so read the widget again rather than assuming the effect has landed."
+            "asynchronously, so read the widget again rather than assuming the effect is done."
         );
     }
 

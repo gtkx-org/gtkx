@@ -273,7 +273,7 @@ describe("createRoot options", () => {
         expect(labelRef.current?.getLabel()).toContain("defaulted");
     });
 
-    it("hands an error an error boundary caught to onCaughtError with the boundary", async () => {
+    it("passes an error an error boundary caught to onCaughtError with the boundary", async () => {
         const caught: CaughtRecord = { boundary: null, count: 0 };
 
         const onCaughtError = (_error: unknown, errorInfo: CaughtErrorInfo): void => {
@@ -293,7 +293,7 @@ describe("createRoot options", () => {
         expect(stderr).toHaveBeenCalledWith(expect.stringContaining(EditorPage.name));
     });
 
-    it("hands an error React recovered from to onRecoverableError", async () => {
+    it("passes an error React recovered from to onRecoverableError", async () => {
         let recoverableErrorCount = 0;
         const onRecoverableError = (): void => {
             recoverableErrorCount += 1;
@@ -322,7 +322,7 @@ describe("createRoot options", () => {
         expect(await uncaught).toHaveProperty("stack", expect.stringContaining(EditorPage.name));
     });
 
-    it("hands an uncaught render error to onUncaughtError instead of rethrowing it", async () => {
+    it("passes an uncaught render error to onUncaughtError instead of rethrowing it", async () => {
         let uncaughtErrorCount = 0;
         const onUncaughtError = (): void => {
             uncaughtErrorCount += 1;
@@ -336,7 +336,7 @@ describe("createRoot options", () => {
         });
     });
 
-    it("hands an error from a write for an element already on screen to the onUncaughtError of its root", async () => {
+    it("passes an error from a write for an element already on screen to the onUncaughtError of its root", async () => {
         const notText: unknown = 42;
         const onFirstUncaughtError = vi.fn();
         const onSecondUncaughtError = vi.fn();
@@ -358,7 +358,7 @@ describe("createRoot options", () => {
         expect(onFirstUncaughtError).not.toHaveBeenCalled();
     });
 
-    it("names the components around an element already on screen to onUncaughtError when a write for it fails", async () => {
+    it("reports the components around an element already on screen to onUncaughtError when a write for it fails", async () => {
         const { root, componentStacks } = observeUncaughtErrors();
 
         await renderFailingWrite(root);
@@ -368,7 +368,7 @@ describe("createRoot options", () => {
         });
     });
 
-    it("names the components around an element that configures an object its parent owns when a write for it fails", async () => {
+    it("reports the components around an element that configures an object its parent owns when a write for it fails", async () => {
         const { root, componentStacks } = observeUncaughtErrors();
 
         await act(() => {

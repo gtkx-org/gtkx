@@ -26,7 +26,7 @@ import { declaredTranslationDomain } from "./translation-domain.ts";
 type LoadedConfig = {
     /** The parsed and validated configuration, with the default application ID filled in when one stood in. */
     config: ApplicationConfig;
-    /** Whether the configuration names its own `applicationId`, rather than a default standing in for it. */
+    /** Whether the configuration sets its own `applicationId`, rather than a default standing in for it. */
     isApplication: boolean;
     /**
      * Absolute path of the configuration file that was loaded, or of `gtkx.config.ts` in the project root
@@ -55,7 +55,7 @@ type LoadConfigOptions = {
     /**
      * Application ID for a project that is not an application, such as a component library running its
      * tests: it stands in for a missing `applicationId`, and for a missing configuration file unless
-     * `configFile` names a file other than `gtkx.config.ts` in the project root.
+     * `configFile` is a file other than `gtkx.config.ts` in the project root.
      */
     defaultApplicationId?: string | undefined;
 } & Partial<Record<"configFile", string | undefined>>;

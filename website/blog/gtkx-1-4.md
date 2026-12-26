@@ -88,15 +88,15 @@ export const Notes = () => (
 
 `NavigationContainer` owns the root state and accepts the React Navigation container API: `initialState`, `onStateChange`, `onReady`, and refs for navigation from a menu action or notification. The package re-exports `@react-navigation/core`, so `useNavigation`, `useRoute`, `useIsFocused`, `useFocusEffect`, `usePreventRemove`, actions, route types, and container refs all come from the same import as the navigators.
 
-The dynamic JSX API above is not the only shape. React Navigation's static configuration works too, including inferred params, with `createStaticNavigation` turning the declared tree into a component.
+The dynamic JSX API above is optional. React Navigation's static configuration works too, including inferred params, with `createStaticNavigation` turning the declared tree into a component.
 
 ## Native back is still navigation
 
 A stack page can leave through `navigation.goBack()`, but users do not need an app-specific button. The header bar's back button, Escape, Alt+Left, a mouse back button, and Adwaita's edge swipe all pop the same route.
 
-The native view and the router stay synchronized in both directions. When a native gesture starts a pop, it dispatches through React Navigation first. `usePreventRemove` can stop it and show a discard dialog; dispatching the action saved by that callback carries the page through. Transition events come from the page's actual show and hide signals, so they describe the animation on screen rather than a timer beside it.
+The native view and the router stay synchronized in both directions. When a native gesture starts a pop, it dispatches through React Navigation first. `usePreventRemove` can stop it and show a discard dialog; dispatching the action saved by that callback removes the page. Transition events come from the page's actual show and hide signals, so they describe the animation on screen rather than a timer beside it.
 
-Screen options shape native headers. `title` names the page, `headerStart` and `headerEnd` pack widgets into its `AdwHeaderBar`, `headerShown` removes it for a screen hosting a nested navigator, and `header` replaces it entirely. The stack also exposes `push`, `replace`, `pop`, `popTo`, and `popToTop`, along with `StackActions` for dispatch outside a stack screen.
+Screen options configure native headers. `title` sets the page's title, `headerStart` and `headerEnd` pack widgets into its `AdwHeaderBar`, `headerShown` removes it for a screen hosting a nested navigator, and `header` replaces it entirely. The stack also exposes `push`, `replace`, `pop`, `popTo`, and `popToTop`, along with `StackActions` for dispatch outside a stack screen.
 
 ## Tabs and drawers keep their platform behavior
 
@@ -130,7 +130,7 @@ Application icons move to the top-level `applicationIcon` config, shared by deve
 
 For packaged applications, `deploy.minimumLibraryVersions` can write explicit Debian and RPM constraints such as `libgtk-4-1 (>= 4.14)` and `gtk4 >= 4.14`. Codegen records the expanded library inventory so a skipped deploy build still knows which libraries the app actually bound.
 
-At the native boundary, struct field descriptors can be bound once and reused, borrowed callback structs now point at the caller's value only for the lifetime of that call, signal and property names with escaped or digit-boundary spellings resolve correctly, and a GTKX prop write suppresses only its own `notify` rather than secondary property changes the widget emits in reaction.
+At the native boundary, struct field descriptors can be bound once and reused, borrowed callback structs now refer to the caller's value only for the lifetime of that call, signal and property names with escaped or digit-boundary spellings resolve correctly, and a GTKX prop write suppresses only its own `notify` rather than secondary property changes the widget emits in reaction.
 
 ## Upgrading
 
@@ -138,7 +138,7 @@ There are a few migrations outside the opt-in resource flag.
 
 `deploy.icons` has moved beside `applicationId` as `applicationIcon`. A project that relied on 1.3's implicit `data/icons` directory must now set `applicationIcon: "data/icons"` or put exactly one `<applicationId>.svg`, `.png`, or `.xpm` in the project root. Multiple root matches require an explicit choice, and deploying without an icon still fails.
 
-Automatic Debian and RPM mappings remain for GTK and libadwaita; dependencies for GtkSourceView, WebKitGTK, and other GIR libraries now belong in `deploy.depends`, where the project can name the right distribution packages instead of GTKX guessing them. A deployment using `--skip-build` must rebuild once: the build metadata containing packages and schemas has changed in 1.4.
+Automatic Debian and RPM mappings remain for GTK and libadwaita; dependencies for GtkSourceView, WebKitGTK, and other GIR libraries now belong in `deploy.depends`, where the project can list the distribution packages it needs instead of GTKX guessing them. A deployment using `--skip-build` must rebuild once: the build metadata containing packages and schemas has changed in 1.4.
 
 `GtkApplication` and `AdwApplication` now default `resourceBasePath` to the resource tree derived from the `applicationId` in `gtkx.config.ts`. If the application element overrides `applicationId`, also pass `resourceBasePath` when it should use a different resource tree.
 

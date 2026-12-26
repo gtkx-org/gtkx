@@ -67,7 +67,7 @@ describe.each<[string, (props: ChoiceProps) => ReactNode]>([
             </GtkListBox>
         ),
     ],
-])("%s given a selectedId that names a missing item", (_name, Choice) => {
+])("%s given a selectedId that matches a missing item", (_name, Choice) => {
     it.each([
         ["an item", "notes", [], "notes"],
         ["another missing item", "lost", [["mail"]], "mail"],

@@ -36,7 +36,7 @@ const takesUserData = (library: Library, parameter: GirParameter): boolean => {
 };
 
 /**
- * Ties a callback parameter to its user data when GIR points the user data's `closure` at the callback, as
+ * Ties a callback parameter to its user data when GIR sets the user data's `closure` to the callback, as
  * g-ir-scanner writes a `closure` annotation on the user data in the GIR files of older distributions.
  */
 const redirectUserDataClosures = (library: Library, parameters: GirParameter[]): void => {
@@ -54,7 +54,7 @@ const redirectUserDataClosures = (library: Library, parameters: GirParameter[]):
  * Ties each callback parameter that GIR leaves without a `closure` annotation to the untyped pointer
  * next to it, following GLib's `callback, user_data` and `user_data, GDestroyNotify` conventions, so
  * the binding fills that pointer with its own closure data as it does for annotated callbacks. A
- * pointer whose ownership moves to the callee is the value being handed over, never closure data.
+ * pointer whose ownership moves to the callee is the value being transferred, never closure data.
  */
 const inferCallbackClosures = (library: Library, parameters: GirParameter[]): void => {
     const claimed = new Set(
@@ -84,7 +84,7 @@ const inferCallbackClosures = (library: Library, parameters: GirParameter[]): vo
 
 /**
  * Leaves user data that several callbacks of a call share to the last of them, whose destroy notify releases it, and
- * gives the others its scope, since the callee drops them together. No notify names the others, so when that scope is
+ * gives the others its scope, since the callee drops them together. No notify refers to the others, so when that scope is
  * `notified` they stay for the life of the process.
  */
 const separateSharedClosures = (parameters: GirParameter[]): void => {

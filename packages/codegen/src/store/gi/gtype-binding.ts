@@ -11,7 +11,7 @@ type TypeSource = {
 
 type GtypeSource = { typeName: string } | { library: string; typeFnName: string };
 
-const GTYPE_MEMBER_NOTE = "GType the instance's class is registered under, carried on the prototype.";
+const GTYPE_MEMBER_NOTE = "GType the instance's class is registered under, stored on the prototype.";
 
 const gtypeTsType = (context: ModuleContext): string =>
     context.namespace.name === "GObject" ? context.qualify("GObject", "Type") : PRIMITIVE_TS_TYPE.gtype;

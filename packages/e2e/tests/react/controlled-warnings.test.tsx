@@ -419,7 +419,7 @@ describe("a tab overview its New Tab button closes", () => {
     });
 });
 
-describe("a prop that names a child", () => {
+describe("a prop that takes the name of a child", () => {
     it.each(NAMED_CHILD_CASES)("warns when no child of the %s has the name", async (_name, field) => {
         const stderr = observeStderr();
         await render(field("unknown"));

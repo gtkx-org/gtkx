@@ -215,7 +215,7 @@ const hasDetachedClosure = (parameter: GirParameter, index: number): boolean => 
     return notifyIndex !== undefined && notifyIndex !== index + (userDataIndex === undefined ? 1 : 2);
 };
 
-/** Whether a transfer hands over a record nothing can release, or a `GPtrArray` of records nothing can copy out of it. */
+/** Whether a transfer transfers a record nothing can release, or a `GPtrArray` of records nothing can copy out of it. */
 const isRefusedTransfer = (context: ModuleContext, ref: TypeId | undefined, transfer: ParameterTransfer): boolean => {
     if (ref === undefined || transferOwnership(transfer) !== "full") {
         return false;

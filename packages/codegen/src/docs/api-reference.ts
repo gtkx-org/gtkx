@@ -250,7 +250,7 @@ const MEMBER_KIND_SET: ReadonlySet<string> = new Set(API_MEMBER_KINDS);
 const DEFAULT_SEARCH_LIMIT = 20;
 
 /**
- * A qualified query naming the type-only `$` export of a class, interface or record, such as `Gtk.$Button`, captured
+ * A qualified query for the type-only `$` export of a class, interface or record, such as `Gtk.$Button`, captured
  * up to the `$`.
  */
 const TYPE_ONLY_EXPORT_QUERY = /^([^.]+\.)\$(?=[^.]+$)/;
@@ -550,7 +550,7 @@ class ApiReference {
     private lazyOmittedProps: ReadonlyMap<string, string[]>;
     private controlledProps: Record<string, Record<string, ControlledProp>>;
 
-    /** Indexes every symbol and JSX element in the GIR data the options point at, and the names the overrides add. */
+    /** Indexes every symbol and JSX element in the GIR data the options select, and the names the overrides add. */
     constructor(options: ApiReferenceOptions) {
         this.libraries = options.libraries;
         this.props = options.props ?? {};

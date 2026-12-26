@@ -135,7 +135,7 @@ describe("queryHelpers", () => {
         expect(queryAllByObjectProperty("hasFocus", container, /^(?:true|false)$/, { as: Gtk.Button })).toHaveLength(2);
     });
 
-    it("throws when more than one widget carries the value", async () => {
+    it("throws when more than one widget has the value", async () => {
         const { container } = await render(
             <VBox>
                 <GtkButton label="Same" />

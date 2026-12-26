@@ -76,13 +76,13 @@ const rulesBody = (heading: string, hasReference: boolean, commands: string[][])
     markdownTable([["Command", "What it does"], ...commands]),
     "",
     "Never call UI work done without looking at the running app. With `gtkx dev` up, the gtkx MCP server " +
-        "exposes the live widget tree, queries, clicks and screenshots; use them to confirm the change landed.",
+        "exposes the live widget tree, queries, clicks and screenshots; use them to confirm the change took effect.",
     "",
     "The GTKX guide is available as Markdown: https://gtkx.dev/v2/llms.txt lists every page and " +
         "https://gtkx.dev/v2/llms-full.txt holds the full text.",
     "",
-    "This block is written by `gtkx codegen`. Anything outside the markers is yours and is left alone, and " +
-        "committing the block with your work keeps the tree clean.",
+    "`gtkx codegen` writes this block and leaves everything outside the markers alone. Commit the block with your " +
+        "work to keep the tree clean.",
 ];
 
 const renderBlock = (heading: string, hasReference: boolean, commands: string[][]): string =>

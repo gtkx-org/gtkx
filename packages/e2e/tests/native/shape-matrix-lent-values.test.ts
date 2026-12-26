@@ -198,7 +198,7 @@ test.each([
     { cell: "ghashtable<string,gvalue> none", hand: Shapes.handGvalueTableNone, read: [12], result: 12 },
     { cell: "paramspec none", hand: Shapes.handParamNone, read: [74], result: 74 },
 ])(
-    "vfunc.in $cell: the JavaScript vfunc reads what C hands it, C still reads it afterwards, and all of it is released",
+    "vfunc.in $cell: the JavaScript vfunc reads what C gives it, C still reads it afterwards, and all of it is released",
     async ({ hand, read, result }) => {
         await expectFixtureReleased(() => {
             expect(hand(receive(new Receiver()))).toBe(result);
@@ -273,7 +273,7 @@ test.each([
         result: 66,
     },
 ])(
-    "callback.in $cell: the JavaScript callback reads what C hands it, C still reads it afterwards, and all of it is released",
+    "callback.in $cell: the JavaScript callback reads what C gives it, C still reads it afterwards, and all of it is released",
     async ({ hand, read, result }) => {
         await expectFixtureReleased(() => {
             expect(hand()).toBe(result);
@@ -378,7 +378,7 @@ test.each([
         result: 85,
     },
 ])(
-    "$position $cell: C reads what the JavaScript handler writes to the slot or storage C hands it, and all of it is released",
+    "$position $cell: C reads what the JavaScript handler writes to the slot or storage C gives it, and all of it is released",
     async ({ hand, read, result }) => {
         await expectFixtureReleased(() => {
             expect(hand()).toBe(result);

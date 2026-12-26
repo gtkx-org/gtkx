@@ -86,7 +86,7 @@ const assertApplicationIcon = (settings: DeploySettings, staged: StagedFile[]): 
             "The desktop entry names " +
             `"${settings.applicationId}" as its icon, so the file has to match. ` +
             "Set `applicationIcon` to a theme directory containing " +
-            `hicolor/scalable/apps/${settings.applicationId}.svg, or point it at a single icon file.`,
+            `hicolor/scalable/apps/${settings.applicationId}.svg, or set it to a single icon file.`,
     );
 };
 

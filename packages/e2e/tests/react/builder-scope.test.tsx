@@ -74,7 +74,7 @@ it.each([
     { attributes: 'object="label"', isSwapped: true, hasObject: true },
     { attributes: 'object="label" swapped="no"', isSwapped: false, hasObject: true },
 ])(
-    "hands the scope the flags and object of a signal with $attributes and the handler only the emitter",
+    "gives the scope the flags and object of a signal with $attributes and the handler only the emitter",
     ({ attributes, isSwapped, hasObject }) => {
         const scope = new Scope();
         const calls: unknown[][] = [];

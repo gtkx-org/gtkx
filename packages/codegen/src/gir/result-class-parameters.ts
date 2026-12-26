@@ -29,7 +29,7 @@ const RESULT_CLASS_PARAMETERS: Set<string> = new Set([
     "wp_transition_new_closure:type",
 ]);
 
-/** The parameter whose GType names the class of what `fn` returns, which its declaration types the result from. */
+/** The parameter whose GType is the class of what `fn` returns, which its declaration types the result from. */
 const resultClassParameter = (fn: GirFunction): GirParameter | undefined =>
     fn.parameters.find((parameter) => RESULT_CLASS_PARAMETERS.has(`${fn.cIdentifier ?? ""}:${parameter.name}`));
 

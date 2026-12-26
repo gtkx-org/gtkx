@@ -59,7 +59,7 @@ test("finish failures reject with the native GError and its domain", async () =>
     await expect(result).rejects.toBeInstanceOf(RegexError);
 });
 
-test("a rejection has no cause and its stack names the function that started the operation", async () => {
+test("a rejection has no cause and its stack has the function that started the operation", async () => {
     const startOperation = (): Promise<never> =>
         promisify(
             operation,

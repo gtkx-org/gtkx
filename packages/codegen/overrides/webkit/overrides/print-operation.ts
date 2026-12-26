@@ -15,7 +15,7 @@ const takeReference = t.fn("libgobject-2.0.so.0", "g_object_ref", () => ({
 
 const isWebViewProperty = (propertyName: string): boolean => propertyName.replaceAll("_", "-") === "web-view";
 
-/* WebKitGTK's web-view getter hands back a reference it does not own, so each read takes one in its place.
+/* WebKitGTK's web-view getter returns a reference it does not own, so each read takes one in its place.
  */
 function completePropertyRead(this: PrintOperation, propertyName: string, value: unknown): void {
     if (isWebViewProperty(propertyName) && value instanceof WebView) {

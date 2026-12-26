@@ -370,7 +370,7 @@ describe("development process shutdown", () => {
         }
     });
 
-    it("names the pending timer that outlives the application before stopping", async () => {
+    it("reports the pending timer that outlives the application before stopping", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         linkWorkspaceBindings(project.root);
@@ -606,7 +606,7 @@ describe("development process shutdown", () => {
         }
     });
 
-    it("names the signal that ended the application and stops with its status", async () => {
+    it("reports the signal that ended the application and stops with its status", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         project.write(

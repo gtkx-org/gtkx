@@ -160,7 +160,7 @@ const undecidedOwnerError = (socketPath: string, code: string): Error =>
 const invalidPathError = (socketPath: string): Error =>
     new Error(
         `The GTKX MCP socket path ${socketPath} exists and is not a socket. ` +
-            "Move it, or point XDG_RUNTIME_DIR at a directory where GTKX can create its socket.",
+            "Move it, or set XDG_RUNTIME_DIR to a directory where GTKX can create its socket.",
     );
 
 const listenFailureError = (socketPath: string, code: string): Error =>

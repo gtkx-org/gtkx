@@ -177,7 +177,7 @@ test("an emission a handler starts with the boxed record it received changes the
     disconnectSignal(emitter, handlerId);
 });
 
-test("emit hands the handlers of a signal without static scope a read-only copy of a boxed record", () => {
+test("emit gives the handlers of a signal without static scope a read-only copy of a boxed record", () => {
     const emitter = new RecordEmitter();
     const seen: number[] = [];
     const handlerId = connectRecordHandler(emitter, "copied-record", boxedRecord(), (received) => {

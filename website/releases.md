@@ -36,6 +36,6 @@ A stable API is removed only in a major release, after an earlier minor release 
 
 A type correction that rejects code which compiled on an earlier release waits behind a [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags) until the next major release. Releases before 2.10 made some without a flag; [Updating GTKX](/guide/updating#type-corrections) lists them with what to change.
 
-A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. [Updating GTKX](/guide/updating) then lists what to change in a section for that release, such as [Removed in 2.2](/guide/updating#removed-in-2-2), and the security advisory names the change too.
+A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. [Updating GTKX](/guide/updating) then lists what to change in a section for that release, such as [Removed in 2.2](/guide/updating#removed-in-2-2), and the security advisory lists the change too.
 
 A major release never deprecates an API. GTKX 2.0 predates the release schedule, so it also renames and removes some APIs that 1.6 did not warn about; [Upgrading to 2.0](/guide/upgrading-to-2) lists them.

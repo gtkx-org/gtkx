@@ -33,7 +33,7 @@ type TabViewTypeBag<
     ParamList: ParamList;
     /** Optional navigator id. */
     NavigatorID: NavigatorID;
-    /** Shape of the navigator state. */
+    /** The navigator state. */
     State: TabViewNavigationState<ParamList>;
     /** Per-screen options. */
     ScreenOptions: TabViewNavigationOptions;
