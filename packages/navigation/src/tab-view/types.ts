@@ -223,9 +223,9 @@ type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = 
      *     extraDropTarget={{ actions: Gdk.DragAction.MOVE, types: [GObject.TYPE_STRING] }}
      *     extraDragPreload
      *     onExtraDragValue={(route, value) =>
-     *         canMoveCard(value?.getString(), route.params.title) ? Gdk.DragAction.MOVE : Gdk.DragAction.NONE
+     *         canMoveCard(value, route.params.title) ? Gdk.DragAction.MOVE : Gdk.DragAction.NONE
      *     }
-     *     onExtraDragDrop={(route, value) => moveCard(value.getString(), route.params.title)}
+     *     onExtraDragDrop={(route, value) => moveCard(value, route.params.title)}
      * >
      *     <Tabs.Screen name="Document" component={Document} />
      * </Tabs.Navigator>;

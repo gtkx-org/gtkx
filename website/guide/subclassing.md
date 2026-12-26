@@ -67,7 +67,7 @@ Use the returned class so TypeScript recognizes the registered properties and si
 
 ## Rendering a registered class
 
-Codegen does not emit elements for application-defined classes. Create a component with [`createElementComponent`](/reference/@gtkx/react/index/functions/createElementComponent), then render it through JSX:
+Codegen does not emit elements for application-defined classes. Create a component with [`createElementComponent`](/reference/@gtkx/react/index/variables/createElementComponent), then render it through JSX:
 
 ```tsx
 import { GtkAdjustment, type GtkScaleProps } from "@gtkx/jsx/gtk";

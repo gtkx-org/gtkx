@@ -62,7 +62,8 @@ type TabNavigationConfig = {
     /**
      * Renders the tabs in place of the view switcher, in the same position. To act as the view switcher does, a pressed
      * tab must emit `tabPress` and navigate to its route unless a listener prevents it. Dragging either bar moves the
-     * window, so a drag source on a tab must claim the press, for example in its `onPrepare`.
+     * window, so a drag source on a tab must claim the press in its `onUpdate`, once the tab's `dragCheckThreshold`
+     * says that the pointer has moved far enough to drag.
      *
      * @example
      * ```tsx

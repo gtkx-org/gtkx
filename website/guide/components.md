@@ -86,7 +86,11 @@ To load a long list page by page, pass [`onEndReached`](/reference/@gtkx/compone
     columns={columns}
     selectedIds={selected}
     onSelectionChanged={setSelected}
-    rowMenu={<GMenu items={[{ label: "End Process", action: "win.end-process" }]} />}
+    rowMenu={
+        <GMenu
+            items={[{ label: "End Process", action: "win.end-process" }]}
+        />
+    }
     onSetupRowMenu={(id) => setSelected([id])}
 />
 ```

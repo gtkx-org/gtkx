@@ -59,7 +59,7 @@ To move a widget inside a `GtkFixed`, add the offset to the position that the wi
 
 ## Drag and drop
 
-A `GtkDragSource` in a widget's `controllers` makes the widget draggable, and its `onPrepare` handler returns the content to drag. A `GtkDropTarget` accepts the types it lists, and its `onDrop` handler reads the dropped value and the drop position. Each row of this list is both, so the user can reorder the rows. The drag carries an object of a [registered class](/guide/subclassing#register-a-class) that holds the task's ID:
+A `GtkDragSource` in a widget's `controllers` makes the widget draggable, and its `onPrepare` handler returns the content to drag. A `GtkDropTarget` accepts the types it lists, and its `onDrop` handler receives the dropped value and the drop position. Without the [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments) future flag, which a new project turns on, it receives a `GObject.Value` instead, whose `getObject()` returns the object. Each row of this list is both, so the user can reorder the rows. The drag carries an object of a [registered class](/guide/subclassing#register-a-class) that holds the task's ID:
 
 <<< @/figures/guide/jsx-elements-drag-and-drop.tsx [src/sortable-tasks.tsx]
 
