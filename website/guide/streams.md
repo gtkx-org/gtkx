@@ -59,7 +59,7 @@ export const compress = async (source: Gio.File, target: Gio.File) => {
 
 Keep the `discard` step, or a copy that fails can destroy the user's file. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so the file would later be replaced with the part that was written. Closing the stream with a canceled `Gio.Cancellable` keeps the old file. An aborted `AbortSignal` does not work here, because the call then rejects without closing the stream.
 
-When `target` is a symbolic or hard link, only `REPLACE_DESTINATION` keeps the old file: without it, GIO empties the file before the copy starts. A copy that succeeds replaces the link with a regular file.
+When `target` is a symbolic or hard link, only `REPLACE_DESTINATION` keeps the old file: without it, GIO empties the file before the copy starts. A copy that succeeds then replaces the link, and the new file gets default permissions. Add `Gio.FileCreateFlags.PRIVATE` when other users must not read it.
 
 Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`. When that stream is destroyed, Node ends the loop without an error and aborts `signal`, so `writeTo` checks it before it closes the file.
 
@@ -74,8 +74,7 @@ import * as GLib from "@gtkx/gi/glib";
 
 export const duplexFrom = (connection: Gio.SocketConnection): Duplex => {
     const output = connection.getOutputStream();
-    const controller = new AbortController();
-    const chunks = connection.getInputStream().values(controller.signal);
+    const chunks = connection.getInputStream().values();
 
     return new Duplex({
         allowHalfOpen: false,
@@ -87,7 +86,7 @@ export const duplexFrom = (connection: Gio.SocketConnection): Duplex => {
         },
         write(chunk, _encoding, done) {
             output
-                .writeAllAsync(chunk, GLib.PRIORITY_DEFAULT, controller.signal)
+                .writeAllAsync(chunk, GLib.PRIORITY_DEFAULT)
                 .then(() => done(), done);
         },
         final(done) {
@@ -95,7 +94,6 @@ export const duplexFrom = (connection: Gio.SocketConnection): Duplex => {
             done();
         },
         destroy(error, done) {
-            controller.abort();
             connection
                 .closeAsync(GLib.PRIORITY_DEFAULT)
                 .then(() => done(error), done);
@@ -104,7 +102,7 @@ export const duplexFrom = (connection: Gio.SocketConnection): Duplex => {
 };
 ```
 
-Closing the two streams of a connection leaves the connection open, so `destroy` closes the connection itself. It aborts the signal first, because a read can wait for data that never comes.
+Closing the two streams of a connection leaves the connection open, so `destroy` closes the connection itself.
 
 ## Passing data to a GIO reader
 
