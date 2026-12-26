@@ -40,7 +40,7 @@ export const App = () => (
 );
 ```
 
-<span id="saving-on-confirmation"></span>The provider's [`ref`](/reference/@gtkx/react/index/type-aliases/SettingsProviderProps#ref) receives the instance, for example to hold changes back until the user confirms a dialog.
+<span id="saving-on-confirmation"></span>The provider's [`ref`](/reference/@gtkx/react/index/type-aliases/SettingsProviderProps#ref) receives the instance, for example to hold changes back until the user confirms a dialog, or to return a key to its default with [`reset`](https://docs.gtk.org/gio/method.Settings.reset.html).
 
 ## Reading and writing a key
 
