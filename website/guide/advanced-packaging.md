@@ -30,7 +30,7 @@ With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter),
 
 On a system without a GPU driver, the executable [crashes at startup](/guide/troubleshooting#an-executable-from-bun-compile-crashes-at-startup) unless GTK draws with Cairo.
 
-The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported assets, the compiled [settings schemas](/guide/settings#your-app-s-schema), the [translations](/guide/internationalization) and the application icon. An application that imports assets or uses settings fails to start as an executable, and a translated one shows its source language; run their bundles instead.
+The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` and `assets/` for imported assets, the compiled [settings schemas](/guide/settings#your-app-s-schema), the [translations](/guide/internationalization) and the application icon. An application that imports assets or uses settings fails to start as an executable, and a translated one shows its source language; run their bundles instead.
 
 ## Native libraries
 
