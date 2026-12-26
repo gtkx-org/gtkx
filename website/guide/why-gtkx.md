@@ -23,7 +23,7 @@ Components render native widgets, so web UI libraries that expect HTML, the DOM,
 
 ## Development tools
 
-`npm run dev` opens your app, and Fast Refresh updates the open window as you save while preserving component state. [Tests](/guide/testing) run in Vitest, find widgets by role and name, and click and type into the real native interface on a private headless display. `npm run deploy` builds Flatpak, Debian, RPM, and AppImage packages from your configuration; see [Deploying](/guide/deploying). Coding agents can inspect and drive the running app through the [MCP server](/guide/mcp).
+`npm run dev` opens your app, and Fast Refresh updates the open window as you save while preserving component state. [Tests](/guide/testing) run in Vitest, find widgets by role and name, and click and type into the real native interface on a private headless display. `npm run deploy` builds a Flatpak, and Debian, RPM, and AppImage packages when your configuration lists them; see [Deploying](/guide/deploying). Coding agents can inspect and drive the running app through the [MCP server](/guide/mcp).
 
 Libraries cover common app structure: [navigation](/guide/navigation) maps React Navigation to native page stacks, tabs, drawers, and split views; [components](/guide/components) render collections and notifications; and [forms](/guide/forms) connect native controls to React Hook Form.
 
