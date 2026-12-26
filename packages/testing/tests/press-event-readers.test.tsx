@@ -1,6 +1,17 @@
+import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel, GtkLinkButton, GtkNotebook, GtkNotebookPage, GtkScale } from "@gtkx/jsx/gtk";
+import { AdwTabBar, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
+import {
+    GtkBox,
+    GtkGestureClick,
+    GtkLabel,
+    GtkLinkButton,
+    GtkNotebook,
+    GtkNotebookPage,
+    GtkScale,
+} from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "./criticals.js";
 
@@ -83,5 +94,49 @@ describe("presses on widgets whose own press handling reads a real event", () =>
         });
 
         expect(criticals).toEqual([]);
+    });
+});
+
+const TabbedView = () => {
+    const [view, setView] = useState<Adw.TabView | null>(null);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <AdwTabBar view={view} autohide={false} />
+            <AdwTabView ref={setView}>
+                <AdwTabPage title="One">
+                    <GtkLabel label="First page" />
+                </AdwTabPage>
+                <AdwTabPage title="Two">
+                    <GtkLabel label="Second page" />
+                </AdwTabPage>
+            </AdwTabView>
+        </GtkBox>
+    );
+};
+
+const TabbedNotebook = () => (
+    <GtkNotebook>
+        <GtkNotebookPage tabLabel="One">
+            <GtkLabel label="First page" />
+        </GtkNotebookPage>
+        <GtkNotebookPage tabLabel="Two">
+            <GtkLabel label="Second page" />
+        </GtkNotebookPage>
+    </GtkNotebook>
+);
+
+describe("presses that GTK's own handling of a widget leaves to the gestures around it", () => {
+    it.each([
+        { name: "notebook", tabs: <TabbedNotebook /> },
+        { name: "tab view", tabs: <TabbedView /> },
+    ])("reaches a gesture around a $name from a page and from the tab it selects", async ({ tabs }) => {
+        const onReleased = vi.fn();
+        await render(<GtkBox controllers={<GtkGestureClick onReleased={onReleased} />}>{tabs}</GtkBox>);
+        await userEvent.click(await screen.findByText("First page"));
+        expect(onReleased).toHaveBeenCalledTimes(1);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB, { name: "Two" }));
+        expect(onReleased).toHaveBeenCalledTimes(2);
+        expect(await screen.findByText("Second page")).toBeVisible();
     });
 });

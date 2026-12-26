@@ -622,7 +622,7 @@ describe("clicking a notebook tab", () => {
 });
 
 describe("clicking a notebook tab nested in another widget", () => {
-    it("switches the page of a notebook nested in a row instead of activating the row", async () => {
+    it("switches the page of a notebook nested in a row and activates the row", async () => {
         let rowActivationCount = 0;
         const onRowActivated = (): void => {
             rowActivationCount += 1;
@@ -636,7 +636,7 @@ describe("clicking a notebook tab nested in another widget", () => {
 
         await userEvent.click(screen.getByText("Tab two"));
         expect(notebook.getCurrentPage()).toBe(1);
-        expect(rowActivationCount).toBe(0);
+        expect(rowActivationCount).toBe(1);
     });
 
     it("switches the innermost notebook when its tab is nested in another notebook", async () => {

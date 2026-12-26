@@ -15,7 +15,14 @@ import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
 import { isMenuItem } from "./menu-item.js";
-import { isClickTransparent, isColumnHeader, isFactoryRow, type NativeClick, nativeClickFor } from "./native-click.js";
+import {
+    isClickTransparent,
+    isColumnHeader,
+    isFactoryRow,
+    isTab,
+    type NativeClick,
+    nativeClickFor,
+} from "./native-click.js";
 import {
     approachPress,
     createPointerSequence,
@@ -513,7 +520,7 @@ const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | nu
     const native = nativeClickFor(widget, widget === scope.clicked);
 
     if (native !== null) {
-        return { widget, gestures: [], isClaiming: true, isHandling: true, native };
+        return { widget, gestures: [], isClaiming: !isTab(widget), isHandling: true, native };
     }
 
     return gestureTargetFor(widget, scope);

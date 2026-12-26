@@ -39,6 +39,9 @@ const isExpanderToggling = (widget: Gtk.Widget): boolean =>
 const isColumnHeader = (widget: Gtk.Widget): boolean => getWidgetTypeName(widget) === TITLE_TYPE_NAME;
 const isFactoryRow = (widget: Gtk.Widget): boolean => ROW_TYPE_NAMES.has(getWidgetTypeName(widget) ?? "");
 
+/** Whether the widget is a tab of a notebook or a tab view, whose press GTK passes on to the ancestors. */
+const isTab = (widget: Gtk.Widget): boolean => isNotebookTab(widget) || isTabViewTab(widget);
+
 const toggleExpander = (widget: Gtk.Widget): void => {
     widget.activateAction(TOGGLE_EXPAND_ACTION, null);
 };
@@ -59,4 +62,4 @@ const nativeClickFor = (widget: Gtk.Widget, isClicked: boolean): NativeClick | n
     return isTabViewTab(widget) ? applyTabViewClick : null;
 };
 
-export { isClickTransparent, isColumnHeader, isFactoryRow, type NativeClick, nativeClickFor };
+export { isClickTransparent, isColumnHeader, isFactoryRow, isTab, type NativeClick, nativeClickFor };
