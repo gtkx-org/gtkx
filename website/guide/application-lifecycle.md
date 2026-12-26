@@ -67,7 +67,7 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 
 ## Ending work on unmount
 
-When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. A pending `fetch` or GIO read, a running timer or a [child process](https://nodejs.org/api/child_process.html) keeps the process alive after its window has closed. End such work in the cleanup of the effect that started it: abort requests and native operations through an `AbortSignal`, clear timers and kill child processes. Start timers and child processes in effects rather than at module level:
+When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. A pending `fetch` or GIO read, a running timer, a [worker](/guide/workers) or a [child process](https://nodejs.org/api/child_process.html) keeps the process alive after its window has closed. End such work in the cleanup of the effect that started it: abort requests and native operations through an `AbortSignal`, clear timers, terminate workers and kill child processes. Start timers, workers and child processes in effects rather than at module level:
 
 ```tsx
 import { useEffect, useState } from "react";
