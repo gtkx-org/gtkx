@@ -124,3 +124,5 @@ if (process.argv.includes("--list")) {
 ```
 
 Move the [entry point's](/guide/application-lifecycle#the-application-element) `createRoot().render()` call to `src/main.tsx`. `src/list-tasks.ts` must not import `@gtkx/react` or anything else that reaches GTK. It can use `@gtkx/gi/glib` and `@gtkx/gi/gio`, and [read and write settings](/guide/settings#settings-outside-components) through `@gtkx/react/settings`.
+
+`gtkx dev` needs a display itself, so try such a command in the built app, as in `npm run build` and then `node dist/bundle.mjs --list`.
