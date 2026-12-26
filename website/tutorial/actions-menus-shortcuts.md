@@ -19,7 +19,7 @@ Add New Note, Keyboard Shortcuts and About as GIO actions, move the preview togg
 
 New Note writes an empty `Untitled.md` and opens it. `createNote`, in `src/notes/files.ts`, tries `Untitled`, then `Untitled 2`, `Untitled 3` and so on:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/files.ts{2,77-97} [src/notes/files.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/files.ts{9,95-115} [src/notes/files.ts]
 
 The `wx` [flag](https://nodejs.org/api/fs.html#file-system-flags) makes `writeFile` fail when the file exists, so a new note never overwrites another; `createNote` then tries the next name.
 

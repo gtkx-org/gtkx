@@ -413,6 +413,24 @@ describe("Notes", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Preferences" })).toBeDefined();
     });
 
+    it("says when it may list the notes folder but not enter it", async () => {
+        chmodSync(notesFolder(), 0o444);
+        onTestFinished(() => chmodSync(notesFolder(), 0o755));
+        await render(<App />, { container: rootElement, onCaughtError: () => {} });
+
+        expect(await screen.findByText("Can’t Open Folder")).toBeDefined();
+        expect(screen.getByText(/EACCES/)).toBeDefined();
+    });
+
+    it("opens a folder that holds a note it can't read, without the note", async () => {
+        chmodSync(join(notesFolder(), "Groceries.md"), 0o000);
+        await render(<App />, { container: rootElement });
+
+        expect(await screen.findByText("Couldn’t read “Groceries”")).toBeDefined();
+        expect(await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Reading list" })).toBeDefined();
+        expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeNull();
+    });
+
     it("leaves out a note it can't read until the note can be read again", async () => {
         await render(<App />, { container: rootElement });
         await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" });

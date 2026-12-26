@@ -46,7 +46,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 `src/notes/files.ts` gains the file operations:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,86-126} [src/notes/files.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,9,97-137} [src/notes/files.ts]
 
 - Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first. A file created between the two steps is still replaced.
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files; see [Async operations](/guide/calling-native-apis#async-operations).

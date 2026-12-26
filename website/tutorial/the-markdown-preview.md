@@ -64,7 +64,7 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relaunch, should open that note. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
 
-<<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31} [src/notes/files.ts]
+<<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{28-38} [src/notes/files.ts]
 
 `linkedNoteName` gives the note's name for a link that is only the name of a `.md` file, and `null` for any other link, such as a web address or a path.
 

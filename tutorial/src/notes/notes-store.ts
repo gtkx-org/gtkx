@@ -136,7 +136,7 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
         };
 
         const load = async (): Promise<void> => {
-            const list = await readNotes(path);
+            const list = await readNotes(path, leaveOut);
             if (signal.aborted) {
                 return;
             }

@@ -17,7 +17,7 @@ npm install --save-dev @types/write-file-atomic
 
 `files.ts` gains `writeNote`, which saves a note's text with write-file-atomic, so the file holds either the old text or the new one, never part of it. `readNote` now returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{4,16,21-25,27-44,60-64} [src/notes/files.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{2-9,11,23,28-32,34-51,55-58,60,65-71,77-81} [src/notes/files.ts]
 
 The editor reports each change to its buffer:
 
@@ -39,7 +39,7 @@ npm install chokidar
 
 The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-24,30-31,34-53,57,59-134,138-139,141-163,168,171,176-181} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-24,30-31,34-53,57,59-134,137-139,141-163,168,171,176-181} [src/notes/notes-store.ts]
 
 - `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top.
 - `save` writes every note whose text differs from `saved`, the text the app last read or wrote, 400 milliseconds after the last change.
