@@ -28,6 +28,7 @@ import { type GirProperty, isConstructableProperty } from "../../gir/property.js
 import { renderJsDoc } from "../../writer/doc.js";
 import { elementDocLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, notifySpec, propNoteFor, selfHandlerSpec } from "../gi/doc-spec.js";
+import { isKeptWhenRemoved } from "../gi/element-metadata.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isReadonlySignalArgument } from "../gi/signal.js";
@@ -311,7 +312,15 @@ const appendPropertyLines = (
     const spec = annotationSpec(elementDocLinksFor(state.owner.library, state.owner.namespace), property.annotations);
     const doc = isDocumentedProp(getGlibName(state.owner.klass), jsName)
         ? renderJsDoc(undefined, undefined, spec)
-        : renderJsDoc(property.doc, propNoteFor(getGlibName(declaring.klass), property), spec);
+        : renderJsDoc(
+              property.doc,
+              propNoteFor(
+                  getGlibName(declaring.klass),
+                  property,
+                  isKeptWhenRemoved(state.owner.library, declaring.klass, property),
+              ),
+              spec,
+          );
     const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);

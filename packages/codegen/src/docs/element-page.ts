@@ -14,6 +14,7 @@ import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { type GirProperty, isConstructableProperty } from "../gir/property.js";
 import { elementDocLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec, propNoteFor } from "../store/gi/doc-spec.js";
+import { isKeptWhenRemoved } from "../store/gi/element-metadata.js";
 import {
     isDescriptorFreeRead,
     resolveAccessor,
@@ -216,7 +217,11 @@ const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
     return {
         name: jsName,
         meta: propertyMetaLine({ library: context.library, type, property, accessNotes, origin: owner.origin }),
-        doc: docWithNote(tags, property.doc, propNoteFor(owner.glibName, property)),
+        doc: docWithNote(
+            tags,
+            property.doc,
+            propNoteFor(owner.glibName, property, isKeptWhenRemoved(context.library, owner.klass, property)),
+        ),
         tags,
     };
 };

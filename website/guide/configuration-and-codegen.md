@@ -119,7 +119,7 @@ interface ImportMetaEnv {
 }
 ```
 
-`gtkx build` writes the value of each `VITE_` variable into the JavaScript it emits in `dist/` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
+`gtkx build` writes the value of each `VITE_` variable that the app reads into the JavaScript it emits in `dist/` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put a secret in a `VITE_` variable: anyone with the package can read it. Read settings that differ per machine or per run from `process.env` when the app runs.
 
 ## Vite plugins
 
@@ -150,7 +150,7 @@ import { TaskRow } from "#/components/task-row.js";
 <span id="what-codegen-emits"></span>Run generation after installing dependencies, or after changing the configured libraries or a [`future` flag that changes the bindings](/guide/upgrading-to-3#turn-on-the-future-flags), and before `tsc`, which reads what it generates:
 
 ```bash
-gtkx codegen
+npx gtkx codegen
 ```
 
 GTKX generates modules under `node_modules/.gtkx` and links them as `@gtkx/gi` and `@gtkx/jsx`. They belong to the project and are not separate npm dependencies. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date.

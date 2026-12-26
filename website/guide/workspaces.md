@@ -52,6 +52,9 @@ Export the package's source, so that apps run without building it first and `gtk
     "peerDependencies": {
         "@gtkx/react": "^2.0.0",
         "react": "^19.0.0"
+    },
+    "devDependencies": {
+        "@types/react": "^19.3.0"
     }
 }
 ```

@@ -110,6 +110,16 @@ const isNeverNull = (library: Library, klass: GirClass, property: GirProperty): 
     return property.writable && !property.constructOnly && (refusesNull || isFilledByClass(library, klass, property));
 };
 
+/**
+ * Whether an element keeps the value of `property` when its prop is removed, because the property never holds its `null`
+ * default. GIR leaves out the default of an object or boxed property, which is always `null`, and that of a string
+ * property whose default is empty.
+ */
+const isKeptWhenRemoved = (library: Library, klass: GirClass, property: GirProperty): boolean =>
+    (property.defaultValue === "NULL" ||
+        (property.defaultValue === undefined && !isStringProperty(library, property))) &&
+    isNeverNull(library, klass, property);
+
 const propertyEntryLiteral = (library: Library, klass: GirClass, property: GirProperty): string => {
     const head = `${sourceStringLiteral(property.name)},${String(propertyFlags(property))}`;
 
@@ -162,4 +172,4 @@ const renderPropertiesObject = (entries: [string, string][]): string => renderOb
 
 const renderSignalsObject = (entries: [string, string][]): string => renderObjectLiteral(entries, sourceStringLiteral);
 
-export { appendElementMetadata };
+export { appendElementMetadata, isKeptWhenRemoved };

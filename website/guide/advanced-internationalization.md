@@ -130,7 +130,7 @@ export default defineConfig({
 `gtkx build && vitest run` then runs every project, and `--project` picks some of them. The app's own tests need no build:
 
 ```bash
-vitest run --project app
+npx vitest run --project app
 ```
 
 ## Translate a component library

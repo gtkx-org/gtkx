@@ -120,11 +120,11 @@ To see the app in the dark style or in high contrast without changing the deskto
 
 ## Use a bundled font
 
-A `?font` import bundles the font and returns its family name. Pass that name directly to `fontFamily`:
+A `?font` import bundles the font and returns its family name. Pass it to `fontFamily` in quotes, which CSS needs for a name such as Source Sans 3:
 
 ```tsx
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import bodyFont from "../data/fonts/Inter-Regular.otf?font";
 
-<GtkLabel label="Bundled" style={{ fontFamily: bodyFont }} />;
+<GtkLabel label="Bundled" style={{ fontFamily: `"${bodyFont}"` }} />;
 ```

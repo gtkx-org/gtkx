@@ -31,7 +31,7 @@ import squarePath from "./square.ts?worker&url";
 const pool = new FixedThreadPool<number, number>(2, squarePath);
 ```
 
-During `gtkx dev` and Vitest, Node loads the worker's source directly, so its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Add these options to the scaffold's `compilerOptions`: `"allowImportingTsExtensions": true` for imports that name `.ts` files, and `"erasableSyntaxOnly": true`, so that `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties.
+During `gtkx dev` and Vitest, Node loads the worker's source directly, so its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Add `"erasableSyntaxOnly": true` to the scaffold's `compilerOptions`, so that `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties.
 
 ## Importing files in a worker
 

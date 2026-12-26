@@ -38,7 +38,7 @@ A split view navigator keeps its first screen in the sidebar and shows the other
 
 - `RootParamList` maps each screen to its route parameters: the `Notes` list takes none, and a `Note` takes the note's name.
 - The `declare module` block registers the navigator as the app's root, which types `useNavigation()` and route parameters everywhere.
-- `useOpenNoteName` gives the open note's name, or `null` while the list shows, as a [sidebar that selects the open item](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptsplitviewcontent) needs.
+- `useOpenNoteName` gives the open note's name, or `null` when no note is open.
 
 The window renders the navigator inside a [`NavigationContainer`](/guide/navigation#navigationcontainer), which takes the toolbar view's place inside `FolderBoundary`. Both screens wait for the same notes from the store. The window now opens at 720 by 480, wide enough for both panes:
 

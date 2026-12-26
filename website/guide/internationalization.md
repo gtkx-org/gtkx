@@ -38,7 +38,7 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 Run codegen:
 
 ```bash
-gtkx codegen
+npx gtkx codegen
 ```
 
 GTKX creates the template `po/<applicationId>.pot`, a PO file for each listed locale, and translation types.
@@ -118,7 +118,7 @@ Saving a source file updates the template and the translation types, but not the
 To see a translation, choose the locale before the app starts:
 
 ```bash
-LANG=fr_FR.UTF-8 LANGUAGE=fr gtkx dev
+LANG=fr_FR.UTF-8 LANGUAGE=fr npx gtkx dev
 ```
 
 The locale must be installed: `locale -a` lists it.
@@ -152,7 +152,7 @@ export default defineConfig({
 Name those test files so the main configuration's `include` pattern skips them, as `*.i18n.tsx` does for `tests/**/*.test.{ts,tsx}`, and build before running them:
 
 ```bash
-gtkx build && vitest run --config vitest.i18n.config.ts
+npx gtkx build && npx vitest run --config vitest.i18n.config.ts
 ```
 
 French comes with `glibc-langpack-fr` on Fedora and with `language-pack-fr` on Ubuntu.

@@ -32,7 +32,7 @@ Keep these icons outside the `applicationIcon` directory (`data/icons` in scaffo
 
 ## Fonts
 
-`?font` bundles a font and returns its family name, which a `style` prop takes as `fontFamily`; see [Use a bundled font](/guide/css#use-a-bundled-font).
+`?font` bundles a font and returns its family name for the `fontFamily` of a `style` prop; see [Use a bundled font](/guide/css#use-a-bundled-font).
 
 ## Files and text
 
