@@ -341,7 +341,7 @@ type CustomProperties = Partial<Record<`--${string}`, string | number>>;
  */
 type Style = StyleProperties & CustomProperties & Partial<Record<`&${string}`, StyleProperties & CustomProperties>>;
 
-/** Objects a widget takes through a method call rather than a property. */
+/** Props of a `Gtk.Widget` element, including the objects it takes through a method call rather than a property. */
 type GtkWidgetProps = {
     /**
      * Text direction of this widget alone; `null`, omission or `Gtk.TextDirection.NONE` restores GTK's default
@@ -794,7 +794,7 @@ type GtkAboutDialogProps = {
     creditSections?: ArrayProp<CreditSection> | null | undefined;
 };
 
-/** Additional metadata for an `Adw.AboutDialog`, fixed once each nonempty list is applied. */
+/** Props of an `Adw.AboutDialog` element. Each additional list is fixed once it is applied nonempty. */
 type AdwAboutDialogProps = {
     /**
      * Additional links below the website. Libadwaita cannot remove one, so once the list is applied nonempty, a
@@ -823,7 +823,7 @@ type AdwAboutDialogProps = {
     otherApps?: ArrayProp<AboutDialogOtherApp> | null | undefined;
 };
 
-/** Configuration shared by `Adw.TabBar` and `Adw.TabOverview`. */
+/** Props that the `Adw.TabBar` and `Adw.TabOverview` elements share. */
 type AdwTabDropProps = {
     /**
      * Additional drop formats and actions, whose `actions` and `types` can follow React state; drops are reported to

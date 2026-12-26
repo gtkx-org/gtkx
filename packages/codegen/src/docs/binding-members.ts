@@ -13,7 +13,8 @@ import { renderRecordConstructor } from "../store/gi/record-constructor.js";
 import { ERROR_NAME_GETTER } from "../store/gi/record.js";
 import { renderSignalMembers } from "../store/gi/signal.js";
 import type { ModuleContext } from "../writer/context.js";
-import { docText, type PageMember } from "./override-members.js";
+import { nodeDocComment } from "./doc-comment.js";
+import type { PageMember } from "./override-members.js";
 
 /** A class, interface, record or enum whose page lists the members its bindings declare. */
 type BindingMemberOwner =
@@ -128,7 +129,7 @@ const memberEntry = ({ source, node }: ParsedMember): PageMember => ({
     kind: memberKind(node),
     name: node.name === undefined ? "constructor" : node.name.getText(source),
     signature: PRINTER.printNode(ts.EmitHint.Unspecified, declaration(node), source).replace(/;$/, ""),
-    doc: docText(node),
+    ...nodeDocComment([node]),
 });
 
 /**

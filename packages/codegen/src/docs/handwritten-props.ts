@@ -1,32 +1,34 @@
 import { join } from "node:path";
 import ts from "typescript";
-import type { JsDocDeprecation } from "../writer/doc-tags.js";
+import { type DocComment, nodeDocComment, symbolDocComment } from "./doc-comment.js";
 import { propsDependencies, type PropsDependencies } from "./props-dependencies.js";
 import { VIRTUAL_GI_ROOT } from "./props-modules.js";
 import { createPropsProgram, type PropsExport, type PropsProgramOptions } from "./props-program.js";
 
-type PropTypeField = {
+type PropTypeField = DocComment & {
     name: string;
     type: string;
-    doc: string;
     isOptional: boolean;
 };
 
-type PropTypeShape = {
+type PropTypeShape = DocComment & {
     name: string;
     fields: PropTypeField[];
 };
 
-type HandwrittenProp = {
+type HandwrittenProp = DocComment & {
     name: string;
     type: string;
-    doc: string;
-    deprecation?: JsDocDeprecation | undefined;
     shapes: PropTypeShape[];
 };
 
+/** The props type of an element, with the comment of the type itself. */
+type HandwrittenProps = DocComment & {
+    props: HandwrittenProp[];
+};
+
 type PropsCatalog = {
-    byType: Map<string, HandwrittenProp[]>;
+    byType: Map<string, HandwrittenProps>;
     dependencies: PropsDependencies;
 };
 
@@ -34,6 +36,7 @@ type ExportContext = {
     checker: ts.TypeChecker;
     declaration: ts.Node;
     type: ts.Type;
+    comment: DocComment;
 };
 
 const WHITESPACE_RUN = /\s+/g;
@@ -63,6 +66,7 @@ const exportContext = (program: ts.Program, entry: PropsExport): ExportContext =
         checker,
         type: checker.getDeclaredTypeOfSymbol(symbol),
         declaration: symbol.declarations?.[0] ?? source,
+        comment: symbolDocComment(checker, [symbol]),
     };
 };
 
@@ -79,8 +83,6 @@ const isSymbolProperty = (checker: ts.TypeChecker, property: ts.Symbol): boolean
 
 const formatType = (context: ExportContext, type: ts.Type): string =>
     context.checker.typeToString(type, context.declaration, TYPE_FORMAT);
-
-const formatDoc = (doc: string): string => doc.replaceAll(WHITESPACE_RUN, " ").trim();
 
 const isDerivedType = (checker: ts.TypeChecker, node: ts.Node): boolean =>
     ts.isIndexedAccessTypeNode(node) ||
@@ -164,7 +166,7 @@ const toPropTypeField = (context: ExportContext, field: ts.Symbol): PropTypeFiel
     return {
         name: field.name,
         type: propertyTypeText(context, field, checker.getTypeOfSymbol(field)),
-        doc: formatDoc(ts.displayPartsToString(field.getDocumentationComment(checker))),
+        ...symbolDocComment(checker, [field]),
         isOptional: (field.flags & ts.SymbolFlags.Optional) !== 0,
     };
 };
@@ -196,6 +198,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
         const fields = checker.getPropertiesOfType(candidate).filter((field) => !isSymbolProperty(checker, field));
         shapes.set(alias.name.text, {
             name: alias.name.text,
+            ...nodeDocComment([alias]),
             fields: fields.map((field) => toPropTypeField(context, field)),
         });
 
@@ -206,26 +209,6 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
     visit(type);
 
     return [...shapes.values()];
-};
-
-const findDeprecation = (checker: ts.TypeChecker, properties: ts.Symbol[]): JsDocDeprecation | undefined => {
-    const tag = properties
-        .flatMap((property) => property.getJsDocTags(checker))
-        .find((candidate) => candidate.name === "deprecated");
-
-    return tag === undefined ? undefined : { since: undefined, doc: formatDoc(ts.displayPartsToString(tag.text)) };
-};
-
-const indexDoc = (declaration: ts.IndexSignatureDeclaration | undefined): string => {
-    if (declaration === undefined) {
-        return "";
-    }
-
-    const comments = ts
-        .getJSDocCommentsAndTags(declaration)
-        .map((node) => (ts.isJSDoc(node) ? ts.getTextOfJSDocComment(node.comment) : undefined));
-
-    return formatDoc(comments.filter((text) => text !== undefined).join(" "));
 };
 
 const declaredProps = (context: ExportContext): HandwrittenProp[] => {
@@ -239,8 +222,7 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
             return {
                 name: property.name,
                 type: propertyTypeText(context, property, propertyType),
-                doc: formatDoc(ts.displayPartsToString(property.getDocumentationComment(checker))),
-                deprecation: findDeprecation(checker, [property]),
+                ...symbolDocComment(checker, [property]),
                 shapes: propTypeShapes(context, propertyType),
             };
         });
@@ -250,17 +232,15 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
         .map((info) => ({
             name: formatType(context, info.keyType).replaceAll("`", ""),
             type: formatType(context, info.type),
-            doc: indexDoc(info.declaration),
+            ...nodeDocComment(info.declaration === undefined ? [] : [info.declaration]),
             shapes: propTypeShapes(context, info.type),
         }));
 
     return [...properties, ...indices];
 };
 
-type UnionProp = {
+type UnionProp = DocComment & {
     name: string;
-    doc: string;
-    deprecation?: JsDocDeprecation | undefined;
     keyType?: ts.TypeNode | undefined;
 };
 
@@ -287,14 +267,7 @@ const unionProps = (context: ExportContext, variants: readonly ts.Type[]): Union
     return [
         ...[...properties].map(([name, members]) => ({
             name,
-            doc: formatDoc(
-                [
-                    ...new Set(
-                        members.map((property) => ts.displayPartsToString(property.getDocumentationComment(checker))),
-                    ),
-                ].join(" "),
-            ),
-            deprecation: findDeprecation(checker, members),
+            ...symbolDocComment(checker, members),
         })),
         ...[...indices].map(([name, members]) => {
             const [first] = members;
@@ -309,7 +282,7 @@ const unionProps = (context: ExportContext, variants: readonly ts.Type[]): Union
 
             return {
                 name: name.replaceAll("`", ""),
-                doc: [...new Set(members.map((info) => indexDoc(info.declaration)))].filter(Boolean).join(" "),
+                ...nodeDocComment(members.flatMap((info) => info.declaration ?? [])),
                 keyType,
             };
         }),
@@ -350,7 +323,7 @@ const contextualProps = (
     program: ts.Program,
     fileName: string,
     entries: UnionExport[],
-): [string, HandwrittenProp[]][] => {
+): [string, HandwrittenProps][] => {
     const source = program.getSourceFile(fileName);
 
     if (source === undefined) {
@@ -373,22 +346,25 @@ const contextualProps = (
 
         return [
             entry.glibName,
-            props.map((prop) => {
-                const initializer = values[index++];
-                const type = initializer === undefined ? undefined : context.checker.getContextualType(initializer);
+            {
+                ...context.comment,
+                props: props.map((prop) => {
+                    const initializer = values[index++];
+                    const type = initializer === undefined ? undefined : context.checker.getContextualType(initializer);
 
-                if (type === undefined) {
-                    throw new Error("Cannot resolve a configured element prop context");
-                }
+                    if (type === undefined) {
+                        throw new Error("Cannot resolve a configured element prop context");
+                    }
 
-                return {
-                    name: prop.name,
-                    type: formatType(context, type),
-                    doc: prop.doc,
-                    deprecation: prop.deprecation,
-                    shapes: propTypeShapes(context, type),
-                };
-            }),
+                    return {
+                        name: prop.name,
+                        type: formatType(context, type),
+                        doc: prop.doc,
+                        notes: prop.notes,
+                        shapes: propTypeShapes(context, type),
+                    };
+                }),
+            },
         ];
     });
 };
@@ -396,7 +372,7 @@ const contextualProps = (
 const resolveUnionProps = (
     entries: UnionExport[],
     withSource: (fileName: string, source: string) => ts.Program,
-): [string, HandwrittenProp[]][] => {
+): [string, HandwrittenProps][] => {
     if (entries.length === 0) {
         return [];
     }
@@ -413,7 +389,7 @@ const createPropsCatalog = (options: PropsProgramOptions): PropsCatalog => {
 
     const { program, exports, dependencies, withSource } = createPropsProgram(options);
     const unions: UnionExport[] = [];
-    const byType: Map<string, HandwrittenProp[]> = new Map();
+    const byType: Map<string, HandwrittenProps> = new Map();
 
     for (const entry of exports) {
         const context = exportContext(program, entry);
@@ -421,11 +397,11 @@ const createPropsCatalog = (options: PropsProgramOptions): PropsCatalog => {
         if (context.type.isUnion()) {
             unions.push({ entry, props: unionProps(context, context.type.types) });
         } else {
-            byType.set(entry.glibName, declaredProps(context));
+            byType.set(entry.glibName, { ...context.comment, props: declaredProps(context) });
         }
     }
 
     return { byType: new Map([...byType, ...resolveUnionProps(unions, withSource)]), dependencies };
 };
 
-export { createPropsCatalog, type HandwrittenProp, type PropsCatalog, type PropTypeShape };
+export { createPropsCatalog, type HandwrittenProp, type HandwrittenProps, type PropsCatalog, type PropTypeShape };
