@@ -58,7 +58,7 @@ export const EditorWindow = ({
                             appearance: Adw.ResponseAppearance.SUGGESTED,
                         },
                     ]}
-                    onResponse={answer}
+                    onResponse={(response) => void answer(response)}
                 />
             )}
         </AdwApplicationWindow>

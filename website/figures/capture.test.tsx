@@ -944,7 +944,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
     [
         "guide-modals-unsaved-changes",
         <AdwApplication>
-            <EditorWindow isModified onSave={async () => true} onClose={() => {}}>
+            <EditorWindow isModified onSave={() => Promise.resolve(true)} onClose={() => {}}>
                 <GtkTextView
                     leftMargin={12}
                     topMargin={12}
