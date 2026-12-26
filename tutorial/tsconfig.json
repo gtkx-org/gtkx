@@ -11,7 +11,8 @@
         "lib": ["esnext"],
         "types": ["node", "react"],
         "noEmit": true,
-        "erasableSyntaxOnly": true
+        "erasableSyntaxOnly": true,
+        "verbatimModuleSyntax": true
     },
     "include": ["src/**/*", "tests/**/*", ".storybook/**/*", "*.config.ts"]
 }
