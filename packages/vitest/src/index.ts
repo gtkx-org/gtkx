@@ -66,6 +66,11 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * project with a configuration file, its setup file registers the element behaviors
  * that `elements.behaviors` names before each test file loads.
  *
+ * The display draws 60 frames a second, as a desktop monitor does. It never maximizes or suspends a window: on an open
+ * window, `maximize()` and `minimize()` leave the `maximized` and `suspended` properties `false`, and a window that
+ * opens with `maximized` set reports the state without filling the display. `fullscreen()` works. GStreamer's default
+ * audio and video sinks discard what they receive, so a test that plays media makes no sound and opens no video window.
+ *
  * A value in `test.env` replaces the default this environment gives a GTK or
  * GStreamer variable, such as `GSK_RENDERER` or `GDK_DEBUG`. The plugin drops the
  * variables the private display sets for the worker and its compositor from

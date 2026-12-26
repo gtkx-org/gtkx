@@ -29,7 +29,7 @@ export default defineConfig({
 
 Your `gtkx.config.ts` still defines the application settings and additional GIR libraries.
 
-Stories stay out of the [translation catalogs](/guide/internationalization): files matched by the `stories` patterns in `.storybook/main.ts`, or by `src/**/*.stories.*` without that file, are left out of `po/POTFILES.in` and the template, so translators never see story fixture text.
+Text in stories stays out of the [translation catalogs](/guide/internationalization).
 
 A running explorer exposes the [GTKX MCP server](/guide/mcp) for live widget inspection and interaction.
 
@@ -43,13 +43,11 @@ export default defineConfig({
 });
 ```
 
-Every matched file must lie inside the workspace root, the directory holding `pnpm-workspace.yaml` or the `package.json` with `workspaces`. The explorer runs with the app's `gtkx.config.ts`, so the app has to declare the libraries the shared stories import.
-
-To browse a shared package's stories on their own, set it up as a [component library](/guide/workspaces#component-libraries), add `@gtkx/storybook` as a development dependency and run `gtkx storybook` in its directory. It needs no `applicationId`; its explorer registers as `org.gtkx.Library.Storybook`.
+The explorer runs with the app's `gtkx.config.ts`, so the app has to declare the libraries the shared stories import. To browse a shared package's stories on their own, set the package up as a [component library](/guide/workspaces#component-libraries).
 
 ### Data shared with the app
 
-The explorer runs under the project's application ID with a `.Storybook` suffix, and stories read that ID as `applicationId` from [`virtual:gtkx-config`](/guide/configuration-and-codegen#modes-and-shared-configuration). It can therefore run alongside `gtkx dev`, and a data directory or bus name built from `applicationId` is not the app's.
+The explorer runs under the project's application ID with a `.Storybook` suffix, so it can run alongside `gtkx dev`.
 
 Settings and folders with fixed names stay shared. A story that changes a setting or writes to such a folder changes the app's own data. To keep changed settings in memory, start the explorer with `--headless`.
 
@@ -71,7 +69,7 @@ and its stories in `src/button.stories.tsx`:
 
 [`ArgTypes`](/reference/@gtkx/storybook/index/type-aliases/ArgTypes) describes which `argTypes` entries give an argument a row under **Controls**, and which keep the row without a control.
 
-An `action` entry in `argTypes` records each call under **Actions** and still calls the handler the story passes in `args`. The component receives whatever that handler returns or throws, so a story can show the component's error state with a handler that rejects.
+An `action` entry in `argTypes` records each call under **Actions** and still calls the handler the story passes in `args`.
 
 Shared preview configuration belongs in `.storybook/preview.tsx`, exported as an object satisfying `Preview` from `@gtkx/storybook`.
 
@@ -91,7 +89,7 @@ export const SignedIn = {
 } satisfies Story;
 ```
 
-The metadata and the preview configuration accept `beforeEach` too, for the state that several stories need. Only the explorer runs it, so a [test that composes the story](#reuse-stories-in-native-tests) sets the state itself.
+Only the explorer runs it, so a [test that composes the story](#reuse-stories-in-native-tests) sets the state itself.
 
 ## Reuse stories in native tests
 
@@ -118,15 +116,15 @@ it("invokes the button callback", async () => {
 });
 ```
 
-Render a window story as any component that creates its own window, with `{ container: rootElement }` from `@gtkx/react`; a story whose window is an `AdwApplicationWindow` also needs an `<AdwApplication>` around it, as in the [Testing guide](/guide/testing#rendering-a-component).
+Render a window story as [any component that creates its own window](/guide/testing#rendering-a-component).
 
 ## Window stories and the explorer window
 
 <span id="lifecycle-and-compatibility"></span>Switching stories unmounts the previous preview, including its windows and dialogs.
 
-Content stories render inside the explorer window and receive its application and parent-window contexts. A story owning a separate window should set `parameters: { gtkx: { preview: "window" } }`. An `<AdwApplication>` in a story runs beside the explorer's: without an `applicationId`, it gets an ID of its own that starts with the explorer's and changes each time the explorer starts.
+Content stories render inside the explorer window. A story that presents its own window or dialog should set `parameters: { gtkx: { preview: "window" } }`, or `"dialog"` for a dialog.
 
-A content story whose component has its own header bar shows the explorer's window controls in it, and its close button closes the explorer. Pass `showStartTitleButtons` and `showEndTitleButtons` through to the header bar and set them to `false` in the story's `args`, or render the whole window in a `preview: "window"` story.
+In a content story, the close button of a component's own header bar closes the explorer. Show such a component in a `preview: "window"` story.
 
 Give a window story a component that does not call `quit()`, such as a window without the scaffold's `onCloseRequest={quit}`. `quit()` unmounts every root in the process and quits their applications, so it stops the explorer instead of closing the story.
 

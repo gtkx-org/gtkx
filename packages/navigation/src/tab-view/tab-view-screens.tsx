@@ -175,7 +175,21 @@ const TabScreens = (props: TabScreensProps): ReactNode => (
  * A screen reads the contexts around the navigator that holds its tab, except for a context that was not around the
  * navigator that opened it. Its errors and suspensions reach the boundaries around the owner, not those around the
  * navigator, unless the screen or the navigator's `screenLayout` renders boundaries of its own. See
- * [Windows and transfers](https://gtkx.dev/v2/guide/tab-view-navigator#windows-and-transfers).
+ * [Tabs Across Windows](https://gtkx.dev/v2/guide/tab-windows).
+ *
+ * @example
+ * ```tsx
+ * <Tabs.Navigator
+ *     view={view}
+ *     screenLayout={({ children }) => (
+ *         <ErrorBoundary fallback={<GtkLabel label="This document failed." />}>
+ *             <Suspense fallback={<AdwSpinner />}>{children}</Suspense>
+ *         </ErrorBoundary>
+ *     )}
+ * >
+ *     <Tabs.Screen name="Document" component={Document} />
+ * </Tabs.Navigator>;
+ * ```
  */
 const TabViewScreenOwner = ({ children }: TabViewScreenOwnerProps): ReactNode => {
     const [store] = useState(createScreenStore);

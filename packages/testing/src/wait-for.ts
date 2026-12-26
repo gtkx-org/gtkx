@@ -86,6 +86,9 @@ const buildTimeoutError = (
  * promise it returned is still pending, which rejects the wait. A call that returns after the
  * timeout, such as a slow query, still resolves the wait.
  *
+ * Under fake timers, each wait between two calls advances the fake clock by the interval and then lasts the same
+ * interval in real time, so both JavaScript timers and GLib timeouts, which keep the real clock, run meanwhile.
+ *
  * @param callback The assertion or query to retry; its resolved value is returned.
  * @param options Optional timeout, interval, and timeout error customization.
  * @returns The value of the first call that succeeds.

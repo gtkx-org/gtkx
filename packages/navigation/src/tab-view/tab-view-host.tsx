@@ -60,6 +60,11 @@ type TabViewHandle = {
     /**
      * Moves a route's page into another view, appending to its pinned or unpinned group by default. The page goes
      * back if that view has no navigator with a screen for the route.
+     *
+     * The route keeps its params and its key, unless a tab there has that key: it then gets a new one. Its screen stays
+     * mounted, reads the contexts around the new navigator and presents its dialogs over the new window. No
+     * `usePreventRemove` or `beforeRemove` listener runs. Moving the last tab out ends in an unhandled `CLOSE_TAB`, or
+     * in a new tab when `replaceLastTab` is set, as closing it does.
      */
     transferTab: (key: string, target: Adw.TabView, position?: number) => void;
 };
