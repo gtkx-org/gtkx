@@ -62,7 +62,7 @@ const startRunner = async (
     const generation = storeGeneration(linkDirs);
 
     if (devtools) {
-        await connectDevTools();
+        connectDevTools();
     }
 
     const { defaultDevRunnerDeps } = await import("./runner-deps.js");
