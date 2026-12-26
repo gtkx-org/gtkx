@@ -73,7 +73,7 @@ A widget handles input that none of its signals reports, such as a click, a drag
 
 <<< @/figures/guide/jsx-elements-canvas.tsx [src/canvas.tsx]
 
-GTK's [input handling](https://docs.gtk.org/gtk4/input-handling.html) overview lists the controllers and describes how an event travels through the widget tree. <span id="handling-another-component-s-keys"></span><span id="resizing-and-moving-by-drag"></span><span id="drag-and-drop"></span>[Input and Drag and Drop](/guide/input) covers keys that another component handles, resizing by drag, and drag and drop.
+[`Gtk.EventController`](https://docs.gtk.org/gtk4/class.EventController.html) lists the controllers, and GTK's [input handling](https://docs.gtk.org/gtk4/input-handling.html) overview describes how an event travels through the widget tree. <span id="handling-another-component-s-keys"></span><span id="resizing-and-moving-by-drag"></span><span id="drag-and-drop"></span>[Input and Drag and Drop](/guide/input) covers keys that another component handles, resizing by drag, and drag and drop.
 
 ## Refs
 

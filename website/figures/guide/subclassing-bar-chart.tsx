@@ -1,4 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { GtkDrawingAreaProps } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
@@ -113,7 +114,8 @@ export const VisitsChart = ({ visits }: { visits: Visit[] }) => {
             accessibleLabel="Visits"
             contentWidth={visits.length * 40}
             contentHeight={100}
-            drawFunc={(_area, cr) => {
+            drawFunc={(area, cr) => {
+                Gdk.cairoSetSourceRgba(cr, area.getColor());
                 for (const [index, { count }] of visits.entries()) {
                     cr.rectangle(index * 40, 100 - count, 30, count);
                 }

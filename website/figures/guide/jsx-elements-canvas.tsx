@@ -1,3 +1,4 @@
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkDrawingArea,
@@ -16,7 +17,8 @@ export function Canvas() {
         <GtkDrawingArea
             contentWidth={400}
             contentHeight={300}
-            drawFunc={(_area, cr) => {
+            drawFunc={(area, cr) => {
+                Gdk.cairoSetSourceRgba(cr, area.getColor());
                 cr.scale(zoom, zoom);
                 for (const { x, y } of dots) {
                     cr.arc(x, y, 4, 0, 2 * Math.PI);

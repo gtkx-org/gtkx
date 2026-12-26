@@ -25,6 +25,8 @@ Add a `GtkDrawingArea` inside your application's JSX tree. Its `drawFunc` receiv
     <figcaption>Captured from the sample above. The area fills the window, so the circle follows the callback's <code>width</code> and <code>height</code> rather than the requested 200 × 120.</figcaption>
 </figure>
 
+Cairo draws in black until you set a color. To follow the light and dark styles, set the widget's text color with `Gdk.cairoSetSourceRgba(cr, area.getColor())`.
+
 Draw only inside this callback: do not update widget properties or React state from it.
 
 If drawing data changes in place, such as an `ImageSurface` that event handlers paint into, call `queueDraw()` on the area obtained through its `ref`; a re-render does not repaint it. Use the callback's dimensions when drawing: `contentWidth` and `contentHeight` only request a size.
