@@ -7,7 +7,7 @@ Render components, query widgets by accessible role or name, drive pointer and k
 Apps created with `npm create gtkx` already depend on this package. Otherwise:
 
 ```sh
-npm install -D @gtkx/testing
+npm install -D @gtkx/testing vitest
 ```
 
 [Guide](https://gtkx.dev/guide/testing) · [API reference](https://gtkx.dev/reference/@gtkx/testing/) · [GTKX](https://gtkx.dev)

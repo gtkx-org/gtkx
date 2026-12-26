@@ -63,7 +63,7 @@ Either side can start first, and the app reconnects when DevTools or the app res
 
 ## Inspect components
 
-The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app.
+The **Components** tab shows the component tree. Each GTKX element is a component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app.
 
 The **Profiler** tab records the app's renders. The **Suspense** tab is not supported and stays blank, but the **Components** tab lists the app's `Suspense` components.
 

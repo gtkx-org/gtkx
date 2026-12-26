@@ -217,7 +217,7 @@ GTK does not find the action, or the target is not of the action's parameter typ
 
 ### A property of a registered class does not update
 
-A field such as `tag!: string` or `tag?: string` gives each instance a JavaScript property that hides the native one, so writes never reach GObject; declare native properties with `declare tag: string;` instead, as [Subclassing](/guide/subclassing#properties) shows.
+A field such as `tag!: string` or `tag?: string` gives each instance a JavaScript property that hides the native one, so a write emits no `notify` and bindings keep the old value. Declare native properties with `declare tag: string;` instead, as [Subclassing](/guide/subclassing#properties) shows.
 
 ### A nested form error does not appear
 

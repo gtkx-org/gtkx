@@ -106,7 +106,7 @@ Closing the two streams of a connection leaves the connection open, so `destroy`
 
 ## Passing data to a GIO reader
 
-An API that reads a `Gio.InputStream`, such as `WebKit.URISchemeRequest.finish`, takes `Gio.MemoryInputStream.newFromBytes(bytes)` for a body that you have in full. A body that is still arriving needs a pipe. Add `"GioUnix-2.0"` and `"GLibUnix-2.0"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
+An API that reads a `Gio.InputStream`, such as `WebKit.URISchemeRequest.finish`, takes `Gio.MemoryInputStream.newFromBytes(bytes)` for a body that you have in full. A body that is still arriving needs a pipe or, with `future.v3AsyncVfuncs`, a subclass of `Gio.InputStream` that [implements `vfuncReadAsync` and `vfuncSkip`](/guide/subclassing#asynchronous-virtual-functions). For the pipe, add `"GioUnix-2.0"` and `"GLibUnix-2.0"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
 
 ```ts [src/input-from.ts]
 import { Socket } from "node:net";
@@ -134,4 +134,4 @@ export const inputFrom = (
 
 The sample needs the [`v3ExactOutputTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3exactoutputtypes) or [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag, which new projects turn on; `openPipe` takes other arguments without them.
 
-The pipe doesn't pass on errors. When the source fails, the reader gets the data so far and then the end of the stream, as if the body were complete.
+The pipe doesn't pass on errors. When the source fails, the reader gets the data so far and then the end of the stream, as if the body were complete. A subclass can throw the error instead.
