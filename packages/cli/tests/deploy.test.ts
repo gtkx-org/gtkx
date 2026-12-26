@@ -837,9 +837,11 @@ describe("gtkx deploy", () => {
     });
 
     it("packages the Glitter of each architecture and depends on what its release lists under future.v3UseGlitter", async () => {
+        const libraries = ["GtkSource-5", "Shumate-1.0", "Vte-3.91"];
         using project = createProject({
             codegen: true,
             applicationIcon: "icon.svg",
+            libraries,
             future: { v3UseGlitter: true },
             deploy: {
                 name: "CLI Example",
@@ -856,8 +858,8 @@ describe("gtkx deploy", () => {
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         const releases = {
-            arm64: await resolveGlitter(GLITTER_VERSION, "arm64"),
-            x64: await resolveGlitter(GLITTER_VERSION, "x64"),
+            arm64: await resolveGlitter(GLITTER_VERSION, "arm64", libraries),
+            x64: await resolveGlitter(GLITTER_VERSION, "x64", libraries),
         };
         const native = join(project.root, "node_modules/.pnpm/@gtkx+native@0.0.0/node_modules/@gtkx/native");
         rmSync(native);
@@ -879,15 +881,30 @@ describe("gtkx deploy", () => {
                 readdirSync(dir, { recursive: true, encoding: "utf8" })
                     .toSorted()
                     .map((path) => [path, (statSync(join(dir, path)).mode & 0o111) !== 0]);
-            expect(executables(staged)).toEqual(executables(release));
-            for (const library of ["glitter.node", "lib/libgtk-4.so.1"]) {
+            expect(executables(staged)).toEqual(
+                executables(release).filter(([path]) => !/^(?:share\/gir|lib\/girepository)-1\.0/.test(String(path))),
+            );
+            for (const library of [
+                "glitter.node",
+                "lib/libgtk-4.so.1",
+                "lib/libgtksourceview-5.so.0",
+                "lib/libshumate-1.0.so.1",
+                "lib/libvte-2.91-gtk4.so.0",
+            ]) {
                 expect(readElfInfo(join(staged, library)).machine).toBe(readElfInfo(join(release, library)).machine);
             }
 
-            const listed = JSON.parse(readFileSync(join(release, "depends.json"), "utf8")) as Record<
-                string,
-                { depends: string[]; recommends: string[] }
-            >;
+            const readRelations = (name: string) =>
+                JSON.parse(readFileSync(join(release, name), "utf8")) as Record<
+                    string,
+                    { depends: string[]; recommends: string[] }
+                >;
+            const listed = [
+                "depends.json",
+                "depends-gtksourceview.json",
+                "depends-libshumate.json",
+                "depends-vte.json",
+            ].map(readRelations);
             const glibc = readElfInfo(join(build, "stage/lib/cli-example/node")).glibcMinimum;
             const glibcRelations = { deb: `libc6 (>= ${glibc})`, rpm: `glibc >= ${glibc}` };
             for (const packager of ["deb", "rpm"] as const) {
@@ -896,19 +913,32 @@ describe("gtkx deploy", () => {
                     recommends: string[];
                     contents: { dst: string; file_info: { mode: number } }[];
                 };
-                expect(manifest.depends).toEqual(expect.arrayContaining(listed[packager]?.depends ?? []));
+                expect(manifest.depends).toEqual(
+                    expect.arrayContaining(listed.flatMap((relations) => relations[packager]?.depends ?? [])),
+                );
                 expect(manifest.depends).toContain(glibcRelations[packager]);
-                expect(manifest.recommends).toEqual([...(listed[packager]?.recommends ?? []), "cli-example-data"]);
-                expect(manifest.depends.filter((entry) => /gtk-?4|adwaita-1|^libadwaita|gst/.test(entry))).toEqual([]);
+                expect(manifest.recommends.toSorted()).toEqual(
+                    [
+                        ...listed.flatMap((relations) => relations[packager]?.recommends ?? []),
+                        "cli-example-data",
+                    ].toSorted(),
+                );
+                expect(
+                    manifest.depends.filter((entry) =>
+                        /gtk-?4|adwaita-1|^libadwaita|gst|gtksource|shumate|vte/.test(entry),
+                    ),
+                ).toEqual([]);
                 expect(
                     manifest.contents.find((content) => content.dst.endsWith("/gio-launch-desktop"))?.file_info.mode,
                 ).toBe(0o755);
             }
 
             const notices = "overlay/rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES";
-            expect(readFileSync(join(build, notices), "utf8")).toContain(
-                readFileSync(join(release, "NOTICE"), "utf8").trimEnd(),
-            );
+            for (const notice of ["NOTICE", "NOTICE-gtksourceview", "NOTICE-libshumate", "NOTICE-vte"]) {
+                expect(readFileSync(join(build, notices), "utf8")).toContain(
+                    readFileSync(join(release, notice), "utf8").trimEnd(),
+                );
+            }
         }
     });
 
@@ -1156,6 +1186,7 @@ export const cards = (count: number) =>
     it("renders a source Flatpak that builds and installs Glitter without a network under future.v3UseGlitter", async () => {
         using project = createProject({
             applicationIcon: "icon.svg",
+            libraries: ["GtkSource-5"],
             future: { v3UseGlitter: true },
             deploy: {
                 name: "CLI Example",
@@ -1192,8 +1223,10 @@ export const cards = (count: number) =>
         for (const [platform, arch] of Object.entries({
             arm64: "aarch64",
             "arm64-gir": "aarch64",
+            "arm64-gtksourceview": "aarch64",
             x64: "x86_64",
             "x64-gir": "x86_64",
+            "x64-gtksourceview": "x86_64",
         })) {
             const archive = `glitter-${GLITTER_VERSION}-linux-${platform}.tar.xz`;
             const digest = module?.sources.find((source) => String(source.url).endsWith(`/${archive}`))?.sha256;

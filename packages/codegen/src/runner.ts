@@ -1,5 +1,6 @@
-import type { FutureOptions } from "@gtkx/config";
+import type { FutureOptions, GlitterOptions } from "@gtkx/config";
 import type { ControlledProp, ElementPropsExport } from "@gtkx/config/elements";
+import { resolveGlitterGirPath } from "@gtkx/config/internal";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
@@ -75,6 +76,13 @@ type CodegenRunnerOptions = {
      * `v3ExactHandlerTypes` and `v3ProvidedObjectErrors`.
      */
     future?: FutureOptions | undefined;
+    /**
+     * The project's `glitter` options. With `future.v3UseGlitter` on, the GIR files of this release of Glitter are
+     * searched before `girPath`.
+     *
+     * Since 2.11.
+     */
+    glitter?: GlitterOptions | undefined;
     /** Regenerates both stores even when their fingerprints are fresh. */
     isForced?: boolean;
     /**
@@ -123,9 +131,9 @@ type GiStoreResult = { isRegenerated: boolean; namespaces: number; store: Prepar
  *
  * @param options Libraries, GIR paths, store locations, and generation settings.
  * @returns Regenerated outputs and elapsed time.
- * @throws If `girPath` is empty, a `userControlledProps` entry names no property of its type that can be written
- * after construction, or a package of the store's owner that imports the bindings cannot import the store from its
- * real path, as when it is installed above the store or linked from another directory.
+ * @throws If there is no GIR directory to search, a `userControlledProps` entry names no property of its type that can
+ * be written after construction, or a package of the store's owner that imports the bindings cannot import the store
+ * from its real path, as when it is installed above the store or linked from another directory.
  */
 const runCodegen = async (options: CodegenRunnerOptions): Promise<CodegenRunnerResult> => {
     const start = Date.now();
@@ -239,6 +247,7 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
     configFile: options.configFile,
     libraries: options.libraries,
     girPath: options.girPath,
+    glitterVersion: options.glitter?.version ?? null,
     future: resolveBindingFlags(options.future),
     jsx:
         options.jsx === undefined
@@ -253,11 +262,7 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
 });
 
 const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => {
-    const { gi, jsx, girPath } = input;
-
-    if (girPath.length === 0) {
-        throw new Error("codegen needs at least one GIR search path; pass the result of resolveGirPath");
-    }
+    const { gi, jsx } = input;
 
     const { owner } = gi;
     const project = sharedProject(input);
@@ -267,9 +272,15 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
             ? null
             : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
     const libraries = shared?.libraries ?? input.libraries;
+    const girPath = [...(await resolveGlitterGirPath(input, libraries)), ...input.girPath];
+
+    if (girPath.length === 0) {
+        throw new Error("codegen needs at least one GIR search path; pass the result of resolveGirPath");
+    }
+
     const isMissing = [gi, jsx].some((store) => store !== undefined && !hasExportedFiles(store.storeDir));
     const isForced = input.isForced === true || isMissing || !hasStoreLayout(gi, jsx);
-    const options = { ...input, libraries, isForced };
+    const options = { ...input, libraries, girPath, isForced };
     reclaimStoreArtifacts(gi);
 
     for (const store of [gi, jsx]) {

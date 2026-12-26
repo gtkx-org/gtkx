@@ -122,7 +122,7 @@ const glitterRelations = (
     settings: DeploySettings,
     packager: NfpmPackager,
     relation: "depends" | "recommends",
-): string[] => settings.glitter.flatMap((release) => release.relations[packager][relation]);
+): string[] => settings.glitter.flatMap((release) => release.relations.flatMap((listed) => listed[packager][relation]));
 
 /**
  * Lists the app's `libraries` and the binaries in `staged`, each with the shared libraries that the package must find

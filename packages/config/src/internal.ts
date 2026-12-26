@@ -22,6 +22,7 @@ export {
     resolveGlitterArgs,
     resolveGlitterDirs,
     resolveGlitterGirPath,
+    resolveGlitterLibraries,
     resolveGlitterVersion,
 } from "./glitter.ts";
 export { createConfigLoader } from "./loader.ts";

@@ -1,6 +1,7 @@
 import { isPathInside, resolveGlitterArchives, toPosixPath } from "@gtkx/utils";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { posix, relative, resolve } from "node:path";
+import type { GlitterRelease } from "../glitter.js";
 import type { DeployArch, DeployPayload, DeploySettings } from "../types.js";
 import { LOCALE_DIRNAME } from "../../i18n/catalogs.js";
 import { I18N_RUNTIME_CONFIG_FILENAME } from "../../i18n/runtime-config.js";
@@ -256,8 +257,11 @@ const extraFileInstallCommands = (settings: DeploySettings): string[] =>
 
 const moduleDirFor = (settings: DeploySettings): string => `${MODULE_BUILD_ROOT}/${settings.binaryName}`;
 
-const glitterSourcesFor = async (version: string, arch: DeployArch): Promise<FlatpakModule[]> => {
-    const archives = await resolveGlitterArchives(version, arch.node);
+const glitterSourcesFor = async (
+    { version, libraries }: GlitterRelease,
+    arch: DeployArch,
+): Promise<FlatpakModule[]> => {
+    const archives = await resolveGlitterArchives(version, arch.node, libraries);
 
     return archives.flatMap(({ url, sha256, cachePath }) => {
         const location = { dest: `${CACHE_DIR}/${posix.dirname(cachePath)}`, "only-arches": [arch.flatpak] };
@@ -271,7 +275,7 @@ const glitterSourcesFor = async (version: string, arch: DeployArch): Promise<Fla
 
 const glitterSources = async (settings: DeploySettings): Promise<FlatpakModule[]> => {
     const sources = await Promise.all(
-        settings.glitter.flatMap(({ version }) => supportedArches().map((arch) => glitterSourcesFor(version, arch))),
+        settings.glitter.flatMap((release) => supportedArches().map((arch) => glitterSourcesFor(release, arch))),
     );
 
     return sources.flat();

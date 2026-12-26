@@ -42,6 +42,7 @@ type StagedMetadata = {
 };
 
 const DIST_ICONS_DIR = "icons";
+const GLITTER_INTROSPECTION = [`${GLITTER_DIRNAME}/share/gir-1.0/`, `${GLITTER_DIRNAME}/lib/girepository-1.0/`];
 const NOTICES_FILENAME = "THIRD-PARTY-NOTICES";
 const NODE_LICENSE_FILENAME = "LICENSE";
 const SHARE_APPLICATIONS = "share/applications";
@@ -64,6 +65,7 @@ const licenseDirFor = (settings: DeploySettings): string => `${SHARE_LICENSES}/$
 const licenseDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/LICENSE`;
 const noticesDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/${NOTICES_FILENAME}`;
 const isIconAsset = (rel: string): boolean => rel === DIST_ICONS_DIR || rel.startsWith(`${DIST_ICONS_DIR}/`);
+const isGlitterIntrospection = (rel: string): boolean => GLITTER_INTROSPECTION.some((dir) => rel.startsWith(dir));
 const isLocaleAsset = (rel: string): boolean => rel === LOCALE_DIRNAME || rel.startsWith(`${LOCALE_DIRNAME}/`);
 const isSchemaAsset = (rel: string): boolean =>
     rel === COMPILED_SCHEMAS_FILENAME || (!rel.includes("/") && rel.endsWith(SCHEMA_SUFFIX));
@@ -83,6 +85,7 @@ const stageRuntimeFiles = (settings: DeploySettings, root: string): StagedFile[]
             (file) =>
                 !isIconAsset(file.rel) &&
                 !BUILD_METADATA_FILENAMES.has(file.rel) &&
+                !isGlitterIntrospection(file.rel) &&
                 !isLocaleAsset(file.rel) &&
                 !isSchemaAsset(file.rel),
         )
@@ -98,16 +101,11 @@ const stageAddon = (settings: DeploySettings, root: string, addon: string | null
     addon === null ? [] : [copyInto(root, join(libDirFor(settings), BINDING_FILENAME), addon)];
 
 const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] =>
-    settings.glitter.flatMap(({ dir }) =>
-        listFilesRecursive(dir).map((file) =>
-            copyInto(
-                root,
-                join(libDirFor(settings), GLITTER_DIRNAME, file.rel),
-                file.absPath,
-                executableModeFor(file.absPath),
-            ),
-        ),
-    );
+    settings.glitter
+        .flatMap(({ dir }) => listFilesRecursive(dir))
+        .map(({ rel, absPath }) => ({ rel: join(GLITTER_DIRNAME, rel), absPath }))
+        .filter(({ rel }) => !isGlitterIntrospection(rel))
+        .map(({ rel, absPath }) => copyInto(root, join(libDirFor(settings), rel), absPath, executableModeFor(absPath)));
 
 const architectureMismatch = (settings: DeploySettings, file: StagedFile): Error =>
     new Error(

@@ -104,13 +104,13 @@ libadwaita come from the host system or the Flatpak runtime.
 An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update GTKX or set
 [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version), then publish new packages.
 
-Other native libraries, such as GtkSourceView, come from the host system or the Flatpak runtime either way. How a package
+Other native libraries, such as WebKitGTK, come from the host system or the Flatpak runtime either way. How a package
 gets them depends on its format:
 
 - <span id="debian-and-rpm-dependencies"></span>**RPM** packages require the shared libraries of the entries in
   `libraries` and of native addons, and RPM finds the packages that have them.
 - **Debian** packages cannot do so. List the packages that ship those libraries in `deploy.depends.deb`, for example
-  `["libgtksourceview-5-0"]`, or the app fails to start on a system without them.
+  `["libwebkitgtk-6.0-4"]`, or the app fails to start on a system without them.
 - <span id="libraries-a-flatpak-needs"></span>**Flatpak** packages use the GNOME runtime, which lacks some libraries. A
   deployment names them, and [Libraries a Flatpak needs](/guide/advanced-packaging#libraries-a-flatpak-needs) shows how
   to build them into the package.

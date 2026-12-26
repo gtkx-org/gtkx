@@ -22,6 +22,7 @@ export {
 export { isFastRefreshing, setFastRefreshing } from "./fast-refresh.ts";
 export { type ElfInfo, glibcMinimumForFiles, readElfInfo, readOptionalElfInfo } from "./elf.ts";
 export {
+    GLITTER_LIBRARIES,
     GLITTER_VERSION,
     type GlitterArchive,
     glitterSourcesUrl,

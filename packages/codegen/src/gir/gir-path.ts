@@ -48,15 +48,15 @@ const resolveGirDirs = (
 };
 
 /**
- * The directories to search for the `.gir` files of a project, in precedence order: that of its Glitter, whose GTK the
- * project loads whatever its `girPath` holds, then those of {@link resolveGirPath}. With Glitter, the directories that
- * pkg-config reports are left out when GObject Introspection's development files are not installed.
+ * The directories to search for the `.gir` files of a project, in precedence order: those of its Glitter, whose
+ * libraries the project loads whatever its `girPath` holds, then those of {@link resolveGirPath}. With Glitter, the
+ * directories that pkg-config reports are left out when GObject Introspection's development files are not installed.
  *
  * @throws If the project's release of Glitter cannot be downloaded, or if pkg-config is installed but fails while being
  * queried.
  */
 const resolveProjectGirPath = async (config: Config, root: string): Promise<string[]> => [
-    ...(await resolveGlitterGirPath(config)),
+    ...(await resolveGlitterGirPath(config, config.libraries ?? [])),
     ...resolveGirDirs(config.girPath, root, config.future),
 ];
 
@@ -132,4 +132,4 @@ const resolveTypelibPath = (future: FutureOptions | undefined): string[] => {
     return [...new Set([...envPath, ...(typelibDir === undefined ? [] : [typelibDir]), ...SYSTEM_TYPELIB_PATHS])];
 };
 
-export { resolveGirPath, resolveProjectGirPath, resolveTypelibPath };
+export { resolveGirDirs, resolveGirPath, resolveProjectGirPath, resolveTypelibPath };
