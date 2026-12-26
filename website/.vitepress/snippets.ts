@@ -10,7 +10,7 @@ const NOTES_SCREEN = `<GtkBox orientation={Gtk.Orientation.VERTICAL}>
   <[[search:GtkSearchEntry]]
     placeholderText={t("Search notes")}
     text={query}
-    onSearchChanged={(entry) =>
+    onChanged={(entry) =>
       setQuery(entry.getText())
     }
   />
@@ -36,7 +36,6 @@ const NOTES_SCREEN = `<GtkBox orientation={Gtk.Orientation.VERTICAL}>
 
 const NOTE_EDITOR = `<GtkScrolledWindow vexpand>
   <[[view:GtkSourceView]]
-    ref={setView}
     accessibleLabel={t("Note text")}
     wrapMode={Gtk.WrapMode.WORD_CHAR}
     buffer={
@@ -49,7 +48,7 @@ const NOTE_EDITOR = `<GtkScrolledWindow vexpand>
             buffer.getText(
               buffer.getStartIter(),
               buffer.getEndIter(),
-              false,
+              true,
             ),
           );
         }}
@@ -70,15 +69,14 @@ const PREFERENCES = `<[[dialog:AdwPreferencesDialog]]
         items={colorSchemeItems()}
         selectedId={colorScheme}
         onSelectionChanged={(id) => {
-          const scheme = toColorScheme(id);
-          if (scheme !== undefined) {
-            setColorScheme(scheme);
+          if (id !== null) {
+            setColorScheme(id);
           }
         }}
       />
     </AdwPreferencesGroup>
     <[[storage:AdwPreferencesGroup]] title={t("Storage")}>
-      <[[folder:FolderRow]] onError={onError} />
+      <[[folder:FolderRow]] />
     </AdwPreferencesGroup>
   </AdwPreferencesPage>
 </AdwPreferencesDialog>

@@ -22,7 +22,7 @@ const GLIB_SIDE = ["GTK 4", "libadwaita", "the libraries you add"];
                 </p>
                 <div class="why__links">
                     <a class="more" :href="docsLink('guide/why-gtkx')">Why GTKX <Icon name="arrow" :size="15" /></a>
-                    <a class="more" :href="docsLink('guide/comparisons')"
+                    <a class="more" :href="docsLink('guide/why-gtkx#comparisons')"
                         >GJS, React Native, gtk4-rs, and Relm4 compared <Icon name="arrow" :size="15"
                     /></a>
                 </div>
