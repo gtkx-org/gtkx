@@ -144,4 +144,4 @@ export const DocumentWindow = ({
 
 Moving the last tab out of a window ends in an unhandled `CLOSE_TAB`, as closing it does, so the sample closes the empty window.
 
-The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/adwaita-demo) adds shortcuts and the overview to such windows.
+The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.11.0/examples/adwaita-demo) adds shortcuts and the overview to such windows.

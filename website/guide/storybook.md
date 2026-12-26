@@ -96,4 +96,4 @@ Content stories render inside the explorer window. A story that presents its own
 
 Give a window story a component that does not call `quit()`, such as a window without the scaffold's `onCloseRequest={quit}`, since `quit()` stops the explorer.
 
-The [example project](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.
+The [example project](https://github.com/gtkx-org/gtkx/tree/v2.11.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.
