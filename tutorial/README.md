@@ -11,6 +11,6 @@ npm install
 npm run dev
 ```
 
-Notes reads `Notes` in your Documents folder; choose another folder in Preferences. Run `npm run typecheck` to check application types. Install the [headless test dependencies](https://gtkx.dev/guide/testing#setup), then run `npm test` to check application behavior and compiled translations, and `npm run storybook` to browse the preview's stories.
+Notes reads `Notes` in your Documents folder; choose another folder in Preferences. Run `npm run typecheck` to check application types. Install the [headless test dependencies](https://gtkx.dev/guide/testing#setup) and the French locale (`glibc-langpack-fr` on Fedora), then run `npm test` to check application behavior and compiled translations, and `npm run storybook` to browse the preview's stories.
 
 Follow the [tutorial](https://gtkx.dev/tutorial/) to build the app step by step.
