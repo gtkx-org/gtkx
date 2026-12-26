@@ -82,7 +82,10 @@ const PROP_NOTES: Map<string, string> = new Map([
             "```",
         ].join("\n"),
     ],
-    ["GtkEditable:text", `${KEPT_CURSOR_NOTE} To put it after the text, call \`selectRegion\` in a layout effect.`],
+    [
+        "GtkEditable:text",
+        `${KEPT_CURSOR_NOTE} To put it after the text, call \`selectRegion\` in a layout effect. ${REMOVED_PROP_NOTE}`,
+    ],
     [
         "GtkTextBuffer:text",
         `${KEPT_CURSOR_NOTE} To put it after the text, call \`placeCursor\` in a layout effect. One undo takes back an ` +

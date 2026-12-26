@@ -1775,6 +1775,7 @@ describe("generated bindings", () => {
                 ?.split("### ")[0];
         expect(propBlock("button.md", "iconName")).toContain("keeps its last value");
         expect(propBlock("scale-button.md", "adjustment")).toContain("keeps its last value");
+        expect(propBlock("entry.md", "text")).toContain("keeps its last value");
         expect(propBlock("button.md", "label")).not.toContain("keeps its last value");
         expect(propBlock("menu-button.md", "iconName")).not.toContain("keeps its last value");
     });
