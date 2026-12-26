@@ -215,7 +215,11 @@ type SlotNode = "v3ExactPropTypes" extends keyof FutureTypes ? SlotElements : Re
 
 /** Props of an element that accepts children. */
 type ChildrenProps = {
-    /** Elements attached to the element's default child slot, or its text for elements that hold text. */
+    /**
+     * Elements attached to the element's default child slot, or its text for elements that hold text. A child takes the
+     * place of a prop that shows something else there, such as a button's `label` or a menu button's `menuModel`, and
+     * the prop's value returns when the child leaves.
+     */
     children?: ReactNode;
 };
 
@@ -657,7 +661,10 @@ type GtkTextViewOverlayChildProps = {
     children?: ReactNode;
 };
 
-/** Props of a `Gtk.TextTag` element. */
+/**
+ * Props of a `Gtk.TextTag` element. The style of a tag inside another one wins over the style of the outer tag, because
+ * GTKX gives it a higher priority in the buffer.
+ */
 type GtkTextTagProps = {
     /**
      * The text that the tag styles. Elements with the same `name` in a buffer share one native tag, which has the props
@@ -1040,7 +1047,10 @@ type AdwToolbarViewProps = {
     bottom?: SlotNode | null | undefined;
 } & ChildrenProps;
 
-/** Props of an element that hosts breakpoints, such as `Adw.Window` or `Adw.BreakpointBin`. */
+/**
+ * Props of an element that hosts breakpoints: `Adw.Window`, `Adw.ApplicationWindow`, `Adw.Dialog` or
+ * `Adw.BreakpointBin`.
+ */
 type AdwBreakpointsProps = {
     /** `Adw.Breakpoint` elements added to the element, each applying while its condition holds. */
     breakpoints?: SlotNode | null | undefined;

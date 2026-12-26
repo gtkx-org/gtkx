@@ -22,6 +22,18 @@ type UndeclaredName = string & { readonly [undeclaredName]: true };
  * @param name The property's or signal's GLib name, such as `"volume"` or `"source-setup"`; a property also takes its
  * camelCase spelling.
  * @returns The same string.
+ * @example
+ * ```tsx
+ * const Volume = ({ playbin }: { playbin: Gst.Element }) => {
+ *     const volume = useProperty(playbin, GObject.undeclared("volume"));
+ *
+ *     useSignal(playbin, GObject.undeclared("source-setup"), (source) => {
+ *         if (source instanceof Gst.Element) source.setProperty("blocksize", 65536);
+ *     });
+ *
+ *     return <GtkLabel label={`Volume ${String(volume)}`} />;
+ * };
+ * ```
  */
 const undeclared = (name: string): UndeclaredName => name as UndeclaredName;
 
