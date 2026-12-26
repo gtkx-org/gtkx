@@ -54,7 +54,7 @@ A call fails with `Failed to find symbol '…'`, or the generated bindings lack 
 
 ### No display connection
 
-GTK prints `Failed to open display` and the app exits, even for `--help`. Run the app from a terminal in a graphical desktop session. In a development container, give the container access to the session's display and D-Bus; installing the libraries alone does not provide that connection. Use a virtual display such as `xvfb-run` for checks of a packaged app in CI. [Commands without a display](/guide/application-lifecycle#commands-without-a-display) shows how an app offers a command that loads no GTK module, and tests have their own [headless setup](/guide/testing#setup).
+GTK prints `Failed to open display` and the app exits, even for `--help`. Run the app from a terminal in a graphical desktop session. In a development container, give the container access to the session's display and D-Bus; installing the libraries alone does not provide that connection. Use a virtual display such as `xvfb-run` for checks of a packaged app in CI. [Commands without a display](/guide/command-line#commands-without-a-display) shows how an app offers a command that loads no GTK module, and tests have their own [headless setup](/guide/testing#setup).
 
 ### A shared library is missing
 
@@ -199,7 +199,7 @@ because the production build dropped Adw.EnumListItem, ...
 
 The popover does not appear, timers stop firing and the window stops repainting. GTK blocks until the compositor answers a popup, and some compositors, such as Sway, never answer one for a window they have not shown yet. Open the popover with its [`visible` prop](/guide/modals-and-portals#popovers), which GTKX applies once the window is painted. Call `popup()` or `setVisible(true)` only from something that happens later, such as a click.
 
-### A menu item or button stays greyed out
+### A menu item or button stays grayed out
 
 GTK does not find the action, or the target is not of the action's parameter type. Run the app with `GTK_DEBUG=actions` to see the reason.
 

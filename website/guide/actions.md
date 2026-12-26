@@ -166,7 +166,7 @@ export const RecentMenu = ({ names }: { names: string[] }) => (
 );
 ```
 
-If an item stays grayed out while its action is enabled, see [Troubleshooting](/guide/troubleshooting).
+If an item stays grayed out while its action is enabled, see [Troubleshooting](/guide/troubleshooting#a-menu-item-or-button-stays-grayed-out).
 
 ### Widgets in menus
 

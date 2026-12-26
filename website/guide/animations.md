@@ -64,7 +64,7 @@ When a commit moves a child, the child appears at once in its new place. To slid
 
 <<< @/figures/guide/animations-reorder.tsx [src/task-list.tsx]
 
-The sample adds up the natural heights of the rows to find their new places, so don't set `vexpand` on them. The rows use `useSpringValue` because [the `api` of a hook such as `useSpring` is not ready](/guide/troubleshooting) in a layout effect.
+The sample adds up the natural heights of the rows to find their new places, so don't set `vexpand` on them. The rows use `useSpringValue` because [the `api` of a hook such as `useSpring` is not ready](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) in a layout effect.
 
 GTKX does not animate React's [`<ViewTransition>`](https://react.dev/reference/react/ViewTransition): an update inside one appears at once.
 

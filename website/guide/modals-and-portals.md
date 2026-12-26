@@ -115,7 +115,7 @@ A `GtkPopover` rendered as a child of a widget is anchored to that widget. Open 
 </GtkButton>
 ```
 
-A popover can be open from the first render. Call its `popup()` method only once the window is on screen, or [the app can freeze](/guide/troubleshooting).
+A popover can be open from the first render. Call its `popup()` method only once the window is on screen, or [the app can freeze](/guide/troubleshooting#the-app-freezes-when-it-opens-a-popover-at-startup).
 
 ## Closing
 

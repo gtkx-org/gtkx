@@ -113,4 +113,4 @@ import { useFormState } from "@gtkx/forms";
 const { isValid } = useFormState({ control: form.control });
 ```
 
-If an error below a field array or a nested object does not appear, see [Troubleshooting](/guide/troubleshooting).
+If an error below a field array or a nested object does not appear, see [Troubleshooting](/guide/troubleshooting#a-nested-form-error-does-not-appear).

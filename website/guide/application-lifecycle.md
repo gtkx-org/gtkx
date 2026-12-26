@@ -91,7 +91,7 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 
 - Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it.
 - `quit()` from `@gtkx/react` ends the app, even while something holds it.
-- A first render that shows no window ends the app at once. An app that waits for saved data must render its window first and show a placeholder inside it; see [Restoring state](/guide/navigation#restoring-state) for React Navigation's state persistence.
+- A first render that shows no window ends the app at once. An app that waits for saved data must render its window first and show a placeholder inside it; see [Restoring state](/guide/navigation-state#restoring-state) for React Navigation's state persistence.
 
 ### Starting the app again
 

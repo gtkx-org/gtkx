@@ -22,7 +22,7 @@ See the [component reference](/reference/@gtkx/components/) for props.
 - The components, `ListView`, `GridView`, `ColumnView`, `DropDown` and `ComboRow`, take an array of `{ id, value }` items and render functions. Use them when React holds the selection, the expanded rows and the sort order.
 - <span id="list-hooks"></span><span id="native-models"></span><span id="sorting-and-filtering"></span><span id="large-lists"></span>The [list hooks](/guide/advanced-lists#list-hooks) give the view elements a model and a factory. Use them when GTK should hold that state, or when the data is already in a native model.
 
-A view scrolls only inside a `GtkScrolledWindow`, as in the samples below. <span id="row-height"></span>If a picture in a row has no height, see [Troubleshooting](/guide/troubleshooting).
+A view scrolls only inside a `GtkScrolledWindow`, as in the samples below. <span id="row-height"></span>If a picture in a row has no height, see [Troubleshooting](/guide/troubleshooting#a-picture-in-a-list-or-a-scrolled-page-has-no-height).
 
 ### ListView
 
