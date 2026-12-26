@@ -1,17 +1,17 @@
 ---
 title: "Advanced Testing"
-description: "Test desktop services, command lines, drawn parts and drags."
+description: "Test desktop services, command lines, drawn parts and drops from other apps."
 ---
 
 # Advanced Testing
 
-These tasks build on [Testing](/guide/testing), for apps that talk to desktop services, take command-line arguments, draw their own content or handle drags.
+These tasks build on [Testing](/guide/testing), for apps that talk to desktop services, take command-line arguments, draw their own content or take drops from other apps.
 
 ## Services on the session bus
 
 The session bus of a test worker has no portals or keyrings, and it starts no service on its own. Start the services that the component under test needs before it calls them.
 
-GTK uses a portal that a test provides only when `GDK_DEBUG` contains `portals`, and it reads the portal's settings as it loads. Set the variable in Vitest's `test.env`, and start the portal from a [setup file](https://vitest.dev/config/setupfiles):
+GTK uses a portal that a test provides only when `GDK_DEBUG` contains `portals`, and it reads the portal's settings as it loads. Set the variable in Vitest's `test.env`, and start the portal from a [setup file](https://vitest.dev/config/setupfiles). Run it in a process of its own, because GTK blocks the worker while it waits for the portal's answer:
 
 ```ts [vitest.config.ts]
 export default defineConfig({
@@ -22,6 +22,8 @@ export default defineConfig({
     },
 });
 ```
+
+[Exporting an object](/guide/dbus#exporting-an-object) shows how to write the service.
 
 ### The system bus
 
@@ -109,27 +111,9 @@ await userEvent.click(
 );
 ```
 
-## A drag in progress
-
-To test what the app does while a drag rests on a widget, wait for it in `whileOver`, which runs before the button is released. `moveTo` takes the drag on to a widget that has appeared, such as the card list of a folder that opens under the drag:
-
-```tsx
-await userEvent.dragAndDrop(
-    screen.getByText("Card"),
-    screen.getByText("Archive"),
-    undefined,
-    {
-        whileOver: async (drag) => {
-            const list = await screen.findByRole(Gtk.AccessibleRole.LIST);
-            await drag.moveTo(list);
-        },
-    },
-);
-```
-
 ## A drop from another app
 
-`userEvent.drop` makes a drag of the app itself, so a target that declines those with `onAccept={(drop) => drop.getDrag() === null}` declines it. Make `getDrag` return `null` while the test drops what another app would:
+<span id="a-drag-in-progress"></span>`userEvent.drop` makes a drag of the app itself, so a target that declines those with `onAccept={(drop) => drop.getDrag() === null}` declines it. Make `getDrag` return `null` while the test drops what another app would:
 
 ```tsx
 await userEvent.dragAndDrop(screen.getByText("Groceries"), noteList);
@@ -156,4 +140,4 @@ if (settings) settings.gtkXftDpi = 1.25 * 96 * 1024;
 await render(<SettingsPanel />);
 ```
 
-The value stays for the rest of the test file. The same assignment works in a running app, where it outranks the desktop's setting.
+The value stays for the rest of the test file.

@@ -9,7 +9,7 @@ An app can save its place between runs, open a page from a URI, and use the curr
 
 ## Restoring state
 
-Pass the saved state to `initialState`, and save the ref's `getState()` whenever `onStateChange` runs. Do not save the state that `onStateChange` receives: it leaves out the pages inside tabs and drawer screens that the user has not opened yet.
+Pass the saved state to `initialState`, and save the ref's `getState()` whenever `onStateChange` runs.
 
 A GTKX app ends when its [first render shows no window](/guide/application-lifecycle#when-the-app-ends), so render the window at once and load the state inside it. The sample saves with [write-file-atomic](https://github.com/npm/write-file-atomic#readme), which writes the states in order, so the newest one is on disk last:
 

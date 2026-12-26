@@ -36,9 +36,7 @@ When the root already has a GTKX server, such as an earlier app's, the scaffold 
 
 ### Shared bindings
 
-Codegen writes the bindings into the `node_modules` directory the GTKX packages are installed in. In a workspace this is usually the root: pnpm keeps every package under the root `node_modules/.pnpm`, and npm and Yarn hoist them there.
-
-Apps that resolve the same directory share one set of bindings, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
+The apps of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
 
 <span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system.
 
@@ -64,7 +62,17 @@ Export the package's source, so that apps run without building it first and `gtk
 
 When `exports` names the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn write them into the published `package.json`, but npm does not.
 
-An app's Storybook can also list [the stories of a shared package](/guide/storybook#stories-from-a-shared-package).
+An app's [Storybook](/guide/storybook) can show the stories of a shared package. Add a pattern that reaches them to the app's Storybook configuration:
+
+```ts [apps/my-app/.storybook/main.ts]
+import { defineConfig } from "@gtkx/storybook/config";
+
+export default defineConfig({
+    stories: ["src/**/*.stories.tsx", "../../packages/ui/src/**/*.stories.tsx"],
+});
+```
+
+The explorer runs with the app's `gtkx.config.ts`, so the app also declares the libraries that the stories import. To browse the stories on their own, set the package up as a [component library](#component-libraries).
 
 ### Workspace sources
 
@@ -124,4 +132,4 @@ To try a library checkout in an app, install the packed library, such as the fil
 
 A library whose registered classes take props through element behaviors exports those behaviors for each app to include. [Behaviors from a component library](/guide/advanced-elements#behaviors-from-a-component-library) shows both sides.
 
-Test the components [as in an app](/guide/testing#setup), and browse them in [the library's own Storybook explorer](/guide/storybook#stories-from-a-shared-package).
+Test the components [as in an app](/guide/testing#setup), and add `@gtkx/storybook` to [browse them with `gtkx storybook`](/guide/storybook#start-the-explorer).

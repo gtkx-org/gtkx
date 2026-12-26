@@ -23,7 +23,7 @@ Choose a navigator for the layout:
 | [Split view](/guide/split-view-navigator) | Keeping a selection beside its detail pages    | `AdwNavigationSplitView`                 |
 | [Tab view](/guide/tab-view-navigator)     | Opening any number of documents as tabs        | `AdwTabView` with a tab bar and overview |
 
-<span id="split-view-navigator"></span><span id="tab-view-navigator"></span><span id="tab-context-menu"></span><span id="windows-and-transfers"></span>The package re-exports React Navigation's core hooks, actions and types. Use its [navigation documentation](https://reactnavigation.org/docs/navigation-object/) for those shared concepts and the [GTKX reference](/reference/@gtkx/navigation/) for navigator options.
+<span id="split-view-navigator"></span><span id="tab-view-navigator"></span><span id="tab-context-menu"></span><span id="windows-and-transfers"></span><span id="hooks"></span>The package re-exports React Navigation's core hooks, actions and types. Use its [navigation documentation](https://reactnavigation.org/docs/navigation-object/) for those shared concepts and the [GTKX reference](/reference/@gtkx/navigation/) for navigator options.
 
 ## NavigationContainer
 
@@ -50,7 +50,7 @@ export const App = () => (
 );
 ```
 
-Code outside the tree navigates through React Navigation's [container ref](https://reactnavigation.org/docs/navigation-container/). <span id="restoring-state"></span><span id="opening-links"></span>With the same ref, an app can [reopen on its last page](/guide/navigation-state#restoring-state) and [open a page from a URI](/guide/navigation-state#opening-links).
+Code outside the tree navigates through React Navigation's [container ref](https://reactnavigation.org/docs/navigation-container/). <span id="restoring-state"></span><span id="opening-links"></span>With the same ref, an app can [reopen on its last page](/guide/navigation-state#restoring-state), [open a page from a URI](/guide/navigation-state#opening-links) and [read the state outside the navigators](/guide/navigation-state#reading-state-outside-the-navigators).
 
 ## Stack navigator
 
@@ -63,8 +63,6 @@ Code outside the tree navigates through React Navigation's [container ref](https
     <img class="result-dark" src="/figures/guide-navigation-stack-dark.png" width="360" height="260" loading="lazy" alt="A window whose header bar shows the title Notes above a centered Open note 42 button." />
     <figcaption>Captured from the sample above. The navigator draws the header bar and its title from the screen options.</figcaption>
 </figure>
-
-Each screen should render one root widget; wrap several widgets in a container such as `GtkBox`.
 
 <span id="transition-events"></span>Pushes and pops use Adwaita transitions, which screens report through the `transitionStart` and `transitionEnd` [events](/reference/@gtkx/navigation/type-aliases/StackNavigationEventMap).
 
@@ -271,12 +269,6 @@ const SidebarToggle = () => {
 ```
 
 Route parameters and actions follow React Navigation's [nesting rules](https://reactnavigation.org/docs/nesting-navigators/).
-
-## Hooks
-
-Import React Navigation's hooks, such as [`useFocusEffect`](https://reactnavigation.org/docs/use-focus-effect/) and [`useNavigation`](https://reactnavigation.org/docs/use-navigation/), from `@gtkx/navigation`.
-
-Outside the navigators, read the state with [`useRootNavigationState`](/reference/@gtkx/navigation/functions/useRootNavigationState), and the focused screen's options, such as a window title, with [`useRootNavigationOptions`](/reference/@gtkx/navigation/functions/useRootNavigationOptions). [Reading state outside the navigators](/guide/navigation-state#reading-state-outside-the-navigators) shows both.
 
 ## Static configuration
 

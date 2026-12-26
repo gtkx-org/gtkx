@@ -70,11 +70,9 @@ REACT_DEVTOOLS_PORT=8098 npx gtkx dev --devtools
 
 ## Inspect components
 
-The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
+The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app.
 
-The **Profiler** tab records renders. Start recording, use the app, then stop to see which components rendered in each commit and how long they took.
-
-The **Suspense** tab is not supported and stays blank. The **Components** tab lists the app's `Suspense` components.
+The **Profiler** tab records the app's renders. The **Suspense** tab is not supported and stays blank, but the **Components** tab lists the app's `Suspense` components.
 
 ## Locate widgets
 
