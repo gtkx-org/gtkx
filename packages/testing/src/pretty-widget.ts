@@ -237,7 +237,8 @@ const formatOptions = (options: PrettyWidgetOptions): PrettyFormatOptions => {
 
 /**
  * Renders a widget tree as an indented, HTML-like string showing each widget's
- * tag, accessible attributes, and text content.
+ * tag, accessible attributes, and text content. Vitest's snapshot assertions print a widget in this format, so
+ * `expect(container).toMatchSnapshot()` records the widget tree.
  *
  * @param container The scope whose widget tree is formatted.
  * @param options Formatting options such as truncation length and highlighting.

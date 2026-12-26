@@ -408,7 +408,8 @@ const render = async <Q extends QueryMap = Record<never, never>>(
  * registered cleanup callbacks, resetting the screen, the clipboard and the input the default `userEvent` still holds,
  * and dismissing the notifications the test service shows. After a test that rendered, it also closes every window
  * still open, as a user would, so a `Gtk.FileDialog` the test left open is dismissed and its promise rejects. A window
- * that refuses to close is destroyed. Called automatically after each test.
+ * that refuses to close is destroyed. Called automatically after each test. Once a test file ends, the roots it created
+ * itself with `createRoot` are unmounted too.
  */
 const cleanup = async (): Promise<void> => {
     await runCleanup();
