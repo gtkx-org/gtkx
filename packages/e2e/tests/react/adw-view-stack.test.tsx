@@ -4,9 +4,10 @@ import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwInlineViewSwitcher, AdwStatusPage, AdwViewStack, AdwViewStackPage } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+import { flushSync } from "@gtkx/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { createRef, useState } from "react";
+import { createRef, useImperativeHandle, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
@@ -225,15 +226,22 @@ describe("render - ViewStack page title", () => {
     });
 });
 
-const buildFadingPages = (ref: StackRef) => (names: string[]) => (
-    <AdwViewStack ref={ref} enableTransitions>
-        {names.map((name) => (
-            <AdwViewStackPage key={name} name={name} title={name}>
-                <GtkLabel label={name} />
-            </AdwViewStackPage>
-        ))}
-    </AdwViewStack>
-);
+const setFadingPages = createRef<(names: string[]) => void>();
+
+const FadingPages = ({ stackRef }: { stackRef: StackRef }) => {
+    const [names, setNames] = useState(["a", "b", "c"]);
+    useImperativeHandle(setFadingPages, () => setNames);
+
+    return (
+        <AdwViewStack ref={stackRef} enableTransitions>
+            {names.map((name) => (
+                <AdwViewStackPage key={name} name={name} title={name}>
+                    <GtkLabel label={name} />
+                </AdwViewStackPage>
+            ))}
+        </AdwViewStack>
+    );
+};
 
 describe("render - ViewStack transition", () => {
     it.each([
@@ -242,9 +250,7 @@ describe("render - ViewStack transition", () => {
         { change: "gets a page before it", to: ["x", "a", "b", "c"] },
     ])("goes on when the page it fades out $change", async ({ to }) => {
         const stackRef = createRef<Adw.ViewStack>();
-        const { rerender } = await renderChildren(["a", "b", "c"], buildFadingPages(stackRef), {
-            areAnimationsEnabled: true,
-        });
+        await render(<FadingPages stackRef={stackRef} />, { areAnimationsEnabled: true });
         const stack = stackRef.current;
 
         if (stack === null) {
@@ -253,10 +259,9 @@ describe("render - ViewStack transition", () => {
 
         await act(() => {
             stack.setVisibleChildName("b");
+            expect(stack.getTransitionRunning()).toBe(true);
+            flushSync(() => setFadingPages.current?.(to));
         });
-        expect(stack.getTransitionRunning()).toBe(true);
-
-        await rerender(to);
 
         await waitFor(() => {
             expect(stack.getTransitionRunning()).toBe(false);
