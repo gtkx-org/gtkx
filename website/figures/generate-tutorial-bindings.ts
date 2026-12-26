@@ -8,7 +8,7 @@ const modulesDir = join(import.meta.dirname, "..", "..", "build", "tutorial-bind
 const future = Object.fromEntries(FUTURE_FLAGS.map((flag) => [flag, true]));
 const { libraries, girPath, store } = await resolveCodegenInputs(import.meta.dirname, {
     ...config,
-    libraries: [...config.libraries, "WebKit-6.0"],
+    libraries: ["GtkSource-5", "WebKit-6.0"],
     future,
 });
 

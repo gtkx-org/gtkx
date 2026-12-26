@@ -55,7 +55,7 @@ export const SearchPane = () => {
 - Signals use handler props, such as `onClicked`. GTKX passes the emitting object after the signal arguments.
 - Property notifications use `onNotifyX`, receiving the new value and the emitting object.
 - Object properties that accept elements can be expressed as JSX, with GTKX managing their lifetime.
-- Removing a prop gives its property the default the property declares.
+- Removing a prop gives its property the default the property declares. A [controlled prop](/guide/controlled-props) keeps the widget's value instead.
 
 Handlers don't report what GTKX writes for you. Writing a prop doesn't call that property's `onNotifyX` handler, and signal handlers such as `onChanged`, `onRowSelected` or `onClosePage` stay quiet while a commit changes props or children.
 
