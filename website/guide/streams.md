@@ -113,9 +113,15 @@ import * as GLibUnix from "@gtkx/gi/glibunix";
 
 const FD_CLOEXEC = 1;
 
-export const inputFrom = (source: AsyncIterable<Uint8Array>): Gio.InputStream => {
+export const inputFrom = (
+    source: AsyncIterable<Uint8Array>,
+): Gio.InputStream => {
     const [, [readEnd = -1, writeEnd = -1]] = GLibUnix.openPipe(FD_CLOEXEC);
-    const writer = new Socket({ fd: writeEnd, readable: false, writable: true });
+    const writer = new Socket({
+        fd: writeEnd,
+        readable: false,
+        writable: true,
+    });
     pipeline(source, writer).catch(console.error);
 
     return GioUnix.InputStream.new(readEnd, true);
