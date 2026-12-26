@@ -98,9 +98,8 @@ For prebuilt deployments, GTKX bundles Node.js with the application. See [Deploy
 
 With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, every package also carries Glitter in
 `lib/<binaryName>/glitter`, or in `lib` in a [source Flatpak](#publishing-on-flathub), and the app always runs on that
-GTK and libadwaita. Glitter adds about 45 MB to the
-installed application and between 15 and 20 MB to a Debian package, an RPM or an AppImage. Without the flag, GTK and
-libadwaita come from the host system or the Flatpak runtime.
+GTK and libadwaita. Glitter adds about 45 MB to the installed application and between 15 and 20 MB to a Debian package,
+an RPM or an AppImage. Without the flag, GTK and libadwaita come from the host system or the Flatpak runtime.
 
 An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update GTKX or set
 [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version), then publish new packages.

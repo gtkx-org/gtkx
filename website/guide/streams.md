@@ -128,6 +128,6 @@ export const inputFrom = (
 };
 ```
 
-The sample needs the [`v3ExactOutputTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3exactoutputtypes) flag, which new projects turn on; `openPipe` takes other arguments without it.
+The sample needs the [`v3ExactOutputTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3exactoutputtypes) or [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag, which new projects turn on; `openPipe` takes other arguments without them.
 
 The pipe carries no errors. When the source fails, the reader gets the data so far and then the end of the stream, as if the body were complete.

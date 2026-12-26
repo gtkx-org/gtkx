@@ -10,8 +10,7 @@ const TYPELIBS_DIR = "/lib/girepository-1.0";
 const GTK_TYPELIBS = ["Adw-1", "Gdk*-4.0", "Gsk-4.0", "Gtk-4.0", "Pango*-1.0"];
 
 /** The GIR libraries besides those of GTK and libadwaita that a source Flatpak builds with the app's Glitter. */
-const builtLibraries = (settings: DeploySettings): string[] =>
-    settings.glitter.flatMap(({ libraries }) => libraries);
+const builtLibraries = (settings: DeploySettings): string[] => settings.glitter.flatMap(({ libraries }) => libraries);
 
 /** The modules that build the app's Glitter in a source Flatpak, as paths relative to its manifest. */
 const glitterModules = (settings: DeploySettings): string[] =>

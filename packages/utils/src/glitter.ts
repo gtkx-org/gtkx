@@ -6,19 +6,20 @@ import { cachedDigest, cacheDir, type DigestRequest, downloadFile, publishedDige
 import { type ExternalTool, missingToolLines, resolveExecutable, tryResolveExecutable } from "./process/index.ts";
 
 /** The release of Glitter that GTKX pins. */
-const GLITTER_VERSION = "50.30";
+const GLITTER_VERSION = "50.33";
 
 const GLITTER_DIGESTS: Record<string, string> = {
-    "linux-arm64": "b0f87c1a832af7b0e4c16f28c9f63f6c6ec5b8b368a3c21f72efcd52c27978cb",
-    "linux-arm64-gir": "032713ea27c26e53bd834ee12c8b12f28e201d8b369e5886b83a4d5fdfc3ec98",
-    "linux-arm64-gtksourceview": "06aa025140915f3576b8b99e4b339b80f9cac8fb117b65acb12319d96cc7b48e",
-    "linux-arm64-libshumate": "e419543d374a82772965b669e99fda76e605b2b9f1b14cb7266ec4ac320d3e38",
-    "linux-arm64-vte": "5d34da49f93ea17ffb32e3fa2965ac9870518387c738a5520ec21011dd806844",
-    "linux-x64": "bf088d119af5d21a58f14594508b2931638537e14a762f91e4c3406231eee694",
-    "linux-x64-gir": "5ecf738c0e2ae2dfe16cb06bf6f1ad429f21f0c0b4d46346b3e70a7937be5c32",
-    "linux-x64-gtksourceview": "5ff058a99722971154c979c68352916c00aa97e8e1069af9f6723a4c73e027ed",
-    "linux-x64-libshumate": "a1cd90c43bfafd21bd1c956aee0bffbbfa07d4c023b099b7dccdbfab56e9473d",
-    "linux-x64-vte": "135a87278ac0fd6c2014a4ed4026b703598ba14c68a651b40149073454943096",
+    flatpak: "6be5c594d6cae1b9de885bc9207dcdaf17c77391b19cef54aba50d88e25802a1",
+    "linux-arm64": "cd738821e3c73f32d2ef250bff955e2a99849be115e85a087e5d21c3791887c6",
+    "linux-arm64-gir": "525e757e73c10485dbe31339fa7d7a8f9dc9a6c6635e80652dfc8621fa1919f1",
+    "linux-arm64-gtksourceview": "30dc12784fc0a1e43c56871c6f5efd617cfa0a38f1be7fa33f9e9d7d88027928",
+    "linux-arm64-libshumate": "55d0a964cddde16914b62cbd4793e289b3f5d031738bc605c68617b9c8acc091",
+    "linux-arm64-vte": "dc3846b2ed08ede25de3873993ff88afc74c3c56f2497fae228ad2c167d9f368",
+    "linux-x64": "af4a058466392aad7bc10e40f14820cd92866d5f5b4ad25292f5449d98d18259",
+    "linux-x64-gir": "8f55a287a60f5ab2762964b8f24e6bc59a210957ab701e641edd6df485d8900f",
+    "linux-x64-gtksourceview": "c3674d8045be50dec8be5a855f2b28f6ab0fc8cf39ca1e1b8fe475f09bf362ba",
+    "linux-x64-libshumate": "4e660bb2c597eb80daa5c4eae288a392c1cdfbba70ce8274ea56554d5d67e877",
+    "linux-x64-vte": "1000703b704c79bbaa2c7e7c2ec3428d76e0cc005d0bde10005162eafdbff117",
 };
 
 /** The GIR libraries that a release has in archives of their own, each with the name at the end of its archive's. */

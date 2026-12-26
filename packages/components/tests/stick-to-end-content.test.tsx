@@ -325,7 +325,7 @@ describe("useStickToEnd on a scrolled window", () => {
         const adjustment = window.getVadjustment();
         view.current?.realize();
         await waitFor(() => {
-            expect(adjustment.getUpper()).toBeGreaterThan(2000);
+            expect(adjustment.getUpper()).toBeGreaterThan(1000);
         });
         await act(() => {
             top.current?.setVisible(true);

@@ -1251,6 +1251,7 @@ export const cards = (count: number) =>
             { name: "libspelling" },
             expect.objectContaining({ name: "cli-example", "build-options": buildOptions }),
         ]);
+        expect(JSON.stringify(manifest.modules)).toContain("lib/libgtksourceview-5.so.0*");
         expect(manifest.cleanup).toEqual(
             expect.arrayContaining(["Gtk-4.0", "GtkSource-5"].map((name) => `/lib/girepository-1.0/${name}.typelib`)),
         );
