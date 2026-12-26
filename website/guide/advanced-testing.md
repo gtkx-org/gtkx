@@ -11,7 +11,7 @@ These tasks build on [Testing](/guide/testing), for apps that talk to desktop se
 
 The session bus of a test worker has no portals or keyrings, and it starts no service on its own. Start the services that the component under test needs before it calls them.
 
-GTK uses a portal that a test provides only when `GDK_DEBUG` contains `portals`, and it reads the portal's settings as it loads. Set the variable in Vitest's `test.env`, and start the portal from a [setup file](https://vitest.dev/config/setupfiles):
+GTK uses a portal that a test provides only when `GDK_DEBUG` contains `portals`, and it reads the portal's settings as it loads. Set the variable in Vitest's `test.env`, and start the portal from a [setup file](https://vitest.dev/config/setupfiles). Run it in a process of its own, because GTK blocks the worker while it waits for the portal's answer:
 
 ```ts [vitest.config.ts]
 export default defineConfig({
