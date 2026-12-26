@@ -104,7 +104,8 @@ type Config = {
     /**
      * GApplication identifier, such as `com.example.Tasks`. Required to run or deploy the project, and to build it
      * as an application; a package that is not an application, such as a component library, leaves it out, and
-     * `gtkx build` builds it as a library.
+     * `gtkx build` builds it as a library. An application element without an `applicationId` prop takes this one, or its
+     * `$development` override under `gtkx dev`.
      *
      * @defaultValue None: the project loads as a package, with `isApplication` set to `false`
      */
@@ -432,11 +433,11 @@ type FutureOptions = {
      * or shows text the handler transformed, belongs to that edit, so one undo takes back both. An undo of an edit that
      * GTKX restored changes nothing. Text the app renders on its own, such as a newly opened file, replaces the history.
      *
-     * GTKX refuses the close request of a window given `visible`; an `onCloseRequest` handler that returns `true` still
-     * keeps the window as it is, and once `visible` is removed, the window closes. The refusal comes after GTK's
-     * default handler, so a handler that `useSignal` connects with `isAfter` never sees the request. With
-     * `hideOnClose`, GTK hides the window before GTKX can refuse the close, and GTKX shows it again unless the app
-     * renders `visible={false}`.
+     * GTKX refuses the close request of a window given `visible`. Rendering `visible={false}` from `onCloseRequest`
+     * hides the window and keeps the app running. An `onCloseRequest` handler that returns `true` still keeps the window
+     * as it is, and once `visible` is removed, the window closes. The refusal comes after GTK's default handler, so a
+     * handler that `useSignal` connects with `isAfter` never sees the request. With `hideOnClose`, GTK hides the window
+     * before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`.
      *
      * GTK closes a popover it has no room for. GTKX opens such a popover once each time the app renders it, then leaves
      * it closed.

@@ -427,15 +427,13 @@ type CustomChildrenProps = {
     customChildren?: Record<string, SlotNode> | null | undefined;
 };
 
-/**
- * Props of a `Gtk.Window` element and its subclasses. A hidden `Activity` around the element hides the window, and its
- * reveal shows the same window again, with the popovers and menus that were open in it.
- */
+/** Props of a `Gtk.Window` element and its subclasses. */
 type GtkWindowProps = {
     /**
      * Whether the window is shown. GTKX presents the window when it mounts unless `visible` is `false`, or `visible`
      * is absent and `defaultVisible` is `false`; a window rendered with `visible={false}` stays hidden until `visible`
-     * becomes `true`.
+     * becomes `true`. A hidden `Activity` around the element hides the window too, and its reveal shows the same window
+     * again, with the popovers and menus that were open in it.
      */
     visible?: boolean | undefined;
     /**
@@ -664,14 +662,12 @@ type GtkTextViewOverlayChildProps = {
     children?: ReactNode;
 };
 
-/**
- * Props of a `Gtk.TextTag` element. The style of a tag inside another one wins over the style of the outer tag, because
- * GTKX gives it a higher priority in the buffer.
- */
+/** Props of a `Gtk.TextTag` element. */
 type GtkTextTagProps = {
     /**
      * The text that the tag styles. Elements with the same `name` in a buffer share one native tag, which has the props
-     * of the last of them, so give each style a name when it styles many ranges of a text.
+     * of the last of them, so give each style a name when it styles many ranges of a text. The style of a tag
+     * inside another one wins over the style of the outer tag, because GTKX gives it a higher priority in the buffer.
      */
     children?: ReactNode;
 };
@@ -888,10 +884,7 @@ type AdwCarouselProps = {
     page?: number | undefined;
 } & ChildrenProps;
 
-/**
- * Props of a `Gtk.Application` element, whose `children` are the windows it owns and mount once it activates. Its
- * `applicationId` defaults to the one in `gtkx.config.ts`, including a `$development` override under `gtkx dev`.
- */
+/** Props of a `Gtk.Application` element, whose `children` are the windows it owns and mount once it activates. */
 type GtkApplicationProps = {
     /**
      * `Gio.Action` elements the application exposes as `app.<name>`. They mount when the application starts, which
@@ -1017,13 +1010,13 @@ type AlertDialogResponse = {
     isEnabled?: boolean;
 };
 
-/**
- * Props of an `Adw.AlertDialog` element. A response closes a dialog that handles `onResponse` or `onClosed`, even while
- * the app still renders it, so an error shown in its `body` cannot keep it open. To ask again, stop rendering the
- * dialog from `onResponse` and render it again.
- */
+/** Props of an `Adw.AlertDialog` element. */
 type AdwAlertDialogProps = {
-    /** Buttons the dialog offers, added and removed as the list changes. */
+    /**
+     * Buttons the dialog offers, added and removed as the list changes. A response closes a dialog that handles
+     * `onResponse` or `onClosed`, even while the app still renders it, so an error shown in its `body` cannot keep it
+     * open. To ask again, stop rendering the dialog from `onResponse` and render it again.
+     */
     responses?: ArrayProp<AlertDialogResponse> | null | undefined;
     /**
      * Widget set as the dialog's extra child, shown below the `heading` and `body` and above the
@@ -1061,25 +1054,23 @@ type AdwToolbarViewProps = {
     bottom?: SlotNode | null | undefined;
 } & ChildrenProps;
 
-/**
- * Props of an element that hosts breakpoints: `Adw.Window`, `Adw.ApplicationWindow`, `Adw.Dialog` or
- * `Adw.BreakpointBin`.
- */
+/** Props of an element that hosts breakpoints, such as `Adw.Window` or `Adw.BreakpointBin`. */
 type AdwBreakpointsProps = {
-    /** `Adw.Breakpoint` elements added to the element, each applying while its condition holds. */
+    /**
+     * `Adw.Breakpoint` elements added to the `Adw.Window`, `Adw.ApplicationWindow`, `Adw.Dialog` or
+     * `Adw.BreakpointBin`, each applying while its condition holds.
+     */
     breakpoints?: SlotNode | null | undefined;
 } & ChildrenProps;
 
-/**
- * Props of an `Adw.Dialog` element. A hidden `Activity` around the element closes the dialog without calling
- * `onClosed`, and its reveal shows the same dialog again.
- */
+/** Props of an `Adw.Dialog` element. */
 type AdwDialogProps = {
     /**
      * Widget in the window that the dialog presents over; defaults to the nearest window element, also while it is
      * `null`. Name it for a dialog that is declared outside the window it concerns, such as one in a root of its own.
      * The dialog waits while the widget is in no window, and opens again over the new window when the widget moves to
-     * another one.
+     * another one. A hidden `Activity` around the element closes the dialog without calling `onClosed`, and its reveal
+     * shows the same dialog again.
      *
      * @example
      * ```tsx
