@@ -191,8 +191,8 @@ A schema import with a wrong path now fails `tsc`, and schemas with the same fil
 | `Graphene.Rect.create(x, y, width, height)` | `new Graphene.Rect().init(x, y, width, height)`                |
 | `Graphene.Size.create(width, height)`       | `new Graphene.Size({ width, height })`                         |
 | `GObject.buildValue(...)`                   | Pass the JavaScript value, or initialize `new GObject.Value()` |
-| `getObjectProperty(...)`                    | `getProperty(...)`                                             |
-| `setObjectProperty(...)`                    | `setProperty(...)`                                             |
+| `getObjectProperty(...)`                    | `GObject.getProperty(object, name)`                            |
+| `setObjectProperty(...)`                    | `GObject.setProperty(object, name, value)`                     |
 | `@gtkx/gi/cairo`                            | `@gtkx/cairo`                                                  |
 | `@gtkx/components/adw`                      | `@gtkx/components`                                             |
 | `animated.GtkLabel`                         | `animated(GtkLabel)`                                           |
