@@ -19,7 +19,7 @@ Import the file without a query wherever a hook needs it. GTKX compiles and bund
 import schema from "../data/com.example.Notes.gschema.xml";
 ```
 
-[Translate settings schemas](/guide/internationalization#translate-settings-schemas) covers the schema text, and [Test data and settings](/guide/testing#test-data-and-settings) how tests start from the defaults.
+[Translate settings schemas](/guide/advanced-internationalization#translate-settings-schemas) covers the schema text, and [Test data and settings](/guide/testing#test-data-and-settings) how tests start from the defaults.
 
 ## The settings instance
 

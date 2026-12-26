@@ -43,7 +43,7 @@ if (language === "system" || process.env.LC_ALL === LOCALES[language]) {
 }
 ```
 
-[`relaunch()`](/guide/application-lifecycle#starting-the-app-again) keeps the environment. When the setting changes, clear both variables before calling it, so that `system` returns to the desktop's language:
+[`relaunch()`](/reference/@gtkx/react/index/functions/relaunch) keeps the environment. When the setting changes, clear both variables before calling it, so that `system` returns to the desktop's language:
 
 ```ts [src/apply-language.ts]
 import { relaunch } from "@gtkx/react";
