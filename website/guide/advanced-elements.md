@@ -11,7 +11,7 @@ description: "When props and handlers run around a commit, objects a parent owns
 
 GTKX writes a prop again only when its value has changed. It compares two objects with their type's `equal` method where they have one, as `Gio.File` and `GLib.DateTime` do, two arrays item by item, and any other objects by identity. `<GFileIcon file={Gio.File.newForPath(path)} />` therefore builds a new icon only when `path` changes.
 
-When a commit writes a prop, it calls no handler that reports a change of value, such as `onChanged` or `onNotifyX`. Other handlers run at once, such as `onMap` when the commit shows a hidden widget.
+[Handlers don't report the props that a commit writes](/guide/jsx-elements#props-signals-and-notifications). Handlers for what follows from the write run at once, such as `onNotifySelectedItem` when the commit writes `selected`, or `onMap` when it shows a hidden widget.
 
 When a commit adds or removes elements, GTK's reactions reach your handlers once the commit and its layout effects have finished, so refs are set by then:
 
@@ -44,7 +44,7 @@ WebKit, for example, asks where to save a download soon after it announces the d
 
 <<< @/figures/guide/jsx-elements-downloads.tsx [src/downloads.tsx]
 
-With a plain `setDownloads`, WebKit usually finds no `decide-destination` handler and saves the file to the Downloads folder without asking.
+With a plain `setDownloads`, WebKit can find no `decide-destination` handler, and then saves the file to the Downloads folder without asking.
 
 ### Return an object that React renders
 
