@@ -1085,7 +1085,7 @@ type AdwToolbarViewProps = {
 type AdwBreakpointsProps = {
     /**
      * `Adw.Breakpoint` elements added to the `Adw.Window`, `Adw.ApplicationWindow`, `Adw.Dialog` or
-     * `Adw.BreakpointBin`, each applying while its condition holds.
+     * `Adw.BreakpointBin`. One applies at a time: the last whose condition holds.
      */
     breakpoints?: SlotNode | null | undefined;
 } & ChildrenProps;

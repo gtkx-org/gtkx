@@ -65,6 +65,7 @@ const Canvas = registerClass(CanvasBase, { typeName: "ExampleCanvas" });
 [`useTickCallback`](/reference/@gtkx/react/index/functions/useTickCallback) runs a function before each frame while the component is mounted. Advance the drawing there and call `queueDraw()`. Pass `null` instead of the widget to stop:
 
 ```tsx [src/components/orbit.tsx]
+import * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { GtkDrawingArea } from "@gtkx/jsx/gtk";
 import { useTickCallback } from "@gtkx/react";
@@ -84,7 +85,8 @@ export const Orbit = ({ isRunning }: { isRunning: boolean }) => {
             ref={setArea}
             contentWidth={96}
             contentHeight={96}
-            drawFunc={(_area, cr, width, height) => {
+            drawFunc={(widget, cr, width, height) => {
+                Gdk.cairoSetSourceRgba(cr, widget.getColor());
                 cr.arc(
                     width / 2 + 32 * Math.cos(angle.current),
                     height / 2 + 32 * Math.sin(angle.current),
@@ -112,6 +114,7 @@ Calling `getWidth()` during render does not work: the first render runs before G
 Use Pango for application text. Inside `drawFunc`, create the layout with the widget's `createPangoLayout(text)`, which uses the widget's font, and draw it with PangoCairo:
 
 ```tsx
+import * as Gdk from "@gtkx/gi/gdk";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
 import { GtkDrawingArea } from "@gtkx/jsx/gtk";
 
@@ -121,6 +124,7 @@ const Caption = () => (
         contentHeight={40}
         drawFunc={(area, cr) => {
             const layout = area.createPangoLayout("Mood this week");
+            Gdk.cairoSetSourceRgba(cr, area.getColor());
             cr.moveTo(8, 8);
             PangoCairo.showLayout(cr, layout);
         }}

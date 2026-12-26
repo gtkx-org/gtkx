@@ -84,4 +84,4 @@ When a draggable widget sits inside another one, such as a card in a draggable c
 />
 ```
 
-A header bar moves the window when it is dragged. For a drag source inside one, claim the press in `onUpdate` instead, once the widget's `dragCheckThreshold` says that the pointer has moved far enough to drag.
+Without Glitter, a header bar also moves the window when a drag source inside it is dragged. Claim the press of such a source in `onUpdate` instead, once the widget's `dragCheckThreshold` says that the pointer has moved far enough to drag.
