@@ -13,7 +13,7 @@ npm install @gtkx/gl
 
 <span id="use-the-bindings"></span>Use the Khronos [OpenGL ES](https://registry.khronos.org/OpenGL-Refpages/es3/) and [OpenGL](https://registry.khronos.org/OpenGL-Refpages/gl4/) references for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings, as in `gl.compileShader` and `gl.TRIANGLES`.
 
-GTK gives a `GtkGLArea` an OpenGL ES context when the driver supports one, unless its `allowedApis` asks for desktop OpenGL. In that context a `#version 330 core` shader does not compile, and commands that only desktop OpenGL has fail: `polygonMode`, for example, only records `INVALID_OPERATION`. Write shaders in GLSL ES, as in `#version 300 es`, or pass `allowedApis={Gdk.GLAPI.GL}` for desktop OpenGL.
+GTK gives a `GtkGLArea` an OpenGL ES context when the driver supports one, unless its `allowedApis` asks for desktop OpenGL. In that context a `#version 330 core` shader does not compile, and commands that only desktop OpenGL has, such as `polygonMode`, only record `INVALID_OPERATION`. Write shaders in GLSL ES, as in `#version 300 es`, or pass `allowedApis={Gdk.GLAPI.GL}` for desktop OpenGL.
 
 ## Draw in a widget
 
@@ -174,4 +174,4 @@ for (const { message } of gl.getDebugMessageLog()) {
 }
 ```
 
-<span id="show-an-error"></span>When the context cannot be created, the area shows the reason, and `area.getError()` returns it.
+<span id="show-an-error"></span>When the area draws nothing, `area.getError()` returns why the context could not be created.

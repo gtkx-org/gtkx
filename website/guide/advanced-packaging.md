@@ -72,9 +72,9 @@ const addonPath = process.arch === "arm64" ? arm64Addon : x64Addon;
 const addon = require(addonPath) as { xxh64(input: string): bigint };
 ```
 
-Package managers treat a prebuild package for another CPU differently. pnpm installs it. Yarn 2 or later skips it unless
-`supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, and so does Yarn 1 with `Found incompatible module`, also when a
-[source Flatpak](/guide/deploying#publishing-on-flathub) installs the dependencies on another architecture. In a project that uses npm or Yarn 1, copy each
+Package managers treat a prebuild package for another CPU differently. pnpm installs it. Yarn skips it unless
+`supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, also when a
+[source Flatpak](/guide/deploying#publishing-on-flathub) runs `npm ci` on another architecture, so in an npm project, copy each
 prebuild into the project and import it by path, as in the first example.
 
 ### Libraries of your own
@@ -156,7 +156,7 @@ deploy: {
 ```
 
 With `isDbusActivatable: true`, choosing an entry starts the application if needed and activates its `app.<id>`
-action, so register an application action under each ID. D-Bus can't start an AppImage, so there an entry runs the application with the `args` of the desktop action. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front:
+action, so register an application action under each ID. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";
@@ -191,7 +191,7 @@ export const App = () => {
 An application can ship a command-line helper beside it, such as a `tally-report` command that prints the
 application's data without opening a window. Build the helper into its own directory with
 [`gtkx build --out`](/guide/cli#gtkx-build) before every deployment, since
-`gtkx deploy` rebuilds only `dist/`. A helper that loads GTKX runs only on the architecture it was built on, so create the packages for another architecture on such a machine:
+`gtkx deploy` rebuilds only `dist/`:
 
 ```bash
 npx gtkx build src/report.ts --out dist-report
@@ -234,6 +234,5 @@ exec "$prefix/lib/tally/node" "$prefix/lib/tally-report/bundle.mjs" "$@"
 
 Debian, RPM, AppImage, and prebuilt Flatpak packages then contain the helper. Inside the Flatpak sandbox, run
 it with `flatpak run --command=tally-report <application ID>`. GTKX does not merge the helper's notices into the
-application's.
-
-A [source Flatpak](/guide/deploying#publishing-on-flathub) builds only the application from your repository. For it, leave the files in `dist-report` out of `extraFiles`, which are installed right after that build, and build and install the helper in `deploy.flatpak.buildCommands`.
+application's, and a [source Flatpak](/guide/deploying#publishing-on-flathub) builds only the application from your repository,
+so building and installing the helper there is up to you.

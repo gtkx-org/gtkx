@@ -85,7 +85,7 @@ To confirm before closing, for example when there are unsaved changes, set `canC
 
 ### Alert dialogs
 
-`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array. A widget that it renders as a child, such as an entry, appears below the body:
+`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array:
 
 <<< @/figures/guide/modals-rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 

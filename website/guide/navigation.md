@@ -165,8 +165,6 @@ const Compose = () => {
 };
 ```
 
-Closing the window does not ask `usePreventRemove`, so guard the draft there too; see [Ask before closing](/guide/modals-and-portals#ask-before-closing).
-
 React Navigation documents the rest of the [removal guard lifecycle](https://reactnavigation.org/docs/preventing-going-back/). If a guard blocks a leave it should allow, see [Troubleshooting](/guide/troubleshooting#a-navigation-guard-blocks-leaving-a-screen).
 
 ## Tab navigator

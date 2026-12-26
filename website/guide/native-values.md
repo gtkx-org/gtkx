@@ -9,7 +9,7 @@ Read [Calling Native APIs](/guide/calling-native-apis) first: it covers the valu
 
 ## GTypes
 
-A generated enumeration, flags type or error domain that is registered with GObject has its GType as `__type__`. Pass the object itself where a method or a JSX prop takes a GType:
+A generated enumeration, flags type or error domain that is registered with GObject has its GType as `__type__`, as classes do. Pass the object itself where a method or a JSX prop takes a GType:
 
 ```tsx
 import * as GObject from "@gtkx/gi/gobject";
@@ -32,7 +32,7 @@ A synchronous call reads and writes the memory of a typed array, so it can fill 
 
 ### Creating records
 
-`new` creates most records that have a constructor, as in `new GLib.VariantType("s")`, and those made of plain fields, as in `new Gdk.RGBA({ red: 1, alpha: 1 })`. TypeScript rejects `new` for any other record, such as a `GLib.DateTime` or a `GstRtp.RTPBuffer`, which has to come from a function of its library. When a C function fills such a record in memory that its caller provides, GTKX provides the memory and returns the record with the other results:
+`new` creates a record that has a constructor of its own, as in `new GLib.VariantType("s")`, or that holds no pointer. The latter takes its fields as an object, as in `new Gdk.RGBA({ red: 1, alpha: 1 })`. Any other record, such as a `GstRtp.RTPBuffer`, has to come from a function of its library. When a C function fills such a record in memory that its caller provides, GTKX provides the memory and returns the record with the other results:
 
 ```ts
 import * as Gst from "@gtkx/gi/gst";
@@ -53,7 +53,7 @@ A record ends when you unmap it, or transfer it to a call that needs the only re
 
 ### Records passed to callbacks
 
-A record that a signal handler or callback receives is valid until the handler returns. To keep one, keep a copy, such as the one that `Gst.Structure.copy()` returns, or create a new record from its fields. A `GLib.Error` and a reference-counted record, such as `Gst.Message` or `WebKit.ScriptMessageReply`, can be kept as they are. GStreamer is stricter: a `Gst.Query`, and a buffer or other mini object that a virtual method receives without taking it over, are valid only until the call returns.
+A record that a signal handler or callback receives is valid until the handler returns. To keep one, keep a copy, such as the one that `Gst.Caps.copy()` returns, or create a new record from its fields. A `GLib.Error` and a reference-counted record, such as `Gst.Message` or `WebKit.ScriptMessageReply`, can be kept as they are. GStreamer is stricter: a `Gst.Query`, and a buffer or other mini object that a virtual method receives without taking it over, are valid only until the call returns.
 
 For example, to show a menu of your own for a `<select>` in a web page, copy the rectangle that the signal passes:
 

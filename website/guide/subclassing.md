@@ -126,7 +126,7 @@ Output parameters become return values, grouped into a tuple when there are seve
 
 ### Reporting a vfunc error
 
-Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`. An exception from any other vfunc is thrown by the JavaScript call that made GTK run the vfunc. When GTK runs it on its own, as it does to draw a frame, it is an [uncaught exception](/guide/error-handling#uncaught-exceptions).
+Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`. An exception from any other vfunc is an [uncaught exception](/guide/error-handling#uncaught-exceptions).
 
 ### Asynchronous virtual functions
 
@@ -241,15 +241,13 @@ Registration adds the interface's public members to instances. Inside the class,
 
 ## Delegating `Gtk.Editable`
 
-GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once the widget has it and `finishDelegate()` before you unparent it. GTKX forwards the interface's properties to the delegate, so skip that step of the recipe:
+GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once the widget has it and `finishDelegate()` before you unparent it. GTKX forwards the interface's properties to the delegate, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
 
 <<< @/figures/guide/subclassing-search-field.ts [src/search-field.ts]
 
 Attach the delegate in `vfuncRoot` and release it in `vfuncUnroot`, which also run when the widget moves to another parent. Don't release it in `vfuncDispose`, which GTKX can skip ([Disposal](#disposal)).
 
 Give the class an accessible role, because GTK hides the inner `Gtk.Text` from screen readers.
-
-Type the class's element with `GtkWidgetProps<SearchField> & GtkEditableProps<SearchField>`, so that it takes props such as `text` and `editable`, which reach the inner field.
 
 ## Accessible objects that are not widgets
 

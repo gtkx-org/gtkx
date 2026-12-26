@@ -59,19 +59,7 @@ Export the package's source, so that apps run without building it first and `gtk
 }
 ```
 
-Extend an app's `tsconfig.json`, so the editor checks the package's components as it checks the app's:
-
-```json [packages/ui/tsconfig.json]
-{
-    "extends": "../../apps/my-app/tsconfig.json",
-    "compilerOptions": {
-        "types": ["react"]
-    },
-    "include": ["src/**/*"]
-}
-```
-
-When `exports` lists the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn 2 or later write them into the published `package.json`, but npm and Yarn 1 do not.
+When `exports` lists the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn write them into the published `package.json`, but npm does not.
 
 An app's [Storybook](/guide/storybook) can show the stories of a shared package. Add a pattern that reaches them to the app's Storybook configuration:
 
@@ -87,7 +75,7 @@ The explorer runs with the app's `gtkx.config.ts`, so the app also declares the 
 
 ### Workspace sources
 
-GTKX treats the sources of the workspace packages an app uses as part of the app. These are the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the app's dependencies, directly or through other linked packages, link from outside `node_modules`: workspace packages, `link:` directories, and the `file:` directories that npm links. Codegen, `gtkx dev`, `gtkx build` and `gtkx deploy` read their `src` directories as they read the app's:
+GTKX treats the sources of the workspace packages an app uses as part of the app. These are the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the app's dependencies, directly or through other linked packages, link from outside `node_modules`: workspace packages and `link:` or `file:` directories. Codegen, `gtkx dev`, `gtkx build` and `gtkx deploy` read their `src` directories as they read the app's:
 
 - Their [messages](/guide/internationalization) go into the app's gettext template and translation types, so the app's catalogs translate them.
 - Their `?icon` and `?resource` [imports](/guide/assets) and their [GSettings schemas](/guide/settings#your-app-s-schema) are typed, bundled and installed with the app's own.

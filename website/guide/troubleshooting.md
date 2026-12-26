@@ -149,11 +149,7 @@ export const PageView = ({ ref }: { ref: Ref<WebKit.WebView | null> }) => {
 
 ### Requests fail behind a proxy or with a company certificate
 
-`fetch` and `node:http` ignore the proxy of the desktop's network settings and the certificate authorities added to the system's store. Where the proxy is required, every request fails, and a server with a certificate from a company's own authority is refused with one of these errors, depending on the certificates it sends:
-
-- `unable to verify the first certificate`
-- `unable to get local issuer certificate`
-- `self-signed certificate in certificate chain`
+`fetch` and `node:http` ignore the proxy of the desktop's network settings and the certificate authorities added to the system's store. Where the proxy is required, every request fails, and a server with a certificate from a company's own authority is refused with `unable to verify the first certificate`.
 
 To trust the system's authorities, pass Node.js a flag in `deploy`, and set `NODE_USE_SYSTEM_CA=1` for `gtkx dev` and Vitest. In a Flatpak, the flag reads the store of the runtime, which lacks the authorities added to the host:
 
@@ -188,7 +184,7 @@ if (!(pipeline instanceof Gst.Bin)) throw new TypeError("Expected a bin");
 const sink = pipeline.getByName("sink");
 ```
 
-For list items, pass the class as `itemClass`. When only the type name of a class appears in the code, as with `GObject.typeFromName`, use the class as well, for example with `GObject.typeEnsure(Gtk.Calendar)`. An import alone is not enough.
+For list items, pass the class as `itemClass`. Import a class as a value when only its type name appears in the code, as with `GObject.typeFromName`.
 
 For some of these objects, the app first prints a warning that says what to reference:
 
@@ -221,7 +217,7 @@ GTK does not find the action, or the target is not of the action's parameter typ
 
 ### A property of a registered class does not update
 
-A field such as `tag!: string` or `tag?: string` gives each instance a JavaScript property that hides the native one, so a write emits no `notify` and bindings keep the old value. Declare native properties with `declare tag: string;` instead, as [Subclassing](/guide/subclassing#properties) shows.
+A field such as `tag!: string` or `tag?: string` gives each instance a JavaScript property that hides the native one, so writes never reach GObject; declare native properties with `declare tag: string;` instead, as [Subclassing](/guide/subclassing#properties) shows.
 
 ### A nested form error does not appear
 
@@ -263,7 +259,7 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 - a saved PO file, `LINGUAS` or settings schema
 - adding or dropping an import that brings in a file that the app bundles, such as an asset, a font or a stylesheet, and an edit to an imported asset or font
 - an edit to a module that a worker or a child process runs
-- an edit to the entry module, or to a module that it imports other than through a component
+- an edit to a module that the entry module imports other than through a component
 - an edit to a module that registers a class with `registerClass`, or to a helper it imports
 - an edit that changes the hook calls of the component that renders the application element
 

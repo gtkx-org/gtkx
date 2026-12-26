@@ -21,10 +21,7 @@ type ConstructOnlyPropNames<Props> = typeof constructOnlyProps extends keyof Pro
 
 /** Text and GtkBuilder menu attributes of a menu item, written onto the item when it is inserted. */
 type MenuItemAttributes = {
-    /**
-     * Text shown for the entry, or the heading of the submenu or section it introduces. In the text of an entry or a
-     * submenu, an underscore marks a mnemonic and a double underscore shows one.
-     */
+    /** Text shown for the entry, or the heading of the submenu or section it introduces. */
     label?: string | null;
     /**
      * Detailed action name the entry activates, ignored when `submenu` or `section` is given. An action with a
@@ -898,8 +895,8 @@ type GtkApplicationProps = {
     /**
      * Accelerators bound to the actions of the application and its windows, and to those in a window's own
      * `actionGroups`. They never run an action in the `actionGroups` of a widget inside the window, although a menu
-     * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog or a
-     * popover that is open over it.
+     * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog that is open
+     * over it.
      *
      * An accelerator runs its action before the focused widget sees the key, so one on a key that text fields use, such
      * as Delete, takes the key from them. Bind such a key with a `GtkShortcutController` in the window's `controllers`,
@@ -913,8 +910,7 @@ type GtkApplicationProps = {
      * without activating. A second launch defers to the primary instance without starting, so it never mounts them.
      *
      * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
-     * `release()` once when it ends. An application that is held outlives its window, so render the window again in
-     * `onActivate`.
+     * `release()` once when it ends.
      *
      * The application owns its ID on the bus before it starts. A D-Bus call that launches the application therefore
      * fails when it is for an object that these components export; later calls reach it. Export an object that has to
@@ -939,22 +935,9 @@ type GtkApplicationProps = {
      *     return null;
      * };
      *
-     * const App = () => {
-     *     const [isOpen, setIsOpen] = useState(true);
-     *
-     *     return (
-     *         <AdwApplication startupChildren={<BackgroundSync />} onActivate={() => setIsOpen(true)}>
-     *             {isOpen && (
-     *                 <AdwApplicationWindow
-     *                     title="Notes"
-     *                     onCloseRequest={() => {
-     *                         setIsOpen(false);
-     *                     }}
-     *                 />
-     *             )}
-     *         </AdwApplication>
-     *     );
-     * };
+     * <AdwApplication startupChildren={<BackgroundSync />}>
+     *     <AdwApplicationWindow title="Notes" />
+     * </AdwApplication>
      * ```
      */
     startupChildren?: SlotNode;
