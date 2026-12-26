@@ -1,5 +1,6 @@
 import type { DeployPayload, DeploySettings } from "../types.js";
 import { optional, when } from "../nfpm/optional.js";
+import { glitterModules, glitterTypelibs, gnomeVersionFor } from "./flatpak-glitter.js";
 import { flatpakPrebuiltModule } from "./flatpak-prebuilt.js";
 import { flatpakSourceModule } from "./flatpak-source.js";
 import { nodeExtensionFor } from "./flatpak-sources.js";
@@ -52,12 +53,13 @@ const finishArgsFor = (settings: DeploySettings): string[] =>
 
 const cleanupFor = (settings: DeploySettings): string[] => {
     const cleanup = settings.deploy.flatpak?.cleanup;
+    const defaults = isSourceMode(settings) ? [...DEFAULT_CLEANUP, ...glitterTypelibs(settings)] : DEFAULT_CLEANUP;
 
     if (cleanup === undefined) {
-        return DEFAULT_CLEANUP;
+        return defaults;
     }
 
-    return cleanup.length === 0 ? [] : mergeArgs(DEFAULT_CLEANUP, cleanup);
+    return cleanup.length === 0 ? [] : mergeArgs(defaults, cleanup);
 };
 
 const grantedSockets = (args: string[]): Set<string> => {
@@ -91,9 +93,18 @@ const sdkExtensionsFor = (settings: DeploySettings): string[] => {
 
 const modulesFor = async (payload: DeployPayload): Promise<unknown[]> => {
     const settings = payload.settings;
-    const own = isSourceMode(settings) ? await flatpakSourceModule(payload) : flatpakPrebuiltModule(payload);
+    const modules = settings.deploy.flatpak?.modules ?? [];
 
-    return [...(settings.deploy.flatpak?.modules ?? []), own];
+    return isSourceMode(settings)
+        ? [...glitterModules(settings), ...modules, await flatpakSourceModule(payload)]
+        : [...modules, flatpakPrebuiltModule(payload)];
+};
+
+const runtimeVersionFor = (settings: DeploySettings): string => {
+    const glitterVersion = isSourceMode(settings) ? settings.glitter[0]?.version : undefined;
+    const defaultVersion = glitterVersion === undefined ? DEFAULT_RUNTIME_VERSION : gnomeVersionFor(glitterVersion);
+
+    return settings.deploy.flatpak?.runtimeVersion ?? defaultVersion;
 };
 
 const runtimeKeys = (settings: DeploySettings): FlatpakManifest => {
@@ -102,7 +113,7 @@ const runtimeKeys = (settings: DeploySettings): FlatpakManifest => {
 
     return {
         runtime: flatpak.runtime ?? DEFAULT_RUNTIME,
-        "runtime-version": flatpak.runtimeVersion ?? DEFAULT_RUNTIME_VERSION,
+        "runtime-version": runtimeVersionFor(settings),
         sdk: flatpak.sdk ?? DEFAULT_SDK,
         ...optional("base", flatpak.base),
         ...optional("base-version", flatpak.baseVersion),
@@ -110,11 +121,8 @@ const runtimeKeys = (settings: DeploySettings): FlatpakManifest => {
     };
 };
 
-const runtimeLabelFor = (settings: DeploySettings): string => {
-    const flatpak = settings.deploy.flatpak ?? {};
-
-    return `${flatpak.runtime ?? DEFAULT_RUNTIME}//${flatpak.runtimeVersion ?? DEFAULT_RUNTIME_VERSION}`;
-};
+const runtimeLabelFor = (settings: DeploySettings): string =>
+    `${settings.deploy.flatpak?.runtime ?? DEFAULT_RUNTIME}//${runtimeVersionFor(settings)}`;
 
 const renderFlatpakManifest = async (payload: DeployPayload): Promise<FlatpakManifest> => {
     const settings = payload.settings;

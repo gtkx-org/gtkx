@@ -1,5 +1,5 @@
 import { loadConfig } from "@gtkx/config";
-import { resolveGlitterDirs } from "@gtkx/config/internal";
+import { resolveGlitterDirs, resolveGlitterVersion } from "@gtkx/config/internal";
 import { join, posix, relative, resolve } from "node:path";
 import { type InlineConfig, mergeConfig, build as viteBuild } from "vite";
 import { configDigest, createBuildManifestCollector } from "./internal/build-manifest.js";
@@ -73,7 +73,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
                 configFile: options.configFile,
             }),
             gtkxWorker(root),
-            gtkxNative(root, glitterDirs),
+            gtkxNative(root, glitterDirs, resolveGlitterVersion(loadedConfig.config) !== null),
             gtkxBuildManifest(buildManifest, buildConfigIdentity),
             gtkxBundleLoader(resolve(root, entry), shouldEmitSourceMaps),
             gtkxReactDirectives(),

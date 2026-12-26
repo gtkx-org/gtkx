@@ -24,10 +24,10 @@ export { type ElfInfo, glibcMinimumForFiles, readElfInfo, readOptionalElfInfo } 
 export {
     GLITTER_LIBRARIES,
     GLITTER_VERSION,
-    type GlitterArchive,
     glitterSourcesUrl,
+    libraryArchivesFor,
     resolveGlitter,
-    resolveGlitterArchives,
+    resolveGlitterFlatpak,
     resolveGlitterGir,
 } from "./glitter.ts";
 export { getIndent, indentOf } from "./json/index.ts";

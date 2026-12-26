@@ -59,7 +59,7 @@ const flattenChanges = (tree: Tree): [path: string, keys: string[], values: (Var
  * A subclass should override `vfuncRead`, `vfuncGetWritable`, `vfuncWrite`, `vfuncWriteTree` and `vfuncReset`: GIO calls
  * them without checking that the subclass has them. Each write must announce what it changed with `changed`,
  * `keysChanged`, `pathChanged` or `changedTree`, and pass on the origin tag it received. `vfuncRead` returns `null` for a
- * key without a value, which its type includes only under `future.v3NullableReturns`.
+ * key without a value, which its type includes only under `future.v3NullableReturns` or `future.v3UseGlitter`.
  *
  * @example
  * class MapBackendBase extends Gio.SettingsBackend {

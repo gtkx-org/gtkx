@@ -1,9 +1,10 @@
-import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
+import { GLITTER_VERSION, resolveGlitter, resolveGlitterGir } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
+    cpSync,
     existsSync,
     mkdirSync,
     mkdtempDisposableSync,
@@ -1184,6 +1185,41 @@ describe("gtkx build", () => {
         expect(readFileSync(join(project.root, "dist-report/BUNDLED-NOTICES"), "utf8")).not.toContain("gtkx.node");
         expect(await build("lazy")).toEqual({ stdout: "string", shipped: ["gtkx.node", "glitter"] });
         expect(await build("threaded")).toEqual({ stdout: "string", shipped: ["gtkx.node", "glitter"] });
+    });
+
+    it("generates bindings from an installed Glitter and leaves its libraries there under GTKX_GLITTER_PREFIX", async () => {
+        using prefix = mkdtempDisposableSync(join(tmpdir(), "gtkx-glitter-prefix-"));
+        const girDir = join(prefix.path, "share/gir-1.0");
+        cpSync(await resolveGlitterGir(GLITTER_VERSION), girDir, { recursive: true });
+        writeFileSync(
+            join(girDir, "Installed-1.0.gir"),
+            `<repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+                xmlns:c="http://www.gtk.org/introspection/c/1.0">
+                <namespace name="Installed" version="1.0" shared-library="libglib-2.0.so.0">
+                    <constant name="ANSWER" value="42" c:type="INSTALLED_ANSWER"><type name="gint" c:type="gint"/></constant>
+                </namespace>
+            </repository>`,
+        );
+        vi.stubEnv("GTKX_GLITTER_PREFIX", prefix.path);
+        using project = createProject({
+            codegen: true,
+            libraries: ["Installed-1.0"],
+            future: { v3UseGlitter: true },
+        });
+        project.write(
+            "src/index.ts",
+            `import { ANSWER } from "@gtkx/gi/installed";
+            import { getUserName } from "@gtkx/gi/glib";
+            process.stdout.write(` +
+                "`${String(ANSWER)} ${typeof getUserName()}`" +
+                `);`,
+        );
+
+        const output = await invoke(["build", "--cwd", project.root]);
+
+        expect(await runBundle(project.root, "dist")).toBe("42 string");
+        expect(existsSync(join(project.root, "dist/glitter"))).toBe(false);
+        expect(output).not.toContain("v3UseGlitter");
     });
 
     it("bundles the entries of child processes started with fork from a URL or its file path", async () => {

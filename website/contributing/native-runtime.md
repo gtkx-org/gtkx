@@ -100,6 +100,7 @@ With `future.v3UseGlitter` on, a process loads GTK and libadwaita, and GtkSource
 - `gtkx dev`, `gtkx storybook` and the Vitest plugin start Node.js with `--require <directory>/glitter.node`, which forked processes inherit.
 - [`gtkx build`](https://github.com/gtkx-org/gtkx/blob/main/packages/cli/src/vite-plugins/native.ts) copies Glitter into the output and requires it just before the addon.
 - [`gtkx deploy`](https://github.com/gtkx-org/gtkx/blob/main/packages/cli/src/deploy/glitter.ts) stages the copy for each target architecture and reads the package's dependencies from its `depends.json` and `depends-<library>.json`. It leaves out the GIR files and typelibs.
+- A source Flatpak has no `glitter.node`. Its [manifest](https://github.com/gtkx-org/gtkx/blob/main/packages/cli/src/deploy/targets/flatpak-glitter.ts) builds Glitter into `/app`, where the dynamic linker looks before the runtime, and sets `GTKX_GLITTER_PREFIX`, so that `gtkx build` generates the bindings from there and copies nothing.
 
 [`config/src/glitter.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/config/src/glitter.ts) finds a project's Glitter, and [`utils/src/glitter.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/utils/src/glitter.ts) pins the default release with its digests and downloads it. Each library that has an archive of its own has an entry in `LIBRARY_ARCHIVES` there. The archives that a project needs are unpacked over each other into one folder for each set of libraries, since `glitter.node` loads every library in its folder.
 

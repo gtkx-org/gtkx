@@ -364,7 +364,8 @@ type GlitterOptions = {
     /**
      * A release of the Glitter major version that GTKX pins, such as a security release that came out after this
      * version of GTKX. GTKX checks the download against the digest that the release publishes. A project that uses
-     * GtkSourceView needs 50.27 or later, one that uses VTE 50.28, and one that uses libshumate 50.30.
+     * GtkSourceView needs 50.27 or later, one that uses VTE 50.28, and one that uses libshumate 50.30. A source Flatpak
+     * needs 50.32 or later.
      *
      * Projects that share their bindings, such as the apps of a pnpm workspace, must name the same release.
      *
@@ -637,7 +638,8 @@ type FutureOptions = {
      * `gtkx storybook` and Vitest load its libraries into the app and into the Node.js processes it forks.
      * `gtkx build` copies them into the `glitter` directory beside the bundle, where the built app and its processes
      * find them. Every package that `gtkx deploy` makes carries them there too, so a Debian or RPM package depends on
-     * the libraries that Glitter needs from the system instead of on GTK and libadwaita.
+     * the libraries that Glitter needs from the system instead of on GTK and libadwaita. A source Flatpak builds them
+     * from source into `/app/lib` instead.
      *
      * GTKX downloads the release that `glitter.version` names into `gtkx/glitter` in the user's cache directory, once
      * for all projects.
@@ -653,6 +655,17 @@ type FutureOptions = {
      *
      * In Glitter's GTK, a menu item that shows a boolean state has the role `MENU_ITEM_CHECKBOX` instead of
      * `MENU_ITEM`, so tests find it by that role.
+     *
+     * Glitter's GIR files correct some types. `GLibUnix.openPipe` and `GLib.unixOpenPipe` take only the flags, and
+     * return the descriptors of the pipe after the boolean. `GLibUnix.signalAddFull` is `signalAdd`, and `GLib.Bytes`
+     * has `newFromBytes` only as a static method. These also include `null`:
+     *
+     * - the results of `Gdk.Event.getEventSequence`, `GdkPixbuf.PixbufAnimation.getStaticImage`,
+     *   `Gio.AppInfo.getSupportedTypes`, and `lookupCertificateIssuer` and `lookupCertificateForHandleAsync` of
+     *   `Gio.TlsDatabase`
+     * - the results of the virtual methods `vfuncRead` and `vfuncReadUserValue` of `Gio.SettingsBackend`
+     * - the `keys` of `Gio.Settings.vfuncChangeEvent`, and the `connection` of `Gio.BusNameLostCallback` and
+     *   `Gio.BusNameVanishedCallback`
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.
@@ -777,7 +790,7 @@ type FutureOptions = {
      *
      * @defaultValue `false`: the types follow the GIR annotations, which leave out the `null` of a failed call and let
      * a virtual method return `null` for a number, and `GLibUnix.openPipe` writes the descriptors to the `Int32Array`
-     * passed as its first argument
+     * passed as its first argument, unless `v3UseGlitter` is on
      */
     v3ExactOutputTypes?: boolean | undefined;
     /**

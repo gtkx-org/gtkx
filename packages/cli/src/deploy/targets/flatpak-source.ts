@@ -1,15 +1,13 @@
-import { isPathInside, resolveGlitterArchives, toPosixPath } from "@gtkx/utils";
+import { isPathInside, toPosixPath } from "@gtkx/utils";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { posix, relative, resolve } from "node:path";
-import type { GlitterRelease } from "../glitter.js";
-import type { DeployArch, DeployPayload, DeploySettings } from "../types.js";
+import type { DeployPayload, DeploySettings } from "../types.js";
 import { LOCALE_DIRNAME } from "../../i18n/catalogs.js";
 import { I18N_RUNTIME_CONFIG_FILENAME } from "../../i18n/runtime-config.js";
 import { BUILD_NOTICES_FILENAME } from "../../internal/build-manifest.js";
 import { FONTS_DIR } from "../../internal/font-path.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
-import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { WORKER_DIR } from "../../vite-plugins/worker.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
 import { BINDING_FILENAME } from "../native-addon.js";
@@ -26,7 +24,6 @@ import {
     noticesDestination,
     renderInstalledI18nConfig,
 } from "../payload/stage.js";
-import { supportedArches } from "../settings/arch.js";
 import { pnpmPathFor, type PnpmPin, pnpmSetupCommands, pnpmSources } from "./flatpak-pnpm.js";
 import { DESTINATION, type FlatpakModule, postInstallCommands, validationCommands } from "./flatpak-prebuilt.js";
 import {
@@ -50,7 +47,6 @@ type InstalledFile = {
 const LAUNCHER_FILENAME = "launcher.sh";
 const MODULE_BUILD_ROOT = "/run/build";
 const RUNTIME_PREFIX = "/app";
-const CACHE_DIR = "flatpak-node/cache";
 const NPM_CACHE_DIR = "flatpak-node/npm-cache";
 const YARN_MIRROR_DIR = "flatpak-node/yarn-mirror";
 const PLAIN_ARGUMENT = /^[\w./-]+$/;
@@ -86,7 +82,6 @@ const runtimeInstallCommands = (settings: DeploySettings, nodeExtensionPath: str
         "test ! -f dist/gtkx.gresource || " + installCommand("dist/gtkx.gresource", `${lib}/gtkx.gresource`, "m644"),
         `test ! -d dist/assets || cp -a dist/assets ${lib}/assets`,
         `test ! -d dist/${WORKER_DIR} || cp -a dist/${WORKER_DIR} ${lib}/${WORKER_DIR}`,
-        `test ! -d dist/${GLITTER_DIRNAME} || cp -a dist/${GLITTER_DIRNAME} ${lib}/${GLITTER_DIRNAME}`,
         `test ! -d dist/${FONTS_DIR} || cp -a dist/${FONTS_DIR} ${lib}/${FONTS_DIR}`,
         `test ! -d dist/${LOCALE_DIRNAME} || { mkdir -p ${locale} && cp -a dist/${LOCALE_DIRNAME}/. ${locale}/; }`,
         `test ! -f dist/${I18N_RUNTIME_CONFIG_FILENAME} || ` +
@@ -257,32 +252,8 @@ const extraFileInstallCommands = (settings: DeploySettings): string[] =>
 
 const moduleDirFor = (settings: DeploySettings): string => `${MODULE_BUILD_ROOT}/${settings.binaryName}`;
 
-const glitterSourcesFor = async (
-    { version, libraries }: GlitterRelease,
-    arch: DeployArch,
-): Promise<FlatpakModule[]> => {
-    const archives = await resolveGlitterArchives(version, arch.node, libraries);
-
-    return archives.flatMap(({ url, sha256, cachePath }) => {
-        const location = { dest: `${CACHE_DIR}/${posix.dirname(cachePath)}`, "only-arches": [arch.flatpak] };
-
-        return [
-            { type: "file", url, sha256, ...location },
-            { ...inlineSource(`${posix.basename(cachePath)}.sha256`, sha256), ...location },
-        ];
-    });
-};
-
-const glitterSources = async (settings: DeploySettings): Promise<FlatpakModule[]> => {
-    const sources = await Promise.all(
-        settings.glitter.flatMap((release) => supportedArches().map((arch) => glitterSourcesFor(release, arch))),
-    );
-
-    return sources.flat();
-};
-
 const glitterEnvFor = (settings: DeploySettings): Record<string, string> =>
-    settings.glitter.length === 0 ? {} : { XDG_CACHE_HOME: `${moduleDirFor(settings)}/${CACHE_DIR}` };
+    settings.glitter.length === 0 ? {} : { GTKX_GLITTER_PREFIX: RUNTIME_PREFIX };
 
 const offlineEnvFor = (
     manager: PackageManager,
@@ -352,7 +323,6 @@ const flatpakSourceModule = async (payload: DeployPayload): Promise<FlatpakModul
             ...(pin === null ? [] : await pnpmSources(pin, moduleDirFor(settings))),
             ...(yarnPin === null ? [] : await yarnSources(yarnPin, moduleDirFor(settings))),
             GENERATED_SOURCES,
-            ...(await glitterSources(settings)),
             ...stagedMetadataSources(payload),
             inlineSource(LAUNCHER_FILENAME, renderLauncher(settings)),
             inlineSource(I18N_RUNTIME_CONFIG_FILENAME, renderInstalledI18nConfig(settings)),

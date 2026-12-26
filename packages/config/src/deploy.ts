@@ -596,7 +596,9 @@ const flatpakSourceSchema = z.strictObject({
 /** The `deploy.flatpak` options: runtime, sandbox permissions, build and distribution of the Flatpak. */
 type DeployFlatpakOptions = {
     /**
-     * Package local build output or build from a pinned Git source inside the SDK.
+     * Package local build output or build from a pinned Git source inside the SDK. A source build with
+     * `future.v3UseGlitter` on also builds Glitter's GTK, libadwaita and Pango from source, and GtkSourceView, VTE
+     * and libshumate if the app uses them.
      *
      * @defaultValue `"prebuilt"`
      */
@@ -610,7 +612,8 @@ type DeployFlatpakOptions = {
     /**
      * Flatpak runtime branch.
      *
-     * @defaultValue `"51"`
+     * @defaultValue `"51"`, or in source mode with `future.v3UseGlitter` on, the GNOME version of the release of Glitter,
+     * such as `"50"`
      */
     runtimeVersion?: string | undefined;
     /**
@@ -664,7 +667,8 @@ type DeployFlatpakOptions = {
     /**
      * Patterns added to the cleanup defaults. An empty array disables cleanup.
      *
-     * @defaultValue `[]`, on top of `/include`, `/share/pkgconfig`, `*.la` and `*.a`
+     * @defaultValue `[]`, on top of `/include`, `/share/pkgconfig`, `*.la` and `*.a`, and in source mode with
+     * `future.v3UseGlitter` on, the typelibs of Glitter's libraries
      */
     cleanup?: string[] | undefined;
     /**

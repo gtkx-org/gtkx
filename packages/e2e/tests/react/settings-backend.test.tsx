@@ -13,11 +13,12 @@ const TextBackend = registerClass(
     class extends Gio.SettingsBackend {
         stored = new Map<string, string>();
 
-        // @ts-expect-error the result includes null only under future.v3NullableReturns
-        protected override vfuncRead(key: string, type: GLib.VariantType, isDefault: boolean): GLib.Variant | null {
-            const text = this.stored.get(key);
+        protected override vfuncRead(key: string, type: GLib.VariantType, isDefault: boolean): GLib.Variant {
+            const text = isDefault ? undefined : this.stored.get(key);
+            const value = text === undefined ? null : GLib.Variant.parse(type, text);
 
-            return isDefault || text === undefined ? null : GLib.Variant.parse(type, text);
+            // The result includes null only under future.v3NullableReturns or future.v3UseGlitter.
+            return value as GLib.Variant;
         }
 
         protected override vfuncGetWritable(): boolean {

@@ -3,7 +3,7 @@ import type { DeploySettings, DeployTargetName, NodeRuntime, NoticeSection } fro
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { bundledNotices } from "./bundled.js";
-import { glitterNotices } from "./glitter.js";
+import { builtGlitterNotices, glitterNotices } from "./glitter.js";
 import { libatomicNotices } from "./libatomic.js";
 import { libraryNotices } from "./libraries.js";
 import { nodeNotices, sdkNodeNotices } from "./node-runtime.js";
@@ -16,14 +16,19 @@ type NoticeRequest = {
 
 const collectNotices = ({ settings, node, packages }: NoticeRequest): Record<DeployTargetName, NoticeSection[]> => {
     const lib = `lib/${settings.binaryName}`;
-    const native = [...glitterNotices(settings), ...libraryNotices(settings)];
-    const common = [...bundledNotices(`${lib}/${BUNDLE_FILENAME}`, `${lib}/${BINDING_FILENAME}`, packages), ...native];
+    const libraries = libraryNotices(settings);
+    const common = [
+        ...bundledNotices(`${lib}/${BUNDLE_FILENAME}`, `${lib}/${BINDING_FILENAME}`, packages),
+        ...glitterNotices(settings),
+        ...libraries,
+    ];
     const bundled = node === null ? common : [nodeNotices(settings, node), ...common];
+    const source = [sdkNodeNotices(settings), ...builtGlitterNotices(settings), ...libraries];
 
     return {
         appimage: [...bundled, libatomicNotices(settings)],
         deb: bundled,
-        flatpak: settings.deploy.flatpak?.mode === "source" ? [sdkNodeNotices(settings), ...native] : bundled,
+        flatpak: settings.deploy.flatpak?.mode === "source" ? source : bundled,
         rpm: bundled,
     };
 };

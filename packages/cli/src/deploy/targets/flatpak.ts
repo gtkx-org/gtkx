@@ -5,6 +5,7 @@ import { stringify } from "yaml";
 import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
 import { runCliTool, runLongCliTool } from "../../internal/run-cli-tool.js";
 import { APPSTREAMCLI, DESKTOP_FILE_VALIDATE, findFlatpakRef, FLATPAK, FLATPAK_BUILDER } from "../tools.js";
+import { stageGlitterModules } from "./flatpak-glitter.js";
 import { branchFor, renderFlatpakManifest, runtimeLabelFor } from "./flatpak-manifest.js";
 import { warnMissingLibraries } from "./flatpak-runtime.js";
 import { detectPackageManager, generateNodeSources, pnpmPinFor, yarnPinFor } from "./flatpak-sources.js";
@@ -53,6 +54,7 @@ async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]
         const pnpmPin = pnpmPinFor(settings, manager);
         yarnPinFor(settings, manager);
         await generateNodeSources(settings, manager, pnpmPin);
+        await stageGlitterModules(settings, flatpakDir(settings));
     }
 
     warnMissingLibraries(payload);
