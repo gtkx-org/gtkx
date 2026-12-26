@@ -122,8 +122,10 @@ const print = async (
 ): Promise<void> => {
     try {
         const setup = await new Gtk.PrintDialog().setup(window);
-        operation.setPrintSettings(setup.getPrintSettings());
-        operation.setPageSetup(setup.getPageSetup());
+        const settings = setup.getPrintSettings();
+        const pageSetup = setup.getPageSetup();
+        if (settings !== null) operation.setPrintSettings(settings);
+        if (pageSetup !== null) operation.setPageSetup(pageSetup);
         operation.print();
     } catch (error) {
         if (!Gtk.DialogError.isDismissal(error)) console.error(error);

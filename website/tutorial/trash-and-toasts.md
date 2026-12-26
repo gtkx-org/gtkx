@@ -56,7 +56,7 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 <<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,103-106,185-189,214-240} [src/notes/notes-store.ts]
 
-- `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write. Without it, that save would write the old name after the rename or trash and bring the file back.
+- `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write. Without it, a write still running could bring the file back under its old name.
 - `trash` keeps the note's text and resolves to a function that restores the note by writing the text back with `create`. [Undo from a toast](#undo-from-a-toast) calls it.
 
 ## Undo from a toast

@@ -42,7 +42,7 @@ const MirrorWindow = ({
 
 Returning `true` keeps the window until React unmounts it.
 
-A window that should keep its state while hidden can stay mounted and pass `visible`, set to `false` from `onCloseRequest`, with `hideOnClose`.
+A window that should keep its state while hidden can stay mounted: pass `visible`, and set it to `false` from `onCloseRequest`. Without `future.v3ControlledRestore`, add `hideOnClose`.
 
 ## Dialogs
 
