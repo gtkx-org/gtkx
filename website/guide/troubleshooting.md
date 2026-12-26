@@ -149,7 +149,11 @@ export const PageView = ({ ref }: { ref: Ref<WebKit.WebView | null> }) => {
 
 ### Requests fail behind a proxy or with a company certificate
 
-`fetch` and `node:http` ignore the proxy of the desktop's network settings and the certificate authorities added to the system's store. Where the proxy is required, every request fails, and a server with a certificate from a company's own authority is refused with `unable to verify the first certificate`.
+`fetch` and `node:http` ignore the proxy of the desktop's network settings and the certificate authorities added to the system's store. Where the proxy is required, every request fails, and a server with a certificate from a company's own authority is refused with one of these errors, depending on the certificates it sends:
+
+- `unable to verify the first certificate`
+- `unable to get local issuer certificate`
+- `self-signed certificate in certificate chain`
 
 To trust the system's authorities, pass Node.js a flag in `deploy`, and set `NODE_USE_SYSTEM_CA=1` for `gtkx dev` and Vitest. In a Flatpak, the flag reads the store of the runtime, which lacks the authorities added to the host:
 
