@@ -21,8 +21,6 @@ pnpm create gtkx@latest apps/my-app
 
 The app installs through the workspace and gets no lockfile or package manager configuration of its own, so `pnpm add`, `gtkx upgrade` and other commands run from the app act on the whole workspace.
 
-The package manager reads some settings that the app needs only from the workspace root. The scaffold does not write these settings; when the root lacks one, the command prints it, and you add it and run the workspace's install command.
-
 The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root, where AI clients are usually opened. That server starts the app's [MCP server](/guide/mcp) through the workspace's package manager:
 
 | Workspace       | Command                                             |
@@ -31,8 +29,6 @@ The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtk
 | npm             | `npm exec --no --workspace apps/my-app -- gtkx mcp` |
 | Yarn 2 or newer | `yarn workspace my-app exec gtkx mcp`               |
 | Yarn 1          | `yarn --silent --cwd apps/my-app gtkx mcp`          |
-
-When the root already has a GTKX server, such as an earlier app's, the scaffold adds none, because [one server drives every running GTKX app](/guide/mcp#several-apps).
 
 ### Shared bindings
 

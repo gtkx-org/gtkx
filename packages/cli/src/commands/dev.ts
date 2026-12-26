@@ -31,7 +31,9 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
             },
             devtools: {
                 type: "boolean",
-                description: "Connect the application to the standalone React DevTools",
+                description:
+                    "Connect the application to the standalone React DevTools, on the port in REACT_DEVTOOLS_PORT " +
+                    "(default: 8097)",
             },
         },
         async run({ args, rawArgs }) {

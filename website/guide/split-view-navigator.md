@@ -64,7 +64,7 @@ const Sections = ({
 );
 ```
 
-The sidebar stays pinned beneath the content routes. Going back from the first content page removes that page and shows `contentPlaceholder`.
+The sidebar stays pinned beneath the content routes. While the panes are side by side, going back from the first content page removes that page and shows `contentPlaceholder`.
 
 Content pages use the [stack's](/guide/navigation#stack-navigator) headers, back controls and transition events.
 

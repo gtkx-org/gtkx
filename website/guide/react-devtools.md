@@ -61,13 +61,6 @@ npx gtkx dev --devtools
 
 Either side can start first, and the app reconnects when DevTools or the app restarts. Production builds never include DevTools support.
 
-DevTools listens on port 8097. To use another port, set `REACT_DEVTOOLS_PORT` for both commands:
-
-```bash
-REACT_DEVTOOLS_PORT=8098 npx react-devtools
-REACT_DEVTOOLS_PORT=8098 npx gtkx dev --devtools
-```
-
 ## Inspect components
 
 The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app.
