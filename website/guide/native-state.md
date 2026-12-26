@@ -33,7 +33,7 @@ export const ThemeIcon = () => {
 
 To style by the color scheme, prefer the media queries in [CSS](/guide/css#follow-appearance-preferences); follow the property when the component's output changes.
 
-Read a native value through the hook rather than with a getter such as `adjustment.getValue()` during render. The React Compiler keeps what a component computes until a prop changes, so the component would keep showing the first value.
+Read a native value through the hook rather than with a getter such as `adjustment.getValue()` during render. A change of the value does not render the component, and when the component renders for another reason, the React Compiler can reuse the first result.
 
 <span id="binding-properties"></span>Outside a component, [`bindProperty`](https://docs.gtk.org/gobject/method.Object.bind_property.html) keeps a property of one object in step with a property of another.
 

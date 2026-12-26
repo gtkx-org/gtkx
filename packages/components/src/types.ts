@@ -175,6 +175,8 @@ type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
      * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another object renders
      * its content again in place. By default the content is keyed by its object, and a list item bound to another
      * object mounts new content with new widgets, which costs more when the view scrolls or its model is sorted often.
+     * When a sort leaves the first visible row in its place, GTK before 4.25.1 replaces the other list items, so their
+     * content is mounted again with this option too.
      */
     shouldRecycle?: boolean | undefined;
 };
