@@ -26,6 +26,14 @@ Work that a widget ends only when it is disposed keeps running until then, such 
 
 When the app quits, the cleanups inside the application element run while the application is still registered and its D-Bus connection is open, but its windows have already left it. Cleanups above the application element run later, when the application is no longer registered and its windows are destroyed. Settings, files and synchronous D-Bus calls work in both.
 
+### Slide children into new places
+
+When a commit moves a child, the child appears at once in its new place. To slide it there, [spring](/guide/animations#animated-styles) a CSS `transform` from the old place to the new one. A layout effect can compare the two, because it runs before GTK lays out the commit, when `computeBounds` still returns the place where GTK last painted the child:
+
+<<< @/figures/guide/animations-reorder.tsx [src/task-list.tsx]
+
+GTK has not computed the new places yet, so the sample adds up the natural heights of the rows. Don't set `vexpand` on the rows, or they become taller than that. The rows use `useSpringValue` because [the `api` of a hook such as `useSpring` is not ready](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) in a layout effect.
+
 ## Updates that a native callback needs at once
 
 When a handler sets state, React commits it only after the handler has returned. That is too late when the code that emitted the signal needs the result. [`flushSync`](/reference/@gtkx/react/index/functions/flushSync) commits the update before it returns.
@@ -199,9 +207,9 @@ const layerShell = defineBehavior<Gtk.Window, GtkWindowProps>({
 export default defineElements({ GtkWindow: { behaviors: [layerShell] } });
 ```
 
-A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height. List `Gtk4LayerShell-1.0` before any other library that depends on GTK, because [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries) loads them in order.
+A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height.
 
-Declare each prop on the props interface of the module that owns the type, as the `declare module` block does. The block must sit in a file with a top-level `import` or `export`. Without one, it replaces `@gtkx/jsx/gtk` instead of extending it.
+Declare each prop on the props interface of the module that owns the type, as the `declare module` block does.
 
 The [`ElementBehavior` reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the other hooks. To have a prop of another library's widget work as a [controlled prop](/guide/controlled-props), declare it in [`controlledProps`](/reference/@gtkx/config/index/type-aliases/ElementConfigOptions#controlledprops) instead.
 

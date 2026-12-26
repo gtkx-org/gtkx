@@ -61,6 +61,8 @@ const Notice = ({ onClose }: { onClose: () => void }) => (
 
 To confirm before closing, for example when there are unsaved changes, set `canClose={false}` and handle `onCloseAttempt`, then stop rendering the dialog once the user confirms.
 
+<span id="preferences-subpages"></span>To open a subpage in an `AdwPreferencesDialog`, render an `AdwNavigationPage` as its child.
+
 <span id="shortcuts-while-a-dialog-is-open"></span>A window receives none of the keys pressed in a dialog over it. Put the dialog's shortcuts in its `controllers`. To handle keys at any time, see [Keys that work over a dialog](/guide/input#keys-that-work-over-a-dialog).
 
 ### Alert dialogs
@@ -76,20 +78,6 @@ To confirm before closing, for example when there are unsaved changes, set `canC
 </figure>
 
 A response closes the dialog, even while the app still renders it. To ask again, such as after a wrong password, stop rendering the dialog from `onResponse` and render it again.
-
-### Preferences subpages
-
-Render an `AdwNavigationPage` as a child of `AdwPreferencesDialog` to open a subpage, and stop rendering it from `onPopped`, which runs when the user goes back:
-
-```tsx
-{member !== null && (
-    <AdwNavigationPage title={member} onPopped={() => setMember(null)}>
-        <AdwToolbarView top={<AdwHeaderBar />}>
-            <MemberDetails name={member} />
-        </AdwToolbarView>
-    </AdwNavigationPage>
-)}
-```
 
 ### About dialog metadata
 
@@ -129,7 +117,7 @@ The app decides what is open by what it renders. A close button, Escape, a gestu
 | Windows                                                | `onCloseRequest`                                                       | The window closes, so the user can always close it.     |
 | `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed` or `onNotifyVisible`, `onNotifyActive`                      | The popover closes.                                     |
 
-Under [`future.v3ControlledRestore`](/guide/controlled-props#windows-popovers-and-menus), a window given `visible`, a popover given `visible` and a menu button given `active` stay open too.
+Under [`future.v3ControlledRestore`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3controlledrestore), a window given `visible`, a popover given `visible` and a menu button given `active` stay open too.
 
 ## createPortal
 

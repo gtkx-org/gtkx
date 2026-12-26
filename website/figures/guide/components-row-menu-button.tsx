@@ -63,6 +63,7 @@ export function DocumentList() {
                     id: document.id,
                     value: document,
                 }))}
+                rowProps={({ item }) => ({ accessibleLabel: item.title })}
                 renderItem={({ item }) => (
                     <GtkBox marginStart={12} marginEnd={12}>
                         <GtkLabel hexpand halign={Gtk.Align.START}>

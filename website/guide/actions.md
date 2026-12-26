@@ -196,11 +196,9 @@ A toggle button for a stateful action shows the action's state.
 
 ## Running an action from code
 
-Call `activateAction` on a widget inside the window, with the action's prefixed name and its parameter or `null`. In this command palette, Enter runs the first match:
+Call `activateAction` with the action's prefixed name and its parameter or `null`, on a widget inside the window. The window itself has [another method of that name](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence). In this command palette, Enter runs the first match:
 
 <<< @/figures/guide/actions-command-palette.tsx [src/components/command-palette.tsx]
-
-Call it on a widget inside the window, not on the window itself, which has [another method of that name](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence).
 
 ## Keyboard accelerators
 
@@ -231,7 +229,7 @@ export const App = () => (
 
 The keys work in every window that has the action, except [while a dialog is open](/guide/modals-and-portals#dialogs) over it, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
-An accelerator runs before the focused widget sees the key. For a key that text fields use, such as Delete, put a [shortcut controller](#shortcuts-without-an-action) on the window instead, with `<GtkNamedAction actionName="win.trash" />` as the shortcut's action.
+For a key that text fields use, such as Delete, put a [shortcut controller](#shortcuts-without-an-action) on the window instead of an accelerator, with `<GtkNamedAction actionName="win.trash" />` as the shortcut's action.
 
 ### Shortcuts without an action
 

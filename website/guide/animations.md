@@ -58,19 +58,13 @@ To animate position, use a container that exposes it. Inside a `GtkFixed`, the `
 
 Elsewhere, animate the margins, the size requests, a `Gtk.Paned`'s `position`, or a CSS `transform` through `style`, which changes the painted position without changing layout.
 
-### Sliding children into new places
-
-When a commit moves a child, the child appears at once in its new place. To slide it there, compare the place where GTK last painted it with the place where the next layout will put it, and spring a CSS `transform` from the difference to zero. A layout effect runs before GTK lays out the commit, so `computeBounds` still returns the painted position:
-
-<<< @/figures/guide/animations-reorder.tsx [src/task-list.tsx]
-
-The sample adds up the natural heights of the rows to find their new places, so don't set `vexpand` on them. The rows use `useSpringValue` because [the `api` of a hook such as `useSpring` is not ready](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) in a layout effect.
-
-GTKX does not animate React's [`<ViewTransition>`](https://react.dev/reference/react/ViewTransition): an update inside one appears at once.
+<span id="sliding-children-into-new-places"></span>To slide children into new places when their order changes, see [Advanced Elements](/guide/advanced-elements#slide-children-into-new-places).
 
 ## React Spring APIs
 
 `@gtkx/animated` re-exports React Spring's platform-neutral APIs, so import hooks such as `useSpring` and `useTransition` from it rather than from `@react-spring/web`. DOM hooks such as [`useScroll`](https://www.react-spring.dev/docs/utilities/use-scroll) and [`useInView`](https://www.react-spring.dev/docs/utilities/use-in-view) have no GTK counterpart and are not exported.
+
+GTKX does not animate React's [`<ViewTransition>`](https://react.dev/reference/react/ViewTransition): an update inside one appears at once.
 
 ## Reduced motion
 

@@ -23,22 +23,18 @@ You can also import `FormProvider` from `@gtkx/forms` to supply the control to r
 
 ## Choose a row
 
-| Row                            | Stored value |
-| ------------------------------ | ------------ |
-| `EntryRow`, `PasswordEntryRow` | Text         |
-| `SwitchRow`                    | Boolean      |
-| `SpinRow`                      | Number       |
-| `ComboRow`                     | Item ID      |
+| Row                                                                                                             | Stored value |
+| --------------------------------------------------------------------------------------------------------------- | ------------ |
+| `EntryRow`, <span id="passwords"></span>[`PasswordEntryRow`](/reference/@gtkx/forms/functions/PasswordEntryRow) | Text         |
+| `SwitchRow`                                                                                                     | Boolean      |
+| `SpinRow`                                                                                                       | Number       |
+| `ComboRow`                                                                                                      | Item ID      |
 
 The rows retain their native props, children, refs and signal handlers.
 
 Text and spin rows report each edit as the user types. The form owns the current value, so change it with `setValue` or `reset`.
 
 `ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID.
-
-### Passwords
-
-With `PasswordEntryRow`, the form keeps a copy of the text in the JavaScript heap. For a master password, use an `AdwPasswordEntryRow` that the form does not control, and read it once on submit.
 
 ## Native validation feedback
 

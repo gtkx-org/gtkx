@@ -29,4 +29,4 @@ To follow the width of one part of the window, wrap that part in an [`AdwBreakpo
 
 ## Sidebars
 
-A navigator with a sidebar changes its own layout. The [split view navigator](/guide/split-view-navigator#collapsing-the-panes) takes the condition as its `collapseCondition`. The [drawer navigator](/guide/navigation#drawer-navigator) takes `isNarrow`, which you set from a window breakpoint as in the sample above.
+A navigator with a sidebar changes its own layout. The [split view navigator](/guide/split-view-navigator#collapsing-the-panes) takes the condition as its `collapseCondition`. The [drawer navigator](/guide/navigation#drawer-navigator) takes `collapsed`, which you set from a window breakpoint as in the sample above.
