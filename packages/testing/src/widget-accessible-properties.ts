@@ -22,6 +22,7 @@ import {
     type ChildContainer,
     children,
     descendants,
+    isNativeWidget,
     owningWidget,
     relationCandidates,
     sortRelationTargets,
@@ -154,8 +155,14 @@ const namingLabelText = (widget: Gtk.Accessible): string | null => {
 const isNamingLabelRole = (role: Gtk.AccessibleRole, shouldIncludePresentation: boolean): boolean =>
     role === Gtk.AccessibleRole.LABEL || (shouldIncludePresentation && role === Gtk.AccessibleRole.PRESENTATION);
 
+/** The children whose text counts toward a widget's name or description. Glitter leaves out popovers. */
+const contentChildren = (widget: Gtk.Widget): Gtk.Widget[] =>
+    [...children(widget)].filter((child) => !future.v3UseGlitter || !isNativeWidget(child));
+
 const accessibleDescendants = function* (accessible: Gtk.Accessible): Generator<Gtk.Accessible> {
-    for (const child of accessible instanceof Gtk.Widget ? children(accessible) : accessibleChildren(accessible)) {
+    for (const child of accessible instanceof Gtk.Widget
+        ? contentChildren(accessible)
+        : accessibleChildren(accessible)) {
         if (readAccessibleFlag(child, Gtk.AccessibleState.HIDDEN) !== true) {
             yield child;
             yield* accessibleDescendants(child);
@@ -274,7 +281,7 @@ const tabPanelTitle = (widget: Gtk.Widget): string | null => {
 };
 
 const nameFromAuthor = (widget: Gtk.Accessible): string | null =>
-    getWidgetLabelledByName(widget) ??
+    (isLabelPreferred(widget) ? null : getWidgetLabelledByName(widget)) ??
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL) ??
     readFirstText(widget, ["title"]);
 
@@ -543,6 +550,16 @@ const isSelfLabelling = (widget: Gtk.Widget, targets: Gtk.Widget[]): boolean => 
     return targets.every((target) => own.has(target));
 };
 
+/**
+ * Whether the label of a drop-down names it instead of the item on its button, which GTK's template relates it to.
+ * Glitter prefers the label, unless the app sets a relation of its own.
+ */
+const isLabelPreferred = (accessible: Gtk.Accessible): boolean =>
+    future.v3UseGlitter &&
+    accessible instanceof Gtk.DropDown &&
+    Boolean(getWidgetOwnLabel(accessible)) &&
+    isSelfLabelling(accessible, readAccessibleWidgets(accessible, Gtk.AccessibleRelation.LABELLED_BY) ?? []);
+
 const joinTexts = (texts: string[]): string | null => (texts.length > 0 ? texts.join(" ") : null);
 
 const labelledByText = (targets: Gtk.Widget[]): string | null => joinTexts(collectAccessibleNames(targets));
@@ -609,6 +626,27 @@ const getRelationParts = (accessible: Gtk.Accessible, property: TextProperty, vi
     return parts;
 };
 
+/**
+ * The text that a relation gives a widget, or null when the widget's own text counts instead: when it has no such
+ * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred.
+ */
+const getRelatedParts = (
+    accessible: Gtk.Accessible,
+    property: TextProperty,
+    visited: Set<Gtk.Widget>,
+): string[] | null => {
+    if (
+        !Gtk.testAccessibleHasRelation(accessible, TEXT_RELATIONS[property]) ||
+        (property === Gtk.AccessibleProperty.LABEL && isLabelPreferred(accessible))
+    ) {
+        return null;
+    }
+
+    const parts = getRelationParts(accessible, property, visited);
+
+    return parts.length === 0 && future.v3UseGlitter ? null : parts;
+};
+
 const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRole): string[] | null => {
     if (role === Gtk.AccessibleRole.TEXT_BOX) {
         const text = isEditable(accessible) ? readEditableText(accessible) : null;
@@ -644,8 +682,10 @@ const getTextParts = (
     const role = accessible.getAccessibleRole();
 
     if (isNameFromAuthor(role)) {
-        if (source !== "reference" && Gtk.testAccessibleHasRelation(accessible, TEXT_RELATIONS[property])) {
-            return getRelationParts(accessible, property, visited);
+        const related = source === "reference" ? null : getRelatedParts(accessible, property, visited);
+
+        if (related !== null) {
+            return related;
         }
 
         const text = readAccessibleString(accessible, property);
@@ -671,7 +711,9 @@ const getTextParts = (
     }
 
     if (source !== "widget" || isNameFromContent(role)) {
-        const content = [...children(accessible)].flatMap((child) => getTextParts(child, property, visited, "content"));
+        const content = contentChildren(accessible).flatMap((child) =>
+            getTextParts(child, property, visited, "content"),
+        );
 
         if (content.length > 0) {
             return content;

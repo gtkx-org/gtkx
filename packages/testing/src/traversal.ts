@@ -306,6 +306,7 @@ export {
     descendants,
     exposedAccessibles,
     findAll,
+    isNativeWidget,
     isOnScreen,
     owningWidget,
     relationCandidates,
