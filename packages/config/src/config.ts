@@ -829,7 +829,11 @@ type FutureOptions = {
      * `vfuncAcquireAsync(signal)` does for a `Gio.Permission`, and `super.vfuncAcquireAsync(signal)` returns a promise.
      * The signal aborts when the caller cancels the operation, and a rejection is the operation's error. The method that
      * finishes the operation, such as `vfuncAcquireFinish`, is then no longer a virtual method, and a class that
-     * defines one fails to register. A `Gio.InputStream` also takes `vfuncReadAsync`, which resolves with the bytes.
+     * defines one fails to register.
+     *
+     * A subclass of `Gio.InputStream` serves data with `vfuncReadAsync`, which resolves with at most `count` bytes, and
+     * with an empty `Uint8Array` at the end. It must implement `vfuncSkip` too. Such a stream has no synchronous
+     * `read()`, so `vfuncSkip` can throw `Gio.IOErrorEnum.NOT_SUPPORTED`.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.

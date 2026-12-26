@@ -183,7 +183,8 @@ function buildParentInvoker(klass: AnyClass, methodName: string): Invoker {
 }
 
 /**
- * Calls a parent virtual function from an override.
+ * Calls a parent virtual function from an override. Use it where `super` cannot: for a slot with no generated member,
+ * such as `vfuncDispose`, and for an interface's slot that TypeScript does not resolve through `super`.
  *
  * Use the lexical class declaring the override as `klass`, not the instance's runtime class,
  * so each override advances exactly one level. Arguments follow the override convention:

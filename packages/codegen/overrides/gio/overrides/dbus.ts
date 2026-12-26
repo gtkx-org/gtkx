@@ -194,6 +194,21 @@ type Implementation<Description extends InterfaceDescription, Flags> = Implement
  * sent, so return a new list from each call. Each readable property is read from the object, and each writable one is
  * assigned its unpacked value. The arrays it returns or holds are `readonly` when `Flags`, the project's `future` flags
  * unless given, includes `v3WiderPropTypes`; {@link exportDBusObject} takes them `readonly` either way.
+ *
+ * @example
+ * const files = {
+ *     Read(index: number, invocation: Gio.DBusMethodInvocation) {
+ *         const descriptors = invocation.getMessage().getUnixFdList()?.stealFds() ?? [];
+ *         try {
+ *             return readFileSync(descriptors[index] ?? -1, "utf8");
+ *         } finally {
+ *             for (const descriptor of descriptors) closeSync(descriptor);
+ *         }
+ *     },
+ *     Open() {
+ *         return [0, Gio.UnixFDList.newFromArray([openSync(path, "r")])];
+ *     },
+ * };
  */
 type DBusImplementation<
     Xml extends string = string,
@@ -209,13 +224,22 @@ type AcceptedImplementation<Xml extends string, Name extends string> =
 type Exported<Description extends InterfaceDescription, Replacement> = {
     /**
      * Emits one of the interface's signals to every client that subscribed to it on the bus, packing the arguments with
-     * the signal's signature. To address a single client, call `Gio.DBusConnection.emitSignal()` with its unique name,
-     * such as the caller's from `invocation.getSender()`.
+     * the signal's signature. A client that waits for a signal addressed to it alone, as GTK does for a portal's
+     * `Response`, misses one sent to every client. To address a single client, call `Gio.DBusConnection.emitSignal()`
+     * with its unique name, such as the caller's from `invocation.getSender()`.
      *
      * @param name the signal's name
      * @param args the signal's arguments
      * @throws A `TypeError` when the arguments do not fit the signal's signature, and an `Error` when the interface
      * declares no such signal.
+     * @example
+     * connection.emitSignal(
+     *     invocation.getSender(),
+     *     "/com/example/Counter",
+     *     "com.example.Counter",
+     *     "Changed",
+     *     new Variant("(u)", [value]),
+     * );
      */
     emitSignal<Signal extends keyof Description["signals"] & string>(
         name: Signal,
@@ -542,6 +566,9 @@ const checkTimeout = (timeoutMsec: number): void => {
  * does not declare, and arguments of the wrong type, with the standard errors. A string literal `xml` types the
  * implementation when its attributes are written as `name="value"` and it declares fewer than 900 members; type any
  * other XML as `string`. In a component, `useDBusObject` exports an object whose properties follow props and state.
+ *
+ * When a method replies with the path of an object that a component exports, set the state that renders the component
+ * inside `flushSync` from `@gtkx/react`. Otherwise the client can receive the path before the object exists.
  *
  * @param connection the connection to export on
  * @param objectPath the object path to export at

@@ -42,7 +42,8 @@ const cx: Css["cx"] = instance.cx;
 /**
  * Inserts unscoped GTK4 styles. As in Emotion, styles whose text was inserted before are skipped, so inserting them
  * again does not make them win over styles inserted since. Set a value that changes while the app runs, such as a
- * theme color, through a widget's `style` prop instead.
+ * theme color, through a widget's `style` prop instead. When you edit a module's rules under `gtkx dev`, the earlier
+ * ones stay beside the edited ones until the app restarts.
  */
 const injectGlobal: Css["injectGlobal"] = instance.injectGlobal;
 

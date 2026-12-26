@@ -501,6 +501,20 @@ abstract class Surface {
      * or with `ImageSurface.setData`, removes the data.
      *
      * @throws {Error} When the surface is finished or in an error state.
+     * @example
+     * ```ts
+     * const texture = Gdk.Texture.newFromFilename("photo.jpg");
+     * const [pixels] = new Gdk.TextureDownloader(texture).downloadBytes();
+     * const photo = new ImageSurface(Format.ARGB32, texture.getWidth(), texture.getHeight());
+     * photo.setData(pixels.getData() ?? new Uint8Array());
+     * photo.setMimeData("image/jpeg", readFileSync("photo.jpg"));
+     *
+     * const pdf = new PdfSurface("photo.pdf", photo.getWidth(), photo.getHeight());
+     * using cr = Context.create(pdf);
+     * cr.setSourceSurface(photo, 0, 0);
+     * cr.paint();
+     * pdf.finish();
+     * ```
      */
     setMimeData(mimeType: string, data: Uint8Array): void {
         const handle = getHandle(this);
@@ -808,6 +822,18 @@ class SvgSurface extends Surface {
     /**
      * Creates an SVG surface that passes its output to `write` instead of a file, with a document of the given size in
      * points (1/72 inch). `finish()` passes the last bytes.
+     *
+     * @example
+     * ```ts
+     * const svgBytes = (draw: (cr: Context) => void): Uint8Array => {
+     *     const chunks: Uint8Array[] = [];
+     *     const surface = SvgSurface.createForStream((chunk) => chunks.push(chunk), 200, 100);
+     *     using cr = Context.create(surface);
+     *     draw(cr);
+     *     surface.finish();
+     *     return Buffer.concat(chunks);
+     * };
+     * ```
      */
     static createForStream(write: WriteFunc, widthInPoints: number, heightInPoints: number): SvgSurface {
         return wrapHandle(createForStream(cairoSvgSurfaceCreateForStream, write, widthInPoints, heightInPoints), this);

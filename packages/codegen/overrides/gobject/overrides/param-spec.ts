@@ -63,7 +63,8 @@ const ParamSpec: WrapperClass<typeof $ParamSpec, ParamSpec> & {
  * `declare values: number[] | null`.
  *
  * The property holds the value itself, not a copy, and is `null` until it is set. Setting it to another value notifies,
- * and changing the value in place does not, so set a new array instead of adding to the one the property holds.
+ * and changing the value in place does not, so set a new array instead of adding to the one the property holds. The
+ * value may refer to the object that holds it without keeping that object in memory.
  *
  * @param name canonical name of the property specified
  * @param nick nick name for the property specified
