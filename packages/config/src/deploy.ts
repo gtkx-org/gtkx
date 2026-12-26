@@ -947,7 +947,8 @@ type DeployOptions = {
      */
     targets?: ("appimage" | "deb" | "flatpak" | "rpm")[] | undefined;
     /**
-     * Target CPU architectures. `gtkx deploy --arch` overrides it.
+     * Target CPU architectures. `gtkx deploy --arch` overrides it. Only Debian and RPM packages can be built for
+     * another architecture than the host's.
      *
      * @defaultValue The host architecture, `arm64` or `x64`
      */
@@ -955,7 +956,8 @@ type DeployOptions = {
     /**
      * Deployment directory relative to the project root, with packages in its `out` directory. It must be below
      * the project root and outside `dist`, which holds the production build, and `.gtkx`, which GTKX reserves for
-     * generated files. `gtkx deploy --out` overrides it.
+     * generated files. Each deployment replaces the directory, which must be empty or hold an earlier deployment.
+     * `gtkx deploy --out` overrides it.
      *
      * @defaultValue `"build"`
      */
@@ -1211,7 +1213,8 @@ type DeployOptions = {
      * below it at the same path below the destination; without a mode, each file is executable when its source is.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
      * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. To install a file outside the prefix,
-     * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}.
+     * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}. Flatpak and AppImage packages
+     * contain only their prefix.
      *
      * @defaultValue `{}`
      * @example

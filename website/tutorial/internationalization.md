@@ -28,7 +28,7 @@ Then run codegen:
 npm run codegen
 ```
 
-GTKX writes the template `po/dev.gtkx.Notes.pot`, with the `t()` messages and the [texts of the settings schema](/guide/internationalization#translate-settings-schemas), and [creates `po/fr.po`](/guide/internationalization#create-a-catalog) from it. Each entry gives the source text as `msgid` and an empty `msgstr` for the translation:
+GTKX writes the template `po/dev.gtkx.Notes.pot`, with the `t()` messages and the [texts of the settings schema](/guide/advanced-internationalization#translate-settings-schemas), and [creates `po/fr.po`](/guide/internationalization#create-a-catalog) from it. Each entry gives the source text as `msgid` and an empty `msgstr` for the translation:
 
 ```po [po/dev.gtkx.Notes.pot]
 #: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:130

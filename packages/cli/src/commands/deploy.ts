@@ -30,7 +30,9 @@ const deploy = defineCommand({
         },
         out: {
             type: "string",
-            description: "Output directory relative to the project root (default: deploy.outDir, otherwise build)",
+            description:
+                "Output directory relative to the project root (default: deploy.outDir, otherwise build). Each " +
+                "deployment replaces it",
         },
         "print-manifests": {
             type: "boolean",

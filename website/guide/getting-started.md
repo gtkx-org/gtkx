@@ -21,7 +21,7 @@ If the command stops with `cannot open shared object file`, see [A shared librar
 
 ### System packages
 
-<span id="native-libraries"></span>A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK 4.22 and libadwaita 1.9, which GTKX downloads on the first run. The development packages of GTK and libadwaita are not needed. Install the tools that GTKX runs and the system libraries that Glitter loads:
+<span id="native-libraries"></span>A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK and libadwaita, so the development packages of GTK and libadwaita are not needed. Install the tools that GTKX runs and the system libraries that Glitter loads:
 
 ::: code-group
 
@@ -144,8 +144,6 @@ createRoot().render(
     </StrictMode>,
 );
 ```
-
-Under `npm run dev`, React's [Strict Mode](https://react.dev/reference/react/StrictMode) runs the effects of each new component twice. The production bundle runs them once.
 
 The starter's `<AdwApplication>` gets its application ID from `gtkx.config.ts`. [The application element](/guide/application-lifecycle#the-application-element) explains the application, its windows and when the app ends.
 

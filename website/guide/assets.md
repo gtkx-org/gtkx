@@ -26,7 +26,7 @@ import schema from "../data/com.example.Tasks.gschema.xml";
 
 ## Icons
 
-`?icon` returns an icon name and registers the bundled icon with the app's private theme path, so the name works wherever GTK takes one, as in `<GtkButton iconName={saveIcon} />`. Keep icons under `icons/<size>/<context>/` or `icons/hicolor/<size>/<context>/` to preserve theme layout.
+[`?icon`](/reference/@gtkx/cli/env/_icon/) returns an icon name that works wherever GTK takes one, as in `<GtkButton iconName={saveIcon} />`.
 
 Keep these icons outside the `applicationIcon` directory (`data/icons` in scaffolded projects): deployment installs that directory into the system icon theme in full.
 

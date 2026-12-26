@@ -5,7 +5,7 @@ description: "Translate GTKX applications and package metadata with gettext cata
 
 # Internationalization
 
-`@gtkx/i18n` connects i18next and react-i18next to GNU gettext. Your application's production `applicationId` is its gettext domain, and the catalogs in `po/` translate both the application and its desktop metadata. GTKX manages `po/` only in projects that install `@gtkx/i18n`, so an existing gettext setup, such as a Meson project's, stays untouched until then.
+`@gtkx/i18n` connects i18next and react-i18next to GNU gettext. Your application's production `applicationId` is its gettext domain, and the catalogs in `po/` translate both the application and its desktop metadata.
 
 Install `@gtkx/i18n` with i18next and react-i18next, and GNU gettext 0.23 or later. On Fedora 44:
 
@@ -45,8 +45,6 @@ GTKX creates the template `po/<applicationId>.pot`, a PO file for each listed lo
 
 Run codegen again after changing messages. It updates the template and merges the changes into the catalogs. Review fuzzy entries before release; removed messages remain as obsolete entries.
 
-When `msginit` has no plural rule for a locale, such as `ar` or `zh_CN`, the catalog's `Plural-Forms` header is a placeholder. Replace it before translating plural messages.
-
 Messages come from the `src` directory and from the [workspace packages](/guide/workspaces#workspace-sources) the app uses from source.
 
 ## Plurals and context
@@ -61,18 +59,9 @@ const label = t("{{count}} file", {
 });
 ```
 
-A `Trans` component takes the same options through `tOptions`, with the count in its `count` prop:
+A `Trans` component takes the same options through `tOptions`, with the count in its `count` prop.
 
-```tsx
-<Trans
-    i18nKey="{{count}} selected"
-    count={selected.length}
-    tOptions={{
-        defaultValue_one: "{{count}} selected",
-        defaultValue_other: "{{count}} selected",
-    }}
-/>
-```
+If a build stops with `invalid nplurals value` after you translate a plural message, [the catalog lacks its plural rule](/guide/troubleshooting#a-build-stops-with-invalid-nplurals-value).
 
 Use `context` when the same source text has different meanings:
 
@@ -100,8 +89,6 @@ The comment must come right before the call. Before an element in JSX children, 
 
 ## Use translations in components
 
-Import `useTranslation` and `Trans` from `@gtkx/i18n`. Messages of components that import them from `react-i18next` never reach the catalogs.
-
 <<< @/figures/guide/internationalization-greeting.tsx [src/greeting.tsx]
 
 <figure class="result">
@@ -120,7 +107,7 @@ See [react-i18next's documentation](https://react.i18next.com/latest/usetranslat
 
 ## Keep messages extractable
 
-Import `t`, `useTranslation` and `Trans` from `@gtkx/i18n` under their own names. Write keys, `i18nKey` props, `context` and the `defaultValue` options as string literals, and pass the options as an inline object. A key without a default text can also be an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union.
+Import `t`, `useTranslation` and `Trans` from `@gtkx/i18n` under their own names. Messages that go through any other import, such as `react-i18next`, never reach the catalogs. A key is a string literal or, without a default text, an expression typed as a union of string literals, such as `t(TITLES[code])` with `const TITLES = { open: "Open", closed: "Closed" } as const`: extraction adds every message of the union.
 
 Extraction follows `t` from its import or from a `useTranslation()` call in the same module. A `t` received in any other way, such as a prop, is not extracted.
 
@@ -129,8 +116,6 @@ Run codegen after adding messages: the generated declarations check keys, contex
 ## Develop and build
 
 Saving a source file updates the template and the translation types, but not the PO files; codegen or a build merges the changes into them. Saving a PO file restarts the app, because gettext keeps the catalogs it has loaded. `gtkx build` compiles the catalogs into `dist/locale` beside the bundle.
-
-The gettext domain stays the production ID when a [`$development` block](/guide/configuration-and-codegen#modes-and-shared-configuration) gives the app another application ID.
 
 To see a translation, choose the locale before the app starts:
 
@@ -176,25 +161,10 @@ French comes with `glibc-langpack-fr` on Fedora and with `language-pack-fr` on U
 
 <span id="test-several-locales"></span>To test more than one locale, see [Test several locales](/guide/advanced-internationalization#test-several-locales). <span id="translate-a-component-library"></span>A component library ships and tests [catalogs of its own](/guide/advanced-internationalization#translate-a-component-library).
 
-## Translate settings schemas
-
-Codegen also extracts the `<summary>` and `<description>` of every [GSettings schema](/guide/settings#your-app-s-schema) your application imports, which needs GLib's development files (`glib2-devel` on Fedora).
-
-GLib translates the schema text shown by tools such as `gsettings describe` and dconf Editor from the domain named by the schema list's `gettext-domain` attribute. Set it to your production `applicationId`, the application's gettext domain:
-
-```xml [data/com.example.Tasks.gschema.xml]
-<schemalist gettext-domain="com.example.Tasks">
-    <schema id="com.example.Tasks" path="/com/example/Tasks/">
-        <key name="show-completed" type="b">
-            <default>true</default>
-            <summary>Show completed tasks</summary>
-        </key>
-    </schema>
-</schemalist>
-```
-
 ## Translate package metadata
 
 A normal `gtkx deploy` refreshes the catalog with application and metadata messages, then compiles and packages the translations. The same PO files supply desktop-entry names, AppStream text, and MIME descriptions.
+
+<span id="translate-settings-schemas"></span>The template also holds the `<summary>` and `<description>` of the app's settings schemas; [Translate settings schemas](/guide/advanced-internationalization#translate-settings-schemas) shows how to make their translations appear.
 
 See [Deploying](/guide/deploying) for the packaging workflow.

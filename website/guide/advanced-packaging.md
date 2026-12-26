@@ -29,7 +29,7 @@ bun compile ./bundle.mjs --outfile my-app
 With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), put `dist/glitter` beside the executable, which loads GTK and libadwaita from it.
 
 The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported
-assets, the compiled [settings schemas](/guide/deploying#settings-schemas), and the application icon. An application that imports
+assets, the compiled [settings schemas](/guide/settings#your-app-s-schema), and the application icon. An application that imports
 assets or uses settings fails to start as an executable; run its bundle instead.
 
 ## Native libraries
@@ -143,19 +143,18 @@ Playing video also needs GStreamer 1.24 or later on the host.
 
 ## Desktop actions
 
-`deploy.desktopActions` adds entries to the application's launcher menu. Choosing one runs the application with
-the entry's `args`:
+[`deploy.desktopActions`](/reference/@gtkx/config/index/type-aliases/DeployOptions#desktopactions) adds entries to the
+application's launcher menu:
 
 ```ts
 deploy: {
     isDbusActivatable: true,
-    desktopActions: { today: { name: "Today", args: ["tasks://today"] } },
+    desktopActions: { today: { name: "Today" } },
 },
 ```
 
-With `isDbusActivatable: true`, launchers ignore `args`. They start the application if needed and activate its
-`app.<id>` action, so register an application action under each ID. An action launch does not emit `activate`,
-so the windows render only after the handler calls `activate()`:
+With `isDbusActivatable: true`, choosing an entry starts the application if needed and activates its `app.<id>`
+action, so register an application action under each ID. An action launch does not emit `activate`, so the windows render only after the handler calls `activate()`:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";
@@ -184,14 +183,6 @@ export const App = () => {
 };
 ```
 
-## Files outside the prefix
-
-`deploy.extraFiles` installs files below the prefix of every target. To install a file elsewhere, such as the manifest
-that lets a Chrome or Chromium extension talk to the application, use the `extraFiles` option of
-[Debian](/reference/@gtkx/config/index/type-aliases/DeployDebOptions#extrafiles) and
-[RPM](/reference/@gtkx/config/index/type-aliases/DeployRpmOptions#extrafiles) packages. Flatpak and AppImage packages
-contain only their prefix.
-
 ## Helper commands
 
 An application can ship a command-line helper beside it, such as a `tally-report` command that prints the
@@ -207,8 +198,9 @@ gtkx deploy
 With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), the directory of a helper that loads GTKX holds a copy
 of Glitter of its own, about 45 MB.
 
-List the whole directory in `extraFiles`, so a helper build that adds or removes chunks needs no
-configuration change, along with a launcher script and the helper's dependency notices:
+<span id="files-outside-the-prefix"></span>List the whole directory in
+[`extraFiles`](/reference/@gtkx/config/index/type-aliases/DeployOptions#extrafiles), so a helper build that adds or
+removes chunks needs no configuration change, along with a launcher script and the helper's dependency notices:
 
 ```ts
 deploy: {

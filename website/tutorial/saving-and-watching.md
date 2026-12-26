@@ -59,7 +59,7 @@ A [toast](/guide/components#toasts) from `@gtkx/components` names a note that co
 
 ## Run it
 
-Save the files. The new imports restart the app. Open a note and type: about half a second after the last keystroke, its file in the notes folder holds the new text, and the note moves to the top of the list.
+Save the files. Open a note and type: about half a second after the last keystroke, its file in the notes folder holds the new text, and the note moves to the top of the list.
 
 Add, change or delete a `.md` file in the folder from another program, and the list follows. Changing the open note's file updates the editor, and deleting it shows Note Not Found.
 

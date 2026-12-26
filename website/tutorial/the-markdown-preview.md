@@ -72,7 +72,7 @@ A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relau
 
 ## Check the preview
 
-Save the files. The new imports restart the app. The excerpts in the list now show text without Markdown syntax.
+Save the files. The excerpts in the list now show text without Markdown syntax.
 
 Open a note and press the eye button in its header bar: the note shows as headings, formatted paragraphs and lists. Activate a link to another note to open it.
 

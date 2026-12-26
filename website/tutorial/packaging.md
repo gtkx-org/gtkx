@@ -14,7 +14,7 @@ The scaffold's `deploy` block holds placeholders. Replace it with Notes' own met
 
 <<< @/figures/tutorial/packaging/gtkx.config.ts{9-10,12-14,16-45} [gtkx.config.ts]
 
-Launchers read the name, summary, keywords and categories; software centers read the rest. Add each new version to `releases`. [`DeployOptions`](/reference/@gtkx/config/index/type-aliases/DeployOptions) describes every field.
+Add each new version to `releases`. [`DeployOptions`](/reference/@gtkx/config/index/type-aliases/DeployOptions) describes every field.
 
 `depends.deb` names the Debian package of GtkSourceView, which GTKX can't find out itself; see [Runtime and library requirements](/guide/deploying#runtime-and-library-requirements).
 

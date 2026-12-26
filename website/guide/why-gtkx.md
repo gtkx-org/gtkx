@@ -29,7 +29,7 @@ Libraries cover common app structure: [navigation](/guide/navigation) maps React
 
 ## Credits
 
-GTKX builds on [React](https://react.dev), [Vite](https://vite.dev), [Vitest](https://vitest.dev), [napi-rs](https://napi.rs), and [React Navigation](https://reactnavigation.org). Its GObject APIs follow the names and conventions of [GJS](https://gjs.guide).
+GTKX builds on [React](https://react.dev), [Vite](https://vite.dev), [Vitest](https://vitest.dev), [napi-rs](https://napi.rs), [React Navigation](https://reactnavigation.org), and [GJS](https://gjs.guide).
 
 ## Comparisons
 
@@ -53,7 +53,7 @@ GTKX renders declarative React components, and its native addon is written in Ru
 
 [React Native](https://reactnative.dev) builds native apps with React. Its core targets Android and iOS, and separately maintained [out-of-tree platforms](https://reactnative.dev/docs/out-of-tree-platforms) add others such as macOS and Windows; none of them renders GTK or Adwaita. Its components abstract over the differences between platforms, which makes it the better fit when one codebase must run on several of them.
 
-GTKX targets one platform and exposes all of it: every GTK and Adwaita widget and API the installed libraries provide, under its native name. If you know React Native, you will recognize [navigation](/guide/navigation), which maps React Navigation to Adwaita page stacks, tabs, drawers and split views.
+GTKX targets one platform and exposes all of it: every GTK and Adwaita widget and API the installed libraries provide, under its native name. If you know React Native, you will recognize [navigation](/guide/navigation), which builds on React Navigation.
 
 ### gtk4-rs and Relm4
 

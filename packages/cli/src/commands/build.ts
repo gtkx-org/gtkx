@@ -27,7 +27,8 @@ const build = defineCommand({
         ...configArg,
         out: {
             type: "string",
-            description: "Output directory below the project root (default: dist)",
+            description:
+                "Output directory below the project root (default: dist). It must be empty or hold an earlier build",
         },
     },
     async run({ args }) {
