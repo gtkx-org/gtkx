@@ -27,7 +27,7 @@ Tabs are addressed by route key. The navigation object adds [tab actions](/refer
 
 Native interaction flows back into the state: selecting a tab emits a cancellable `tabPress`, dragging reorders the route, and the close button dispatches `closeTab`, which `usePreventRemove` can refuse.
 
-Closing the last tab is left unhandled, so the container's `onUnhandledAction` can close the window. In a section of the app, set [`replaceLastTab`](/reference/@gtkx/navigation/type-aliases/TabViewRouterOptions#replacelasttab) to open a new tab instead.
+Closing the last tab is left unhandled, so the container's `onUnhandledAction` can close the window. `usePreventRemove` is not asked then, so check for unsaved edits before you close the window. In a section of the app, set [`replaceLastTab`](/reference/@gtkx/navigation/type-aliases/TabViewRouterOptions#replacelasttab) to open a new tab instead.
 
 An `AdwTabButton` shows the number of tabs and opens the overview with the `overview.open` action, as in the sample above. It needs the navigator's native view, which [`useTabView`](/reference/@gtkx/navigation/functions/useTabView) returns inside the navigator.
 
