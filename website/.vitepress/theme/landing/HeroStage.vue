@@ -203,7 +203,12 @@ onMounted(syncCodeSpots);
                 </div>
             </div>
             <div id="hero-window" class="window">
-                <div v-for="(e, i) in EXAMPLES" v-show="i === selected" :key="e.file" class="window__pane">
+                <div
+                    v-for="(e, i) in EXAMPLES"
+                    :key="e.file"
+                    class="window__pane"
+                    :class="{ 'window__pane--hidden': i !== selected }"
+                >
                     <img
                         class="window__img window__img--light"
                         :src="`${e.image}-light.png`"
@@ -416,11 +421,16 @@ html.dark .stage {
   outline-offset: 1px;
 }
 .window {
+  display: grid;
   min-width: 0;
 }
 .window__pane {
+  grid-area: 1 / 1;
   position: relative;
   aspect-ratio: 3 / 2;
+}
+.window__pane--hidden {
+  visibility: hidden;
 }
 .window__img {
   position: absolute;

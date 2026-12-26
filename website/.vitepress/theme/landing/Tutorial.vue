@@ -151,31 +151,33 @@ onBeforeUnmount(() => narrow?.removeEventListener("change", syncOrientation));
                         >All {{ total }} chapters <Icon name="arrow" :size="15"
                     /></a>
                 </div>
-                <figure
-                    v-for="(chapter, i) in chapters"
-                    v-show="i === selected"
-                    :id="`tour-panel-${chapter.slug}`"
-                    :key="chapter.slug"
-                    class="tour__pane"
-                    role="tabpanel"
-                    :aria-labelledby="`tour-tab-${chapter.slug}`"
-                >
-                    <div class="tour__stage wall">
-                        <WindowShot
-                            class="tour__shot"
-                            :image="chapter.image"
-                            :width="chapter.width"
-                            :height="chapter.height"
-                            :alt="chapter.alt"
-                        />
-                    </div>
-                    <figcaption>
-                        {{ chapter.caption }}
-                        <a class="more" :href="docsLink(chapter.path)"
-                            >Read the chapter <Icon name="arrow" :size="14"
-                        /></a>
-                    </figcaption>
-                </figure>
+                <div class="tour__panes">
+                    <figure
+                        v-for="(chapter, i) in chapters"
+                        :id="`tour-panel-${chapter.slug}`"
+                        :key="chapter.slug"
+                        class="tour__pane"
+                        :class="{ 'tour__pane--hidden': i !== selected }"
+                        role="tabpanel"
+                        :aria-labelledby="`tour-tab-${chapter.slug}`"
+                    >
+                        <div class="tour__stage wall">
+                            <WindowShot
+                                class="tour__shot"
+                                :image="chapter.image"
+                                :width="chapter.width"
+                                :height="chapter.height"
+                                :alt="chapter.alt"
+                            />
+                        </div>
+                        <figcaption>
+                            {{ chapter.caption }}
+                            <a class="more" :href="docsLink(chapter.path)"
+                                >Read the chapter <Icon name="arrow" :size="14"
+                            /></a>
+                        </figcaption>
+                    </figure>
+                </div>
             </div>
         </div>
     </section>
@@ -243,12 +245,20 @@ onBeforeUnmount(() => narrow?.removeEventListener("change", syncOrientation));
   margin-left: 1rem;
   font-size: 0.95rem;
 }
+.tour__panes {
+  display: grid;
+  min-width: 0;
+}
 .tour__pane {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
   min-width: 0;
   margin: 0;
+}
+.tour__pane--hidden {
+  visibility: hidden;
 }
 .tour__stage {
   display: flex;
