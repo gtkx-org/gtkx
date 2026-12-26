@@ -46,4 +46,4 @@ Import the application's own `.gschema.xml` without a query. [Your app's schema]
 
 ## Types
 
-<span id="development-restarts"></span>The scaffold's `src/gtkx-env.d.ts` types the queries above and stylesheet imports.
+<span id="development-restarts"></span>The scaffold's `src/gtkx-env.d.ts` types the plain queries above and stylesheet imports. `gtkx codegen`, `gtkx dev` and `gtkx build` type the imports of schemas and of a query with a value, such as `?icon=example-save-symbolic`, so your editor reports a new one until one of them runs.

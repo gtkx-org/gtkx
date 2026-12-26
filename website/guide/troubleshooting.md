@@ -44,7 +44,7 @@ pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
 
 ### A class is missing from Gio or GLib
 
-`Gio.DesktopAppInfo`, `Gio.UnixInputStream` or a Unix function of GLib does not exist in a project that [uses the system's GTK](/guide/configuration-and-codegen#gtk-from-the-system). Recent releases of GLib keep their Unix-only parts in libraries of their own, which GTK does not bring in. Add `"GioUnix-2.0"` or `"GLibUnix-2.0"` to [`libraries`](/guide/configuration-and-codegen#the-config-file), and import from `@gtkx/gi/giounix` or `@gtkx/gi/glibunix`. The names lose their `Unix` prefix: `Gio.UnixInputStream` is `GioUnix.InputStream`, and `GLib.unix_open_pipe` is `GLibUnix.openPipe`.
+`Gio.DesktopAppInfo`, `Gio.UnixInputStream` or a Unix function of GLib does not exist in a project that [uses the system's GTK](/guide/configuration-and-codegen#gtk-from-the-system). Recent releases of GLib keep their Unix-only parts in libraries of their own, which GTK does not bring in. Add `"GioUnix-2.0"` or `"GLibUnix-2.0"` to [`libraries`](/guide/configuration-and-codegen#the-config-file), and import from `@gtkx/gi/giounix` or `@gtkx/gi/glibunix`. The names lose their `Unix` prefix: `Gio.UnixInputStream` is `GioUnix.InputStream`, and `GLib.unixOpenPipe` is `GLibUnix.openPipe`.
 
 ### Native versions are too old
 

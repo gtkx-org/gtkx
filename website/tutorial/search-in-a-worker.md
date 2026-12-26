@@ -44,7 +44,7 @@ The first effect starts the worker and terminates it on unmount. The second send
 
 ## Focus search with Ctrl+F
 
-`FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. It handles Ctrl+F anywhere in the window and focuses the entry that `searchEntry` holds; see [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
+`FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. While the list shows, it handles Ctrl+F from anywhere in the window and focuses the entry that `searchEntry` holds; see [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
 
 The shortcuts dialog from [Keyboard shortcuts](/tutorial/actions-menus-shortcuts#keyboard-shortcuts) lists the key. Ctrl+F belongs to no action, so its item names the keys with `accelerator`:
 

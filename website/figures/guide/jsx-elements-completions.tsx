@@ -33,7 +33,11 @@ function Completions({ entry, words }: CompletionsProps) {
             />
             {match !== undefined &&
                 createPortal(
-                    <GtkPopover visible autohide={false} canFocus={false}>
+                    <GtkPopover
+                        defaultVisible
+                        autohide={false}
+                        canFocus={false}
+                    >
                         <GtkLabel label={match} />
                     </GtkPopover>,
                     entry,
