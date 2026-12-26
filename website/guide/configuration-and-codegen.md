@@ -121,7 +121,7 @@ import { applicationId } from "virtual:gtkx-config";
 
 To share configuration between projects, merge each project's own settings into a common base with [`mergeConfig`](/reference/@gtkx/config/index/functions/mergeConfig).
 
-<span id="selecting-another-configuration"></span>To pick another configuration file for one command or for tests, pass [`--config`](/guide/cli#selecting-another-configuration).
+<span id="selecting-another-configuration"></span>To pick another configuration file for one command, pass `--config`. Tests take it from `vitest.config.ts`; see [Selecting another configuration](/guide/cli#selecting-another-configuration).
 
 ## Environment files
 

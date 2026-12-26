@@ -30,6 +30,7 @@
         "birpc": "^4.2.0",
         "chokidar": "^6.0.0",
         "es-toolkit": "^1.54.0",
+        "i18next": "^27.2.17",
         "mdast-util-from-markdown": "^2.1.0",
         "mdast-util-frontmatter": "^2.0.1",
         "mdast-util-to-string": "^4.0.0",
@@ -37,6 +38,7 @@
         "minisearch": "^7.2.0",
         "react": "^19.3.1",
         "react-error-boundary": "^6.1.7",
+        "react-i18next": "^18.0.5",
         "unist-util-visit": "^5.2.0",
         "write-file-atomic": "^8.0.0",
         "yaml": "^2.9.1",
@@ -58,7 +60,8 @@
         "vitest": "^5.1.2"
     },
     "allowScripts": {
-        "@swc/core": true
+        "@swc/core": true,
+        "esbuild": true
     },
     "author": "GTKX <hello@gtkx.dev>",
     "homepage": "https://gtkx.dev"

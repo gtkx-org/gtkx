@@ -938,7 +938,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
     [
         "guide-modals-rename-dialog",
         <SampleWindow title="Lists" width={480} height={360}>
-            <RenameDialog onResponse={() => {}} />
+            <RenameDialog onRename={() => {}} onClose={() => {}} />
         </SampleWindow>,
     ],
     [

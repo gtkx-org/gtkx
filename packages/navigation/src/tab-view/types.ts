@@ -65,7 +65,10 @@ type TabViewActionHelpers<ParamList extends ParamListBase> = {
         params?: ParamList[RouteName],
         options?: TabViewOpenOptions,
     ): void;
-    /** Closes a tab. Closing the last tab is left to the parent navigator or `onUnhandledAction`. */
+    /**
+     * Closes a tab. Closing the last tab is left to the parent navigator or `onUnhandledAction`, and `usePreventRemove`
+     * is not asked, unless `replaceLastTab` is set.
+     */
     closeTab(key?: string): void;
     /** Closes every unpinned tab except one. */
     closeOtherTabs(key?: string): void;

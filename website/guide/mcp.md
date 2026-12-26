@@ -84,7 +84,7 @@ Ask the agent to inspect the running app before changing it, then verify the res
 
 ### Several apps
 
-A server lists and drives every running GTKX app, and only one server at a time drives them. Without other instructions, the agent uses the app of the project the server started in.
+A server lists and drives the running GTKX apps, one for each application ID: of two copies of an app, only the one that connected last. Only one server at a time drives them. Without other instructions, the agent uses the app of the project the server started in.
 
 ## Look up generated bindings
 

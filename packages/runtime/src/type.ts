@@ -29,7 +29,7 @@ const enumTypeTag: unique symbol = Symbol("gtkx.enumType");
 
 /**
  * Generated enumeration, flags or error domain object tagged with its GLib type through a `__type__`
- * GType field, like the generated classes.
+ * GType field.
  */
 type TypedEnum = {
     /**

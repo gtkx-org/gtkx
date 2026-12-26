@@ -58,7 +58,7 @@ export const useSquarePool = () => {
 };
 ```
 
-During `gtkx dev` and Vitest, Node loads the worker's source directly, so its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Add `"erasableSyntaxOnly": true` to the scaffold's `compilerOptions`, so that `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties.
+During `gtkx dev` and Vitest, Node loads the worker's source directly, so its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Add `"erasableSyntaxOnly": true` and `"verbatimModuleSyntax": true` to the scaffold's `compilerOptions`, so that `tsc` rejects what Node cannot strip, such as enums, parameter properties and a type imported without `type`.
 
 ## Importing files in a worker
 

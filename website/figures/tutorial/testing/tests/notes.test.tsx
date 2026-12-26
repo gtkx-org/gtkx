@@ -580,6 +580,16 @@ describe("Notes", () => {
         expect(await within(editor).findByText("Reading list")).toBeDefined();
     });
 
+    it("completes a link to a note whose name has letters outside ASCII", async () => {
+        writeFileSync(join(notesFolder(), "Café.md"), "# Café\n");
+        await render(<App />, { container: rootElement });
+
+        const editor = await openNote("Groceries");
+        await userEvent.type(editor, "[[café");
+
+        expect(await within(editor).findByText("Café")).toBeDefined();
+    });
+
     it("shows each note's first paragraph as plain text", async () => {
         await render(<App />, { container: rootElement });
 
@@ -635,6 +645,20 @@ describe("Notes", () => {
             screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Ideas" }),
         ).toBeDefined();
         expect(screen.getByText("A notes app over plain files")).toBeVisible();
+    });
+
+    it("shows a note whose tags are not valid YAML", async () => {
+        writeFileSync(
+            join(notesFolder(), "Alias.md"),
+            "---\ntags: *urgent*\n---\n\nNot a YAML alias\n",
+        );
+        await render(<App />, { container: rootElement });
+
+        expect(
+            await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Alias",
+            }),
+        ).toBeVisible();
     });
 
     it("previews a note's tags without its front matter", async () => {

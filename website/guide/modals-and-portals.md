@@ -63,12 +63,14 @@ In the main window, pass [`quit`](/reference/@gtkx/react/index/functions/quit) a
 Adwaita dialog elements present on mount over their nearest window and close on unmount. Handle `onClosed` by clearing the state that rendered the dialog:
 
 ```tsx
-import { AdwDialog } from "@gtkx/jsx/adw";
+import { AdwDialog, AdwHeaderBar, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 
 const Notice = ({ onClose }: { onClose: () => void }) => (
     <AdwDialog onClosed={onClose} title="Notice">
-        <GtkLabel>Nothing to report.</GtkLabel>
+        <AdwToolbarView top={<AdwHeaderBar />}>
+            <GtkLabel>Nothing to report.</GtkLabel>
+        </AdwToolbarView>
     </AdwDialog>
 );
 ```
@@ -83,14 +85,14 @@ To confirm before closing, for example when there are unsaved changes, set `canC
 
 ### Alert dialogs
 
-`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array:
+`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array. A widget that it renders as a child, such as an entry, appears below the body:
 
 <<< @/figures/guide/modals-rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 
 <figure class="result">
-    <img class="result-light" src="/figures/guide-modals-rename-dialog-light.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename highlighted." />
-    <img class="result-dark" src="/figures/guide-modals-rename-dialog-dark.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename highlighted." />
-    <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response.</figcaption>
+    <img class="result-light" src="/figures/guide-modals-rename-dialog-light.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename in a faded blue." />
+    <img class="result-dark" src="/figures/guide-modals-rename-dialog-dark.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename in a faded blue." />
+    <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response, which is disabled until the user types a name.</figcaption>
 </figure>
 
 ## Popovers

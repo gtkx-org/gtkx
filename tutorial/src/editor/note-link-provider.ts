@@ -57,7 +57,7 @@ const proposals = (names: readonly string[], context: GtkSource.CompletionContex
 
     return names
         .map((name) => ({ name, match: GtkSource.Completion.fuzzyMatch(name, query) }))
-        .filter(({ match: [matches] }) => matches)
+        .filter(({ name, match: [matches] }) => matches || GLib.utf8Casefold(name, -1).includes(query))
         .toSorted((a, b) => (query === "" ? 0 : a.match[1] - b.match[1]) || a.name.localeCompare(b.name))
         .map(({ name }) => new NoteLinkProposal({ name }));
 };

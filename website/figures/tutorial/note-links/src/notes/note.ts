@@ -4,7 +4,7 @@ import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
 import { toString } from "mdast-util-to-string";
 import { frontmatter } from "micromark-extension-frontmatter";
 import { EXIT, visit } from "unist-util-visit";
-import { parseDocument } from "yaml";
+import { parse } from "yaml";
 import { z } from "zod";
 
 export type Note = {
@@ -37,12 +37,16 @@ const readTags = (tree: Root): Pick<Note, "tags" | "tagsError"> => {
     if (first?.type !== "yaml") {
         return { tags: [], tagsError: null };
     }
-    const document = parseDocument(first.value);
-    const [yamlError] = document.errors;
-    if (yamlError !== undefined) {
-        return { tags: [], tagsError: yamlError.message };
+    let data: unknown;
+    try {
+        data = parse(first.value);
+    } catch (error) {
+        return {
+            tags: [],
+            tagsError: error instanceof Error ? error.message : String(error),
+        };
     }
-    const result = FrontMatter.safeParse(document.toJS() ?? {});
+    const result = FrontMatter.safeParse(data ?? {});
 
     return result.success
         ? { tags: result.data.tags, tagsError: null }

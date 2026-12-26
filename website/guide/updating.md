@@ -107,7 +107,6 @@ It no longer generates these functions either, because the wrapper releases the 
 - `GIRepository.BaseInfo.clear`
 - `GstMpegts.dvbComponentDescriptorFree`
 - `GstRtsp.rtspRangeFree`
-- `Gtk.targetTableFree` of GTK 3
 - `Poppler.Page.freeAnnotMapping`, `freeFormFieldMapping`, `freeImageMapping`, `freeLinkMapping`, `freeTextAttributes` and `selectionRegionFree`
 - `Soup.headerFreeParamList`
 

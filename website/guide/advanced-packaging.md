@@ -156,7 +156,7 @@ deploy: {
 ```
 
 With `isDbusActivatable: true`, choosing an entry starts the application if needed and activates its `app.<id>`
-action, so register an application action under each ID. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front:
+action, so register an application action under each ID. D-Bus can't start an AppImage, so there an entry runs the application with the `args` of the desktop action. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";
@@ -191,7 +191,7 @@ export const App = () => {
 An application can ship a command-line helper beside it, such as a `tally-report` command that prints the
 application's data without opening a window. Build the helper into its own directory with
 [`gtkx build --out`](/guide/cli#gtkx-build) before every deployment, since
-`gtkx deploy` rebuilds only `dist/`:
+`gtkx deploy` rebuilds only `dist/`. A helper that loads GTKX runs only on the architecture it was built on, so create the packages for another architecture on such a machine:
 
 ```bash
 npx gtkx build src/report.ts --out dist-report
@@ -234,5 +234,6 @@ exec "$prefix/lib/tally/node" "$prefix/lib/tally-report/bundle.mjs" "$@"
 
 Debian, RPM, AppImage, and prebuilt Flatpak packages then contain the helper. Inside the Flatpak sandbox, run
 it with `flatpak run --command=tally-report <application ID>`. GTKX does not merge the helper's notices into the
-application's, and a [source Flatpak](/guide/deploying#publishing-on-flathub) builds only the application from your repository,
-so building and installing the helper there is up to you.
+application's.
+
+A [source Flatpak](/guide/deploying#publishing-on-flathub) builds only the application from your repository. For it, leave the files in `dist-report` out of `extraFiles`, which are installed right after that build, and build and install the helper in `deploy.flatpak.buildCommands`.

@@ -39,6 +39,7 @@ const FolderRow = () => {
             {createPortal(<GtkFileDialog ref={setDialog} title={t("Choose a Notes Folder")} />, rootElement)}
             <AdwActionRow
                 title={t("Notes Folder")}
+                useMarkup={false}
                 subtitle={displayFolder(folder === "" ? defaultFolder() : folder)}
                 suffix={
                     <>

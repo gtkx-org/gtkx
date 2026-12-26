@@ -34,7 +34,7 @@ When a commit moves a child, the child appears at once in its new place. To slid
 
 <<< @/figures/guide/animations-reorder.tsx [src/task-list.tsx]
 
-GTK has not computed the new places yet, so the sample adds up the natural heights of the rows. Don't set `vexpand` on the rows, or they become taller than that. The rows use `useSpringValue` because [the `api` of a hook such as `useSpring` is not ready](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) in a layout effect.
+GTK has not computed the new places yet, so the sample adds up the natural heights of the rows. Don't set `vexpand` on the rows, or they become taller than that. The rows use `useSpringValue` because the `api` of a hook such as `useSpring` [does not move a spring](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) from a layout effect of the commit that adds it.
 
 ## Updates that a native callback needs at once
 

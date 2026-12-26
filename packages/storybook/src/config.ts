@@ -3,7 +3,10 @@
  *
  * @packageDocumentation
  */
-/** Story discovery and preview configuration for the native explorer. */
+/**
+ * Story discovery and preview configuration for the native explorer: the default export of `.storybook/main`, a `.ts`,
+ * `.mts`, `.js` or `.mjs` file.
+ */
 type StorybookConfig = {
     /**
      * Project-relative globs; defaults to CSF story files under src. A glob may reach a sibling workspace

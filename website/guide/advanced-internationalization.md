@@ -19,6 +19,8 @@ An application takes its language and formats from the environment it starts in.
 | Dates in GTK's widgets    | `LC_ALL`, `LC_TIME`, `LANG`                 |
 | Numbers in GTK's widgets  | `LC_ALL`, `LC_NUMERIC`, `LANG`              |
 
+Messages ignore `LANGUAGE` in the `C` and `C.UTF-8` locales, which containers often use.
+
 The locale must be installed: `locale -a` lists it. Without it, messages stay in the source language and text runs left to right, while `Intl` and formats in `t` still switch.
 
 ## Let the user choose a language
@@ -43,7 +45,7 @@ if (language === "system" || process.env.LC_ALL === LOCALES[language]) {
 }
 ```
 
-[`relaunch()`](/reference/@gtkx/react/index/functions/relaunch) keeps the environment. When the setting changes, clear both variables before calling it, so that `system` returns to the desktop's language:
+[`relaunch()`](/reference/@gtkx/react/index/functions/relaunch) keeps the environment but not `--gapplication-service`, so an app that [starts at login](/guide/application-lifecycle#starting-at-login) without its windows opens them once it relaunches. When the setting changes, clear both variables before calling it, so that `system` returns to the desktop's language:
 
 ```ts [src/apply-language.ts]
 import { relaunch } from "@gtkx/react";

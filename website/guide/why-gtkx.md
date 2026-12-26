@@ -17,7 +17,7 @@ GTKX runs your app on Node.js. Node owns the process, and GTKX drives GLib's mai
 
 GTKX targets one platform, GTK and Adwaita on Linux, rather than abstracting over several. Your app uses the native libraries' own APIs, not a cross-platform subset of them. GTKX does not provide a Windows, macOS, mobile, or browser renderer. [Comparisons](#comparisons) describes how GTKX differs from GJS, node-gtk, React Native, gtk4-rs and Relm4, and Electron and Tauri.
 
-GTKX generates TypeScript bindings for the native libraries your project uses. A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK and libadwaita, and every package you ship includes it. Most other native libraries come from the user's system; see [Deploying](/guide/deploying#runtime-and-library-requirements).
+GTKX generates TypeScript bindings for the native libraries your project uses. A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK and libadwaita, and every package you ship includes it. Most other native libraries come from the user's system, or from the GNOME runtime in a Flatpak; see [Deploying](/guide/deploying#runtime-and-library-requirements).
 
 Components render native widgets, so web UI libraries that expect HTML, the DOM, or browser CSS need to be replaced or adapted. React hooks and libraries that work independently of a renderer can be reused. Some of them read browser globals such as `window` and `localStorage`, which Node.js lacks; [React Libraries](/guide/react-libraries) shows how to connect them to GTK. GTK styles use [GTK CSS](/guide/css), whose properties and layout differ from the web.
 

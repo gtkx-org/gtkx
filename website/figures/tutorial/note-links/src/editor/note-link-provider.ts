@@ -74,7 +74,10 @@ const proposals = (
             name,
             match: GtkSource.Completion.fuzzyMatch(name, query),
         }))
-        .filter(({ match: [matches] }) => matches)
+        .filter(
+            ({ name, match: [matches] }) =>
+                matches || GLib.utf8Casefold(name, -1).includes(query),
+        )
         .toSorted(
             (a, b) =>
                 (query === "" ? 0 : a.match[1] - b.match[1]) ||

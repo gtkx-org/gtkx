@@ -16,7 +16,7 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 
 `src/notes/note.ts` reads the tags from the tree:
 
-<<< @/figures/tutorial/tags-and-front-matter/src/notes/note.ts{3,5,7-8,15-16,20-55,69-81} [src/notes/note.ts]
+<<< @/figures/tutorial/tags-and-front-matter/src/notes/note.ts{3,5,7-8,15-16,20-59,73-85} [src/notes/note.ts]
 
 - `frontmatter` makes the parser recognize the block only at the very start of the file, and `frontmatterFromMarkdown` turns it into a `yaml` node, the first child of the root. A file without the block has no tags.
 - `FrontMatter` is a zod schema for what the block may hold: `tags` as a list (`tags: [home, reading]`) or a single tag (`tags: home`). A leading `#`, which YAML accepts only inside quotes, is dropped.

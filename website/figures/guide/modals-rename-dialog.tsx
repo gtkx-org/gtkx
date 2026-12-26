@@ -1,12 +1,17 @@
 import * as Adw from "@gtkx/gi/adw";
 import { AdwAlertDialog } from "@gtkx/jsx/adw";
 import { GtkEntry } from "@gtkx/jsx/gtk";
+import { useState } from "react";
 
 export function RenameDialog({
-    onResponse,
+    onRename,
+    onClose,
 }: {
-    onResponse: (id: string) => void;
+    onRename: (name: string) => void;
+    onClose: () => void;
 }) {
+    const [name, setName] = useState("");
+
     return (
         <AdwAlertDialog
             heading="Rename"
@@ -19,11 +24,20 @@ export function RenameDialog({
                     id: "rename",
                     label: "Rename",
                     appearance: Adw.ResponseAppearance.SUGGESTED,
+                    isEnabled: name !== "",
                 },
             ]}
-            onResponse={onResponse}
+            onResponse={(id) => {
+                if (id === "rename") onRename(name);
+                onClose();
+            }}
         >
-            <GtkEntry placeholderText="List name" activatesDefault />
+            <GtkEntry
+                text={name}
+                placeholderText="List name"
+                activatesDefault
+                onChanged={(entry) => setName(entry.getText())}
+            />
         </AdwAlertDialog>
     );
 }

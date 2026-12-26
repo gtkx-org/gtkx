@@ -117,10 +117,10 @@ Both files pass:
 
 ```txt
  ✓ tests/preview.test.tsx (3 tests)
- ✓ tests/notes.test.tsx (37 tests)
+ ✓ tests/notes.test.tsx (40 tests)
 
  Test Files  2 passed (2)
-      Tests  40 passed (40)
+      Tests  43 passed (43)
 ```
 
 To run only the tests whose names contain "trash":
