@@ -8,13 +8,7 @@ Open the selected note in a Markdown editor beside the list.
 
 ## Add GtkSourceView
 
-Codegen reads each library's GIR file, which its development package installs. On Fedora, install GtkSourceView's; other distributions have an equivalent package:
-
-```bash
-sudo dnf install gtksourceview5-devel
-```
-
-List the library by GIR name and version in `gtkx.config.ts`, at the top of the object `defineConfig` receives:
+GtkSourceView comes with [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), the build of GTK that the project uses, so there is nothing to install. List it by GIR name and version in `gtkx.config.ts`, at the top of the object `defineConfig` receives:
 
 ```ts [gtkx.config.ts]
 export default defineConfig({

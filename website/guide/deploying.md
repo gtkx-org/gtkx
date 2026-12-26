@@ -104,8 +104,8 @@ an RPM or an AppImage. Without the flag, GTK and libadwaita come from the host s
 An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update GTKX or set
 [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version), then publish new packages.
 
-Other native libraries, such as WebKitGTK, come from the host system or the Flatpak runtime either way. How a package
-gets them depends on its format:
+Libraries that Glitter does not have, such as WebKitGTK, come from the host system or the Flatpak runtime either way. How
+a package gets them depends on its format:
 
 - <span id="debian-and-rpm-dependencies"></span>**RPM** packages require the shared libraries of the entries in
   `libraries` and of native addons, and RPM finds the packages that have them.

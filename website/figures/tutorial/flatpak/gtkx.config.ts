@@ -42,7 +42,6 @@ export default defineConfig({
         screenshotBaseUrl:
             "https://raw.githubusercontent.com/gtkx-org/gtkx/main/tutorial",
         targets: ["flatpak", "deb", "rpm", "appimage"],
-        depends: { deb: ["libgtksourceview-5-0"] },
         flatpak: {
             finishArgs: ["--filesystem=xdg-documents/Notes:create"],
         },

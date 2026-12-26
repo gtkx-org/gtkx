@@ -120,7 +120,7 @@ Passing a whole module, such as `gtk`, keeps every element of it in the producti
 
 ## Start without libadwaita's stylesheet
 
-As it initializes, libadwaita replaces the GTK theme with its own stylesheet, unless the `GTK_THEME` environment variable is set. To keep the GTK theme, move the [entry point's](/guide/getting-started#the-entry-point-src-index-tsx) `createRoot().render()` call to `src/main.tsx`, and set the variable to an empty string before you load that module:
+As it initializes, libadwaita replaces the GTK theme with its own stylesheet, unless the `GTK_THEME` environment variable is set. To keep the GTK theme, move the [entry point's](/guide/application-lifecycle#the-application-element) `createRoot().render()` call to `src/main.tsx`, and set the variable to an empty string before you load that module:
 
 ```ts [src/index.tsx]
 process.env.GTK_THEME = "";

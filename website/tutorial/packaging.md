@@ -12,11 +12,9 @@ A Linux desktop learns about an installed app from two files: a [desktop entry](
 
 The scaffold's `deploy` block holds placeholders. Replace it with Notes' own metadata:
 
-<<< @/figures/tutorial/packaging/gtkx.config.ts{9-10,12-14,16-45} [gtkx.config.ts]
+<<< @/figures/tutorial/packaging/gtkx.config.ts{9-10,12-14,16-44} [gtkx.config.ts]
 
 Add each new version to `releases`. [`DeployOptions`](/reference/@gtkx/config/index/type-aliases/DeployOptions) describes every field.
-
-`depends.deb` names the Debian package of GtkSourceView, which GTKX can't find out itself; see [Runtime and library requirements](/guide/deploying#runtime-and-library-requirements).
 
 Rename the package to `gtkx-notes`, set these fields, and check `author`, which becomes the developer:
 

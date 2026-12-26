@@ -40,11 +40,11 @@ pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
 
 ### Missing GIR file
 
-<span id="codegen-stops-on-a-linked-gtkx-package"></span>Codegen reports that a GIR file, such as `GtkSource-5.gir`, was not found on `girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file). For `Adw-1.gir`, turn on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) or install [GTK's and libadwaita's development packages](/guide/configuration-and-codegen#gtk-from-the-system).
+<span id="codegen-stops-on-a-linked-gtkx-package"></span>Codegen reports that a GIR file, such as `WebKit-6.0.gir`, was not found on `girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file). For `Adw-1.gir`, turn on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) or install [GTK's and libadwaita's development packages](/guide/configuration-and-codegen#gtk-from-the-system).
 
 ### A class is missing from Gio or GLib
 
-`Gio.DesktopAppInfo`, `Gio.UnixInputStream` or a Unix function of GLib does not exist. GLib keeps its Unix-only parts in libraries of their own, which GTK does not bring in. Add `"GioUnix-2.0"` or `"GLibUnix-2.0"` to [`libraries`](/guide/configuration-and-codegen#the-config-file), and import from `@gtkx/gi/giounix` or `@gtkx/gi/glibunix`. The names lose their `Unix` prefix: `Gio.UnixInputStream` is `GioUnix.InputStream`, and `GLib.unix_open_pipe` is `GLibUnix.openPipe`.
+`Gio.DesktopAppInfo`, `Gio.UnixInputStream` or a Unix function of GLib does not exist in a project that [uses the system's GTK](/guide/configuration-and-codegen#gtk-from-the-system). Recent releases of GLib keep their Unix-only parts in libraries of their own, which GTK does not bring in. Add `"GioUnix-2.0"` or `"GLibUnix-2.0"` to [`libraries`](/guide/configuration-and-codegen#the-config-file), and import from `@gtkx/gi/giounix` or `@gtkx/gi/glibunix`. The names lose their `Unix` prefix: `Gio.UnixInputStream` is `GioUnix.InputStream`, and `GLib.unix_open_pipe` is `GLibUnix.openPipe`.
 
 ### Native versions are too old
 
@@ -279,10 +279,10 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 
 ### An edit resets a component's state
 
-The window stays open, but the component starts over with new state. These edits build it again:
+The window stays open, but a component starts over with new state after one of these edits:
 
-- an edit that changes a construct-only prop, and each edit to a component that passes an object from `useMemo` to one
 - an edit that changes the component's hook calls
+- an edit that changes a construct-only prop of an element, and each edit to a component that passes an object from `useMemo` to such a prop. The element is built again, so the components inside it start over.
 - an edit to a module that calls `createContext`, or to a helper it imports, which remounts everything inside the context's providers. Create the context in a module of its own.
 
 ### Timers, listeners and servers pile up after edits
@@ -334,6 +334,4 @@ An agent copies text in the app through the [MCP tools](/guide/mcp#tools), and `
 
 ### Flatpak stops at `rofiles-fuse`
 
-<span id="deployment-refuses-its-output-directory"></span>Set `deploy.flatpak.shouldUseRofilesFuse: false` in `gtkx.config.ts` when the system cannot provide FUSE, as in some containers.
-
-The failed build can leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
+<span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error names the option to set. The failed build can also leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.

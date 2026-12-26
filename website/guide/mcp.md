@@ -100,7 +100,7 @@ In an application, codegen also writes `.gtkx/reference` for coding agents and m
 
 ## Point the agent to the guide
 
-The server documents the generated bindings, not how to build a GTKX app. For that, give the agent this version's guide and tutorial as Markdown: [https://gtkx.dev/v2/llms.txt](https://gtkx.dev/v2/llms.txt) lists every page, and [https://gtkx.dev/v2/llms-full.txt](https://gtkx.dev/v2/llms-full.txt) holds all of their text in one large file. Each page also has a Markdown copy at its own URL with `.md` added, such as [https://gtkx.dev/v2/guide/mcp.md](https://gtkx.dev/v2/guide/mcp.md). See [Machine-readable documentation](/versions#machine-readable-documentation) for the other versions.
+The server documents the generated bindings, not how to build a GTKX app. The section that codegen maintains in `AGENTS.md` points the agent to this guide as Markdown. An agent that does not read that file needs the link: [https://gtkx.dev/v2/llms.txt](https://gtkx.dev/v2/llms.txt) lists every page. See [Machine-readable documentation](/versions#machine-readable-documentation) for the full text in one file and the other versions.
 
 ## Choose the available tools
 

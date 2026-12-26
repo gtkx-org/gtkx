@@ -70,34 +70,7 @@ In an [editor](#choose-who-owns-the-text), add the tags to the buffer's tag tabl
 
 ## Widgets over text
 
-A `GtkTextChildAnchor` element holds a widget between two characters of a buffer, and adds a character to its text. To show widgets over the text and leave the buffer as it is, pass them as the `overlay` of the `GtkTextView`. Wrap each one in a `GtkTextViewOverlayChild`, whose `position` returns its place in buffer coordinates:
-
-```tsx
-import * as Gtk from "@gtkx/gi/gtk";
-import { GtkCheckButton, GtkTextBuffer, GtkTextView } from "@gtkx/jsx/gtk";
-import { GtkTextViewOverlayChild } from "@gtkx/react";
-
-const startOfLine = (view: Gtk.TextView, line: number) =>
-    view.getIterLocation(view.getBuffer().getIterAtLine(line)[1]);
-
-type Task = { line: number; title: string };
-
-const Note = ({ text, tasks }: { text: string; tasks: Task[] }) => (
-    <GtkTextView
-        leftMargin={30}
-        overlay={tasks.map(({ line, title }) => (
-            <GtkTextViewOverlayChild
-                key={title}
-                position={(view) => ({ x: 0, y: startOfLine(view, line).y })}
-            >
-                <GtkCheckButton accessibleLabel={title} />
-            </GtkTextViewOverlayChild>
-        ))}
-    >
-        <GtkTextBuffer>{text}</GtkTextBuffer>
-    </GtkTextView>
-);
-```
+A `GtkTextChildAnchor` element holds a widget between two characters of a buffer, and adds a character to its text. To show widgets over the text and leave the buffer as it is, pass them as the `overlay` of the `GtkTextView`. Wrap each one in a [`GtkTextViewOverlayChild`](/reference/@gtkx/react/index/variables/GtkTextViewOverlayChild), whose `position` returns its place in buffer coordinates.
 
 ## Open at a line
 

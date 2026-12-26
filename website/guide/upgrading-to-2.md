@@ -102,7 +102,7 @@ Use `useToast().dismissAll()` in place of `useToastOverlay().dismissAll()`. `sho
 
 Import `createElementComponent` from `@gtkx/react` instead of `@gtkx/react/config`. The config subpath remains for renderer behavior and element registration APIs.
 
-Direct native calls using `bigint64` or `biguint64` descriptors now require bigint values. Runtime bindings still accept exactly representable integer Number inputs within ±2⁵³ and normalize them before crossing the native boundary.
+`@gtkx/runtime` no longer exports the low-level functions that generated bindings use, such as `t`, `alloc`, `read` and `write`. Call the generated bindings instead, and [write a GIR file](/guide/advanced-configuration#libraries-that-you-build-yourself) for a C library that has none. Generated bindings still accept exactly representable integer Number inputs within ±2⁵³ and normalize them before crossing the native boundary.
 
 The generated wrapper-retention helper `retainWrapperClasses` now belongs to `@gtkx/runtime/internal`. Regenerate bindings with `gtkx codegen --force` after upgrading so their bootstrap imports match the runtime.
 
