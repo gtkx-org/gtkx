@@ -17,11 +17,13 @@ export {
     resolveMcpSettings,
     resolveOmittedProps,
 } from "./config.ts";
+export { GIR_DIRECTORY, resolveGirDirs, resolveTypelibPath } from "./gir-path.ts";
 export {
     GLITTER_LOADER_FILENAME,
     resolveGlitterArgs,
     resolveGlitterDirs,
     resolveGlitterGirPath,
+    resolveGlitterLibraries,
     resolveGlitterVersion,
 } from "./glitter.ts";
 export { createConfigLoader } from "./loader.ts";

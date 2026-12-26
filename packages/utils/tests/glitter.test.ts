@@ -48,10 +48,10 @@ const startServer = async () => {
     };
 };
 
-const createArchive = (name: string, contents: string): Buffer => {
+const createArchive = (name: string, contents: string, file = "VERSION"): Buffer => {
     const folder = join(state.root, name);
     mkdirSync(folder);
-    writeFileSync(join(folder, "VERSION"), contents);
+    writeFileSync(join(folder, file), contents);
 
     return execFileSync("tar", ["-cJ", "-C", state.root, name]);
 };
@@ -102,6 +102,24 @@ describe("glitter", () => {
         await expect(resolveGlitterGir(OTHER_VERSION)).resolves.toBe(gir);
     });
 
+    it("adds the listed libraries that a release has to a folder of their own", async () => {
+        const name = `glitter-${OTHER_VERSION}-linux-x64`;
+        publish(OTHER_VERSION, name, createArchive(name, "libraries"));
+        for (const library of ["gtksourceview", "vte"]) {
+            const archive = createArchive(`${name}-${library}`, library, `NOTICE-${library}`);
+            publish(OTHER_VERSION, `${name}-${library}`, archive);
+        }
+        const filesWith = async (libraries: string[]) =>
+            readdirSync(await resolveGlitter(OTHER_VERSION, "x64", libraries)).toSorted();
+
+        expect(await filesWith(["GtkSource-5", "WebKit-6.0"])).toEqual(["NOTICE-gtksourceview", "VERSION"]);
+        expect(await filesWith(["Vte-3.91", "GtkSource-5"])).toEqual(["NOTICE-gtksourceview", "NOTICE-vte", "VERSION"]);
+        expect(await filesWith(["WebKit-6.0"])).toEqual(["VERSION"]);
+
+        await state.stopServer();
+        expect(await filesWith(["GtkSource-5", "Vte-3.91"])).toEqual(["NOTICE-gtksourceview", "NOTICE-vte", "VERSION"]);
+    });
+
     it("lets several callers unpack the same release at once", async () => {
         const name = `glitter-${OTHER_VERSION}-linux-x64`;
         publish(OTHER_VERSION, name, createArchive(name, "libraries"));
@@ -146,9 +164,11 @@ describe("glitter", () => {
     it("names the archives with which another machine needs no network", async () => {
         const name = `glitter-${OTHER_VERSION}-linux-${process.arch}`;
         const girName = `${name}-gir`;
+        const vteName = `${name}-vte`;
         publish(OTHER_VERSION, name, createArchive(name, "libraries"));
         publish(OTHER_VERSION, girName, createArchive(girName, "gir"));
-        const archives = await resolveGlitterArchives(OTHER_VERSION, process.arch);
+        publish(OTHER_VERSION, vteName, createArchive(vteName, "vte", "NOTICE-vte"));
+        const archives = await resolveGlitterArchives(OTHER_VERSION, process.arch, ["Vte-3.91"]);
         await state.stopServer();
         const otherCache = join(state.root, "other-cache");
         vi.stubEnv("XDG_CACHE_HOME", otherCache);
@@ -160,7 +180,10 @@ describe("glitter", () => {
             writeFileSync(`${archive}.sha256`, sha256);
         }
 
-        expect(readVersion(await resolveGlitter(OTHER_VERSION, process.arch))).toBe("libraries");
+        expect(readdirSync(await resolveGlitter(OTHER_VERSION, process.arch, ["Vte-3.91"])).toSorted()).toEqual([
+            "NOTICE-vte",
+            "VERSION",
+        ]);
         expect(readVersion(await resolveGlitterGir(OTHER_VERSION))).toBe("gir");
     });
 

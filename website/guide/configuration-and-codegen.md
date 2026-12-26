@@ -42,7 +42,7 @@ export default defineConfig({
 
 GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it. In CI, [cache the download](/guide/testing#continuous-integration). [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages carry.
 
-Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and every other library in `libraries` still comes from there.
+Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and a library in `libraries` that it does not have still comes from there.
 
 ### GTK from the system
 

@@ -1,4 +1,5 @@
 import type { FutureOptions } from "@gtkx/config";
+import { resolveTypelibPath } from "@gtkx/config/internal";
 import type { PrimitiveCategory } from "./primitives.js";
 import type { CArrayType, HashTableType, ListType, ParseContext, TypeId } from "./type-id.js";
 import type { GirType } from "./type.js";
@@ -6,7 +7,6 @@ import { callbackFromNode } from "./callback.js";
 import { normalizeCallerAllocations } from "./caller-allocated-parameters.js";
 import { inferNamespaceClosures } from "./closure-convention.js";
 import { markInstancelessFundamentals } from "./fundamental-instances.js";
-import { resolveTypelibPath } from "./gir-path.js";
 import { getNamespace, locateGirFile } from "./libraries.js";
 import {
     createNamespaceShell,

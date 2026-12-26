@@ -125,8 +125,8 @@ install. The app does not need those files, so `cleanup` removes them from the p
 
 ### Libraries an AppImage needs
 
-Publish what an AppImage needs from the host alongside it: every library in `libraries` beyond GTK and libadwaita, those
-that a native addon links and, without Glitter, GTK and libadwaita as well. An AppImage with Glitter also needs the
+Publish what an AppImage needs from the host alongside it: every library in `libraries` that Glitter does not have,
+those that a native addon links and, without Glitter, GTK and libadwaita. An AppImage with Glitter also needs the
 libraries below, which desktop installations have. A host without a desktop needs their packages, named here as on
 Debian:
 
@@ -136,6 +136,8 @@ Debian:
 | Graphics         | `libepoxy0`, `libvulkan1`, `libegl1`, `libgles2`                                                                                                                            |
 | X11 and input    | `libx11-6`, `libxi6`, `libxext6`, `libxcursor1`, `libxdamage1`, `libxfixes3`, `libxrandr2`, `libxinerama1`, `libxrender1`, `libxcb-render0`, `libxcb-shm0`, `libxkbcommon0` |
 | Images and fonts | `libgdk-pixbuf-2.0-0`, `libpng16-16`, `libfontconfig1`, `fontconfig-config`, `shared-mime-info`                                                                             |
+| VTE              | `libgnutls30`, `libsystemd0`                                                                                                                                                |
+| libshumate       | `glib-networking`, `libsqlite3-0`, `libnghttp2-14`, `libpsl5`                                                                                                               |
 | Printing, system | `libcups2`, `libmount1`, `libselinux1`, `zlib1g`                                                                                                                            |
 | Icons, settings  | `hicolor-icon-theme`, `adwaita-icon-theme`, `gsettings-desktop-schemas`                                                                                                     |
 

@@ -3,12 +3,14 @@ import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, UserConfig } from "vite";
 import { discoverGirNamespaces, resolveStore } from "@gtkx/codegen";
 import { resolveProjectGirPath, storeViewDir } from "@gtkx/codegen/internal";
-import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
+import { createConfigLoader, resolveGlitterVersion, viteProjectRoot } from "@gtkx/config/internal";
+import { GLITTER_LIBRARIES } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 type ProjectSettings = {
     girPath: string[];
+    libraries: string[];
     isCodegenDisabled: boolean;
 };
 
@@ -32,8 +34,11 @@ const DEFAULT_LIBRARY_NAMESPACES: Set<string> = new Set(["adw", "gtk"]);
 const loadProjectSettings = async (state: PluginState): Promise<ProjectSettings> => {
     if (state.settings === null) {
         const { config } = await state.loadConfig.load(state.root);
+        const girPath = await resolveProjectGirPath(config, state.root);
+        const glitterLibraries = resolveGlitterVersion(config) === null ? [] : GLITTER_LIBRARIES;
         state.settings = {
-            girPath: await resolveProjectGirPath(config, state.root),
+            girPath,
+            libraries: [...glitterLibraries, ...discoverGirNamespaces(girPath)],
             isCodegenDisabled: config.codegen === false,
         };
     }
@@ -43,8 +48,8 @@ const loadProjectSettings = async (state: PluginState): Promise<ProjectSettings>
 
 const getNamespace = (identifier: string): string => identifier.slice(0, identifier.indexOf("-")).toLowerCase();
 
-const findGirIdentifier = (girPath: string[], namespace: string): string | undefined =>
-    discoverGirNamespaces(girPath).find((identifier) => getNamespace(identifier) === namespace);
+const findGirIdentifier = ({ libraries }: ProjectSettings, namespace: string): string | undefined =>
+    libraries.find((identifier) => getNamespace(identifier) === namespace);
 
 const parseGeneratedModule = (source: string, importer: string | undefined): GeneratedModule | null => {
     const matched = GENERATED_MODULE_PATTERN.exec(source);
@@ -99,13 +104,13 @@ const unreachableStoreError = (generated: GeneratedModule, options: StoreOptions
     );
 };
 
-const undeclaredLibraryError = (source: string, namespace: string, girPath: string[]): Error => {
-    const identifier = findGirIdentifier(girPath, namespace);
+const undeclaredLibraryError = (source: string, namespace: string, settings: ProjectSettings): Error => {
+    const identifier = findGirIdentifier(settings, namespace);
 
     if (identifier === undefined) {
         return new Error(
             `Cannot resolve "${source}": the binding store has no "${namespace}" module, and no ` +
-                `GIR data for it was found in [${girPath.join(", ")}]. If "${namespace}" is a library, install ` +
+                `GIR data for it was found in [${settings.girPath.join(", ")}]. If "${namespace}" is a library, install ` +
                 "its gobject-introspection data package. Adw-1 is bound by default and pulls in Gtk-4.0; add only other " +
                 "GIR identifiers to `libraries` in gtkx.config.ts. Otherwise run gtkx codegen to regenerate the store.",
         );
@@ -124,8 +129,8 @@ const undeclaredLibraryError = (source: string, namespace: string, girPath: stri
     );
 };
 
-const reusedStoreError = (source: string, namespace: string, girPath: string[]): Error => {
-    const identifier = findGirIdentifier(girPath, namespace) ?? namespace;
+const reusedStoreError = (source: string, namespace: string, settings: ProjectSettings): Error => {
+    const identifier = findGirIdentifier(settings, namespace) ?? namespace;
     const remedy = DEFAULT_LIBRARY_NAMESPACES.has(namespace)
         ? "Run gtkx codegen in the project that generates the binding store"
         : `Add "${identifier}" to \`libraries\` in the project that generates the binding store and run gtkx codegen there`;
@@ -137,8 +142,8 @@ const reusedStoreError = (source: string, namespace: string, girPath: string[]):
     );
 };
 
-const unsharedLibraryError = (generated: GeneratedModule, girPath: string[]): Error => {
-    const identifier = findGirIdentifier(girPath, generated.namespace) ?? generated.namespace;
+const unsharedLibraryError = (generated: GeneratedModule, settings: ProjectSettings): Error => {
+    const identifier = findGirIdentifier(settings, generated.namespace) ?? generated.namespace;
 
     return new Error(
         `Cannot resolve "${generated.source}" from ${generated.importer}: "${identifier}" is not in this ` +
@@ -167,17 +172,15 @@ const unavailableModuleError = async (
     const exportKey = `./${generated.namespace}`;
 
     if (options === null || !hasStoreModule(options.storeDir, exportKey)) {
-        const { girPath, isCodegenDisabled } = await loadProjectSettings(state);
+        const settings = await loadProjectSettings(state);
 
-        return isCodegenDisabled
-            ? reusedStoreError(generated.source, generated.namespace, girPath)
-            : undeclaredLibraryError(generated.source, generated.namespace, girPath);
+        return settings.isCodegenDisabled
+            ? reusedStoreError(generated.source, generated.namespace, settings)
+            : undeclaredLibraryError(generated.source, generated.namespace, settings);
     }
 
     if (isOutsideView(state.root, options, generated.namespace)) {
-        const { girPath } = await loadProjectSettings(state);
-
-        return unsharedLibraryError(generated, girPath);
+        return unsharedLibraryError(generated, await loadProjectSettings(state));
     }
 
     return resolverError ?? unreachableStoreError(generated, options);

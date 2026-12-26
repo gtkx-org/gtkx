@@ -1078,7 +1078,7 @@ describe("gtkx build", () => {
             readdirSync(dir, { recursive: true, encoding: "utf8" })
                 .toSorted()
                 .map((path) => [path, statSync(join(dir, path)).mode]);
-        using project = createProject({ future: { v3UseGlitter: true } });
+        using project = createProject({ libraries: ["GtkSource-5"], future: { v3UseGlitter: true } });
         using moved = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-glitter-"));
         linkWorkspaceBindings(project.root);
         project.write(
@@ -1087,7 +1087,9 @@ describe("gtkx build", () => {
             import { readFileSync } from "node:fs";
             Adw.getMajorVersion();
             const maps = readFileSync("/proc/self/maps", "utf8");
-            export const libraries = [...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1)\\.so\\S*/g))].sort();`,
+            export const libraries = [
+                ...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1|gtksourceview-5)\\.so\\S*/g)),
+            ].sort();`,
         );
         project.write("src/child.ts", 'import { libraries } from "./libraries.ts";\nprocess.send?.(libraries);');
         project.write(
@@ -1126,13 +1128,15 @@ describe("gtkx build", () => {
                 timeout: 30_000,
             });
 
-            const libraries = [join(dist, "glitter/lib/libadwaita-1.so.0"), join(dist, "glitter/lib/libgtk-4.so.1")];
+            const libraries = ["libadwaita-1.so.0", "libgtk-4.so.1", "libgtksourceview-5.so.0"].map((name) =>
+                join(dist, "glitter/lib", name),
+            );
             expect(JSON.parse(stdout)).toEqual({ app: libraries, child: libraries, worker: libraries });
         } finally {
             stopDisplay();
         }
         expect(fileModes(join(dist, "glitter"))).toEqual(
-            fileModes(await resolveGlitter(GLITTER_VERSION, process.arch)),
+            fileModes(await resolveGlitter(GLITTER_VERSION, process.arch, ["GtkSource-5"])),
         );
     });
 

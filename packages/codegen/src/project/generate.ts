@@ -3,6 +3,7 @@ import {
     resolveControlledProps,
     resolveElementComponents,
     resolveElementProps,
+    resolveGirDirs,
     resolveLazyElements,
     resolveOmittedProps,
 } from "@gtkx/config/internal";
@@ -50,7 +51,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
 
     const result = await runCodegen({
         libraries,
-        girPath,
+        girPath: resolveGirDirs(config.girPath, options.cwd, config.future),
         gi: {
             storeDir: store.giStoreDir,
             linkDir: store.giLinkDir,
@@ -71,6 +72,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
         configFile: options.configFile,
         ...userElementOptions(config, options.cwd),
         future: config.future,
+        glitter: config.glitter,
         isForced: options.isForced === true,
         isSharingForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,

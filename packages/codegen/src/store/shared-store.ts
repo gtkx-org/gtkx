@@ -1,4 +1,4 @@
-import { sortStrings } from "@gtkx/utils";
+import { GLITTER_VERSION, sortStrings } from "@gtkx/utils";
 import { configCandidatePaths } from "@gtkx/config/internal";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -14,6 +14,7 @@ const sharedProjectSchema = z.object({
     configFile: z.string().optional(),
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
+    glitterVersion: z.string().nullable(),
     future: z.record(z.enum(BINDING_FLAGS), z.boolean()),
     jsx: z.string().nullable(),
 });
@@ -79,7 +80,11 @@ const describeDifference = (project: SharedProject, required: SharedProject): st
     }
 
     if (JSON.stringify(required.girPath) !== JSON.stringify(project.girPath)) {
-        return "the projects search different GIR directories (`girPath` or `glitter.version`)";
+        return "the projects search different GIR directories (`girPath`)";
+    }
+
+    if ((required.glitterVersion ?? GLITTER_VERSION) !== (project.glitterVersion ?? GLITTER_VERSION)) {
+        return "the projects use different releases of Glitter (`glitter.version`)";
     }
 
     if ((required.jsx === null) !== (project.jsx === null)) {
@@ -102,9 +107,9 @@ type SharedStore = { libraries: string[]; projects: [string, SharedProject][] };
  * while it still resolves the store.
  *
  * @param isForced Leaves out the other projects whose requirements conflict instead of failing.
- * @throws If another project that shares the store needs a different GIR search path, `future` flag that changes
- * the bindings, element configuration or React support, or binds another version of a namespace, unless `isForced`
- * is set.
+ * @throws If another project that shares the store needs a different GIR search path, release of Glitter, `future` flag
+ * that changes the bindings, element configuration or React support, or binds another version of a namespace, unless
+ * `isForced` is set.
  */
 const shareStore = (
     storeDir: string,

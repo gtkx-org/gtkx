@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { sortStrings } from "./array/index.ts";
 import { cacheRoot } from "./cache-root.ts";
 import { cachedDigest, cacheDir, type DigestRequest, downloadFile, publishedDigest } from "./download.ts";
 import { type ExternalTool, missingToolLines, resolveExecutable, tryResolveExecutable } from "./process/index.ts";
@@ -20,14 +21,30 @@ type GlitterArchive = {
 };
 
 /** The release of Glitter that GTKX pins. */
-const GLITTER_VERSION = "50.26";
+const GLITTER_VERSION = "50.30";
 
 const GLITTER_DIGESTS: Record<string, string> = {
-    "linux-arm64": "a43937267d292e28090d156b7845c4caf5712ebb1d98e583c2389b717c2a03f1",
-    "linux-arm64-gir": "62986c7b68e589a24ce69f9c4e7466fd314dd05a9805aaf3a9cddfeca70746b5",
-    "linux-x64": "bc9e23941b288af937548ea426e47e5755d56644e2423497ad130be74818f547",
-    "linux-x64-gir": "0dae92137ff24cd69ae919283cf3c1ad4dfcdf79684879caab2387be8da98a51",
+    "linux-arm64": "b0f87c1a832af7b0e4c16f28c9f63f6c6ec5b8b368a3c21f72efcd52c27978cb",
+    "linux-arm64-gir": "032713ea27c26e53bd834ee12c8b12f28e201d8b369e5886b83a4d5fdfc3ec98",
+    "linux-arm64-gtksourceview": "06aa025140915f3576b8b99e4b339b80f9cac8fb117b65acb12319d96cc7b48e",
+    "linux-arm64-libshumate": "e419543d374a82772965b669e99fda76e605b2b9f1b14cb7266ec4ac320d3e38",
+    "linux-arm64-vte": "5d34da49f93ea17ffb32e3fa2965ac9870518387c738a5520ec21011dd806844",
+    "linux-x64": "bf088d119af5d21a58f14594508b2931638537e14a762f91e4c3406231eee694",
+    "linux-x64-gir": "5ecf738c0e2ae2dfe16cb06bf6f1ad429f21f0c0b4d46346b3e70a7937be5c32",
+    "linux-x64-gtksourceview": "5ff058a99722971154c979c68352916c00aa97e8e1069af9f6723a4c73e027ed",
+    "linux-x64-libshumate": "a1cd90c43bfafd21bd1c956aee0bffbbfa07d4c023b099b7dccdbfab56e9473d",
+    "linux-x64-vte": "135a87278ac0fd6c2014a4ed4026b703598ba14c68a651b40149073454943096",
 };
+
+/** The GIR libraries that a release has in archives of their own, each with the name at the end of its archive's. */
+const LIBRARY_ARCHIVES: Record<string, string> = {
+    "GtkSource-5": "gtksourceview",
+    "Shumate-1.0": "libshumate",
+    "Vte-3.91": "vte",
+};
+
+/** The GIR libraries that Glitter has besides those of GTK and libadwaita, for a project that uses them. */
+const GLITTER_LIBRARIES: string[] = Object.keys(LIBRARY_ARCHIVES);
 
 const RELEASES_URL = "https://github.com/gtkx-org/glitter/releases/download";
 
@@ -45,6 +62,14 @@ const pinnedDigestFor = (platform: string): string => {
 
     return digest;
 };
+
+const libraryArchivesFor = (libraries: string[]): string[] =>
+    sortStrings(new Set(libraries.flatMap((library) => LIBRARY_ARCHIVES[library] ?? [])));
+
+const platformsFor = (arch: string, libraries: string[]): string[] => [
+    `linux-${arch}`,
+    ...libraryArchivesFor(libraries).map((archive) => `linux-${arch}-${archive}`),
+];
 
 const releaseUrl = (version: string, assetName: string): string => `${RELEASES_URL}/${version}/${assetName}`;
 
@@ -97,12 +122,18 @@ const assertUnpackTools = (): void => {
     }
 };
 
-const unpackArchive = (archive: string, dest: string): void => {
+const unpackArchives = (archives: string[], dest: string): void => {
     const staging = mkdtempSync(`${dest}-`);
+    const folder = join(staging, basename(dest));
 
     try {
-        execFileSync(resolveExecutable("tar"), ["-xJf", archive, "-C", staging]);
-        renameSync(join(staging, basename(dest)), dest);
+        mkdirSync(folder);
+
+        for (const archive of archives) {
+            execFileSync(resolveExecutable("tar"), ["-xJf", archive, "-C", folder, "--strip-components=1"]);
+        }
+
+        renameSync(folder, dest);
     } catch (error) {
         const didAnotherProcessUnpack = existsSync(dest);
 
@@ -114,12 +145,15 @@ const unpackArchive = (archive: string, dest: string): void => {
     }
 };
 
-const resolveArchive = async (version: string, platform: string): Promise<string> => {
-    const unpacked = unpackedPath(version, platform);
+const resolveArchives = async (version: string, platforms: string[], name: string): Promise<string> => {
+    const unpacked = unpackedPath(version, name);
 
     if (!existsSync(unpacked)) {
         assertUnpackTools();
-        unpackArchive(await downloadArchive(version, platform, `${unpacked}.tar.xz`), unpacked);
+        const archives = platforms.map((platform) =>
+            downloadArchive(version, platform, `${unpackedPath(version, platform)}.tar.xz`),
+        );
+        unpackArchives(await Promise.all(archives), unpacked);
     }
 
     return unpacked;
@@ -130,24 +164,37 @@ const resolveArchive = async (version: string, platform: string): Promise<string
  * it into the cache, and later ones need no network. The download is checked against the digest that GTKX pins, or for
  * a release other than {@link GLITTER_VERSION} against the one that the release publishes.
  *
+ * Processes load every library that the folder holds, so each set of libraries has a folder of its own.
+ *
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
+ * @param libraries - The GIR libraries that a project uses. The folder also holds those that {@link GLITTER_LIBRARIES}
+ * names, with their GIR files in `share/gir-1.0`.
  * @returns The folder that holds `glitter.node`, `depends.json` and the libraries in `lib`.
  * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
  * `xz` is not installed.
  */
-const resolveGlitter = (version: string, arch: string): Promise<string> => resolveArchive(version, `linux-${arch}`);
+const resolveGlitter = (version: string, arch: string, libraries: string[] = []): Promise<string> =>
+    resolveArchives(
+        version,
+        platformsFor(arch, libraries),
+        [`linux-${arch}`, ...libraryArchivesFor(libraries)].join("-"),
+    );
 
 /**
- * Finds the GIR files of a release of Glitter for the architecture of this machine, as {@link resolveGlitter} finds
- * its libraries.
+ * Finds the GIR files of GTK, libadwaita and the libraries they need in a release of Glitter for the architecture of
+ * this machine, as {@link resolveGlitter} finds the libraries.
  *
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @returns The folder that holds the GIR files.
  * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
  * `xz` is not installed.
  */
-const resolveGlitterGir = (version: string): Promise<string> => resolveArchive(version, `linux-${process.arch}-gir`);
+const resolveGlitterGir = (version: string): Promise<string> => {
+    const platform = `linux-${process.arch}-gir`;
+
+    return resolveArchives(version, [platform], platform);
+};
 
 /**
  * Finds the archives with which {@link resolveGlitter} and {@link resolveGlitterGir} need no network on a machine of one
@@ -155,15 +202,19 @@ const resolveGlitterGir = (version: string): Promise<string> => resolveArchive(v
  *
  * @param version - The release, such as {@link GLITTER_VERSION}.
  * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
+ * @param libraries - The GIR libraries that the project uses.
  * @throws If the digest of an archive cannot be downloaded, or the release has no build for the architecture.
  */
-const resolveGlitterArchives = (version: string, arch: string): Promise<GlitterArchive[]> =>
-    Promise.all([`linux-${arch}`, `linux-${arch}-gir`].map((platform) => describeArchive(version, platform)));
+const resolveGlitterArchives = (version: string, arch: string, libraries: string[] = []): Promise<GlitterArchive[]> =>
+    Promise.all(
+        [...platformsFor(arch, libraries), `linux-${arch}-gir`].map((platform) => describeArchive(version, platform)),
+    );
 
 /** The address of the sources of a release of Glitter, with its patches and the scripts that build it. */
 const glitterSourcesUrl = (version: string): string => releaseUrl(version, `glitter-${version}-sources.tar`);
 
 export {
+    GLITTER_LIBRARIES,
     GLITTER_VERSION,
     type GlitterArchive,
     glitterSourcesUrl,

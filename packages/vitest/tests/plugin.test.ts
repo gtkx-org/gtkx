@@ -322,7 +322,21 @@ describe("headless Vitest integration", () => {
         writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
         writeFileSync(
             join(directory.path, "gtkx.config.ts"),
-            "export default { codegen: false, future: { v3UseGlitter: true } };",
+            `export default {
+                codegen: false,
+                libraries: ["Speller-1.0"],
+                girPath: ["gir"],
+                future: { v3UseGlitter: true },
+            };`,
+        );
+        mkdirSync(join(directory.path, "gir"));
+        writeFileSync(
+            join(directory.path, "gir/Speller-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0">
+               <include name="GtkSource" version="5"/>
+               <namespace name="Speller" version="1.0"/>
+             </repository>`,
         );
         writeFileSync(
             join(directory.path, "vitest.config.mjs"),
@@ -333,7 +347,7 @@ describe("headless Vitest integration", () => {
             join(directory.path, "libraries.mjs"),
             `import { readFileSync } from "node:fs";
             const maps = readFileSync("/proc/self/maps", "utf8");
-            export const libraries = [...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1)\\.so\\S*/g))].sort();`,
+            export const libraries = [...new Set(maps.match(/\\/\\S*lib(?:gtk-4|adwaita-1|gtksourceview-5)\\.so\\S*/g))].sort();`,
         );
         writeFileSync(
             join(directory.path, "child.mjs"),
@@ -363,8 +377,10 @@ describe("headless Vitest integration", () => {
         } finally {
             await runner.close();
         }
-        const glitter = realpathSync(await resolveGlitter(GLITTER_VERSION, process.arch));
-        const libraries = [join(glitter, "lib/libadwaita-1.so.0"), join(glitter, "lib/libgtk-4.so.1")];
+        const glitter = realpathSync(await resolveGlitter(GLITTER_VERSION, process.arch, ["GtkSource-5"]));
+        const libraries = ["libadwaita-1.so.0", "libgtk-4.so.1", "libgtksourceview-5.so.0"].map((name) =>
+            join(glitter, "lib", name),
+        );
         expect(JSON.parse(readFileSync(join(directory.path, "libraries.json"), "utf8"))).toEqual({
             worker: libraries,
             child: libraries,

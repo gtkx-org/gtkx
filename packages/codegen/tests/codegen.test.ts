@@ -630,6 +630,37 @@ const runUnbound = (cwd: string): unknown =>
         ),
     );
 
+/** Writes a GIR file that includes another library and has a function that no library of the system has. */
+const writeProgramGir = (dir: string, library: string, include: string): void => {
+    const [name = "", version = ""] = library.split("-");
+    const [includedName = "", includedVersion = ""] = include.split("-");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+        join(dir, `${library}.gir`),
+        `<?xml version="1.0"?>
+         <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+           xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+           <include name="${includedName}" version="${includedVersion}"/>
+           <namespace name="${name}" version="${version}" shared-library="libglib-2.0.so.0"
+             c:identifier-prefixes="${name}" c:symbol-prefixes="${name.toLowerCase()}">
+             <function name="get_glitter_name" c:identifier="g_get_prgname">
+               <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+             </function>
+           </namespace>
+         </repository>`,
+    );
+};
+
+const writeGlitterGir = (cache: string, version: string, folder: string, libraries: string[]): void => {
+    for (const library of libraries) {
+        writeProgramGir(
+            join(cache, "gtkx/glitter", version, `glitter-${version}-linux-${process.arch}-${folder}`),
+            library,
+            "GLib-2.0",
+        );
+    }
+};
+
 describe("generated bindings", () => {
     it("generates MatchInfo consumers through regex methods and callbacks", async () => {
         using directory = createProject();
@@ -9826,6 +9857,73 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, source)).toEqual([]);
         await generate(false);
         expect(diagnostics(directory.path, source)).not.toEqual([]);
+    });
+
+    it("binds the listed libraries that Glitter has from its GIR files, also for projects that list different ones", async () => {
+        using directory = createProject();
+        const consumer = createNestedProject(join(directory.path, "consumer"));
+        const cache = join(directory.path, "cache");
+        writeGlitterGir(cache, "50.99", "gir", ["Adw-1"]);
+        writeGlitterGir(cache, "50.99", "gtksourceview/share/gir-1.0", ["GtkSource-5"]);
+        writeGlitterGir(cache, "50.99", "vte/share/gir-1.0", ["Vte-3.91"]);
+        writeGlitterGir(cache, "50.99", "gtksourceview-vte/share/gir-1.0", ["GtkSource-5", "Vte-3.91"]);
+        vi.stubEnv("XDG_CACHE_HOME", cache);
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+
+        const config = { glitter: { version: "50.99" }, future: { v3UseGlitter: true } };
+        await generateBindings({ cwd: directory.path, config: { ...config, libraries: ["GtkSource-5"] } });
+        await generateBindings({ cwd: consumer, config: { ...config, libraries: ["Vte-3.91"] } });
+        const { gi } = resolveStore(directory.path);
+        for (const module of ["gtksource", "vte"]) {
+            expect(readFileSync(join(gi.linkDir, module, `${module}.d.ts`), "utf8")).toContain("getGlitterName");
+        }
+    });
+
+    it("binds a library that Glitter has from its GIR files for a project that reaches it through others", async () => {
+        using directory = createProject();
+        const cache = join(directory.path, "cache");
+        writeGlitterGir(cache, "50.99", "gir", ["Adw-1"]);
+        writeGlitterGir(cache, "50.99", "gtksourceview/share/gir-1.0", ["GtkSource-5"]);
+        writeProgramGir(join(directory.path, "gir"), "Editor-1.0", "Speller-1.0");
+        writeProgramGir(join(directory.path, "gir"), "Speller-1.0", "GtkSource-5");
+        vi.stubEnv("XDG_CACHE_HOME", cache);
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+
+        await generateBindings({
+            cwd: directory.path,
+            config: {
+                libraries: ["Editor-1.0"],
+                girPath: ["gir"],
+                glitter: { version: "50.99" },
+                future: { v3UseGlitter: true },
+            },
+        });
+        const { gi } = resolveStore(directory.path);
+        expect(readFileSync(join(gi.linkDir, "gtksource/gtksource.d.ts"), "utf8")).toContain("getGlitterName");
+    });
+
+    it("shares the store between projects on one release of Glitter, wherever each found it", async () => {
+        using directory = createProject();
+        const consumer = createNestedProject(join(directory.path, "consumer"));
+        const [cache, movedCache] = [join(directory.path, "cache"), join(directory.path, "moved-cache")];
+        writeGlitterGir(cache, "50.99", "gir", ["Adw-1"]);
+        writeGlitterGir(movedCache, "50.99", "gir", ["Adw-1"]);
+        writeGlitterGir(movedCache, "50.98", "gir", ["Adw-1"]);
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+
+        const generate = (cwd: string, version: string) =>
+            generateBindings({ cwd, config: { glitter: { version }, future: { v3UseGlitter: true } } });
+        vi.stubEnv("XDG_CACHE_HOME", cache);
+        await generate(directory.path, "50.99");
+        vi.stubEnv("XDG_CACHE_HOME", movedCache);
+        await generate(consumer, "50.99");
+        await expect(generate(consumer, "50.98")).rejects.toThrow();
     });
 
     it("needs a pkg-config that knows GObject Introspection only without future.v3UseGlitter", async () => {
