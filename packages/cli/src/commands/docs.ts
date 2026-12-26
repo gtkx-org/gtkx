@@ -19,7 +19,7 @@ const docs = defineCommand({
     meta: {
         name: "docs",
         description:
-            "Generate markdown reference pages for the JSX elements of the GIR libraries declared in gtkx.config.ts",
+            "Generate markdown reference pages for the JSX elements of GTK, libadwaita and the libraries in gtkx.config.ts",
     },
     args: {
         out: {

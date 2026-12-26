@@ -130,7 +130,7 @@ Generates the project's bindings, translation catalogs and TypeScript declaratio
 
 ## `gtkx docs`
 
-Writes Markdown reference pages for the JSX elements of the libraries in `gtkx.config.ts`. See [Element reference](/guide/jsx-elements#element-reference).
+Writes Markdown reference pages for the JSX elements of GTK, libadwaita and the libraries in `gtkx.config.ts`. See [Element reference](/guide/jsx-elements#element-reference).
 
 <!--@include: @/.vitepress/cli/gtkx-docs.md-->
 
