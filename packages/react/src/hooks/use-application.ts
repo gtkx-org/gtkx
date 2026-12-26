@@ -5,6 +5,8 @@ const ApplicationContext: Context<Gtk.Application | null> = createContext<Gtk.Ap
 
 /**
  * Returns the `Gtk.Application` provided by the nearest application element, normally `AdwApplication`.
+ *
+ * @throws When no application element is rendered above.
  */
 const useApplication = (): Gtk.Application => {
     const context = use(ApplicationContext);

@@ -1,19 +1,38 @@
 ---
 title: "Controlled Props"
-description: "Keep the props users edit at the value the app renders with the v3ControlledRestore future flag."
+description: "Hold the values users edit in React state, give them a starting value, and keep them at what the app renders with the v3ControlledRestore future flag."
 ---
 
 # Controlled Props
 
-The `v3ControlledRestore` [future flag](/guide/configuration-and-codegen#future-flags) keeps props that hold state the user edits at the value the app renders, as React DOM does for a controlled input. It will become the default in the next major version.
+Some props hold a value that the user changes too, such as the `text` of an entry or the `active` of a switch. Your app holds such a value in state, or gives the widget a starting value and leaves the rest to the user.
+
+## Hold a value or give it a start
+
+To hold the value, render it from state and update the state in the handler that reports the change:
+
+```tsx
+<GtkEntry text={name} onChanged={(entry) => setName(entry.getText())} />
+```
+
+The handler can also uppercase or format the text, and the field keeps its cursor.
+
+Each prop that the user edits has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM:
+
+```tsx
+<GtkEntry
+    defaultText="Untitled"
+    onActivate={(entry) => rename(entry.getText())}
+/>
+```
+
+A `GtkTextView` takes its text through a `GtkTextBuffer`, with the same `text` and `defaultText`. [Text Editing](/guide/text-editing#choose-who-owns-the-text) helps you choose between them for an editor.
 
 ## Restoring the rendered value
 
-<span id="covered-props"></span><span id="text-buffers-and-undo"></span>When the user, or GTK itself, changes the value of [a prop the flag covers](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3controlledrestore), GTKX restores the rendered value before the next frame, unless a handler renders the new value or another one, such as uppercased text. Rendering the element again also resets a widget that holds another value. Leaving the prop out, or passing `undefined`, leaves the value to the widget; removing the prop keeps the value the widget holds.
+A handler that refuses what the user typed, such as a letter in a field for digits, renders the same value as before, so GTKX writes nothing and the letter stays. The `v3ControlledRestore` [future flag](/guide/configuration-and-codegen#future-flags) keeps the field at the value the app renders, as React DOM does for a controlled input. It will become the default in the next major version.
 
-Props that GTKX adds to a widget, such as `selectedIndex` on `GtkListBox` and `GtkFlowBox` and `page` on `AdwCarousel`, return to the rendered value with or without the flag.
-
-The flag covers the `text` prop of a text buffer, but not text given to the buffer [as children](/guide/jsx-elements#text-tags), because GTK cannot take back a child anchor that the user deleted. That text stays as the user edits it, even when a handler refuses the edit, until the app renders different text.
+<span id="covered-props"></span><span id="text-buffers-and-undo"></span>When the user, or GTK itself, changes the value of [a prop the flag covers](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3controlledrestore), GTKX restores the rendered value before the next frame, unless a handler renders the new value or another one, such as uppercased text. Leaving the prop out, or passing `undefined`, leaves the value to the widget. <span id="declaring-controlled-props"></span>For a widget of another library, [declare the props](/guide/advanced-elements#custom-props) that the flag should cover.
 
 ## Updating from a handler
 
@@ -21,25 +40,4 @@ Render the new value while the handler runs. An update made later, after an `awa
 
 ## Windows, popovers and menus
 
-The flag also covers `visible` on windows and popovers and `active` on `GtkMenuButton`. GTKX refuses every close request of a window given `visible`, including one from `close()`, once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`. That hides it without destroying it: it stays one of the application's windows and keeps the app running, and `visible={true}` shows it again. GTKX refuses after GTK's default handler, so a handler connected to run after it, as `useSignal` does with `isAfter: true`, never sees the close; handle it in `onCloseRequest` or a handler connected without `isAfter`.
-
-A window that passes `visible` without setting it to `false` from `onCloseRequest` can no longer be closed by the user. [Closing](/guide/modals-and-portals#closing) lists the handler that answers each close.
-
-## Declaring controlled props
-
-GTKX knows the controlled props of GTK and Adwaita widgets. For a prop it does not cover, such as one on a widget from another library, declare it under the widget's GLib type name in `gtkx.config.ts`, with the signal the widget emits when the user changes it:
-
-```ts
-import { defineConfig } from "@gtkx/config";
-
-export default defineConfig({
-    applicationId: "com.example.App",
-    elements: {
-        config: {
-            GtkScaleButton: { controlledProps: { value: { signal: "value-changed" } } },
-        },
-    },
-});
-```
-
-The prop then works as a built-in one: subtypes inherit it, codegen gives the element its `default*` prop, here `defaultValue`, and the flag restores its rendered value. An entry for a prop that GTKX already covers replaces the built-in one. Codegen fails when the type has no property by that name that can be written after construction, or lacks a signal or prop the entry names. [`ControlledProp`](/reference/@gtkx/config/index/type-aliases/ControlledProp) describes the other fields, such as `reportedBy` for further signals that report the same change.
+The flag also covers `visible` on windows and popovers and `active` on `GtkMenuButton`. A window given `visible` stays open until the app renders `visible={false}`, so set it from `onCloseRequest`. That hides the window and keeps the app running. [Closing](/guide/modals-and-portals#closing) lists the handler that answers each close.

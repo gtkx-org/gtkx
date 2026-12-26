@@ -413,16 +413,17 @@ type FutureOptions = {
      * a prop out, or passing `undefined`, leaves the value to the widget.
      *
      * The flag covers `text` on editable widgets, such as `GtkEntry`, `AdwEntryRow` and `GtkSpinButton`, and on text
-     * buffers, such as `GtkTextBuffer` and `GtkSourceBuffer`; `active` on `GtkCheckButton`, `GtkToggleButton`,
-     * `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`, `GtkAdjustment` and `AdwSpinRow`;
-     * `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`; `expanded` on `GtkExpander` and `AdwExpanderRow`;
-     * `enableExpansion` on `AdwExpanderRow`; `page` on `GtkNotebook`; `visiblePageName` on `AdwPreferencesDialog` and
-     * `AdwPreferencesWindow`; `position` on `GtkPaned`; `date` on `GtkCalendar`; `rgba` on `GtkColorDialogButton`;
-     * `fontDesc`, `fontFeatures` and `language` on `GtkFontDialogButton`; and `visible` on windows and popovers, but not
-     * on Adwaita dialogs, which are widgets. A `value` on the adjustment of a scrolled window therefore fixes its scroll
-     * position. A pane's `position` stays within the range its size allows: a position out of reach settles on the
-     * nearest one the pane accepts, and the pane returns to the rendered position once it has room. A calendar changes
-     * its `date` when the user turns to another month too, which `onNotifyDate` reports and `onDaySelected` does not.
+     * buffers, such as `GtkTextBuffer` and `GtkSourceBuffer`, but not text given to a buffer as children; `active` on
+     * `GtkCheckButton`, `GtkToggleButton`, `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`,
+     * `GtkAdjustment` and `AdwSpinRow`; `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`; `expanded` on
+     * `GtkExpander` and `AdwExpanderRow`; `enableExpansion` on `AdwExpanderRow`; `page` on `GtkNotebook`;
+     * `visiblePageName` on `AdwPreferencesDialog` and `AdwPreferencesWindow`; `position` on `GtkPaned`; `date` on
+     * `GtkCalendar`; `rgba` on `GtkColorDialogButton`; `fontDesc`, `fontFeatures` and `language` on
+     * `GtkFontDialogButton`; and `visible` on windows and popovers, but not on Adwaita dialogs, which are widgets. A
+     * `value` on the adjustment of a scrolled window therefore fixes its scroll position. A pane's `position` stays
+     * within the range its size allows: a position out of reach settles on the nearest one the pane accepts, and the
+     * pane returns to the rendered position once it has room. A calendar changes its `date` when the user turns to
+     * another month too, which `onNotifyDate` reports and `onDaySelected` does not.
      *
      * In `@gtkx/components`, leaving `selectedIds` or `expandedIds` out of `ListView`, `GridView` and `ColumnView`
      * leaves the selection or the expansion to the user, as leaving `selectedId` out of `DropDown` does.
@@ -431,9 +432,11 @@ type FutureOptions = {
      * or shows text the handler transformed, belongs to that edit, so one undo takes back both. An undo of an edit that
      * GTKX restored changes nothing. Text the app renders on its own, such as a newly opened file, replaces the history.
      *
-     * GTKX refuses the close request of a window given `visible`; an `onCloseRequest` handler that returns `true`
-     * still keeps the window as it is, and once `visible` is removed, the window closes. With `hideOnClose`, GTK hides
-     * the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`.
+     * GTKX refuses the close request of a window given `visible`; an `onCloseRequest` handler that returns `true` still
+     * keeps the window as it is, and once `visible` is removed, the window closes. The refusal comes after GTK's
+     * default handler, so a handler that `useSignal` connects with `isAfter` never sees the request. With
+     * `hideOnClose`, GTK hides the window before GTKX can refuse the close, and GTKX shows it again unless the app
+     * renders `visible={false}`.
      *
      * GTK closes a popover it has no room for. GTKX opens such a popover once each time the app renders it, then leaves
      * it closed.

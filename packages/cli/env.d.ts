@@ -10,7 +10,10 @@
 /**
  * Bundles a file of any type as a GResource. Its resource path starts with the configured application ID, as
  * `/com/example/Tasks` does for `com.example.Tasks`, followed by the file's path in the project; the `applicationId`
- * prop of an application element does not change it. `?resource=/exact/path` chooses another path.
+ * prop of an application element does not change it. `?resource=/exact/path` chooses another path, such as that of the
+ * `style.css` that [Adwaita loads](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.Application.html#automatic-resources)
+ * from the application's resource base path. A stylesheet imported this way is bundled unchanged, so import each file
+ * that its `url()` and `@import` name at the matching path.
  *
  * @module
  */
@@ -111,7 +114,9 @@ declare module "*?inline" {
 }
 
 /**
- * Installs a plain stylesheet's rules globally for the app's lifetime. A CSS module (`.module.css`) is rejected.
+ * Installs a plain stylesheet's rules globally for the app's lifetime. A relative `url()` bundles the file it names as
+ * a GResource, and a relative `@import` loads that stylesheet before the file's own rules. A CSS module (`.module.css`)
+ * is rejected.
  *
  * @module
  */
