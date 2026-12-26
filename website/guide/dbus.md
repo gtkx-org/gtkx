@@ -176,7 +176,7 @@ export const exportCounter = (
 
 To export such an object while a component is mounted, call `exportCounter` from an effect and dispose the export in the cleanup.
 
-<span id="the-caller-and-file-descriptors"></span><span id="signals-to-one-client"></span>The documentation of `Gio.exportDBusObject` and `Gio.DBusImplementation`, which your editor shows, covers <span id="errors"></span>error names, the caller, file descriptors and signals to one client.
+<span id="the-caller-and-file-descriptors"></span><span id="signals-to-one-client"></span>The documentation of `Gio.exportDBusObject` and `Gio.DBusImplementation`, which your editor shows, covers <span id="errors"></span>error names, the caller and file descriptors. That of the returned object's `emitSignal` covers signals to one client.
 
 ### When D-Bus starts the app
 

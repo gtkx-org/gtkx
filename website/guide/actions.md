@@ -83,7 +83,7 @@ A string state makes a choice: each menu item or button passes its value as the 
 
 ### Actions for one widget
 
-Actions that belong to part of the window, such as a tab's context menu, go in a `GSimpleActionGroup` in that widget's `actionGroups` prop. Bind their keys with a `GtkShortcutController` on the same widget:
+Actions that belong to part of the window, such as a pane with its own context menu, go in a `GSimpleActionGroup` in that widget's `actionGroups` prop. Bind their keys with a `GtkShortcutController` on the same widget:
 
 ```tsx
 import { GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
@@ -96,7 +96,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import type { ReactNode } from "react";
 
-export const NoteTab = ({
+export const NotePane = ({
     onPin,
     onClose,
     children,

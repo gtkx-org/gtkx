@@ -66,7 +66,7 @@ export const BufferArea = () => {
 
 See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
 
-Fast Refresh keeps a realized area, so after you edit the code that `onRealize` runs, or a shader source it compiles, the area keeps drawing with the objects it built before. Add a `// @refresh reset` comment to the module that renders the area. Each edit then replaces the area.
+Fast Refresh keeps a realized area, so after you edit the code that `onRealize` runs, or a shader source it compiles, the area keeps drawing with the objects it built before. Add a `// @refresh reset` comment to the module that renders the area, and each edit replaces the area. React ignores the comment for a component that calls no hook.
 
 ## Request another frame
 

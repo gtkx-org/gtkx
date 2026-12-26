@@ -23,7 +23,7 @@ Components render native widgets, so web UI libraries that expect HTML, the DOM,
 
 ## Development tools
 
-`npm run dev` opens your app, and Fast Refresh updates the open window as you save while preserving component state. [Tests](/guide/testing) run in Vitest, find widgets by role and name, and click and type into the real native interface on a private headless display. `npm run deploy` builds Flatpak, Debian, RPM, and AppImage packages from your configuration; see [Deploying](/guide/deploying). Coding agents can inspect and drive the running app through the [MCP server](/guide/mcp).
+`npm run dev` opens your app, and Fast Refresh updates the open window as you save while preserving component state. [Tests](/guide/testing) run in Vitest, find widgets by role and name, and click and type into the real native interface on a private headless display. `npm run deploy` builds a Flatpak, and Debian, RPM, and AppImage packages when your configuration lists them; see [Deploying](/guide/deploying). Coding agents can inspect and drive the running app through the [MCP server](/guide/mcp).
 
 Libraries cover common app structure: [navigation](/guide/navigation) maps React Navigation to native page stacks, tabs, drawers, and split views; [components](/guide/components) render collections and notifications; and [forms](/guide/forms) connect native controls to React Hook Form.
 
@@ -53,7 +53,7 @@ GTKX renders declarative React components, and its native addon is written in Ru
 
 [React Native](https://reactnative.dev) builds native apps with React. Its core targets Android and iOS, and separately maintained [out-of-tree platforms](https://reactnative.dev/docs/out-of-tree-platforms) add others such as macOS and Windows; none of them renders GTK or Adwaita. Its components abstract over the differences between platforms, which makes it the better fit when one codebase must run on several of them.
 
-GTKX targets one platform and exposes all of it: every GTK and Adwaita widget and API the installed libraries provide, under its native name. If you know React Native, you will recognize [navigation](/guide/navigation), which builds on React Navigation.
+GTKX targets one platform and gives you GTK's and Adwaita's own widgets and APIs, under their native names. If you know React Native, you will recognize [navigation](/guide/navigation), which builds on React Navigation.
 
 ### gtk4-rs and Relm4
 

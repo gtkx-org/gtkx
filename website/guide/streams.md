@@ -27,11 +27,15 @@ const discard = async (output: Gio.OutputStream): Promise<void> => {
 
 const writeTo =
     (output: Gio.OutputStream) =>
-    async (chunks: AsyncIterable<Uint8Array>): Promise<void> => {
+    async (
+        chunks: AsyncIterable<Uint8Array>,
+        options?: { signal?: AbortSignal },
+    ): Promise<void> => {
         try {
             for await (const chunk of chunks) {
                 await output.writeAllAsync(chunk, GLib.PRIORITY_DEFAULT);
             }
+            options?.signal?.throwIfAborted();
         } catch (error) {
             await discard(output);
             throw error;
@@ -55,7 +59,7 @@ export const compress = async (source: Gio.File, target: Gio.File) => {
 
 Keep the `discard` step, or a copy that fails can destroy the user's file. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so the file would later be replaced with the part that was written. Closing the stream with a cancelled `Gio.Cancellable` keeps the old file. An aborted `AbortSignal` does not work here, because the call then rejects without closing the stream.
 
-Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`.
+Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`. When that stream is destroyed, Node ends the loop without an error and aborts `signal`, so `writeTo` checks it before it closes the file.
 
 ## Passing a connection to a Node library
 

@@ -81,7 +81,7 @@ The command names any system tool it misses; see [Build tools](/guide/deploying#
 
 ## Run it
 
-Install the package for your distribution, on Fedora with `sudo dnf install ./build/out/*.rpm` and on Debian or Ubuntu with `sudo apt install ./build/out/*.deb`. Notes appears in the launcher with its icon. The package is named `gtkx-notes`, which is also what you remove later. The AppImage runs without installing:
+Close the window that `npm run dev` opened, because starting the package would only activate it. Install the package for your distribution, on Fedora with `sudo dnf install ./build/out/*.rpm` and on Debian or Ubuntu with `sudo apt install ./build/out/*.deb`. Notes appears in the launcher with its icon. The package is named `gtkx-notes`, which is also what you remove later. The AppImage runs without installing:
 
 ```bash
 ./build/out/Notes-*.AppImage

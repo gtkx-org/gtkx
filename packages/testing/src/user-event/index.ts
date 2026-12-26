@@ -61,8 +61,8 @@ type UserEvent = {
      * neither does this one: an expander toggles only from its title, so click the text of its label. A click outside
      * an open autohide popover, such as a menu, closes it and reaches no widget, except that a click on a menu item
      * beside an open submenu still chooses the item. A click on a column view header replaces the sort with that
-     * column, where a real click keeps the columns sorted before as tie-breakers, because GTK offers no public way to
-     * add a column to the sort. As in Testing Library, a click that nothing handles is not an error. Under
+     * column, where a real click keeps the columns sorted before as tie-breakers, because the system's GTK offers no
+     * public way to add a column to the sort. As in Testing Library, a click that nothing handles is not an error. Under
      * `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless it is there
      * already, and stays there.
      *

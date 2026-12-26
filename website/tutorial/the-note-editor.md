@@ -68,13 +68,13 @@ The note screen looks up the note named in the route and opens it in the editor:
 
 <<< @/figures/tutorial/the-note-editor/src/screens/note-screen.tsx [src/screens/note-screen.tsx]
 
-`key={name}` gives each note its own editor: without it, opening another note would reuse the previous note's view, with its cursor and scroll position. A route that names a note the folder doesn't have shows a status page instead.
+`key={name}` gives each note its own editor: without it, the editor would keep showing the first note's text after another one is opened. A route that names a note the folder doesn't have shows a status page instead.
 
 ## Run it
 
 Save the files. The window shows the list in the sidebar and No Note Selected beside it.
 
-Click a note in the list. Its Markdown opens beside the list with syntax highlighting, in the dark scheme when the system prefers dark. Edits stay in the editor until [Save and Watch Files](/tutorial/saving-and-watching) saves them.
+Click a note in the list. Its Markdown opens beside the list with syntax highlighting, in the dark scheme when the system prefers dark. The app doesn't save edits yet, and opening another note discards them; [Save and Watch Files](/tutorial/saving-and-watching) changes that.
 
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-the-note-editor-light.png" width="720" height="480" loading="lazy" alt="The Notes window split in two: the sidebar lists five notes with Website relaunch selected, and the content pane, titled Website relaunch, shows its Markdown with highlighted headings, bold text, a link and a numbered list." />

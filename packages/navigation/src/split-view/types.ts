@@ -71,8 +71,9 @@ type SplitViewNavigationConfig = {
     /**
      * An `Adw.BreakpointCondition` string, such as `"max-width: 500sp"`, measured against the navigator's size.
      * The panes collapse while it holds. libadwaita applies it during layout, before GTK moves focus, so
-     * widening the window does not reselect the focused sidebar row the way a `collapsed` prop set from a
-     * breakpoint handler can. Give the window a `widthRequest` and `heightRequest`, as for window breakpoints.
+     * widening the window does not reselect the focused sidebar row, as a `collapsed` prop set from a breakpoint
+     * handler can without `future.v3UseGlitter`. Give the window a `widthRequest` and `heightRequest`, as for window
+     * breakpoints.
      */
     collapseCondition?: string;
     /** Fills the content pane, below an untitled header bar, while no content route is open; defaults to nothing. */

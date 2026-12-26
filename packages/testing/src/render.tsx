@@ -281,7 +281,7 @@ const applyDisplaySettings = (areAnimationsEnabled: boolean): void => {
  * Without a container, creates and presents an 800 by 600 harness window, which the tree sees as its
  * parent window. The rendered widgets stack in a vertical box at their natural heights, so only those
  * that expand fill the window. The window grows to fit them up to 32,767 pixels tall and clips them
- * beyond that, because GTK's cairo renderer crashes on a taller window. The tree is rendered into the
+ * beyond that, because the cairo renderer of the system's GTK crashes on a taller window. The tree is rendered into the
  * shown window, so the windows it opens over it, such as an Adwaita dialog rendered on its own, are
  * active as in a running application. Of several opened at once, the newest is active: when another
  * one takes the activation, it is hidden and shown again, which closes the popovers open in it.

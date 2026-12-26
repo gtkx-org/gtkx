@@ -11,7 +11,9 @@ description: "When props and handlers run around a commit, objects a parent owns
 
 GTKX writes a prop again only when its value has changed. It compares two objects with their type's `equal` method where they have one, as `Gio.File` and `GLib.DateTime` do, two arrays item by item, and any other objects by identity. `<GFileIcon file={Gio.File.newForPath(path)} />` therefore builds a new icon only when `path` changes.
 
-A commit calls no handler for the props and children that it writes. GTK's reactions to them do reach your handlers, once the commit and its layout effects have finished, so refs are set by then:
+[Handlers don't report the props that a commit writes](/guide/jsx-elements#props-signals-and-notifications). Handlers for what follows from the write run at once, such as `onNotifySelectedItem` when the commit writes `selected`, or `onMap` when it shows a hidden widget.
+
+When a commit adds or removes elements, GTK's reactions reach your handlers once the commit and its layout effects have finished, so refs are set by then:
 
 - `onNotifyX` runs when adding or removing children changed the property, such as the selected page after the selected tab is removed.
 - Signals that a widget emits when it is added to a shown window, such as `onRealize` and `onMap`, run then too.
@@ -24,7 +26,7 @@ When React removes a widget, `onUnmap` and `onUnrealize` run as GTK takes it out
 
 A removed widget lives until JavaScript collects its object, a few seconds later. Work that a widget ends only when it is disposed, such as the shell that a `VteTerminal` started, keeps running until then. End that work in the cleanup of the effect or ref that started it.
 
-When the app quits, the cleanups inside the application element run while the application is still registered and its D-Bus connection is open, but its windows have already left it. Cleanups above the application element run later, when the application is no longer registered and its windows are destroyed. Settings, files and synchronous D-Bus calls work in both.
+When the app quits, the cleanups inside the application element run while the application is still registered and its D-Bus connection is open. A cleanup above the application element can run after the application has shut down, so put work that needs the application inside the element. Settings, files and synchronous D-Bus calls work in both.
 
 ### Slide children into new places
 
@@ -42,7 +44,7 @@ WebKit, for example, asks where to save a download soon after it announces the d
 
 <<< @/figures/guide/jsx-elements-downloads.tsx [src/downloads.tsx]
 
-With a plain `setDownloads`, WebKit usually finds no `decide-destination` handler and saves the file to the Downloads folder without asking.
+With a plain `setDownloads`, WebKit can find no `decide-destination` handler, and then saves the file to the Downloads folder without asking.
 
 ### Return an object that React renders
 

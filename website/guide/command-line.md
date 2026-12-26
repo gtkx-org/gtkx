@@ -73,7 +73,7 @@ export const handleCommandLine = (
 };
 ```
 
-The exit status set here reaches a second launch. A first launch exits with the value that the handler returned.
+The exit status set here reaches only a second launch, because `done()` runs after the handler has returned. A first launch exits with the returned value.
 
 ## Declaring options
 

@@ -11,9 +11,9 @@ type DropDownComponent = <T = unknown, S = unknown, I extends string = string>(
 
 /**
  * Renders a `Gtk.DropDown` backed by a collection model, with customizable renderers for the
- * collapsed display, popup rows, and popup section headers, and controlled selection. GTK names the drop-down after
- * the item its button shows, through a labelled-by relation that outranks `accessibleLabel`; to give it a fixed name,
- * pass a visible label in `accessibleLabelledBy`.
+ * collapsed display, popup rows, and popup section headers, and controlled selection. Without
+ * `future.v3UseGlitter`, GTK names the drop-down after the item its button shows, even when it has an
+ * `accessibleLabel`; to give it a fixed name there, pass a visible label in `accessibleLabelledBy`.
  */
 const DropDown: DropDownComponent = function DropDown(props: DropDownBaseProps): ReactNode {
     return <DropDownBase {...props} component={GtkDropDown} componentName="DropDown" />;

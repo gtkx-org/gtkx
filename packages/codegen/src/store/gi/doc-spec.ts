@@ -91,8 +91,8 @@ const PROP_NOTES: Map<string, string> = new Map([
     [
         "GtkWidget:layout-manager",
         "When a layout manager element is removed, the widget gets its own one back. A `GtkPopover` supports " +
-            "none: GTK then makes no room for its arrow and shadow, and the app ends when a small one opens. Set the " +
-            "prop on a widget inside the popover instead.",
+            "none: Glitter refuses it, and the system's GTK then makes no room for its arrow and shadow and ends the " +
+            "app when a small one opens. Set the prop on a widget inside the popover instead.",
     ],
     [
         "GtkWindow:title",

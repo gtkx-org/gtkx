@@ -32,7 +32,7 @@ The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX s
 
 ### Shared bindings
 
-The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
+The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements.config` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
 
 <span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system.
 
@@ -72,7 +72,7 @@ The explorer runs with the app's `gtkx.config.ts`, so the app also declares the 
 
 ### Workspace sources
 
-GTKX treats the sources of the workspace packages an app uses as part of the app. These are the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the app's dependencies, directly or through other such packages, link from outside `node_modules`: workspace packages and `link:` or `file:` directories. Codegen, `gtkx dev`, `gtkx build` and `gtkx deploy` read their `src` directories as they read the app's:
+GTKX treats the sources of the workspace packages an app uses as part of the app. These are the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the app's dependencies, directly or through other linked packages, link from outside `node_modules`: workspace packages and `link:` or `file:` directories. Codegen, `gtkx dev`, `gtkx build` and `gtkx deploy` read their `src` directories as they read the app's:
 
 - Their [messages](/guide/internationalization) go into the app's gettext template and translation types, so the app's catalogs translate them.
 - Their `?icon` and `?resource` [imports](/guide/assets) and their [GSettings schemas](/guide/settings#your-app-s-schema) are typed, bundled and installed with the app's own.

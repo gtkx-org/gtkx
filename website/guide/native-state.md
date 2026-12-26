@@ -49,12 +49,12 @@ import { useState } from "react";
 
 export const EntryLength = () => {
     const [entry, setEntry] = useState<Gtk.Entry | null>(null);
-    const length = useProperty(entry, "textLength");
+    const text = useProperty(entry, "text");
 
     return (
         <>
             <GtkEntry ref={setEntry} />
-            <GtkLabel label={`${length ?? 0} characters`} />
+            <GtkLabel label={`${text?.length ?? 0} characters`} />
         </>
     );
 };
@@ -113,7 +113,7 @@ For a signal of an element you render, use its `on…` prop instead.
 
 ## Acting after layout
 
-Effects run before GTK lays out the widgets a commit adds, so a call that needs a new widget's size or position, such as scrolling it into view or focusing it, has nothing to work with there. [`useAfterLayout(widget, action)`](/reference/@gtkx/react/index/functions/useAfterLayout) runs the action once GTK has laid the widget out, before it draws the frame:
+Effects run before GTK lays out the widgets a commit adds, so a call that needs a new widget's size or position, such as scrolling it into view, has nothing to work with there. [`useAfterLayout(widget, action)`](/reference/@gtkx/react/index/functions/useAfterLayout) runs the action once GTK has laid the widget out, before it draws the frame. Here, focusing the row also scrolls to it, which it would not do in an effect:
 
 ```tsx [src/components/results.tsx]
 import * as Gtk from "@gtkx/gi/gtk";
