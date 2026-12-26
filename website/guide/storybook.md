@@ -27,23 +27,11 @@ export default defineConfig({
 });
 ```
 
+<span id="stories-from-a-shared-package"></span>In a monorepo, the patterns can also reach [the stories of a shared package](/guide/workspaces#shared-packages).
+
 Your `gtkx.config.ts` still defines the application settings and additional GIR libraries.
 
-Text in stories stays out of the [translation catalogs](/guide/internationalization).
-
-A running explorer exposes the [GTKX MCP server](/guide/mcp) for live widget inspection and interaction.
-
-### Stories from a shared package
-
-In a [monorepo](/guide/workspaces#monorepos), an app's patterns can reach the stories of a shared component package, as Storybook monorepo configurations do:
-
-```ts
-export default defineConfig({
-    stories: ["src/**/*.stories.tsx", "../../packages/ui/src/**/*.stories.tsx"],
-});
-```
-
-The explorer runs with the app's `gtkx.config.ts`, so the app has to declare the libraries the shared stories import. To browse a shared package's stories on their own, set the package up as a [component library](/guide/workspaces#component-libraries).
+An agent can also inspect and operate a running explorer through the [GTKX MCP server](/guide/mcp).
 
 ### Data shared with the app
 
@@ -67,9 +55,7 @@ and its stories in `src/button.stories.tsx`:
     <figcaption>The explorer showing these stories, captured after clicking <strong>Save</strong> in the preview. The controls come from <code>argTypes</code>, and the click is recorded under <strong>Actions</strong>.</figcaption>
 </figure>
 
-[`ArgTypes`](/reference/@gtkx/storybook/index/type-aliases/ArgTypes) describes which `argTypes` entries give an argument a row under **Controls**, and which keep the row without a control.
-
-An `action` entry in `argTypes` records each call under **Actions** and still calls the handler the story passes in `args`.
+[`ArgTypes`](/reference/@gtkx/storybook/index/type-aliases/ArgTypes) describes which `argTypes` entries give an argument a row under **Controls**, which keep the row without a control, and how `action` records a callback.
 
 Shared preview configuration belongs in `.storybook/preview.tsx`, exported as an object satisfying `Preview` from `@gtkx/storybook`.
 
@@ -124,8 +110,6 @@ Render a window story as [any component that creates its own window](/guide/test
 
 Content stories render inside the explorer window. A story that presents its own window or dialog should set `parameters: { gtkx: { preview: "window" } }`, or `"dialog"` for a dialog.
 
-In a content story, the close button of a component's own header bar closes the explorer. Show such a component in a `preview: "window"` story.
-
-Give a window story a component that does not call `quit()`, such as a window without the scaffold's `onCloseRequest={quit}`. `quit()` unmounts every root in the process and quits their applications, so it stops the explorer instead of closing the story.
+Give a window story a component that does not call `quit()`, such as a window without the scaffold's `onCloseRequest={quit}`, since `quit()` stops the explorer.
 
 The [example project](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.

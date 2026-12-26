@@ -82,7 +82,8 @@ type Annotations<TArgs extends object> = {
      * Parameters merged across scopes, including native preview and layout settings. `gtkx.preview` is `"content"`, the
      * default, for a story shown inside the explorer window, and `"window"` or `"dialog"` for one that presents its own
      * window or dialog. A content story gets a margin in the explorer window; Storybook's `layout` parameter set to
-     * `"centered"` centers it, and `"fullscreen"` drops the margin.
+     * `"centered"` centers it, and `"fullscreen"` drops the margin. The close button of a header bar in a content story
+     * closes the explorer, so show a component that has its own header bar in a window, with `"window"`.
      */
     parameters?: Args;
     /** Wrappers composed around the story's render function. */
