@@ -9,7 +9,7 @@ description: "When props and handlers run around a commit, objects a parent owns
 
 ## When props and handlers run around a commit
 
-GTKX writes a prop again only when its value has changed. It compares two objects with their type's `equal` method where they have one, as `Gio.File` and `GLib.DateTime` do, two arrays item by item, and any other objects by identity. `<GFileIcon file={Gio.File.newForPath(path)} />` therefore builds a new icon only when `path` changes.
+GTKX writes a prop again only when its value has changed. It compares two native objects with their type's `equal` method where they have one, as `Gio.File` and `GLib.DateTime` do, and by identity otherwise. It compares arrays item by item, and lists of plain objects, such as a menu's `items`, by their contents. `<GFileIcon file={Gio.File.newForPath(path)} />` therefore builds a new icon only when `path` changes.
 
 [Handlers don't report the props that a commit writes](/guide/jsx-elements#props-signals-and-notifications). Handlers for what follows from the write run at once, such as `onNotifySelectedItem` when the commit writes `selected`, or `onMap` when it shows a hidden widget.
 
