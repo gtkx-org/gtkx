@@ -335,3 +335,13 @@ An agent copies text in the app through the [MCP tools](/guide/mcp#tools), and `
 ### Flatpak stops at `rofiles-fuse`
 
 <span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error names the option to set. The failed build can also leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
+
+### An executable from `bun compile` crashes at startup
+
+The executable prints `panic: Segmentation fault` and its window never opens on a system without a GPU driver, such as a container, where GTK draws with Mesa's software drivers. These drivers generate machine code while the app runs, which Bun forbids in the executables it compiles. Have GTK draw with Cairo instead:
+
+```bash
+GSK_RENDERER=cairo ./my-app
+```
+
+An app that draws in a `GtkGLArea` crashes there with Cairo too. Run its bundle with `bun dist/bundle.mjs`.
