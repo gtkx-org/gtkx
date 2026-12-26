@@ -66,7 +66,7 @@ A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relau
 
 <<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31} [src/notes/files.ts]
 
-`linkedNoteName` gives the note's name for a relative link to a `.md` file in the folder, and `null` for any other link.
+`linkedNoteName` gives the note's name for a link that is only the name of a `.md` file, and `null` for any other link, such as a web address or a path.
 
 `openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label opens the link in the system's app for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
 
