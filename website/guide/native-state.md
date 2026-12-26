@@ -49,12 +49,12 @@ import { useState } from "react";
 
 export const EntryLength = () => {
     const [entry, setEntry] = useState<Gtk.Entry | null>(null);
-    const length = useProperty(entry, "textLength");
+    const text = useProperty(entry, "text");
 
     return (
         <>
             <GtkEntry ref={setEntry} />
-            <GtkLabel label={`${length ?? 0} characters`} />
+            <GtkLabel label={`${text?.length ?? 0} characters`} />
         </>
     );
 };
