@@ -36,7 +36,7 @@ Keep these icons outside the `applicationIcon` directory (`data/icons` in scaffo
 
 ## Files and text
 
-<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`. `?raw` provides a file's text, and `?inline` inlines it into the bundle. For the path of a script that a library runs in a worker, use [`?worker&url`](/guide/workers#moving-work-to-a-worker), which bundles the script's imports with it.
+<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`. `?raw` provides a file's text, and `?inline` its content as a data URL, or a stylesheet's as text. For the path of a script that a library runs in a worker, use [`?worker&url`](/guide/workers#moving-work-to-a-worker), which bundles the script's imports with it.
 
 ## Settings schemas
 
