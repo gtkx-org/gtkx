@@ -112,7 +112,7 @@ test("handle replacement preserves the caller's objects and owns returned instan
     });
 });
 
-test("call.inout object full: C drops the caller's object and hands back one the caller owns, and both are released", async () => {
+test("call.inout object full: C drops the caller's object and returns one the caller owns, and both are released", async () => {
     await expectReleased(() => {
         const original = new GIMarshallingTests.Object({ int: 42 });
         const replacement = GIMarshallingTests.Object.fullInout(original);

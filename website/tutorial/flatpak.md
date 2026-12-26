@@ -20,7 +20,7 @@ flatpak: {
 
 The sandbox reaches no other folder. Notes can open one chosen in Preferences, but needs a `--filesystem` permission for that folder to see changes other programs make there ([xdg-desktop-portal#567](https://github.com/flatpak/xdg-desktop-portal/issues/567)).
 
-Add Flathub and install its builder, which carries the linter. Then build the Flatpak:
+Add Flathub and install its builder, which includes the linter. Then build the Flatpak:
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub \

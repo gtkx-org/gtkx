@@ -211,7 +211,7 @@ describe("unknown props", () => {
         await expect(render(tree())).rejects.toThrow();
     });
 
-    it("rejects a handler for a signal that a stack page with no children does not carry", async () => {
+    it("rejects a handler for a signal that a stack page with no children does not have", async () => {
         await expect(
             render(
                 <GtkStack>

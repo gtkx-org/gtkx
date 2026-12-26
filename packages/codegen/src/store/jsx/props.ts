@@ -127,7 +127,7 @@ const setControlledProps = (table: Record<string, Record<string, ControlledProp>
     }
 };
 
-/** Whether the type whose chain is `classes` emits `signal`, which may carry a detail such as `notify::value`. */
+/** Whether the type whose chain is `classes` emits `signal`, which may have a detail such as `notify::value`. */
 const hasSignal = (classes: GirClass[], signal: string): boolean => {
     const [name = "", detail] = signal.split("::");
 
@@ -176,8 +176,8 @@ const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => 
 };
 
 /**
- * Throws unless every entry of `table` is keyed by the name of a type of `library`, names a property that the type
- * declares or inherits and that can be written after construction, and names only signals and props its objects have.
+ * Throws unless every entry of `table` is keyed by the name of a type of `library`, lists a property that the type
+ * declares or inherits and that can be written after construction, and lists only signals and props its objects have.
  */
 const validateControlledProps = (library: Library, table: Record<string, Record<string, ControlledProp>>): void => {
     const context = buildGirIndex(library);
@@ -215,7 +215,7 @@ const validateControlledProps = (library: Library, table: Record<string, Record<
             );
 
             if (unknownSignal !== undefined) {
-                throw new Error(`${path} names '${unknownSignal}', which is not a signal of ${glibName}`);
+                throw new Error(`${path} lists '${unknownSignal}', which is not a signal of ${glibName}`);
             }
 
             const unknownProp = [...range, positionIn, refusedUnless].find(
@@ -223,11 +223,11 @@ const validateControlledProps = (library: Library, table: Record<string, Record<
             );
 
             if (unknownProp !== undefined) {
-                throw new Error(`${path} names '${unknownProp}', which is not a prop of ${glibName}`);
+                throw new Error(`${path} lists '${unknownProp}', which is not a prop of ${glibName}`);
             }
 
             if (enabledBy !== undefined && !hasProp(editing, enabledBy)) {
-                throw new Error(`${path}.enabledBy names '${enabledBy}', which the widget that edits it does not have`);
+                throw new Error(`${path}.enabledBy is '${enabledBy}', which the widget that edits it does not have`);
             }
         }
     }
@@ -238,7 +238,7 @@ const isControlledProp = (glibName: string | undefined, jsName: string): boolean
     glibName !== undefined && controlledPropNames.get(glibName)?.has(jsName) === true;
 
 /**
- * The properties the controlled-prop table names for `klass` that `klass` inherits instead of declaring, such as a
+ * The properties the controlled-prop table lists for `klass` that `klass` inherits instead of declaring, such as a
  * window's `visible`, paired with their prop names. Their `default*` props belong to `klass`.
  */
 const inheritedControlledProperties = (

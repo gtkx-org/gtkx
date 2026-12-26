@@ -626,7 +626,7 @@ const hasOwnContent = (source: Gtk.DragSource): boolean =>
 
 /**
  * Offers the content from drag sources that provide none of their own, and returns what takes it back. Rejects when
- * the drag sources would carry no content, when they provide their own, which a drag carries instead, or when content
+ * the drag sources would have no content, when they provide their own, which a drag has instead, or when content
  * is given for a widget that has none.
  */
 const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefined): (() => void) => {
@@ -646,9 +646,7 @@ const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefine
 
     if (isProvided) {
         throw usageError(
-            new Error(
-                "The drag source provides its own content, which the drag carries; pass no content to dragAndDrop",
-            ),
+            new Error("The drag source provides its own content, which the drag uses; pass no content to dragAndDrop"),
         );
     }
 

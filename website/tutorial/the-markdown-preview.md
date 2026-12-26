@@ -41,7 +41,7 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 - `Block` picks a widget for each block node. A block quote and each list item render their own children, so lists and quotes nest.
 - The labels take their look from libadwaita's [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html), and `AdwClamp` keeps lines a readable length.
 - `accessibleRole` tells screen readers what each widget is: the preview is a document named Preview, and headings are headings rather than plain labels.
-- Every label reports an activated link through `onActivateLink`. Blocks nest to any depth, so `LinkContext` hands the handler down.
+- Every label reports an activated link through `onActivateLink`. Blocks nest to any depth, so `LinkContext` passes the handler down.
 
 ## Switch between editor and preview
 
@@ -52,7 +52,7 @@ The note screen, `src/screens/note-screen.tsx`, puts the editor and the preview 
 - Each child sits in a [`GtkStackPage`](/guide/jsx-elements#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.
 
-The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `NoteNavigation`, in `src/app.tsx`:
+The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state is in `NoteNavigation`, in `src/app.tsx`:
 
 <<< @/figures/tutorial/the-markdown-preview/src/app.tsx{8,11,24,86-93,95-97} [src/app.tsx]
 

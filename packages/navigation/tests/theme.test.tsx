@@ -65,7 +65,7 @@ describe("theme - useTheme", () => {
         await expectText("dark=true highContrast=false");
     });
 
-    it("hands the theme to the screenOptions callback", async () => {
+    it("passes the theme to the screenOptions callback", async () => {
         await render(
             <NavigationContainer theme={DarkTheme}>
                 <ThemedStack />

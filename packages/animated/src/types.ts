@@ -14,7 +14,7 @@ type AnimatedProp<T> = T | FluidValue<Exclude<T, undefined>> | AnimatedItems<Exc
 
 /**
  * A `style` object whose declarations may each be a spring or an interpolation, nested blocks
- * included, so the object a spring hook returns can be handed to `style` as it is.
+ * included, so the object a spring hook returns can be passed to `style` as it is.
  */
 type AnimatedStyle<T> = {
     [K in keyof T]: T[K] extends string | number | undefined | null

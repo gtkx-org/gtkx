@@ -230,7 +230,7 @@ const warnUnusedMinimums = (settings: DeploySettings): void => {
     }
 
     warn(
-        `\`deploy.minimumLibraryVersions\` names ${unused.join(", ")}, which the app does not load from the system, ` +
+        `\`deploy.minimumLibraryVersions\` lists ${unused.join(", ")}, which the app does not load from the system, ` +
             "so those minimums change nothing.",
     );
 };

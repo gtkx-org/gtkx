@@ -42,7 +42,7 @@ const moveHost = (host: Adw.Bin, outlet: Adw.Bin): void => {
 };
 
 /**
- * Creates a node that carries elements from one parent to another without mounting them again: {@link InPortal} renders
+ * Creates a node that moves elements from one parent to another without mounting them again: {@link InPortal} renders
  * them into it, and {@link OutPortal} shows it. The node stays the same for the lifetime of the component.
  */
 const usePortalNode = (): PortalNode => {

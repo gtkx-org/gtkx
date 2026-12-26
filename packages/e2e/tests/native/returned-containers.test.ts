@@ -137,7 +137,7 @@ test("an owned table a callback returns that cannot be encoded makes the call th
     });
 });
 
-test("an owned record a callback returns that cannot be handed over makes the call throw", () => {
+test("an owned record a callback returns that cannot be transferred makes the call throw", () => {
     const record = alloc(16);
 
     expect(() => takeRecord(() => record)).toThrow();

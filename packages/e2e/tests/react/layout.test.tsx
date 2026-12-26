@@ -319,7 +319,7 @@ function VflBox({
 
 type GuidedLabelBoxProps = { boxRef: RefObject<Gtk.Box | null>; margin: string | null; width: number };
 
-/** A label placed after a guide `width` pixels wide, with another guide before that one when `margin` names it. */
+/** A label placed after a guide `width` pixels wide, with another guide before that one when `margin` is set. */
 function GuidedLabelBox({ boxRef, margin, width }: GuidedLabelBoxProps) {
     const [gap, setGap] = useState<Gtk.ConstraintGuide | null>(null);
     const [label, setLabel] = useState<Gtk.Label | null>(null);
@@ -877,7 +877,7 @@ describe("render - GtkConstraintLayout vfl", () => {
         expect(collectConstraints(layout)).toEqual([]);
     });
 
-    it("rejects a description that names an unknown view", async () => {
+    it("rejects a description that refers to an unknown view", async () => {
         const boxRef = createRef<Gtk.Box>();
         await expect(render(<VflBox boxRef={boxRef} lines={["H:|-[ghost]-|"]} />)).rejects.toThrow();
     });

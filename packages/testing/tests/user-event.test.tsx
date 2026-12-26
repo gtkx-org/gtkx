@@ -2330,7 +2330,7 @@ describe("userEvent.hover", () => {
         ]);
     });
 
-    it("lets motion and proximity handlers read the held modifiers, which crossings do not carry", async () => {
+    it("lets motion and proximity handlers read the held modifiers, which crossings do not have", async () => {
         const log: string[] = [];
         await render(
             <GtkDrawingArea
@@ -2557,7 +2557,7 @@ describe("userEvent gestures", () => {
         expect(presses[1]).toEqual(approximately(0, 0));
     });
 
-    it("dispatch to the nearest ancestor carrying the gesture, in that ancestor's coordinates", async () => {
+    it("dispatch to the nearest ancestor with the gesture, in that ancestor's coordinates", async () => {
         const presses: [number, number][] = [];
         const swipes: [number, number][] = [];
         const { findByName } = await renderScoped(
@@ -2640,7 +2640,7 @@ describe("userEvent gestures", () => {
         expect(swipes.count).toBe(1);
     });
 
-    it("throws when the widget carries no matching gesture controller", async () => {
+    it("throws when the widget has no matching gesture controller", async () => {
         await render(<GtkLabel name="no-gesture">No gesture</GtkLabel>);
         const label = await screen.findByName("no-gesture");
         await expect(userEvent.rotate(label, 1)).rejects.toThrow();
@@ -3384,7 +3384,7 @@ describe("userEvent.drop", () => {
         expect(handleBoolean.calls[0]?.[0]).toBe(true);
     });
 
-    it("hands a drop target the point as given when its widget sits at a fractional offset", async () => {
+    it("gives a drop target the point as given when its widget sits at a fractional offset", async () => {
         const handleDrop = dropHandler((value) => value.getString());
         const { findByName } = await renderScoped(
             <GtkFixed>
@@ -3567,7 +3567,7 @@ describe("userEvent.drop", () => {
         expect(received).toEqual([]);
     });
 
-    it("hands drop targets the drop and its value", async () => {
+    it("gives drop targets the drop and its value", async () => {
         const seen: unknown[] = [];
         await render(
             <GtkLabel
@@ -3934,7 +3934,7 @@ describe("userEvent.dragAndDrop", () => {
         expect(drops.count).toBe(0);
     });
 
-    it("hands prepare the point the drag began at", async () => {
+    it("gives prepare the point the drag began at", async () => {
         const prepared: unknown[] = [];
         const { source, target } = await renderDragAndDropPair({
             onDrop: () => true,
@@ -4182,7 +4182,7 @@ describe("userEvent.dragAndDrop", () => {
         expect(handleDrop.calls).toHaveLength(1);
     });
 
-    it("drags from and drops onto the nearest ancestors carrying the controllers", async () => {
+    it("drags from and drops onto the nearest ancestors with the controllers", async () => {
         const handleDrop = dropHandler((value) => value.getString());
         const { findByName } = await renderScoped(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
@@ -4547,7 +4547,7 @@ describe("userEvent.keyboard: key controller propagation", () => {
         ]);
     });
 
-    it("skips a controller whose phase is none, and adds none to a widget that carries none", async () => {
+    it("skips a controller whose phase is none, and adds none to a widget that has none", async () => {
         const probe = await pressKeyOnProbe("{Escape}", { fieldPhase: Gtk.PropagationPhase.NONE });
         expect(probe.fieldPresses).toHaveLength(0);
         expect(probe.ancestorPresses).toHaveLength(1);

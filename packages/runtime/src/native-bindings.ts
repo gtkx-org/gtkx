@@ -61,7 +61,7 @@ const libraryFor = (candidates: string): ExternalObject<LibraryHandle> => {
  * Opens shared libraries in the given order, ahead of the first call into them, so each is loaded before every library
  * opened after it, as gtk4-layer-shell must be before GTK.
  *
- * @param sharedLibraries Each entry names a library as a GIR `shared-library` attribute does: comma-separated
+ * @param sharedLibraries Each entry gives a library as a GIR `shared-library` attribute does: comma-separated
  * candidates, of which the first that opens is used.
  * @throws If none of an entry's candidates can be opened.
  */

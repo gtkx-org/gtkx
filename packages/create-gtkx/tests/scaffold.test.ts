@@ -487,7 +487,7 @@ describe("scaffold command", () => {
         },
     );
 
-    it("names the workspace root settings when the install of a workspace app fails", async () => {
+    it("reports the workspace root settings when the install of a workspace app fails", async () => {
         vi.stubEnv("npm_config_user_agent", yarnUserAgent("4.18.1"));
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-yarn-gate-"));
         const bin = join(directory.path, "node_modules/.bin");

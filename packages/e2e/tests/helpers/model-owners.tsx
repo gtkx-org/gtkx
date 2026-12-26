@@ -96,7 +96,7 @@ function SharedTabView({ listRef, ownerRef }: ModelOwnerProps): ReactNode {
     );
 }
 
-/** The elements that hand out a list model of their children, each beside lists of that model. */
+/** The elements that return a list model of their children, each beside lists of that model. */
 const MODEL_OWNERS: Record<string, ComponentType<ModelOwnerProps>> = {
     AdwNavigationView: listedOwner<Adw.NavigationView>(
         (ref) => (

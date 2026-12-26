@@ -7,7 +7,7 @@ const libatomicNotices = (settings: DeploySettings): NoticeSection => ({
     title: "libatomic",
     files: [`lib/${settings.binaryName}/${LIBATOMIC_SONAME}`],
     summary: [
-        "This AppImage carries the libatomic of the system it was built on, part of GCC, for Node.js to load. The",
+        "This AppImage includes the libatomic of the system it was built on, part of GCC, for Node.js to load. The",
         `license text is at ${LICENSES_URL}/gpl-3.0.html, and that of the exception, which leaves the`,
         `terms of the application to its authors, at ${LICENSES_URL}/gcc-exception-3.1.html.`,
     ],

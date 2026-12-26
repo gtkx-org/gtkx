@@ -115,7 +115,7 @@ describe("ViewTransition", () => {
         expect(await screen.findByText("Results for b")).toBeVisible();
     });
 
-    it("hands its ref an instance with its name", async () => {
+    it("gives its ref an instance with its name", async () => {
         const ref = createRef<ViewTransitionInstance>();
 
         await render(

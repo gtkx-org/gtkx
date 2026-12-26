@@ -21,7 +21,7 @@ import { assert, expect, test } from "vitest";
 const unregisteredType = 0x1000_0000n;
 const suffix = String(process.pid);
 
-test("generated calls and GValues throw for a GType that names no registered type", () => {
+test("generated calls and GValues throw for a GType that is not a registered type", () => {
     const typeValue = new GObject.Value();
     typeValue.init(GObject.TYPE_GTYPE);
     const obj = new Regress.TestObj();
@@ -37,7 +37,7 @@ test("generated calls and GValues throw for a GType that names no registered typ
     expect(obj.gtype).toBe(0n);
 });
 
-test("native type entry points throw for a GType that names no registered type", () => {
+test("native type entry points throw for a GType that is not a registered type", () => {
     const obj = new Regress.TestObj();
     const isFloating = bindFunction(
         [
@@ -70,7 +70,7 @@ test("native type entry points throw for a GType that names no registered type",
     expect(() => bindCall(isFloating, isFloatingSymbol)(undefined, undefined, getHandle(obj))).toThrow();
 });
 
-test("registered classes throw for a parent, an interface or a signal type that names no registered type", () => {
+test("registered classes throw for a parent, an interface or a signal type that is not a registered type", () => {
     class Unregistered extends GObject.Object {}
     Object.defineProperty(Unregistered.prototype, "__type__", { value: unregisteredType });
     class Child extends Unregistered {}
@@ -116,7 +116,7 @@ test("a GType a JavaScript callback returns must name a registered type", () => 
     expect(() => model.getItemType()).toThrow();
 });
 
-test("every GType GTKX hands out is accepted back, including one registered after the last check", () => {
+test("every GType GTKX returns is accepted back, including one registered after the last check", () => {
     const Registered = registerClass(class extends GObject.Object {}, { typeName: `GtkxHandedOutType${suffix}` });
     const typeValue = new GObject.Value();
     typeValue.init(GObject.TYPE_GTYPE);

@@ -137,7 +137,7 @@ describe("properties no GIR declares", () => {
         expect(() => GObject.getProperty(player, options)).toThrow(TypeError);
     });
 
-    it("read containers through a descriptor that names their elements", () => {
+    it("read containers through a descriptor that types their elements", () => {
         const player = createPlayer();
         const items = getProperty(player, "items", t.ptrArray(t.object("borrowed")));
         const options = getProperty(player, "options", t.hashTable(t.string("borrowed"), t.string("borrowed")));

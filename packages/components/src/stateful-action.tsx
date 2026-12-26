@@ -6,7 +6,7 @@ import type { StatefulActionProps, TypedStatefulActionProps } from "./types.js";
 
 /**
  * Call signatures of {@link StatefulAction}: a boolean or string state infers its GVariant type, and any other
- * state names it in `stateType`.
+ * state gives it in `stateType`.
  */
 type StatefulActionComponent = {
     (props: StatefulActionProps<boolean>): ReactNode;

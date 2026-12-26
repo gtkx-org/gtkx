@@ -124,7 +124,7 @@ const WRITABLE_SHARED_FIELDS: Record<string, Record<string, string[]>> = {
 
 /**
  * The values of a union's tag under which each member that holds a pointer holds what its library put there, by
- * namespace directory, union and member. GIR names a union's tag but not which member each value selects; these come
+ * namespace directory, union and member. GIR identifies a union's tag but not which member each value selects; these come
  * from each library's headers and free functions (`gdk_event_free` in GTK 3, `poppler_action_free`).
  */
 const UNION_MEMBER_TAGS: Record<string, Record<string, Record<string, string[]>>> = {

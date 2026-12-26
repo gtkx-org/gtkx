@@ -54,7 +54,7 @@ npm install react-error-boundary
 <<< @/figures/tutorial/the-notes-folder/src/components/folder-boundary.tsx [src/components/folder-boundary.tsx]
 
 - `FolderBoundary` renders its children only once the store has opened `folder`. The effect that opens it runs after the first render, so until then there is no read to wait for, and the boundary shows `FolderLoading` itself.
-- Reading fails when the path names a file, or a folder you aren't allowed to read. `FolderError` then shows the reason.
+- Reading fails when the path is a file, or a folder you aren't allowed to read. `FolderError` then shows the reason.
 
 ## Show the list
 

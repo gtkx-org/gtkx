@@ -3,7 +3,7 @@ import { useEffectEvent, useLayoutEffect, useRef } from "react";
 import { reconciler } from "../reconciler/host-config.js";
 
 /**
- * Commits the state that a method or a property's setter sets before the client gets the reply. GDBus can hand over
+ * Commits the state that a method or a property's setter sets before the client gets the reply. GDBus can deliver
  * several calls in one main-loop iteration, and React would otherwise commit only after the last of them.
  */
 const commitCalls = <T extends object>(implementation: T): T =>
@@ -27,7 +27,7 @@ const commitCalls = <T extends object>(implementation: T): T =>
  * Clients call the methods and read the properties of the latest committed render, so give each readable property as a
  * value. A commit that changes any of these values emits one `org.freedesktop.DBus.Properties.PropertiesChanged` with
  * the changed ones, compared as D-Bus values, so a new array with equal items is not a change. The signal follows the
- * `org.freedesktop.DBus.Property.EmitsChangedSignal` annotations of the XML: it only names a property annotated
+ * `org.freedesktop.DBus.Property.EmitsChangedSignal` annotations of the XML: it only identifies a property annotated
  * `invalidates`, and leaves out one annotated `const` or `false`.
  *
  * The state that a method sets before it returns, or before its first `await`, is committed before the client gets the

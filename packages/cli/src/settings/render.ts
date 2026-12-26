@@ -107,7 +107,7 @@ const getRuntimeRanges = (schema: ParsedSchema): string => {
 };
 
 /**
- * Renders the module an import of `file` loads. With `sourceModule`, every schema object also carries the
+ * Renders the module an import of `file` loads. With `sourceModule`, every schema object also has the
  * `Gio.SettingsSchemaSource` that module exports as its default, which `SettingsProvider` looks the schema up in.
  */
 const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): string => {

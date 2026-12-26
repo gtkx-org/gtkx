@@ -130,7 +130,7 @@ test("simple boxed a equals and copy follow the C semantics", () => {
     expect(copy.equals(built)).toBe(false);
 });
 
-test("simple boxed b carries an inline nested a", () => {
+test("simple boxed b has an inline nested a", () => {
     const b = new Regress.TestSimpleBoxedB({ someInt8: 3 });
     expect(b.someInt8).toBe(3);
     b.nestedA = new Regress.TestSimpleBoxedA({ someInt: 1, someInt8: 2, someDouble: 3 });

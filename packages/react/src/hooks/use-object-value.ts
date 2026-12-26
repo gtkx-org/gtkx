@@ -10,7 +10,7 @@ type ObjectValueCache<T extends object, V> = {
 
 /**
  * Returns what `read` reads off `object`, reading it again when the object emits `signal` or when `key` changes, which
- * names the value among those the signal reports.
+ * identifies the value among those the signal reports.
  */
 function useObjectValue<T extends object, V>(
     object: T | null | undefined,

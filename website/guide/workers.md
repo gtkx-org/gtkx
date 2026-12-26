@@ -63,7 +63,7 @@ If you start a worker or a child process with its own `execArgv`, include `proce
 
 ## Workers in a component library
 
-A [component library](/guide/workspaces#component-libraries) names its worker by the `.js` name that `tsc` gives it, as in `new Worker(new URL("./worker.js", import.meta.url))`, because [`gtkx build`](/guide/cli#gtkx-build) compiles a library with `tsc`, which leaves the URL unchanged. Use `.js` names in `?worker&url` imports and in the worker's own relative imports as well.
+A [component library](/guide/workspaces#component-libraries) refers to its worker by the `.js` name that `tsc` gives it, as in `new Worker(new URL("./worker.js", import.meta.url))`, because [`gtkx build`](/guide/cli#gtkx-build) compiles a library with `tsc`, which leaves the URL unchanged. Use `.js` names in `?worker&url` imports and in the worker's own relative imports as well.
 
 ## Child processes
 
@@ -113,7 +113,7 @@ Some libraries call back from threads of their own. GStreamer, for example, call
 
 The calling thread also waits while the main thread runs other JavaScript, so keep such handlers short, and avoid long synchronous work on the main thread while a stream plays. A handler must not wait for the thread that called it, as a pad probe that sets its own pipeline's state to `NULL` would.
 
-When the main thread stays inside one native call for about 100 ms while such a call waits, GTKX skips the call and logs a warning, because that native call may itself be waiting for the calling thread. The library then carries on as if the handler did nothing. Stopping a pipeline is the common case: clear a bus sync handler with `bus.setSyncHandler(null)` before `pipeline.setState(Gst.State.NULL)`, or the state change takes about 100 ms longer for each streaming thread.
+When the main thread stays inside one native call for about 100 ms while such a call waits, GTKX skips the call and logs a warning, because that native call may itself be waiting for the calling thread. The library then continues as if the handler did nothing. Stopping a pipeline is the common case: clear a bus sync handler with `bus.setSyncHandler(null)` before `pipeline.setState(Gst.State.NULL)`, or the state change takes about 100 ms longer for each streaming thread.
 
 ## Keeping a helper process alive
 

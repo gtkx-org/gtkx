@@ -24,7 +24,7 @@ Review changes for clear ownership, observable tests, and a consumer requirement
 
 Rust manages native storage, allocation lifetimes, and ABI operations. JavaScript must never need to manipulate raw pointers or perform operations that can cause undefined behavior. Binding policy belongs in the runtime; calling a C library alone does not justify putting a feature in Rust.
 
-Omit upstream APIs that require raw pointer manipulation, or retain a throwing stub when an explicit unsupported entry point is useful. Do not expand the native layer or invent wrappers just to expose them. Keep implementation, declarations, and reference documentation consistent with that decision.
+Omit upstream APIs that require raw pointer manipulation, or retain a throwing stub when an explicit unsupported entry point is needed. Do not expand the native layer or invent wrappers just to expose them. Keep implementation, declarations, and reference documentation consistent with that decision.
 
 Preserve native memory safety without adding checks for states excluded by the supported type model, except where such a state would reach C.
 
@@ -34,7 +34,7 @@ The TypeScript runtime owns marshalling, `GValue` and `GVariant` conversion, inp
 
 Rust supplies storage and call frames; runtime defines their JavaScript contract. For example, runtime chooses which outputs become tuple members, while native code keeps their memory valid.
 
-Runtime has no knowledge of libgirepository. Consumers supply explicit descriptors and shapes, normally through generated GI modules. Do not discover signatures or reconstruct a JavaScript API through runtime introspection.
+Runtime has no knowledge of libgirepository. Consumers supply explicit descriptors and signatures, normally through generated GI modules. Do not discover signatures or reconstruct a JavaScript API through runtime introspection.
 
 ### Generate executable bindings
 
@@ -63,7 +63,7 @@ Create widgets and non-widget GObjects through JSX so React owns their creation,
 - A synchronous GTK signal needs a newly created object as an immediate return value or out parameter, before the handler returns.
 - `useToast().show()` creates an ephemeral `Adw.Toast`; the overlay owns its presentation and dismissal.
 - A hook may create the object it returns and own it for the component's lifetime, as `useListModel` and `useItemFactory` do.
-- A provider may create the object it hands to its children when they must read it in the render pass that changes it, as `SettingsProvider` does with its `Gio.Settings`.
+- A provider may create the object it passes to its children when they must read it in the render pass that changes it, as `SettingsProvider` does with its `Gio.Settings`.
 
 Persistent models still belong in JSX. Ordinary handlers, effects, setup code, helpers, and convenient native constructors do not create further exceptions.
 
@@ -102,7 +102,7 @@ GTK objects and operations belong to the Node thread owning the GLib main contex
 
 Follow the owning-thread contract in [`runloop.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/runloop.rs) and [`handle.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/handle.rs). Cross-thread synchronization does not improve state already confined to its owner.
 
-## Test behavior at the right level
+## Choose the level of each test {#test-behavior-at-the-right-level}
 
 Aim for roughly 80% integration, 10% end-to-end, and 10% unit coverage. Integration tests exercise framework code directly; end-to-end tests drive the real user interface. Use consumer interfaces: render and interact with widgets, call generated bindings against real libraries, or build and run an installed application.
 
@@ -124,7 +124,7 @@ Name a function for what it does with its argument: `get<Noun>` reads a value of
 
 GTKX is GLib-first: omit the `G` prefix from our identifiers, as in `useObjectValue`. Use GTK prefixes where they clarify a name, and preserve upstream names when referencing native APIs.
 
-Reserve comments for public API documentation, TODO/FIXME notes and upstream workarounds. Describe contracts and reasons, without narrating implementation. Each upstream workaround needs a nearby comment explaining why it exists. While an upstream fix is expected, make it a `TODO:` that also says when the workaround can be removed and links its GTKX tracking issue. A tracking issue carries the [`upstream` label](https://github.com/gtkx-org/gtkx/issues?q=is%3Aissue+label%3Aupstream) and is closed as not planned once it is filed, so a closed one does not mean its workaround can go: check its removal condition.
+Reserve comments for public API documentation, TODO/FIXME notes and upstream workarounds. Describe contracts and reasons, without narrating implementation. Each upstream workaround needs a nearby comment explaining why it exists. While an upstream fix is expected, make it a `TODO:` that also says when the workaround can be removed and links its GTKX tracking issue. A tracking issue has the [`upstream` label](https://github.com/gtkx-org/gtkx/issues?q=is%3Aissue+label%3Aupstream) and is closed as not planned once it is filed, so a closed one does not mean its workaround can go: check its removal condition.
 
 Public API documentation describes the current API. Discuss earlier implementations only when documenting a deprecation and its transition.
 

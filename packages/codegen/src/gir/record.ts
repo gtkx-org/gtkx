@@ -29,7 +29,7 @@ type GirRecord = {
 
 /**
  * Whether a method releases the record it is called on with everything the record owns, as `gst_rtsp_transport_free`
- * does. A record without a GType whose GIR names no free function is released through it.
+ * does. A record without a GType whose GIR gives no free function is released through it.
  */
 const isFreeMethod = (method: GirFunction): boolean =>
     method.name === "free" && method.introspectable && method.parameters.length === 0;
@@ -92,7 +92,7 @@ const isGErrorRecord = (namespaceName: string, record: GirRecord): boolean =>
     namespaceName === "GLib" && record.glibGetType === "g_error_get_type";
 
 /**
- * The name a plain record's values carry, by which a parameter of another record refuses them: its C type, or its
+ * The name a plain record's values have, by which a parameter of another record refuses them: its C type, or its
  * qualified name when GIR gives none.
  */
 const plainRecordTypeName = (namespaceName: string, record: GirRecord): string =>

@@ -455,7 +455,7 @@ const getTopmost = (widget: Gtk.Widget): Gtk.Widget => {
 };
 
 /**
- * Has `menus` and the menus nested in them show no entries. One that goes away lives on until JavaScript lets go of it,
+ * Has `menus` and the menus nested in them show no entries. One that goes away stays alive until JavaScript lets go of it,
  * and would follow the changes of its model until then.
  */
 const emptyMenus = (menus: readonly Gtk.PopoverMenu[]): void => {

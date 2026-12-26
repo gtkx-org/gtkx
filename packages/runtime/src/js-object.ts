@@ -3,7 +3,7 @@ import { getHandle, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT } from "./type.js";
 
 /**
- * The JavaScript object of a GObject that carries `value`, so that a `GValue` can hold any JavaScript value. It is no
+ * The JavaScript object of a GObject that holds `value`, so that a `GValue` can hold any JavaScript value. It is no
  * wrapper class of the GObject's type, since those can be collected before the GObject and the value with them.
  */
 class JsObject {

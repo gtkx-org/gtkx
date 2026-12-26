@@ -78,8 +78,8 @@ const nameSignal = (target: string, links: DocLinks): string => {
 };
 
 /**
- * Points a relative link or image of a library's documentation at its manual, or keeps only the link's text or the
- * image's alternative text when the manual is unknown or the link names a section of the page the documentation came
+ * Resolves a relative link or image of a library's documentation against its manual, or keeps only the link's text or the
+ * image's alternative text when the manual is unknown or the link leads to a section of the page the documentation came
  * from.
  */
 const renderMarkdownLink = (image: string, text: string, href: string, manual: string | undefined): string => {

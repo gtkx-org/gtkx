@@ -134,7 +134,7 @@ describe("Matrix", () => {
     });
 });
 
-describe("Context — path operations: basic moves and lines", () => {
+describe("Context path operations: basic moves and lines", () => {
     it("moves to a point", () => {
         const ctx = createTestContext();
         ctx.moveTo(10, 20);
@@ -172,7 +172,7 @@ describe("Context — path operations: basic moves and lines", () => {
     });
 });
 
-describe("Context — path operations: curves and arcs", () => {
+describe("Context path operations: curves and arcs", () => {
     it("draws a curve", () => {
         expectCurveEndsAt30((ctx) => {
             ctx.curveTo(10, 10, 20, 20, 30, 30);
@@ -200,7 +200,7 @@ describe("Context — path operations: curves and arcs", () => {
     });
 });
 
-describe("Context — path operations: rectangles and closing", () => {
+describe("Context path operations: rectangles and closing", () => {
     it("draws a rectangle", () => {
         const ctx = createTestContext();
         ctx.rectangle(10, 10, 80, 60);
@@ -236,7 +236,7 @@ describe("Context — path operations: rectangles and closing", () => {
     });
 });
 
-describe("Context — getCurrentPoint", () => {
+describe("Context getCurrentPoint", () => {
     it("returns null when no current point exists", () => {
         const ctx = createTestContext();
         expect(ctx.getCurrentPoint()).toBeNull();
@@ -250,7 +250,7 @@ describe("Context — getCurrentPoint", () => {
     });
 });
 
-describe("Context — drawing operations", () => {
+describe("Context drawing operations", () => {
     it("strokes the current path", () => {
         expectStatusSuccess((ctx) => {
             ctx.moveTo(0, 0);
@@ -294,7 +294,7 @@ describe("Context — drawing operations", () => {
     });
 });
 
-describe("Context — clipping", () => {
+describe("Context clipping", () => {
     it("clips to the current path", () => {
         expectStatusSuccess((ctx) => {
             ctx.rectangle(10, 10, 80, 80);
@@ -353,7 +353,7 @@ describe("Context — clipping", () => {
     });
 });
 
-describe("Context — source color", () => {
+describe("Context source color", () => {
     it("sets source RGB", () => {
         expectStatusSuccess((ctx) => {
             ctx.setSourceRgb(1, 0, 0);
@@ -376,7 +376,7 @@ describe("Context — source color", () => {
     });
 });
 
-describe("Context — line settings", () => {
+describe("Context line settings", () => {
     it("sets and gets line width", () => {
         const ctx = createTestContext();
         ctx.setLineWidth(2.5);
@@ -446,7 +446,7 @@ describe("Context — line settings", () => {
     });
 });
 
-describe("Context — fill rule", () => {
+describe("Context fill rule", () => {
     it("sets and gets the fill rule", () => {
         const ctx = createTestContext();
         ctx.setFillRule(1);
@@ -454,7 +454,7 @@ describe("Context — fill rule", () => {
     });
 });
 
-describe("Context — transformations", () => {
+describe("Context transformations", () => {
     it("saves and restores state", () => {
         const ctx = createTestContext();
         ctx.save();
@@ -485,7 +485,7 @@ describe("Context — transformations", () => {
     });
 });
 
-describe("Context — operator", () => {
+describe("Context operator", () => {
     it("sets and gets the compositing operator", () => {
         const ctx = createTestContext();
         ctx.setOperator(Operator.ADD);
@@ -493,7 +493,7 @@ describe("Context — operator", () => {
     });
 });
 
-describe("Context — text: font setup and rendering", () => {
+describe("Context text: font setup and rendering", () => {
     it("selects a font face", () => {
         expectStatusSuccess((ctx) => {
             ctx.selectFontFace("Sans", 0, 0);
@@ -521,7 +521,7 @@ describe("Context — text: font setup and rendering", () => {
     });
 });
 
-describe("Context — text: extents", () => {
+describe("Context text: extents", () => {
     it("measures text extents", () => {
         const ctx = createTextContext();
         const extents = ctx.textExtents("Hello");
@@ -542,7 +542,7 @@ describe("Context — text: extents", () => {
     });
 });
 
-describe("Context — font options", () => {
+describe("Context font options", () => {
     it("sets and gets font options", () => {
         const ctx = createTestContext();
         ctx.setFontOptions(createHintedOptions(HintStyle.FULL));
@@ -552,7 +552,7 @@ describe("Context — font options", () => {
     });
 });
 
-describe("Context — antialias", () => {
+describe("Context antialias", () => {
     it("sets and gets antialias mode", () => {
         const ctx = createTestContext();
         ctx.setAntialias(0);
@@ -560,7 +560,7 @@ describe("Context — antialias", () => {
     });
 });
 
-describe("Context — page operations", () => {
+describe("Context page operations", () => {
     it("shows a page", () => {
         expectStatusSuccess((ctx) => {
             ctx.showPage();
@@ -574,7 +574,7 @@ describe("Context — page operations", () => {
     });
 });
 
-describe("Context — surface interaction", () => {
+describe("Context surface interaction", () => {
     it("gets the target surface", () => {
         const target = Context.create(createTestSurface()).getTarget();
         expect(target.getType()).toBe(SurfaceType.IMAGE);
@@ -589,7 +589,7 @@ describe("Context — surface interaction", () => {
     });
 });
 
-describe("Context — extents", () => {
+describe("Context extents", () => {
     it("gets stroke extents", () => {
         const ctx = createTestContext();
         ctx.setLineWidth(2);
@@ -627,7 +627,7 @@ describe("Context — extents", () => {
     });
 });
 
-describe("Context — hit testing", () => {
+describe("Context hit testing", () => {
     it("inStroke detects points on stroke", () => {
         const ctx = createTestContext();
         ctx.setLineWidth(10);
@@ -654,7 +654,7 @@ describe("Context — hit testing", () => {
     });
 });
 
-describe("Context — masking", () => {
+describe("Context masking", () => {
     it("masks with a pattern", () => {
         expectStatusSuccess((ctx) => {
             ctx.setSourceRgb(1, 0, 0);
@@ -673,7 +673,7 @@ describe("Context — masking", () => {
     });
 });
 
-describe("Context — matrix operations: setting and transforming", () => {
+describe("Context matrix operations: setting and transforming", () => {
     it("sets and gets matrix", () => {
         const ctx = createTestContext();
         const m = ctx.getMatrix();
@@ -705,7 +705,7 @@ describe("Context — matrix operations: setting and transforming", () => {
     });
 });
 
-describe("Context — matrix operations: coordinate conversion", () => {
+describe("Context matrix operations: coordinate conversion", () => {
     it("converts user to device coordinates", () => {
         const ctx = createTestContext();
         ctx.translate(10, 20);
@@ -739,7 +739,7 @@ describe("Context — matrix operations: coordinate conversion", () => {
     });
 });
 
-describe("Context — status", () => {
+describe("Context status", () => {
     it("returns SUCCESS for valid context", () => {
         const ctx = createTestContext();
         expect(ctx.status()).toBe(Status.SUCCESS);
@@ -751,7 +751,7 @@ describe("Context — status", () => {
     });
 });
 
-describe("Context — Symbol.dispose", () => {
+describe("Context Symbol.dispose", () => {
     it("drops the context's references to its target at once", () => {
         const surface = createTestSurface();
         const unused = surface.getReferenceCount();
@@ -791,7 +791,7 @@ describe("Context — Symbol.dispose", () => {
     });
 });
 
-describe("Pattern — createLinear", () => {
+describe("Pattern createLinear", () => {
     it("reports its linear points", () => {
         const pattern = Pattern.createLinear(1, 2, 30, 40);
         const points = pattern.getLinearPoints();
@@ -802,7 +802,7 @@ describe("Pattern — createLinear", () => {
     });
 });
 
-describe("Pattern — createRadial", () => {
+describe("Pattern createRadial", () => {
     it("reports its circles", () => {
         const pattern = Pattern.createRadial(1, 2, 3, 4, 5, 6);
         const circles = pattern.getRadialCircles();
@@ -812,7 +812,7 @@ describe("Pattern — createRadial", () => {
     });
 });
 
-describe("Pattern — createForSurface", () => {
+describe("Pattern createForSurface", () => {
     it("creates a pattern from a surface", () => {
         const surface = createTestSurface();
         const pattern = Pattern.createForSurface(surface);
@@ -821,7 +821,7 @@ describe("Pattern — createForSurface", () => {
     });
 });
 
-describe("Pattern — createRgb", () => {
+describe("Pattern createRgb", () => {
     it("creates a solid RGB pattern", () => {
         const pattern = Pattern.createRgb(1, 0, 0);
         expect(pattern.getType()).toBe(PatternType.SOLID);
@@ -836,7 +836,7 @@ describe("Pattern — createRgb", () => {
     });
 });
 
-describe("Pattern — createRgba", () => {
+describe("Pattern createRgba", () => {
     it("creates a solid RGBA pattern", () => {
         const pattern = Pattern.createRgba(1, 0, 0, 0.5);
         expect(pattern.getType()).toBe(PatternType.SOLID);
@@ -844,7 +844,7 @@ describe("Pattern — createRgba", () => {
     });
 });
 
-describe("Pattern — createMesh", () => {
+describe("Pattern createMesh", () => {
     it("creates a mesh pattern", () => {
         const pattern = Pattern.createMesh();
         expect(pattern).toBeInstanceOf(MeshPattern);
@@ -865,7 +865,7 @@ describe("Pattern — createMesh", () => {
     });
 });
 
-describe("Pattern — addColorStopRgb", () => {
+describe("Pattern addColorStopRgb", () => {
     it("adds an RGB color stop to a gradient", () => {
         const pattern = createGradientPattern();
         pattern.addColorStopRgb(0, 1, 0, 0);
@@ -874,7 +874,7 @@ describe("Pattern — addColorStopRgb", () => {
     });
 });
 
-describe("Pattern — addColorStopRgba", () => {
+describe("Pattern addColorStopRgba", () => {
     it("adds an RGBA color stop to a gradient", () => {
         const pattern = createGradientPattern();
         pattern.addColorStopRgba(0.5, 0, 1, 0, 0.5);
@@ -885,7 +885,7 @@ describe("Pattern — addColorStopRgba", () => {
     });
 });
 
-describe("Pattern — extend", () => {
+describe("Pattern extend", () => {
     it("sets and gets extend mode", () => {
         const pattern = createGradientPattern();
         pattern.setExtend(Extend.REPEAT);
@@ -893,7 +893,7 @@ describe("Pattern — extend", () => {
     });
 });
 
-describe("Pattern — filter", () => {
+describe("Pattern filter", () => {
     it("sets and gets filter", () => {
         const pattern = createGradientPattern();
         pattern.setFilter(Filter.NEAREST);
@@ -901,7 +901,7 @@ describe("Pattern — filter", () => {
     });
 });
 
-describe("Pattern — matrix", () => {
+describe("Pattern matrix", () => {
     it("sets and gets matrix", () => {
         const pattern = createGradientPattern();
         const m = pattern.getMatrix();
@@ -914,7 +914,7 @@ describe("Pattern — matrix", () => {
     });
 });
 
-describe("Pattern — getType", () => {
+describe("Pattern getType", () => {
     it("returns LINEAR for linear pattern", () => {
         const pattern = createGradientPattern();
         expect(pattern.getType()).toBe(PatternType.LINEAR);
@@ -926,7 +926,7 @@ describe("Pattern — getType", () => {
     });
 });
 
-describe("Pattern — getReferenceCount", () => {
+describe("Pattern getReferenceCount", () => {
     it("counts the reference a context takes when the pattern becomes its source", () => {
         const pattern = createGradientPattern();
         const before = pattern.getReferenceCount();
@@ -935,8 +935,8 @@ describe("Pattern — getReferenceCount", () => {
     });
 });
 
-describe("FontOptions — create", () => {
-    it("creates options carrying the cairo defaults", () => {
+describe("FontOptions create", () => {
+    it("creates options with the cairo defaults", () => {
         const options = FontOptions.create();
         expect(options.getHintStyle()).toBe(HintStyle.DEFAULT);
         expect(options.getHintMetrics()).toBe(HintMetrics.DEFAULT);
@@ -956,7 +956,7 @@ describe("FontOptions — create", () => {
     });
 });
 
-describe("FontOptions — settings", () => {
+describe("FontOptions settings", () => {
     it("sets and gets hint style", () => {
         expect(createHintedOptions(HintStyle.FULL).getHintStyle()).toBe(HintStyle.FULL);
     });
@@ -980,7 +980,7 @@ describe("FontOptions — settings", () => {
     });
 });
 
-describe("FontOptions — equal", () => {
+describe("FontOptions equal", () => {
     it("returns true for equal options", () => {
         expect(createHintedOptions(HintStyle.FULL).equal(createHintedOptions(HintStyle.FULL))).toBe(true);
     });
@@ -990,7 +990,7 @@ describe("FontOptions — equal", () => {
     });
 });
 
-describe("FontOptions — merge", () => {
+describe("FontOptions merge", () => {
     it("merges another font options into this one", () => {
         const a = FontOptions.create();
         a.merge(createHintedOptions(HintStyle.FULL));
@@ -998,7 +998,7 @@ describe("FontOptions — merge", () => {
     });
 });
 
-describe("FontOptions — hash", () => {
+describe("FontOptions hash", () => {
     it("returns equal hashes for equal options", () => {
         const a = createHintedOptions(HintStyle.SLIGHT);
         const b = createHintedOptions(HintStyle.SLIGHT);
@@ -1006,7 +1006,7 @@ describe("FontOptions — hash", () => {
     });
 });
 
-describe("Surface — createContext", () => {
+describe("Surface createContext", () => {
     it("creates a context that draws into the surface it was given", () => {
         const surface = ImageSurface.create(Format.ARGB32, 2, 2);
         const ctx = Context.create(surface);
@@ -1024,7 +1024,7 @@ describe("Surface — createContext", () => {
     });
 });
 
-describe("Surface — finish", () => {
+describe("Surface finish", () => {
     it("refuses further drawing once a surface is finished", () => {
         const surface = createTestSurface();
         surface.finish();
@@ -1033,7 +1033,7 @@ describe("Surface — finish", () => {
     });
 });
 
-describe("Surface — createSimilar", () => {
+describe("Surface createSimilar", () => {
     it("creates a similar surface", () => {
         const surface = createTestSurface();
         const similar = Surface.createSimilar(surface, Content.COLOR_ALPHA, 100, 100);
@@ -1043,7 +1043,7 @@ describe("Surface — createSimilar", () => {
     });
 });
 
-describe("Surface — createForRectangle", () => {
+describe("Surface createForRectangle", () => {
     it("creates a sub-surface drawing into its slice of the target", () => {
         const surface = ImageSurface.create(Format.ARGB32, 4, 4);
         const sub = Surface.createForRectangle(surface, 2, 0, 2, 4);
@@ -1057,8 +1057,8 @@ describe("Surface — createForRectangle", () => {
     });
 });
 
-describe("Surface — flush and markDirty", () => {
-    it("carries drawing done through a context into the surface data", () => {
+describe("Surface flush and markDirty", () => {
+    it("writes drawing done through a context into the surface data", () => {
         const surface = ImageSurface.create(Format.ARGB32, 2, 2);
         const ctx = Context.create(surface);
         ctx.setSourceRgba(1, 0, 0, 1);
@@ -1080,7 +1080,7 @@ describe("Surface — flush and markDirty", () => {
     });
 });
 
-describe("Surface — writeToPng", () => {
+describe("Surface writeToPng", () => {
     it("writes surface to PNG file", () => {
         const outputDir = mkdtempSync(join(tmpdir(), "gtkx-cairo-"));
         const tmpPath = join(outputDir, "write.png");
@@ -1098,21 +1098,21 @@ describe("Surface — writeToPng", () => {
     });
 });
 
-describe("Surface — getType", () => {
+describe("Surface getType", () => {
     it("returns IMAGE type for ImageSurface", () => {
         const surface = ImageSurface.create(Format.ARGB32, 10, 10);
         expect(surface.getType()).toBe(SurfaceType.IMAGE);
     });
 });
 
-describe("Surface — getContent", () => {
+describe("Surface getContent", () => {
     it("returns content type", () => {
         const surface = ImageSurface.create(Format.ARGB32, 10, 10);
         expect(surface.getContent()).toBe(Content.COLOR_ALPHA);
     });
 });
 
-describe("Surface — getFontOptions", () => {
+describe("Surface getFontOptions", () => {
     it("reports the options an image surface renders text with", () => {
         const options = createTestSurface().getFontOptions();
         expect(options.getHintStyle()).toBe(HintStyle.DEFAULT);
@@ -1120,7 +1120,7 @@ describe("Surface — getFontOptions", () => {
     });
 });
 
-describe("Surface — getReferenceCount", () => {
+describe("Surface getReferenceCount", () => {
     it("counts the reference a context takes on its target", () => {
         const surface = createTestSurface();
         const before = surface.getReferenceCount();
@@ -1181,7 +1181,7 @@ describe("ImageSurface", () => {
 });
 
 describe("Surface.createSimilarImage", () => {
-    it("returns an image surface with the content the given format carries", () => {
+    it("returns an image surface with the content the given format has", () => {
         const surface = ImageSurface.create(Format.ARGB32, 100, 100);
         expect(Surface.createSimilarImage(surface, Format.RGB24, 50, 30).getContent()).toBe(Content.COLOR);
         expect(Surface.createSimilarImage(surface, Format.ARGB32, 50, 30).getContent()).toBe(Content.COLOR_ALPHA);

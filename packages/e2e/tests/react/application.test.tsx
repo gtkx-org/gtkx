@@ -955,7 +955,7 @@ describe("userEvent.keyboard dispatches application accelerators", () => {
         expect(harness.activations).toHaveLength(1);
     });
 
-    it("activates an accelerator carrying an action target", async () => {
+    it("activates an accelerator with an action target", async () => {
         const harness = await renderHarness(["<Control><Shift>d"], "app.mode::dark", targetedAction("mode"), true);
         harness.label.grabFocus();
         await userEvent.keyboard(harness.label, "{Control>}{Shift>}d{/Shift}{/Control}");

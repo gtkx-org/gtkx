@@ -51,7 +51,7 @@ pub fn handle_ptr(value: Unknown<'_>, type_name: &str) -> anyhow::Result<*mut c_
 }
 
 /// Same as [`handle_ptr`], but runs `check` against the handle before yielding its pointer, so a
-/// codec can reject an instance of the wrong type instead of handing it to C.
+/// codec can reject an instance of the wrong type instead of passing it to C.
 pub fn handle_ptr_checked(
     value: Unknown<'_>,
     type_name: &str,
@@ -221,7 +221,7 @@ pub fn js_typed_array<'e>(
     unsafe { Unknown::from_napi_value(env.raw(), array) }
 }
 
-/// Turns an error that left an exception pending into one that carries the exception's message,
+/// Turns an error that left an exception pending into one that has the exception's message,
 /// clearing the exception so that the failure reaches JavaScript like any other error of the call.
 fn take_pending_exception(env: &Env, error: Error) -> Error {
     let mut pending = false;
@@ -231,12 +231,12 @@ fn take_pending_exception(env: &Env, error: Error) -> Error {
         return error;
     }
     let mut exception = std::ptr::null_mut();
-    // SAFETY: `exception` is a valid slot for the value N-API hands over.
+    // SAFETY: `exception` is a valid slot for the value N-API returns.
     let status = unsafe { sys::napi_get_and_clear_last_exception(env.raw(), &raw mut exception) };
     if status != sys::Status::napi_ok {
         return error;
     }
-    // SAFETY: `exception` is the value N-API just handed over in this environment.
+    // SAFETY: `exception` is the value N-API just returned in this environment.
     let exception = unsafe { Unknown::from_raw_unchecked(env.raw(), exception) };
     exception
         .coerce_to_string()

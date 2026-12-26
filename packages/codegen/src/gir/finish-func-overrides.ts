@@ -4,7 +4,7 @@
  */
 const FINISH_FUNC_OVERRIDES: Map<string, string> = new Map([
     /* TODO: Pair these async functions with the finish function their documentation names until each library's
-     * GIR does. Remove an entry once every release of its library that GTKX supports carries the annotation.
+     * GIR does. Remove an entry once every release of its library that GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1321
      */
     ["g_file_replace_contents_bytes_async", "g_file_replace_contents_finish"],

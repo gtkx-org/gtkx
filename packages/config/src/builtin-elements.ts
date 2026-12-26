@@ -292,7 +292,7 @@ const SIBLING_NAME_PROPS: Record<string, string[]> = {
 /**
  * Properties a type's object must be constructed with, keyed by GLib type name: without them, its library crashes the
  * process or logs a critical when the object is constructed, released or used. Subtypes inherit an entry.
- * A nested list names alternatives, any one of which will do. Generated props require each property that has no
+ * A nested list gives alternatives, any one of which will do. Generated props require each property that has no
  * alternative, and generated constructors also require one of each set of alternatives. Constructors throw a `TypeError`
  * before constructing an object without a property, or with every one of its alternatives missing or `null`.
  */

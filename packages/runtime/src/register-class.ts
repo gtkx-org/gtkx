@@ -96,7 +96,7 @@ import { callParent } from "./vfunc-call.js";
 
 /** A generated interface value, such as `Gio.ListModel`, accepted by {@link registerClass}. */
 type Interface<TImpl, TInstance = object> = AnyClass & {
-    /** Type-level slot holding the interface's `Impl` type; no value ever carries it. */
+    /** Type-level slot holding the interface's `Impl` type; no value ever has it. */
     __impl__: (impl: Partial<TImpl> & object) => TInstance;
 };
 
@@ -300,7 +300,7 @@ type RegisteredInstanceMembers<TInstance, TProperties, TSignals, TInterfaces ext
 
 /**
  * `TClass`, whose own construct signatures, with their documentation and every overload, create instances that also
- * carry `TMembers`.
+ * have `TMembers`.
  */
 type ClassWithMembers<TClass extends AnyClass, TMembers> =
     // A mixin constructor, which TypeScript recognizes only by a single `any[]` rest parameter, adds `TMembers` to the
@@ -384,7 +384,7 @@ type SignalBaseInstance<TInstance extends object, TSignals> = RegisteredInstance
 >;
 
 /**
- * The class {@link withSignals} returns: `TClass`, whose instances also carry the signals that `TSignals` declares. It
+ * The class {@link withSignals} returns: `TClass`, whose instances also have the signals that `TSignals` declares. It
  * keeps `TClass`'s static members and its own construct signatures, with their documentation and every overload,
  * unless `TClass`'s constructor accepts every argument list, as a mixin constructor's `...args: any[]` does.
  */
@@ -587,7 +587,7 @@ const SIGNAL_OVERRIDE_PATTERN = /^on[A-Z]/;
  *
  * @param base The generated or registered class to extend.
  * @param signals Signal specs keyed by name, as in the `signals` option of {@link registerClass}.
- * @returns A base class with the constructors and static members of `base`, whose instances carry the declared signals
+ * @returns A base class with the constructors and static members of `base`, whose instances have the declared signals
  * in their type.
  */
 function withSignals<T extends AnyClass, const TSignals extends Record<string, SignalSpec>>(
@@ -638,7 +638,7 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * @returns The registered class with declared properties and signals in its type.
  * @throws For invalid parents, names, interfaces, vfuncs, properties or signals, and for a `cssName` on a class that is
  * not a `Gtk.Widget`. With a `TypeError` when the parent requires a virtual function that JavaScript cannot implement,
- * as `Gio.DBusInterfaceSkeleton` does, when the class is already registered, or naming the class that took it first
+ * as `Gio.DBusInterfaceSkeleton` does, when the class is already registered, or identifying the class that took it first
  * when the GType name is, as when two installed versions of one package both register it. A `classInit` exception
  * propagates after the static type has been registered and cannot be undone.
  */
@@ -1139,7 +1139,7 @@ function resolveSignalGType(klass: AnyClass, signalName: string, role: string, e
 
     if (gtype === TYPE_INVALID) {
         throw new TypeError(
-            `registerClass: signal '${signalName}' of ${klass.name} names a class with no registered ` +
+            `registerClass: signal '${signalName}' of ${klass.name} has a class with no registered ` +
                 `GType as its ${role}`,
         );
     }

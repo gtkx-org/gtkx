@@ -99,7 +99,7 @@ function testGroups<T extends GroupedButton>(
         expect(findGroups(buttons)).toEqual([[1], [0], []]);
     });
 
-    it("stays in its group when its group prop names another button of it", async () => {
+    it("stays in its group when its group prop is another button of it", async () => {
         const { buttons } = await renderButtons([null, 0, 0], [null, 2, 0], [null, 0, 0]);
 
         expect(findGroups(buttons)).toEqual([
@@ -201,7 +201,7 @@ function testGroups<T extends GroupedButton>(
             ],
         },
         {
-            change: "a new one names one that moves",
+            change: "a new one refers to one that moves",
             steps: [
                 ["absent", null, null, 2],
                 [3, null, null, 1],
@@ -313,7 +313,7 @@ function testGroups<T extends GroupedButton>(
         expect([old, next, moved].map((ref) => mounted(ref).getActive())).toEqual([false, false, true]);
     });
 
-    it("hands the error of a group of the wrong type to the nearest error boundary", async () => {
+    it("passes the error of a group of the wrong type to the nearest error boundary", async () => {
         const ref = createRef<T>();
         const view = (props: object): ReactNode => (
             <Boundary>

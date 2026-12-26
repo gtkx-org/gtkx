@@ -73,7 +73,7 @@ type TrackedSignalConnection = {
     listener?: SignalHandler;
 };
 
-/** Shape every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
+/** Members every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
 type SignalEmission = { args: unknown[]; result: unknown };
 /**
  * Maps are read by indexed access rather than conditional types, so they resolve against the
@@ -371,7 +371,7 @@ const addSignalNames = (names: Set<string>, type: bigint): void => {
 
 const handlerNameFor = (signal: string): string => `on${upperFirst(toCamelIdentifier(signal))}`;
 
-/** The signal a generated `on…` handler prop names on the given type, or `undefined` when it carries none. */
+/** The signal a generated `on…` handler prop names on the given type, or `undefined` when it has none. */
 const signalForHandlerName = (type: bigint, handlerName: string): string | undefined =>
     signalNamesFor(type).find((signal) => handlerNameFor(signal) === handlerName);
 
@@ -389,7 +389,7 @@ const buildSignalNames = (type: bigint): string[] => {
     return [...names];
 };
 
-/** The names of the signals that a GType carries, those of its ancestors and interfaces included. */
+/** The names of the signals that a GType has, those of its ancestors and interfaces included. */
 const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertComputed(type, buildSignalNames);
 
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
@@ -595,7 +595,7 @@ const assertRequiredArgs = (args: EmitArg[], rejectArgument: ArgumentRejection):
     }
 };
 
-/** Names the emission of `signal` in the error for an argument it rejects, as a function call names its symbol. */
+/** Identifies the emission of `signal` in the error for an argument it rejects, as a function call does its symbol. */
 const emitRejection = (
     signal: string,
     args: readonly Arg[],
@@ -685,11 +685,11 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
 
 /**
  * Emits a signal on an instance with the given arguments and returns its result
- * combined with any output-argument values. A boxed argument whose parameter type carries
+ * combined with any output-argument values. A boxed argument whose parameter type has
  * `G_SIGNAL_TYPE_STATIC_SCOPE` goes to the handlers by reference, so their changes reach the caller's
  * record; other boxed arguments go as copies, as `g_signal_emit` passes them. A required argument that is `null` or
  * `undefined` throws a `TypeError`, as it does in a function call, and the error for an argument the emission rejects
- * names the signal and the argument.
+ * identifies the signal and the argument.
  * @param instance Emitter to emit the signal on.
  * @param signal Signal name, optionally including a `::detail` suffix.
  * @param args Arguments to pass, including output and inout arguments.

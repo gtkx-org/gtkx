@@ -97,7 +97,7 @@ export const App = () => {
 
 `NavigationContainer` has no `linking` prop, because a desktop app receives its URIs from `GApplication`. Register the scheme with [`deploy.protocols`](/reference/@gtkx/config/index/type-aliases/DeployOptions#protocols) in `gtkx.config.ts`, set `Gio.ApplicationFlags.HANDLES_OPEN` on the application, and turn each URI into a navigation state with `getStateFromPath`.
 
-A launch with a URI calls `onOpen` before the window renders, so pass that state to `initialState`. A second launch hands its URI to the running app. Update the container with `resetRoot` then, and present the window, which otherwise stays behind the browser:
+A launch with a URI calls `onOpen` before the window renders, so pass that state to `initialState`. A second launch passes its URI to the running app. Update the container with `resetRoot` then, and present the window, which otherwise stays behind the browser:
 
 ```tsx [src/app.tsx]
 import type * as Adw from "@gtkx/gi/adw";

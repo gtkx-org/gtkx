@@ -9,7 +9,7 @@ Read [Calling Native APIs](/guide/calling-native-apis) first: it covers the valu
 
 ## GTypes
 
-A generated enumeration, flags type or error domain that is registered with GObject carries its GType as `__type__`, as classes do. Pass the object itself where a method or a JSX prop takes a GType:
+A generated enumeration, flags type or error domain that is registered with GObject has its GType as `__type__`, as classes do. Pass the object itself where a method or a JSX prop takes a GType:
 
 ```tsx
 import * as GObject from "@gtkx/gi/gobject";
@@ -49,7 +49,7 @@ const readSequence = (buffer: Gst.Buffer): number | null => {
 };
 ```
 
-A record ends when you unmap it, or hand it over to a call that needs the only reference to it, such as `Gst.Toc.appendEntry`. Every later use of it throws.
+A record ends when you unmap it, or transfer it to a call that needs the only reference to it, such as `Gst.Toc.appendEntry`. Every later use of it throws.
 
 ### Records passed to callbacks
 

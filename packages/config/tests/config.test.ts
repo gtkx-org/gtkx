@@ -233,7 +233,7 @@ describe("project configuration", () => {
         expect(result.status).toBe(0);
     });
 
-    it("names the file and line of an error in a configuration module", () => {
+    it("reports the file and line of an error in a configuration module", () => {
         using directory = project();
         const script = `
             import assert from "node:assert/strict";

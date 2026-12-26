@@ -29,7 +29,7 @@ unsafe fn acquire_decoded_ref(
     }
 }
 
-/// Settles the reference a decode receives for an object it answers with the handle the object's
+/// Accounts for the reference a decode receives for an object it answers with the handle the object's
 /// wrapper is bound to, as that handle's own release would once the runtime found the wrapper: a
 /// transferred or floating reference is taken over and released, and any other one is left alone,
 /// since taking and releasing it cancels out.

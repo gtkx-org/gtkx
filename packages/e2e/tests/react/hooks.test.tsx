@@ -206,7 +206,7 @@ const usePlainField = (gauge: Gauge) =>
     useProperty(gauge, "tally");
 
 const useAnnotatedProperty = (annotated: Annotated) =>
-    // @ts-expect-error a properties map annotated Record<string, ParamSpec> names nothing in particular
+    // @ts-expect-error a properties map annotated Record<string, ParamSpec> declares no names
     useProperty(annotated, "caption");
 
 const useMarkedCaption = (annotated: Annotated) => useProperty(annotated, GObject.undeclared("caption"));
@@ -520,7 +520,7 @@ describe("useProperty (undeclared names)", () => {
 });
 
 describe("useSignal (undeclared names)", () => {
-    it("connects a signal by a marked name and hands the handler unknown arguments", async () => {
+    it("connects a signal by a marked name and gives the handler unknown arguments", async () => {
         const button = new Gtk.Button({});
         const seen: unknown[][] = [];
         await renderHook(() =>

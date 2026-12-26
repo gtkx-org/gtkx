@@ -117,7 +117,7 @@ describe("live drag session", () => {
         },
     );
 
-    it("carries a value from a drag source to a drop target under a real pointer", async () => {
+    it("passes a value from a drag source to a drop target under a real pointer", async () => {
         const events: string[] = [];
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>

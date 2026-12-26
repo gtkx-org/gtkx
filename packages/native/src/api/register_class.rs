@@ -287,7 +287,7 @@ unsafe extern "C" fn init_class(class_ptr: *mut c_void, class_data: *mut c_void)
     });
 }
 
-/// Hands JavaScript the class struct of the type it is registering, which is its own to initialize
+/// Gives JavaScript the class struct of the type it is registering, which is its own to initialize
 /// as a C subclass initializes its class struct in `class_init`, so its fields can be written.
 fn initialize_class(
     class_ptr: *mut c_void,

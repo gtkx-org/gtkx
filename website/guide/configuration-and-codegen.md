@@ -19,7 +19,7 @@ export default defineConfig({
 });
 ```
 
-List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they live outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do. If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
+List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they are outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do. If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
 
 `gtkx dev` regenerates the bindings and restarts the app when the configuration changes.
 
@@ -62,7 +62,7 @@ export default defineConfig({
 });
 ```
 
-GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it. In CI, [cache the download](/guide/testing#continuous-integration). [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages carry.
+GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it. In CI, [cache the download](/guide/testing#continuous-integration). [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages include.
 
 Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and a library in `libraries` that it does not have still comes from there.
 

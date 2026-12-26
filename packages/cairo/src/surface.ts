@@ -702,7 +702,7 @@ class PdfSurface extends Surface {
 
     /**
      * Adds an entry to the document's outline, the bookmarks a viewer lists, and returns the entry's id.
-     * `parentId` is `PDF_OUTLINE_ROOT` or the id of another entry, and `linkAttributes` names the target as the
+     * `parentId` is `PDF_OUTLINE_ROOT` or the id of another entry, and `linkAttributes` gives the target as the
      * attributes of a `Link` tag do, such as `"page=2"` or `"dest='summary'"`.
      */
     addOutline(parentId: number, text: string, linkAttributes: string, flags: PdfOutlineFlags): number {

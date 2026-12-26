@@ -5,7 +5,7 @@ description: "Let the user move document tabs between windows."
 
 # Tabs Across Windows
 
-The [tab view navigator](/guide/tab-view-navigator) can hand its tabs to other windows. This page builds an app whose user drags a tab out into a new window, drags it into another window, or moves it from its menu.
+The [tab view navigator](/guide/tab-view-navigator) can pass its tabs to other windows. This page builds an app whose user drags a tab out into a new window, drags it into another window, or moves it from its menu.
 
 ## Give each window a view
 

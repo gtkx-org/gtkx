@@ -61,7 +61,7 @@ test("call.in carray-sized<scalar> full: C frees the array it takes", () => {
     expect(Shapes.takeBytes([1, 2, 3, 250])).toBe(256);
 });
 
-test("call.out variant full: the caller owns the variant C hands over, and it is released", async () => {
+test("call.out variant full: the caller owns the variant C transfers, and it is released", async () => {
     await expectFixtureReleased(() => {
         const variant = Shapes.outVariant(9);
         expect(variant.getUint32()).toBe(9);
@@ -69,7 +69,7 @@ test("call.out variant full: the caller owns the variant C hands over, and it is
     });
 });
 
-test("call.out boxed-refcounted full: the caller owns the record C hands over, and it is released", async () => {
+test("call.out boxed-refcounted full: the caller owns the record C transfers, and it is released", async () => {
     await expectFixtureReleased(() => {
         const counted = Shapes.outCounted(4);
         expect(counted.getValue()).toBe(4);
@@ -86,7 +86,7 @@ test("call.out object none: the object C lends stays readable after C drops it, 
     });
 });
 
-test("call.out gptrarray<object> full: the caller owns the array C hands over, and its objects are released", async () => {
+test("call.out gptrarray<object> full: the caller owns the array C transfers, and its objects are released", async () => {
     await expectFixtureReleased(() => {
         const items = Shapes.outItems();
         expect(getValues(items)).toEqual([1, 2, 3]);
@@ -94,7 +94,7 @@ test("call.out gptrarray<object> full: the caller owns the array C hands over, a
     });
 });
 
-test("call.inout gptrarray<object> full: C takes the caller's array, hands back another, and the objects of both are released", async () => {
+test("call.inout gptrarray<object> full: C takes the caller's array, returns another, and the objects of both are released", async () => {
     await expectFixtureReleased(() => {
         const items = [4, 5].map((value) => Shapes.Item.new(value));
         const replacements = Shapes.replaceItems(items);
@@ -123,11 +123,11 @@ test("call.inout struct none: C updates the caller's record in place", () => {
     expect(record.value).toBe(5);
 });
 
-test("call.inout gerror full: C frees the caller's error and hands back another", () => {
+test("call.inout gerror full: C frees the caller's error and returns another", () => {
     expect(Shapes.replaceError(Shapes.newError(4))).toMatchObject({ code: 5, message: "replaced refused" });
 });
 
-test("call.inout ghashtable<string,scalar> full: C frees the caller's table and hands back another", () => {
+test("call.inout ghashtable<string,scalar> full: C frees the caller's table and returns another", () => {
     expect(
         Shapes.doubleCounts(
             new Map([
@@ -144,7 +144,7 @@ test("call.inout ghashtable<string,scalar> full: C frees the caller's table and 
     ]);
 });
 
-test("call.inout boxed-refcounted full: C takes the caller's record, hands back another, and both are released", async () => {
+test("call.inout boxed-refcounted full: C takes the caller's record, returns another, and both are released", async () => {
     await expectFixtureReleased(() => {
         const original = Shapes.Counted.new(4);
         const replacement = Shapes.replaceCounted(original);
@@ -185,11 +185,11 @@ test("async-finish.return boxed-refcounted full: the caller owns the record, and
     });
 });
 
-test("async-finish.out string full: the caller owns the string the finish function hands over", async () => {
+test("async-finish.out string full: the caller owns the string the finish function transfers", async () => {
     await expect(Shapes.labelAsync(3)).resolves.toBe("label 3");
 });
 
-test("async-finish.out object full: the caller owns the object the finish function hands over, and it is released", async () => {
+test("async-finish.out object full: the caller owns the object the finish function transfers, and it is released", async () => {
     await expectFixtureReleased(async () => {
         const item = await Shapes.itemAsync(8);
         expect(item.getValue()).toBe(8);

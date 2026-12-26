@@ -705,7 +705,7 @@ describe("render - TextView", () => {
         });
     });
 
-    describe("dynamic updates - comprehensive", () => {
+    describe("dynamic updates", () => {
         it("updates text inside a tag and maintains subsequent tag offsets", async () => {
             const { buffer, rerender } = await renderTextBuffer("Short", (innerText: string) => (
                 <>

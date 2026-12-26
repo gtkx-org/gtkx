@@ -8,7 +8,7 @@ Read tags from each note's YAML front matter and filter the list by tag.
 
 ## Parse front matter
 
-Tags live in the note file itself, in a block of YAML between two `---` lines at the top, so the notes folder stays plain Markdown that any editor can open. Install [micromark-extension-frontmatter](https://github.com/micromark/micromark-extension-frontmatter) and [mdast-util-frontmatter](https://github.com/syntax-tree/mdast-util-frontmatter), which teach the Markdown parser the block, [yaml](https://eemeli.org/yaml/) to read the YAML, and [zod](https://zod.dev/) to check what it holds. All four ship their own types:
+Tags are kept in the note file itself, in a block of YAML between two `---` lines at the top, so the notes folder stays plain Markdown that any editor can open. Install [micromark-extension-frontmatter](https://github.com/micromark/micromark-extension-frontmatter) and [mdast-util-frontmatter](https://github.com/syntax-tree/mdast-util-frontmatter), which teach the Markdown parser the block, [yaml](https://eemeli.org/yaml/) to read the YAML, and [zod](https://zod.dev/) to check what it holds. All four ship their own types:
 
 ```sh
 npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod

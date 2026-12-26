@@ -45,13 +45,13 @@ const MirrorWindow = ({ open }: { open: boolean }) =>
     ) : null;
 ```
 
-A window element presents itself on mount and destroys the window on unmount. `AdwApplicationWindow` registers with the application ancestor it finds in the React tree, normally `AdwApplication`, and throws when there is none. `AdwToolbarView` and `AdwHeaderBar` give the secondary window a header and toolbar layout. Relationships between top-level windows are expressed with `transientFor`, which the underlying `GtkWindow` defaults to the nearest window ancestor in the React tree; pass it explicitly to point at another window, or pass `null` for a fully independent one.
+A window element presents itself on mount and destroys the window on unmount. `AdwApplicationWindow` registers with the application ancestor it finds in the React tree, normally `AdwApplication`, and throws when there is none. `AdwToolbarView` and `AdwHeaderBar` give the secondary window a header and toolbar layout. Relationships between top-level windows are expressed with `transientFor`, which the underlying `GtkWindow` defaults to the nearest window ancestor in the React tree; pass it explicitly to use another window, or pass `null` for a fully independent one.
 
 Handle `onCloseRequest` by clearing the state that rendered the secondary window.
 
 ## Dialogs
 
-Mounting an `AdwDialog`, or any element derived from it, presents the dialog; unmounting it closes the dialog. These elements come from `@gtkx/jsx/adw`, which exists once `Adw-1` is bound — a scaffolded project binds it from the start.
+Mounting an `AdwDialog`, or any element derived from it, presents the dialog; unmounting it closes the dialog. These elements come from `@gtkx/jsx/adw`, which exists once `Adw-1` is bound. A scaffolded project binds it from the start.
 
 ```tsx
 import { AdwDialog } from "@gtkx/jsx/adw";
@@ -92,7 +92,7 @@ const RenameDialog = ({ onResponse }: { onResponse: (id: string) => void }) => (
 );
 ```
 
-Children fill the dialog's extra slot, below the heading and body and above the response buttons. `extraChild` is not part of the element's prop surface, so children are the only way to fill it.
+Children fill the dialog's extra slot, below the heading and body and above the response buttons. `extraChild` is not one of the element's props, so pass children to fill it.
 
 ## Finding the parent window
 

@@ -102,7 +102,7 @@ const extendedSelection = (
 
 /**
  * GTK's own click gesture of a `GtkTextView`. A press focuses the text view and places the cursor at the pressed
- * point; a press inside the selection, which GTK hands to its drag gesture, claims the sequence and keeps the
+ * point; a press inside the selection, which GTK passes to its drag gesture, claims the sequence and keeps the
  * selection until the release. A second press selects the word at the pressed point, and a third its line, as the
  * text view's `extend-selection` signal sets them.
  */

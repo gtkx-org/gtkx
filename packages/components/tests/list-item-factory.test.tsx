@@ -233,7 +233,7 @@ describe("ListItemFactory native models", () => {
         expect(await screen.findByText("2:alpha")).toBeVisible();
     });
 
-    it("does not carry component state across replacement, clearing, and reuse", async () => {
+    it("does not keep component state across replacement, clearing, and reuse", async () => {
         await render(<MutationFixture />);
         expect(await screen.findByText("alpha:alpha")).toBeVisible();
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Replace first" }));
@@ -368,7 +368,7 @@ describe("ListItemFactory native models", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Word alpha" })).toBeVisible();
     });
 
-    it("checks the tree row it hands out over a tree model against the item class", async () => {
+    it("checks the tree row it returns over a tree model against the item class", async () => {
         const drawTree = (factory: ReactElement): ReactNode => (
             <GtkListView
                 model={

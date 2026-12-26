@@ -64,7 +64,7 @@ const collectPropChildren = (typeName: string, record: Props): ReactNode[] | nul
 const isRoutedPropElement = (value: unknown): value is ReactElement<RoutedPropProps> =>
     isValidElement(value) && value.type === Prop;
 
-/** The routed prop children that an element built by {@link createElementComponent} hands its host. */
+/** The routed prop children that an element built by {@link createElementComponent} gives its host. */
 const routedPropElements = (props: Props): ReactElement<RoutedPropProps>[] =>
     Array.isArray(props.children) ? props.children.filter(isRoutedPropElement) : [];
 

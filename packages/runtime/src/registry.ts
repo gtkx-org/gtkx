@@ -83,7 +83,7 @@ type VfuncDescriptor = {
     /**
      * Byte size of an interface's vtable struct, used to bounds-check `VfuncDescriptor.byteOffset`.
      * A class struct is bounds-checked against the size `g_type_query` reports for it, so a slot in
-     * one carries no size of its own.
+     * one has no size of its own.
      */
     vtableSize?: number;
     /** Whether the slot receives an instance argument; omitted for ordinary instance vfuncs. */
@@ -98,7 +98,7 @@ type VfuncDescriptor = {
     /** Descriptor for the value the slot returns. */
     returnDescriptor: Descriptor;
     /**
-     * GIR marks the slot's return value as one the bindings do not surface, so a call through the
+     * GIR marks the slot's return value as one the bindings do not expose, so a call through the
      * slot drops it and an implementation of the slot reports success in its place, while
      * `VfuncDescriptor.returnDescriptor` keeps the C type the slot is called against either way.
      */
@@ -118,7 +118,7 @@ type VfuncDescriptor = {
 
 /**
  * How one method that returns a promise fills the slot that starts an asynchronous operation and the slot that
- * finishes it. Positions count the arguments of the starting slot that an override takes in its C shape, which leave
+ * finishes it. Positions count the arguments of the starting slot that an override takes in its C signature, which leave
  * out the instance.
  */
 type AsyncVfuncDescriptor = {
@@ -144,7 +144,7 @@ type RecordDescriptor = Extract<Descriptor, { kind: "boxed" }>;
 type WrapperBinding = (handle: ExternalObject<Handle>, instance: object) => void;
 /**
  * Picks the wrapper class for one handle of a registered type, such as a subclass keyed on a tag the
- * handle carries.
+ * handle has.
  */
 type WrapperClassResolver = (handle: ExternalObject<Handle>) => AnyClass;
 
@@ -162,7 +162,7 @@ type InterfaceProperty = {
 
 /**
  * What an interface's vtable struct looks like, for the classes that adopt the interface.
- * `g_type_query` reports no size for an interface, so each slot's generated metadata carries the
+ * `g_type_query` reports no size for an interface, so each slot's generated metadata has the
  * struct's byte size to bounds-check the slot's offset; an interface introspection describes no
  * vtable for simply contributes no slots.
  */
@@ -257,7 +257,7 @@ function setClassType(cls: AnyClass, type: bigint): void {
 }
 
 /**
- * Returns the GType a class was registered under, or the invalid type when it carries none. The tag is
+ * Returns the GType a class was registered under, or the invalid type when it has none. The tag is
  * read off the class's own prototype, so a subclass that never went through `registerClass` reports the
  * invalid type rather than inheriting the one its parent was registered with.
  */
@@ -272,7 +272,7 @@ function getClassType(cls: AnyClass | undefined): bigint {
 }
 
 /**
- * Returns the GType the given instance's handle carries, or the invalid type when it has no handle.
+ * Returns the GType the given instance's handle has, or the invalid type when it has no handle.
  * This is the object's own type rather than the type of the class it was wrapped as, and the two differ
  * for an object GTK created itself, such as the row widget inside a `Gtk.ListView`, which GTKX wraps as
  * the nearest registered ancestor.
@@ -394,7 +394,7 @@ function markDerivedClass(cls: AnyClass): void {
 
 /**
  * Registers the wrapper class of a type's class struct, such as `Gtk.WidgetClass` for `Gtk.Widget`,
- * so `registerClass` can hand a `classInit` hook the new type's class struct wrapped in it.
+ * so `registerClass` can give a `classInit` hook the new type's class struct wrapped in it.
  * @param cls Wrapper class of the type's instances, already registered through
  * `registerWrapperClass`.
  * @param structClass Wrapper class of the type's class struct.
@@ -555,7 +555,7 @@ function defineInterfaceMethods(cls: AnyClass, type: bigint, members: object): v
  *
  * An interface the installed library lacks gets no GType tag, so no object is an instance of it. Its methods
  * still reach the classes generated as implementing it, and calling one throws.
- * @param cls Class carrying the interface's GType tag.
+ * @param cls Class with the interface's GType tag.
  * @param type GType of the interface, or the invalid type when the installed library lacks it.
  * @param mixin Mixin that applies the interface to a wrapper class.
  * @param layout The interface's vtable struct, so `registerClass` can bind the slots an
@@ -611,7 +611,7 @@ function installInterfaces(cls: AnyClass, interfaces: AnyClass[], inheritedOverr
  * Wraps a native handle, returning null for a null or undefined handle.
  *
  * Without `cls`, resolves the runtime GType's wrapper, composes interface mixins, and reuses an
- * existing wrapper. An instance that already carries a handle is returned unchanged. With `cls`,
+ * existing wrapper. An instance that already has a handle is returned unchanged. With `cls`,
  * creates a bare instance, using its `registerWrapperClassResolver` to select a subclass if registered,
  * and runs its `initializeWrapper` method. The instance of a handle marked read-only has no setters.
  *
@@ -915,9 +915,9 @@ function createWrapper(handle: ExternalObject<Handle>, fallbackClass?: () => Any
 
 /**
  * Warns once per class or interface, as for an object that reaches JavaScript through a closure, when the production
- * bundle dropped the generated class of a wrapper's object or an interface it implements, for a caller that hands the
- * wrapper on typed only by a type argument, as a list item factory hands its items.
- * @param instance Wrapper of the object being handed on.
+ * bundle dropped the generated class of a wrapper's object or an interface it implements, for a caller that passes the
+ * wrapper on typed only by a type argument, as a list item factory passes its items.
+ * @param instance Wrapper of the object being passed on.
  */
 function reportDroppedInstanceClass(instance: object): void {
     reportDroppedClass(getInstanceType(instance), isRegisteredType);
@@ -980,7 +980,7 @@ function bindCallScopedWrapper(handle: ExternalObject<Handle>, instance: object)
 
 /**
  * Whether a wrapper was created for a single call-scoped argument because its object had no live
- * wrapper, so it carries none of the instance's JavaScript state.
+ * wrapper, so it has none of the instance's JavaScript state.
  */
 function isCallScopedWrapper(instance: object): boolean {
     return callScopedWrappers.has(instance);
@@ -1023,7 +1023,7 @@ const retainOnAssignment: ProxyHandler<object> = {
  * Lets the garbage collector free the JavaScript object of a GObject that native code still holds, once JavaScript no
  * longer references it and no JavaScript state is stored on it, as GJS does and as `future.v3CollectWrappers` asks.
  * Assigning a property the object's class does not define, writing a function to a callback property, connecting a
- * signal handler through it, and `keepWrapper` store state; the instance of a JavaScript class always carries some.
+ * signal handler through it, and `keepWrapper` store state; the instance of a JavaScript class always has some.
  * The GObject gets a new JavaScript object when it reaches JavaScript again.
  */
 function collectWrappers(): void {

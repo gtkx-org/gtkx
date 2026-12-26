@@ -83,7 +83,7 @@ const isNullableProperty = (context: LibraryContext, property: GirProperty): boo
     property.defaultValue === "NULL" || isNullablePropertyType(context, property.type);
 
 /**
- * The property whose getter `method` is, as GIR names it with `glib:get-property` on the method or `getter` on the
+ * The property whose getter `method` is, as GIR declares it with `glib:get-property` on the method or `getter` on the
  * property, when the method returns a string or another value that C can leave NULL, and does not throw.
  */
 const findGetterProperty = (context: LibraryContext, method: GirFunction): GirProperty | undefined => {

@@ -122,7 +122,7 @@ const assertNotFatal = (result: MetainfoResult): void => {
 const describeRule = (rule: string): string => {
     const remedy = REMEDY_FOR_RULE[rule];
 
-    return remedy === undefined ? rule : `${rule} — ${remedy}`;
+    return remedy === undefined ? rule : `${rule}: ${remedy}`;
 };
 
 const reportDiagnostics = (subject: string, rules: string[]): void => {

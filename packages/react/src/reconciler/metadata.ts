@@ -154,7 +154,7 @@ const isComponentInherited = (ancestor: string): boolean =>
 
 /**
  * The `component` that renders the type `name`: its own, or that of its nearest ancestor whose `component` subtypes
- * inherit. The app's own is the factory itself, a built-in one names an export of `@gtkx/react/internal`.
+ * inherit. The app's own is the factory itself, a built-in one is an export of `@gtkx/react/internal`.
  */
 const findComponent = (name: string): ComponentFactory | ModuleExport | undefined =>
     ancestryFor(name)

@@ -340,7 +340,7 @@ describe("gtkx dev restarts", () => {
         });
     });
 
-    it("stops when an install points the project at another @gtkx/cli", async () => {
+    it("stops when an install switches the project to another @gtkx/cli", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
         const cli = join(project.root, "node_modules/@gtkx/cli");

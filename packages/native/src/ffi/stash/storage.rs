@@ -256,9 +256,9 @@ pub enum StashData {
     HashTable(HashTableData),
 }
 
-/// A `GHashTable` built here and handed to a callee.
+/// A `GHashTable` built here and passed to a callee.
 ///
-/// A callee that takes the table but not its contents — transfer container — steals the entries
+/// A callee that takes the table but not its contents (transfer container) steals the entries
 /// out of it without running the destroy notifies, so the keys and values allocated here stay
 /// this side's to free. `retained_entries` holds exactly those allocations, and is empty both
 /// when the table is only borrowed, where unreferencing it frees the entries through its destroy

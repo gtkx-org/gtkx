@@ -103,7 +103,7 @@ Extraction is equally automatic. The project chooses locales in `po/LINGUAS` and
 
 `gtkx deploy` extends that same pass to the name, summary, descriptions, keywords, MIME descriptions, screenshot captions, and release notes in `gtkx.config.ts`. It validates and compiles the catalogs, writes localized desktop entries and AppStream XML, and stages the locale tree once for every target.
 
-The generated launcher finds that tree relative to the installed application. Deb and RPM packages use `/usr/share/locale`, Flatpak uses `/app/share/locale`, and AppImage uses the image's runtime mount point. Source-mode Flatpak builds carry the same inputs. There is no format-specific locale path in application code and no second set of metadata translations.
+The generated launcher finds that tree relative to the installed application. Deb and RPM packages use `/usr/share/locale`, Flatpak uses `/app/share/locale`, and AppImage uses the image's runtime mount point. Source-mode Flatpak builds have the same inputs. There is no format-specific locale path in application code and no second set of metadata translations.
 
 The [internationalization tutorial](/v1/tutorial/internationalization) adds translation calls and a French catalog to Tasks, checks a translated message in an integration test, and packages the catalogs with the app. It starts with `LINGUAS` and uses the CLI to generate and update catalog files.
 

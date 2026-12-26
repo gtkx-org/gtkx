@@ -372,7 +372,7 @@ const nodeRuntimeSchema = z.strictObject({
 
 /**
  * The `deploy.scripts` options: maintainer scripts for Debian and RPM packages. Each value is a path to a
- * shell script file, not inline shell; the package carries the file's content.
+ * shell script file, not inline shell; the package includes the file's content.
  */
 type DeployScriptsOptions = {
     /**
@@ -1231,10 +1231,10 @@ type DeployOptions = {
      * Minimum runtime library versions keyed by GIR library ID. GTKX writes the minimums of `Gtk-4.0` and `Adw-1`
      * into the Debian and RPM package dependencies. It does not infer them from the app's code, so raise them when the
      * app uses a newer API. For any other library a deployment warns, and the package that ships it belongs in
-     * `deploy.depends` with its version. With `future.v3UseGlitter` on, the app carries GTK, libadwaita
+     * `deploy.depends` with its version. With `future.v3UseGlitter` on, the app includes GTK, libadwaita
      * and those of its `libraries` that Glitter has, and their minimums change nothing.
      *
-     * @defaultValue `{}`: library dependencies carry no version constraint
+     * @defaultValue `{}`: library dependencies have no version constraint
      * @example
      * ```ts
      * minimumLibraryVersions: { "Adw-1": "1.8", "Gtk-4.0": "4.20" },

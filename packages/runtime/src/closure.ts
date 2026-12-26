@@ -137,7 +137,7 @@ function newClosure(callback: ClosureCallback, isFloating = false): ExternalObje
 }
 
 /**
- * Builds the closure of a signal handler that receives its parameters from their `GValue`s. `owner` names the handler
+ * Builds the closure of a signal handler that receives its parameters from their `GValue`s. `owner` identifies the handler
  * in the error for a result the signal cannot take, and `staticScopes` says, for each parameter after the emitter,
  * whether the signal passes it by reference.
  */
@@ -151,7 +151,7 @@ function newSignalClosure(
 
 /**
  * Wraps a function in a `GClosure` that calls it as the C callback `callback` describes. Every closure for one
- * descriptor shares its plan, so `owner`, which names the function in the error for a result its caller cannot take,
+ * descriptor shares its plan, so `owner`, which identifies the function in the error for a result its caller cannot take,
  * must be the same for all of them.
  */
 function newCCallbackClosure(callback: CallbackDescriptor, fn: unknown, owner?: string): ExternalObject<Handle> {

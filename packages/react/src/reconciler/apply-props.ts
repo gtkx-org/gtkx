@@ -174,10 +174,9 @@ const unknownSignalError = (typeName: string, type: bigint, name: string): Error
     const declaring = isDerivedType(type)
         ? `, or declare the one '${name}' stands for when its class is registered`
         : "";
-    const hint =
-        nearest === undefined ? `Name a signal the element carries${declaring}.` : `Did you mean '${nearest}'?`;
+    const hint = nearest === undefined ? `Name a signal the element has${declaring}.` : `Did you mean '${nearest}'?`;
 
-    return new Error(`The handler prop '${name}' of <${typeName}> names no signal ${typeName} carries. ${hint}`);
+    return new Error(`The handler prop '${name}' of <${typeName}> matches no signal of ${typeName}. ${hint}`);
 };
 
 const FOREIGN_PROPS: Map<string, string> = new Map([
@@ -215,7 +214,7 @@ const wrapperPrototype = (typeName: string): object => getExactWrapperClass(type
 
 /**
  * Whether an element passed as `name` has a place on the type: a property or setter that holds its object, or a
- * behavior whose `attach` can claim it. A hand-written `attach` names no slot, so it can claim any.
+ * behavior whose `attach` can claim it. A hand-written `attach` has no slot, so it can claim any.
  */
 const canPlaceElement = (info: TypeInfo, name: string): boolean =>
     isKnownProp(info, wrapperPrototype(info.typeName), name) ||
@@ -247,12 +246,12 @@ const unknownNotifyError = (typeName: string, info: TypeInfo, name: string): Err
     const hint =
         nearest === undefined ? `Name a property of ${typeName}.` : `Did you mean 'onNotify${upperFirst(nearest)}'?`;
 
-    return new Error(`The handler prop '${name}' of <${typeName}> names no property of ${typeName}. ${hint}`);
+    return new Error(`The handler prop '${name}' of <${typeName}> matches no property of ${typeName}. ${hint}`);
 };
 
 /**
  * Throws for a prop named in `names` that the lazy element `typeName` does not take, including the construct-only
- * props its container sets and handlers for signals it does not carry or properties it does not have. It runs before
+ * props its container sets and handlers for signals it does not have or properties it does not have. It runs before
  * the container creates the object, which a page with no children never gets, so the prop is reported whether or not
  * the page has a child. A behavior whose `update` may consume props it does not name leaves the other names to the
  * check {@link applyAdoptedProps} makes once the object exists.
@@ -331,8 +330,8 @@ const isWritableProp = (
 
 /**
  * The signal that the handler prop `name` of `typeName` connects to on `object`, or on an object of that type before
- * it exists. An `onNotify…` handler names a property of the element or a readable property GObject finds on its type.
- * Throws for a handler naming no such property or signal.
+ * it exists. An `onNotify…` handler is for a property of the element or a readable property GObject finds on its type.
+ * Throws for a handler matching no such property or signal.
  */
 const signalForHandler = (typeName: string, info: TypeInfo, name: string, object: GObject.Object | null): string => {
     if (name === NOTIFY_PREFIX) {
@@ -549,7 +548,7 @@ const isReplacedByChild = (node: ElementNode, info: TypeInfo, name: string): boo
 const placedChildName = ({ adopted, object }: PlacedChild): unknown => Reflect.get(adopted ?? object, "name");
 
 /**
- * Whether `value`, given to `name`, names a child `node` does not hold, for a prop that names one of its children,
+ * Whether `value`, given to `name`, is the name of a child `node` does not hold, for a prop that takes the name of one of its children,
  * such as a preferences dialog's `visiblePageName`. The widget warns when such a value is written, so GTKX leaves it
  * unwritten and gives its own warning when the commit ends.
  */
@@ -560,7 +559,7 @@ const namesMissingChild = (node: ElementNode, info: TypeInfo, name: string, valu
 
 /**
  * Writes a rendered value, leaving `true` for an anchored prop, such as a menu button's `active`, until the widget is
- * on screen and revealed, a value that names a child the element does not hold, such as a preferences dialog's
+ * on screen and revealed, the name of a child the element does not hold, such as a preferences dialog's
  * `visiblePageName`, until that child is placed, and a prop whose place a child takes until that child leaves.
  */
 const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
@@ -1211,7 +1210,7 @@ const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, n
 
 /**
  * Queues `node`, which the commit changed, for {@link flushCommittedHooks} when a behavior of its type has `committed`
- * or a prop of its type names a child.
+ * or a prop of its type takes the name of a child.
  */
 const queueCommittedHooks = (node: ElementNode, info: TypeInfo): void => {
     if ((info.hasCommittedHook || info.childNamingProps.size > 0) && !isUncommitted(node)) {
@@ -1780,7 +1779,7 @@ const restoreDependentProps = (node: ElementNode): void => {
 /**
  * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
  * element above it: placing the native objects its props pass, restoring every construct prop that construction or
- * its children left at another value, writing its `default*` props, settling its controlled props, applying its
+ * its children left at another value, writing its `default*` props, checking its controlled props, applying its
  * accessibility props, loading the rule of its `style`, setting the text its text children give and running the
  * `committed` hooks of its behaviors. The property notifications held for it until then are delivered after the commit.
  */
@@ -2005,7 +2004,7 @@ const getPageContent = ({ object, parent }: ElementNode): Gtk.Widget | null =>
  * the boundary never hid, such as one inserted in the revealing commit, is left as it is. A `visible` an element
  * behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop opens once the widget is on
  * screen. What a page shows is hidden as {@link hidePageContent} says instead of through `visible`. These are renderer
- * writes, so the handlers of the user's changes stay quiet.
+ * writes, so the handlers of the user's changes don't run.
  */
 const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
     const content = getPageContent(node);
@@ -2045,7 +2044,7 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
 /**
  * Writes the controlled props of `node` that the widget holds at another value. A prop an element behavior consumes is
  * applied by that behavior, as when the prop changes from the widget's value to the rendered one, a prop that shows
- * something anchored to the widget waits until the widget is on screen, a prop that names a child the element does not
+ * something anchored to the widget waits until the widget is on screen, a prop set to the name of a child the element does not
  * hold waits until that child is placed, and a popover GTK has no room for stays closed until React renders it again.
  */
 const settleControlledProps = (node: ElementNode): void => {
@@ -2158,7 +2157,7 @@ const isOpeningWanted = (node: ElementNode, name: string, { isUncontrolled }: Op
     node.props[name] === true || (node.props[name] === undefined && isUncontrolled);
 
 /**
- * Writes `true` to `name`, a prop that shows something anchored to `widget`, once the widget is on screen, then settles
+ * Writes `true` to `name`, a prop that shows something anchored to `widget`, once the widget is on screen, then checks
  * the element's controlled props again, so those the write changed elsewhere, such as the `visible` of the popover a
  * menu button opens, return to their rendered value. An element has one waiting write, which takes in the later
  * requests: it is made while the element renders `true`, or leaves the prop out after a default or a reveal asked for
@@ -2203,7 +2202,7 @@ const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, requ
 /**
  * Writes the values of the `default*` props of `node` once React commits it, with its children and object props in
  * place, so a render React abandons leaves its widget alone; the controlled props those writes change elsewhere, such
- * as the value of a spin button whose adjustment takes a default, are settled afterwards. Each value is written even
+ * as the value of a spin button whose adjustment takes a default, are checked afterwards. Each value is written even
  * when the widget already reports it, which pins values the widget otherwise picks itself, such as an unset paned
  * position. A default an element behavior consumes, such as a popover's `defaultVisible`, is applied by that
  * behavior, and a default of `true` for a prop that shows something anchored to the widget, such as a menu button's

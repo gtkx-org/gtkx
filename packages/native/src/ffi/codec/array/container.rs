@@ -253,7 +253,7 @@ unsafe extern "C" fn unref_object_slot(slot: *mut c_void) {
 }
 
 impl ArrayCodec {
-    /// The clear function of a `GArray` that owns its elements, which `GLib` hands each element's
+    /// The clear function of a `GArray` that owns its elements, which `GLib` gives each element's
     /// slot.
     pub(super) fn container_destroy(&self) -> anyhow::Result<glib::ffi::GDestroyNotify> {
         if self.element_ownership == ElementOwnership::Separate {

@@ -17,7 +17,7 @@ declare module "virtual:gtkx-config" {
     export const future: import("@gtkx/config").ResolvedConfig["future"];
     /**
      * What `elements.config` in `gtkx.config.ts` declares for the renderer, keyed by GLib type name: whether a type is
-     * lazy, and the props it lists as construct-only. A built-in type carries its own `props` with those joined.
+     * lazy, and the props it lists as construct-only. A built-in type has its own `props` with those joined.
      */
     export const elements: Record<
         string,

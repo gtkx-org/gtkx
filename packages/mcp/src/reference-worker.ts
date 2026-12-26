@@ -82,7 +82,7 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
     if (config.codegen === false) {
         throw new Error(
             `codegen is disabled for the project at ${root}, so there are no generated bindings to document. ` +
-                "Remove `codegen: false` from gtkx.config.ts to use the API reference, or point the `projectRoot` " +
+                "Remove `codegen: false` from gtkx.config.ts to use the API reference, or set the `projectRoot` " +
                 "argument at another project.",
         );
     }

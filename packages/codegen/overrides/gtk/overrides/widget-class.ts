@@ -15,7 +15,7 @@ registerClassOption("cssName", (klass, name) => {
 const peek = (type: bigint | AnyClass): WidgetClass => peekTypeClass(type, Widget) as WidgetClass;
 
 /**
- * The class structure for the GtkWidget type, with a static `peek` that hands back the class
+ * The class structure for the GtkWidget type, with a static `peek` that returns the class
  * struct of any widget type so class-level introspection such as `getCssName` works outside a
  * `classInit` hook.
  */

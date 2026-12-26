@@ -32,7 +32,7 @@ type SplitViewTypeBag<
     ParamList: ParamList;
     /** Optional navigator id. */
     NavigatorID: NavigatorID;
-    /** Shape of the navigator state. */
+    /** The navigator state. */
     State: StackNavigationState<ParamList>;
     /** Per-screen options. */
     ScreenOptions: SplitViewNavigationOptions;

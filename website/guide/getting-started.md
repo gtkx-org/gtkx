@@ -121,7 +121,7 @@ my-app/
    └─ app.test.tsx
 ```
 
-`gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. It also turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so a new project already behaves as GTKX 3.0 will. `data/icons/` holds the app icon. The component lives in `src/app.tsx`; `src/index.tsx`, the <span id="the-entry-point-src-index-tsx"></span>entry point, renders it. [Application Lifecycle](/guide/application-lifecycle) explains both files and when the app ends.
+`gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. It also turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so a new project already behaves as GTKX 3.0 will. `data/icons/` holds the app icon. The component is in `src/app.tsx`; `src/index.tsx`, the <span id="the-entry-point-src-index-tsx"></span>entry point, renders it. [Application Lifecycle](/guide/application-lifecycle) explains both files and when the app ends.
 
 The scaffold also writes the package manager's settings, described in [Release-age gates](/guide/cli#release-age-gates), and [files for coding agents](/guide/mcp#what-agents-are-given).
 

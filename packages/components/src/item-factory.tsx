@@ -164,7 +164,7 @@ const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => objec
 const hasContent = (host: CellHost): host is ContentHost => !(host instanceof Gtk.ColumnViewRow);
 const unwrap = (object: GObject.Object): unknown => (object instanceof ItemObjectClass ? object.value : object);
 
-/** Returns the item a cell hands to the app, which must be an instance of `itemClass` when one is given. */
+/** Returns the item a cell passes to the app, which must be an instance of `itemClass` when one is given. */
 function requireItem<T>(
     caller: string,
     item: unknown,
@@ -1042,7 +1042,7 @@ function itemArgs<T>(
  * scrolls or changes. By default a cell's content is keyed by its item, so its state stays with the item while GTK keeps
  * the item bound, and a list item bound to another item mounts new content with new widgets. With `shouldRecycle`, the
  * content and its state stay with the list item, and a rebind renders it again in place; state that belongs to the item
- * must then live outside the cell. A cell renders again when its list item is bound to another item, when its
+ * must then be kept outside the cell. A cell renders again when its list item is bound to another item, when its
  * `ItemObject` gets a new value, and, if its render read `position`, when its row moves. Cells that GTK binds within a
  * frame commit before that frame is painted, together with the other updates that are pending in it.
  *

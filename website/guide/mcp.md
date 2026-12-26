@@ -49,7 +49,7 @@ The app connects automatically, and either side can start first. The connection 
 
 ## Inspect and verify changes
 
-Ask the agent to inspect the running app before changing it, then verify the result after Fast Refresh updates the window. A useful sequence is:
+Ask the agent to inspect the running app before changing it, then verify the result after Fast Refresh updates the window. For example:
 
 1. Find a widget by its role, accessible name, or text with `gtkx_query_widgets`.
 2. Read its properties or subtree when more context is needed.
@@ -98,9 +98,9 @@ Clients that browse MCP resources can read the reference there too.
 
 In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. It keeps your text outside that section. The [`agents`](/reference/@gtkx/config/index/type-aliases/AgentsOptions) options turn either off. Commit the rules file and ignore `.gtkx/`, as scaffolded projects do.
 
-## Point the agent to the guide
+## Give the agent the guide {#point-the-agent-to-the-guide}
 
-The server documents the generated bindings, not how to build a GTKX app. The section that codegen maintains in `AGENTS.md` points the agent to this guide as Markdown. An agent that does not read that file needs the link: [https://gtkx.dev/v2/llms.txt](https://gtkx.dev/v2/llms.txt) lists every page. See [Machine-readable documentation](/versions#machine-readable-documentation) for the full text in one file and the other versions.
+The server documents the generated bindings, not how to build a GTKX app. The section that codegen maintains in `AGENTS.md` links the agent to this guide as Markdown. An agent that does not read that file needs the link: [https://gtkx.dev/v2/llms.txt](https://gtkx.dev/v2/llms.txt) lists every page. See [Machine-readable documentation](/versions#machine-readable-documentation) for the full text in one file and the other versions.
 
 ## Choose the available tools
 

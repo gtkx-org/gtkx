@@ -84,7 +84,7 @@ const expectNoDescription = (names: string[]): void => {
 };
 
 describe("ListView tree expansion", () => {
-    it("draws the children of the rows expandedIds names and follows the prop without reporting it back", async () => {
+    it("draws the children of the rows expandedIds lists and follows the prop without reporting it back", async () => {
         const reported: string[][] = [];
         const options = { expandedIds: ["parent"], onExpandedChange: (ids: string[]) => reported.push(ids) };
         const { ref, rerender } = await renderListView<TreeName>(parentWithChildren, options);
@@ -113,7 +113,7 @@ describe("ListView tree expansion", () => {
         expect(expanderCount()).toBe(3);
     });
 
-    it("hands the renderer the depth and the expansion state of each row", async () => {
+    it("gives the renderer the depth and the expansion state of each row", async () => {
         const { ref } = await renderListView<TreeName>(parentWithChildren, {
             expandedIds: ["parent"],
             renderItem: renderDepthAndState,

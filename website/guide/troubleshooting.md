@@ -11,7 +11,7 @@ For errors your app reports at runtime, see [Error Handling](/guide/error-handli
 
 ### A new release is held back on its release day {#the-create-command-finds-no-version}
 
-<span id="a-new-gtkx-release-does-not-install"></span><span id="dependency-installation-fails-while-scaffolding"></span>On the day of a GTKX release, a package manager's [release-age gate](/guide/cli#release-age-gates) holds back the new `create-gtkx`, and the create command quietly runs an older one. pnpm 11 and Yarn 4.15 or newer do this by default, and npm does when `min-release-age` is set. Exempt GTKX for that one command:
+<span id="a-new-gtkx-release-does-not-install"></span><span id="dependency-installation-fails-while-scaffolding"></span>On the day of a GTKX release, a package manager's [release-age gate](/guide/cli#release-age-gates) holds back the new `create-gtkx`, and the create command runs an older one without a warning. pnpm 11 and Yarn 4.15 or newer do this by default, and npm does when `min-release-age` is set. Exempt GTKX for that one command:
 
 ```bash
 pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
@@ -78,7 +78,7 @@ The app ends at once, and `gtkx dev` reports `Application quit`. A first render 
 
 ### The process stays alive after the window closes
 
-A timer, a request or a child process that is still running keeps the process alive. `gtkx dev` prints a warning that names the pending work. End it in the cleanup of the effect that started it, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows.
+A timer, a request or a child process that is still running keeps the process alive. `gtkx dev` prints a warning that identifies the pending work. End it in the cleanup of the effect that started it, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows.
 
 ### The app exits when a promise read with `use` rejects
 
@@ -186,7 +186,7 @@ const sink = pipeline.getByName("sink");
 
 For list items, pass the class as `itemClass`. Import a class as a value when only its type name appears in the code, as with `GObject.typeFromName`.
 
-For some of these objects, the app first prints a warning that names what to reference:
+For some of these objects, the app first prints a warning that says what to reference:
 
 ```text
 [gtkx:runtime] warn AdwEnumListItem objects reach JavaScript as GObject
@@ -253,7 +253,7 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 
 ### The app restarts instead of refreshing
 
-`gtkx dev` applies most edits to the open window with [Fast Refresh](/guide/getting-started#the-dev-loop). These changes restart the app and reset its state. The terminal names the cause of most of them first, such as `Module imports changed: <path>`:
+`gtkx dev` applies most edits to the open window with [Fast Refresh](/guide/getting-started#the-dev-loop). These changes restart the app and reset its state. The terminal prints the cause of most of them first, such as `Module imports changed: <path>`:
 
 - an edit to `gtkx.config.ts`, a `tsconfig.json`, an [environment file](/guide/configuration-and-codegen#environment-files) or a GIR file, and a lockfile change
 - a saved PO file, `LINGUAS` or settings schema
@@ -320,7 +320,7 @@ An agent copies text in the app through the [MCP tools](/guide/mcp#tools), and `
 
 ### Flatpak stops at `rofiles-fuse`
 
-<span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error names the option to set. The failed build can also leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
+<span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error says which option to set. The failed build can also leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
 
 ### An executable from `bun compile` crashes at startup
 

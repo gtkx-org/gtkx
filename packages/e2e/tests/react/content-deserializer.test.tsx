@@ -53,7 +53,7 @@ const offer = async (mimeType: string, text: string): Promise<Gdk.Clipboard> => 
 };
 
 describe("a JavaScript content deserializer", () => {
-    it("hands the object it stores to the reader", async () => {
+    it("passes the object it stores to the reader", async () => {
         const clipboard = await offer(COPIED, "copy\nfile:///tmp/a\nfile:///tmp/b");
         const files = await clipboard.readValueAsync(CopiedFiles, GLib.PRIORITY_DEFAULT, null);
 

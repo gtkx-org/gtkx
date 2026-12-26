@@ -91,7 +91,7 @@ my-app/
    └─ app.test.tsx
 ```
 
-`gtkx.config.ts` holds the application ID and library configuration. The component lives in `src/app.tsx`; `src/index.tsx` renders it. The testing files are included when you enable Vitest during setup.
+`gtkx.config.ts` holds the application ID and library configuration. The component is in `src/app.tsx`; `src/index.tsx` renders it. The testing files are included when you enable Vitest during setup.
 
 ## The entry point: `src/index.tsx`
 
@@ -108,10 +108,10 @@ The starter's `<GtkApplication>` gets its application ID from `gtkx.config.ts`. 
 
 ## Troubleshooting
 
-- **Missing GIR file:** install the library's development package, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/v1/guide/configuration-and-codegen#the-config-file).
-- **Native versions are too old:** use a distribution or development container that meets the minimums. Installing newer TypeScript packages does not upgrade GTK or libadwaita.
-- **No display connection:** run from a desktop terminal or configure your container's display and session access. Tests have a separate [headless setup](/v1/guide/testing#setup).
-- **Dependency installation failed:** the generated files remain in the project directory. Resolve the package manager's error and rerun its install command there. For pnpm release-age restrictions, see the [pnpm settings](https://pnpm.io/settings/dependency-resolution#minimumreleaseage).
+- If a GIR file is missing, install the library's development package, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/v1/guide/configuration-and-codegen#the-config-file).
+- If the native versions are too old, use a distribution or development container that meets the minimums. Installing newer TypeScript packages does not upgrade GTK or libadwaita.
+- If there is no display connection, run from a desktop terminal or configure your container's display and session access. Tests have a separate [headless setup](/v1/guide/testing#setup).
+- If dependency installation fails, the generated files remain in the project directory. Resolve the package manager's error and rerun its install command there. For pnpm release-age restrictions, see the [pnpm settings](https://pnpm.io/settings/dependency-resolution#minimumreleaseage).
 
 ## Next
 

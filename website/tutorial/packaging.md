@@ -46,7 +46,7 @@ The About dialog shows the icon, named by the `applicationId` of [`virtual:gtkx-
 
 <<< @/figures/tutorial/packaging/src/dialogs/about.tsx{4-5,14-15} [src/dialogs/about.tsx]
 
-`screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.11.0/tutorial/assets). `screenshotBaseUrl` points at the finished app's repository; for an app of your own, see [Screenshots](/guide/deploying#screenshots).
+`screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.11.0/tutorial/assets). `screenshotBaseUrl` is the URL of the finished app's repository; for an app of your own, see [Screenshots](/guide/deploying#screenshots).
 
 ## Build the packages
 
@@ -77,7 +77,7 @@ DBusActivatable=true
 npm run deploy -- --target deb,rpm,appimage
 ```
 
-The command names any system tool it misses; see [Build tools](/guide/deploying#build-tools).
+The command lists any system tool it misses; see [Build tools](/guide/deploying#build-tools).
 
 ## Run it
 

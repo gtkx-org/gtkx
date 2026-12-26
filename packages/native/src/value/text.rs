@@ -89,7 +89,7 @@ pub fn install(env: &Env) -> Result<Unknown<'_>> {
     Ok(view)
 }
 
-/// Hands `bytes` to the runtime as text: the offset of a copy followed by a NUL, written at the
+/// Passes `bytes` to the runtime as text: the offset of a copy followed by a NUL, written at the
 /// end of the space in use in the text buffer, or a new `Uint8Array` when the buffer has no room.
 pub fn to_js<'e>(env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
     let offset = TEXT.with_borrow(|text| {
@@ -108,7 +108,7 @@ pub fn to_js<'e>(env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
     }
 }
 
-/// Hands `texts` to the runtime as one text that holds them separated by NULs: the offset of its
+/// Passes `texts` to the runtime as one text that holds them separated by NULs: the offset of its
 /// length, a little-endian `u32` that the text follows, written at the end of the space in use in
 /// the text buffer, or a new `Uint8Array` that holds the text when the buffer has no room.
 pub fn array_to_js<'e>(env: &'e Env, texts: &[&[u8]]) -> Result<Unknown<'e>> {

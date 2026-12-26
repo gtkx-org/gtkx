@@ -101,11 +101,11 @@ const docs = defineCommand({
 
 const outDirReason = (cwd: string, out: string, outDir: string): string => {
     if (out.trim() === "") {
-        return "it was empty, which names the project root itself";
+        return "it was empty, which is the project root itself";
     }
 
     if (outDir === cwd) {
-        return "it names the project root itself";
+        return "it is the project root itself";
     }
 
     return `${outDir} is outside it`;

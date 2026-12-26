@@ -60,7 +60,7 @@ pub struct FunctionPlan {
     pub(crate) string_lengths: Vec<(usize, StringLength)>,
     /// The arguments that a call takes only as an empty array.
     pub(crate) empty_arrays: Vec<usize>,
-    /// The arguments whose values a callback's C caller hands over, which
+    /// The arguments whose values a callback's C caller transfers, which
     /// [`FunctionSignature::ensure_callback`] resolves.
     pub(crate) handed_args: OnceCell<Vec<HandedArg>>,
     call_error: Option<String>,
@@ -85,7 +85,7 @@ impl FunctionSignature {
     }
 
     /// Checks that the signature can be a callback's, and resolves what the C caller of such a
-    /// callback hands over with its arguments.
+    /// callback transfers with its arguments.
     pub(crate) fn ensure_callback(&self) -> Result<()> {
         if let Some(error) = &self.callback_error {
             return Err(Error::from_reason(error.clone()));
@@ -182,7 +182,7 @@ fn validate_argument_order(layout: CallLayout, count: usize) -> Result<Vec<usize
     Ok(order)
 }
 
-/// Refuses a variadic callback, and an error index that names no output reference to a record of
+/// Refuses a variadic callback, and an error index that matches no output reference to a record of
 /// a call. Returns the argument a call that can fail writes its `GError` to.
 fn validate_layout(
     layout: &CallLayout,
@@ -209,7 +209,7 @@ fn validate_layout(
     Ok(error_index)
 }
 
-/// Refuses a completion index that names no one-shot callback argument.
+/// Refuses a completion index that matches no one-shot callback argument.
 fn completion_index(layout: &CallLayout, arg_codecs: &[Codec]) -> Result<Option<usize>> {
     let Some(index) = layout.completion_index.map(|index| index as usize) else {
         return Ok(None);

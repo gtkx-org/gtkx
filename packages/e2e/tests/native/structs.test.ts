@@ -29,7 +29,7 @@ test("SimpleStruct returnv returns a copy detached from the C singleton", () => 
     expect(second.int8).toBe(7);
 });
 
-test("SimpleStruct field writes land in the native memory C reads", () => {
+test("SimpleStruct field writes reach the native memory C reads", () => {
     const struct = new GIMarshallingTests.SimpleStruct({});
     struct.long = 6;
     struct.int8 = 7;
@@ -51,7 +51,7 @@ test("NestedStruct inline struct field reads alias the owner", () => {
     expect(nested.simpleStruct.int8).toBe(2);
 });
 
-test("an embedded pointer-carrying struct view keeps its parent's memory alive", async () => {
+test("an embedded struct view that holds pointers keeps its parent's memory alive", async () => {
     const finalized: string[] = [];
     const registry = new FinalizationRegistry((name: string) => finalized.push(name));
     const view = (() => {
@@ -298,7 +298,7 @@ test("struct field writes reject out-of-range and mistyped values", () => {
     expect(() => new GIMarshallingTests.SimpleStruct({ long: "nope" })).toThrow();
     const structA = new Regress.TestStructA({});
     expect(() => {
-        // @ts-expect-error 12345 names no TestEnum member
+        // @ts-expect-error 12345 is no TestEnum member
         structA.someEnum = 12_345;
     }).toThrow();
 });

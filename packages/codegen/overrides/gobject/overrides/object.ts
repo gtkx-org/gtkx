@@ -21,7 +21,7 @@ import { Binding, BindingGroup, type Closure, Object as GObject, type Value } fr
 
 declare module "../gobject.js" {
     interface Object {
-        /** GType the instance's class is registered under, carried on the prototype. */
+        /** GType the instance's class is registered under, stored on the prototype. */
         __type__: Type;
 
         /**

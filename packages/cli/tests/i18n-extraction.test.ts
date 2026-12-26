@@ -786,7 +786,7 @@ export const Title = ({ code }: { code: keyof typeof TITLES }) => <Trans i18nKey
         expect(readMessages(project.root).map((message) => message.msgid)).toEqual(["Hello"]);
     });
 
-    it("names the source lines in xgettext's warnings", async () => {
+    it("gives the source lines in xgettext's warnings", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
         project.write(

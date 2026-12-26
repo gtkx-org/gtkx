@@ -356,7 +356,7 @@ describe("render window activation", () => {
         expectFocusedEntry();
     });
 
-    it("hands activation to a dialog rendered on its own, so keys move focus inside it", async () => {
+    it("passes activation to a dialog rendered on its own, so keys move focus inside it", async () => {
         await render(
             <AdwDialog title="Rename">
                 <GtkBox orientation={Gtk.Orientation.VERTICAL}>
@@ -372,7 +372,7 @@ describe("render window activation", () => {
         expect(screen.getByName("rename")).toHaveFocus();
     });
 
-    it("hands activation to the last of the windows the tree opens over the harness window", async () => {
+    it("passes activation to the last of the windows the tree opens over the harness window", async () => {
         const titles = ["First", "Second", "Third"];
         await render(
             <>
@@ -466,7 +466,7 @@ describe("render window activation", () => {
 });
 
 describe("Gio.Application.getDefault", () => {
-    it("hands back the mounted application on every render, not the first one built", async () => {
+    it("returns the mounted application on every render, not the first one built", async () => {
         const first = await renderApplicationProbe();
         await cleanup();
         const second = await renderApplicationProbe();
@@ -486,7 +486,7 @@ describe("Gio.Application.getDefault", () => {
         expect(await screen.findByText("Count: 1")).toBeRooted();
     });
 
-    it("hands back nothing after cleanup, and ignores an application that is never rendered", async () => {
+    it("returns nothing after cleanup, and ignores an application that is never rendered", async () => {
         await renderApplicationProbe();
         await cleanup();
         expect(Gio.Application.getDefault()).toBeNull();

@@ -331,7 +331,7 @@ describe("gtkx deploy", () => {
         expect(notices).toContain(nodeLicense);
     });
 
-    it("names the window class of an app that declares its translation domain", async () => {
+    it("sets the window class of an app that declares its translation domain", async () => {
         using project = createProject({
             applicationIcon: "icon.svg",
             deploy: {
@@ -589,7 +589,7 @@ describe("gtkx deploy", () => {
     it.each([
         { name: "on its own", launcherEnv: {} },
         { name: "beside libraries of the app", launcherEnv: { LD_LIBRARY_PATH: "$ORIGIN" } },
-    ])("carries the libatomic that Node.js loads in an AppImage, $name", async ({ launcherEnv }) => {
+    ])("includes the libatomic that Node.js loads in an AppImage, $name", async ({ launcherEnv }) => {
         using project = createProject({
             applicationIcon: "icon.svg",
             deploy: {
@@ -792,7 +792,7 @@ describe("gtkx deploy", () => {
         expect(covered).not.toContain("`deploy.depends.deb`");
     });
 
-    it("names the library minimums a deb or RPM package cannot carry", async () => {
+    it("reports the library minimums a deb or RPM package cannot include", async () => {
         const deploy = {
             name: "CLI Example",
             summary: "Exercises the deployment command",
@@ -1050,7 +1050,7 @@ describe("gtkx deploy", () => {
         expect(rpm).toContainEqual(expect.stringMatching(/^glibc >= 2\.[\d.]+$/));
     });
 
-    it("names the source line in a warning about a message that the metadata also uses", async () => {
+    it("gives the source line in a warning about a message that the metadata also uses", async () => {
         using project = createProject({
             applicationIcon: "icon.svg",
             deploy: {

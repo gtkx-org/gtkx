@@ -81,7 +81,7 @@ fn call_writer(
     })
 }
 
-/// Copies a message's fields into an object of byte arrays, as GJS hands them to its writer.
+/// Copies a message's fields into an object of byte arrays, as GJS passes them to its writer.
 fn fields_object<'e>(env: &'e Env, fields: &[GLogField]) -> napi::Result<Object<'e>> {
     let mut object = Object::new(env)?;
     for field in fields {
@@ -101,7 +101,7 @@ fn fields_object<'e>(env: &'e Env, fields: &[GLogField]) -> napi::Result<Object<
     Ok(object)
 }
 
-/// `GLib`'s writer function once a writer is first set: hands a message to the JavaScript writer
+/// `GLib`'s writer function once a writer is first set: passes a message to the JavaScript writer
 /// while one can run, and to `GLib`'s default writer when none runs or it does not handle the
 /// message. The default writer writes a message before the error of a writer that throws on it
 /// propagates, so that the message is not lost if the error ends the process.
@@ -118,7 +118,7 @@ unsafe extern "C" fn write(
         let Some((env, writer)) = javascript_writer() else {
             return write_default();
         };
-        // SAFETY: `GLib` hands a writer `n_fields` fields, which stay valid until it returns.
+        // SAFETY: `GLib` gives a writer `n_fields` fields, which stay valid until it returns.
         let fields = unsafe { std::slice::from_raw_parts(fields, n_fields) };
         match call_writer(env, &writer, level, fields) {
             Ok(true) => glib::ffi::G_LOG_WRITER_HANDLED,

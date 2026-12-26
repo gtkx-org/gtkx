@@ -69,7 +69,7 @@ const App = () => (
 createRoot().render(<App />);
 ```
 
-The CLI generates `@gtkx/jsx` elements and `@gtkx/gi` bindings from your configured native libraries. These generated packages live in your app’s `node_modules`.
+The CLI generates `@gtkx/jsx` elements and `@gtkx/gi` bindings from your configured native libraries. These generated packages are in your app’s `node_modules`.
 
 ## Learn GTKX
 

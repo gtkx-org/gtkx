@@ -12,7 +12,7 @@ import type {
 import type { ReactNode } from "react";
 import type { HeaderOptions } from "../shared/types.js";
 
-/** Data carried by the `transitionStart` and `transitionEnd` events. */
+/** Data of the `transitionStart` and `transitionEnd` events. */
 type StackTransitionData = {
     /** Whether the page is hiding (`true`) or showing (`false`). */
     closing: boolean;
@@ -42,7 +42,7 @@ type StackNavigationEventMap = {
     };
 };
 
-/** The page below the current one, as handed to a custom `header`. */
+/** The page below the current one, as passed to a custom `header`. */
 type StackHeaderBack = {
     /** Title of the page below. */
     title: string;

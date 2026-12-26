@@ -541,7 +541,7 @@ describe("default child adapters", () => {
         expect(stderr).not.toHaveBeenCalled();
     });
 
-    it("names the slots that show a hidden child when warning about a single-child slot", async () => {
+    it("reports the slots that show a hidden child when warning about a single-child slot", async () => {
         const stderr = observeStderr();
         await render(
             <AdwNavigationSplitView>

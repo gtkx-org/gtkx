@@ -488,7 +488,7 @@ const sending = (userData: number) => `<parameter name="cancellable" transfer-ow
 const sent = `<parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>`;
 const receipt = `<return-value transfer-ownership="full">${doc("the receipt")}<type name="utf8" c:type="gchar*"/></return-value>`;
 const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
-const sendDocumentation = doc(`Hands the parcel over, and eventually calls @callback.
+const sendDocumentation = doc(`Sends the parcel, and eventually calls @callback.
 
 When the operation is finished, @callback will be called. You can then call post_office_send_finish() to get the
 receipt. The @callback will be called when the parcel arrives.`);
@@ -1010,7 +1010,7 @@ describe("generated bindings", () => {
                 disconnectNetwork(): void {
                     this.connect("network-changed", (isAvailable: boolean) => !isAvailable);
                     this.emit("network-changed", false);
-                    // @ts-expect-error network-changed carries a boolean
+                    // @ts-expect-error network-changed has a boolean
                     this.emit("network-changed", "offline");
                 }
             }
@@ -2411,7 +2411,7 @@ describe("generated bindings", () => {
         const reference = loadApiReference({ libraries: ["GObject-2.0"], girPath, resolveFrom: directory.path });
         const result = reference.lookup("GObject.signalHandlerDisconnect");
         const page = result.outcome === "page" ? result.markdown : "";
-        expect(page).toContain("An id that names no connected handler is ignored.");
+        expect(page).toContain("An id that matches no connected handler is ignored.");
         expect(page).not.toContain("becomes invalid and may be reused");
         const symbols = reference
             .symbols({ namespace: "GObject" })
@@ -2460,7 +2460,7 @@ describe("generated bindings", () => {
                 GObject.typeRegisterStatic,
                 // @ts-expect-error no application can create or obtain a GLib.Mutex
                 mutex.lock,
-                // @ts-expect-error no application can obtain a GLib.SequenceIter, which only a GLib.Sequence hands out
+                // @ts-expect-error no application can obtain a GLib.SequenceIter, which only a GLib.Sequence returns
                 GLib.sequenceRangeGetMidpoint,
                 GLib.idleSourceNew().setName("idle"),
                 spec.enumClass === null ? null : GObject.enumGetValue(spec.enumClass, 0),
@@ -2548,11 +2548,11 @@ describe("generated bindings", () => {
                 Handles.useMade(Handles.make()),
                 Handles.visit((received: Handles.Received) => Handles.useReceived(received)),
                 Handles.tryForeign(null),
-                // @ts-expect-error no call hands out a Handles.Foreign
+                // @ts-expect-error no call returns a Handles.Foreign
                 Handles.useForeign,
-                // @ts-expect-error no call hands out a Handles.Foreign
+                // @ts-expect-error no call returns a Handles.Foreign
                 Handles.derive,
-                // @ts-expect-error only a call no application can make hands out a Handles.Derived
+                // @ts-expect-error only a call no application can make returns a Handles.Derived
                 Handles.useDerived,
             ];`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -2565,7 +2565,7 @@ describe("generated bindings", () => {
         expect(reference.lookup("Handles.tryForeign").outcome).toBe("page");
     });
 
-    it("takes a callback whose user data names it, as in the GIR files of older distributions", async () => {
+    it("takes a callback whose user data refers to it, as in the GIR files of older distributions", async () => {
         using directory = createProject();
         const add = (name: string, before: string, closures: { callback: string; data: string }) => `
             <function name="${name}" c:identifier="g_${name}_add_full">
@@ -3631,13 +3631,13 @@ describe("generated bindings", () => {
             void GLib.Uri.unescapeSegment;
             // @ts-expect-error C compares pointers into separate copies
             void GLib.uriUnescapeSegment;
-            // @ts-expect-error C hands back a pointer into the copy of the string
+            // @ts-expect-error C returns a pointer into the copy of the string
             void GLib.VariantType.stringScan;
-            // @ts-expect-error C hands back a pointer into the copy of the string
+            // @ts-expect-error C returns a pointer into the copy of the string
             void GLib.variantTypeStringScan;
-            // @ts-expect-error C hands back a pointer into the copy of the string
+            // @ts-expect-error C returns a pointer into the copy of the string
             void HarfBuzz.bufferDeserializeGlyphs;
-            // @ts-expect-error C hands back a pointer into the copy of the string
+            // @ts-expect-error C returns a pointer into the copy of the string
             void HarfBuzz.bufferDeserializeUnicode;
             // @ts-expect-error C writes a pointer into the copy of a string
             void GLib.variantParse;
@@ -4339,7 +4339,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual([false, true, false, true]);
     });
 
-    it("omits functions that hand over a pointer array of records GTKX cannot copy", async () => {
+    it("omits functions that transfer a pointer array of records GTKX cannot copy", async () => {
         using directory = createProject();
         const notes = (cType: string, element = "Note") =>
             `<array name="GLib.PtrArray" c:type="${cType}"><type name="${element}" c:type="Notes${element}*"/></array>`;
@@ -4891,7 +4891,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ isWritable: true, setQdata: false });
     });
 
-    it("omits members that take, return or hand a callback a native address", async () => {
+    it("omits members that take, return or give a callback a native address", async () => {
         using directory = createProject();
         const libraries = ["Adw-1", "JavaScriptCore-6.0", "OSTree-1.0"];
         const girPath = resolveGirPath(undefined, directory.path);
@@ -4902,7 +4902,7 @@ describe("generated bindings", () => {
             import { Task } from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             import * as GObject from "@gtkx/gi/gobject";
-            // @ts-expect-error allocation hands out an address
+            // @ts-expect-error allocation returns an address
             void GLib.malloc0;
             // @ts-expect-error an atomic operation writes through an address
             void GLib.atomicIntSet;
@@ -7350,7 +7350,7 @@ describe("generated bindings", () => {
             bin.getProperty("name", value);
             // @ts-expect-error Gst.Bin keeps the getProperty of GObject.Object
             export const proxy: ChildProxy = bin;
-            // @ts-expect-error the prototype of Gst.ChildProxy carries only its own methods
+            // @ts-expect-error the prototype of Gst.ChildProxy has only its own methods
             void ChildProxy.prototype.notify;
             const size = ChildProxy.prototype.getProperty.call(bin, "inner::max-size-buffers");
             console.log(JSON.stringify([value.getString(), size]));`,
@@ -7659,13 +7659,13 @@ describe("generated bindings", () => {
         {
             mode: "with the NULL their documentation names under future.v3NullableReturns",
             v3NullableReturns: true,
-            reads: `// @ts-expect-error the documentation names NULL
+            reads: `// @ts-expect-error the documentation mentions NULL
                 findName() satisfies string;
                 // @ts-expect-error the overrides record the undocumented NULL
                 getLocation() satisfies string;
                 // @ts-expect-error the overrides record the undocumented NULL
                 checkSyntax() satisfies [number, string];
-                // @ts-expect-error the documentation names NULL
+                // @ts-expect-error the documentation mentions NULL
                 Moment.newFromText("today", null) satisfies Moment;
                 // @ts-expect-error the overrides record the undocumented NULL
                 terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);`,
@@ -8517,7 +8517,7 @@ describe("generated bindings", () => {
                     label.title = "title";
                     // @ts-expect-error a file name field is read-only
                     label.path = "/path";
-                    // @ts-expect-error a field whose alias names a string is read-only
+                    // @ts-expect-error a field whose alias is a string is read-only
                     label.text = "text";
                     // @ts-expect-error an array of records that hold strings is read-only
                     label.entries = label.entries;
@@ -8529,7 +8529,7 @@ describe("generated bindings", () => {
                         new Label({ title: "title" }),
                         // @ts-expect-error a file name field takes no value at construction
                         new Label({ path: "/path" }),
-                        // @ts-expect-error a field whose alias names a string takes no value at construction
+                        // @ts-expect-error a field whose alias is a string takes no value at construction
                         new Label({ text: "text" }),
                         label.name,
                         label.title,
@@ -9018,7 +9018,7 @@ describe("generated bindings", () => {
 
     it.each([
         { mode: "that code can read back as mutable by default", v3WiderPropTypes: false },
-        { mode: "naming every value GTKX takes under future.v3WiderPropTypes", v3WiderPropTypes: true },
+        { mode: "listing every value GTKX takes under future.v3WiderPropTypes", v3WiderPropTypes: true },
     ])("types props, callback results and input types $mode", async ({ v3WiderPropTypes }) => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
@@ -10247,7 +10247,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(page("RefsSource")).toContain("Emits `Refs.Source.onSetupMenu` once.");
     });
 
-    it("points to the texture downloader where GTK's documentation names the omitted Gdk.Texture.download", () => {
+    it("points to the texture downloader where GTK's documentation refers to the omitted Gdk.Texture.download", () => {
         const reference = loadApiReference({
             libraries: ["Gdk-4.0"],
             girPath: resolveGirPath(undefined, workspace),
@@ -10447,7 +10447,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         }
     });
 
-    it("names only the constructors a class or record has in its Constructors intro", () => {
+    it("lists only the constructors a class or record has in its Constructors intro", () => {
         const reference = loadApiReference({
             libraries: ["Gtk-4.0"],
             girPath: resolveGirPath(undefined, workspace),
@@ -10476,7 +10476,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(page("Gio.FileEnumerator")).not.toContain("runs `constructor`");
     });
 
-    it("names a factory an app can call on the page of a class whose new throws", () => {
+    it("suggests a factory an app can call on the page of a class whose new throws", () => {
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, workspace),
@@ -10670,7 +10670,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(JSON.parse(cancelled)).toEqual([false, true]);
     });
 
-    it("binds a namespace whose GIR names no shared library through the library its typelib names", async () => {
+    it("binds a namespace whose GIR gives no shared library through the library its typelib gives", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
         compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), "libgio-2.0.so.0");
@@ -10687,7 +10687,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         });
     });
 
-    it("binds a library its typelib names by a path in a system library directory through its soname", async () => {
+    it("binds a library its typelib gives by a path in a system library directory through its soname", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
         const installed = installedLibrary("libgio-2.0.so.0");
@@ -10703,7 +10703,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(runUnbound(directory.path)).toEqual([0, true]);
     });
 
-    it("regenerates bindings when the typelib that names their shared library changes", async () => {
+    it("regenerates bindings when the typelib that gives their shared library changes", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
         const typelibDirectory = join(directory.path, "lib/girepository-1.0");
@@ -10793,7 +10793,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(JSON.parse(output)).toEqual({ implemented: [false, true], items: 0, refusesLinks: true });
     });
 
-    it("binds none of the functions of a namespace whose typelib names no shared library", async () => {
+    it("binds none of the functions of a namespace whose typelib gives no shared library", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
         compileTypelib(gir, dirname(gir));
@@ -10858,7 +10858,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         ["a typelib longer than its header records", (typelib: Buffer) => Buffer.concat([typelib, Buffer.alloc(1)])],
         ["a file that is not a typelib", () => Buffer.from("<repository/>")],
         [
-            "a typelib naming its shared library past its end",
+            "a typelib with its shared library past its end",
             (typelib: Buffer) => {
                 const corrupt = Buffer.from(typelib);
                 corrupt.writeUInt32LE(corrupt.length, 52);
@@ -11602,7 +11602,7 @@ describe("documentation of asynchronous methods, virtual methods and ownership",
     it("describes the promise of an asynchronous method instead of the callback and finish function of C", () => {
         for (const name of ["sendAsync", "vfuncSendAsync"]) {
             for (const documentation of [member(name), declared(name)]) {
-                expect(documentation).toContain("Hands the parcel over.");
+                expect(documentation).toContain("Sends the parcel.");
                 expect(documentation).toContain("The promise settles when the parcel arrives.");
                 expect(documentation).toContain("the receipt");
                 expect(documentation).not.toMatch(/callback|sendFinish/i);

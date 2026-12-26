@@ -63,7 +63,7 @@ const rethrowUncaught = (reason: unknown): never => {
 /**
  * Whether an act scope rejected with this value because React collected it as an uncaught error, such as a render
  * or commit error no error boundary caught, rather than because the act callback threw it. Outside act, React
- * hands such errors to the root's `onUncaughtError`; several collected together arrive as one `AggregateError`.
+ * passes such errors to the root's `onUncaughtError`; several collected together arrive as one `AggregateError`.
  */
 const isUncaughtError = (reason: unknown): boolean =>
     typeof reason === "object" && reason !== null && uncaughtErrors.has(reason);

@@ -34,7 +34,7 @@ unsafe extern "C" fn release_callback(data: *mut c_void, _closure: *mut gobject_
 }
 
 /// `GLib`'s generic marshal converts only its own fundamental types and passes a null argument
-/// pointer for any other, such as `GdkEvent`. When an emission has such an argument, hand the
+/// pointer for any other, such as `GdkEvent`. When an emission has such an argument, give the
 /// marshal copies of its values with each such argument as the pointer its value holds. The
 /// copies borrow their contents from the emission's values and are never unset.
 unsafe extern "C" fn marshal_generic(

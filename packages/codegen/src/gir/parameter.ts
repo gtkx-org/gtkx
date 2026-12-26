@@ -101,10 +101,10 @@ const isConstOutput = (node: RawNode): boolean =>
     /(?:\bconst\b[^*]*\*|^gconstpointer)[^*]*\*$/u.test(parameterCType(node) ?? "");
 
 /**
- * GIR marks an output as handed over in full unless its author says otherwise. One that points at `const` data stays the
+ * GIR marks an output as transferred in full unless its author says otherwise. One that points at `const` data stays the
  * library's, so it reads as lent.
  *
- * GIR marks a `GPtrArray` handed over in full the same way whether or not its free function releases its elements. Most
+ * GIR marks a `GPtrArray` transferred in full the same way whether or not its free function releases its elements. Most
  * libraries set one, and may keep the array too, so it reads as a container: its elements are the array's, and go with
  * it. The transfer overrides list the functions whose array leaves its elements to the caller.
  */

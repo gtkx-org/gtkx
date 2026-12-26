@@ -7,7 +7,7 @@ import type { Container } from "./traversal.js";
  */
 type Config = {
     /**
-     * Whether a successful query throws instead, naming a better query, when one is available.
+     * Whether a successful query throws instead, suggesting a better query, when one is available.
      *
      * @defaultValue `false`
      */

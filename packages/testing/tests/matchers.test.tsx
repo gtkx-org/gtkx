@@ -544,7 +544,7 @@ describe("state matchers", () => {
 });
 
 describe("toHaveClass", () => {
-    it.each([/pill/g, /pill/y])("reuses a class pattern without carrying its cursor: %s", async (pattern) => {
+    it.each([/pill/g, /pill/y])("reuses a class pattern without keeping its cursor: %s", async (pattern) => {
         await render(
             <GtkLabel name="styled" cssClasses={["pill"]}>
                 Styled

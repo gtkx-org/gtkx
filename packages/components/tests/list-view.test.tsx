@@ -186,7 +186,7 @@ describe("ListView", () => {
 });
 
 describe("ListView rendering", () => {
-    it("hands the renderer the item and redraws when the renderer changes", async () => {
+    it("gives the renderer the item and redraws when the renderer changes", async () => {
         let renderedItemName: string | undefined;
         const renderItem: ListItemRenderer<{ name: string }> = ({ item }) => {
             renderedItemName = item.name;
@@ -209,7 +209,7 @@ describe("ListView rendering", () => {
         }
     });
 
-    it("does not carry component state between reordered items", async () => {
+    it("does not mix up component state between reordered items", async () => {
         const { ref, rerender } = await renderListView(["A", "B"], { renderItem: renderStatefulItem });
         expect(labelTexts(ref.current)).toEqual(["A:A", "B:B"]);
         await rerender(["B", "A"], { renderItem: renderStatefulItem });
@@ -579,7 +579,7 @@ describe("ListView selection modes", () => {
 });
 
 describe("ListView selection across many rows", () => {
-    it("selects every row when selectedIds names the whole list", async () => {
+    it("selects every row when selectedIds lists every row", async () => {
         let selectedIds: string[] = [];
         const onSelectionChanged = (ids: string[]): void => {
             selectedIds = ids;

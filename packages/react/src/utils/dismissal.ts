@@ -10,7 +10,7 @@ const appHandlerNames: WeakMap<WeakKey, string> = new WeakMap();
 
 /**
  * Returns `handler` after recording `name`, the app's own prop it calls. A component that passes `handler` to an
- * element it renders uses this, so a warning about that element names the prop the app has.
+ * element it renders uses this, so a warning about that element gives the prop the app has.
  */
 const withAppHandlerName = <T extends WeakKey>(name: string, handler: T): T => {
     appHandlerNames.set(handler, name);

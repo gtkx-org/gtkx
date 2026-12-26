@@ -97,7 +97,7 @@ export default defineConfig({
 });
 ```
 
-A schema names the attributes that identify a secret, here the account that a token belongs to:
+A schema declares the attributes that identify a secret, here the account that a token belongs to:
 
 ```ts [src/token.ts]
 import * as Secret from "@gtkx/gi/secret";

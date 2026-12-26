@@ -34,7 +34,7 @@ const unref = t.bind(library, "gtkx_token_unref", [t.transferredBuffer], t.void)
 const refs = t.bind(library, "gtkx_token_refs", [t.buffer], t.int32);
 const freed = t.bind(library, "gtkx_token_freed", [], t.uint32);
 
-test("refuses to hand over a handle C only lent, before C runs", () => {
+test("refuses to transfer a handle C only lent, before C runs", () => {
     const before = freed() as number;
     const token = lend();
 
@@ -42,7 +42,7 @@ test("refuses to hand over a handle C only lent, before C runs", () => {
     expect([refs(token), freed()]).toEqual([1, before]);
 });
 
-test("hands over a handle C handed over in full once", () => {
+test("transfers a handle C transferred in full once", () => {
     const before = freed() as number;
     const token = create();
 
@@ -52,7 +52,7 @@ test("hands over a handle C handed over in full once", () => {
     expect(freed()).toBe(before + 1);
 });
 
-test("hands over the reference that ref returns for a lent handle", () => {
+test("transfers the reference that ref returns for a lent handle", () => {
     const token = lend();
     const reference = ref(token);
 

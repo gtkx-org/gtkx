@@ -63,7 +63,7 @@ export const createProgram = (vertex: string, fragment: string): number => {
 };
 ```
 
-The message names the line of the shader's source, as in ``0:5(40): error: `tint' undeclared`` for line 5. Call `createProgram` in `onRealize`, and delete the program in `onUnrealize`, as the next section shows for a buffer.
+The message gives the line of the shader's source, as in ``0:5(40): error: `tint' undeclared`` for line 5. Call `createProgram` in `onRealize`, and delete the program in `onUnrealize`, as the next section shows for a buffer.
 
 ## Manage context resources
 

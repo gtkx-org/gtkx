@@ -143,7 +143,7 @@ describe("DropDown", () => {
         expect(await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX)).toHaveDisplayValue("Second");
     });
 
-    it("selects the item selectedId names and reports what the user picks", async () => {
+    it("selects the item selectedId matches and reports what the user picks", async () => {
         const ref = dropDownRef();
         let selectedId: string | null | undefined;
         const onSelectionChanged = (id: string | null): void => {
@@ -268,7 +268,7 @@ describe("DropDown controlled selection", () => {
         });
     });
 
-    it("stays quiet when a controlled apply lands on the requested id", async () => {
+    it("calls no handler when a controlled apply selects the requested id", async () => {
         const ref = dropDownRef();
         const selectionChanges: (string | null)[] = [];
         const onSelectionChanged = (id: string | null): void => {
@@ -351,7 +351,7 @@ describe.each([DropDown, ComboRow])("sectioned dropdown popup", (Component) => {
 });
 
 describe.each([DropDown, ComboRow])("a sectioned dropdown whose items arrive after its selectedId", (Component) => {
-    it("selects the item selectedId names and reports nothing", async () => {
+    it("selects the item selectedId matches and reports nothing", async () => {
         const selectionChanges: (string | null)[] = [];
         const draw = (data: IdItem[]): ReactNode => (
             <AdwPreferencesGroup>

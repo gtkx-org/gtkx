@@ -2457,7 +2457,7 @@ describe("gtkx dev", () => {
         });
     });
 
-    it("applies every save of a stylesheet after one that fails to load, and names the line of a rejected declaration once", async () => {
+    it("applies every save of a stylesheet after one that fails to load, and reports the line of a rejected declaration once", async () => {
         using project = createProject();
         const probe = writeSheetApp(
             project,

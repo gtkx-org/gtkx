@@ -33,7 +33,7 @@ type FnSpec = {
     /** Descriptor for the C return value, packed first when output arguments are also returned. */
     returns: Descriptor;
     /**
-     * The callee returns a value the bindings do not surface, so the call is made against the
+     * The callee returns a value the bindings do not expose, so the call is made against the
      * declared return type and the value is dropped instead of being packed into the result.
      */
     isReturnSkipped?: boolean;
@@ -45,11 +45,11 @@ type FnSpec = {
      * architectures.
      */
     fixedArgCount?: number;
-    /** The callee returns a `GValue`, surfaced as what it holds rather than as the value itself. */
+    /** The callee returns a `GValue`, returned as what it holds rather than as the value itself. */
     isReturnUnpacked?: boolean;
     /**
-     * The callee's declaration rules out a NULL return, so a NULL return throws an `Error` naming the symbol instead
-     * of surfacing as `null`, as when a constructor fails a precondition.
+     * The callee's declaration rules out a NULL return, so a NULL return throws an `Error` with the symbol instead
+     * of returning `null`, as when a constructor fails a precondition.
      */
     isReturnRequired?: boolean;
     /** The returned GObject owns all bare callback arguments until its lifetime ends. */
@@ -246,7 +246,7 @@ const countedCapacity = (plans: ArgSpec[], values: unknown[], length: number): n
 
 /**
  * The capacity the length argument of a caller-allocated array passes: the count an input array
- * holds, an input, or what an in-out count carries in, which is zero when its cell holds null.
+ * holds, an input, or what an in-out count passes in, which is zero when its cell holds null.
  */
 const getCapacity = (plans: ArgSpec[], values: unknown[], length: number): unknown => {
     if (plans[length]?.isCount === true) {
@@ -616,12 +616,12 @@ const bindCallbackOwner = (
 
 /**
  * Binds a native symbol, marshals inputs, and packs output arguments into the result.
- * Throws the reported `GError` when `spec.canThrow` is set, and an `Error` naming the symbol for a
+ * Throws the reported `GError` when `spec.canThrow` is set, and an `Error` with the symbol for a
  * NULL return when `spec.isReturnRequired` is set. An argument that holds the element
  * count of a sized input or inout array takes no input: the call passes the number of elements
  * the array was encoded with, and throws a `RangeError` when arrays sharing one count differ in
  * length. An argument whose type is a native instance takes its wrapper, never a handle. A
- * `TypeError` or `RangeError` for an argument the call rejects names the symbol and the
+ * `TypeError` or `RangeError` for an argument the call rejects identifies the symbol and the
  * parameter, and its stack starts where the returned function was called.
  *
  * @remarks

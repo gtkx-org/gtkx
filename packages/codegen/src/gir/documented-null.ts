@@ -2,7 +2,7 @@ import { attr, getChild, getDoc, isAttrTrue, type RawNode } from "./parse.js";
 import { primitiveCategory } from "./primitives.js";
 
 /**
- * A `NULL` that documentation names as a result, or the `(nullable)` annotation where the scanner left it in the text.
+ * A `NULL` that documentation gives as a result, or the `(nullable)` annotation where the scanner left it in the text.
  * The terminator of an array and a `NULL` that the text rules out, as in `never %NULL`, name no result.
  */
 const NULL_RESULT =

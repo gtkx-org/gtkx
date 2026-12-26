@@ -5,7 +5,7 @@ description: "Why GTKX exists: React, Fast Refresh, native UI tests, and packagi
 
 # Why GTKX
 
-In a typical GTK application, code creates the widget tree and then keeps each widget in step with application state by hand: every change in state means finding the affected widgets and calling their setters. Web development moved past this years ago. Declarative components, a dev server with Fast Refresh, tests that query the interface the way a user sees it, and one-command builds are standard there, along with the React and npm ecosystems built around them.
+In a typical GTK application, code creates the widget tree and then keeps each widget in step with application state by hand: every change in state means finding the affected widgets and calling their setters. The web replaced this approach years ago. Declarative components, a dev server with Fast Refresh, tests that query the interface the way a user sees it, and one-command builds are standard there, along with the React and npm ecosystems built around them.
 
 GTKX brings that workflow to native GTK and Adwaita apps. You describe the interface in JSX; GTKX renders real Adwaita and GTK widgets, and React updates them when state changes.
 
@@ -17,7 +17,7 @@ GTKX runs your app on Node.js. Node owns the process, and GTKX drives GLib's mai
 
 GTKX targets one platform, GTK and Adwaita on Linux, rather than abstracting over several. Your app uses the native libraries' own APIs, not a cross-platform subset of them. GTKX does not provide a Windows, macOS, mobile, or browser renderer. [Comparisons](#comparisons) describes how GTKX differs from GJS, node-gtk, React Native, gtk4-rs and Relm4, and Electron and Tauri.
 
-GTKX generates TypeScript bindings for the native libraries your project uses. A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK and libadwaita, and every package you ship carries it. Most other native libraries come from the user's system; see [Deploying](/guide/deploying#runtime-and-library-requirements).
+GTKX generates TypeScript bindings for the native libraries your project uses. A new project runs on [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), GTKX's own build of GTK and libadwaita, and every package you ship includes it. Most other native libraries come from the user's system; see [Deploying](/guide/deploying#runtime-and-library-requirements).
 
 Components render native widgets, so web UI libraries that expect HTML, the DOM, or browser CSS need to be replaced or adapted. React hooks and libraries that work independently of a renderer can be reused. Some of them read browser globals such as `window` and `localStorage`, which Node.js lacks; [React Libraries](/guide/react-libraries) shows how to connect them to GTK. GTK styles use [GTK CSS](/guide/css), whose properties and layout differ from the web.
 
@@ -39,7 +39,7 @@ Several projects build GTK and Adwaita apps, or desktop apps with React and web 
 
 [GJS](https://gjs.guide) is GNOME's JavaScript runtime. Your JavaScript runs inside GLib's main loop, in a runtime that implements neither the Node.js APIs nor most Web APIs. npm packages that depend on those APIs, and tools that run on Node.js such as Vitest, don't work with a GJS app.
 
-A GTKX app is an ordinary Node.js program, as [Why Node.js](#why-node-js) explains. GTKX's GObject APIs follow GJS's names and conventions, so knowledge of GJS carries over.
+A GTKX app is an ordinary Node.js program, as [Why Node.js](#why-node-js) explains. GTKX's GObject APIs follow GJS's names and conventions, so what you know of GJS applies here too.
 
 GJS is the better fit for [GNOME Shell extensions](https://gjs.guide/extensions/), which run inside GNOME Shell's own GJS, and for apps that should use the runtime GNOME already provides: a GJS app's Flatpak takes GJS from the GNOME runtime, while a GTKX package includes Node.js.
 

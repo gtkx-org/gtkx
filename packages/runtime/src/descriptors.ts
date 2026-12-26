@@ -26,9 +26,9 @@ type BigUint64Descriptor = Extract<Descriptor, { kind: "biguint64" }>;
 type Float32Descriptor = Extract<Descriptor, { kind: "float32" }>;
 /** Descriptor variant for a `gdouble`. */
 type Float64Descriptor = Extract<Descriptor, { kind: "float64" }>;
-/** Descriptor variant for an enumeration, carrying the library and `get_type` symbol its GType comes from. */
+/** Descriptor variant for an enumeration, with the library and `get_type` symbol its GType comes from. */
 type EnumDescriptor = Extract<Descriptor, { kind: "enum" }>;
-/** Descriptor variant for a flags type, carrying the library and `get_type` symbol its GType comes from. */
+/** Descriptor variant for a flags type, with the library and `get_type` symbol its GType comes from. */
 type FlagsDescriptor = Extract<Descriptor, { kind: "flags" }>;
 /** Descriptor variant for a `gboolean`. */
 type BooleanDescriptor = Extract<Descriptor, { kind: "boolean" }>;
@@ -140,11 +140,11 @@ type ArrayOptions = Pick<ArrayDescriptor, "elementOwnership"> & {
     elementSize?: number | undefined;
     /** Position of the argument whose buffer a cursor array points into. */
     baseParamIndex?: number | undefined;
-    /** Position of the argument carrying the element count, for a length-bounded array. */
+    /** Position of the argument with the element count, for a length-bounded array. */
     sizeParamIndex?: number | undefined;
     /** Element count of a fixed-length array. */
     fixedSize?: number | undefined;
-    /** Whether the array carries raw bytes, and so decodes to a `Uint8Array` rather than to numbers. */
+    /** Whether the array holds raw bytes, and so decodes to a `Uint8Array` rather than to numbers. */
     isBytes?: boolean | undefined;
     /** Allocates and decodes caller-owned storage for a fixed-length out array. */
     isCallerAllocated?: boolean | undefined;
@@ -156,7 +156,7 @@ type ArrayOptions = Pick<ArrayDescriptor, "elementOwnership"> & {
 type CursorBounds = {
     /** Position of the argument holding the buffer the cursor points into. */
     baseParamIndex: number;
-    /** Position of the argument carrying that buffer's element count. */
+    /** Position of the argument with that buffer's element count. */
     sizeParamIndex: number;
 };
 
@@ -244,9 +244,9 @@ const unicharT: UnicharDescriptor = { kind: "unichar" };
 /** Descriptor for an opaque `gpointer`. */
 const bufferT: BufferDescriptor = { kind: "buffer" };
 /**
- * Descriptor for an opaque `gpointer` that changes hands in full. A call that returns one hands JavaScript an instance
+ * Descriptor for an opaque `gpointer` that changes ownership in full. A call that returns one gives JavaScript an instance
  * that nothing frees until it is passed back to the library. A call that takes one accepts only such a handle, never one
- * C merely lent, and ends it, so passing it again throws instead of handing C an instance it no longer has.
+ * C merely lent, and ends it, so passing it again throws instead of giving C an instance it no longer has.
  */
 const transferredBufferT: BufferDescriptor = { kind: "buffer", ownership: "full" };
 
@@ -254,7 +254,7 @@ const opaqueNames = new Map<string, symbol>();
 
 /**
  * Builds the descriptor of a pointer type a library names, such as `"Gst.ClockID"`. A handle decoded through it
- * carries the name, and a call through a descriptor of that name accepts only a handle that carries it. The name is a
+ * has the name, and a call through a descriptor of that name accepts only a handle that has it. The name is a
  * symbol only this function makes, so a descriptor written by hand cannot claim it.
  */
 const opaquePointerT = (name: string, ownership: Ownership = "borrowed"): BufferDescriptor => ({
@@ -343,7 +343,7 @@ const indirectT = (
     ownership: Ownership = "borrowed",
 ): Extract<Descriptor, { kind: "indirect" }> => ({ kind: "indirect", innerDescriptor, ownership });
 
-/** Describes an integer carried directly in a pointer word, as with `GINT_TO_POINTER`. */
+/** Describes an integer stored directly in a pointer word, as with `GINT_TO_POINTER`. */
 const pointerValueT = (innerDescriptor: Descriptor): Extract<Descriptor, { kind: "pointerValue" }> => ({
     kind: "pointerValue",
     innerDescriptor,
@@ -676,7 +676,7 @@ const gArrayT = (
 const byteArrayT = (ownership: Ownership = "borrowed"): ArrayDescriptor =>
     arrayT(uint8T, "gbytearray", ownership, { isBytes: true });
 
-/** Builds a descriptor for a C array whose length is carried by another argument. */
+/** Builds a descriptor for a C array whose length is in another argument. */
 const sizedArrayT = (
     itemDescriptor: Descriptor,
     sizeParamIndex: number,

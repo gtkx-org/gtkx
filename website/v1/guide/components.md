@@ -38,7 +38,7 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 
 Nesting `ListItem.children` turns the same component into a tree, with `expandedIds` and `onExpandedChange` driving expansion.
 
-To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group. `ColumnView` and `DropDown` accept the same pair.
+To group rows under headers, pass `sections` in place of `items`: each `ListSection` has its own `data` array of items, and `renderHeader` draws the header above each group. `ColumnView` and `DropDown` accept the same pair.
 
 ### GridView
 

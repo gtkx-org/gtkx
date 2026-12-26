@@ -74,7 +74,7 @@ type InterfaceClassOptions = {
 const BRAND_NOTE = [
     "Phantom link to the type a class fills to adopt the interface, which `registerClass` reads",
     "through its `implements` option. It holds no value at runtime. `unknown` asks nothing of the",
-    "class, which is what an interface with no slot to fill carries.",
+    "class, which is what an interface with no slot to fill has.",
 ].join("\n");
 
 const generateInterface = (context: ModuleContext, iface: GirClass): void => {

@@ -24,7 +24,7 @@ import type { UserEventState } from "./state.js";
 /**
  * Whether a helper can press or scroll at a point of the widget, or its center, with the headless display's pointer:
  * the point is in view, no open popover takes the press, and the user holds no button or modifier, which that
- * pointer's events would not carry.
+ * pointer's events would not have.
  */
 const canUseDisplayPointer = (state: UserEventState, widget: Gtk.Widget, at: PointerOptions = {}): boolean =>
     isHeadlessDisplay() &&

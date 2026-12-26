@@ -11,7 +11,7 @@ const cairoDeviceGetReferenceCount = bindCairo("cairo_device_get_reference_count
 
 /**
  * A cairo device (`cairo_device_t`): the backend-specific object behind a surface, such as a GL context or an
- * output stream. Instances come from bindings that hand one back.
+ * output stream. Instances come from bindings that return one.
  */
 abstract class Device {
     static {

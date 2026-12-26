@@ -70,7 +70,7 @@ export const Deadline = ({ isOverdue }: { isOverdue: boolean }) => {
 
 The interpolation turns a number into a CSS declaration. GTK's `mix()` blends two colors; `alpha()` scales a color's opacity.
 
-A spring can also sit on a single declaration rather than on the whole prop, which is how React Spring is written for the DOM:
+A spring can also drive a single declaration rather than on the whole prop, which is how React Spring is written for the DOM:
 
 ```tsx
 const styles = useSpring({ from: { color: "red" }, to: { color: "blue" } });

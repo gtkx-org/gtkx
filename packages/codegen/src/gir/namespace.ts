@@ -174,11 +174,11 @@ const collectEnums = (namespaceNode: RawNode): GirEnum[] => [
 ];
 
 /**
- * The shared library a namespace's bindings load its functions from, as its GIR or typelib names it.
+ * The shared library a namespace's bindings load its functions from, as its GIR or typelib gives it.
  *
- * @returns The library, or undefined when the namespace's typelib names none, as GObject Introspection's own GIRs for
+ * @returns The library, or undefined when the namespace's typelib gives none, as GObject Introspection's own GIRs for
  * libraries such as Xlib do: codegen then binds none of the namespace's functions.
- * @throws If neither the GIR nor a typelib names the library.
+ * @throws If neither the GIR nor a typelib gives the library.
  */
 const getSharedLibrary = (namespace: GirNamespace): string | undefined => {
     if (namespace.searchedTypelibs !== undefined) {

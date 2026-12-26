@@ -45,11 +45,11 @@ What happens on each frame is the part that is not React Spring's. The wrapper k
 
 Writes are silent as far as your handlers are concerned. Animating a `GtkSpinButton`'s `value` moves the widget without calling its `onValueChanged`, because the write is not a user event and the reconciler knows the difference.
 
-## Numbers are fitted to the property they land on
+## Numbers are fitted to the property they are written to {#numbers-are-fitted-to-the-property-they-land-on}
 
 Springs can produce fractional values or overshoot their target. GObject properties may require integers or restrict the allowed range. GTKX truncates whole-number properties toward zero and clamps values to their property's range. For example, an opacity above 1 becomes 1, and a negative margin becomes 0. Non-numeric values, such as `Gsk.Transform`, pass through unchanged.
 
-The one thing to know is that GTK margins cannot go negative, so a widget slides in by shrinking a margin rather than by growing one from a negative start.
+GTK margins cannot go negative, so a widget slides in by shrinking a margin rather than by growing one from a negative start.
 
 ## Moving a widget
 
@@ -111,9 +111,9 @@ export const Deadline = ({ isOverdue }: { isOverdue: boolean }) => {
 };
 ```
 
-The spring carries a number and the interpolation builds the declaration around it. GTK4's `mix()` blends two colors by a fraction and `alpha()` scales one's opacity, so a color animation is a number animation.
+The spring holds a number and the interpolation builds the declaration around it. GTK4's `mix()` blends two colors by a fraction and `alpha()` scales one's opacity, so a color animation is a number animation.
 
-A spring can also sit on a single declaration rather than on the whole prop, so the object a spring hook returns goes straight to `style` the way it does on the web:
+A spring can also drive a single declaration rather than on the whole prop, so the object a spring hook returns goes straight to `style` the way it does on the web:
 
 ```tsx
 const styles = useSpring({ from: { color: "red" }, to: { color: "blue" } });
@@ -125,13 +125,13 @@ const styles = useSpring({ from: { color: "red" }, to: { color: "blue" } });
 
 ## React Spring APIs {#the-rest-of-react-spring-is-the-same-react-spring}
 
-`useSpring`, `useSprings`, `useTrail`, `useTransition`, `useChain` and `useSpringRef`, `useSpringValue` and its imperative `start`, `pause`, `resume` and `set`, the `Spring`, `Trail` and `Transition` render-prop components, `config`, `easings`, `to`, `SpringValue`, `Controller` and the types — all exported from `@gtkx/animated`, all behaving as the React Spring documentation describes them.
+`useSpring`, `useSprings`, `useTrail`, `useTransition`, `useChain` and `useSpringRef`, `useSpringValue` and its imperative `start`, `pause`, `resume` and `set`, the `Spring`, `Trail` and `Transition` render-prop components, `config`, `easings`, `to`, `SpringValue`, `Controller` and the types. All are exported from `@gtkx/animated` and behave as the React Spring documentation describes them.
 
 The exceptions are the three hooks that read the DOM. `useScroll`, `useResize` and `useInView` have no GTK counterpart and are not exported.
 
 ## Frames come from the GTK frame clock
 
-React Spring's scheduler is repointed at GTK. Animations advance in the update phase of the newest mapped window's frame clock, so writes land before that window lays out and paints, in step with the display rather than a timer that happens to fire at roughly the right moment.
+React Spring's scheduler is repointed at GTK. Animations advance in the update phase of the newest mapped window's frame clock, so writes happen before that window lays out and paints, in step with the display rather than a timer that happens to fire at roughly that moment.
 
 Windows come and go, so the driver does too: when the driving window is unmapped, another mapped window picks the animations up, and if the clock stops ticking, that window is set aside for a moment and a different one takes over. When no window is mapped at all, a timer paces the frames, so a spring still reaches its target and its `onRest` still fires.
 
@@ -139,7 +139,7 @@ Windows come and go, so the driver does too: when the driving window is unmapped
 
 GTK exposes separate settings for disabling animations and requesting reduced motion.
 
-`gtk-enable-animations` is the toolkit-wide switch, and `@gtkx/animated` follows it the way GTK's own transitions do: while animations are off, every spring jumps to its target and the rest of the lifecycle — `onChange`, `onRest` — runs as usual. `gtk-interface-reduced-motion`, on GTK 4.22 and later, is the desktop preference behind the `prefers-reduced-motion` media query, and it asks for _less_ motion rather than none. Springs keep running, and the component decides what to reduce:
+`gtk-enable-animations` is the toolkit-wide switch, and `@gtkx/animated` follows it the way GTK's own transitions do: while animations are off, every spring jumps to its target and the rest of the lifecycle, such as `onChange` and `onRest`, runs as usual. `gtk-interface-reduced-motion`, on GTK 4.22 and later, is the desktop preference behind the `prefers-reduced-motion` media query, and it asks for _less_ motion rather than none. Springs keep running, and the component decides what to reduce:
 
 ```tsx
 import { useReducedMotion, useSpring } from "@gtkx/animated";
@@ -154,13 +154,13 @@ const styles = useSpring({
 
 `useReducedMotion()` reports `true` in either case, `false` otherwise, and `null` before a display is open, and it re-renders when the settings change. It replaces React Spring's own hook, which reads a media query that does not exist here.
 
-In tests, [`render`](/v1/guide/testing) from `@gtkx/testing` disables animations unless it is given `areAnimationsEnabled: true`, so a spring lands on its final value on the first frame and `findBy*` and `waitFor` resolve right away instead of after the animation's duration.
+In tests, [`render`](/v1/guide/testing) from `@gtkx/testing` disables animations unless it is given `areAnimationsEnabled: true`, so a spring reaches its final value on the first frame and `findBy*` and `waitFor` resolve right away instead of after the animation's duration.
 
 ## Also in 1.3
 
-Cairo has moved out of the generated binding store into its own package, [`@gtkx/cairo`](/v1/guide/cairo). Contexts, surfaces, patterns, regions, matrices and fonts are real classes now, so `surface instanceof ImageSurface` and `ctx.getSource() instanceof LinearPattern` narrow the way you would expect, and constructors throw on a cairo error instead of handing back an object you had to `status()`-check. `@gtkx/gi/cairo` is deprecated but keeps working for all of 1.x as a re-export, so existing imports carry on and adding the dependency is the whole migration.
+Cairo has moved out of the generated binding store into its own package, [`@gtkx/cairo`](/v1/guide/cairo). Contexts, surfaces, patterns, regions, matrices and fonts are real classes now, so `surface instanceof ImageSurface` and `ctx.getSource() instanceof LinearPattern` narrow the way you would expect, and constructors throw on a cairo error instead of returning an object you had to `status()`-check. `@gtkx/gi/cairo` is deprecated but keeps working for all of 1.x as a re-export, so existing imports keep working, and to migrate you add the dependency.
 
-[`registerClass`](/v1/guide/subclassing) grew most of what was missing: `signals` with parameter types, return types, flags and accumulators; a `classInit` hook that hands you the new type's class struct, so `Gtk.WidgetClass.installAction` and `setLayoutManagerType` are reachable; `abstract: true`; and `paramSpecOverride` for redeclaring a property a parent or an interface already carries. Every `GObject.ParamSpec` now exposes its `name`, `nick`, `blurb`, `flags`, `valueType` and `ownerType`.
+[`registerClass`](/v1/guide/subclassing) grew most of what was missing: `signals` with parameter types, return types, flags and accumulators; a `classInit` hook that gives you the new type's class struct, so `Gtk.WidgetClass.installAction` and `setLayoutManagerType` are reachable; `abstract: true`; and `paramSpecOverride` for redeclaring a property a parent or an interface already has. Every `GObject.ParamSpec` now exposes its `name`, `nick`, `blurb`, `flags`, `valueType` and `ownerType`.
 
 Two things got easier to pass. A GType parameter accepts the registered class alongside the numeric GType, so `Gio.ListStore.new(Gtk.Label)` works, and a `const GValue *` parameter accepts a plain JavaScript value with the GType inferred, the way GJS does it. Both are documented in [Configuration and codegen](/v1/guide/configuration-and-codegen).
 
@@ -170,15 +170,15 @@ The rest is correctness: required arguments and flag values are validated instea
 
 There are breaking changes in 1.3, and most of them can reach code that works today.
 
-Some C functions are gone from the generated store. They double-free, hop threads, or hand raw pointers across the boundary, and no amount of care at the call site makes them safe: the `g_object_*_data` and `*_qdata` family, `g_thread_new` and friends, the ref-counted string functions, and the in-place string mutators that return their own argument. A callable whose callback parameter has a `closure` or `destroy` index that is not adjacent to it is dropped for the same reason. Keep application-owned data in React state, a JavaScript field, or a `WeakMap` keyed by the wrapper. `isFloating()` only reports GObject reference ownership; it cannot replace arbitrary stored data.
+Some C functions are gone from the generated store. They double-free, hop threads, or pass raw pointers across the boundary, and no amount of care at the call site makes them safe: the `g_object_*_data` and `*_qdata` family, `g_thread_new` and friends, the ref-counted string functions, and the in-place string mutators that return their own argument. A callable whose callback parameter has a `closure` or `destroy` index that is not adjacent to it is dropped for the same reason. Keep application-owned data in React state, a JavaScript field, or a `WeakMap` keyed by the wrapper. `isFloating()` only reports GObject reference ownership; it cannot replace arbitrary stored data.
 
-A method named `on<SignalName>` is now installed as that signal's class-closure default handler, GJS-style, when the type actually carries a signal of that name. This is new behavior applied to old code: a helper you called `onShow` on a `Gtk.Widget` subclass now runs on every `show` emission. Rename any `on`-prefixed method that was never meant to be a handler. A name that does not match a real signal is left alone.
+A method named `on<SignalName>` is now installed as that signal's class-closure default handler, GJS-style, when the type actually has a signal of that name. This is new behavior applied to old code: a helper you called `onShow` on a `Gtk.Widget` subclass now runs on every `show` emission. Rename any `on`-prefixed method that was never meant to be a handler. A name that does not match a real signal is left alone.
 
 Calls now throw for missing required arguments, invalid flag values, Cairo construction errors, and invalid `registerClass` options. These include a rejected `typeName`, a `cssName` on a non-widget class, or a signal already declared by the parent.
 
 The convenience APIs `Gdk.RGBA.create`, the `Graphene.Point`, `Rect` and `Size` `create` helpers, and the `@gtkx/gi/cairo` subpath remain available in 1.x but are deprecated for removal in 2.0.
 
-One change is quieter. `@media (prefers-color-scheme: dark)`, `prefers-contrast` and `prefers-reduced-motion` blocks inside a [`css`](/v1/guide/css) template used to be inert. They apply now, so rules that were silently dead take effect on the next run.
+One more change can go unnoticed. `@media (prefers-color-scheme: dark)`, `prefers-contrast` and `prefers-reduced-motion` blocks inside a [`css`](/v1/guide/css) template used to be inert. They apply now, so rules that had no effect before take effect on the next run.
 
 ## What's next
 

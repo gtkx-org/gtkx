@@ -40,9 +40,9 @@ The sidebar follows the official demo's categories and page order:
 
 The main menu opens Preferences, Keyboard Shortcuts, Inspector, Adaptive Preview, and application information. Narrow windows switch the sidebar to a navigation page. Selecting a different demo recreates its local state, matching the reference.
 
-Page implementations live in `src/pages`; `src/page-registry.ts` defines their sidebar order. The Style Classes page includes the upstream gallery and its secondary dialogs. The About Dialog page retains the fictional Typeset sample.
+Page implementations are in `src/pages`; `src/page-registry.ts` defines their sidebar order. The Style Classes page includes the upstream gallery and its secondary dialogs. The About Dialog page retains the fictional Typeset sample.
 
-The tab demo uses the tab view navigator from `@gtkx/navigation`, so open tabs, pinning and transfers between windows live in navigation state. Pinning, tab drop targets, About dialog metadata, text direction, and the animation layout are configured declaratively. The stylesheet uses the CLI’s CSS import pipeline.
+The tab demo uses the tab view navigator from `@gtkx/navigation`, so open tabs, pinning and transfers between windows are in navigation state. Pinning, tab drop targets, About dialog metadata, text direction, and the animation layout are configured declaratively. The stylesheet uses the CLI’s CSS import pipeline.
 
 ## Reference and differences
 
@@ -54,7 +54,7 @@ Compare screenshots using matching GTK and libadwaita versions. With GTK 4.22.4 
 
 The shared toast controller dismisses tracked toast handles individually. This preserves the demo's Dismiss All behavior while avoiding a libadwaita 1.9.3 `dismiss_all` crash when a queued toast still has a running hide animation. The Style Classes gallery can emit a GTK 4.22.4 grid measurement warning; the same warning occurs with the unchanged upstream Check Buttons layout.
 
-[IMPLEMENTATION.md](IMPLEMENTATION.md) records the implementation and validation checklist. Framework regression tests live in the package integration suites; this example does not add a separate application test suite.
+[IMPLEMENTATION.md](IMPLEMENTATION.md) records the implementation and validation checklist. Framework regression tests are in the package integration suites; this example does not add a separate application test suite.
 
 ## Upstream materials
 

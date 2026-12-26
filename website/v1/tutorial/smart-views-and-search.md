@@ -291,7 +291,7 @@ export const Sidebar = ({ navigation }: SplitViewScreenProps<RootParamList, "Lis
 };
 ```
 
-Each row carries the selection it opens. `selectedIndex` continues to follow the route, now comparing selection keys instead of list IDs. Empty badges are omitted.
+Each row has the selection it opens. `selectedIndex` continues to follow the route, now comparing selection keys instead of list IDs. Empty badges are omitted.
 
 In `src/navigation.ts`, add the launch selection:
 

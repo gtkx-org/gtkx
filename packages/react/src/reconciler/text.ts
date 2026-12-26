@@ -220,7 +220,7 @@ const movedOffset = (offset: number, { start, end, length }: TextChange): number
 
 /**
  * Runs `move`, a write that moves the cursor of `object` on its way to where it leaves it, while the handlers of
- * `props`, the properties that report that cursor, stay quiet, then notifies each one `move` left at another value.
+ * `props`, the properties that report that cursor, don't run, then notifies each one `move` left at another value.
  */
 const movingCursor = (object: GObject.Object, props: readonly string[], move: () => void): void => {
     const [prop, ...rest] = props;
@@ -385,7 +385,7 @@ const anchorOrderError = (): Error =>
     );
 
 /**
- * Throws when the moves of this commit carried an anchor that the content of `host` holds past another, which GTK
+ * Throws when the moves of this commit put an anchor that the content of `host` holds past another, which GTK
  * cannot do, and keeps the buffer as it is for the rest of the commit. Call it once every child of `host` is in place.
  */
 const validateAnchorMoves = (host: Instance): void => {

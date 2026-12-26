@@ -2635,7 +2635,7 @@ gtkx_shapes_hand_fill_gvalue_to_handlers (GtkxShapesSender *sender)
   return result;
 }
 
-/* An object constructed through GInitable whose hash table property, annotated transfer full, hands each read a new
+/* An object constructed through GInitable whose hash table property, annotated transfer full, gives each read a new
  * table that only the GValue owns, as g_value_take_boxed does, and whose pointer array properties lend each read the
  * array the object holds and keep a reference to the array written, elements included. Its finalizer reads what only
  * init allocates, as the one of UpClient does. */
@@ -2779,7 +2779,7 @@ gtkx_shapes_holder_new (void)
   return g_initable_new (gtkx_shapes_holder_get_type (), NULL, NULL, NULL);
 }
 
-/* Param specs a call hands over in full, floating or sunk as `floating` says, and a function that
+/* Param specs a call transfers in full, floating or sunk as `floating` says, and a function that
  * sinks and keeps a spec as g_object_class_install_property does. */
 
 typedef struct

@@ -295,7 +295,7 @@ const stageCompatibleSchemas = (dir: string, schemaFiles: string[]): Map<string,
 
 /**
  * Compiles the first of each file name in `schemaFiles` and passes the folder with the result to `use`. A schema that
- * does not compile with those before it is left out, unless it is in `loaded`: then this throws an error that names
+ * does not compile with those before it is left out, unless it is in `loaded`: then this throws an error that identifies
  * the module that imports it.
  */
 const withCompiledSchemas = <T>(schemaFiles: string[], loaded: ImportedSchemas, use: (dir: string) => T): T =>

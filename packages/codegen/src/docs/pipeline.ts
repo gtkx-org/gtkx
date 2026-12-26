@@ -357,7 +357,7 @@ const readDocsManifest = (manifestPath: string): DocsManifest | undefined => {
 
 const outDirRefusal = (outDir: string, reason: string): Error =>
     new Error(
-        `Refusing to generate documentation into ${outDir}: ${reason}. Point the output directory at an ` +
+        `Refusing to generate documentation into ${outDir}: ${reason}. Set the output directory to an ` +
             "empty directory or at one gtkx generated, or remove it yourself first.",
     );
 

@@ -67,7 +67,7 @@ A package whose tests load GTK needs a `gtkx.config.ts` that uses the base confi
 
 ## CI environment
 
-CI uses Nx [affected](https://nx.dev/docs/features/ci-features/affected) to select the tasks whose inputs a change touches. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit. A change selects a task through the task's own inputs or the dependency outputs it reads, not through `dependsOn` alone. A target CI runs therefore also lists the inputs of each dependency whose outputs it does not read, as `@gtkx/website:typecheck` does for `typecheck-figures`. The Lint job names the targets that `lint` depends on instead, because listing their inputs would select the root `lint`, and with it the root build, for every change.
+CI uses Nx [affected](https://nx.dev/docs/features/ci-features/affected) to select the tasks whose inputs a change touches. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit. A change selects a task through the task's own inputs or the dependency outputs it reads, not through `dependsOn` alone. A target CI runs therefore also lists the inputs of each dependency whose outputs it does not read, as `@gtkx/website:typecheck` does for `typecheck-figures`. The Lint job lists the targets that `lint` depends on instead, because listing their inputs would select the root `lint`, and with it the root build, for every change.
 
 On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end and Flatpak jobs run as root because Bubblewrap needs to create nested namespaces, and the portable addon and package jobs because they start containers through the runner's Docker socket. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
 
@@ -102,9 +102,9 @@ pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write
 
 The first command reports a stale inventory after the tests pass if its summary needs updating. Detailed API-to-suite execution evidence is written to `build/native-tests/coverage/inventory.json`. Coverage establishes which generated wrappers ran; assertions and sanitizers establish their behavior.
 
-The same run records the shape of every value the suite marshals, such as `vfunc.out glist<boxed> full`, and the inventory lists them under `shapes`. The gate fails when a listed shape is no longer exercised, when a kind and transfer the code generator's descriptor builders can emit is not handed to C or to JavaScript by any case, or when a documented exclusion is exercised. Cover a new shape with a case in the `shape-matrix` suites, or document why no case can reach it in `packages/e2e/tests/helpers/native-fixtures-shapes.ts`.
+The same run records the shape of every value the suite marshals, such as `vfunc.out glist<boxed> full`, and the inventory lists them under `shapes`. The gate fails when a listed shape is no longer exercised, when a kind and transfer the code generator's descriptor builders can emit is not passed to C or to JavaScript by any case, or when a documented exclusion is exercised. Cover a new shape with a case in the `shape-matrix` suites, or document why no case can reach it in `packages/e2e/tests/helpers/native-fixtures-shapes.ts`.
 
-LeakSanitizer cannot report a GObject or a fundamental, such as a variant or a param spec, while a JavaScript wrapper still points at it. The gate therefore also fails when a shape that carries one is marshalled only by tests that never check its release. Await `expectReleased` from `packages/e2e/tests/native/helpers/memory.ts`, or `expectFixtureReleased` in the `shape-matrix` suites, after the case marshals the value. Document a shape that no case can check in `releaseExclusions`.
+LeakSanitizer cannot report a GObject or a fundamental, such as a variant or a param spec, while a JavaScript wrapper still points at it. The gate therefore also fails when a shape that has one is marshalled only by tests that never check its release. Await `expectReleased` from `packages/e2e/tests/native/helpers/memory.ts`, or `expectFixtureReleased` in the `shape-matrix` suites, after the case marshals the value. Document a shape that no case can check in `releaseExclusions`.
 
 Most native cases use the upstream GNOME fixtures. Local C fixtures in `packages/e2e/tests/native/fixtures` cover pointer and callback ownership and Cairo path conversion. Their tests compile these fixtures into temporary shared libraries. Observable runtime behavior such as keep-alive, quit and logging belongs in the runtime suite, using TypeScript child processes where process isolation is necessary. Scheduler, keep-alive and foreign-thread cases run on both runloop backends: the Node-API one runs under Node with a preload built from [`hide-libuv.c`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/hide-libuv.c), which hides Node's libuv the way Deno lacks it.
 
@@ -114,15 +114,15 @@ The fixture preparation target downloads and builds the pinned upstream source a
 pnpm nx run @gtkx/e2e:_test:fixtures
 ```
 
-The first run needs network access and builds the upstream fixtures with their Cairo cases enabled. Outputs live under `build/native-tests`; Nx caches compilation and generated bindings. Preserve the pinned revision when reproducing a failure.
+The first run needs network access and builds the upstream fixtures with their Cairo cases enabled. Outputs are under `build/native-tests`; Nx caches compilation and generated bindings. Preserve the pinned revision when reproducing a failure.
 
 Both the Rust addon and upstream C libraries are instrumented. Before the suite starts, an isolated TypeScript canary deliberately leaves an allocation unowned; the shared per-test hook must reject it.
 
 ASan uses the nightly Rust toolchain pinned in `packages/native/tools/rust-toolchain.toml` and the system `libasan` runtime. The instrumented addon is separate from the ordinary build, under `packages/native/build/asan`. The launcher selects it with a preload before the test worker loads GTKX.
 
-Native test setup requires ASan and exposed garbage collection. After each test it drains pending cleanup and collects garbage before calling LeakSanitizer. Test-specific teardown must release retained references first. Cases in one process run sequentially so allocations and cleanup are attributable to the active test. Sanitizer errors and leak reports fail the suite; an absent sanitizer must not silently pass.
+Native test setup requires ASan and exposed garbage collection. After each test it drains pending cleanup and collects garbage before calling LeakSanitizer. Test-specific teardown must release retained references first. Cases in one process run sequentially so allocations and cleanup are attributable to the active test. Sanitizer errors and leak reports fail the suite; an absent sanitizer must not pass unnoticed.
 
-Review leak suppressions narrowly. Some upstream signal emitters leak their original argument storage even without listeners; their exact allocation stacks are suppressed and documented in `lsan.supp`. Reachable objects can still be retained incorrectly, so assertions about observable ownership or finalization remain useful where the upstream fixtures expose them.
+Review leak suppressions narrowly. Some upstream signal emitters leak their original argument storage even without listeners; their exact allocation stacks are suppressed and documented in `lsan.supp`. Reachable objects can still be retained incorrectly, so assertions about observable ownership or finalization are still needed where the upstream fixtures expose them.
 
 ## Native UI integration
 
@@ -148,9 +148,9 @@ The publication build also refuses an addon that needs a newer glibc.
 
 ### Packages on Glitter
 
-Two targets package `examples/hello-world` with `gtkx.packages.config.ts`, which turns on `future.v3UseGlitter`, and start the result. The app must open its window, and its process must have mapped only the GTK and libadwaita that the package carries.
+Two targets package `examples/hello-world` with `gtkx.packages.config.ts`, which turns on `future.v3UseGlitter`, and start the result. The app must open its window, and its process must have mapped only the GTK and libadwaita that the package includes.
 
-- `smoke-packages` installs the deb on Debian 13 and the rpm on Fedora 44, in clean containers that must still have no GTK 4 or libadwaita afterwards. It then removes the deb and libatomic, which the AppImage carries, and starts the AppImage on the other libraries that the deb depended on. It needs Docker or Podman's `docker` command.
+- `smoke-packages` installs the deb on Debian 13 and the rpm on Fedora 44, in clean containers that must still have no GTK 4 or libadwaita afterwards. It then removes the deb and libatomic, which the AppImage includes, and starts the AppImage on the other libraries that the deb depended on. It needs Docker or Podman's `docker` command.
 - `smoke-flatpak` installs the prebuilt Flatpak for the current user, starts it in a private headless display and uninstalls it. It needs `flatpak` and `flatpak-builder`, and downloads the GNOME runtime and SDK if they are missing.
 
 ```bash

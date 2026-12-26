@@ -413,7 +413,7 @@ const writeCallbackOutputs = (
 type ResultEncoder = (returned: unknown, values: unknown[], decoded: unknown[]) => unknown;
 
 /**
- * The error for a result its native caller cannot take, naming `owner`, the callback that returned it, rather than
+ * The error for a result its native caller cannot take, identifying `owner`, the callback that returned it, rather than
  * the conversion that rejected it, since the callback's own frames are gone from the stack by then.
  */
 const resultRejection = (owner: string, error: unknown): Error => {

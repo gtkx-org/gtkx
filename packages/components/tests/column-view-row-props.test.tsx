@@ -122,7 +122,7 @@ const inertRowProps = (): ListRowProps => ({ isFocusable: false, isActivatable: 
 const defaultRowProps = (): ListRowProps => ({});
 
 describe("ColumnView rowProps", () => {
-    it("labels the data rows the resolver names and leaves the header row alone", async () => {
+    it("labels the data rows the resolver selects and leaves the header row alone", async () => {
         const bare = await renderRowView(flatItems);
         expectRowTexts(bare.view(), Gtk.AccessibleProperty.LABEL, [null, null, null]);
         const labeled = await renderRowView(flatItems, labelRowProps);

@@ -114,7 +114,7 @@ test("GArray boxed struct copies outlive the transfer-full container", async () 
     expect(structs.map((value) => value.long)).toEqual([42n, 43n, 44n]);
 });
 
-test("GByteArray carries binary data both ways", () => {
+test("GByteArray passes binary data both ways", () => {
     const bytes = GIMarshallingTests.bytearrayFullReturn();
     expect(bytes instanceof Uint8Array).toBeTruthy();
     expect(bytes).toEqual(new Uint8Array([0, 49, 0xff, 51]));

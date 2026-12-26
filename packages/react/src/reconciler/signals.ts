@@ -345,7 +345,7 @@ const wrapHandler =
 
 /**
  * Connects `handler` to `signal` under the key `prop`, reusing the native connection while the signal and object stay
- * the same. A blockable handler, the default for configured user-event signals, stays quiet while the renderer writes.
+ * the same. A blockable handler, the default for configured user-event signals, doesn't run while the renderer writes.
  * The handler of an element React has not committed is not called for property notifications, which are held and
  * delivered after the commit that inserts the element, like those that placing children causes, nor for other signals,
  * except those that the render creating the element makes its objects emit within {@link whileRendering}, so a render

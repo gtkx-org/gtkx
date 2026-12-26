@@ -39,7 +39,7 @@ impl ArrayContainer for GPtrArrayCodec {
                     ItemCodec::from_codec(&codec.item_codec),
                     Some(ItemCodec::Float(_))
                 ),
-            "A GPtrArray cannot carry {} elements: every slot holds one pointer",
+            "A GPtrArray cannot hold {} elements: every slot holds one pointer",
             codec.item_codec
         );
 
@@ -80,7 +80,7 @@ impl ArrayContainer for GPtrArrayCodec {
     }
 }
 
-/// Builds the `GPtrArray` a call or a callback hands over. The array owns the elements put into
+/// Builds the `GPtrArray` a call or a callback transfers. The array owns the elements put into
 /// it, a copy of or a reference to each, and its free function releases them however the callee
 /// lets it go; an array lent to C only lends a record this side cannot copy. The strings it holds
 /// are copies it frees either way.

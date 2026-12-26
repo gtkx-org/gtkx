@@ -11,7 +11,7 @@ const SOURCE_URL = "https://github.com/nodejs/node";
 const LICENSE_URL = "https://github.com/nodejs/node/blob/main/LICENSE";
 
 const SUMMARY = [
-    "This package carries the Node.js runtime that runs the application. Its license is the one Node.js",
+    "This package includes the Node.js runtime that runs the application. Its license is the one Node.js",
     "publishes as a single document, covering Node.js itself under the MIT terms together with the",
     "components it embeds under theirs, among them V8, OpenSSL, ICU, libuv, zlib, brotli and llhttp.",
 ];
@@ -19,14 +19,14 @@ const SUMMARY = [
 const CARRIED_SUMMARY = ["The notice below is that document, reproduced from the release this package bundles."];
 
 const MISSING_SUMMARY = [
-    "This run had no copy of that document at hand, so the notice below names it and it is published at",
+    "This run had no copy of that document at hand, so the notice below links to it: it is published at",
     `${LICENSE_URL}.`,
 ];
 
 const MISSING_LICENSE =
     "Cannot read a license file for the Node.js runtime this deploy bundles. An official release unpacks it " +
     'next to the binary, so point `deploy.node.path` at one, or use `deploy.node.source: "download"`, and ' +
-    "the notices carry it.";
+    "the notices include it.";
 
 const extensionSummary = (settings: DeploySettings): string[] => [
     "The flatpak built from source copies its runtime out of the Node SDK extension in the build sandbox.",

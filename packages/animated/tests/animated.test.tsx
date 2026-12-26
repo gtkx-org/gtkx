@@ -562,7 +562,7 @@ describe("animated - property writes", () => {
         expect(new Set(writes.level).size).toBe(writes.level.length);
     });
 
-    it("lands a spring retargeted mid-flight and writes its final value once", async () => {
+    it("ends a spring retargeted mid-flight and writes its final value once", async () => {
         const meterRef = createRef<Meter>();
         const { rerender } = await render(<Panel meterRef={meterRef} level={0} />, ANIMATED);
         const writes = recordWrites(meterRef);

@@ -104,7 +104,7 @@ type PointerSequenceOptions = {
  * can be targeted, when it is inside the widget. Each press, motion and release reaches the gestures GTK runs on the
  * target and its ancestors: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
  * up to the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point
- * once more, as in a double click. A tablet tool's events carry the values of its axes, indexed by `Gdk.AxisUse`.
+ * once more, as in a double click. A tablet tool's events have the values of its axes, indexed by `Gdk.AxisUse`.
  * While GTK handles one of the events, `eventState` is the state GDK gives it; while GTK's timers fire, it is none.
  * `origin` is where the widget's top-left corner was in its native when the pointer was pressed at `at`, and `position`
  * where `pressPointer` or `movePointerOnto` last put the pointer in that native. `isGrabbed` tells that a popover opened
@@ -218,7 +218,7 @@ const BUTTON_MASKS: Record<number, Gdk.ModifierType> = {
 
 /**
  * The state GDK gives an event of the sequence: the held modifiers, and in a motion or a release the mask of the
- * pressed button, which a press does not carry yet.
+ * pressed button, which a press does not have yet.
  */
 const eventStateFor = ({ modifiers, button }: PointerSequence, event: SequenceEvent): Gdk.ModifierType =>
     event === "press" ? modifiers : modifiers | (BUTTON_MASKS[button] ?? 0);

@@ -43,7 +43,7 @@ const resolveYarnPin = (settings: DeploySettings): YarnPin => {
     if (field === null) {
         throw new Error(
             "Cannot vendor Yarn for the Flathub sandbox: yarn.lock was written by Yarn 2 or later, but package.json " +
-                'has no "packageManager" field naming the release to install with, and the SDK only ships Yarn 1. ' +
+                'has no "packageManager" field with the release to install with, and the SDK only ships Yarn 1. ' +
                 "Run `corepack use yarn@<version>` to pin it.",
         );
     }
@@ -61,7 +61,7 @@ const resolveYarnPin = (settings: DeploySettings): YarnPin => {
 
     if (major === undefined || version === undefined) {
         throw new Error(
-            `Cannot vendor Yarn for the Flathub sandbox: "packageManager" is "${field}", which names no exact ` +
+            `Cannot vendor Yarn for the Flathub sandbox: "packageManager" is "${field}", which is not an exact ` +
                 "Yarn release with an optional sha512 digest. Run `corepack use yarn@<version>` to rewrite it.",
         );
     }
@@ -81,7 +81,7 @@ const yarnPathFor = (moduleDir: string): string => `${moduleDir}/${YARN_DIR}`;
 /**
  * A pin with a digest fetches the exact file Corepack verifies against it, saved as CommonJS because the
  * project's `"type": "module"` would otherwise apply to it; a bare version falls back to the
- * `@yarnpkg/cli-dist` tarball, which carries the same file under the checksum the npm registry publishes.
+ * `@yarnpkg/cli-dist` tarball, which includes the same file under the checksum the npm registry publishes.
  */
 const yarnRelease = async (pin: YarnPin): Promise<YarnRelease> => {
     if (pin.sha512 !== null) {

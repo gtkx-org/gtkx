@@ -111,7 +111,7 @@ const getLoaderNames = (sharedLibrary: string | undefined): string | undefined =
     sharedLibrary?.split(SHARED_LIBRARY_SEPARATOR).map(getLoaderName).join(SHARED_LIBRARY_SEPARATOR);
 
 /**
- * Settles where a namespace's bindings load its functions from: the `shared-library` attribute of its GIR, or, when
+ * Determines where a namespace's bindings load its functions from: the `shared-library` attribute of its GIR, or, when
  * the GIR has none, the list its typelib records, as GJS reads it. A path to a file in a system library directory, one
  * the dynamic loader searches by default, is replaced by the file's soname, so the app asks the loader for the library
  * wherever it runs. The typelib is found as `locateTypelib` finds it, and its path is returned with the library.
@@ -120,7 +120,7 @@ const getLoaderNames = (sharedLibrary: string | undefined): string | undefined =
  * @param girFile Path of the GIR file the namespace was read from.
  * @param attribute Value of the GIR's `shared-library` attribute.
  * @param typelibPath Resolves the system directories to search for typelibs.
- * @throws If the typelib found is not a usable typelib, or a path in a system library directory names a file that is
+ * @throws If the typelib found is not a usable typelib, or a path in a system library directory leads to a file that is
  * not a little-endian 64-bit ELF file.
  */
 const resolveNamespaceLibrary = (

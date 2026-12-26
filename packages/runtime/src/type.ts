@@ -46,7 +46,7 @@ type TypedEnum = {
  */
 type TypedGType<TValue> = "v3ExactHandlerTypes" extends keyof FutureTypes
     ? bigint & {
-          /** Type-level slot holding the type of the GType's values; no GType ever carries it. */
+          /** Type-level slot holding the type of the GType's values; no GType ever has it. */
           readonly __value__?: TValue;
       }
     : bigint;

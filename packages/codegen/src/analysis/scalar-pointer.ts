@@ -19,7 +19,7 @@ const isOpaquePointer = (library: Library, type: TypeId | undefined): boolean =>
 
 /**
  * Whether a pointer type is one a library names with an alias of its own, such as `Gst.ClockID`.
- * Only such a pointer is bound, as an opaque handle that the library hands out and takes back.
+ * Only such a pointer is bound, as an opaque handle that the library returns and takes back.
  */
 const isOpaquePointerAlias = (library: Library, type: TypeId | undefined): boolean =>
     type !== undefined && library.typeFor(type)?.kind === "alias" && isOpaquePointer(library, type);
@@ -42,7 +42,7 @@ const hasUnsupportedOpaquePointer = (
 
 /**
  * Whether a function JavaScript calls cannot take or return a pointer. Unlike a callback's, a function's
- * named handle may also change hands in full: JavaScript then holds it until it passes it back to the library.
+ * named handle may also change ownership in full: JavaScript then holds it until it passes it back to the library.
  */
 const hasUnsupportedFunctionPointer = (
     library: Library,

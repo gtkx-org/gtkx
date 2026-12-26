@@ -26,7 +26,7 @@ const settling: { handler: UncaughtErrorHandler | null; failedWrite: FailedWrite
 /** The fiber React keeps for `node`, or `null` for the node of a container that no element created. */
 const getFiber = (node: AnyNode): Fiber | null => fibers.get(node) ?? null;
 
-/** Records `fiber` as the one React keeps for `node`, so the report of an error kept for `node` names its components. */
+/** Records `fiber` as the one React keeps for `node`, so the report of an error kept for `node` lists its components. */
 const setFiber = (node: AnyNode, fiber: Fiber | null): void => {
     fibers.set(node, fiber);
 };
@@ -67,7 +67,7 @@ const getComponentTrace = ({ componentStack }: ErrorInfo): string =>
 
 /**
  * Rethrows `error` outside React, which is what a root without an `onUncaughtError` of its own does with an error no
- * error boundary caught. Its `stack` then also names the components it came from.
+ * error boundary caught. Its `stack` then also lists the components it came from.
  */
 const rethrowUncaughtError = (error: unknown, errorInfo: ErrorInfo): void => {
     if (error instanceof Error) {
@@ -112,7 +112,7 @@ const settleCommit = (container: object, work: () => void): void => {
 
 /**
  * Runs `write`, which sets the prop `name` of `object` to `value`. An error it throws propagates as it is, and
- * {@link runCommitWork} names the prop in the report of one it keeps.
+ * {@link runCommitWork} identifies the prop in the report of one it keeps.
  */
 const runPropWrite = <T>(object: GObject.Object, name: string, value: unknown, write: () => T): T => {
     try {
@@ -126,7 +126,7 @@ const runPropWrite = <T>(object: GObject.Object, name: string, value: unknown, w
     }
 };
 
-/** The error that reports `error`, naming the prop when a write of {@link runPropWrite} raised it. */
+/** The error that reports `error`, with the prop's name when a write of {@link runPropWrite} raised it. */
 const reportedError = (error: unknown): unknown => {
     const { failedWrite } = settling;
 
@@ -164,7 +164,7 @@ const runCommitWork = <N extends AnyNode>(node: N, work: (node: N) => void): voi
     }
 };
 
-/** Throws the error kept for `node`, which React mounts in this commit, so React hands it to the nearest error boundary. */
+/** Throws the error kept for `node`, which React mounts in this commit, so React passes it to the nearest error boundary. */
 const throwKeptError = (node: AnyNode): void => {
     const kept = keptErrors.get(node);
 
@@ -210,7 +210,7 @@ const placeMounting = (node: AnyNode, place: () => void): void => {
     }
 };
 
-/** Throws the error kept placing `node`, so React hands it to the error boundary nearest to `node`. */
+/** Throws the error kept placing `node`, so React passes it to the error boundary nearest to `node`. */
 const throwPlacementError = (node: AnyNode): void => {
     if (placementErrors.has(node)) {
         const error = placementErrors.get(node);

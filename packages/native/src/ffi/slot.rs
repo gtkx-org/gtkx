@@ -9,7 +9,7 @@ impl Slot {
     /// `ptr` must point to a writable memory location holding a single machine word (a C
     /// out-parameter, `GValue` field, or libffi return slot), and that location must stay live and
     /// exclusively owned by the caller for as long as the returned `Slot` is used. `Slot` is
-    /// `Copy` and carries no lifetime, so nothing enforces that outside this contract.
+    /// `Copy` and has no lifetime, so nothing enforces that outside this contract.
     pub unsafe fn new(ptr: *mut c_void) -> Self {
         Self(ptr)
     }

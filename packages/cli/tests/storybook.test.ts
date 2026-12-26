@@ -99,7 +99,7 @@ describe("gtkx storybook", () => {
         });
     });
 
-    it("names the module that registers a GObject type when a module it imports is saved", async () => {
+    it("reports the module that registers a GObject type when a module it imports is saved", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.txt");

@@ -157,7 +157,7 @@ if (values.to === undefined || !/^\/[A-Za-z0-9][A-Za-z0-9.-]*$/.test(values.to))
 }
 
 if (values["examples-ref"] === undefined || values["examples-ref"].trim() === "") {
-    throw new Error("Pass --examples-ref with the git ref the promoted release's examples live on.");
+    throw new Error("Pass --examples-ref with the git ref of the promoted release's examples.");
 }
 
 const manifest = readManifest();

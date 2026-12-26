@@ -55,7 +55,7 @@ const loadScaledFont = (): ScaledFont => {
     const scaledFont = font.getScaledFont();
 
     if (scaledFont === null) {
-        throw new TypeError("Expected the loaded font to carry a scaled font");
+        throw new TypeError("Expected the loaded font to have a scaled font");
     }
 
     return scaledFont;

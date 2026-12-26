@@ -37,7 +37,7 @@ type LinkScope = LibraryScope & {
     symbols: Map<string, NameFinder[]>;
 };
 
-/** The functions GTKX omits, by C symbol, with the C symbol of the one that does their work in the bindings. */
+/** The functions GTKX omits, by C symbol, with the C symbol of the one that replaces them in the bindings. */
 const REPLACEMENTS: Map<string, string> = new Map([["gdk_texture_download", "gdk_texture_downloader_download_bytes"]]);
 
 const scopeByLibrary: WeakMap<Library, Omit<LinkScope, "namespace">> = new WeakMap();
@@ -58,7 +58,7 @@ const contextFor = (scope: LibraryScope, namespace: GirNamespace): ModuleContext
 const GET_TYPE_SUFFIX = /_get_type$/;
 const LOWERCASE_LETTER = /[a-z]/;
 
-/** The C symbol a link names after the symbol prefix of its owner, which spells a macro in capitals. */
+/** The C symbol a link gives after the symbol prefix of its owner, which spells a macro in capitals. */
 const cSymbol = (prefix: string | undefined, member: string): string => {
     const symbol = prefix === undefined ? member : `${prefix}_${member}`;
 
@@ -79,8 +79,8 @@ const isOwnerType = (type: GirType | undefined): type is OwnerType =>
     type?.kind === "class" || type?.kind === "interface" || type?.kind === "record" || type?.kind === "enum";
 
 /**
- * The type a link names: in the namespace the link names or the documentation belongs to, and otherwise in any
- * namespace, since documentation can mention a type of a namespace it includes without naming that namespace.
+ * The type a link refers to: in the namespace the link gives or the documentation belongs to, and otherwise in any
+ * namespace, since documentation can mention a type of a namespace it includes without giving that namespace.
  */
 const resolveOwner = (scope: LinkScope, namespace: GirNamespace, name: string): OwnerType | undefined => {
     for (const candidate of [namespace, ...scope.library.namespaces.values()]) {

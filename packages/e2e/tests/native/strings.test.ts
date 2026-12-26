@@ -63,7 +63,7 @@ test("strings containing NUL are rejected before native calls", () => {
     expect(() => Regress.testStrvIn(["1", "2\0", "3"])).toThrow();
 });
 
-test("nullable string parameters and returns carry null", () => {
+test("nullable string parameters and returns accept null", () => {
     Regress.testUtf8NullIn(null);
     expect(Regress.testUtf8NullOut()).toBeNull();
     expect(Regress.testReturnAllowNone()).toBeNull();

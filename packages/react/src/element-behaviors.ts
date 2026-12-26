@@ -253,7 +253,7 @@ const ADW_SHORTCUTS: ShortcutsLibrary = {
 
 /**
  * A slot for the children of a shortcuts element that `add` appends. Its library has no way to remove or move one, so
- * the slot hands the library's `refuse` an error when a child is added before another, moved, or removed while its
+ * the slot gives the library's `refuse` an error when a child is added before another, moved, or removed while its
  * parent stays. A change that `refuse` lets through leaves the children the library holds as they are, an added one
  * last.
  */
@@ -578,7 +578,7 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
 /**
  * Writes a switch's `state` apart from its `active`, each of which GTK gives the value of the other. While the element
  * passes `state`, a handler that returns whether GTKX is writing stops `state-set` whenever GTKX writes `active`, since
- * the element's own handler stays quiet then and GTK would copy the value. Without `state`, it follows `active`.
+ * the element's own handler doesn't run then and GTK would copy the value. Without `state`, it follows `active`.
  */
 const switchState: ElementBehavior<Gtk.Switch> = {
     update: (self, { state: previous }, { state }) => {

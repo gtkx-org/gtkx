@@ -565,7 +565,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         ]);
     });
 
-    it("moves a held pointer just off its window when hover names a widget in another window", async () => {
+    it("moves a held pointer just off its window when hover targets a widget in another window", async () => {
         const { events, pad } = await renderPads();
 
         await withElsewhere(async (elsewhere) => {
@@ -579,7 +579,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         });
     });
 
-    it("leaves a held pointer where it is when unhover names a widget in another window", async () => {
+    it("leaves a held pointer where it is when unhover targets a widget in another window", async () => {
         const { events, pad } = await renderPads();
 
         await withElsewhere(async (elsewhere) => {

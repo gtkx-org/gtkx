@@ -49,7 +49,7 @@ Run GTKX 1.6 development from a graphical session. The `gtkx dev --headless` opt
 
 ## Inspect and verify changes
 
-Ask the agent to inspect the running app before changing it, then verify the result after Fast Refresh updates the window. A useful sequence is:
+Ask the agent to inspect the running app before changing it, then verify the result after Fast Refresh updates the window. For example:
 
 1. Find a widget by its role, accessible name, or text with `gtkx_query_widgets`.
 2. Read its properties or subtree when more context is needed.

@@ -2,7 +2,7 @@ import * as Adw from "@gtkx/gi/adw";
 import { useProperty } from "@gtkx/react";
 import { useMemo } from "react";
 
-/** Style state handed to `useTheme` and to option callbacks as `theme`, mirroring Adwaita's style manager. */
+/** Style state passed to `useTheme` and to option callbacks as `theme`, mirroring Adwaita's style manager. */
 type AdwaitaTheme = {
     /** Whether the application currently uses the dark color scheme. */
     dark: boolean;

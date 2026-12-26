@@ -1,6 +1,6 @@
 /**
  * Vite plugin that serves the project's resolved `gtkx.config.ts` as `virtual:gtkx-config`, and the registration of
- * the element behaviors it names as `virtual:gtkx-elements`.
+ * the element behaviors it configures as `virtual:gtkx-elements`.
  *
  * @packageDocumentation
  */
@@ -60,7 +60,7 @@ const loadVirtualModule = async (
 };
 
 /**
- * Creates a Vite plugin serving `virtual:gtkx-config`, the module carrying the project's resolved
+ * Creates a Vite plugin serving `virtual:gtkx-config`, the module with the project's resolved
  * `gtkx.config.ts`, and `virtual:gtkx-elements`, which registers the element behaviors of the module that
  * `elements.behaviors` names and the components that `elements.config` names with `@gtkx/react`, and is empty when they
  * name none. The code that starts an app or a

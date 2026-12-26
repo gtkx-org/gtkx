@@ -45,7 +45,7 @@ The store edits the notes in memory, saves them, and watches the folder for chan
 - `save` writes every note whose text differs from `saved`, the text the app last read or wrote, 400 milliseconds after the last change.
 - `refresh` rereads each file chokidar reports and compares its text with `saved`. The same text is the app's own save. Any other text came from another program and replaces the note, also when the note has unsaved edits; `onReplaced` then tells the user. `refresh` waits for the note's latest write first, so older text never comes back.
 - Closing the folder runs a waiting save at once and closes the watcher; see [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
-- A failed write calls `onSaveError`. A note that can't be read, or a link that can't be followed, leaves the list and calls `onReadError`. An error about the folder itself shows the error page from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder): chokidar then names the folder, or reports a failed `lstat` inside it, which can't come from a link because `lstat` doesn't follow one.
+- A failed write calls `onSaveError`. A note that can't be read, or a link that can't be followed, leaves the list and calls `onReadError`. An error about the folder itself shows the error page from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder): chokidar then reports the folder, or a failed `lstat` inside it, which can't come from a link because `lstat` doesn't follow one.
 
 `SIGTERM`, which ends the app at shutdown, doesn't wait for a save that closing the folder has started. Quit from a listener of your own, and Node finishes the save first; see [Handling termination signals](/guide/application-lifecycle#handling-termination-signals):
 
@@ -53,7 +53,7 @@ The store edits the notes in memory, saves them, and watches the folder for chan
 
 ## Report a failed save
 
-A [toast](/guide/components#toasts) from `@gtkx/components` names a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced. `useToast` works only below `ToastProvider`, so the navigator and the effect that opens the folder move into `NoteNavigation`:
+A [toast](/guide/components#toasts) from `@gtkx/components` reports a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced. `useToast` works only below `ToastProvider`, so the navigator and the effect that opens the folder move into `NoteNavigation`:
 
 <<< @/figures/tutorial/saving-and-watching/src/app.tsx{1,10,18-91,106-110} [src/app.tsx]
 

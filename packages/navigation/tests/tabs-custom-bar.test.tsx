@@ -143,7 +143,7 @@ describe("tabs - custom tab bar", () => {
         expect(screen.getByText("First Content")).toBeVisible();
     });
 
-    it("hands the custom tab bar to a custom header", async () => {
+    it("passes the custom tab bar to a custom header", async () => {
         const header = ({ viewSwitcher }: TabHeaderProps): ReactNode => (
             <GtkBox name="custom-header">{viewSwitcher}</GtkBox>
         );

@@ -36,7 +36,7 @@ const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
 
 /**
  * Lists the libraries that an app loads from the system, and the shared library that the bindings of each GIR library
- * open: the first that its GIR names. A GIR library whose shared library the app's Glitter carries is left out.
+ * open: the first that its GIR names. A GIR library whose shared library the app's Glitter includes is left out.
  */
 const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[]): ResolvedLibraries => {
     const generated = readImportedLibraries(root);

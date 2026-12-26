@@ -41,7 +41,7 @@ type GirClass = {
     vfuncs: GirVirtualMethod[];
 };
 
-/** The C type of a class's or interface's type struct, such as `GtkWidgetClass`, which names its virtual methods. */
+/** The C type of a class's or interface's type struct, such as `GtkWidgetClass`, which declares its virtual methods. */
 const typeStructCType = (node: RawNode): string => {
     const name = attr(node, "name") ?? "";
     const cType = attr(node, "c:type") ?? "";

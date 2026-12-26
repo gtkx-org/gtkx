@@ -18,7 +18,7 @@ declare module "../glib.js" {
          *
          * - `result`: `true` if the string matched, `false` otherwise
          * - `matchInfo`: owning match context for fetching matched ranges
-         * @throws A `GLib.Error` carrying the failing operation's domain, code, and message.
+         * @throws A `GLib.Error` with the failing operation's domain, code, and message.
          * @since 2.14
          */
         matchFull(string: string, startPosition: number, matchOptions: RegexMatchFlags): [boolean, MatchInfo];
@@ -46,7 +46,7 @@ declare module "../glib.js" {
          *
          * - `result`: `true` if the string matched, `false` otherwise
          * - `matchInfo`: owning match context for fetching matched ranges
-         * @throws A `GLib.Error` carrying the failing operation's domain, code, and message.
+         * @throws A `GLib.Error` with the failing operation's domain, code, and message.
          * @since 2.14
          */
         matchAllFull(string: string, startPosition: number, matchOptions: RegexMatchFlags): [boolean, MatchInfo];

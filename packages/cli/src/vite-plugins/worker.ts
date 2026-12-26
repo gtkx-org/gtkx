@@ -115,7 +115,7 @@ const hoistedWorkerError = (scan: ScanContext, hoisted: HoistedWorkerUrl): Error
 const unresolvedEntryError = (scan: ScanContext, specifier: string): Error =>
     new Error(
         `${stripQuery(scan.id)}: the specifier ${JSON.stringify(specifier)} does not resolve to a module, ` +
-            "so no chunk can be emitted for it. Correct the path so it names the source file, or its `.js` name.",
+            "so no chunk can be emitted for it. Correct the path so it leads to the source file, or its `.js` name.",
     );
 
 const claimWorker = (emit: EmitContext, resolvedId: string): string => {

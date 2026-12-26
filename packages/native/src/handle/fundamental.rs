@@ -11,8 +11,8 @@ thread_local! {
     static LAST_INSTANCE_KEY: Cell<i64> = const { Cell::new(0) };
 }
 
-/// A number naming one instance for as long as an owned wrapper of it holds the key. Numbers are
-/// handed out in sequence and never reused, so a key cannot name a later instance at the same
+/// A number identifying one instance for as long as an owned wrapper of it holds the key. Numbers are
+/// assigned in sequence and never reused, so a key cannot match a later instance at the same
 /// address.
 #[derive(Debug)]
 struct InstanceKey {
@@ -70,10 +70,10 @@ unsafe fn is_floating_param_spec(pspec: *mut glib::gobject_ffi::GParamSpec) -> b
     (unsafe { glib::ffi::g_datalist_get_flags(&raw mut (*pspec).qdata) } & PARAM_FLOATING_FLAG) != 0
 }
 
-/// Takes a floating instance's floating reference as the real one a transfer hands over, as
+/// Takes a floating instance's floating reference as the real one a transfer transfers, as
 /// `acquire_decoded_ref` does for an object. GIR cannot mark a return as floating, so whether a
 /// `GVariant` or `GParamSpec` received in full floats is read from the instance. A non-floating
-/// instance keeps the reference it was handed, and either way the wrapper owns one real reference.
+/// instance keeps the reference it was passed, and either way the wrapper owns one real reference.
 unsafe fn take_floating_ref(ptr: *mut c_void, unref_fn: UnrefFn) {
     let variant_unref: unsafe extern "C" fn(*mut glib::ffi::GVariant) = glib::ffi::g_variant_unref;
     let param_spec_unref: unsafe extern "C" fn(*mut glib::gobject_ffi::GParamSpec) =
@@ -165,7 +165,7 @@ impl Fundamental {
         self.owned
     }
 
-    /// The function that releases the instance, which names the fundamental family the value
+    /// The function that releases the instance, which identifies the fundamental family the value
     /// belongs to without dereferencing the pointer.
     #[inline]
     #[must_use]
@@ -173,7 +173,7 @@ impl Fundamental {
         self.unref_fn
     }
 
-    /// The number naming the instance, which is the same for every wrapper of it while an owned
+    /// The number identifying the instance, which is the same for every wrapper of it while an owned
     /// wrapper holds it. A borrowed wrapper has a key only while an owned wrapper of the same
     /// instance holds one.
     #[must_use]

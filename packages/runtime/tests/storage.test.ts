@@ -72,7 +72,7 @@ test("wrappers retain their assigned handle across field operations", () => {
     expect(() => getHandle(() => storage)).toThrow(TypeError);
 });
 
-test("function output shaping shares the compiled reference storage contract", () => {
+test("function output conversion shares the compiled reference storage contract", () => {
     const parse = t.fn("libc.so.6", "strtol", {
         args: [{ type: t.string() }, { type: t.string(), direction: "out" }, { type: t.int32 }],
         returns: t.int64,

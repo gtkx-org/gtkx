@@ -47,7 +47,7 @@ const readObjectProperty = (widget: Gtk.Widget, property: string): string | null
 };
 
 /**
- * Finds every widget carrying a GObject property whose value matches, the counterpart of DOM Testing
+ * Finds every widget with a GObject property whose value matches, the counterpart of DOM Testing
  * Library's `queryAllByAttribute`. The property name may be given in kebab-case or camelCase, and
  * widgets that are not mapped are never matched.
  *
@@ -74,7 +74,7 @@ function queryAllByObjectProperty<T extends Gtk.Accessible = Gtk.Widget>(
 }
 
 /**
- * Returns the single widget carrying a GObject property whose value matches, or null when none do,
+ * Returns the single widget with a GObject property whose value matches, or null when none do,
  * the counterpart of DOM Testing Library's `queryByAttribute`.
  *
  * @param property Name of the GObject property to read.

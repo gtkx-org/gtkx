@@ -333,8 +333,8 @@ impl ClosureState {
 
     /// Records a closure the caller has no way to release, so that it stays reachable for the
     /// life of the process instead of being orphaned. A callback whose C side keeps the function
-    /// pointer without handing back anything that identifies the closure — a `forever` scope, or
-    /// a `notified` scope whose destroy notify receives no user data — can never be freed.
+    /// pointer without returning anything that identifies the closure, as with a `forever` scope or
+    /// a `notified` scope whose destroy notify receives no user data, can never be freed.
     pub(crate) fn retain_forever(state: *mut Self) {
         if state.is_null() {
             return;
@@ -425,13 +425,13 @@ impl ClosureState {
         });
     }
 
-    /// The same release as [`ClosureState::destroy`], shaped as a `GClosureNotify`,
+    /// The same release as [`ClosureState::destroy`], with the signature of a `GClosureNotify`,
     /// `void (*) (gpointer data, GClosure *closure)`, for the notifier slots `g_cclosure_new`,
     /// `g_closure_add_finalize_notifier` and `g_closure_add_invalidate_notifier` type that way.
     ///
     /// # Safety
     ///
-    /// `user_data` carries every requirement [`ClosureState::destroy`] states, and this forwards to
+    /// `user_data` must meet every requirement [`ClosureState::destroy`] states, and this forwards to
     /// it unchanged, so the in-flight and off-thread deferrals hold exactly as documented there.
     /// `closure` is the `GClosure` being finalized; it is never read, so any value is accepted.
     pub unsafe extern "C" fn destroy_as_closure_notify(
@@ -464,7 +464,7 @@ struct SiblingArgs<'a> {
     codecs: &'a [Codec],
 }
 
-/// What a callback's C caller hands over with one argument: reading the argument takes it over,
+/// What a callback's C caller transfers with one argument: reading the argument takes it over,
 /// and a call that never reads it releases it.
 #[derive(Debug)]
 enum Handover {
@@ -479,7 +479,7 @@ enum Handover {
     Unresolved(anyhow::Error),
 }
 
-/// An argument whose value a callback's C caller hands over, with the libffi slot it starts at.
+/// An argument whose value a callback's C caller transfers, with the libffi slot it starts at.
 #[derive(Debug)]
 pub(crate) struct HandedArg {
     slot: usize,
@@ -487,10 +487,10 @@ pub(crate) struct HandedArg {
 }
 
 impl HandedArg {
-    /// Resolves what the C caller of a callback with this plan's signature hands over with its
+    /// Resolves what the C caller of a callback with this plan's signature transfers with its
     /// arguments, other than the argument a skipped call returns, whose ownership goes with the
     /// result. It runs on the thread that owns the callback, so that the thread that skips a call
-    /// can release what the call was handed without resolving anything itself.
+    /// can release what the call was passed without resolving anything itself.
     pub(crate) fn resolve(plan: &crate::api::bind::FunctionPlan) -> Vec<Self> {
         let mut handed = Vec::new();
         let mut slot = 0usize;
@@ -532,7 +532,7 @@ impl HandedArg {
         handed
     }
 
-    /// Releases what the C caller handed over with this argument, for a call that never read it.
+    /// Releases what the C caller transferred with this argument, for a call that never read it.
     ///
     /// # Safety
     ///
@@ -560,7 +560,7 @@ impl HandedArg {
                 array.replacement_extent(siblings.stashes, siblings.codecs)?,
             ),
             Handover::Unresolved(error) => {
-                anyhow::bail!("an argument handed over to a skipped call: {error:#}")
+                anyhow::bail!("an argument transferred to a skipped call: {error:#}")
             }
             Handover::DestroyNotify { has_user_data } => {
                 let destroy = read(1 + usize::from(*has_user_data));
@@ -664,9 +664,9 @@ impl ClosureData {
                         kind.to_stash(unsafe { kind.read_ptr(arg_ptr.cast::<u8>()) })
                     }
                     Codec::BigInt(kind) => unsafe { kind.read_stash(arg_ptr.cast::<u8>()) },
-                    // A C caller hands an out or inout element count as a pointer to the count.
+                    // A C caller passes an out or inout element count as a pointer to the count.
                     // The address is the sibling a length-bounded array reads its extent from, the
-                    // same shape `Stash::Ptr` carries in the outgoing direction.
+                    // same shape `Stash::Ptr` has in the outgoing direction.
                     Codec::Ref(ref_codec)
                         if matches!(
                             ref_codec.inner_codec(),
@@ -929,7 +929,7 @@ impl ClosureData {
     }
 
     /// Turns a value the callback returned or wrote to an output argument that its native caller
-    /// cannot take into the exception the callback would have thrown, naming the callback, so the
+    /// cannot take into the exception the callback would have thrown, identifying the callback, so the
     /// caller receives what a callback that throws leaves it. Any other failure stays a failure of
     /// the call itself.
     fn rejected_result(&self, env: Env, error: anyhow::Error) -> CallbackError {
@@ -1163,11 +1163,11 @@ impl ClosureData {
     }
 
     /// Keeps the storage of a returned container for as long as its C caller can read it, and
-    /// returns the pointer to hand the caller. A vfunc implements a getter whose result belongs to
+    /// returns the pointer to give the caller. A vfunc implements a getter whose result belongs to
     /// the instance it was called on, so its storage stays on that instance until the vfunc
     /// returns other values there or the instance is finalized; another callback's storage stays
     /// until it returns other values or is freed. A result that holds the values kept already is
-    /// handed over as the kept storage, which an earlier caller may still be reading.
+    /// transferred as the kept storage, which an earlier caller may still be reading.
     ///
     /// # Safety
     ///
@@ -1380,7 +1380,7 @@ unsafe fn read_callback_arg<'e>(
 }
 
 /// Reads the value an inout slot holds when the callback starts. An object, boxed or fundamental
-/// instance arrives as a reference of its own, so the slot keeps the one its caller handed over
+/// instance arrives as a reference of its own, so the slot keeps the one its caller transferred
 /// until the write-back replaces it, and a callback that throws leaves the slot as it was. A plain
 /// struct arrives as its caller's own, lent until the callback returns.
 fn seed_ref<'e>(
@@ -1478,7 +1478,7 @@ unsafe fn describe_emission(
 
 impl ClosureData {
     /// Names this callback for a call that arrived on a thread other than its owner's. It reads only
-    /// what the owning thread fixed before handing the callback to C, and queries the emission
+    /// what the owning thread fixed before passing the callback to C, and queries the emission
     /// through the thread-safe signal API.
     unsafe fn describe_foreign_call(&self, args: &[*const c_void]) -> String {
         match self.role.get() {
@@ -1561,7 +1561,7 @@ impl ClosureData {
         );
     }
 
-    /// Releases what the C caller handed over with the arguments of a call that never reads them,
+    /// Releases what the C caller transferred with the arguments of a call that never reads them,
     /// on the thread the call came from, as a C callback would; what the caller lends stays its
     /// own.
     ///
@@ -1572,7 +1572,7 @@ impl ClosureData {
         let handed = self
             .handed_args
             .get()
-            .expect("ensure_callback resolves what a callback is handed before C can call it");
+            .expect("ensure_callback resolves what a callback is passed before C can call it");
         if handed.is_empty() {
             return;
         }
@@ -1610,7 +1610,7 @@ impl ClosureData {
 /// Stands in for a call that does not reach JavaScript. A virtual function implementation runs
 /// the one it overrides, and a callback with a fallback function runs that function; either takes
 /// over the arguments and returns the result. Any other callback returns its fallback, a constant
-/// or one of the arguments, and releases what the C caller handed over with the other arguments, as
+/// or one of the arguments, and releases what the C caller transferred with the other arguments, as
 /// reading them would have.
 unsafe fn skip_call(
     cif: &libffi_low::ffi_cif,
@@ -1658,7 +1658,7 @@ enum HandoffStage {
     Skipped,
 }
 
-/// A callback invocation from another thread, handed to the owning thread. The pointers belong to
+/// A callback invocation from another thread, passed to the owning thread. The pointers belong to
 /// the calling thread's frame, which stays alive while the stage is `Waiting` or `Running`.
 #[derive(Clone, Copy)]
 struct ForeignCall {
@@ -1673,7 +1673,7 @@ struct ForeignCall {
 // SAFETY: only the owning thread dereferences the pointers, and only while the calling thread waits
 // for it with the stage `Running`, so the frame they point into is alive and not used concurrently.
 unsafe impl Send for ForeignCall {}
-// SAFETY: as for `Send`; the calling thread never reads the pointers after handing them over.
+// SAFETY: as for `Send`; the calling thread never reads the pointers after transferring them.
 unsafe impl Sync for ForeignCall {}
 
 struct Handoff {
@@ -1808,7 +1808,7 @@ unsafe fn call_on_owner(
     }
 }
 
-/// Hands a callback called on another thread to the owning thread and waits for it there, as
+/// Passes a callback called on another thread to the owning thread and waits for it there, as
 /// [`Handoff::wait`] describes. Returns whether it ran.
 unsafe fn call_from_other_thread(
     cif: &libffi_low::ffi_cif,

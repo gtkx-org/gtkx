@@ -226,7 +226,7 @@ const ownerBlocks = (context: ModuleContext, owner: BindingMemberOwner): string[
 
 /**
  * The members the bindings declare on a class, interface, record or enum beyond what its GIR entry describes: its
- * constructor, the GType on the prototype of a type no ancestor class carries it for, the GType of an enum, the signal
+ * constructor, the GType on the prototype of a type no ancestor class has it for, the GType of an enum, the signal
  * methods of `GObject.Object`, and the name of a `GLib.Error`. Each is read from the declaration the emitter renders
  * for it, or from `@gtkx/runtime` for an enum, so its signature and documentation are the ones the generated `.d.ts`
  * gives.

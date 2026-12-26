@@ -32,7 +32,7 @@ const uniqueName = createTypeNameFactory();
 
 const held = <T>(holder: Holder<T>): T => {
     if (holder.value === null) {
-        throw new Error("the vfunc was never handed a value");
+        throw new Error("the vfunc was never passed a value");
     }
 
     return holder.value;
@@ -323,7 +323,7 @@ test("caller-allocated GValue outputs copy owned strings independently of their 
     expect(source.getString()).toBe("replacement string");
 });
 
-test("a call-scoped callback handed to a vfunc runs from JavaScript", () => {
+test("a call-scoped callback passed to a vfunc runs from JavaScript", () => {
     const seen: (number | string)[] = [];
 
     class WithCallback extends GIMarshallingTests.Object {
@@ -388,7 +388,7 @@ test("a vfunc that reports success returns its value to the C caller", () => {
     expect(seen).toEqual([1]);
 });
 
-test("a vfunc that throws surfaces as an error from the C caller", () => {
+test("a vfunc that throws raises an error from the C caller", () => {
     class Throwing extends GIMarshallingTests.Object {
         override vfuncVfuncMethWithErr(): boolean {
             throw new Error("refused");
@@ -399,7 +399,7 @@ test("a vfunc that throws surfaces as an error from the C caller", () => {
     expect(() => new Registered({}).vfuncMethWithError(0)).toThrow();
 });
 
-test("a GError rethrown from a vfunc surfaces as an error from the C caller", () => {
+test("a GError rethrown from a vfunc raises an error from the C caller", () => {
     class Rethrowing extends GIMarshallingTests.Object {
         override vfuncVfuncMethWithErr(): boolean {
             throw GIMarshallingTests.gerrorReturn();

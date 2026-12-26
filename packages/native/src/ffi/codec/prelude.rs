@@ -112,8 +112,8 @@ pub(super) unsafe fn lossy_c_string(ptr: *const c_char) -> String {
     unsafe { glib::GStr::from_ptr_lossy(ptr) }.to_string()
 }
 
-/// Whether the value being written already lives in the slot it is written to, which is what a
-/// field read handed straight back to its own setter looks like.
+/// Whether the value being written is already in the slot it is written to, which is what a
+/// field read passed straight back to its own setter looks like.
 pub(super) fn is_slot_its_own_source(slot: ffi::Slot, src_ptr: *mut c_void) -> bool {
     std::ptr::eq(slot.as_ptr(), src_ptr)
 }

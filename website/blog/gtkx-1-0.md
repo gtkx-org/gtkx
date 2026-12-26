@@ -192,7 +192,7 @@ Below JSX, `registerClass` from `@gtkx/runtime` turns a TypeScript class extendi
 
 ## What GTKX still writes by hand
 
-Some widgets carry an API that is too complex to be handled by element behaviors, so for those you use a component instead of the raw element. The collection views replace a model plus factories with data and a renderer, and keep selection in React state:
+Some widgets have an API that is too complex to be handled by element behaviors, so for those you use a component instead of the raw element. The collection views replace a model plus factories with data and a renderer, and keep selection in React state:
 
 ```tsx
 <ListView<Task>
@@ -207,7 +207,7 @@ Some widgets carry an API that is too complex to be handled by element behaviors
 
 The collection views create widgets for visible items and recycle them as the user scrolls. They still retain the item data supplied by the application.
 
-`GridView`, `ColumnView`, and `DropDown` get the same treatment. `ListView` and `ColumnView` also group items under section headers and expand nested ones into a tree; `DropDown` takes the section headers, and `GridView` stays flat. Cell recycling stays native, and React state inside a cell behaves normally. [`@gtkx/components`](/v1/guide/components) also carries Adwaita's combo row and a toast provider.
+`GridView`, `ColumnView`, and `DropDown` get the same treatment. `ListView` and `ColumnView` also group items under section headers and expand nested ones into a tree; `DropDown` takes the section headers, and `GridView` stays flat. Cell recycling stays native, and React state inside a cell behaves normally. [`@gtkx/components`](/v1/guide/components) also has Adwaita's combo row and a toast provider.
 
 ## Testing native widgets {#there-is-no-mock-gtk}
 
@@ -252,7 +252,7 @@ The 1.0 release establishes the public APIs for generated elements, configuratio
 
 ## Coming from v0
 
-Almost every import path moved. Widgets come from `@gtkx/jsx/<namespace>` instead of `@gtkx/react`, classes and enums from `@gtkx/gi/<namespace>` instead of `@gtkx/ffi/<namespace>`, and configuration from `gtkx.config.ts` instead of a `package.json` field. The minimum Node.js is 24. Mounting changed shape:
+Almost every import path moved. Widgets come from `@gtkx/jsx/<namespace>` instead of `@gtkx/react`, classes and enums from `@gtkx/gi/<namespace>` instead of `@gtkx/ffi/<namespace>`, and configuration from `gtkx.config.ts` instead of a `package.json` field. The minimum Node.js is 24. Mounting changed:
 
 ```diff
 -import { render } from "@gtkx/react";

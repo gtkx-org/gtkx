@@ -876,7 +876,7 @@ describe("gtkx dev release notice", () => {
         };
     };
 
-    it("names a newer release once a day, after the app has started", async () => {
+    it("announces a newer release once a day, after the app has started", async () => {
         using project = createDevProject({}, { latest: NEWER_VERSION, isAnswerHeld: true });
 
         const first = await project.start();

@@ -214,7 +214,7 @@ const buildLibrary = async (root: string, outDir: string): Promise<void> => {
 };
 
 /**
- * Tells whether the directory at `path` has the shape of a library build: at least one JavaScript module, each with
+ * Tells whether the directory at `path` has the structure of a library build: at least one JavaScript module, each with
  * its declaration file beside it, and no TypeScript source other than declarations. A script that a module imports
  * with a query, such as `?raw`, is a copied file and counts as neither.
  */

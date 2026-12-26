@@ -771,7 +771,7 @@ describe("behavior props", () => {
         >();
     });
 
-    it("types the props as a plain record when the behavior names no props type", () => {
+    it("types the props as a plain record when the behavior gives no props type", () => {
         defineBehavior<Gtk.Frame>({
             update: (_frame, _prev, next) => {
                 expectTypeOf(next).toEqualTypeOf<Props>();

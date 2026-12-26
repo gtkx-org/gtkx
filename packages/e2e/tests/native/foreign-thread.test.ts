@@ -285,7 +285,7 @@ test("a signal emitted on another thread runs typed and untyped handlers on the 
     expect(calls).toEqual(["typed 5 true", "untyped 6 true"]);
 });
 
-test("a callback that throws on behalf of another thread hands the calling thread an error", async () => {
+test("a callback that throws on behalf of another thread gives the calling thread an error", async () => {
     const job = startFallible(1, () => {
         throw new Error("handler failed");
     });
@@ -343,7 +343,7 @@ test("calls are skipped with their fallback return while the main thread stays i
     expect(calls).toBe(0);
 });
 
-test("a call skipped on another thread releases what it was handed and leaves what it was lent", async () => {
+test("a call skipped on another thread releases what it was passed and leaves what it was lent", async () => {
     catchWarnings();
     let calls = 0;
     const job = startOwning(() => {
@@ -359,7 +359,7 @@ test("a call skipped on another thread releases what it was handed and leaves wh
     expect(lentReferences).toBe(1);
 });
 
-test("a skipped filter returns the argument that is its fallback and releases the other it was handed", () => {
+test("a skipped filter returns the argument that is its fallback and releases the other it was passed", () => {
     catchWarnings();
     let calls = 0;
     const passed = filterJoined(() => (calls++, null));
@@ -370,7 +370,7 @@ test("a skipped filter returns the argument that is its fallback and releases th
     expect(released()).toBe(2);
 });
 
-test("pad functions skipped on a streaming thread run the pad's defaults, so the stream and its queries carry on", async () => {
+test("pad functions skipped on a streaming thread run the pad's defaults, so the stream and its queries continue", async () => {
     catchWarnings();
     let calls = 0;
     const job = startPadJob(

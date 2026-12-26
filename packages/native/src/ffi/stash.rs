@@ -115,7 +115,7 @@ impl CallbackValue {
     }
 
     /// Keeps the closure reachable for the life of the process, for a callback whose C side
-    /// never hands back anything that could identify it for release.
+    /// never returns anything that could identify it for release.
     pub fn retain_forever(&self) {
         if let Some(state_ptr) = self.held_state {
             ClosureState::retain_forever(state_ptr);

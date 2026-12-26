@@ -64,7 +64,7 @@ export const TYPE_VARIANT: TypedGType<Variant> = variantType;
 
 /**
  * Disconnects the handler connected to `instance` under `handlerId`, such as an id that `GObject.signalConnect` or the
- * instance's `connect` returned. An id that names no connected handler is ignored.
+ * instance's `connect` returned. An id that matches no connected handler is ignored.
  *
  * @param instance The object the handler was connected to.
  * @param handlerId The handler's id.

@@ -4,7 +4,7 @@ description: "Test Notes headless with real files in a temporary folder."
 
 # Test the App
 
-Test the app's workflows the way a user runs them: open a note, type, use the menus, and check what lands in the notes folder. The tests render the whole app in a headless session, find widgets through the accessibility tree, and work on real files in a temporary folder, without mocks.
+Test the app's workflows the way a user runs them: open a note, type, use the menus, and check what is saved in the notes folder. The tests render the whole app in a headless session, find widgets through the accessibility tree, and work on real files in a temporary folder, without mocks.
 
 The project already has the testing setup you chose when [scaffolding it](/tutorial/#check-your-setup): Vitest, `@gtkx/testing`, the `test` script and `vitest.config.ts`. [Testing](/guide/testing) covers the tools in full.
 
@@ -21,7 +21,7 @@ Create `tests/setup.ts`:
 <<< @/figures/tutorial/testing/tests/setup.ts [tests/setup.ts]
 
 - `HOME` and `XDG_DATA_HOME` point into a temporary directory, so a note moved to the trash goes to a trash there instead of yours; see [Test data and settings](/guide/testing#test-data-and-settings).
-- Before each test, `beforeEach` copies the fixtures into a new notes folder and gives them fixed modification times, so the list's newest-first order is known. It also resets every settings key and points `folder` at the new notes folder.
+- Before each test, `beforeEach` copies the fixtures into a new notes folder and gives them fixed modification times, so the list's newest-first order is known. It also resets every settings key and sets `folder` to the new notes folder.
 
 The fixtures are two notes. Create `tests/fixtures/Groceries.md`:
 

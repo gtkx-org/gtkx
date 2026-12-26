@@ -46,7 +46,7 @@ type DetachInfo = {
  * The props of an element as the hooks of its behaviors receive them. No prop but `children` holds an element there:
  * `create` receives the object built from the element, and any other element goes to `attach`. Under
  * `future.v3ExactPropTypes`, a prop has the type of the values other than elements that it takes, and one whose type
- * names no object beside the element can hold any object. Without the flag, each prop has the type that `P` declares.
+ * includes no object beside the element can hold any object. Without the flag, each prop has the type that `P` declares.
  *
  * @typeParam P The element's props, such as `GtkWindowProps`.
  */
@@ -153,7 +153,7 @@ type ElementConfig<T extends GObject.Object = GObject.Object> = Omit<
 /** Wraps the bare element of a type in the component that renders the type. */
 type ComponentFactory = (Component: ElementType) => ElementType;
 
-/** The component that `elements.config` in `gtkx.config.ts` names for a type. */
+/** The component that `elements.config` in `gtkx.config.ts` sets for a type. */
 type AppComponent = {
     component: ComponentFactory;
     /** Whether the elements of subtypes take the component as well. */

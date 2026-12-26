@@ -290,7 +290,7 @@ const appendSegment = (ctx: Context, segment: PathData): void => {
 
 /**
  * A cairo drawing context (`cairo_t`): the object every drawing operation goes through, holding the current
- * path, source, transformation, clip and font state for one target surface. GTK hands one to draw callbacks
+ * path, source, transformation, clip and font state for one target surface. GTK passes one to draw callbacks
  * and snapshots, and `new Context(surface)` creates one for offscreen drawing.
  */
 class Context implements Disposable {

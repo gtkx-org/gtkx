@@ -1,12 +1,12 @@
 ## 2.11.0 (2026-12-26)
 
-### 🚀 Features
+### Features
 
 - Under `v3UseGlitter`, `GtkSource-5`, `Vte-3.91` and `Shumate-1.0` come from Glitter 50.30, whose VTE supports only UTF-8, when `libraries` has them or a library that includes them. `getMarkAttributes()`, `searchGetRegex()`, `getUserShell()`, `getTileFinish()`, `getTileAsync()` and the arguments of `hyperlink-hover-uri-changed` can now be `null` in the types. ([#3265](https://github.com/gtkx-org/gtkx/pull/3265))
 - `v3UseGlitter` now uses Glitter 50.33, whose GIR files correct some types: `GLibUnix.openPipe` and `GLib.unixOpenPipe` take only the flags and return the descriptors, `GLibUnix.signalAddFull` is `signalAdd`, and `GLib.Bytes` loses the instance method `newFromBytes`. The results of `Gdk.Event.getEventSequence`, `GdkPixbuf.PixbufAnimation.getStaticImage`, `Gio.AppInfo.getSupportedTypes`, `lookupCertificateIssuer` and `lookupCertificateForHandleAsync` of `Gio.TlsDatabase`, and `vfuncRead` and `vfuncReadUserValue` of `Gio.SettingsBackend` can now be `null`, and so can the `keys` of `Gio.Settings.vfuncChangeEvent` and the `connection` of `Gio.BusNameLostCallback` and `Gio.BusNameVanishedCallback`. ([#3266](https://github.com/gtkx-org/gtkx/pull/3266))
 - With `v3UseGlitter`, a source Flatpak now builds GTK, libadwaita, Pango and, for an app that uses them, GtkSourceView, VTE and libshumate from their upstream sources with Glitter's patches, as Flathub requires, instead of using Glitter's prebuilt archives. It runs on the GNOME 50 runtime by default. ([#3266](https://github.com/gtkx-org/gtkx/pull/3266))
 
-### 🩹 Fixes
+### Fixes
 
 - Changing the `applicationId` or `flags` of a running application, or the `allowedApis` of a realized `GtkGLArea`, no longer logs a critical. The object keeps the value it has, and a warning in development says how to apply the new one. ([#3261](https://github.com/gtkx-org/gtkx/pull/3261))
 - Animating or changing a prop such as `opacity` or a margin no longer writes all of an element's accessible props again, so views that animate many labeled elements spend less time on each frame. ([#3217](https://github.com/gtkx-org/gtkx/pull/3217))
@@ -23,13 +23,13 @@
 - The compile cache of the `gtkx` command no longer grows without limit: it starts over once it holds 10,000 files. `gtkx cleanup` now also removes a cache that a running `gtkx` command writes to. ([#3262](https://github.com/gtkx-org/gtkx/pull/3262))
 - `userEvent.click` on a menu item whose submenu is open leaves the focus in the submenu, as a real click does, also when no item in it is enabled. ([#3254](https://github.com/gtkx-org/gtkx/pull/3254))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.10.0 (2026-12-25)
 
-### 🚀 Features
+### Features
 
 - The application element's `actions` and new `startupChildren` mount when the application starts: also in launches as a service, never in a second launch. The application now registers after the effects that its `ref` triggers, and `optionContextSummary` and its siblings set the `--help` text. ([#3087](https://github.com/gtkx-org/gtkx/pull/3087))
 - `userEvent` pointer helpers now act on accessible objects that are not widgets, such as the points of a chart, and on the links of a label, and `gtkx_query_widgets` finds these objects with `nonWidgets`. Scrolling, zooming and rotating take the point to act at, and hovering shows the widget's tooltip at once. ([#3017](https://github.com/gtkx-org/gtkx/pull/3017))
@@ -41,13 +41,13 @@
 - The new `future.v3ExactPropTypes` flag makes the types refuse what GTKX cannot use, such as an element for a prop that only refers to a widget, text in a slot or a misspelled `notify::` name. Importing `@gtkx/jsx/adw` no longer makes TypeScript report TS2590 for generic components that pass on their React `ComponentProps`. ([#3126](https://github.com/gtkx-org/gtkx/pull/3126))
 - The new `future.v3ExactOutputTypes` flag types an output that is `null` after a `false` result as `T | null`, and `GLibUnix.openPipe` returns its descriptors. Without it too, number, boolean and enumeration outputs of calls are no longer typed `| null`. ([#3058](https://github.com/gtkx-org/gtkx/pull/3058))
 - The new `future.v3ExactNavigationTypes` flag lets the `onCreateTab` of a tab view navigator return only its own screens with their params, and types the `viewSwitcher` of a custom tab header as an element. Without it too, `openTab` takes `key` and `pinned`, and the types of a container's state name the pinned tabs. ([#2988](https://github.com/gtkx-org/gtkx/pull/2988))
-- The new `future.v3ExactItemIds` flag makes TypeScript reject a `selectedId`, `selectedIds` or `expandedIds` that names no item, when the items' IDs have literal types. The new `future.v3TypedFormChoices` flag types the item IDs of the form `ComboRow` by its field. ([#3123](https://github.com/gtkx-org/gtkx/pull/3123))
-- Render errors, and errors from props that GTKX writes after the commit, now name the components they came from, and `gtkx dev` prints the cause of an error. Outside production, GTKX prints an exception that a virtual function hands to native code as a `GError`, and a rejected native call names its starting call in `stack`, not `cause`. ([#3024](https://github.com/gtkx-org/gtkx/pull/3024))
+- The new `future.v3ExactItemIds` flag makes TypeScript reject a `selectedId`, `selectedIds` or `expandedIds` that matches no item, when the items' IDs have literal types. The new `future.v3TypedFormChoices` flag types the item IDs of the form `ComboRow` by its field. ([#3123](https://github.com/gtkx-org/gtkx/pull/3123))
+- Render errors, and errors from props that GTKX writes after the commit, now name the components they came from, and `gtkx dev` prints the cause of an error. Outside production, GTKX prints an exception that a virtual function passes to native code as a `GError`, and a rejected native call gives its starting call in `stack`, not `cause`. ([#3024](https://github.com/gtkx-org/gtkx/pull/3024))
 - `GtkSvg` takes the SVG to show as `bytes` and runs its animations with `playing`, `GtkOverlayLayoutChild` takes `position`, `GtkScale` takes `formatValueFunc`, `GtkFlowBox` takes `selectedIndex` and `AdwCarousel` takes `page`. `future.v3ControlledRestore` now also covers `date` on `GtkCalendar` and the color and font that dialog buttons hold. ([#3174](https://github.com/gtkx-org/gtkx/pull/3174))
 - `userEvent.dragAndDrop` now drags what a widget drags itself, such as a tab or a column title, and `userEvent.drop` drops content by MIME type. Both raise a target window that another one covers, and can hold the drag over a widget before the drop, as `gtkx_drag_and_drop` can. ([#3073](https://github.com/gtkx-org/gtkx/pull/3073))
-- An `AdwNavigationPage` rendered in an `AdwPreferencesDialog` opens as a subpage and reports its closing through `onPopped`. Toasts raised inside the dialog appear in it, and a `parent` prop names the window a dialog opens over. ([#3167](https://github.com/gtkx-org/gtkx/pull/3167))
-- `gtkx dev` now keeps the app running for a new import, an edit to a component with a construct-only prop, and a saved page that is not open yet, and restarts it when you save `tsconfig.json`. It names the export that keeps an edited module from refreshing in place, such as a context. ([#3054](https://github.com/gtkx-org/gtkx/pull/3054))
-- `deploy.deb` and `deploy.rpm` take `extraFiles` with absolute destinations, such as a browser's native messaging manifest under `/etc`. The desktop entry now names the window class that the app's X11 windows carry. ([#3001](https://github.com/gtkx-org/gtkx/pull/3001))
+- An `AdwNavigationPage` rendered in an `AdwPreferencesDialog` opens as a subpage and reports its closing through `onPopped`. Toasts raised inside the dialog appear in it, and a `parent` prop sets the window a dialog opens over. ([#3167](https://github.com/gtkx-org/gtkx/pull/3167))
+- `gtkx dev` now keeps the app running for a new import, an edit to a component with a construct-only prop, and a saved page that is not open yet, and restarts it when you save `tsconfig.json`. It reports the export that keeps an edited module from refreshing in place, such as a context. ([#3054](https://github.com/gtkx-org/gtkx/pull/3054))
+- `deploy.deb` and `deploy.rpm` take `extraFiles` with absolute destinations, such as a browser's native messaging manifest under `/etc`. The desktop entry now sets the window class of the app's X11 windows. ([#3001](https://github.com/gtkx-org/gtkx/pull/3001))
 - `isFocusable` on a `ColumnView` column lets its cells take the keyboard focus. Enter and Space now work on the focused row of a tree table, `onSortChanged` stays silent when a render removes the sorted column, and closed tables free their items. ([#3077](https://github.com/gtkx-org/gtkx/pull/3077))
 - The new `future.v3ClosedReplyDescriptors` flag closes the file descriptors that a method exported with `Gio.exportDBusObject` returns once the reply is sent. `emitPropertyChanged` leaves out the value of a property that the introspection XML declares to be only invalidated. ([#3027](https://github.com/gtkx-org/gtkx/pull/3027))
 - `PdfSurface`, `SvgSurface` and `PsSurface` can pass their output to a function with `createForStream()`, as images can with `writeToPngStream()`, and `setMimeData()` lets a PDF embed a photo's own JPEG bytes. `markDirty()` and `markDirtyRectangle()` no longer abort the app after another drawing used the surface as its source. ([#3007](https://github.com/gtkx-org/gtkx/pull/3007))
@@ -66,7 +66,7 @@
 - The new `usePortalNode`, `InPortal` and `OutPortal` of `@gtkx/react` move mounted elements to another parent without mounting them again, so a terminal keeps its session when a split view opens around it. ([#3006](https://github.com/gtkx-org/gtkx/pull/3006))
 - The new `future.v3OptionalSchemaPath` flag lets a component that types its schema with `TypedSettingsSchema` take the import of a relocatable schema without a path. `useBindSetting` now takes an enum key for an enum property, and works in a component that is generic over the key. ([#3078](https://github.com/gtkx-org/gtkx/pull/3078))
 - A stack screen with `presentation: "modal"` opens as a dialog over the screen beneath it, `useDrawerStatus` reads whether a drawer's sidebar is open, and `useRootNavigationOptions` selects from the focused screen's options, for example to title its window. ([#3016](https://github.com/gtkx-org/gtkx/pull/3016))
-- Translation keys can be typed as a union of messages, such as `t(TITLES[code])`. `gtkx dev` now extracts messages only from the files you save, without freezing the app, names a catalog that is empty or has no header entry, and keeps a catalog that you save while it merges new messages. ([#3012](https://github.com/gtkx-org/gtkx/pull/3012))
+- Translation keys can be typed as a union of messages, such as `t(TITLES[code])`. `gtkx dev` now extracts messages only from the files you save, without freezing the app, reports a catalog that is empty or has no header entry, and keeps a catalog that you save while it merges new messages. ([#3012](https://github.com/gtkx-org/gtkx/pull/3012))
 - An item of a `GMenu` now takes its action's parameter as a `GLib.Variant` in `target`, and an existing `Gio.MenuModel` as its `submenu` or `section`. The new `ParameterAction` passes `onActivate` its parameter as a plain value. ([#3168](https://github.com/gtkx-org/gtkx/pull/3168))
 - `ListView`, `GridView` and `ColumnView` take `onEndReached` and `onStartReached`, which run as the user nears an end of the items, and `onViewableItemsChanged`, which reports the items on screen. ([#3085](https://github.com/gtkx-org/gtkx/pull/3085))
 - `scrollToItem` puts the row of an item at the top, in the middle or at the bottom of a list, `shouldStickToStart` keeps a list at its start as rows arrive or re-sort, and `useStickToEnd` now also keeps a `GtkScrolledWindow` at the end of growing content. ([#3065](https://github.com/gtkx-org/gtkx/pull/3065))
@@ -78,7 +78,7 @@
 - Functions whose callbacks can never do their work, such as `JavaScriptCore.Class.addConstructor` and `removeNotify` of `GUPnP.ServiceProxy`, are deprecated and will be removed in 3.0. `GES.BaseEffect.setTimeTranslationFuncs` no longer throws on every call. ([#3091](https://github.com/gtkx-org/gtkx/pull/3091))
 - `GtkTextTag` elements with the same `name` in a buffer now share one native tag, so each of them styles its text. `GtkTextView` takes widgets to show over its text as `overlay`, and `GtkTextViewOverlayChild` gives each its `position`. ([#3020](https://github.com/gtkx-org/gtkx/pull/3020))
 
-### 🩹 Fixes
+### Fixes
 
 - `userEvent.type` and `userEvent.keyboard` now send every key to the widget that has the focus by then, also in a dialog that has just opened, and commit the state that each key set before the next one. `keyboard` takes `{{` for a literal `{` and throws on an unclosed brace, and `act` warns when it is not awaited. ([#2977](https://github.com/gtkx-org/gtkx/pull/2977))
 - A hidden `<Activity>` and a suspended `<Suspense>` now hide everything inside them, such as text, menu items and columns, and an Adwaita dialog that they show again takes the focus and closes on Escape. Replacing the content of the shown `GtkNotebook` or `GtkAssistant` page no longer switches pages. ([#3154](https://github.com/gtkx-org/gtkx/pull/3154))
@@ -90,7 +90,7 @@
 - Under `gtkx dev`, every stack trace and React DevTools now name the lines of your source files. DevTools shows every element once, under its JSX name, **Highlight updates when components render** outlines widgets, and recording why components rendered is several times faster. ([#3145](https://github.com/gtkx-org/gtkx/pull/3145))
 - `gtkx dev` exits with your app's own status when a launch ends, keeps your app when a restart meets a broken catalog or schema, and waits for a change when a restarted app cannot start or a listed library fails to load. ([#2983](https://github.com/gtkx-org/gtkx/pull/2983))
 - `gtkx dev` accepts every name that a CommonJS package exports, and no longer follows links to directories outside the project, such as `/run` from a Flatpak build directory. It and Vitest use the settings schema that your app imports through a path alias or a workspace package, not an unused one with the same ID. ([#3101](https://github.com/gtkx-org/gtkx/pull/3101))
-- Development builds warn when a prop such as `visibleChildName` or `visiblePageName` names no child, and when an element that shows one child drops a visible one. Page and layout child elements, such as `GtkStackPage`, show the last child they are given, so a `Suspense` fallback inside one appears. ([#2986](https://github.com/gtkx-org/gtkx/pull/2986))
+- Development builds warn when a prop such as `visibleChildName` or `visiblePageName` matches no child, and when an element that shows one child drops a visible one. Page and layout child elements, such as `GtkStackPage`, show the last child they are given, so a `Suspense` fallback inside one appears. ([#2986](https://github.com/gtkx-org/gtkx/pull/2986))
 - A signal connection holds about a quarter of the JavaScript memory it held, and native method calls that pass objects run fewer instructions. Removed drawing areas, custom filters and custom sorters are freed, as are the former tabs of an `AdwInlineViewSwitcher` that stays mounted. ([#2996](https://github.com/gtkx-org/gtkx/pull/2996))
 - `gtkx dev` now warns after each save about a function the React Compiler leaves uncompiled, with its name and the position of the code that stopped the compiler. A component that calls `watch()` from `@gtkx/forms` is left uncompiled and no longer shows stale values. ([#3034](https://github.com/gtkx-org/gtkx/pull/3034))
 - The compile cache of a GTKX app no longer grows with every AppImage start, update or rebuild, and `gtkx cleanup` now removes the whole compile cache of the CLI. ([#3130](https://github.com/gtkx-org/gtkx/pull/3130))
@@ -100,7 +100,7 @@
 - A render that rewrites the text children of a `GtkTextBuffer` keeps the cursor and the selection, and typing in a buffer with hidden text no longer clears the undo history. A long text no longer freezes the window as it mounts, and an editing `GtkEditableLabel` takes the keyboard focus. ([#3008](https://github.com/gtkx-org/gtkx/pull/3008))
 - A test run, `gtkx dev` or `gtkx cleanup` now ends the display and the processes that a killed test worker left behind, and no longer stops the displays of a run in another container or sandbox that shares its temporary directory. ([#2982](https://github.com/gtkx-org/gtkx/pull/2982))
 - A tab moved to a window that already has a tab with its route key gets a new key there, so that both tabs keep their own title, params and screen. In a window whose last tab moved away, `navigate` and `openTab` open a new tab. ([#2998](https://github.com/gtkx-org/gtkx/pull/2998))
-- `gtkx dev` applies the save that repairs a broken stylesheet, and names the file and line of CSS that GTK rejects. Importing a `.scss`, `.pcss` or `.module.css` file now fails, and a stylesheet imported with `?raw` or `?inline` is no longer empty in Vitest. ([#3026](https://github.com/gtkx-org/gtkx/pull/3026))
+- `gtkx dev` applies the save that repairs a broken stylesheet, and reports the file and line of CSS that GTK rejects. Importing a `.scss`, `.pcss` or `.module.css` file now fails, and a stylesheet imported with `?raw` or `?inline` is no longer empty in Vitest. ([#3026](https://github.com/gtkx-org/gtkx/pull/3026))
 - The form `SpinRow` reports a number while the user types it, as `EntryRow` does with text. A form row whose value GTK clamped or cut no longer stays marked invalid when an edit brings it to the value the form holds. ([#2992](https://github.com/gtkx-org/gtkx/pull/2992))
 - Ctrl+C now ends `gtkx build` and `gtkx deploy` at once while they generate bindings, and interrupting a command while it extracts messages no longer leaves a `.gtkx/i18n-*` folder in the project. ([#3146](https://github.com/gtkx-org/gtkx/pull/3146))
 - Apps that share generated bindings now open only their own `libraries`, in the order they list them, and an app removed from the workspace no longer counts. Commands refuse a selected configuration file, or a `$development` or `$production` block, that changes the bindings settings. ([#3090](https://github.com/gtkx-org/gtkx/pull/3090))
@@ -108,45 +108,45 @@
 - `render` keeps popovers open in a dialog rendered on its own, and waits for an app whose first window suspends on data. Cleanup closes the windows a test leaves open, such as a file chooser, and screenshots draw a popover that has padding of its own where it is on screen. ([#2990](https://github.com/gtkx-org/gtkx/pull/2990))
 - An Adwaita dialog keeps its content while it fades out, a `GtkDragSource` that unmounts during a drag still runs `onDragCancel` and `onDragEnd`, and an unmounted `GtkMediaFile` stops playing. ([#3138](https://github.com/gtkx-org/gtkx/pull/3138))
 - Elements of registered application, window and dialog subclasses now run or present as their parent's element does. An app's `create` hook that replaces a built-in one no longer loses props, and the errors for unknown props, handlers and elements name the likely prop or the hook to add. ([#3005](https://github.com/gtkx-org/gtkx/pull/3005))
-- Using a class before `registerClass`, registering one twice, or giving two classes one `ParamSpec` now throws an error that names the class. On a registered class that extends a library's `Gio.Initable` or `Gio.AsyncInitable` class, the library's methods and most reads of its properties throw until `init` or `initAsync` succeeds. ([#3046](https://github.com/gtkx-org/gtkx/pull/3046))
+- Using a class before `registerClass`, registering one twice, or giving two classes one `ParamSpec` now throws an error that identifies the class. On a registered class that extends a library's `Gio.Initable` or `Gio.AsyncInitable` class, the library's methods and most reads of its properties throw until `init` or `initAsync` succeeds. ([#3046](https://github.com/gtkx-org/gtkx/pull/3046))
 - A button's `label`, `iconName` or `menuModel` returns when the child that took its place leaves, a switch keeps its `state` when `active` changes, and a controlled `AdwTabOverview` no longer reopens for a moment after New Tab. Values that a spring wrote stay when anything else renders, and animated labels keep their accessible props. ([#3097](https://github.com/gtkx-org/gtkx/pull/3097))
 - In `userEvent`, a press now cancels the gestures GTK cancels, a click with Control or Shift held selects in list boxes and flow boxes, and middle, right and long presses work on a spin button's "+" and "−". `userEvent.hover` opens a menu item's submenu as the pointer enters the item, and notifies `contains-pointer` and `is-pointer`. ([#3106](https://github.com/gtkx-org/gtkx/pull/3106))
-- `gtkx deploy` now makes an RPM require the shared libraries that native addons and other packaged binaries link, never one that the RPM contains, and an AppImage carries libatomic. Packages require the libraries of a binding store that the app reuses with `codegen: false`, and `--print-manifests` shows the glibc version they need. ([#3071](https://github.com/gtkx-org/gtkx/pull/3071))
+- `gtkx deploy` now makes an RPM require the shared libraries that native addons and other packaged binaries link, never one that the RPM contains, and an AppImage includes libatomic. Packages require the libraries of a binding store that the app reuses with `codegen: false`, and `--print-manifests` shows the glibc version they need. ([#3071](https://github.com/gtkx-org/gtkx/pull/3071))
 - Properties that hold an array of boxed values, such as the addresses of an `NM.SettingIPConfig`, can be read and set, and looping over the pages of an `Adw.TabView` no longer logs a critical. Bindings generated from the GIR files of older distributions no longer leave out callbacks, such as those of `Vte.Terminal.spawnAsync()`. ([#3108](https://github.com/gtkx-org/gtkx/pull/3108))
 - Vitest's equality assertions, such as `toEqual` and `toHaveBeenCalledWith`, now fail for the wrong native object, where any two compared as equal. `toHaveTextContent` ignores placeholders and matches `""` only when there is no text, and `toHaveValue` and `toHaveAccessibleProperty` take asymmetric matchers. ([#3018](https://github.com/gtkx-org/gtkx/pull/3018))
 - An app built with a newer GTK now starts on an older one that lacks some of its interfaces, such as an app built with GTK 4.22 on GTK 4.20, where calling a method of a missing interface throws. Production builds keep the classes and interfaces that an interface requires. ([#3056](https://github.com/gtkx-org/gtkx/pull/3056))
 - An open menu now stays open, keeps the user's place and shows its current entries when its `GMenu` changes, also when several submenus have the same label. A `GMenuItem` applies a change to any of its props, and `useMarkup` renders the Pango markup of its label. ([#3159](https://github.com/gtkx-org/gtkx/pull/3159))
-- Flags arguments accept bits their type does not declare, such as `Vte.SPAWN_NO_PARENT_ENVV`, and a wrong enum argument throws an error that names the enum and the value. `GLib.KeyFile.loadFromData` and `Gst.Buffer.copyRegion` take `-1` for all the data, and `super.vfuncWritevAsync` takes an empty array. ([#3149](https://github.com/gtkx-org/gtkx/pull/3149))
+- Flags arguments accept bits their type does not declare, such as `Vte.SPAWN_NO_PARENT_ENVV`, and a wrong enum argument throws an error that identifies the enum and the value. `GLib.KeyFile.loadFromData` and `Gst.Buffer.copyRegion` take `-1` for all the data, and `super.vfuncWritevAsync` takes an empty array. ([#3149](https://github.com/gtkx-org/gtkx/pull/3149))
 - `onSelectionChanged` runs when collapsing a tree row clears the selection inside it, and when `selectedIds` changes to an item that is missing or inside a collapsed row. `DropDown` and `ComboRow` report the item they show when `selectedId` changes to a missing one. The keyboard focus stays inside a tree branch that moves. ([#2975](https://github.com/gtkx-org/gtkx/pull/2975))
 - A widget passed as a window's `titlebar` now moves to the window that replaces it, and `visible` shows a new window once its titlebar and refs are in place. Check and toggle buttons join their `group` before they become active, so only one of a group is selected. ([#3175](https://github.com/gtkx-org/gtkx/pull/3175))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.9.0 (2026-12-23)
 
-### 🚀 Features
+### Features
 
 - A tab view navigator's tab keeps its screen mounted when it moves to another window, without asking `usePreventRemove`. It goes back when nothing there renders its screen, and a new window's navigator reports the tabs it adopts to its parent and `onStateChange`. ([#2963](https://github.com/gtkx-org/gtkx/pull/2963))
 
-### 🩹 Fixes
+### Fixes
 
 - GTK paints an animated `style`, and an animated component that re-renders, in the frame that computes the value rather than the next one. A transition that adds elements with a `style` prop restyles the window once, when React commits it. ([#2962](https://github.com/gtkx-org/gtkx/pull/2962))
 - `userEvent.dragAndDrop` now drags items out of lists with rubber-band selection, handles shown on hover, content in windows wider than the display and popovers of windows that grew after they opened. `drag` measures each offset from where the widget is by then, so a widget that follows the pointer falls behind it. ([#2958](https://github.com/gtkx-org/gtkx/pull/2958))
 - Packing and unpacking a `GLib.Variant` takes a fraction of the CPU time it took, and so does exporting several D-Bus objects or creating several proxies from the same introspection XML. ([#2960](https://github.com/gtkx-org/gtkx/pull/2960))
-- A settings schema that only an unused file imports no longer stops codegen, `gtkx dev`, `gtkx build` or Vitest when it is malformed or declares the ID of another schema. The error for a schema that your app loads now names the file that imports it. ([#2969](https://github.com/gtkx-org/gtkx/pull/2969))
+- A settings schema that only an unused file imports no longer stops codegen, `gtkx dev`, `gtkx build` or Vitest when it is malformed or declares the ID of another schema. The error for a schema that your app loads now gives the file that imports it. ([#2969](https://github.com/gtkx-org/gtkx/pull/2969))
 - `GtkTextTag` children stay on their own text when lines are added or removed before them or an emoji is split between two text children, and a nested tag wins over the one around it from the first render. Typing in a buffer with thousands of tags, and dropping its first lines, is faster. ([#2970](https://github.com/gtkx-org/gtkx/pull/2970))
 - A widget, a layout manager, an action group's prefix or the name of a toggle, navigation page or stack page can move from one element to another in one render. Another element can also take a widget given to a prop such as `startChild` once its element unmounts. ([#2956](https://github.com/gtkx-org/gtkx/pull/2956))
 - The native addon is built against Glitter 50.8, on which a highlighted `GtkSourceView` draws its text again under `v3UseGlitter`. ([#2973](https://github.com/gtkx-org/gtkx/pull/2973))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.8.0 (2026-12-23)
 
-### 🚀 Features
+### Features
 
 - The new `future.v3KeptSplitViewContent` flag keeps the content screens of a collapsed split view navigator, with their state, when the user goes back to the sidebar. Without it they are still removed, and development logs a warning. ([#2902](https://github.com/gtkx-org/gtkx/pull/2902))
 - `DropDown` and `ComboRow` take `itemText`, the text to search and show for items whose values are objects. `DropDown` starts its selected text at the leading edge, and keeps your renderers when the selected item is renamed or its `expression` changes. ([#2938](https://github.com/gtkx-org/gtkx/pull/2938))
@@ -159,12 +159,12 @@
 - The new `future.v3NullableReturns` flag types a result as `| null` when its library can return `NULL` although its GIR does not say so, as `Gio.SimpleActionGroup.lookup` does, and `Poppler.IndexIter.new` returns `null` instead of throwing. ([#2932](https://github.com/gtkx-org/gtkx/pull/2932))
 - `gtkx_query_widgets` takes `checked`, `pressed`, `selected`, `expanded` and `busy` for a role, and the widget summaries report the states a widget has, so an agent can tell which row is selected or expanded. ([#2946](https://github.com/gtkx-org/gtkx/pull/2946))
 
-### 🩹 Fixes
+### Fixes
 
 - `gtkx deploy` now bundles Node.js 26.15.1 by default, which includes the security fixes of Node.js 26.15.0. ([#2901](https://github.com/gtkx-org/gtkx/pull/2901))
 - GTKX's native addon needs glibc 2.28 or later, as Node.js does, instead of glibc 2.38. Apps start on Debian 12, Ubuntu 22.04 and RHEL 9 when GTK is new enough. ([#2883](https://github.com/gtkx-org/gtkx/pull/2883))
 - Interrupting `gtkx build` or `gtkx deploy` now restores the previous output, and interrupting `gtkx dev` while the app starts leaves nothing in the temporary directory. A deploy can now reuse an output directory that an earlier deploy failed to restore. ([#2885](https://github.com/gtkx-org/gtkx/pull/2885))
-- You can construct a registered subclass of a class that implements `Gio.Initable` or `Gio.AsyncInitable`, such as `NM.SecretAgentOld`, and initialize it with `init` or `initAsync`. The error for `new` on the class itself names a factory you can call. ([#2899](https://github.com/gtkx-org/gtkx/pull/2899))
+- You can construct a registered subclass of a class that implements `Gio.Initable` or `Gio.AsyncInitable`, such as `NM.SecretAgentOld`, and initialize it with `init` or `initAsync`. The error for `new` on the class itself suggests a factory you can call. ([#2899](https://github.com/gtkx-org/gtkx/pull/2899))
 - With `future.v3UseGlitter` on, codegen no longer needs GObject Introspection's development files, and a missing `tar` or `xz` is named with the command that installs it. ([#2940](https://github.com/gtkx-org/gtkx/pull/2940))
 - With `future.v3UseGlitter` on, a list that `shouldStickToEnd` or `useStickToEnd` keeps at its end stays where the user reads when its focused last item is replaced, instead of jumping to its end. ([#2913](https://github.com/gtkx-org/gtkx/pull/2913))
 - The native addon is built against Glitter 50.7. ([#2925](https://github.com/gtkx-org/gtkx/pull/2925))
@@ -200,13 +200,13 @@
 - A `ListView` or `ColumnView` no longer crashes when its `sections` change and move in the same update. Filtering a long list no longer freezes the window, and in development the rows an update removes are freed. ([#2879](https://github.com/gtkx-org/gtkx/pull/2879))
 - `Vte.Terminal.setWordCharExceptions` accepts `null`, which restores the default word characters. ([#2932](https://github.com/gtkx-org/gtkx/pull/2932))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.7.2 (2026-12-22)
 
-### 🩹 Fixes
+### Fixes
 
 - An out parameter that points at `const` data is no longer treated as owned by the caller. ([#2849](https://github.com/gtkx-org/gtkx/pull/2849))
 - A function written to a callback property now stays alive while its object does. ([#2848](https://github.com/gtkx-org/gtkx/pull/2848))
@@ -216,63 +216,63 @@
 - `HarfBuzz.bufferDeserializeGlyphs` and `bufferDeserializeUnicode` are no longer generated, because they return an address inside the text they are given. ([#2849](https://github.com/gtkx-org/gtkx/pull/2849))
 - The windows of a render that React discards are now destroyed and no longer keep the application running, and its widgets are freed. The rows that `GtkFlowBox` and `GtkListBox` create around plain children are freed too. ([#2838](https://github.com/gtkx-org/gtkx/pull/2838))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.7.1 (2026-12-22)
 
-### 🩹 Fixes
+### Fixes
 
 - A menu now shows the right entries when it changes after JavaScript has walked its widgets. ([#2778](https://github.com/gtkx-org/gtkx/pull/2778))
 - A list now announces the right rows when a change replaces a long stretch of them. ([#2777](https://github.com/gtkx-org/gtkx/pull/2777))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.7.0 (2026-12-21)
 
-### 🚀 Features
+### Features
 
 - `GstMpegts.Descriptor.parseAudioPreselectionList` and `parseAudioPreselectionDump`, with its function form `descriptorParseAudioPreselectionDump`, are no longer generated, because GTKX cannot copy the records they list. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
 - `GioUnix.mountFree`, `GstRtsp.rtspRangeFree`, `Soup.headerFreeParamList`, the free functions of `Poppler.Page` and [a few others](https://gtkx.dev/guide/updating#removed-in-2-7) are no longer generated, because the wrapper releases the value it holds. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
 
-### 🩹 Fixes
+### Fixes
 
 - `GObject.getProperty` and `useProperty` now read the list, array and hash table properties of classes that have no props constructor, such as `attributes` on a `Secret.Item`. ([#2567](https://github.com/gtkx-org/gtkx/pull/2567))
 - A typed array passed where C reads up to a zero element, such as to `GLib.Variant.newBytestring`, now ends where the typed array does. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
 - The pages model of a `GtkStack`, `GtkAssistant`, `AdwViewStack`, `AdwLeaflet` or `AdwSqueezer` now keeps its widget alive, as a notebook's does. ([#2647](https://github.com/gtkx-org/gtkx/pull/2647))
-- Pointer arrays that a library hands over with `transfer full`, such as the devices from `GUsb.Context.getDevices`, now keep the reference counts of their elements balanced. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
+- Pointer arrays that a library transfers with `transfer full`, such as the devices from `GUsb.Context.getDevices`, now keep the reference counts of their elements balanced. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
 - A notebook's pages model read by name, as in `GObject.getProperty(notebook, "pages")`, now keeps its notebook alive, as the `pages` accessor does. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
 - A list view, grid view, column view, drop-down or combo row now gives up its `model` when its element unmounts. ([#2647](https://github.com/gtkx-org/gtkx/pull/2647))
 - Reading a hash table property annotated `transfer full` now keeps the table's reference count balanced. ([#2567](https://github.com/gtkx-org/gtkx/pull/2567))
 - `Gdk.Surface.destroy` now keeps the surface's reference count balanced. ([#2641](https://github.com/gtkx-org/gtkx/pull/2641))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.6.0 (2026-12-20)
 
-### 🚀 Features
+### Features
 
 - `controlledProps` in `elements.config` declares controlled props for widgets that GTKX does not cover, which then get their `default*` prop and are restored under `future.v3ControlledRestore` as built-in ones are. ([#2230](https://github.com/gtkx-org/gtkx/pull/2230))
 - `BUILTIN_ELEMENTS` from `@gtkx/react/config` and `getWrapperClass`, `installMixins`, `trimFinish` and `valueIsA` from `@gtkx/runtime` are deprecated and will be removed in 3.0, and `coerceObjectProperty` is renamed to `coerceProperty`, with the old name deprecated. ([#2226](https://github.com/gtkx-org/gtkx/pull/2226))
 
-### 🩹 Fixes
+### Fixes
 
-- A call that would release a record its library owns throws a `TypeError` that names the function and the argument. ([#2227](https://github.com/gtkx-org/gtkx/pull/2227))
+- A call that would release a record its library owns throws a `TypeError` that identifies the function and the argument. ([#2227](https://github.com/gtkx-org/gtkx/pull/2227))
 - Reading `webView` on a `WebKit.PrintOperation` now keeps the view's reference count balanced. ([#2402](https://github.com/gtkx-org/gtkx/pull/2402))
 - The generator no longer lists `gst_dsd_convert` as hidden, because it already leaves out every function that takes an array of unknown length. ([#2231](https://github.com/gtkx-org/gtkx/pull/2231))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.5.1 (2026-12-17)
 
-### 🩹 Fixes
+### Fixes
 
 - Records, boxed values and render nodes cost less to create: a record constructor writes its fields in the call that allocates the record, and a wrapper keeps its native handle in a private field. ([#2210](https://github.com/gtkx-org/gtkx/pull/2210))
 - Resolve `?resource` and `?icon` files without an internal query on their path, which Vite 8.4.2 no longer needs. ([#2213](https://github.com/gtkx-org/gtkx/pull/2213))
@@ -283,13 +283,13 @@
 - Start sectioned lists and drop-downs at their first section header on GTK 4.24 and later. ([#2206](https://github.com/gtkx-org/gtkx/pull/2206))
 - Native methods that return several values cost less CPU, as do calls on objects that only their wrapper holds. ([#2214](https://github.com/gtkx-org/gtkx/pull/2214))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.5.0 (2026-12-17)
 
-### 🚀 Features
+### Features
 
 - Role queries now find accessible objects that are not widgets, such as a stack's pages or the points a chart draws, when their `as` option admits them, as `Gtk.Accessible` does, and the matchers that read the accessibility tree accept those objects. ([#1761](https://github.com/gtkx-org/gtkx/pull/1761))
 - Promise-returning methods now take an `AbortSignal` wherever they take a `Gio.Cancellable`, as `fetch` does: aborting it cancels the operation and rejects the promise with the signal's reason. ([#1782](https://github.com/gtkx-org/gtkx/pull/1782))
@@ -308,7 +308,7 @@
 - `GLib.logSetWriterFunc` sets a function that receives every structured log message logged on the main thread, including the criticals GTK logs, so an app can route or filter its logs as in GJS. ([#2044](https://github.com/gtkx-org/gtkx/pull/2044))
 - The styles that component libraries add with `css` and `injectGlobal` now rank below the app's, as their imported stylesheets do, so an app rule that used to lose to a more specific or later library rule now wins. ([#2174](https://github.com/gtkx-org/gtkx/pull/2174))
 - `gtkx build` now builds a component library, a project without an `applicationId`, into a JavaScript module and a declaration file for each source module, with the stylesheets, images and other files they import copied beside them. Generated classes also export their declaration as a type named `$Name`, so a library can export one, or an instance of a class that `withSignals` returns, without TS4023 errors. ([#2172](https://github.com/gtkx-org/gtkx/pull/2172))
-- `ListItemFactory` and `useItemFactory` take an `itemClass`, which types each item, checks it, and keeps its class in a production build. A production build now warns, naming the class to reference, when a list hands out an item whose class the build dropped because only a type argument names it. ([#2192](https://github.com/gtkx-org/gtkx/pull/2192))
+- `ListItemFactory` and `useItemFactory` take an `itemClass`, which types each item, checks it, and keeps its class in a production build. A production build now warns and gives the class to reference when a list returns an item whose class the build dropped because only a type argument refers to it. ([#2192](https://github.com/gtkx-org/gtkx/pull/2192))
 - An interface's methods are now on its prototype, so `Gio.ActionGroup.prototype.activateAction.call(applicationWindow, "save", null)` calls the interface's method even where the class inherits a method of the same name. ([#1987](https://github.com/gtkx-org/gtkx/pull/1987))
 - Some functions now return results they used to drop, which changes their types: `GObject.Object.getv(names)` returns the values, `HarfBuzz.otTagsToScriptAndLanguage` a `[script, language]` tuple, `Gio.TlsConnection.getChannelBindingData` and its DTLS counterpart `[boolean, Uint8Array]`, `GstAnalytics.RelationMeta.exist` the relation path, and `GstRtp.RTPBuffer.map` and `RTCPBuffer.map` the buffer they map. Functions that fill a buffer you size, such as `HarfBuzz.otNameGetUtf8`, take its capacity and return the items written. ([#2118](https://github.com/gtkx-org/gtkx/pull/2118))
 - `@gtkx/gl` follows WebGL 2 further: `getParameter` and `getIndexedParameter` read context state and limits, pixel transfers take a byte offset into a bound pixel buffer, `getBufferSubData` works on OpenGL ES, and `getDebugMessageLog()` returns the context's debug messages. Pixel calls that take a typed array now throw a `RangeError` while a pixel buffer is bound. ([#1814](https://github.com/gtkx-org/gtkx/pull/1814))
@@ -318,15 +318,15 @@
 - `Gio.exportDBusObject` exports a plain object as a D-Bus interface described by introspection XML, and `Gio.createDBusProxy` returns a proxy with promise-returning methods and cached properties, both typed from the XML when it is a string literal. ([#1821](https://github.com/gtkx-org/gtkx/pull/1821))
 - A class extending `withSignals(...)`, and one returned by `registerClass` that declares no properties, now keep the constructor documentation, every constructor overload and the static members of their parent, and a registered class can name its own registered type in its fields and vfuncs. ([#2109](https://github.com/gtkx-org/gtkx/pull/2109))
 - `@gtkx/react` adds `useAfterLayout(widget, action)`, which runs an action once GTK has laid out a newly mounted widget, so it can scroll the widget into view or focus it, and `useTickCallback(widget, callback)`, which runs a callback in every frame while the component is mounted. ([#1745](https://github.com/gtkx-org/gtkx/pull/1745))
-- More calls take plain values: `Gio.Task.returnValue` takes the result itself, `Gdk.ContentDeserializer.setValue` hands a JavaScript deserializer's result to the reader, and `Gtk.RecentManager.addFull` takes an object such as `{ mimeType: "text/plain", appName: "Notes", appExec: "notes %u" }`. ([#1824](https://github.com/gtkx-org/gtkx/pull/1824))
+- More calls take plain values: `Gio.Task.returnValue` takes the result itself, `Gdk.ContentDeserializer.setValue` passes a JavaScript deserializer's result to the reader, and `Gtk.RecentManager.addFull` takes an object such as `{ mimeType: "text/plain", appName: "Notes", appExec: "notes %u" }`. ([#1824](https://github.com/gtkx-org/gtkx/pull/1824))
 - `ListView`, `GridView` and `ColumnView` take `shouldStickToEnd` to stay at their newest row while rows arrive, as a chat or a log does, until the user scrolls away. ([#1727](https://github.com/gtkx-org/gtkx/pull/1727))
 - `GtkShortcutsWindow` now takes its sections, groups and shortcuts as children, as GtkBuilder does, and `GtkAssistant` its pages: wrap a page in a `GtkAssistantPage` element to set its title, type and completeness. ([#1974](https://github.com/gtkx-org/gtkx/pull/1974))
 - Calls that return an instance of the class they are given, such as `Gtk.Widget.getAncestor` and `Gdk.Clipboard.readValueAsync`, now type their result as that class, so `widget.getAncestor(Gtk.Box)` returns a `Gtk.Box | null` without a cast. ([#1768](https://github.com/gtkx-org/gtkx/pull/1768))
 - The new [Upgrading to 3.0](https://gtkx.dev/guide/upgrading-to-3) guide lists every future flag and 2.x deprecation. This release deprecates `SettingsSchemaOf` for `TypedSettingsSchema`, `indentOf` for `getIndent`, `SignalBaseClass` for `SignalClass`, `CallbackMarshalError` and `ClosureMarshalError`, which nothing throws any more, and the `onNotify…` props and `notify::` signal names of write-only properties, which GObject never emits. ([#1846](https://github.com/gtkx-org/gtkx/pull/1846))
-- New future flags let tests adopt what `@gtkx/testing` will do by default in GTKX 3: `v3PointerCrossings` makes every pointer helper move the pointer onto its target first, so hover handlers and `:hover` styling run; `v3RealKeyEvents` makes `userEvent.keyboard` hand each key to GTK as the compositor does; and `v3SpokenNames` names widgets as screen readers speak them. ([#1886](https://github.com/gtkx-org/gtkx/pull/1886))
+- New future flags let tests adopt what `@gtkx/testing` will do by default in GTKX 3: `v3PointerCrossings` makes every pointer helper move the pointer onto its target first, so hover handlers and `:hover` styling run; `v3RealKeyEvents` makes `userEvent.keyboard` pass each key to GTK as the compositor does; and `v3SpokenNames` names widgets as screen readers speak them. ([#1886](https://github.com/gtkx-org/gtkx/pull/1886))
 - `userEvent.hover`, `click`, `dblClick`, `tripleClick` and `pointer` take an `x` and `y` in the widget, `hover` moves the pointer on from where it was, `scroll` turns the mouse wheel with the modifiers `keyboard` holds, so Ctrl+wheel zoom can be tested, and `userEvent.stylus(widget, samples)` draws a pen stroke with pressure and tilt. ([#1772](https://github.com/gtkx-org/gtkx/pull/1772))
 
-### 🩹 Fixes
+### Fixes
 
 - Constructors and elements that lack a property their library needs, such as `new Gio.FileIcon()` without `file`, `new Gsk.GLShader()` without `source` or `resource` and `AdwSwipeTracker` without `swipeable`, now throw instead of crashing the process, and their types require it. Objects only their library can create, such as `Gio.InetAddress` and `GtkSettings`, refuse `new` and have no JSX element. ([#2054](https://github.com/gtkx-org/gtkx/pull/2054))
 - A prop write or child placement that throws at the end of a commit, such as a `defaultText` the entry refuses, now reaches the nearest error boundary once, or the root's `onUncaughtError`, instead of escaping React and failing every later commit of the root, and a render that fails and renders again keeps the widgets passed as props. ([#1872](https://github.com/gtkx-org/gtkx/pull/1872))
@@ -337,13 +337,13 @@
 - Native calls cost less CPU: string and number arrays that a call returns cross in one buffer, and callbacks that receive an object, property accesses on registered classes and wrapping a render node take less work. ([#1746](https://github.com/gtkx-org/gtkx/pull/1746))
 - Reads that can give `null` now say so in their types: properties such as `iconName` on `AdwActionRow` and their `onNotify` handlers, record fields that hold a pointer, and constructors documented to return NULL, such as `WebKit.WebViewSessionState.new`. Any other constructor now throws when its C function returns NULL. Results that are never `null`, such as `GArray` outputs, no longer include it. ([#1984](https://github.com/gtkx-org/gtkx/pull/1984))
 - Props and setters that refuse `null`, such as `label` on `GtkLabel`, `visibleChild` on `GtkStack`, every number, boolean and enumeration prop, and `Gio.Notification.setBody`, no longer accept it in their types: pass `undefined` to leave a prop out. Setters that take `NULL` to clear their property, such as `Gtk.Range.setAdjustment`, now accept `null`. ([#1969](https://github.com/gtkx-org/gtkx/pull/1969))
-- `--help` now names the whole command, as in `gtkx mcp init`, and states more defaults. `gtkx mcp --cwd ../app init` stops with an error that shows where the options go, and production builds no longer warn about a dropped `Gio.Task` in `copyAsync` and `moveAsync`. ([#2032](https://github.com/gtkx-org/gtkx/pull/2032))
+- `--help` now prints the full command, as in `gtkx mcp init`, and states more defaults. `gtkx mcp --cwd ../app init` stops with an error that shows where the options go, and production builds no longer warn about a dropped `Gio.Task` in `copyAsync` and `moveAsync`. ([#2032](https://github.com/gtkx-org/gtkx/pull/2032))
 - Header content from screen options now renders in its screen's navigation and route context, so `useNavigation` and `useRoute` in a header button read that screen, as in React Navigation. ([#1857](https://github.com/gtkx-org/gtkx/pull/1857))
-- An argument, callback result or signal value of the wrong type or length now throws a `TypeError` or `RangeError` that names the function, callback or signal and the parameter, where some threw a plain `Error` without either. ([#2123](https://github.com/gtkx-org/gtkx/pull/2123))
+- An argument, callback result or signal value of the wrong type or length now throws a `TypeError` or `RangeError` that identifies the function, callback or signal and the parameter, where some threw a plain `Error` without either. ([#2123](https://github.com/gtkx-org/gtkx/pull/2123))
 - Elements that crashed the process or logged GTK criticals now throw: a `GtkFlowBoxChild` outside a `GtkFlowBox`, a child of a `GtkEmojiChooser` or `GtkPopoverMenu`, a window created by type name inside another widget, `titlebar` or `child` on an `AdwWindow`, `prefix` or `suffix` on a row that places neither, and a `child` of `AdwClampScrollable` that does not scroll. Removing `defaultResponse` from an `AdwAlertDialog` now keeps the response instead of crashing. ([#1963](https://github.com/gtkx-org/gtkx/pull/1963))
-- `gtkx_query_widgets` now retries for as long as `options.timeout` asks, and `gtkx_press_keys` names the widget the keys went to when its target cannot take focus. ([#1785](https://github.com/gtkx-org/gtkx/pull/1785))
+- `gtkx_query_widgets` now retries for as long as `options.timeout` asks, and `gtkx_press_keys` reports the widget the keys went to when its target cannot take focus. ([#1785](https://github.com/gtkx-org/gtkx/pull/1785))
 - List, grid and column views keep their scroll position and focus when the focused row is replaced or removed or `selectionMode` changes, instead of jumping to the first row, no longer go blank after a re-sort on GTK 4.22, and move the focus with the arrow keys when given no selection props. Cells now unmount as soon as their row leaves the list. ([#1849](https://github.com/gtkx-org/gtkx/pull/1849))
-- Generated bindings, and RPMs from `gtkx deploy`, now refer to a library that a GIR names by path, as Astal's do, by its soname, so an app built on one distribution finds it on another or in a Flatpak. `gtkx deploy` warns when a package cannot carry a minimum set in `deploy.minimumLibraryVersions`. ([#1946](https://github.com/gtkx-org/gtkx/pull/1946))
+- Generated bindings, and RPMs from `gtkx deploy`, now refer to a library that a GIR names by path, as Astal's do, by its soname, so an app built on one distribution finds it on another or in a Flatpak. `gtkx deploy` warns when a package cannot include a minimum set in `deploy.minimumLibraryVersions`. ([#1946](https://github.com/gtkx-org/gtkx/pull/1946))
 - GTKX now keeps and releases native values as their ownership in the library's API says, including the records, strings and arrays a call fills or returns, the elements of arrays and hash tables given to C, the closures and param specs a function returns, and the callbacks of a call that failed. ([#2119](https://github.com/gtkx-org/gtkx/pull/2119))
 - Replacing a widget's `layoutManager` now moves its layout child elements, such as `GtkGridLayoutChild`, to the new manager, and these elements work in any widget whose layout manager creates a layout child. A container with `GtkPopover` children keeps every child, in order, when a render inserts or moves children. ([#1759](https://github.com/gtkx-org/gtkx/pull/1759))
 - The bindings now open the libraries listed in `libraries` at startup, before GTK and in their order, so gtk4-layer-shell makes layer surfaces without `LD_PRELOAD`, and an app fails to start when one of them is missing. ([#1796](https://github.com/gtkx-org/gtkx/pull/1796))
@@ -355,7 +355,7 @@
 - Importing `@gtkx/gl` no longer binds every OpenGL command at startup: each command binds on its first call, and production bundles keep only the commands an app calls. ([#1814](https://github.com/gtkx-org/gtkx/pull/1814))
 - The text field inside an `EntryRow` or `PasswordEntryRow` now has the validation message as its accessible description, so a screen reader says what is wrong with it. ([#1864](https://github.com/gtkx-org/gtkx/pull/1864))
 - Types now follow the library more closely: every flags type accepts `0`, a `GLib.Variant` dictionary with boolean keys takes only `"true"` and `"false"`, props such as `selectedPage` on `AdwTabView` take an instance and not an element, and `useSignal` with `isImmediate` types the handler's parameters as possibly `undefined`. ([#2146](https://github.com/gtkx-org/gtkx/pull/2146))
-- A second copy of `@gtkx/gi`, such as one a library bundled, now fails at load with an error naming both copies instead of replacing the app's classes, and codegen, `gtkx dev` and `gtkx build` restore the link between the generated packages that npm deletes. ([#1980](https://github.com/gtkx-org/gtkx/pull/1980))
+- A second copy of `@gtkx/gi`, such as one a library bundled, now fails at load with an error that lists both copies instead of replacing the app's classes, and codegen, `gtkx dev` and `gtkx build` restore the link between the generated packages that npm deletes. ([#1980](https://github.com/gtkx-org/gtkx/pull/1980))
 - Some functions gave way to ones that work: use `Gio.Socket.receiveBytesFrom` instead of `receiveMessages`, `Vte.Terminal.getTextFormat` and `getTextRangeFormat` instead of `getText`, `getTextRange` and `getTextIncludeTrailingSpaces`, `OSTree.Repo.traverseCommit` instead of `traverseReachableRefs`, and `GstGL.GLShader.setUniform4f` and its siblings with a name such as `"colors[1]"` instead of `setUniform4fv` and its siblings. ([#1965](https://github.com/gtkx-org/gtkx/pull/1965))
 - A controlled `text` write now keeps the cursor and selection on the characters around them, so an entry that formats as the user types keeps the typed order. A text buffer writes only the parts that changed, however far apart, so a selection and tags between them stay, and reads its text only after something other than GTKX changed it. ([#1725](https://github.com/gtkx-org/gtkx/pull/1725))
 - The API reference and editors document more: constructors in signature help, `GObject.signalConnect` and its siblings, the members GTKX adds to generated classes, and the types beside each class. Descriptions name parameters as the declarations do, and images load from the library's manual. ([#2008](https://github.com/gtkx-org/gtkx/pull/2008))
@@ -366,7 +366,7 @@
 - Renders write less: springs that hold still, accessibility props and `cssClasses` that did not change are no longer written again, and changing a widget's `style` no longer makes GTK parse the rules of every styled widget. ([#1751](https://github.com/gtkx-org/gtkx/pull/1751))
 - Accessible names and descriptions in `@gtkx/testing` now follow relations to other windows and match what screen readers convey, text queries read only a widget's text properties, and queries by name take time linear in the size of the window. ([#1882](https://github.com/gtkx-org/gtkx/pull/1882))
 - In the Storybook explorer, an action now gives the component its handler's result, rejection or thrown error instead of replacing the preview with a failure page, and an argument with `control: false` keeps its row without a control, as in Storybook. ([#1863](https://github.com/gtkx-org/gtkx/pull/1863))
-- While the main thread stays inside a native call, a GStreamer pad function that GTKX skips now runs GStreamer's default, so the stream carries on instead of failing, a skipped log handler no longer aborts the process, and skipped callbacks release their arguments. ([#2058](https://github.com/gtkx-org/gtkx/pull/2058))
+- While the main thread stays inside a native call, a GStreamer pad function that GTKX skips now runs GStreamer's default, so the stream continues instead of failing, a skipped log handler no longer aborts the process, and skipped callbacks release their arguments. ([#2058](https://github.com/gtkx-org/gtkx/pull/2058))
 - `emit` now passes a record to a signal parameter declared as passed by reference, such as the iterators of `GtkTextView::extend-selection`, without copying it, so handlers see and change the caller's record, and a handler can pass on a record it received. ([#1810](https://github.com/gtkx-org/gtkx/pull/1810))
 - GTKX no longer checks at run time for values that the TypeScript types exclude, such as a number given for an array or a callback, and the types of `registerClass` and `withSignals` now reject a class that does not extend a GObject class and a signal name with an upper-case letter. ([#2142](https://github.com/gtkx-org/gtkx/pull/2142))
 - Removing a prop now gives its property the default it declares, `null` included, so an image loses its `paintable` and a button its `label`, and elements whose props are all construct-only, such as `GdkCursor` or `GtkStringList`, build a new object when a prop changes instead of throwing. ([#1935](https://github.com/gtkx-org/gtkx/pull/1935))
@@ -375,30 +375,30 @@
 - When the application quits, by closing its last window, `application.quit()` or a termination signal, GTKX now unmounts every root, so components above the application element run their effect cleanups before the process exits. Using an object GTKX released during shutdown throws an error that says so. ([#1901](https://github.com/gtkx-org/gtkx/pull/1901))
 - A `Gst.Query` that a callback, signal handler or pad probe receives, and a mini object lent to a virtual method, are now borrowed until the call returns, so pad query functions, probes and `propose-allocation` handlers can answer queries and elements can write to their buffers. Keep a copy to use one later. ([#2029](https://github.com/gtkx-org/gtkx/pull/2029))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.4.0 (2026-12-10)
 
-### 🚀 Features
+### Features
 
-- `gtkx dev` now tells you, at most once a day, when a newer GTKX release is available and names `gtkx upgrade`; set `updateNotifier: false` in `gtkx.config.ts` to turn it off. ([#1691](https://github.com/gtkx-org/gtkx/pull/1691))
+- `gtkx dev` now tells you, at most once a day, when a newer GTKX release is available and suggests `gtkx upgrade`; set `updateNotifier: false` in `gtkx.config.ts` to turn it off. ([#1691](https://github.com/gtkx-org/gtkx/pull/1691))
 - A class registered with `registerClass` whose parent types place no widget children, such as a direct `Gtk.Widget` subclass, now takes its JSX children as GtkBuilder does, so its `vfuncMeasure` and `vfuncSizeAllocate` lay them out without an attach behavior. ([#1688](https://github.com/gtkx-org/gtkx/pull/1688))
 - The new `findPosition` returns the position of an item's row in a `ListView`, `GridView` or `ColumnView` for the view's `scrollTo`, and `ListItem.isExpandable` gives a tree row an expander before its children are loaded. ([#1694](https://github.com/gtkx-org/gtkx/pull/1694))
 - `ListView`, `GridView` and `ColumnView` take `shouldRecycle`, which keeps each cell's state and widgets with the GTK list item, so scrolling renders cells in place instead of mounting new ones. ([#1701](https://github.com/gtkx-org/gtkx/pull/1701))
 - `userEvent.keyboard` and `userEvent.type` now press any key by its GDK name, such as `{Print}` or `{XF86AudioMute}`, and hold the logo key with `{Super>}`. ([#1706](https://github.com/gtkx-org/gtkx/pull/1706))
 - `userEvent.drag` takes `button` in its options, so a test can drag with a button other than the primary one. ([#1710](https://github.com/gtkx-org/gtkx/pull/1710))
 
-### 🩹 Fixes
+### Fixes
 
-- An error for an argument a native call rejects now names the C function and the parameter, as in `gtk_widget_set_size_request: argument "height"`, and its stack starts at the line that made the call. ([#1698](https://github.com/gtkx-org/gtkx/pull/1698))
+- An error for an argument a native call rejects now identifies the C function and the parameter, as in `gtk_widget_set_size_request: argument "height"`, and its stack starts at the line that made the call. ([#1698](https://github.com/gtkx-org/gtkx/pull/1698))
 - `waitFor` now rejects with its callback's last error, so a failing assertion keeps its diff, and resolves with a call that succeeds after the timeout, so a slow `findBy*` or MCP widget query no longer reports a missing widget. ([#1704](https://github.com/gtkx-org/gtkx/pull/1704))
 - A Vitest config with several projects that use the GTKX plugin no longer prints a `MaxListenersExceededWarning`. ([#1695](https://github.com/gtkx-org/gtkx/pull/1695))
 - A `GtkTextBuffer` that renders its text as children no longer duplicates what the user types, keeps the text it renders out of the undo history, and, like the `text` prop, writes only the characters that changed. ([#1692](https://github.com/gtkx-org/gtkx/pull/1692))
 - Passing strings to native functions and reading the strings they return now costs less CPU, a string array crosses as one buffer instead of one array per string, and byte and number arrays a call returns are no longer copied a second time. ([#1712](https://github.com/gtkx-org/gtkx/pull/1712))
 - GTKX now releases a collected object only after the idle callbacks already queued in the main loop have run. ([#1718](https://github.com/gtkx-org/gtkx/pull/1718))
-- `gtkx codegen` now refuses a library that needs another version of a namespace the bindings already hold, such as `Vte-2.91`, which needs GTK 3, and names the library and both versions instead of generating bindings that do not typecheck. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
+- `gtkx codegen` now refuses a library that needs another version of a namespace the bindings already hold, such as `Vte-2.91`, which needs GTK 3, and reports the library and both versions instead of generating bindings that do not typecheck. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
 - `userEvent` pointer helpers now press, move and release like a real pointer: React renders between steps, and each step reaches the click, drag, long-press and swipe gestures on the widget and its ancestors in GTK's order, with `begin`, `end`, claims and button filters applied. ([#1710](https://github.com/gtkx-org/gtkx/pull/1710))
 - The children of an element passed to a read-only property, such as `annotations={<GtkSourceAnnotations>…</GtkSourceAnnotations>}`, are now placed in the object its parent owns, and a child that object cannot hold throws instead of being dropped. ([#1688](https://github.com/gtkx-org/gtkx/pull/1688))
 - The bindings now leave out records without fields and interface type structs that no app can construct or receive, such as `GLib.Timer` and `GLib.StringChunk`, and the functions that need one as an argument. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
@@ -410,15 +410,15 @@
 - `userEvent.keyboard` now delivers keys as real ones: printable keys type into a focused text field without selecting its text first, and keys for a widget that cannot take focus go to the window's focus widget instead of that widget. ([#1706](https://github.com/gtkx-org/gtkx/pull/1706))
 - Relative links in the generated API documentation now point to the library's online manual, such as `https://docs.gtk.org/gio/`, and keep only their text when GTKX does not know the library's manual. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
 - Links in the generated API documentation now name a function or virtual method by the member the bindings generate, such as `Gtk.Widget.vfuncSnapshot()`, and by its C name when the bindings leave it out. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
-- `gtkx dev` now reports an error naming the library, as `gtkx build` does, when a workspace package the app uses imports a GIR library the app does not declare in `libraries`. ([#1695](https://github.com/gtkx-org/gtkx/pull/1695))
+- `gtkx dev` now reports an error with the library, as `gtkx build` does, when a workspace package the app uses imports a GIR library the app does not declare in `libraries`. ([#1695](https://github.com/gtkx-org/gtkx/pull/1695))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.3.0 (2026-12-09)
 
-### 🚀 Features
+### Features
 
 - Set `sourceMaps: true` in `gtkx.config.ts` to have `gtkx build` write source maps that the built app applies, so its stack traces name lines in the app's sources and its libraries instead of the minified bundle. ([#1674](https://github.com/gtkx-org/gtkx/pull/1674))
 - Every `Gio.ListModel` is now iterable with `for…of` and spread, and the new `useListModelItems(model, itemClass)` hook in `@gtkx/react` returns a model's items as an array and re-renders the component when they change. ([#1657](https://github.com/gtkx-org/gtkx/pull/1657))
@@ -428,7 +428,7 @@
 - An element that `createElementComponent` creates from generated props such as `GtkWidgetProps<Gauge>` now takes the properties and signal handlers that `Gauge`'s registration declares, so they no longer need to be typed by hand. ([#1660](https://github.com/gtkx-org/gtkx/pull/1660))
 - `Gio.File.copyAsync`, `Gio.DBusObjectManagerClient.newForBus` and other async methods that took only a callback now return a promise when you leave the callback out; passing the callback is deprecated and will stop working in 3.0. ([#1675](https://github.com/gtkx-org/gtkx/pull/1675))
 
-### 🩹 Fixes
+### Fixes
 
 - Modules the React Compiler compiles now build with `declare` class fields, and they keep a class field without a value, such as `tag!: string`, as `tsc` and uncompiled modules do. ([#1672](https://github.com/gtkx-org/gtkx/pull/1672))
 - A widget that a render adds to a shown window now gets `onRealize` and `onMap` after its refs and layout effects are set, as on the window's first render, while handlers that return a value, such as `onCreateContext`, still run at once. ([#1670](https://github.com/gtkx-org/gtkx/pull/1670))
@@ -437,13 +437,13 @@
 - When React removes a widget that holds the focus, its focus handlers, such as `onNotifyHasFocus` and a focus controller's `onLeave`, no longer run while GTKX moves the focus out of it. ([#1670](https://github.com/gtkx-org/gtkx/pull/1670))
 - Instances of a registered class are now assignable to the interfaces it implements and take their properties when constructed, a class can type its fields with its own registered type, and a library can emit declarations for its element. ([#1660](https://github.com/gtkx-org/gtkx/pull/1660))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.2.2 (2026-12-09)
 
-### 🩹 Fixes
+### Fixes
 
 - `gtkx build` now fails when bundled code loads a file beside its module that the build does not emit, such as a worker pool's script, instead of the built app crashing at run time. ([#1653](https://github.com/gtkx-org/gtkx/pull/1653))
 - An application element that starts while another application in the process holds its ID now throws an error with the code `GTKX_APPLICATION_ID_IN_USE`, instead of GLib printing `Failed to register`. ([#1656](https://github.com/gtkx-org/gtkx/pull/1656))
@@ -451,29 +451,29 @@
 - `gtkx build` and `gtkx deploy` no longer warn about the `"use client"` and `"use server"` directives of bundled React libraries such as `react-error-boundary`. ([#1653](https://github.com/gtkx-org/gtkx/pull/1653))
 - `gtkx build` now reads the license a bundled package declares in the deprecated `license` object or `licenses` array, and `gtkx deploy` no longer repeats the build's warning about packages without a license. ([#1663](https://github.com/gtkx-org/gtkx/pull/1663))
 - `npm install` without a lockfile no longer deletes `react` and the GTKX packages after codegen, and codegen keeps the `@gtkx/gi` links of a project whose `node_modules` another project reaches through a symlink. ([#1665](https://github.com/gtkx-org/gtkx/pull/1665))
-- A full restart under `gtkx dev` now quits the application first, so effect cleanups run; `gtkx dev` names the signal when the application dies from one, and no longer prints duplicate watch and type registration errors around restarts. ([#1656](https://github.com/gtkx-org/gtkx/pull/1656))
+- A full restart under `gtkx dev` now quits the application first, so effect cleanups run; `gtkx dev` reports the signal when the application dies from one, and no longer prints duplicate watch and type registration errors around restarts. ([#1656](https://github.com/gtkx-org/gtkx/pull/1656))
 - The progress and ready handlers of `Gio.File.copyAsync` and `moveAsync` are now typed as `Gio.FileProgressCallback` and `Gio.AsyncReadyCallback`, so TypeScript rejects a handler that expects other arguments. ([#1664](https://github.com/gtkx-org/gtkx/pull/1664))
 - A production build started with `node dist/bundle.mjs` now turns on Node.js's compile cache, as the `gtkx deploy` launcher already did, so later starts skip compiling its JavaScript. ([#1663](https://github.com/gtkx-org/gtkx/pull/1663))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.2.1 (2026-12-09)
 
-### 🩹 Fixes
+### Fixes
 
 - A new `onGetChildPosition` handler on a `GtkOverlay` now places its overlay children again, and a new `onOutput` handler on a `GtkSpinButton` or `AdwSpinRow` formats its value again, unless the user is editing its text. ([#1651](https://github.com/gtkx-org/gtkx/pull/1651))
 - When React removes a widget, its `onUnmap` and `onUnrealize` handlers now run while GTK unparents it, so a `GtkGLArea` can delete the GL objects it created in `onRealize` while its context is still alive. ([#1651](https://github.com/gtkx-org/gtkx/pull/1651))
 - Functions, virtual methods and record fields whose library metadata misdescribes them are no longer generated, among them `Gdk.Texture.download` (use `Gdk.TextureDownloader.downloadBytes`), `GObject.signalEmitv` (use `emit`) and `Gio.Application.addMainOptionEntries` (use `addMainOption`). ([#1649](https://github.com/gtkx-org/gtkx/pull/1649))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.2.0 (2026-12-09)
 
-### ⚠️  Breaking Changes
+### Breaking Changes
 
 - The generated bindings no longer include `GLib.Variant.newFromData`, `Gio.TlsPassword.setValueFull`, `GdkPixbuf.Pixbuf.newFromInline`, `Gst.Buffer.newWrappedFull`, `Gst.Memory.newWrapped`, `Poppler.Document.newFromData`, `Secret.Value.newFull` or `Soup.ServerMessage.setResponse`. Each of them can keep using the buffer you pass after the call returns, and the bindings cannot keep that buffer valid. Use these instead, which copy the data or keep a `GLib.Bytes` that holds its own copy: `GLib.Variant.newFromBytes`, `Gio.TlsPassword.setValue`, `GdkPixbuf.Pixbuf.newFromResource`, `Gst.Buffer.newWrappedBytes` (and its `getMemory` for a `Gst.Memory`), `Poppler.Document.newFromBytes`, `Secret.Value.new`, and for a server response `Soup.ServerMessage.setStatus` with the response headers' `setContentType` and the response body's `appendBytes`. ([d93167bc0](https://github.com/gtkx-org/gtkx/commit/d93167bc0))
 
@@ -514,7 +514,7 @@
 
   `mapBuffer`, `mapBufferRange`, `mapNamedBuffer` and `mapNamedBufferRange` are no longer exported, nor are the `GLpointer` and `MapBufferAccessMask` types: write and read buffer contents with `bufferSubData` and `getBufferSubData`. `getTexImage` and `getCompressedTexImage` are no longer exported: use `getnTexImage` or `getTextureImage`, and `getnCompressedTexImage` or `getCompressedTextureImage`, which take the destination's size. `getProgramiv`, `getTextureParameter*v` and `getVertexAttribI*v` return the first value of a property that has several. `objectPtrLabel` and `getObjectPtrLabel` take a `GLsync`, and `multiDrawArraysIndirectCount` and `multiDrawElementsIndirectCount` take their indirect offset as a number.
 
-### 🚀 Features
+### Features
 
 - The API reference documents more of the components, testing helpers, Storybook annotations and configuration options, and the types it documents are exported: `ListViewOwnProps`, `GridViewOwnProps`, `ColumnViewOwnProps`, `DropDownOwnProps`, `DropDownWidgetProps`, `SelectionProps`, `ExpansionProps`, `SortProps`, `SourceProps`, `ItemsSourceProps`, `SectionsSourceProps`, `FlatnessProps`, `RowPropsProps` and `StatefulActionBaseProps` from `@gtkx/components`, `MatcherImplementations` from `@gtkx/testing`, `RegisterClassOptions` from `@gtkx/runtime`, and `Annotations`, `ComponentMeta` and `StoryAnnotations` from `@gtkx/storybook`. ([#1534](https://github.com/gtkx-org/gtkx/pull/1534))
 - `GObject.undeclared` marks a property or signal name that no GIR declares, such as `playbin`'s `volume` or `source-setup`, so `GObject.getProperty`, `GObject.signalConnect`, `GObject.signalEmit`, `on`, `emit`, `useProperty`, `useBindSetting` and `useSignal` accept it and type what they read as `unknown`. Signals that no GIR declares connect and emit by name instead of throwing `unknown signal`. `GObject.getProperty` and `useProperty` read the read-only `GPtrArray`, `GArray`, `GList` and `GHashTable` properties a GIR declares, such as `NM.DeviceWifi`'s `accessPoints`; one whose element type nothing names throws instead of returning an opaque wrapper. A `GObject.Value` whose type has no JavaScript form reads as the string its registered transform produces, so `Gst.Structure.getValue` returns `'30000/1001'` for a fraction instead of throwing. ([#1634](https://github.com/gtkx-org/gtkx/pull/1634))
@@ -523,14 +523,14 @@
 - `@gtkx/storybook` runs on Storybook 11. Storybook 11 no longer passes `argTypes` in the story context, so `StoryContext` has no `argTypes` field: read argument values from `args`. The [Storybook 11 migration guide](https://github.com/storybookjs/storybook/blob/v11.0.0/MIGRATION.md#from-version-10x-to-1100) lists the other changes to story files. ([#1478](https://github.com/gtkx-org/gtkx/pull/1478))
 - GTKX packages declare the packages whose state or React contexts they share with the app as peer dependencies, so an app that also installs one directly no longer loads a second copy. `@gtkx/react` and `@gtkx/runtime` are peers of the packages built on them, and each wrapped library is a peer of its wrapper: `react-hook-form` from 7.55 for `@gtkx/forms`, `i18next` 27 and `react-i18next` 18 for `@gtkx/i18n`, `@react-navigation/core` from 7.22 for `@gtkx/navigation`, and `@react-spring/core` and `@react-spring/shared` 10 for `@gtkx/animated`. npm, pnpm and Bun install missing peers on their own; with Yarn, add them to the app. ([#1493](https://github.com/gtkx-org/gtkx/pull/1493))
 
-  GTKX packages now require the exact release of each other instead of a `^` range. Move them together with `gtkx upgrade`: when only some of them change, npm stops with `ERESOLVE`, pnpm and Yarn warn about unmet peers, and `gtkx dev` names the packages on another version. `gtkx upgrade` refuses a release older than the installed one, and the error for a second copy of `@gtkx/runtime` names the version and directory of both copies.
+  GTKX packages now require the exact release of each other instead of a `^` range. Move them together with `gtkx upgrade`: when only some of them change, npm stops with `ERESOLVE`, pnpm and Yarn warn about unmet peers, and `gtkx dev` lists the packages on another version. `gtkx upgrade` refuses a release older than the installed one, and the error for a second copy of `@gtkx/runtime` lists the version and directory of both copies.
 
 - `@gtkx/runtime` no longer exports the functions and types that generated bindings use internally. `alloc`, `read`, `write`, `t`, `getHandle`, `setHandle`, `wrapHandle`, `fromNative`, `toNative`, `fromValue`, `toValueHandle`, `tryToValueHandle`, `toClosure`, `tryToClosure`, `toHashTableEntries`, `callVfunc`, `connectSignal`, `emitSignal`, `resolveType`, `newObjectWithProperties`, `registerConstructProperties`, `registerWrapperClass`, `registerWrapperClassResolver`, `registerClassStruct`, `registerInterface`, `installInterfaces` and the types `Descriptor`, `Field`, `StridedField`, `Handle`, `ExternalObject`, `WrapperClassResolver`, `ConstructBinding` and `ConstructBindings` moved to `@gtkx/runtime/internal`, which only generated bindings and GTKX's own packages import. `GObject.getProperty` and `GObject.setProperty` no longer take a descriptor. Use the generated bindings and their field accessors, `registerClass` for your own classes, and the functions that take a signal or property name, such as `on`, `emit`, `GObject.signalConnect` and `GObject.getProperty`. To bind a C library by hand, describe it in a GIR file or wrap it in a small native module. ([#1636](https://github.com/gtkx-org/gtkx/pull/1636))
 - `gtkx dev`, `gtkx build` and the Vitest plugin warn once about each function the React Compiler skips, with its file, line and the compiler's reason. A skipped component works but re-renders without memoization. The compiler now also compiles the sources of the workspace packages an app uses, and components that destructure with a default value, such as `({ size = 64 })`, which it used to skip without a message. The Vitest plugin leaves test files uncompiled, so a component declared inside a test no longer throws a `ReferenceError`. In `gtkx dev`, errors thrown in the entry module name the line you wrote. ([#1544](https://github.com/gtkx-org/gtkx/pull/1544))
-- Generated bindings no longer represent native addresses as numbers. Functions, methods, signals and callbacks that take or return a bare `gpointer` or `guintptr`, or a list of them, are no longer generated, such as `GLib.malloc`, `GObject.signalHandlerFind` and `Gdk.GLTextureBuilder.setSync`. A pointer type that a library names, such as `Gst.ClockID`, `PolkitAgent.RegistrationHandle` or `@gtkx/gl`'s `GLsync`, is an opaque `OpaquePointer` handle. A call accepts only a handle that a function, callback or signal handed out as that type, and throws for any other value before it reaches C. Functions that hand such a handle over in full are now generated, such as `PolkitAgent.Listener.register` and `Gst.Clock.newSingleShotId`; a function that takes one back ends it, so passing the same handle again throws. Where GIR leaves a callback's user data unannotated, GTKX supplies it, so `GLib.OptionGroup.new`, `Gdk.GLTexture.new` and similar functions no longer take a user data argument. The count fields that size a pointer array, such as `Pango.GlyphString.numGlyphs`, are read-only, and so are `GObject.EnumClass.gTypeClass` and `GObject.FlagsClass.gTypeClass`. ([#1575](https://github.com/gtkx-org/gtkx/pull/1575))
-- A GTKX MCP server started inside a project sends a tool call without `applicationId` only to that project's app, and fails with an error naming the project when that app is not running. A second MCP server no longer exits at startup: its widget tools take over the app socket when the first server stops. `gtkx_take_screenshot` without a `windowId` captures the active or first shown window instead of failing on a hidden one. ([#1557](https://github.com/gtkx-org/gtkx/pull/1557))
+- Generated bindings no longer represent native addresses as numbers. Functions, methods, signals and callbacks that take or return a bare `gpointer` or `guintptr`, or a list of them, are no longer generated, such as `GLib.malloc`, `GObject.signalHandlerFind` and `Gdk.GLTextureBuilder.setSync`. A pointer type that a library names, such as `Gst.ClockID`, `PolkitAgent.RegistrationHandle` or `@gtkx/gl`'s `GLsync`, is an opaque `OpaquePointer` handle. A call accepts only a handle that a function, callback or signal returned as that type, and throws for any other value before it reaches C. Functions that transfer such a handle in full are now generated, such as `PolkitAgent.Listener.register` and `Gst.Clock.newSingleShotId`; a function that takes one back ends it, so passing the same handle again throws. Where GIR leaves a callback's user data unannotated, GTKX supplies it, so `GLib.OptionGroup.new`, `Gdk.GLTexture.new` and similar functions no longer take a user data argument. The count fields that size a pointer array, such as `Pango.GlyphString.numGlyphs`, are read-only, and so are `GObject.EnumClass.gTypeClass` and `GObject.FlagsClass.gTypeClass`. ([#1575](https://github.com/gtkx-org/gtkx/pull/1575))
+- A GTKX MCP server started inside a project sends a tool call without `applicationId` only to that project's app, and fails with an error that identifies the project when that app is not running. A second MCP server no longer exits at startup: its widget tools take over the app socket when the first server stops. `gtkx_take_screenshot` without a `windowId` captures the active or first shown window instead of failing on a hidden one. ([#1557](https://github.com/gtkx-org/gtkx/pull/1557))
 - Stylesheets that component libraries import now rank below the app's, as Adwaita's do, so an app rule overrides a library rule whatever their import order and specificity; if a library rule should still win, remove the app rule. A `.css` import works in a library that does not list `@gtkx/css`. A library can ship translations: it declares its gettext domain as `gtkx.translationDomain` in `package.json`, publishes its `po` directory and uses the domain as the i18next namespace of its messages, and apps compile its catalogs with their own. Catalogs get the `Plural-Forms` header for their locale before plural messages reach them. `defineBehavior` takes the element's props type as a second type argument, and the module that `elements.behaviors` names can import `@gtkx/react`, so a library can export its behaviors beside its components. In `gtkx dev` and Vitest, a package that depends on any GTKX package loads through Vite, so a library that imports `@gtkx/gi` no longer breaks the tests that import it. ([#1612](https://github.com/gtkx-org/gtkx/pull/1612))
-- `settingsSchemas` in `gtkx.config.ts` names GSettings schemas installed on the system, such as `org.gnome.desktop.interface`. Import one as `gsettings:<id>` to get the typed description that a project schema import gives. `useSetting` and `useBindSetting` accept a relocatable schema's import without `at(path)` and use the nearest `SettingsProvider` for its id, and `SettingsSchemaOf` types a component that renders any key of one value type. ([#1553](https://github.com/gtkx-org/gtkx/pull/1553))
+- `settingsSchemas` in `gtkx.config.ts` lists GSettings schemas installed on the system, such as `org.gnome.desktop.interface`. Import one as `gsettings:<id>` to get the typed description that a project schema import gives. `useSetting` and `useBindSetting` accept a relocatable schema's import without `at(path)` and use the nearest `SettingsProvider` for its id, and `SettingsSchemaOf` types a component that renders any key of one value type. ([#1553](https://github.com/gtkx-org/gtkx/pull/1553))
 
   The `useSetting` setter keeps its identity across renders, so an effect that lists it no longer writes the key after every render, and it accepts whatever `GLib.Variant` packs for the key's type. `useBindSetting` throws when GSettings cannot bind the key to the property, and `tsc` rejects such a key when it knows the property's type. Codegen types only the schema files that your sources and tests import, so import a schema where you use it. A test fixture that shares its file name with another imported schema must be identical to it.
 
@@ -548,13 +548,13 @@
   - `v3StyleManagerElementErrors` makes an `AdwStyleManager` element throw unless it is passed to the `styleManager` prop of `AdwApplication`. Without the flag, development builds warn.
   - `v3UntouchedEnvironment` stops a production build from setting `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS`. Code that creates `Gio.Settings` itself should pass `lookupSettingsSchema(schema)` as `settingsSchema`, which works with or without the flag.
 
-  `ELEMENTS` from `@gtkx/react/config` is deprecated, and assigning to it warns in development: export element behaviors from the module that `elements.behaviors` names in `gtkx.config.ts`. `estimatedItemHeight` and `estimatedItemWidth` on `ListView`, `GridView`, `ColumnView` and `ListItemFactory` are deprecated and warn once in development: remove them, and render a widget with `heightRequest` or `widthRequest` in a cell that needs a minimum size. Both will be removed in 3.0.
+  `ELEMENTS` from `@gtkx/react/config` is deprecated, and assigning to it warns in development: export element behaviors from the module that `elements.behaviors` sets in `gtkx.config.ts`. `estimatedItemHeight` and `estimatedItemWidth` on `ListView`, `GridView`, `ColumnView` and `ListItemFactory` are deprecated and warn once in development: remove them, and render a widget with `heightRequest` or `widthRequest` in a cell that needs a minimum size. Both will be removed in 3.0.
 
 - A signal handler, callback or virtual function override that a library calls on another thread, such as a GStreamer pad probe or `appsink` `new-sample` handler, runs on the main thread while the calling thread waits, instead of being skipped. A `GLib.Error` that a handler receives stays readable after it returns. A callback with an inout object or boxed argument, such as the one `Gst.BufferList.foreach` takes, receives the item instead of `null`, and the item it returns takes its place. `GtkEventControllerLegacy`'s `event` handler receives each `Gdk.Event` instead of crashing the process. Handlers connected through a JavaScript object are disconnected once that object is garbage-collected, so a `destroy` handler no longer makes a widget dispose twice. ([#1561](https://github.com/gtkx-org/gtkx/pull/1561))
 
-### 🩹 Fixes
+### Fixes
 
-- Codegen takes the shared library of a namespace whose GIR names none, such as the Astal libraries, from its compiled typelib, as GJS does, so their methods work instead of throwing `ReferenceError`. When neither the GIR nor a typelib names the library, codegen fails with an error that lists where it looked. Bindings now generate and typecheck for GTop, libical-glib and NetworkManager 1.52, whose names collided with ones GTKX generates. Nullable `GList`, `GSList` and sized array results are typed without `| null`, because they are always arrays; code that checks them for `null` still compiles. ([#1603](https://github.com/gtkx-org/gtkx/pull/1603))
+- Codegen takes the shared library of a namespace whose GIR gives none, such as the Astal libraries, from its compiled typelib, as GJS does, so their methods work instead of throwing `ReferenceError`. When neither the GIR nor a typelib gives the library, codegen fails with an error that lists where it looked. Bindings now generate and typecheck for GTop, libical-glib and NetworkManager 1.52, whose names collided with ones GTKX generates. Nullable `GList`, `GSList` and sized array results are typed without `| null`, because they are always arrays; code that checks them for `null` still compiles. ([#1603](https://github.com/gtkx-org/gtkx/pull/1603))
 - A `GtkTextBuffer` keeps each `<GtkTextChildAnchor>` and its widget in place when its other children change, instead of crashing the app. Rendering keyed anchors in a different order throws an error that an error boundary can catch, so give an anchor that moves a new key. A menu item whose `action` GLib cannot parse, such as `win.open('Bob's notes.md')`, throws such an error too instead of aborting the process. A render React discards no longer leaves its `GtkPopover` attached, and a `GtkGLArea` renders a new frame when its `onRender` handler changes. ([#1526](https://github.com/gtkx-org/gtkx/pull/1526))
 - A generated property accessor calls the getter or setter that GIR names for the property when their types match, so `label.text = s` costs what `label.setText(s)` costs and throws where it throws. Numeric construct props, plain values passed where a `GObject.Value` is expected, and children inserted into containers that can only append, such as `AdwPreferencesGroup`, take fewer native calls. ([#1570](https://github.com/gtkx-org/gtkx/pull/1570))
 - A `ListView`, `GridView` or `ColumnView` that `Activity` or `Suspense` hides keeps its rows, their state and its scroll position when it is shown again. The views no longer call `onSelectionChanged([])` while their items are empty, loading or filtered to nothing, so a selection restored at startup is selected once its item arrives; an app that stored the empty selection reported at mount now receives nothing until the items load. A row, cell or section header whose content suspends stays empty until it resolves, instead of looping until React throws "Maximum update depth exceeded". ([#1562](https://github.com/gtkx-org/gtkx/pull/1562))
@@ -565,14 +565,14 @@
 
 - `GtkSource.SearchContext.forwardAsync` and `backwardAsync` resolve to `[found, matchStart, matchEnd, hasWrappedAround]`, so a search that finds nothing no longer looks like a match whose iterators crash the process when used; code that destructures the old result must skip the new first value. Objects that a C function returns with a floating reference, such as those from `Gtk.Adjustment.new`, `Gst.ElementFactory.make` and `Gst.parseLaunch`, are freed once JavaScript no longer holds them, so keep a reference to a pipeline for as long as it should play. Animations from `Adw.TimedAnimation.new` and `Adw.SpringAnimation.new` are freed the same way, and `Wp.Metadata.find` no longer frees the type name WirePlumber keeps. ([#1540](https://github.com/gtkx-org/gtkx/pull/1540))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 - stan270 @stan270
 
 ## 2.1.0 (2026-12-02)
 
-### 🚀 Features
+### Features
 
 - Setting `future: { v3ControlledRestore: true }` in `gtkx.config.ts` makes props that hold state the user edits controlled, as React DOM does for inputs. After each change the user makes, GTKX restores the rendered value unless a handler renders the new one, and leaving the prop out or passing `undefined` leaves the value to the widget. The flag controls `text` on editable widgets and on text buffers such as `GtkTextBuffer` and `GtkSourceBuffer`, `active` on check buttons, toggle buttons, switches and `AdwSwitchRow`, `value` on spin buttons, adjustments and `AdwSpinRow`, `selected` on drop-downs, `AdwComboRow` and `AdwSidebar`, `expanded` on expanders and on `AdwExpanderRow`, along with its `enableExpansion`, `page` on notebooks, `visiblePageName` on `AdwPreferencesDialog` and `AdwPreferencesWindow`, and `position` on `GtkPaned`, which stays within the range the pane's size allows. A text buffer keeps its undo history: the text GTKX writes back after an edit is recorded as an edit of its own. Development builds warn when an element passes a controlled prop without a handler that reports the user's change, such as `text` without `onChanged` or `onNotifyText`, unless the user cannot change the value anyway, as in an entry rendered `editable={false}`, and when an element switches such a prop between given and left out while it stays mounted. Without the flag nothing changes; it becomes the default in GTKX 3.0. ([#1091](https://github.com/gtkx-org/gtkx/pull/1091))
 - Production builds from `gtkx build` run on Bun and Deno as well as Node.js: `bun dist/bundle.mjs` and `deno run --allow-all dist/bundle.mjs` start the application, with GTK still running only on the main thread. The build loads its native addon through a path relative to each chunk, so Bun's `bun compile` can embed it in a standalone executable for applications without imported assets or settings schemas. The CLI, development server, tests and `gtkx deploy` stay on Node.js. See "Run with Bun or Deno" in the Deploying guide for the known limitations. ([#1096](https://github.com/gtkx-org/gtkx/pull/1096))
@@ -580,22 +580,22 @@
 - Add the remaining GtkBuilder child-type slots: `GtkActionBar` takes a `center` widget, `GtkNotebook` takes `actionStart` and `actionEnd` widgets beside its tabs, and `GtkNotebookPage` takes a `tab` widget in place of its `tabLabel` text. `Gtk.Notebook.setActionWidget` now accepts `null` to remove an action widget. ([#1087](https://github.com/gtkx-org/gtkx/pull/1087))
 - `ListView`, `GridView`, `ColumnView`, `DropDown` and `ComboRow` can type item ids. Items typed `ListItem<T, I>`, with `I` a union of ids, make `selectedId`, `selectedIds`, `expandedIds` and their handlers use that union instead of `string`. Ids stay plain strings where the items do not narrow them. ([#1083](https://github.com/gtkx-org/gtkx/pull/1083))
 - `@gtkx/components` adds `ToastOverlay`, which renders an `AdwToastOverlay` and registers it with the nearest `ToastProvider`, so `useToast()` works without creating a ref and passing it around. `ToastProvider`'s `overlayRef` prop is deprecated and will be removed in 3.0: render `ToastOverlay` in place of `AdwToastOverlay` and pass no ref. ([#1090](https://github.com/gtkx-org/gtkx/pull/1090))
-- `@gtkx/components` adds `StatefulAction`, an action whose state is a plain value: `<StatefulAction name="preview" state={preview} onStateChange={setPreview} />`. Boolean and string states infer their GVariant type, and `stateType` names it for any other state. `GSimpleAction` keeps taking and reporting `GLib.Variant` values. ([#1086](https://github.com/gtkx-org/gtkx/pull/1086))
+- `@gtkx/components` adds `StatefulAction`, an action whose state is a plain value: `<StatefulAction name="preview" state={preview} onStateChange={setPreview} />`. Boolean and string states infer their GVariant type, and `stateType` sets it for any other state. `GSimpleAction` keeps taking and reporting `GLib.Variant` values. ([#1086](https://github.com/gtkx-org/gtkx/pull/1086))
 - `@gtkx/navigation` adds `useRootNavigationState(navigationRef, selector)`, which reads the root navigation state from components outside the navigators, such as window actions. Apps no longer need to mirror the state into their own through `onStateChange`. ([#1084](https://github.com/gtkx-org/gtkx/pull/1084))
 - `gtkx dev --devtools` connects the app to the standalone React DevTools (`npx react-devtools`), which shows its component tree with props, hooks and state and records renders in the Profiler. Hovering a component outlines the widgets it renders, or the nearest widgets below it when its top element is not a widget, as for `AdwApplication` or `GtkStackPage`. The button for selecting an element picks a widget in the app and selects its component without the click reaching the app. Either side can start first, the connection lasts through Fast Refresh and app restarts, and `REACT_DEVTOOLS_PORT` selects another port. Sessions without the flag and production builds do not include DevTools support. ([#1095](https://github.com/gtkx-org/gtkx/pull/1095))
 - Configure objects a parent creates itself, such as an application's style manager or a source view's completion, by passing an element to the read-only property that holds them: `<AdwApplication styleManager={<AdwStyleManager colorScheme={scheme} />}>`. GTKX applies the element's props and handlers to the parent's instance instead of constructing a new one, and disconnects the handlers when the element is removed. ([#1088](https://github.com/gtkx-org/gtkx/pull/1088))
 - Each GTKX element renders as a single React component named after its JSX name, such as `GtkButton`, instead of a named component above an internal `Element`. React DevTools shows one component per element, picking a widget selects that element, and rendering uses one fiber fewer per element. ([#1131](https://github.com/gtkx-org/gtkx/pull/1131))
 - `Gtk.DialogError.isDismissal(error)` tells whether a rejected file, color, font or alert dialog call was dismissed by the user or cancelled, so code awaiting a dialog no longer compares the error's domain and codes by hand. ([#1082](https://github.com/gtkx-org/gtkx/pull/1082))
-- Every prop that `future.v3ControlledRestore` controls has a `default*` counterpart, such as `defaultText` on editable widgets and text buffers, `defaultActive` on check buttons, switches and menu buttons, `defaultValue` on spin buttons and adjustments, `defaultSelected` on drop-downs and `defaultVisible` on windows and popovers, as `defaultValue` and `defaultChecked` work in React DOM. It sets the starting value when the element is created and then leaves the value to the user, with or without the flag: later changes to it are ignored, and a new `key` starts over with a new value. A default that opens a popover or menu waits until its window is on screen, and one that names a page rendered later, such as `defaultVisiblePageName`, is applied once when that page arrives, unless the user picks another page first. When an element is given both a prop and its default, the prop wins and development builds warn. ([#1125](https://github.com/gtkx-org/gtkx/pull/1125))
+- Every prop that `future.v3ControlledRestore` controls has a `default*` counterpart, such as `defaultText` on editable widgets and text buffers, `defaultActive` on check buttons, switches and menu buttons, `defaultValue` on spin buttons and adjustments, `defaultSelected` on drop-downs and `defaultVisible` on windows and popovers, as `defaultValue` and `defaultChecked` work in React DOM. It sets the starting value when the element is created and then leaves the value to the user, with or without the flag: later changes to it are ignored, and a new `key` starts over with a new value. A default that opens a popover or menu waits until its window is on screen, and one for a page rendered later, such as `defaultVisiblePageName`, is applied once when that page arrives, unless the user picks another page first. When an element is given both a prop and its default, the prop wins and development builds warn. ([#1125](https://github.com/gtkx-org/gtkx/pull/1125))
 - Under `future.v3ControlledRestore`, `visible` on windows and popovers and `active` on `GtkMenuButton` are controlled too when they are given. A window the user closes stays open once `onCloseRequest` has run, until the app renders `visible={false}`, which hides it without destroying it, so `visible={true}` shows it again. A popover or menu the user dismisses opens again unless a handler renders it closed. Removing the prop leaves the window, popover or menu as it is. Development builds warn about a window given `visible` without `hideOnClose` unless it has `onCloseRequest`, the only handler that sees the user's close. Without the prop, or without the flag, the user's close goes through as before. ([#1117](https://github.com/gtkx-org/gtkx/pull/1117))
 
-### 🩹 Fixes
+### Fixes
 
 - `gtkx build` and `gtkx deploy` keep the previous output in the project's `.gtkx` directory while they replace it, instead of in a `.gtkx-output-*` directory at the project root. A linter, formatter or file watcher running during a build no longer picks up those files, and an interrupted build leaves them under `.gtkx`, which scaffolded projects ignore, rather than in `git status`. Both commands reject a `.gtkx` that is a symbolic link, and `.gtkx` or a directory inside it as `--out` or `deploy.outDir`. ([#1120](https://github.com/gtkx-org/gtkx/pull/1120))
 - A hidden `<Activity>` now only hides what it holds. A window inside it is hidden instead of destroyed, so revealing the `Activity` shows the same window again, still one of its application's windows. Revealing it shows every window, popover, menu and widget as the app renders it, or, when the app renders no `visible` or `active`, as it was when the `Activity` hid it: a window the app or the user had hidden stays hidden, and a popover or menu that was open, or waiting for its window, opens again once its window is on screen. Hiding and revealing no longer run `onClosed`, `onNotifyVisible` or `onNotifyActive` as if the user had made the change. A popover that opens while its window is being shown again now waits until the window is on screen, instead of stopping the application. ([#1117](https://github.com/gtkx-org/gtkx/pull/1117))
 - The development warning for a window the user closed while the app still renders it no longer says that the window cannot be shown again. It now says that GTK destroyed the window, which can be shown again but no longer counts among the toplevel windows or its application's windows, and suggests rendering it with `visible` under `future.v3ControlledRestore` or handling `onCloseRequest`. ([#1161](https://github.com/gtkx-org/gtkx/pull/1161))
 - Codegen links `@gtkx/cairo` into the generated bindings in a pnpm project that does not list it as a direct dependency. It used to generate bindings without it, so `gtkx dev` failed with `ERR_MODULE_NOT_FOUND` for `@gtkx/cairo` as soon as the app imported `gdk`, `gsk`, `gtk` or `pangocairo`. ([#1181](https://github.com/gtkx-org/gtkx/pull/1181))
-- Production bundles no longer carry the development warnings of `@gtkx/react`, such as those about a window closed while the app still renders it or a single-child slot given several visible widgets, nor the code that only served them. Development builds warn as before. ([#1147](https://github.com/gtkx-org/gtkx/pull/1147))
+- Production bundles no longer include the development warnings of `@gtkx/react`, such as those about a window closed while the app still renders it or a single-child slot given several visible widgets, nor the code that only served them. Development builds warn as before. ([#1147](https://github.com/gtkx-org/gtkx/pull/1147))
 - A generated function no longer types a required argument as optional because an optional one comes before it. GIR marks some arguments optional, such as the `display` of `GstVulkan.vulkanHandleSetContext`, and every argument after one was typed as optional too, though leaving out a required one, such as its `instance`, threw a `TypeError`. The optional argument is now typed `T | null | undefined`, and the arguments after it are required, as in GJS. This changes six declarations: `GLib.prefixErrorLiteral` requires `prefix`, `Gst.BufferListFunc` passes `idx` as a `number`, `GstVulkan.VulkanHandle.setContext`, `GstVulkan.vulkanHandleSetContext` and `GstVulkan.vulkanEnsureElementData` require their instance, and `GstVulkan.vulkanEnsureElementDevice` requires `deviceId`. Passing a value that may be `undefined` for one of these now-required arguments no longer compiles. The generated JavaScript is unchanged. ([#1175](https://github.com/gtkx-org/gtkx/pull/1175))
 - `AdwPreferencesWindow` now adds its `AdwPreferencesPage` children as pages, as `AdwPreferencesDialog` does. They replaced the window's content instead, so the window showed only its last page, without its header bar and page switcher, development builds warned that it was given more than one visible widget, and `visiblePageName` named no page. ([#1160](https://github.com/gtkx-org/gtkx/pull/1160))
 - A `GtkMenuButton` rendered `active` now opens its menu once its window is on screen, instead of staying closed when it mounts active, or stopping the application when it is set active while its window is being shown. ([#1117](https://github.com/gtkx-org/gtkx/pull/1117))
@@ -609,7 +609,7 @@
 - `gtkx dev` restarts a worker when a module only the worker imports, such as a file of a linked package, changes between the worker reading it and the dev server starting to watch it. Such an edit used to be lost, and the worker kept running the old code until the next change. ([#1144](https://github.com/gtkx-org/gtkx/pull/1144))
 - When GTKX writes new text to an editable widget, an entry buffer or a text buffer, such as a `GtkEntry` whose `onChanged` handler uppercases or filters the input, the cursor and selection stay where they were, moved back within the text when it gets shorter, instead of jumping to the start or, in a text view, to the end. Typing `1a2` into an entry that keeps only digits now shows `12` with the cursor at the end, and typing in the middle of a text view no longer sends the following keystrokes to the end. ([#1099](https://github.com/gtkx-org/gtkx/pull/1099))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
@@ -619,83 +619,83 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 
 ## 2.0.0-beta.16 (2026-11-28)
 
-### 🩹 Fixes
+### Fixes
 
 - Deployed applications bundle Node.js 26.13.1 by default. A source Flatpak of a pnpm project without a `packageManager` pin installs with pnpm 12.23.0. Debian and RPM packages are built with nfpm 2.49.0, which fixes two security advisories in package generation. ([#1071](https://github.com/gtkx-org/gtkx/pull/1071))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.0.0-beta.15 (2026-11-24)
 
-### ⚠️  Breaking Changes
+### Breaking Changes
 
 - `SettingsProvider` from `@gtkx/react` owns the `Gio.Settings` instance of a schema: wrap the app's windows in `<SettingsProvider schema={schema}>`. `useSetting(schema, key)` and `useBindSetting({ schema, key, object, property })` take the instance from the nearest provider for that schema, so the beta signature `useSetting(settings, schema, key)` and the `settings` option of `useBindSetting` are removed, along with the app code that rendered `GSettings` in a portal and shared the instance through context. All readers of a key share one signal connection and one cached value. ([#1060](https://github.com/gtkx-org/gtkx/pull/1060))
 
-### 🩹 Fixes
+### Fixes
 
 - A class whose signals take or return generated classes, declared through `registerClass` or `withSignals`, can be exported from a project that emits declarations. A GSettings schema imported through a file symlink gets its `.gschema.d.xml.ts` beside the link, so the import typechecks. ([#1016](https://github.com/gtkx-org/gtkx/pull/1016))
 - Codegen publishes generated bindings in a directory named after their contents, so regenerating unchanged bindings keeps their path. Build caches keyed on those paths, such as Nx task inputs, stay valid across regenerations. ([#1050](https://github.com/gtkx-org/gtkx/pull/1050))
 - `gtkx upgrade` moves a project on a prerelease to the stable release once that release supersedes it. It used to follow only the prerelease's own dist-tag, so a beta project never reached the stable release unless the version was passed. ([#1058](https://github.com/gtkx-org/gtkx/pull/1058))
 - `screenshot` and `screen.screenshot` draw an open popover where it appears on screen. In a window with client-side decorations the popover was drawn offset by the window's shadow margin, and a popover opened from another popover was drawn away from its button. The MCP `gtkx_take_screenshot` tool captures through the same code. ([#1040](https://github.com/gtkx-org/gtkx/pull/1040))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.0.0-beta.14 (2026-11-09)
 
-### ⚠️  Breaking Changes
+### Breaking Changes
 
 - GSettings schema imports are now typed by a `<name>.gschema.d.xml.ts` that `gtkx codegen`, `gtkx dev` and `gtkx build` write beside each `.gschema.xml`, instead of wildcard declarations in `node_modules/.gtkx/env.d.ts`. An import with a wrong path now fails `tsc`, and schemas with the same file name in different directories get their own types. TypeScript reads these files only with `"allowArbitraryExtensions": true`, so add it to `compilerOptions` in `tsconfig.json` and add `*.d.xml.ts` to `.gitignore`; new projects get both, and codegen warns while a project with schemas lacks the option, linking to the upgrade guide section on it. ([#968](https://github.com/gtkx-org/gtkx/pull/968))
 - Slots use only their GtkBuilder child type names: `AdwToolbarView` no longer accepts `topBar` and `bottomBar` (use `top` and `bottom`), `GtkOverlay` no longer accepts `overlays` (use `overlay`), and `AdwExpanderRow` takes its nested rows as `children` instead of the `rows` prop. ([#1011](https://github.com/gtkx-org/gtkx/pull/1011))
 
-### 🩹 Fixes
+### Fixes
 
 - The API reference names each entry module after its import path, such as `@gtkx/react/config`, and describes what it exports. The `@gtkx/config` reference lists the default of every `gtkx.config.ts` option and links the Configuration and Codegen guide, and the `animated` reference says which props skip a React render. ([#1011](https://github.com/gtkx-org/gtkx/pull/1011))
-- Every package description names GTK, so the packages show up when npm users search for "gtk", and the `@gtkx/native`, `@gtkx/mcp`, `@gtkx/storybook` and `@gtkx/utils` descriptions say what each package does. ([#1011](https://github.com/gtkx-org/gtkx/pull/1011))
+- Every package description mentions GTK, so the packages show up when npm users search for "gtk", and the `@gtkx/native`, `@gtkx/mcp`, `@gtkx/storybook` and `@gtkx/utils` descriptions say what each package does. ([#1011](https://github.com/gtkx-org/gtkx/pull/1011))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.0.0-beta.13 (2026-11-08)
 
-### ⚠️  Breaking Changes
+### Breaking Changes
 
-- Constructing an object with a key that names none of its type's properties now throws a `TypeError`, as GJS does: `new Gio.Notification({ title: "Done" })` fails with "No property title on GNotification" instead of building the object without the value. Use the type's constructor function for values that are not properties, such as `Gio.Notification.new("Done")`. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
+- Constructing an object with a key that matches none of its type's properties now throws a `TypeError`, as GJS does: `new Gio.Notification({ title: "Done" })` fails with "No property title on GNotification" instead of building the object without the value. Use the type's constructor function for values that are not properties, such as `Gio.Notification.new("Done")`. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 - `userEvent.type` now presses keys named in braces, as Testing Library does, so `type(entry, "Celebrate{Enter}")` types the text and then activates the entry. Text with a literal `{`, such as JSON, fails with "Unclosed key descriptor" until it is written as `{{`. The MCP `gtkx_type` tool still types its text verbatim. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 - GLib criticals and warnings are now printed by GLib's default log handler, as in C and GJS applications, instead of becoming JavaScript errors, so a critical from GTK's own callbacks no longer ends the application or fails tests. `onLog` is removed from `@gtkx/runtime`. Addon panics still throw from the binding call or reach Node's uncaught-exception channel. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 - `flushSync` is removed from `@gtkx/react` and `createTabCollection` from `@gtkx/components`. Handlers that must return a native object synchronously, such as `create-tab` and `create-window`, create it first and render into it with `createPortal`, and the new tab view navigator covers tabs across windows. ([#874](https://github.com/gtkx-org/gtkx/pull/874))
 - A close the user starts and the app does not answer no longer leaves the toolkit and React out of step. Adwaita dialogs without `onClosed`, `onCloseAttempt` or `onResponse`, and JSX tab pages whose `AdwTabView` has no `close-page` handler, stay open; `showSidebar`, `showContent`, `open` on `AdwBottomSheet` and `AdwTabOverview`, and `searchModeEnabled` are controlled when given. In development, GTKX warns once per element type with the handler to add. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
-- `GObject.Object.bindPropertyFull` and `GObject.BindingGroup.bindFull` take transform functions shaped as in GJS, `(binding, value) => [success, value]`, with `null` for the default conversion and value types that follow the named properties. Rewrite transforms written as `(binding, fromValue, toValue) => boolean`; a `GObject.Closure` still receives the closure arguments. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
+- `GObject.Object.bindPropertyFull` and `GObject.BindingGroup.bindFull` take transform functions as in GJS, `(binding, value) => [success, value]`, with `null` for the default conversion and value types that follow the named properties. Rewrite transforms written as `(binding, fromValue, toValue) => boolean`; a `GObject.Closure` still receives the closure arguments. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 - Every `gtkx` command now rejects options it does not define, suggesting the closest one, instead of ignoring them, so `gtkx deploy --targets=deb` no longer writes the default Flatpak manifest. Commands that start no application also reject arguments after `--`, and `gtkx dev`, `build` and `deploy` reject an entry that is not a JavaScript or TypeScript module. Remove options GTKX never read, and pass application options after `--`, as in `gtkx dev -- --verbose`. See the [upgrade guide](https://gtkx.dev/v2/guide/upgrading-to-2#check-the-behavior-changes). ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 
-### 🚀 Features
+### Features
 
 - GTKX apps run in pnpm workspaces with isolated `node_modules`: codegen writes the bindings to the workspace root, and each app can import only the libraries it declares. An app treats the sources of its linked workspace packages as its own, extracting their `t()` messages and bundling their icons and schemas, and npm workspace apps keep their bindings across `npm install`. Importing a library the project does not declare fails with the entry to add to `libraries`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- Node workers can import project files with `?url`, `?raw` and `?inline` under `gtkx dev` and Vitest, as they already could in `gtkx build`, and `gtkx dev` restarts the app when any file a worker loaded changes. Vite's `?worker` and `?sharedworker` imports are rejected with an error pointing to `new Worker(new URL(...))` from `node:worker_threads`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- `@gtkx/testing` and the MCP tools refuse input a user could not give: pointer helpers reject a widget behind an open `AdwDialog` or inside one whose `canTarget` is off, keyboard helpers reject a widget behind such a dialog, and the error names what blocks the target. Window shortcuts and application accelerators no longer run for keys pressed inside an open dialog or popover. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- Node workers can import project files with `?url`, `?raw` and `?inline` under `gtkx dev` and Vitest, as they already could in `gtkx build`, and `gtkx dev` restarts the app when any file a worker loaded changes. Vite's `?worker` and `?sharedworker` imports are rejected with an error that suggests `new Worker(new URL(...))` from `node:worker_threads`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- `@gtkx/testing` and the MCP tools refuse input a user could not give: pointer helpers reject a widget behind an open `AdwDialog` or inside one whose `canTarget` is off, keyboard helpers reject a widget behind such a dialog, and the error says what blocks the target. Window shortcuts and application accelerators no longer run for keys pressed inside an open dialog or popover. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - Translation extraction passes `// Translators:` comments written before a `t` call or `Trans` element to translators as extracted comments, as xgettext does, and adds the summaries and descriptions of imported GSettings schemas to the catalogs. ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 - `withSignals` from `@gtkx/runtime` lets a class emit, connect and listen to its own declared signals on `this`, and signal methods on `this` typecheck against inherited signals. Registered classes accept their declared properties in `new`, are assignable to the interfaces they implement, and give `paramSpecBoxed` properties keys in `useProperty` and `GObject.getProperty`. Their own properties emit `notify` whenever their stored value changes, as in GJS. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `createTabViewNavigator` in `@gtkx/navigation` keeps an `Adw.TabView`'s pages in navigation state: tabs open, close, select, reorder and pin through actions, screens mount lazily, and pages dragged in from another window are adopted. It takes `renderMenu` for a JSX tab context menu and `replaceLastTab` to replace a closed last tab. The split view navigator takes `collapseCondition` and exposes `useSplitViewCollapsed()`, and static navigator configs with callbacks such as `screenOptions` typecheck. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - The MCP server adds `gtkx_press_keys`, which presses keys and shortcuts such as `{Enter}` or `{Control>}s{/Control}`, and `gtkx_pointer`, which presses mouse buttons such as `[MouseRight]` to open context menus. `gtkx_search_api` and `gtkx_get_api_docs` find and return single class members, also by JSX element name, as in `GtkSourceView.showLineNumbers`. Widget summaries now report the accessible name as `name`; read `type` for the widget's type. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `userEvent.keyboard` and the MCP `gtkx_press_keys` tool behave more like a real keyboard: `{Tab}` and arrow keys move focus, each key goes to the widget focused at that point, a target is focused before keys are pressed, and keys reach GTK's own key controllers. `{Escape}` closes popovers and dialogs, Enter or Space clicks a button on release, and `userEvent.keyboard("{Enter}")` without a target sends keys to the focused widget. `userEvent.type` inserts each character as its own edit. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- Generated bindings gain more of GJS's API. Functions GIR attaches to an enumeration or error domain are its statics (`Gio.DBusError.getRemoteError`), functions moved onto a class keep their flat name (`GLib.sourceRemove`), and enumerations carry their GType as `__type__`. `new` on a boxed record calls its `new` constructor (`new GLib.VariantType("s")`), embedded record fields read as views into their parent, and every `Gio.ActionMap` has `addActionEntries`. Importing a namespace calls its library's `init` when it takes only optional arguments, so GStreamer apps no longer need `Gst.init()`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- Flatpaks built by `gtkx deploy` now target the GNOME 51 runtime unless `deploy.flatpak.runtimeVersion` names another branch; set it to `"50"` to keep the previous runtime. ([#947](https://github.com/gtkx-org/gtkx/pull/947))
+- Generated bindings gain more of GJS's API. Functions GIR attaches to an enumeration or error domain are its statics (`Gio.DBusError.getRemoteError`), functions moved onto a class keep their flat name (`GLib.sourceRemove`), and enumerations have their GType as `__type__`. `new` on a boxed record calls its `new` constructor (`new GLib.VariantType("s")`), embedded record fields read as views into their parent, and every `Gio.ActionMap` has `addActionEntries`. Importing a namespace calls its library's `init` when it takes only optional arguments, so GStreamer apps no longer need `Gst.init()`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- Flatpaks built by `gtkx deploy` now target the GNOME 51 runtime unless `deploy.flatpak.runtimeVersion` sets another branch; set it to `"50"` to keep the previous runtime. ([#947](https://github.com/gtkx-org/gtkx/pull/947))
 - `ColumnView` columns take `hasExpander` to draw a tree's expander in that column, and `ListView`, `GridView` and `ListItemFactory` take `rowProps` to give rows accessible labels or make them unselectable, unactivatable or unfocusable. `GtkPopoverMenu`, `GtkPopoverMenuBar` and `GtkMenuButton` take `customChildren` to place widgets in menu items, and menu items accept the other GtkBuilder menu attributes. Construct-only object props accept JSX elements, such as `userContentManager={<WebKitUserContentManager />}` on a `WebKitWebView`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- A prop an element does not have now throws, naming the closest prop it does have: `<GtkLabel lable="…">` fails with "Did you mean 'label'?" instead of being ignored. A misplaced child or a prop named after a widget method, such as `packStart={…}`, fails with the prop to use, and development builds warn when an element that shows one child holds several visible children. A custom element behavior must return the props it handles from `update`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- A prop an element does not have now throws and suggests the closest prop it does have: `<GtkLabel lable="…">` fails with "Did you mean 'label'?" instead of being ignored. A misplaced child or a prop named after a widget method, such as `packStart={…}`, fails with the prop to use, and development builds warn when an element that shows one child holds several visible children. A custom element behavior must return the props it handles from `update`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `gtkx dev` keeps application state for more edits. Imported `.css` files and `injectGlobal` rules apply in the open window instead of restarting the app, and edits to non-component modules such as custom hooks, or to files imported with `?raw`, Fast Refresh the components that import them. An edited `injectGlobal` call adds its rules after the earlier ones, so a removed rule keeps applying until a restart. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - A package that is not an application, such as a component library, can leave out `applicationId` and run `gtkx codegen`, `gtkx storybook`, `gtkx docs`, `gtkx mcp` and its Vitest tests, as the new Component libraries guide section describes. `gtkx dev`, `gtkx storybook` and Vitest run dependencies that use `@gtkx/react` through Vite, and libraries can emit declarations for classes built with `withSignals`, whose base is now typed as `SignalBaseClass`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- `gtkx upgrade` moves every GTKX package in a project or workspace, including pnpm catalog entries, to one release, installs, and fails naming any GTKX package left on another version. Without an argument it picks the newest release on the dist-tag the project follows. It exempts GTKX packages from the package manager's release-age gate and puts the changed files back when the install fails. Other commands warn when the installed GTKX packages are not all on one version, and GTKX packages now depend on each other with caret ranges. ([#927](https://github.com/gtkx-org/gtkx/pull/927))
+- `gtkx upgrade` moves every GTKX package in a project or workspace, including pnpm catalog entries, to one release, installs, and fails when it finds any GTKX package left on another version. Without an argument it picks the newest release on the dist-tag the project follows. It exempts GTKX packages from the package manager's release-age gate and puts the changed files back when the install fails. Other commands warn when the installed GTKX packages are not all on one version, and GTKX packages now depend on each other with caret ranges. ([#927](https://github.com/gtkx-org/gtkx/pull/927))
 - `Context` from `@gtkx/cairo` supports `using` and `[Symbol.dispose]()` to drop its native reference at once, as `cairo_destroy` does, and image surfaces count their pixel memory toward garbage collection, so code that creates surfaces every frame no longer grows to gigabytes. `LinearPattern`, `RadialPattern`, `MeshPattern` and `ToyFontFace` have working constructors. `copyPath()` and `copyPathFlat()` return a `Path`, as in GJS, which `Gsk.PathBuilder.addCairoPath()` accepts; call `toData()` to read its segments. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - Child slots are named after their GtkBuilder child types: `AdwToolbarView` takes `top` and `bottom`, `GtkOverlay` takes `overlay`, and `GtkListBox` gains a `placeholder` slot. The previous `topBar`, `bottomBar` and `overlays` props still work, are marked deprecated in the generated reference and are removed in 3.0. ([#894](https://github.com/gtkx-org/gtkx/pull/894))
 
-### 🩹 Fixes
+### Fixes
 
 - Relative `url()` references and `@import` rules in imported `.css` files work in development, tests and builds, and `gtkx dev` and `gtkx build` warn about `url()` paths GTK cannot load. `?resource` imports bundle files of any type, and a `?resource` stylesheet no longer fails builds at random. `@gtkx/cli/env` types only the imports GTKX builds, so an asset import without a query no longer typechecks, and re-exporting an imported asset works. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- `quit()` ends applications that hold themselves and runs `onShutdown`, apps with `HANDLES_OPEN` render when launched with files, and a second launch hands over to the running instance quietly. The program name comes from the application ID before the entry runs, so `--help` and X11 window classes no longer say `node`. Rendering an application window outside an application element explains what is missing. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- `quit()` ends applications that hold themselves and runs `onShutdown`, apps with `HANDLES_OPEN` render when launched with files, and a second launch defers to the running instance without a warning. The program name comes from the application ID before the entry runs, so `--help` and X11 window classes no longer say `node`. Rendering an application window outside an application element explains what is missing. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - A window mounted with `visible={false}` stays hidden, signal handlers hear what GTK does when a window is first shown, and closing windows with title bars or tab overviews no longer logs criticals. Removing a focused subtree moves focus as GTK would, and a `<GtkPopover>` inside a button attaches to it instead of crashing. JSX tab pages close when removed from state and stay selected when their content changes. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - The GTKX Vitest plugin keys Vitest's module cache on the configuration and the generated bindings, so tests pick up `gtkx.config.ts` changes and never load two copies of the bindings. Workers exit cleanly when cancelled by `bail` or a signal and stop leftover image loader processes, `render` turns caret blinking off so GLib idle callbacks run, and `isolate: false` is rejected with an explanation. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - The `style` prop types CSS custom properties and the longhands GTK accepts, such as `fontVariantNumeric`. `useProperty` on a non-null object no longer adds `undefined`, `useBindSetting` checks property names, `onNotify<Prop>` handlers are typed for object properties, and `@gtkx/react` exports `SettingsSchema` for describing system schemas. Classes that shadow an inherited method stay assignable to their parent types, and `<GtkDropTarget types>` accepts generated classes. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
@@ -712,25 +712,25 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 - `new GLib.Error(domain, code, message)` and `error.matches(domain, code)` accept generated error domains such as `Gio.IOErrorEnum`, as in GJS, and typecheck with every domain. Promisified methods such as `loadContentsAsync` reject with the `GLib.Error` again, so `instanceof` and `error.code` identify cancellations and dismissed dialogs. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `@gtkx/forms` rows show as invalid when GTK clamps or shortens their value, and mark the field inside the row invalid for screen readers and `toBeInvalid()`. `@gtkx/animated` no longer freezes the app on a looping spring when animations are disabled, and keeps an app's own `skipAnimation` across reduced-motion changes. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - Source-mode Flatpak manifests build pnpm 12 and Yarn 4 projects offline, install the app's worker chunks and translations, and use the lockfile committed at the pinned revision; workspace members get an error asking for a standalone project. Prebuilt bundles include translations, and `deploy.signing.flatpak` signs the repository commit and the bundle. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- `gtkx dev` restarts the app instead of failing when an edit changes a construct-only prop, remounts the component that renders `AdwApplication`, or touches a module that calls `registerClass`, and names the non-component export that forced a restart. It also restarts when the lockfile or a GIR file the bindings came from changes, follows reinstalls that move the GTKX packages it runs from to another copy of the same version, and stops with a prompt to start it again when `@gtkx/cli` is removed or changes version, as after `gtkx upgrade`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- `gtkx dev` reports an error thrown while the app starts and keeps the dev server up, ends the app on an uncaught exception as a built app would, and points stack traces at the right source line. When the app quits with pending work, it warns what keeps the process alive. It stops with status 1 when another process owns the application ID, and prints fewer duplicate errors and Vite messages that do not apply. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- RPM packages require the shared libraries of the configured GIR libraries and no longer own system directories, and a deb deployment with an empty `deploy.depends.deb` names the libraries to cover. Packages leave GSettings schemas to the system so vendor overrides apply, `deploy.extraFiles` accepts directories, and `deploy.relations.breaks` and `preDepends` accept only `deb` entries. `--skip-build` accepts deploy-only configuration changes but stops on a build of another entry, and AppStream validation no longer fails on untranslated strings. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- `gtkx dev` restarts the app instead of failing when an edit changes a construct-only prop, remounts the component that renders `AdwApplication`, or touches a module that calls `registerClass`, and reports the non-component export that forced a restart. It also restarts when the lockfile or a GIR file the bindings came from changes, follows reinstalls that move the GTKX packages it runs from to another copy of the same version, and stops with a prompt to start it again when `@gtkx/cli` is removed or changes version, as after `gtkx upgrade`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- `gtkx dev` reports an error thrown while the app starts and keeps the dev server up, ends the app on an uncaught exception as a built app would, and maps stack traces to the source line. When the app quits with pending work, it warns what keeps the process alive. It stops with status 1 when another process owns the application ID, and prints fewer duplicate errors and Vite messages that do not apply. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- RPM packages require the shared libraries of the configured GIR libraries and no longer own system directories, and a deb deployment with an empty `deploy.depends.deb` lists the libraries to cover. Packages leave GSettings schemas to the system so vendor overrides apply, `deploy.extraFiles` accepts directories, and `deploy.relations.breaks` and `preDepends` accept only `deb` entries. `--skip-build` accepts deploy-only configuration changes but stops on a build of another entry, and AppStream validation no longer fails on untranslated strings. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `create-gtkx` installs the React, Vitest and type package majors GTKX supports with caret ranges rather than `latest`, and exempts GTKX packages from the release-age gate so projects created on a release day install. It accepts any directory name, deriving the package name, display name and application ID from it, and expands `~/`. New projects typecheck `gtkx.config.ts` and `vitest.config.ts`, include `@gtkx/testing` for MCP without pulling in Vitest, and register the MCP server in a workspace root's `.mcp.json`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `create-gtkx` sets up Yarn projects that install and run: it writes `nodeLinker: node-modules`, pins the Yarn release in `packageManager` and works under Plug'n'Play. A pnpm workspace gets the new app as a member, and inside pnpm, npm and Yarn workspaces the scaffold prints the root settings to add instead of writing app-level ones the package manager ignores. `--overwrite` keeps existing `.yarnrc.yml` and `pnpm-workspace.yaml` settings. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - `ListView`, `GridView`, `ColumnView`, `DropDown` and `ComboRow` keep rows mounted when items are inserted or moved and no longer echo controlled `selectedIds` or `expandedIds` to their callbacks. When the selected item is removed, list views clear the selection, while `DropDown` and `ComboRow` report the item that takes its place. Sectioned lists start at their first header and keep it when its first row is removed, and reordering columns keeps the sort. `DropDown` and `ComboRow` show a checkmark, support `enableSearch` and pass the full-list `index` while filtered, and `ComboRow` ellipsizes long items and supports `useSubtitle`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - The `AGENTS.md` section that `gtkx codegen` writes lists only installed tools and stays unchanged after Prettier or oxfmt reformat it, and `agents.rules: false` and `agents.reference: false` remove what they turn off. New projects and `gtkx mcp init` register the MCP server as `npx --no gtkx mcp`, so a client never installs an unrelated `gtkx` package; rerun `gtkx mcp init` or add `--no` to existing entries. `gtkx mcp init --client codex` writes the project's `.codex/config.toml`. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - Configuration fields show their documentation in editors, including inside `$development` and `$production`, and each section has an exported type such as `DeployOptions`. Directory layers in `extends` load in every command, a missing `applicationId` reports "is required", and a relative `module` in `elements.config` resolves from the project root. Codegen finds Debian's multiarch GIR directory, libraries that fail to load report the linker's reason, and commands announce binding regeneration before it starts. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- `gtkx build` keeps line breaks in the minified bundle so a load error prints one line, names the source of an unresolvable import or a native addon, and produces the same worker chunk names in any checkout. It rejects `--out` inside the deploy directory and leaves linked workspace packages out of the third-party notices. GSettings schema summaries are available in bundles and AppImages, and identical schema copies are installed once. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
-- Bindings that could never work are no longer generated, including `Gio.InputStream.readAsync` (use `readBytesAsync`), the `GIRepository` `load*` methods and `Gio.DBusInterfaceSkeleton.vfuncGetVtable`. Type errors name what was passed and the property or signal involved, a bad vfunc return names the class and vfunc, and production bundles warn when tree shaking dropped a class an object needs. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- `gtkx build` keeps line breaks in the minified bundle so a load error prints one line, reports the source of an unresolvable import or a native addon, and produces the same worker chunk names in any checkout. It rejects `--out` inside the deploy directory and leaves linked workspace packages out of the third-party notices. GSettings schema summaries are available in bundles and AppImages, and identical schema copies are installed once. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
+- Bindings that could never work are no longer generated, including `Gio.InputStream.readAsync` (use `readBytesAsync`), the `GIRepository` `load*` methods and `Gio.DBusInterfaceSkeleton.vfuncGetVtable`. Type errors say what was passed and the property or signal involved, a bad vfunc return reports the class and vfunc, and production bundles warn when tree shaking dropped a class an object needs. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 - Generated bindings follow GIR and GJS more closely: nullable zero-terminated arrays return `null`, so `readLine` loops end, methods from typelib-generated GIR files receive their instance, and `GObject.signalEmitv` takes values. Reference-counted boxed callback arguments stay usable after the handler returns, `Gio.Settings` throws instead of aborting on a missing schema or key, and callbacks from other threads are skipped with a warning instead of crashing. `Gtk.Editable` delegates and interface property accessors take effect in registered classes. ([#964](https://github.com/gtkx-org/gtkx/pull/964))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 
 ## 2.0.0-beta.12 (2026-10-21)
 
-### 🚀 Features
+### Features
 
 - Export `flushSync` for native signals that synchronously return JSX-created objects. Preserve independently rendered tab content when its original window closes, and support parent-page relationships in JSX. ([#841](https://github.com/gtkx-org/gtkx/pull/841))
 - Add `createTabCollection` for tabs that preserve React state when moved between windows. Support declarative tab pinning, extra drop targets, `textDirection`, About dialog metadata, and updates to custom layout callbacks. ([#841](https://github.com/gtkx-org/gtkx/pull/841))
@@ -745,7 +745,7 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 
 - Expand generated bindings to support nested string arrays, container input/output parameters, caller-allocated arrays, records passed by value, and callback-valued properties. Fix property, signal, and virtual-function argument conversion, and keep returned collections and Cairo paths usable after their source objects are collected. ([#831](https://github.com/gtkx-org/gtkx/pull/831))
 
-### 🩹 Fixes
+### Fixes
 
 - Prevent failures when repeated object callbacks traverse large collections, including searches in `Gio.ListStore`. ([#779](https://github.com/gtkx-org/gtkx/pull/779))
 - Preserve original error details when reporting asynchronous, Storybook, and MCP failures. ([#860](https://github.com/gtkx-org/gtkx/pull/860))
@@ -761,7 +761,7 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 - Headless development and test sessions no longer require `setpriv`. After a forced termination, recover abandoned sessions on the next startup or with `gtkx cleanup`. ([#850](https://github.com/gtkx-org/gtkx/pull/850))
 - Fix ComboRow crashes in production bundles, preserve native values when signal handlers return nothing, and marshal output parameters correctly in subclass signal handlers. ([#811](https://github.com/gtkx-org/gtkx/pull/811))
 
-### ⚠️  Breaking Changes
+### Breaking Changes
 
 - Always run headless displays on Sway, removing the Vitest plugin's `compositor` option and the `CompositorId` type. Delete the option and any `CompositorId` imports; tests need Sway installed. ([#870](https://github.com/gtkx-org/gtkx/pull/870))
 - Publish generated bindings through one snapshot, regenerate legacy stores, and remove obsolete JSX during GI-only generation. Restart development apps for import or bundled-asset changes while retaining Fast Refresh for component edits. Simplify configuration dependency tracking and translation extraction. ([#863](https://github.com/gtkx-org/gtkx/pull/863))
@@ -778,14 +778,14 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 - Remove the generated `GObject.Closure.sink()` and `GObject.ParamSpec.sink()` methods. Delete these calls from applications; reference management is automatic. ([#840](https://github.com/gtkx-org/gtkx/pull/840))
 - Require ESM for application and configuration modules, including generated bindings. Convert local CommonJS files to ESM and use erasable TypeScript in configuration. Storybook main configuration accepts `.ts`, `.mts`, `.js`, and `.mjs`; previews and stories retain JSX support. External CommonJS dependencies remain supported through ESM imports. ([771acfea](https://github.com/gtkx-org/gtkx/commit/771acfea))
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 - eugeniodepalo @eugeniodepalo
 
 ## 2.0.0-beta.11 (2026-09-27)
 
-### 🚀 Features
+### Features
 
 - Add a native Storybook explorer with controls, actions, live story updates, and portable CSF3 fixtures. ([6b64c78c](https://github.com/gtkx-org/gtkx/commit/6b64c78c))
 
@@ -796,7 +796,7 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
   Original change: [#672](https://github.com/gtkx-org/gtkx/pull/672).
 
 
-### 🩹 Fixes
+### Fixes
 
 - Update JavaScript and Rust dependencies and CI actions. ([6b64c78c](https://github.com/gtkx-org/gtkx/commit/6b64c78c))
 
@@ -831,7 +831,7 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 
   Original change: [#698](https://github.com/gtkx-org/gtkx/pull/698).
 
-### ⚠️  Breaking Changes
+### Breaking Changes
 
 - Consolidate Toast controls into `useToast().show()` and `useToast().dismissAll()`, with individual dismissal through the returned toast. Restrict native exports to supported operations, move the generated wrapper-retention helper to the runtime internal entrypoint, isolate testing renderer errors by root, and centralize configuration dependency tracking. Allow TODO/FIXME comments and link upstream workarounds to their removal trackers. ([6b64c78c](https://github.com/gtkx-org/gtkx/commit/6b64c78c))
 
@@ -839,7 +839,7 @@ GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers wh
 
   Original change: [#759](https://github.com/gtkx-org/gtkx/pull/759).
 
-### ❤️ Thank You
+### Thank You
 
 - Eugenio Depalo @eugeniodepalo
 

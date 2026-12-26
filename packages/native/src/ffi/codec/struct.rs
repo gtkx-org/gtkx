@@ -5,13 +5,13 @@ use super::prelude::*;
 use crate::ffi::lifecycle::{FunctionResolver, RecordConverter};
 use crate::handle::{Access, BoxedFreeFn, DeclaredType, Handle, HandleClass, TypeName};
 
-const LENT_ONLY: &str = "a plain struct declares no free function and cannot be copied byte for byte, so nothing names the function that would release it: it can only be lent (transfer none), never handed over";
+const LENT_ONLY: &str = "a plain struct declares no free function and cannot be copied byte for byte, so no function is known that would release it: it can only be lent (transfer none), never transferred";
 
-const CALL_LENT_ONLY: &str = "a plain struct lent for the duration of a call is read in place, so it cannot also be handed over";
+const CALL_LENT_ONLY: &str = "a plain struct lent for the duration of a call is read in place, so it cannot also be transferred";
 
-const CALLER_ALLOCATED_LENT_ONLY: &str = "a caller-allocated plain struct is filled into storage this side already owns, so it cannot also be handed over";
+const CALLER_ALLOCATED_LENT_ONLY: &str = "a caller-allocated plain struct is filled into storage this side already owns, so it cannot also be transferred";
 
-const SLOT_LENT_ONLY: &str = "a plain struct written into a pointer slot is stored in place, and nothing would release what the slot held, so it cannot be handed over";
+const SLOT_LENT_ONLY: &str = "a plain struct written into a pointer slot is stored in place, and nothing would release what the slot held, so it cannot be transferred";
 
 const LENT_SLOT_KEEPS_ITS_STRUCT: &str = "a plain struct lent to a callback through an inout pointer stays with the caller that lent it, so the callback can write back only that struct or null";
 
@@ -19,13 +19,13 @@ const LENT_SLOT_KEEPS_ITS_STRUCT: &str = "a plain struct lent to a callback thro
 const TYPE_INSTANCE: &str = "GTypeInstance";
 
 /// A struct's declared copy function, which duplicates an instance. A refcounted record spells the
-/// same slot as its ref function, which returns the very pointer it was handed.
+/// same slot as its ref function, which returns the very pointer it was passed.
 type StructCopyFn = unsafe extern "C" fn(*const c_void) -> *mut c_void;
 
 #[derive(Debug, Clone)]
 pub struct StructCodec {
     pub ownership: Ownership,
-    /// The name the library gives the record. A handle decoded through the codec carries it, and a
+    /// The name the library gives the record. A handle decoded through the codec has it, and a
     /// handle that declares another type does not encode. A struct without one takes any handle.
     pub type_name: Option<TypeName>,
     pub size: Option<usize>,
@@ -138,7 +138,7 @@ impl StructCodec {
         Ok(())
     }
 
-    /// A full transfer is only accepted when the struct can be released: either it names its own
+    /// A full transfer is only accepted when the struct can be released: either it declares its own
     /// free function, or it is a pointer-free block of known size this side can own outright.
     fn ensure_transfer(&self, transfer: Ownership) -> anyhow::Result<()> {
         anyhow::ensure!(
@@ -155,7 +155,7 @@ impl StructCodec {
         self.size.filter(|_| self.value_safe)
     }
 
-    /// Whether [`Self::duplicate`] can hand back a copy: a converted record, one that declares its
+    /// Whether [`Self::duplicate`] can return a copy: a converted record, one that declares its
     /// copy and free functions, or one whose layout makes a byte copy sound.
     pub(crate) fn is_duplicable(&self) -> bool {
         self.copy_converter.is_some()
@@ -163,7 +163,7 @@ impl StructCodec {
             || self.copy_size().is_some()
     }
 
-    /// Hands back a pointer this side no longer owns: the declared copy function when there is
+    /// Returns a pointer this side no longer owns: the declared copy function when there is
     /// one, a byte copy when the size makes that sound, and an error when neither is available.
     fn duplicate(&self, ptr: *mut c_void) -> anyhow::Result<*mut c_void> {
         if let Some(converter) = &self.copy_converter {
@@ -182,7 +182,7 @@ impl StructCodec {
         }
     }
 
-    /// The function that releases what [`Self::duplicate`] hands back: the declared free function
+    /// The function that releases what [`Self::duplicate`] returns: the declared free function
     /// for a converted or declared copy, `g_free` for a byte copy, and an error where no copy can
     /// be made.
     pub(crate) fn copy_free_fn(&self) -> anyhow::Result<BoxedFreeFn> {
@@ -201,7 +201,7 @@ impl StructCodec {
         }
     }
 
-    /// Wraps a pointer the callee handed over, owning it through the declared free function when
+    /// Wraps a pointer the callee transferred, owning it through the declared free function when
     /// there is one and through `g_free` when only the size vouches for the allocation.
     fn take_ownership(&self, ptr: *mut c_void) -> anyhow::Result<Handle> {
         Ok(Handle::owned_struct_with_free_fn(ptr, self.free_fn()?))
@@ -263,7 +263,7 @@ impl StructCodec {
 
     /// Writes back what a callback left in the inout slot that lent it a struct. The struct stays
     /// with its lender, so writing back the same struct leaves the slot as it is and null clears
-    /// it; any other struct would hand the lender memory it does not own.
+    /// it; any other struct would give the lender memory it does not own.
     pub fn write_lent_back(slot: ffi::Slot, value: Unknown<'_>) -> anyhow::Result<()> {
         let ptr = value::handle_ptr(value, "Struct write-back")?;
         if ptr.is_null() {

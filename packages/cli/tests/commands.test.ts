@@ -192,7 +192,7 @@ describe("CLI commands", () => {
         await expect(invoke(["mcp", "init", "--cwd", project.root, "--client", "missing"])).rejects.toThrow();
     });
 
-    it("names the whole command in a nested command's usage line", () => {
+    it("prints the full command in a nested command's usage line", () => {
         using project = createProject();
         const { stdout } = runCli(project.root, ["mcp", "init", "--help"]);
         expect(stdout).toMatch(/^USAGE gtkx mcp init /m);

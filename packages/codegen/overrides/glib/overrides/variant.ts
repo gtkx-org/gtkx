@@ -16,7 +16,7 @@ type BasicValueMap<Nested> = {
     i: number;
     /** Unsigned 32-bit integer. */
     u: number;
-    /** Index into the file descriptor list a message carries. */
+    /** Index into the file descriptor list a message has. */
     h: number;
     /** Double precision floating point number. */
     d: number;

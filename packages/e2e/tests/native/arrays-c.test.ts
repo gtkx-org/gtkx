@@ -21,7 +21,7 @@ test("variable-length int arrays pass with the length in any position", () => {
     Regress.testArrayStaticInInt([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
-test("a length-bounded array annotated zero-terminated carries its terminator", () => {
+test("a length-bounded array annotated zero-terminated has its terminator", () => {
     const ints = [-1, 0, 1, 2];
 
     for (let round = 0; round < 64; round += 1) {

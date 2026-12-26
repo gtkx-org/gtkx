@@ -13,7 +13,7 @@ fn find_key(handle: Unknown<'_>, owned: bool) -> Result<Option<i64>> {
 
 /// Returns the key of the fundamental instance the handle owns a reference to, or null for a
 /// borrowed handle, an ended borrow or another handle kind. Native assigns the key in sequence to
-/// each instance an owned handle names and never reuses it, so it names the instance only while
+/// each instance an owned handle references and never reuses it, so it identifies the instance only while
 /// that instance remains alive, which the owned handle ensures for a cached wrapper's lifetime.
 #[napi(catch_unwind)]
 pub fn find_owned_fundamental_key(

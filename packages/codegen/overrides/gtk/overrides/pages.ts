@@ -9,8 +9,8 @@ type PagesOwner = {
 };
 
 /**
- * Keeps each object of a class that hands out a list model of its pages allocated until every pages model it handed
- * out is finalized, whichever way the model was read.
+ * Keeps each object of a class that returns a list model of its pages allocated until every pages model it returned
+ * is finalized, whichever way the model was read.
  *
  * @internal
  */
@@ -50,7 +50,7 @@ function keepPagesOwner(prototype: PagesOwner): void {
     Object.defineProperty(prototype, propertyReadComplete, { value: completePropertyRead });
 }
 
-/* These widgets expect each pages model they hand out to be finalized before the widget itself, an order garbage
+/* These widgets expect each pages model they return to be finalized before the widget itself, an order garbage
  * collection does not keep.
  */
 for (const { prototype } of [Assistant, Notebook, Stack]) {

@@ -57,7 +57,7 @@ export const SearchPane = () => {
 - Object properties that accept elements can be expressed as JSX, with GTKX managing their lifetime.
 - Removing a prop gives its property the default the property declares, unless the prop's reference says that it keeps its last value. With the `v3ControlledRestore` future flag, a [controlled prop](/guide/controlled-props) keeps the widget's value instead.
 
-Handlers don't report what GTKX writes for you. Writing a prop doesn't call that property's `onNotifyX` handler, and signal handlers such as `onChanged`, `onRowSelected` or `onClosePage` stay quiet while a commit changes props or children.
+Handlers don't report what GTKX writes for you. Writing a prop doesn't call that property's `onNotifyX` handler, and signal handlers such as `onChanged`, `onRowSelected` or `onClosePage` don't run while a commit changes props or children.
 
 <span id="editable-text-and-default-values"></span>The user changes some properties too, such as the text of an entry. [Controlled Props](/guide/controlled-props) shows how your app keeps such a value or gives it a start.
 

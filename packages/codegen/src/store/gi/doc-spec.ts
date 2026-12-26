@@ -22,7 +22,7 @@ type DocumentedNode = { doc: string | undefined; annotations: GirAnnotations };
 
 const WHITESPACE_RUN_PATTERN = /\s+/g;
 const SELF_PARAM_DOC = "The instance the signal was emitted on.";
-const THROWS_TEXT = "A `GLib.Error` carrying the failing operation's domain, code, and message.";
+const THROWS_TEXT = "A `GLib.Error` with the failing operation's domain, code, and message.";
 const UNREADABLE_NOTIFY_DEPRECATION = {
     since: "2.5",
     doc: "GObject never emits `notify` for this property, because it cannot be read. It will be removed in 3.0.",

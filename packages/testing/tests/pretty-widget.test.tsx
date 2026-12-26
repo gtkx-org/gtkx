@@ -67,7 +67,7 @@ describe("prettyWidget", () => {
         expect(dump).not.toContain("< ");
     });
 
-    it("names an instance wrapped as a class carrying no GType after that class", async () => {
+    it("names an instance wrapped as a class with no GType after that class", async () => {
         await render(<GtkButton label="Wrapped" />);
         const button = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Wrapped" });
         const dump = prettyWidget(wrapAs(button, UnregisteredButton), { shouldHighlight: false });

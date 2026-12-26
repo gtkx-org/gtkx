@@ -189,7 +189,7 @@ type Implementation<Description extends InterfaceDescription, Flags> = Implement
  * of them: its `get()` returns a duplicate and leaves the original open until the message is garbage collected.
  *
  * A method returns its `out` arguments, or a promise of them: nothing, the one value, or an array of them. When they
- * carry file descriptors (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. The descriptors in
+ * have file descriptors (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. The descriptors in
  * the list stay open until it is garbage collected; under `future.v3ClosedReplyDescriptors` they close once the reply is
  * sent, so return a new list from each call. Each readable property is read from the object, and each writable one is
  * assigned its unpacked value. The arrays it returns or holds are `readonly` when `Flags`, the project's `future` flags
@@ -249,7 +249,7 @@ type Exported<Description extends InterfaceDescription, Replacement> = {
      * Emits `org.freedesktop.DBus.Properties.PropertiesChanged` with the property's current value, read from the
      * implementation, so clients update their cached copy. When the XML sets the annotation
      * `org.freedesktop.DBus.Property.EmitsChangedSignal` to `invalidates` on the property, or on the interface and not
-     * on the property, the signal only names the property, and clients drop their cached copy.
+     * on the property, the signal only identifies the property, and clients drop their cached copy.
      *
      * @param name the property's name
      * @throws An `Error` when the interface declares no such property, and a `TypeError` when its value does not fit its
@@ -260,7 +260,7 @@ type Exported<Description extends InterfaceDescription, Replacement> = {
      * Replaces the implementation and emits one `org.freedesktop.DBus.Properties.PropertiesChanged` for the readable
      * properties whose values differ from those last reported to clients, or from those of the implementation it
      * replaces at the first call. It emits nothing when no value differs, and an array with equal items does not
-     * differ. The signal only names a property whose `org.freedesktop.DBus.Property.EmitsChangedSignal` annotation is
+     * differ. The signal only identifies a property whose `org.freedesktop.DBus.Property.EmitsChangedSignal` annotation is
      * `invalidates`, and leaves out one whose annotation is `const` or `false`. Since GTKX 2.10.
      *
      * @param implementation the object that implements the interface from now on
@@ -814,7 +814,7 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  *
  * Each D-Bus method becomes a method that takes the `in` arguments, packed with their signature, and an optional
  * {@link DBusCallOptions}, and resolves with the `out` arguments unpacked as `GLib.Variant.deepUnpack()` unpacks
- * them: nothing, the one value, or an array of them. When they carry file descriptors (`h`), it resolves with the value
+ * them: nothing, the one value, or an array of them. When they have file descriptors (`h`), it resolves with the value
  * and the `Gio.UnixFDList` that holds them. Take them with the list's `stealFds()` and close each of them: its `get()`
  * returns a duplicate and leaves the original open until the list is garbage collected. A failed call rejects with a
  * `GLib.Error`, whose D-Bus error name `Gio.DBusError.getRemoteError()` reads, and a reply whose type the XML does not

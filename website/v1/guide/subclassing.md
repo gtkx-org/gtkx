@@ -64,7 +64,7 @@ ParamSpec flags control native reads, writes and construction. Use the generated
 
 ### Overriding an inherited property
 
-Use `paramSpecOverride("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. `Source` can be its generated class, interface, or GType. Implemented interface properties are overridden automatically; an explicit spec is useful when supplying custom accessors.
+Use `paramSpecOverride("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. `Source` can be its generated class, interface, or GType. Implemented interface properties are overridden automatically; an explicit spec is needed only to supply custom accessors.
 
 ### Inspecting a ParamSpec
 
@@ -76,7 +76,7 @@ Pass an instance or ref to `useProperty(ref, "tag")` to subscribe to a registere
 
 ## Declaring signals
 
-The `signals` option registers custom signals. Each entry names its parameter GTypes and, when needed, its return GType. Use the returned class so GTKX's signal helpers recognize the declared names. Custom JSX components should include their signal handler props in their prop type.
+The `signals` option registers custom signals. Each entry gives its parameter GTypes and, when needed, its return GType. Use the returned class so GTKX's signal helpers recognize the declared names. Custom JSX components should include their signal handler props in their prop type.
 
 Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See the [JSX prop model](/v1/guide/configuration-and-codegen#the-jsx-prop-model) for handler props and the [`registerClass` reference](/v1/reference/@gtkx/runtime/functions/registerClass) for signal options.
 

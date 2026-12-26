@@ -3,7 +3,7 @@ import type { FutureTypes } from "./future-types.js";
 import type { Dashed } from "./property-types.js";
 import type { TypedEnum } from "./type.js";
 
-/** The value a signal carries for a parameter declared with the GType, class or enumeration `TType`. */
+/** The value a signal passes for a parameter declared with the GType, class or enumeration `TType`. */
 type SignalValue<TType> =
     TType extends AnyClass<infer TInstance>
         ? TInstance
@@ -13,7 +13,7 @@ type SignalValue<TType> =
             ? Exclude<TValue, undefined>
             : unknown;
 
-/** The values that a signal declared with `TSpec` carries, from its `paramTypes`. */
+/** The values that a signal declared with `TSpec` passes, from its `paramTypes`. */
 type SignalValues<TSpec> = "paramTypes" extends keyof TSpec
     ? TSpec extends { paramTypes?: infer TTypes extends unknown[] }
         ? { [I in keyof TTypes]: SignalValue<TTypes[I]> }

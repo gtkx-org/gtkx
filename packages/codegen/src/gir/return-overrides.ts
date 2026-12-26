@@ -2,7 +2,7 @@ import type { GirEnum } from "./enum.js";
 import type { GirNamespace } from "./namespace.js";
 import type { GirParameter } from "./parameter.js";
 
-/* GIR records no enumeration member that means "carry on". A callback that GTKX cannot run, such as one
+/* GIR records no enumeration member that means "continue". A callback that GTKX cannot run, such as one
  * skipped on another thread while the main thread is blocked, returns zero, except for these
  * enumerations, whose zero member destroys data and which return the listed member instead.
  */
@@ -33,11 +33,11 @@ const FALLBACK_FUNCTIONS: Map<string, string> = new Map([
     ["GLib.LogFunc", "g_log_default_handler"],
 ]);
 
-/* GIR records no parameter that a callback returns to mean "carry on". A callback of these types that GTKX cannot run
+/* GIR records no parameter that a callback returns to mean "continue". A callback of these types that GTKX cannot run
  * returns the listed parameter, with the ownership it was passed with, instead of null.
  */
 const FALLBACK_ARGUMENTS: Map<string, string> = new Map([
-    /* GDBus drops a message whose filter returns null, and carries on with the message a filter returns. */
+    /* GDBus drops a message whose filter returns null, and continues with the message a filter returns. */
     ["Gio.DBusMessageFilterFunction", "message"],
 ]);
 
@@ -56,7 +56,7 @@ const USER_DATA_IGNORED: Set<string> = new Set(["g_log_default_handler"]);
  * member their C functions report failure with instead.
  */
 const ERROR_RETURN_OVERRIDES: Map<string, string> = new Map([
-    /* G_TLS_INTERACTION_UNHANDLED lets the TLS operation carry on as if no interaction were implemented. */
+    /* G_TLS_INTERACTION_UNHANDLED lets the TLS operation continue as if no interaction were implemented. */
     ["GTlsInteractionResult", "G_TLS_INTERACTION_FAILED"],
     /* No flag at all means the certificate chain was found valid. */
     ["GTlsCertificateFlags", "G_TLS_CERTIFICATE_GENERIC_ERROR"],

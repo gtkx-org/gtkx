@@ -193,7 +193,7 @@ test("a callback receives a handle of the name its type declares and must return
     expect(refuses(() => GtkxNames.sourceRefs(() => GtkxNames.ticketLend()))).toBe(true);
 });
 
-test("a signal hands its handler a handle of the name its type declares and refuses another on emission", () => {
+test("a signal gives its handler a handle of the name its type declares and refuses another on emission", () => {
     const emitter = GtkxNames.Emitter.new();
     const outcomes: boolean[] = [];
     const id = emitter.connect("handed", (token) => {

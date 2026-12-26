@@ -25,7 +25,7 @@ test("annotation list and hash ownership preserves object identity", () => {
     expect(object.method()).toBe(1);
 });
 
-test("call.return gslist<object> container: the list C hands over borrows its object, which is released", async () => {
+test("call.return gslist<object> container: the list C transfers borrows its object, which is released", async () => {
     await expectReleased(() => {
         const object = new Regress.AnnotationObject({});
         expect(object.getObjects()).toEqual([object]);
@@ -439,7 +439,7 @@ test("foreign Cairo matrices and font outputs expose their native values", () =>
     expect(Regress.testCairoScaledFontFullReturn(context).status()).toBe(Cairo.Status.SUCCESS);
 });
 
-test("native signals carry foreign records and return complete 64-bit values", () => {
+test("native signals pass foreign records and return complete 64-bit values", () => {
     const object = new Regress.TestObj({});
     const contexts: Cairo.Context[] = [];
     object.connect("sig-with-foreign-struct", (context) => {

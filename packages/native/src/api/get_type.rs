@@ -36,7 +36,7 @@ fn is_a(type_: glib::ffi::GType, ancestor: glib::ffi::GType) -> bool {
     unsafe { gobject_ffi::g_type_is_a(type_, ancestor) != 0 }
 }
 
-/// Reads the type tag of a fundamental instance, which only the instantiatable fundamentals carry:
+/// Reads the type tag of a fundamental instance, which only the instantiatable fundamentals have:
 /// `GtkExpression` and `GskRenderNode` begin with a `GTypeInstance`, while `GVariant` does not, so
 /// `declared_type` decides whether there is a tag to read at all. A tag that does not descend from
 /// the declared type is discarded rather than trusted.
@@ -58,8 +58,8 @@ fn fundamental_type(handle: &Handle, declared: glib::ffi::GType) -> glib::ffi::G
     type_
 }
 
-/// Returns the `GType` of the instance `handle` references, or 0 when it carries no type tag.
-/// A `GObject` always carries one. A fundamental instance carries one only when the type the
+/// Returns the `GType` of the instance `handle` references, or 0 when it has no type tag.
+/// A `GObject` always has one. A fundamental instance has one only when the type the
 /// binding declares, passed as `declaredType`, is instantiatable. Throws when the handle has ended.
 #[napi(catch_unwind)]
 pub fn get_type(

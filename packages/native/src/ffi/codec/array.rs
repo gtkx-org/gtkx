@@ -25,8 +25,8 @@ mod ptr_array;
 mod sized;
 mod strings;
 
-/// The fewest numbers or strings an array needs for handing them to the runtime in one buffer to
-/// cost less than handing it each of them.
+/// The fewest numbers or strings an array needs for passing them to the runtime in one buffer to
+/// cost less than giving it each of them.
 const PACKED_ARRAY_MIN_LEN: usize = 8;
 
 #[derive(Debug, Clone)]
@@ -88,7 +88,7 @@ impl ArrayCodec {
 
     /// Marks a length-bounded array whose GIR also declares `zero-terminated=1`. The callee takes
     /// its count from the length argument but may still walk to the terminating zero element, so
-    /// the encoded buffer carries one zero element past the declared length.
+    /// the encoded buffer has one zero element past the declared length.
     #[must_use]
     pub fn zero_terminated(mut self) -> Self {
         self.zero_terminated = true;
@@ -162,7 +162,7 @@ impl ArrayCodec {
         )
     }
 
-    /// Allocates the empty container a caller-allocated output hands the callee to grow.
+    /// Allocates the empty container a caller-allocated output passes the callee to grow.
     pub(crate) fn encode_empty(&self, env: Env) -> anyhow::Result<ffi::Stash> {
         self.container.encode_empty(self, env)
     }
@@ -980,7 +980,7 @@ impl ArrayCodec {
         build_js_array(env, values?)
     }
 
-    /// Decodes the elements `items` point to, handing strings of text to the runtime as one text
+    /// Decodes the elements `items` point to, passing strings of text to the runtime as one text
     /// that holds them separated by NULs when there are enough of them and none is null.
     fn decode_ptr_items<'e>(
         &self,
@@ -1047,7 +1047,7 @@ impl ArrayCodec {
         );
         if self.zero_terminated || view.length() == 0 {
             // The terminator cannot be written into the JavaScript buffer, so a zero-terminated
-            // array always hands the callee a copy carrying one zero element past the view.
+            // array always gives the callee a copy with one zero element past the view.
             return Ok(ffi::Stash::Storage(terminated_view_storage(view)));
         }
         match encoding {

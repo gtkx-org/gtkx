@@ -67,7 +67,7 @@ The note screen looks up the note named in the route and opens it in the editor:
 
 <<< @/figures/tutorial/the-note-editor/src/screens/note-screen.tsx [src/screens/note-screen.tsx]
 
-`key={name}` gives each note its own editor: without it, the editor would keep showing the first note's text after another one is opened. A route that names a note the folder doesn't have shows a status page instead.
+`key={name}` gives each note its own editor: without it, the editor would keep showing the first note's text after another one is opened. A route for a note the folder doesn't have shows a status page instead.
 
 ## Run it
 

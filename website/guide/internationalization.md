@@ -127,7 +127,7 @@ The locale must be installed: `locale -a` lists it.
 
 ## Test translations
 
-The [Vitest plugin](/guide/testing) does not compile catalogs, so tests render source text whatever the locale. To check translations, run those tests in their own configuration: gettext reads the locale when the process starts, so the configuration sets it for its workers, and `localeDir` points the plugin at catalogs that `gtkx build` compiled:
+The [Vitest plugin](/guide/testing) does not compile catalogs, so tests render source text whatever the locale. To check translations, run those tests in their own configuration: gettext reads the locale when the process starts, so the configuration sets it for its workers, and `localeDir` gives the plugin the catalogs that `gtkx build` compiled:
 
 ```ts [vitest.i18n.config.ts]
 import gtkx from "@gtkx/cli/vitest-plugin";

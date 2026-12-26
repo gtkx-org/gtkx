@@ -53,7 +53,7 @@ const PICKS: Pick[] = [
         image: "/figures/tutorial-packaging",
         width: 720,
         height: 480,
-        caption: "The About dialog shows the icon, name, and version the packages carry.",
+        caption: "The About dialog shows the icon, name, and version that the packages include.",
         alt: "The Notes window with the About dialog open: the yellow Notes icon with a Markdown heading mark, the name Notes, the developer GTKX, the version 1.0.0, and Details and Report an Issue rows.",
     },
 ];

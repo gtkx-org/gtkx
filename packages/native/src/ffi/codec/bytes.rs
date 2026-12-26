@@ -181,7 +181,7 @@ pub struct BytesCodec {
 }
 
 impl BytesCodec {
-    /// Hands `bytes` to JavaScript, through the text buffer when they are text.
+    /// Passes `bytes` to JavaScript, through the text buffer when they are text.
     pub(crate) fn to_js<'e>(&self, env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
         if self.is_text {
             value::text::to_js(env, bytes)

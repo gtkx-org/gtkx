@@ -28,7 +28,7 @@ GTKX 1.6 let applications adopt 2.0 behaviors independently. In 2.0 they are unc
 
 The corresponding `future` block is no longer part of the configuration. Flags left at `true` are temporarily accepted as ignored migration residue and produce a warning; `false` cannot be honored because the old behavior no longer exists. Remove the block and any retired IDs under `deprecations.silence`.
 
-The library list now names only what an application needs in addition to GTK and Adwaita:
+The library list now has only what an application needs in addition to GTK and Adwaita:
 
 ```ts
 import { defineConfig } from "@gtkx/config";
@@ -43,11 +43,11 @@ The `"*"` wildcard is removed, and explicitly listing either default library is 
 
 ## Less compatibility code, less generated code
 
-The compatibility removals announced during 1.x are now complete. Generated GObjects use `on` and `off` instead of the DOM-shaped `addEventListener` and `removeEventListener` aliases. `Gdk.RGBA` and the Graphene value types use their constructors and native initialization methods instead of GTKX-only `create` helpers. `GObject.buildValue` is gone, Cairo comes from `@gtkx/cairo`, and animation components use the callable `animated(GtkLabel)` form.
+The compatibility removals announced during 1.x are now complete. Generated GObjects use `on` and `off` instead of the DOM-style `addEventListener` and `removeEventListener` aliases. `Gdk.RGBA` and the Graphene value types use their constructors and native initialization methods instead of GTKX-only `create` helpers. `GObject.buildValue` is gone, Cairo comes from `@gtkx/cairo`, and animation components use the callable `animated(GtkLabel)` form.
 
 Codegen now uses the tree-shakeable store by default. Importing a JSX element, class, or signature retains the definitions it needs; unused bindings can leave the production bundle. The bare `@gtkx/jsx` entry point is removed, so JSX elements come from namespace subpaths such as `@gtkx/jsx/gtk` and `@gtkx/jsx/adw`. A side-effect-only generated import no longer retains every class. Code that resolves a generated type by name must import that class so it registers. Check the production build as well as development and tests, which use an unbundled store.
 
-Resource handling follows the same principle. The global `#data/` map and its compatibility transform are gone. An import now states both where an asset lives and what the build should produce:
+Resource handling follows the same principle. The global `#data/` map and its compatibility transform are gone. An import now states both where an asset is and what the build should produce:
 
 ```ts
 import icon from "../data/tasks.svg?icon";
@@ -85,6 +85,6 @@ For an existing project, update every installed GTKX package together:
 npm install @gtkx/cli@beta @gtkx/react@beta
 ```
 
-Add the other `@gtkx/*` packages your application uses to that command. Then remove obsolete future flags, run `gtkx codegen --force`, run `tsc --noEmit` and `gtkx build`, and inspect the running application. The [upgrade guide](/guide/upgrading-to-2) covers the return shapes, resource imports, internationalization changes, and removed names.
+Add the other `@gtkx/*` packages your application uses to that command. Then remove obsolete future flags, run `gtkx codegen --force`, run `tsc --noEmit` and `gtkx build`, and inspect the running application. The [upgrade guide](/guide/upgrading-to-2) covers the return types, resource imports, internationalization changes, and removed names.
 
 Report migration failures and native behavior that differs from 1.6 with its future flags enabled through the [issue tracker](https://github.com/gtkx-org/gtkx/issues).

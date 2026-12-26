@@ -134,7 +134,7 @@ Click an unfilled star. Its icon fills in. Click it again to clear it.
 
 Click the trash button on a row. The row leaves the list. The task remains in the store with `deleted: true`.
 
-Now quit and start the app again. The seeded tasks return with their original values: this chapter's changes still live only in memory.
+Now quit and start the app again. The seeded tasks return with their original values: this chapter's changes are still only in memory.
 
 ## Next
 

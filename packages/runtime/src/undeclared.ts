@@ -14,7 +14,7 @@ type UndeclaredName = string & { readonly [undeclaredName]: true };
  * error.
  *
  * GObject looks the name up on the instance when it is used, and the call throws when the instance has no such
- * property or signal. What a marked name reads or hands a handler is typed `unknown`. A property's value is converted
+ * property or signal. What a marked name reads or gives a handler is typed `unknown`. A property's value is converted
  * as its `GObject.ParamSpec` says. A handler of a signal no generated class describes receives each argument as
  * `GObject.Value` reads it, whether or not `future.v3SignalHandlerArguments` is set, and an emission takes one value
  * for each of the signal's parameters.

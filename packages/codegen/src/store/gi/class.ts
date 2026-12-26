@@ -424,7 +424,7 @@ const appendClassStructRegistration = (context: ModuleContext, klass: GirClass, 
 /**
  * Types the class struct `classInit` receives for a subclass as the struct the class registers with every one its
  * ancestors register, as `registerClass` composes them. A class that registers none and implements an interface
- * restates its parent's, which takes precedence over the one the interface's prerequisite carries.
+ * restates its parent's, which takes precedence over the one the interface's prerequisite has.
  */
 const appendClassStructDeclaration = (
     context: ModuleContext,
@@ -458,7 +458,7 @@ const appendClassStructDeclaration = (
 /**
  * Types an instance with the slots that keep `registerClass` from accepting a subclass. GIR does not say whether a
  * library's own subclass fills them, so each states that it has none, which takes precedence over what the prerequisite
- * of an interface carries, and `registerClass` finds out.
+ * of an interface has, and `registerClass` finds out.
  */
 const appendUnfillableSlotDeclaration = (context: ModuleContext, klass: GirClass, className: string): void => {
     const [own = [], ...inherited] = Array.from(

@@ -72,7 +72,7 @@ impl HashTableEntryCodec {
                 "A 32-bit float cannot be a GHashTable key: GLib has no hash function that reads a gfloat"
             ),
             Self::BigInt(kind) if !kind.is_direct_word() => bail!(
-                "A 64-bit integer cannot be a GHashTable key: g_int64_hash dereferences every key the table is handed, including the ones the callee passes beside it, and only the entries encoded here are boxed"
+                "A 64-bit integer cannot be a GHashTable key: g_int64_hash dereferences every key the table is passed, including the ones the callee passes beside it, and only the entries encoded here are boxed"
             ),
             Self::Integer(_) | Self::BigInt(_) | Self::Handle(_) | Self::PtrArray(_) => Ok((
                 Some(glib::ffi::g_direct_hash),

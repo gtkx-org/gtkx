@@ -23,7 +23,7 @@ type PrettyWidgetOptions = {
     getId?: WidgetIdResolver;
     /** Stops descending past this depth, replacing deeper children with a summary line. */
     maxDepth?: number;
-    /** Forwarded to pretty-format, which does the printing; `indent` and `min` shape the layout. */
+    /** Forwarded to pretty-format, which does the printing; `indent` and `min` control the layout. */
     prettyFormatOptions?: PrettyFormatOptions;
 };
 

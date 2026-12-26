@@ -292,12 +292,12 @@ fn execute_call_inner<'e>(
     Ok(return_value)
 }
 
-/// Hands C the callbacks a call has returned from, which C may keep past it.
+/// Gives C the callbacks a call has returned from, which C may keep past it.
 ///
 /// After a call that fails with a `GError`, a callback that runs once and has not run is dropped,
 /// and a later call from C does nothing: the JavaScript function and what it captures are
 /// released, while the native record C was given stays alive and inert for the life of the
-/// process. Such a call returns the callback's fallback value, releases the arguments C hands it
+/// process. Such a call returns the callback's fallback value, releases the arguments C gives it
 /// ownership of, and sets no output, as a call GTKX cannot run does.
 fn commit_pending_transfers(
     completion: Option<&AsyncCompletion>,
@@ -505,7 +505,7 @@ fn keep_received_alive(
     Ok(())
 }
 
-/// Hands the release of a struct the callee filled in storage the caller allocated to the struct's
+/// Passes the release of a struct the callee filled in storage the caller allocated to the struct's
 /// free function, which also frees what the callee stored in it, as `gst_rtsp_transport_parse`
 /// stores copies of strings.
 fn release_filled_storage(codec: &Codec, value: Unknown<'_>) -> anyhow::Result<()> {
