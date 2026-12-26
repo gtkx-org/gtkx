@@ -90,9 +90,9 @@ To confirm before closing, for example when there are unsaved changes, set `canC
 <<< @/figures/guide/modals-rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 
 <figure class="result">
-    <img class="result-light" src="/figures/guide-modals-rename-dialog-light.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename highlighted." />
-    <img class="result-dark" src="/figures/guide-modals-rename-dialog-dark.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename highlighted." />
-    <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response.</figcaption>
+    <img class="result-light" src="/figures/guide-modals-rename-dialog-light.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename in a faded blue." />
+    <img class="result-dark" src="/figures/guide-modals-rename-dialog-dark.png" width="480" height="360" loading="lazy" alt="A window titled Lists, dimmed behind an alert dialog with the heading Rename, the body Pick a new name for this list., an empty List name entry, and Cancel and Rename buttons, Rename in a faded blue." />
+    <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response, which is disabled until the user types a name.</figcaption>
 </figure>
 
 ## Popovers
