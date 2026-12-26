@@ -249,4 +249,4 @@ function gtkxNative(root: string, glitterDirs: string[], usesGlitter: boolean): 
     };
 }
 
-export { addonAdvice, bundledAddonMessage, GLITTER_DIRNAME, gtkxNative };
+export { addonAdvice, bundledAddonMessage, GLITTER_DIRNAME, GLITTER_LOADER_PATH, gtkxNative };

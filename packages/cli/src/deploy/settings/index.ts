@@ -186,10 +186,10 @@ const resolveDeploySettings = async (request: SettingsRequest): Promise<DeploySe
         ...identitySlice(core),
         ...metadataSlice(request.root, core),
         ...desktopSlice(deploy),
-        extraFiles: resolveExtraFiles(request.root, deploy.extraFiles),
+        extraFiles: resolveExtraFiles(request.root, glitter, deploy.extraFiles),
         packageFiles: {
-            deb: resolveExtraFiles(request.root, deploy.deb?.extraFiles),
-            rpm: resolveExtraFiles(request.root, deploy.rpm?.extraFiles),
+            deb: resolveExtraFiles(request.root, glitter, deploy.deb?.extraFiles),
+            rpm: resolveExtraFiles(request.root, glitter, deploy.rpm?.extraFiles),
         },
         versions: core.versions,
         arch: resolveArch(request.arch),

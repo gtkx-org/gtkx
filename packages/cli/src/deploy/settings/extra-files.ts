@@ -3,6 +3,7 @@ import { type Stats, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
 import type { DeployConfig, DeployExtraFile } from "../types.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
+import { glitterCopies, type GlitterRelease, isGlitterIntrospection } from "../glitter.js";
 
 type ExtraFiles = NonNullable<DeployConfig["extraFiles"]>;
 type ExtraFileEntry = NonNullable<ExtraFiles[string]>;
@@ -49,9 +50,17 @@ const resolveExtraFile = (destination: string, entry: ExtraFileEntry): DeployExt
     return { destination: normalizedDestination, source: entry.source, mode };
 };
 
-const resolveExtraFiles = (root: string, extraFiles: ExtraFiles = {}): DeployExtraFile[] =>
-    Object.entries(extraFiles).flatMap(([destination, entry]) =>
+/** Lists the files that `extraFiles` installs, without the GIR files and typelibs of a helper command's Glitter. */
+const resolveExtraFiles = (root: string, glitter: GlitterRelease[], extraFiles: ExtraFiles = {}): DeployExtraFile[] => {
+    const files = Object.entries(extraFiles).flatMap(([destination, entry]) =>
         expandExtraFile(root, resolveExtraFile(destination, entry)),
     );
+    const copies = glitterCopies(
+        glitter,
+        files.map((file) => file.destination),
+    );
+
+    return files.filter((file) => !isGlitterIntrospection(copies, file.destination));
+};
 
 export { resolveExtraFiles };

@@ -186,6 +186,44 @@ const packageDepends = async (
     return { deb: depends("deb"), rpm: depends("rpm"), output };
 };
 
+/**
+ * Deploys an app with a helper command that `gtkx build --out` wrote, so that each carries a copy of Glitter. The RPM
+ * package also holds the helper outside its prefix, and the helper brings a library of its own.
+ */
+const deployHelperCommand = async (): Promise<{ root: string; build: string; output: string }> => {
+    const project = createProject({
+        applicationIcon: "icon.svg",
+        libraries: ["GtkSource-5"],
+        future: { v3UseGlitter: true },
+        deploy: {
+            name: "CLI Example",
+            summary: "Exercises the deployment command",
+            categories: ["Utility"],
+            description: ["An example application used to exercise real deployment output."],
+            developer: { name: "GTKX", email: "hello@gtkx.dev" },
+            license: "MIT",
+            node: { source: "host", shouldStrip: false },
+            extraFiles: { "lib/cli-example-report": "dist-report" },
+            rpm: { extraFiles: { "/opt/cli-example-audit": "dist-report" } },
+        },
+    });
+    onTestFinished(() => {
+        project[Symbol.dispose]();
+    });
+    linkWorkspaceBindings(project.root);
+    project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+    project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+    project.write(
+        "src/report.ts",
+        'import * as GLib from "@gtkx/gi/glib"; process.stdout.write(String(GLib.getMonotonicTime()));',
+    );
+    await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
+    compileLinked(join(project.root, "dist-report"), "libstudio-report.so.1", ["libstudio-usb.so.1"]);
+    const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+
+    return { root: project.root, build: join(project.root, "build", process.arch), output };
+};
+
 describe("gtkx deploy", () => {
     it("writes deployment manifests and stages a real built application", async () => {
         using project = createProject({
@@ -949,6 +987,48 @@ describe("gtkx deploy", () => {
         }
     });
 
+    it("requires nothing more for a helper command's own copy of Glitter under future.v3UseGlitter", async () => {
+        const { build, output } = await deployHelperCommand();
+        const { depends } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as { depends: string[] };
+
+        expect(existsSync(join(build, "stage/lib/cli-example-report/glitter/lib/libgtk-4.so.1"))).toBe(true);
+        expect(depends.filter((entry) => /gst|studio/.test(entry))).toEqual(["libstudio-usb.so.1()(64bit)"]);
+        expect(output).toContain("lib/cli-example-report/libstudio-report.so.1 (libstudio-usb.so.1)");
+        expect(output).not.toContain("lib/cli-example-report/glitter");
+    });
+
+    it("names in each package's notices every copy of Glitter that it holds", async () => {
+        const { build } = await deployHelperCommand();
+        const copies = (notices: string) =>
+            (readFileSync(join(build, "overlay", notices), "utf8").match(/^Files: .*\/glitter\/\*$/gm) ?? [])
+                .flatMap((line) => line.slice("Files: ".length).split(", "))
+                .toSorted();
+        const everywhere = ["lib/cli-example-report/glitter/*", "lib/cli-example/glitter/*"];
+
+        expect(copies("deb/share/doc/cli-example/copyright")).toEqual(everywhere);
+        expect(copies("rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual([
+            "/opt/cli-example-audit/glitter/*",
+            ...everywhere,
+        ]);
+        expect(copies("appimage/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual(everywhere);
+        expect(copies("flatpak/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual(everywhere);
+    });
+
+    it("leaves the GIR files and typelibs of Glitter out of a helper command's copy as out of the app's", async () => {
+        const { root, build } = await deployHelperCommand();
+        const filesIn = (directory: string) => readdirSync(directory, { recursive: true, encoding: "utf8" });
+        const introspection = (paths: string[]) => paths.filter((path) => /\.(?:gir|typelib)$/.test(path));
+        const { contents } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as {
+            contents: { dst: string }[];
+        };
+
+        expect(introspection(filesIn(join(root, "dist-report")))).not.toEqual([]);
+        expect(filesIn(join(build, "stage/lib/cli-example-report/glitter")).toSorted()).toEqual(
+            filesIn(join(build, "stage/lib/cli-example/glitter")).toSorted(),
+        );
+        expect(introspection(contents.map((content) => content.dst))).toEqual([]);
+    });
+
     it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
         const depends = await packageDepends({
             Path: installedLibrary("libgio-2.0.so.0"),
@@ -1214,6 +1294,7 @@ export const cards = (count: number) =>
                 homepage: "https://gtkx.dev",
                 releases: [{ version: "1.0.0", date: "2026-12-23" }],
                 contentRating: {},
+                extraFiles: { "lib/cli-example-report": "dist-report" },
                 flatpak: {
                     mode: "source",
                     source: { url: "https://example.org/cli-example.git", commit: "0".repeat(40) },
@@ -1229,6 +1310,9 @@ export const cards = (count: number) =>
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         const deploy = (...args: string[]) =>
             invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak", ...args]);
+        for (const file of ["glitter.node", "lib/libgtk-4.so.1", "share/gir-1.0/GtkSource-5.gir"]) {
+            project.write(`dist-report/glitter/${file}`, "");
+        }
         await installRuntime(installation.path, "org.gtkx.Platform", []);
         expect(await deploy()).not.toContain("GtkSource-5");
 
@@ -1252,6 +1336,9 @@ export const cards = (count: number) =>
             expect.objectContaining({ name: "cli-example", "build-options": buildOptions }),
         ]);
         expect(JSON.stringify(manifest.modules)).toContain("lib/libgtksourceview-5.so.0*");
+        expect(JSON.stringify(manifest.modules)).toContain("Files: lib/cli-example-report/glitter/*");
+        expect(JSON.stringify(manifest.modules)).toContain("dist-report/glitter/lib/libgtk-4.so.1");
+        expect(JSON.stringify(manifest.modules)).not.toContain("dist-report/glitter/share/gir-1.0");
         expect(manifest.cleanup).toEqual(
             expect.arrayContaining(["Gtk-4.0", "GtkSource-5"].map((name) => `/lib/girepository-1.0/${name}.typelib`)),
         );

@@ -1,10 +1,11 @@
 import type { Config } from "@gtkx/config";
 import { resolveGlitterDirs, resolveGlitterLibraries } from "@gtkx/config/internal";
-import { sortStrings } from "@gtkx/utils";
+import { isPathWithin, sortStrings } from "@gtkx/utils";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { DeployArchName } from "./types.js";
+import { GLITTER_LOADER_PATH } from "../vite-plugins/native.js";
 
 type GlitterRelease = {
     dir: string;
@@ -13,6 +14,8 @@ type GlitterRelease = {
     relations: z.infer<typeof packageRelationsSchema>[];
     notices: string[];
 };
+
+const INTROSPECTION_DIRS = ["share/gir-1.0", "lib/girepository-1.0"];
 
 const relationsSchema = z.object({ depends: z.array(z.string()), recommends: z.array(z.string()) });
 const packageRelationsSchema = z.object({ deb: relationsSchema, rpm: relationsSchema });
@@ -44,4 +47,15 @@ const resolveGlitterReleases = async (
     return dirs.map((dir) => readRelease(dir, resolveGlitterLibraries(config, root)));
 };
 
-export { type GlitterRelease, resolveGlitterReleases };
+/**
+ * Lists the directories in which the files at `paths` hold a copy of Glitter: the app's own, and that of each helper
+ * command. It lists none for an app that uses the system's GTK, which has no release in `glitter`.
+ */
+const glitterCopies = (glitter: GlitterRelease[], paths: string[]): string[] =>
+    glitter.length === 0 ? [] : paths.filter((path) => path.endsWith(`/${GLITTER_LOADER_PATH}`)).map(dirname);
+
+/** Tells whether `path` is a GIR file or typelib of one of `copies` of Glitter. No packaged program loads these. */
+const isGlitterIntrospection = (copies: string[], path: string): boolean =>
+    copies.some((copy) => INTROSPECTION_DIRS.some((dir) => isPathWithin(join(copy, dir), path)));
+
+export { type GlitterRelease, glitterCopies, isGlitterIntrospection, resolveGlitterReleases };
