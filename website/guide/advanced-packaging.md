@@ -1,11 +1,11 @@
 ---
 title: "Advanced Packaging"
-description: "Run the production bundle on Bun or Deno, ship native addons, add launcher actions, and package helper commands."
+description: "Run the production bundle on Bun or Deno, ship native addons and libraries, add launcher actions, and package helper commands."
 ---
 
 # Advanced Packaging
 
-These recipes extend [Deploying](/guide/deploying) for apps that run their bundle on another runtime, load their own native addons, add launcher actions or ship a second command.
+These recipes extend [Deploying](/guide/deploying) for apps that run their bundle on another runtime, ship native addons or libraries, add launcher actions or ship a second command.
 
 ## Run with Bun or Deno
 
@@ -28,13 +28,13 @@ bun compile ./bundle.mjs --outfile my-app
 
 With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), put `dist/glitter` beside the executable, which loads GTK and libadwaita from it.
 
-Stable Bun up to 1.4.5 has no `bun compile`, and its `bun build --compile` leaves the native addon out, so that executable fails to start.
-
 The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported
 assets, the compiled [settings schemas](/guide/deploying#settings-schemas), and the application icon. An application that imports
 assets or uses settings fails to start as an executable; run its bundle instead.
 
-## Additional native addons
+## Native libraries
+
+### Additional native addons
 
 Import a prebuilt `.node` file with `?url` so GTKX includes it in the package:
 
@@ -48,17 +48,13 @@ const addon = require(addonPath) as { open(path: string): unknown };
 
 The build ships the shared libraries that the addon finds by a path relative to itself, as sharp's addon finds libvips
 in a package beside its own. Every other library that the addon links must be installed on the system:
-[Debian and RPM dependencies](/guide/deploying#debian-and-rpm-dependencies) and
-[Libraries a Flatpak needs](/guide/deploying#libraries-a-flatpak-needs) explain how each package gets it.
+[Runtime and library requirements](/guide/deploying#runtime-and-library-requirements) explains how each package gets it.
 
 Choose a prebuild matching the deployment architecture and Node.js ABI. Import the `.node` file itself, not
-the package that loads it: `gtkx build` cannot bundle a package whose entry point requires its `.node` file
-and stops with an error naming that package, and a loader that searches its original `node_modules` directory will not find that directory after bundling.
+the package that loads it.
 
-When a dependency loads an addon inside a `try` block, the build leaves the addon out with a warning. The app then runs on the package's own fallback, as with ssh2, and stops at start if the package has none, as with the loaders that napi-rs generates.
-
-For prebuilds published as one package per
-platform, such as `@node-rs/xxhash-linux-x64-gnu`, add that package as a dependency and import its `.node` file.
+For prebuilds published as one package per platform, such as `@node-rs/xxhash-linux-x64-gnu`, add that package as a
+dependency and import its `.node` file.
 
 Every package of one deployment contains the same build. When `deploy.architectures` or `--arch` selects more
 than one architecture, import a prebuild for each and load the one matching `process.arch`; GTKX does not check
@@ -80,6 +76,70 @@ Package managers treat a prebuild package for another CPU differently. pnpm inst
 `supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, also when a
 [source Flatpak](/guide/deploying#publishing-on-flathub) runs `npm ci` on another architecture, so in an npm project, copy each
 prebuild into the project and import it by path, as in the first example.
+
+### Libraries of your own
+
+To ship a library that [you build alongside the app](/guide/advanced-configuration#libraries-that-you-build-yourself),
+install it beside the bundled Node.js under the name that its GIR file records, and let the dynamic linker search that
+directory:
+
+```ts
+deploy: {
+    extraFiles: { "lib/tasks/libtasks.so.0": "builddir/libtasks.so.0" },
+    launcherEnv: { LD_LIBRARY_PATH: "$ORIGIN" },
+},
+```
+
+`tasks` is the app's `binaryName`, and the linker replaces `$ORIGIN` with the directory of the running program. The
+libraries that yours links are dependencies like any other.
+
+### Libraries a Flatpak needs
+
+The GNOME runtime ships GTK, libadwaita, GtkSourceView and WebKitGTK, but not every library that an app or its native
+addons can use. Build each one that it lacks in
+[`deploy.flatpak.modules`](/reference/@gtkx/config/index/type-aliases/DeployFlatpakOptions#modules), which takes the
+[modules of a Flatpak manifest](https://docs.flatpak.org/en/latest/manifests.html#modules):
+
+```ts
+flatpak: {
+    modules: [
+        {
+            name: "libspelling",
+            buildsystem: "meson",
+            "config-opts": ["-Ddocs=false"],
+            cleanup: ["/share/gir-1.0"],
+            sources: [
+                {
+                    type: "archive",
+                    url: "https://download.gnome.org/sources/libspelling/0.4/libspelling-0.4.11.tar.xz",
+                    sha256: "52e53ec3fba0f604cfd0931e26af7f7241a0d4f0208dd5574f43b3589f6d28b2",
+                },
+            ],
+        },
+    ],
+},
+```
+
+A [source build](/guide/deploying#publishing-on-flathub) generates the bindings from the GIR files that the modules
+install. The app does not need those files, so `cleanup` removes them from the package.
+
+### Libraries an AppImage needs
+
+Publish what an AppImage needs from the host alongside it: every library in `libraries` beyond GTK and libadwaita, those
+that a native addon links and, without Glitter, GTK and libadwaita as well. An AppImage with Glitter also needs the
+libraries below, which desktop installations have. A host without a desktop needs their packages, named here as on
+Debian:
+
+| Purpose          | Packages                                                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js          | `libgcc-s1`, `libstdc++6`                                                                                                                                                   |
+| Graphics         | `libepoxy0`, `libvulkan1`, `libegl1`, `libgles2`                                                                                                                            |
+| X11 and input    | `libx11-6`, `libxi6`, `libxext6`, `libxcursor1`, `libxdamage1`, `libxfixes3`, `libxrandr2`, `libxinerama1`, `libxrender1`, `libxcb-render0`, `libxcb-shm0`, `libxkbcommon0` |
+| Images and fonts | `libgdk-pixbuf-2.0-0`, `libpng16-16`, `libfontconfig1`, `fontconfig-config`, `shared-mime-info`                                                                             |
+| Printing, system | `libcups2`, `libmount1`, `libselinux1`, `zlib1g`                                                                                                                            |
+| Icons, settings  | `hicolor-icon-theme`, `adwaita-icon-theme`, `gsettings-desktop-schemas`                                                                                                     |
+
+Playing video also needs GStreamer 1.24 or later on the host.
 
 ## Desktop actions
 
@@ -126,26 +186,11 @@ export const App = () => {
 
 ## Files outside the prefix
 
-`deploy.extraFiles` installs files below the prefix of every target. Debian and RPM packages can also install files
-elsewhere, such as the manifest that lets a Chrome or Chromium extension talk to the application. List them by
-absolute path in the options of each target:
-
-```ts
-import { defineConfig } from "@gtkx/config";
-
-const manifest = "packaging/com.example.tasks.json";
-const extraFiles = {
-    "/etc/chromium/native-messaging-hosts/com.example.tasks.json": manifest,
-    "/etc/opt/chrome/native-messaging-hosts/com.example.tasks.json": manifest,
-};
-
-export default defineConfig({
-    applicationId: "com.example.Tasks",
-    deploy: { deb: { extraFiles }, rpm: { extraFiles } },
-});
-```
-
-Flatpak and AppImage packages contain only their prefix, so an application cannot install such a file there.
+`deploy.extraFiles` installs files below the prefix of every target. To install a file elsewhere, such as the manifest
+that lets a Chrome or Chromium extension talk to the application, use the `extraFiles` option of
+[Debian](/reference/@gtkx/config/index/type-aliases/DeployDebOptions#extrafiles) and
+[RPM](/reference/@gtkx/config/index/type-aliases/DeployRpmOptions#extrafiles) packages. Flatpak and AppImage packages
+contain only their prefix.
 
 ## Helper commands
 
