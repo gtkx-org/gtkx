@@ -6,12 +6,16 @@ import { useState } from "react";
 export const TextAtLine = ({ text, line }: { text: string; line: number }) => {
     const [view, setView] = useState<Gtk.TextView | null>(null);
 
-    useAfterLayout(view, (view) => {
-        const buffer = view.getBuffer();
-        const [, start] = buffer.getIterAtLine(line);
-        buffer.placeCursor(start);
-        view.scrollToMark(buffer.getInsert(), 0, true, 0, 0.5);
-    });
+    useAfterLayout(
+        view,
+        (view) => {
+            const buffer = view.getBuffer();
+            const [, start] = buffer.getIterAtLine(line);
+            buffer.placeCursor(start);
+            view.scrollToMark(buffer.getInsert(), 0, true, 0, 0.5);
+        },
+        [line],
+    );
 
     return (
         <GtkScrolledWindow vexpand>

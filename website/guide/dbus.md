@@ -47,6 +47,7 @@ const createCounter = async () =>
     );
 
 const counterPromise = createCounter();
+counterPromise.catch(() => {});
 
 type CounterButtonProps = {
     onError: (error: unknown) => void;
@@ -67,7 +68,7 @@ export const CounterButton = ({ onError }: CounterButtonProps) => {
 };
 ```
 
-Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy. A call fails while the service is not running, for example. It then rejects with a [`GLib.Error`](/guide/error-handling#matching-errors-by-domain-and-code), and a rejection that nothing handles [ends the app](/guide/error-handling#uncaught-exceptions).
+Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy, and an [error boundary](/guide/error-handling#react-error-boundaries), because `use` throws when D-Bus cannot start the service. The empty `catch` [lets the boundary handle that error](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects). A call fails while the service is not running, for example. It then rejects with a [`GLib.Error`](/guide/error-handling#matching-errors-by-domain-and-code), and a rejection that nothing handles [ends the app](/guide/error-handling#uncaught-exceptions).
 
 Each D-Bus signal arrives as the detailed signal `g-signal::<name>`:
 

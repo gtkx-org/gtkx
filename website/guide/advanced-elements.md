@@ -46,7 +46,7 @@ WebKit, for example, asks where to save a download soon after it announces the d
 
 With a plain `setDownloads`, WebKit can find no `decide-destination` handler, and then saves the file to the Downloads folder without asking.
 
-`freePath` picks a name that no file in the folder has. When the destination exists, WebKit deletes that file and the download fails.
+`freePath` picks a name that no file in the folder and no earlier download has. When the destination exists, WebKit deletes that file and the download fails.
 
 ### Return an object that React renders
 
@@ -58,7 +58,7 @@ When the object can hold children, the handler can also create it and leave the 
 
 ### Tooltips that show widgets
 
-`tooltipText` and `tooltipMarkup` take only text. To show widgets, set `hasTooltip`, commit them with `flushSync` in `onQueryTooltip`, and pass them to the tooltip's `setCustom`. GTK shows what the tooltip holds when the handler returns, so without `flushSync` it opens empty:
+`tooltipText` and `tooltipMarkup` take only text. To show widgets, set `hasTooltip`, commit them with `flushSync` in `onQueryTooltip`, and pass them to the tooltip's `setCustom`. GTK shows what the tooltip holds when the handler returns, so without `flushSync` it can open empty:
 
 <<< @/figures/guide/modals-tooltip.tsx [src/components/member-avatar.tsx]
 

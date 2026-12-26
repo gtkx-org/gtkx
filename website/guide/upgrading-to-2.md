@@ -62,6 +62,7 @@ Listing `Adw-1`, `Gtk-4.0` or the `"*"` wildcard is rejected.
 | <span id="a-returned-gobject-value-is-unwrapped"></span>A returned `GObject.Value` is unwrapped | A returned `GObject.Value` is unwrapped and typed `unknown`; narrow it at the call site.                                                                                                                                                                                                                                                                                                                                              |
 | <span id="async-results-drop-the-success-boolean"></span>Async results drop the success boolean | Promisified methods omit a leading success boolean from multi-value finish results when failure already rejects. `loadContentsAsync` resolves to `[Uint8Array, string \| null]`.                                                                                                                                                                                                                                                      |
 | <span id="inout-records-are-updated-in-place"></span>Inout records are updated in place         | Inout records and boxed values mutate the object passed in instead of repeating it in the return value.                                                                                                                                                                                                                                                                                                                               |
+| Deploy work folders name the architecture                                                       | `gtkx deploy` keeps its manifests and work files below `build/<arch>/`. Change scripts that read the Flathub manifest from `build/targets/flatpak/` to `build/x64/targets/flatpak/` or `build/arm64/targets/flatpak/`. Finished packages stay in `build/out`.                                                                                                                                                                         |
 | <span id="assets-use-query-imports"></span>Assets use query imports                             | Assets use relative `?resource`, `?icon`, `?font`, or `?url` imports. Settings schemas use query-free relative imports, typed by files [generated beside each schema](#type-settings-schema-imports).                                                                                                                                                                                                                                 |
 | <span id="import-changes-restart-the-app"></span>Import changes restart the app                 | Some edits to imports restart the app and reset its state; see [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing).                                                                                                                                                                                                                                                               |
 | <span id="builds-keep-only-reached-classes"></span>Builds keep only reached classes             | Generated classes register with their own definitions, so production builds retain only reached bindings. Replace `GObject.typeFromName("GtkRevealer")` with `getClassType(Gtk.Revealer)` from `@gtkx/runtime`: importing a class does not keep it in the build, using it does.                                                                                                                                                       |
@@ -101,6 +102,8 @@ Use `useToast().dismissAll()` in place of `useToastOverlay().dismissAll()`. `sho
 ### Update runtime imports
 
 Import `createElementComponent` from `@gtkx/react` instead of `@gtkx/react/config`. The config subpath remains for renderer behavior and element registration APIs.
+
+An `ElementBehavior` no longer has `initialize`, `flush`, `teardown`, `deferred` or a `context` argument. Rename `flush` to `committed`, keep the state of each element in a `WeakMap`, and clean up in an effect of the component that renders the element. The constructor now gets only GObject properties, so give a value that must wait a prop name of its own. See [Custom props](/guide/advanced-elements#custom-props).
 
 The generated wrapper-retention helper `retainWrapperClasses` now belongs to `@gtkx/runtime/internal`. Regenerate bindings with `gtkx codegen --force` after upgrading so their bootstrap imports match the runtime.
 
@@ -182,21 +185,23 @@ A schema import with a wrong path now fails `tsc`, and schemas with the same fil
 
 <span id="replace-removed-apis"></span>
 
-| Replace                                     | With                                                           |
-| ------------------------------------------- | -------------------------------------------------------------- |
-| `object.addEventListener(name, handler)`    | `object.on(name, handler)`                                     |
-| `object.removeEventListener(name, handler)` | `object.off(name, handler)`                                    |
-| `Gdk.RGBA.create(css)`                      | `new Gdk.RGBA()` followed by a checked `parse(css)`            |
-| `Graphene.Point.create(x, y)`               | `new Graphene.Point({ x, y })`                                 |
-| `Graphene.Rect.create(x, y, width, height)` | `new Graphene.Rect().init(x, y, width, height)`                |
-| `Graphene.Size.create(width, height)`       | `new Graphene.Size({ width, height })`                         |
-| `GObject.buildValue(...)`                   | Pass the JavaScript value, or initialize `new GObject.Value()` |
-| `getObjectProperty(...)`                    | `GObject.getProperty(object, name)`                            |
-| `setObjectProperty(...)`                    | `GObject.setProperty(object, name, value)`                     |
-| `@gtkx/gi/cairo`                            | `@gtkx/cairo`                                                  |
-| `@gtkx/components/adw`                      | `@gtkx/components`                                             |
-| `animated.GtkLabel`                         | `animated(GtkLabel)`                                           |
-| `AnimatedElements`                          | `AnimatedElementMap`                                           |
+| Replace                                                                                                                   | With                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `object.addEventListener(name, handler)`                                                                                  | `object.on(name, handler)`                                                                                                        |
+| `object.removeEventListener(name, handler)`                                                                               | `object.off(name, handler)`                                                                                                       |
+| A method with its class name in front, such as `menuButton.menuButtonSetDirection(…)` or `treeView.treeViewGetCursor()`   | The plain name, as in `menuButton.setDirection(…)` and `treeView.getCursor()`, which called the method of the parent class in 1.6 |
+| `cancellable.connect("cancelled", handler)`, and the same on a `Gio.Socket`, `Gio.SocketClient` or `Gio.SocketConnection` | `cancellable.on("cancelled", handler)`, because `connect` is now a method of the class itself                                     |
+| `Gdk.RGBA.create(css)`                                                                                                    | `new Gdk.RGBA()` followed by a checked `parse(css)`                                                                               |
+| `Graphene.Point.create(x, y)`                                                                                             | `new Graphene.Point({ x, y })`                                                                                                    |
+| `Graphene.Rect.create(x, y, width, height)`                                                                               | `new Graphene.Rect().init(x, y, width, height)`                                                                                   |
+| `Graphene.Size.create(width, height)`                                                                                     | `new Graphene.Size({ width, height })`                                                                                            |
+| `GObject.buildValue(...)`                                                                                                 | Pass the JavaScript value, or initialize `new GObject.Value()`                                                                    |
+| `getObjectProperty(...)`                                                                                                  | `GObject.getProperty(object, name)`                                                                                               |
+| `setObjectProperty(...)`                                                                                                  | `GObject.setProperty(object, name, value)`                                                                                        |
+| `@gtkx/gi/cairo`                                                                                                          | `@gtkx/cairo`                                                                                                                     |
+| `@gtkx/components/adw`                                                                                                    | `@gtkx/components`                                                                                                                |
+| `animated.GtkLabel`                                                                                                       | `animated(GtkLabel)`                                                                                                              |
+| `AnimatedElements`                                                                                                        | `AnimatedElementMap`                                                                                                              |
 
 The cairo stub-constructor `*ConstructorProps` aliases have no replacement because their constructors no longer exist.
 

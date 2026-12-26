@@ -45,6 +45,7 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
             {createPortal(<GtkFileDialog ref={setDialog} />, rootElement)}
             <GtkButton
                 iconName="document-open-symbolic"
+                tooltipText="Open"
                 sensitive={dialog !== null}
                 onClicked={() => {
                     if (dialog) void open(dialog);

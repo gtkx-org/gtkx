@@ -21,7 +21,7 @@ YARN_NPM_PREAPPROVED_PACKAGES='@gtkx/*,create-gtkx' \
     yarn create gtkx@latest
 ```
 
-<span id="updating"></span><span id="the-cli-has-no-upgrade-command"></span>The gate also applies to `npx @gtkx/cli@latest upgrade`. With npm, name the release, because npx keeps the older CLI that it ran as `latest`:
+<span id="updating"></span><span id="the-cli-has-no-upgrade-command"></span>The gate also applies to `npx @gtkx/cli@latest upgrade`. With npm, name the release, because npx fails with `ERESOLVE` when it has run an older CLI as `latest`, also on other days:
 
 ::: code-group
 
@@ -188,7 +188,7 @@ if (!(pipeline instanceof Gst.Bin)) throw new TypeError("Expected a bin");
 const sink = pipeline.getByName("sink");
 ```
 
-For list items, pass the class as `itemClass`. Import a class as a value when only its type name appears in the code, as with `GObject.typeFromName`.
+For list items, pass the class as `itemClass`. When only the type name of a class appears in the code, as with `GObject.typeFromName`, use the class as well, for example with `GObject.typeEnsure(Gtk.Calendar)`. An import alone is not enough.
 
 For some of these objects, the app first prints a warning that says what to reference:
 

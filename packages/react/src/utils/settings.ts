@@ -147,7 +147,7 @@ type TypedSettingsSchema<T extends object> = OptionalPath<
     TypedSettingsValues<T>;
 
 /**
- * @deprecated Since 2.5. Use {@link TypedSettingsSchema}. It will be removed in 3.0.
+ * @deprecated Since 2.5. Use `TypedSettingsSchema`. It will be removed in 3.0.
  */
 type SettingsSchemaOf<T extends object> = TypedSettingsSchema<T>;
 

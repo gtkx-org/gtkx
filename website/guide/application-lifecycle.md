@@ -206,20 +206,25 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 
     useEffect(() => {
         const controller = new AbortController();
+        let timer: NodeJS.Timeout | undefined;
         const refresh = (): void => {
             fetch(url, { signal: controller.signal })
                 .then((response) => response.text())
                 .then(setBody)
                 .catch((error: unknown) => {
                     if (!controller.signal.aborted) console.error(error);
+                })
+                .finally(() => {
+                    if (!controller.signal.aborted) {
+                        timer = setTimeout(refresh, intervalMs);
+                    }
                 });
         };
 
         refresh();
-        const timer = setInterval(refresh, intervalMs);
 
         return () => {
-            clearInterval(timer);
+            clearTimeout(timer);
             controller.abort();
         };
     }, [url, intervalMs]);

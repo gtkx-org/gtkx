@@ -766,7 +766,14 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
     [
         "guide-components-list-hooks",
         <SampleWindow title="List hooks">
-            <Playlist />
+            <Playlist
+                tracks={[
+                    { id: "intro", title: "Intro" },
+                    { id: "harbour", title: "Harbour Lights" },
+                    { id: "night", title: "Night Train" },
+                    { id: "outro", title: "Outro" },
+                ]}
+            />
         </SampleWindow>,
     ],
     [

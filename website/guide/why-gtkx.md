@@ -39,7 +39,7 @@ Several projects build GTK and Adwaita apps, or desktop apps with React and web 
 
 [GJS](https://gjs.guide) is GNOME's JavaScript runtime. Your JavaScript runs inside GLib's main loop, in a runtime that implements neither the Node.js APIs nor most Web APIs. npm packages that depend on those APIs, and tools that run on Node.js such as Vitest, don't work with a GJS app.
 
-A GTKX app is an ordinary Node.js program, as [Why Node.js](#why-node-js) explains. GTKX's GObject APIs follow GJS's names and conventions, so what you know of GJS applies here too.
+A GTKX app is an ordinary Node.js program, as [Why Node.js](#why-node-js) explains. GTKX's GObject APIs follow GJS's conventions, with functions, methods and properties in camelCase: `button.set_label()` in GJS is `button.setLabel()` here.
 
 GJS is the better fit for [GNOME Shell extensions](https://gjs.guide/extensions/), which run inside GNOME Shell's own GJS, and for apps that should use the runtime GNOME already provides: a GJS app's Flatpak takes GJS from the GNOME runtime, while a GTKX package includes Node.js.
 

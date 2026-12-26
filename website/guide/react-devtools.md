@@ -73,4 +73,4 @@ To find needless renders, open **View settings** and turn on **Highlight updates
 
 Hovering a component in the tree outlines the widgets it renders.
 
-To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the element that created it, such as `GtkButton`, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows and popovers that are open when it starts.
+To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the element that created it, such as `GtkButton`, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows that are open when it starts. Pressing the button closes an open menu or popover, so find the components in those through the tree.

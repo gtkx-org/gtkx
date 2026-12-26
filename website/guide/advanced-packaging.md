@@ -72,9 +72,9 @@ const addonPath = process.arch === "arm64" ? arm64Addon : x64Addon;
 const addon = require(addonPath) as { xxh64(input: string): bigint };
 ```
 
-Package managers treat a prebuild package for another CPU differently. pnpm installs it. Yarn skips it unless
-`supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, also when a
-[source Flatpak](/guide/deploying#publishing-on-flathub) runs `npm ci` on another architecture, so in an npm project, copy each
+Package managers treat a prebuild package for another CPU differently. pnpm installs it. Yarn 2 or later skips it unless
+`supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, and so does Yarn 1 with `Found incompatible module`, also when a
+[source Flatpak](/guide/deploying#publishing-on-flathub) installs the dependencies on another architecture. In a project that uses npm or Yarn 1, copy each
 prebuild into the project and import it by path, as in the first example.
 
 ### Libraries of your own

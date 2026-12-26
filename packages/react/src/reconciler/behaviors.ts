@@ -295,7 +295,7 @@ const value = <P extends GObject.Object, V>(
         update: (object, prev, next) => {
             const nextValue = next[prop] === undefined ? defaultValue : next[prop];
 
-            if (nextValue !== undefined && !Object.is(prev[prop], next[prop])) {
+            if (nextValue !== undefined && !isDeepEqual(prev[prop], next[prop])) {
                 applyWrite(prop, () => apply(object, nextValue as V));
             }
 

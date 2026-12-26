@@ -9,7 +9,7 @@ The [list components](/guide/components#list-components) take arrays and leave t
 
 ## List hooks
 
-[`useListModel`](/reference/@gtkx/components/functions/useListModel) returns a `Gio.ListModel` that follows an array by key. [`useItemFactory`](/reference/@gtkx/components/functions/useItemFactory) returns a factory for the view, and a `cells` element that you return from the component so that React can render the cells. A screen reader names a row of a list view only from the label that the cell sets on its `listItem`. A selection model around the model holds the selection, and its positions are array indexes:
+[`useListModel`](/reference/@gtkx/components/functions/useListModel) returns a `Gio.ListModel` that follows an array by key. [`useItemFactory`](/reference/@gtkx/components/functions/useItemFactory) returns a factory for the view, and a `cells` element that you return from the component so that React can render the cells. A screen reader names a row of a list view only from the label that the cell sets on its `listItem`. A selection model around the model holds the selection, and its positions are array indexes. The model takes a new array in a layout effect, so when your state holds the selection, set it in a layout effect after `useListModel`, not with the `selected` prop:
 
 <<< @/figures/guide/components-list-hooks.tsx [src/playlist.tsx]
 

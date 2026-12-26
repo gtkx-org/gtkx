@@ -7,12 +7,15 @@ import { useState } from "react";
 
 type DownloadProps = { download: WebKit.Download; folder: string };
 
+const usedPaths = new Set<string>();
+
 const freePath = (folder: string, fileName: string) => {
     const { name, ext } = parse(fileName);
     let path = join(folder, fileName);
-    for (let copy = 1; existsSync(path); copy += 1) {
+    for (let copy = 1; existsSync(path) || usedPaths.has(path); copy += 1) {
         path = join(folder, `${name} (${copy})${ext}`);
     }
+    usedPaths.add(path);
     return path;
 };
 

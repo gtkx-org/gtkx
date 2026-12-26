@@ -6,16 +6,9 @@ import {
     GtkScrolledWindow,
     GtkSingleSelection,
 } from "@gtkx/jsx/gtk";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 type Track = { id: string; title: string };
-
-const tracks: Track[] = [
-    { id: "intro", title: "Intro" },
-    { id: "harbour", title: "Harbour Lights" },
-    { id: "night", title: "Night Train" },
-    { id: "outro", title: "Outro" },
-];
 
 type TrackCellProps = { track: Track; listItem: Gtk.ListItem };
 
@@ -37,13 +30,20 @@ function TrackCell({ track, listItem }: TrackCellProps) {
     );
 }
 
-export function Playlist() {
+export function Playlist({ tracks }: { tracks: Track[] }) {
     const [playingId, setPlayingId] = useState("night");
     const playing = tracks.findIndex(({ id }) => id === playingId);
+    const selection = useRef<Gtk.SingleSelection | null>(null);
     const model = useListModel(tracks, { key: (track) => track.id });
     const [factory, cells] = useItemFactory<Track>(({ item, listItem }) => (
         <TrackCell track={item} listItem={listItem} />
     ));
+
+    useLayoutEffect(() => {
+        if (playing !== -1) {
+            selection.current?.setSelected(playing);
+        }
+    }, [playing]);
 
     return (
         <>
@@ -51,8 +51,8 @@ export function Playlist() {
                 <GtkListView
                     model={
                         <GtkSingleSelection
+                            ref={selection}
                             model={model}
-                            selected={playing}
                             onNotifySelected={(position) => {
                                 setPlayingId(tracks[position]?.id ?? playingId);
                             }}
