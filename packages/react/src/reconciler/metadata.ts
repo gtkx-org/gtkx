@@ -28,6 +28,7 @@ import {
     REQUIRED_PARENTS,
     SELF_FILLED_PROPS,
     SET_PROPS,
+    SETUP_PROPS,
     SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
@@ -60,6 +61,7 @@ type TypeInfo = {
     unsupportedProps: Set<string>;
     flaggedUnsupportedProps: Set<string>;
     unresettableProps: Set<string>;
+    setupProps: Set<string>;
     committedProps: Set<string>;
     selfFilledProps: Set<string>;
     siblingNameProps: Set<string>;
@@ -178,6 +180,7 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
         FLAGGED_UNSUPPORTED_PROPS[ancestor],
     );
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
+    addAll(info.setupProps, SETUP_PROPS[ancestor]);
     addAll(info.committedProps, COMMITTED_PROPS[ancestor]);
     addAll(info.selfFilledProps, SELF_FILLED_PROPS[ancestor]);
     addAll(info.siblingNameProps, SIBLING_NAME_PROPS[ancestor]);
@@ -338,6 +341,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         unsupportedProps: new Set(),
         flaggedUnsupportedProps: new Set(),
         unresettableProps: new Set(),
+        setupProps: new Set(),
         committedProps: new Set(),
         selfFilledProps: new Set(),
         siblingNameProps: new Set(),

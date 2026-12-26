@@ -1,4 +1,4 @@
-import { UNRESETTABLE_PROPS } from "@gtkx/config/elements";
+import { SETUP_PROPS, UNRESETTABLE_PROPS } from "@gtkx/config/elements";
 import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirAnnotations } from "../../gir/annotations.js";
 import type { Library } from "../../gir/library.js";
@@ -43,6 +43,16 @@ const MAIN_THREAD_DECODE_NOTE =
     "image is decoded. To avoid that, load the image into a `Gdk.Texture` with a library that decodes it elsewhere, " +
     "and pass the texture as `paintable`.";
 
+/** What a change of a prop listed in `SETUP_PROPS` does once the object no longer takes it, keyed by GLib type name. */
+const SETUP_NOTES: Record<string, string> = {
+    GApplication:
+        "A running application keeps the value it has when the prop changes or is removed, until the application is " +
+        "restarted.",
+    GtkGLArea:
+        "A realized area keeps the value it has when the prop changes or is removed. To use another one, give the " +
+        "element a `key` that changes with the prop.",
+};
+
 /** What a library's documentation of a property leaves out about its JSX prop, keyed by `GtkType:property-name`. */
 const PROP_NOTES: Map<string, string> = new Map([
     ["AdwBottomSheet:open", OPEN_STATE_NOTE],
@@ -70,13 +80,6 @@ const PROP_NOTES: Map<string, string> = new Map([
             "```",
         ].join("\n"),
     ],
-    [
-        "GtkGLArea:allowed-apis",
-        [
-            "GTK rejects a change with a critical once the area is realized, and the area keeps its context. To switch",
-            "APIs, give the element a React `key` that changes with `allowedApis`, so that React replaces the area.",
-        ].join("\n"),
-    ],
     ["GtkEditable:text", `${KEPT_CURSOR_NOTE} To put it after the text, call \`selectRegion\` in a layout effect.`],
     [
         "GtkTextBuffer:text",
@@ -97,10 +100,21 @@ const PROP_NOTES: Map<string, string> = new Map([
     ],
 ]);
 
-const propNoteFor = (glibName: string | undefined, property: GirProperty): string | undefined =>
-    glibName !== undefined && UNRESETTABLE_PROPS[glibName]?.includes(toCamelIdentifier(property.name)) === true
+const propNoteFor = (glibName: string | undefined, property: GirProperty): string | undefined => {
+    if (glibName === undefined) {
+        return undefined;
+    }
+
+    const name = toCamelIdentifier(property.name);
+
+    if (SETUP_PROPS[glibName]?.includes(name)) {
+        return SETUP_NOTES[glibName];
+    }
+
+    return UNRESETTABLE_PROPS[glibName]?.includes(name)
         ? KEPT_VALUE_NOTE
         : PROP_NOTES.get(`${glibName}:${property.name}`);
+};
 
 const annotationSpec = (links: DocLinks, annotations: GirAnnotations): JsDocSpec => ({
     links,

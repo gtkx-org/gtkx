@@ -476,7 +476,45 @@ const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void 
 const isRemoved = (info: TypeInfo, name: string, value: unknown): boolean =>
     value === undefined || (value === null && info.unresettableProps.has(name));
 
+/** Whether `object` no longer takes `name`, which its library accepts only until it registers or realizes the object. */
+const isPastSetup = (object: GObject.Object, info: TypeInfo, name: string): boolean =>
+    info.setupProps.has(name) &&
+    (object instanceof Gtk.Widget
+        ? object.getRealized()
+        : object instanceof Gio.Application && object.getIsRegistered());
+
+/**
+ * Whether `object` keeps the value it has for `name` when given `value`, because it no longer takes the prop. Warns in
+ * development when `value` is another one.
+ */
+const keepsSetupValue = (object: GObject.Object, info: TypeInfo, name: string, value: unknown): boolean => {
+    if (!isPastSetup(object, info, name)) {
+        return false;
+    }
+
+    if (
+        process.env.NODE_ENV !== "production" &&
+        value !== undefined &&
+        value !== null &&
+        value !== Reflect.get(object, name)
+    ) {
+        log.warn(
+            `The ${name} of <${info.typeName}> changed, but ` +
+                (object instanceof Gtk.Widget
+                    ? "a realized widget keeps the one it has. Give the element a key that changes with " +
+                      `${name} and React will build a new one.`
+                    : "a running application keeps the one it has until it is restarted."),
+        );
+    }
+
+    return true;
+};
+
 const setOrReset = (object: GObject.Object, info: TypeInfo, name: string, value: unknown): void => {
+    if (keepsSetupValue(object, info, name, value)) {
+        return;
+    }
+
     if (isRemoved(info, name, value)) {
         resetPlain(object, info, name);
     } else {
@@ -1637,11 +1675,12 @@ const applyAdoptedProps = (
 
 /**
  * Whether the construct prop `name` of `node` returns to `value` when something else changes it, which `null` does not
- * do for a prop that the object fills itself.
+ * do for a prop that the object fills itself, nor any value for one that the object no longer takes.
  */
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
     value !== undefined &&
     !(value === null && info.selfFilledProps.has(name)) &&
+    !isPastSetup(node.object, info, name) &&
     isReadableProperty(info, name) &&
     info.construct.has(name) &&
     !info.shorthandProps.has(name) &&
@@ -2333,6 +2372,7 @@ export {
     assertPropsCanChange,
     isReplacedByChild,
     isSameNativeValue,
+    keepsSetupValue,
     findConstructOnlyChange,
     propChangeError,
     canPlaceElement,

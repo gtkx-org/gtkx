@@ -12,6 +12,7 @@ import {
     discardAccessible,
     hidesThroughVisible,
     isReplacedByChild,
+    keepsSetupValue,
     placeDependingProps,
     propChangeError,
     queueCommittedHooks,
@@ -538,7 +539,7 @@ const wireBufferEditable = (node: PlaceableNode, parent: ElementNode): void => {
 const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | null): void => {
     const info = typeInfoFor(parent.typeName);
 
-    if (isReplacedByChild(parent, info, slot)) {
+    if (isReplacedByChild(parent, info, slot) || keepsSetupValue(parent.object, info, slot, value)) {
         return;
     }
 
