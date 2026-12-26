@@ -1218,6 +1218,8 @@ type DeployOptions = {
      * A symbolic link that leads to a file of the same directory is installed as a link, and any other as a copy of
      * what it leads to. Deployment fails for a link that leads nowhere.
      * With `future.v3UseGlitter` on, the GIR files and typelibs of a helper command's Glitter are left out.
+     * Every prebuilt package installs the `gtkx.node` and the Glitter of a helper command that `gtkx build --out` wrote
+     * for its own architecture, and any other addon or library as it is.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
      * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. To install a file outside the prefix,
      * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}. Flatpak and AppImage packages

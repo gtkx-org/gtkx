@@ -1,7 +1,6 @@
-import { readOptionalElfInfo, sortStringsBy, warn } from "@gtkx/utils";
+import { isPathWithin, readOptionalElfInfo, sortStringsBy, warn } from "@gtkx/utils";
 import { existsSync, rmSync } from "node:fs";
-import { join, posix, resolve } from "node:path";
-import type { NfpmPackager } from "../nfpm/config.js";
+import { basename, join, posix, resolve } from "node:path";
 import type {
     DeployExtraFile,
     DeploySettings,
@@ -20,7 +19,7 @@ import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { renderCopyright } from "../freedesktop/copyright.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
-import { isGlitterIntrospection } from "../glitter.js";
+import { findGlitterCopies, glitterCopies, isGlitterIntrospection } from "../glitter.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { renderNotices } from "../notices/render.js";
 import { elfMachineFor } from "../settings/arch.js";
@@ -34,6 +33,10 @@ type StageRequest = {
     node: NodeRuntime | null;
     addon: string | null;
     metadata: StagedMetadata;
+};
+
+type OverlayRequest = Omit<StageRequest, "node"> & {
+    notices: Record<DeployTargetName, NoticeSection[]>;
 };
 
 type StagedMetadata = {
@@ -99,28 +102,71 @@ const stageBuiltSchemas = (settings: DeploySettings, root: string): StagedFile[]
 const stageAddon = (settings: DeploySettings, root: string, addon: string | null): StagedFile[] =>
     addon === null ? [] : [copyInto(root, join(libDirFor(settings), BINDING_FILENAME), addon)];
 
-const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] =>
+const stageExtraFile = (settings: DeploySettings, root: string, file: DeployExtraFile): StagedFile => {
+    if (file.linkTarget !== null) {
+        return linkInto(root, file.destination, file.linkTarget);
+    }
+
+    const source = resolve(settings.paths.root, file.source);
+
+    return copyInto(root, file.destination, source, file.mode ?? executableModeFor(source));
+};
+
+/** Lists the files of the Glitter for the architecture of the package, as the copy at `copy` holds them. */
+const glitterFiles = (settings: DeploySettings, copy: string, mode: number | null): DeployExtraFile[] =>
     settings.glitter
         .flatMap(({ dir }) => listFilesRecursive(dir))
-        .map(({ rel, absPath }) => ({ rel: join(GLITTER_DIRNAME, rel), absPath }))
-        .filter(({ rel }) => !isGlitterIntrospection([GLITTER_DIRNAME], rel))
-        .map(({ rel, absPath }) => copyInto(root, join(libDirFor(settings), rel), absPath, executableModeFor(absPath)));
+        .map(({ rel, absPath }) => ({ destination: join(copy, rel), source: absPath, mode, linkTarget: null }))
+        .filter(({ destination }) => !isGlitterIntrospection([copy], destination));
+
+const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] =>
+    glitterFiles(settings, join(libDirFor(settings), GLITTER_DIRNAME), null).map((file) =>
+        stageExtraFile(settings, root, file),
+    );
+
+/**
+ * Replaces what `gtkx build` wrote for its own machine into the helper commands among `files` with the same for the
+ * architecture of the package: `addon`, unless it is null, and Glitter. A link stays, since it leads to one of `files`.
+ */
+const retargetHelpers = (
+    settings: DeploySettings,
+    addon: string | null,
+    files: DeployExtraFile[],
+): DeployExtraFile[] => {
+    const glitter = files
+        .filter((file) => file.linkTarget === null)
+        .flatMap(({ destination, mode }) =>
+            glitterCopies(settings.glitter, [destination]).flatMap((copy) => glitterFiles(settings, copy, mode)),
+        );
+    const latest = new Map([...files, ...glitter].map((file) => [file.destination, file]));
+
+    return [...latest.values()].map((file) =>
+        addon !== null && file.linkTarget === null && basename(file.destination) === BINDING_FILENAME
+            ? { ...file, source: addon }
+            : file,
+    );
+};
 
 const architectureMismatch = (settings: DeploySettings, file: StagedFile): Error =>
     new Error(
         `Cannot deploy ${file.rel} for ${settings.arch.node}: it was built for another architecture. ` +
-            "Run `gtkx build` again, or drop --skip-build.",
+            "Run the `gtkx build` that wrote it again. Dropping --skip-build does so for the app itself.",
     );
 
+/** Stops a deployment that would package Node.js, or a binary that `gtkx build` writes, for another architecture. */
 const assertStagedArchitecture = (settings: DeploySettings, staged: StagedFile[]): void => {
     const expected = elfMachineFor(settings.arch.node);
-    const lib = libDirFor(settings);
-    const checked = new Set([join(lib, BINDING_FILENAME), join(lib, NODE_FILENAME)]);
-
-    const binaries = staged.filter((entry) => checked.has(entry.rel));
+    const node = join(libDirFor(settings), NODE_FILENAME);
+    const copies = findGlitterCopies(staged.map((file) => file.rel));
+    const binaries = staged.filter(
+        ({ rel }) =>
+            rel === node || basename(rel) === BINDING_FILENAME || copies.some((copy) => isPathWithin(copy, rel)),
+    );
 
     for (const file of binaries) {
-        if (readOptionalElfInfo(file.abs)?.machine !== expected) {
+        const machine = readOptionalElfInfo(file.abs)?.machine;
+
+        if (machine !== undefined && machine !== expected) {
             throw architectureMismatch(settings, file);
         }
     }
@@ -186,25 +232,12 @@ const warnMetadataCollision = (settings: DeploySettings, metadata: StagedMetadat
     }
 };
 
-const stageExtraFile = (settings: DeploySettings, root: string, file: DeployExtraFile): StagedFile => {
-    if (file.linkTarget !== null) {
-        return linkInto(root, file.destination, file.linkTarget);
-    }
-
-    const source = resolve(settings.paths.root, file.source);
-
-    return copyInto(root, file.destination, source, file.mode ?? executableModeFor(source));
-};
-
-const stageExtraFiles = (settings: DeploySettings, root: string, metadata: StagedMetadata): StagedFile[] =>
-    settings.extraFiles.map((file) => {
-        warnMetadataCollision(settings, metadata, file);
-
-        return stageExtraFile(settings, root, file);
-    });
-
-const stagePackageFiles = (settings: DeploySettings, root: string, packager: NfpmPackager): StagedFile[] =>
-    settings.packageFiles[packager].map((file) => stageExtraFile(settings, root, file));
+const stageExtraFiles = (
+    settings: DeploySettings,
+    root: string,
+    addon: string | null,
+    files: DeployExtraFile[],
+): StagedFile[] => retargetHelpers(settings, addon, files).map((file) => stageExtraFile(settings, root, file));
 
 const byRelativePath = (files: StagedFile[]): StagedFile[] => {
     const latest: Map<string, StagedFile> = new Map();
@@ -220,6 +253,10 @@ const stagePayload = ({ settings, node, addon, metadata }: StageRequest): Staged
     const root = settings.paths.stage;
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 
+    settings.extraFiles.forEach((file) => {
+        warnMetadataCollision(settings, metadata, file);
+    });
+
     const staged = byRelativePath([
         writeInto(root, join("bin", settings.binaryName), renderLauncher(settings), EXECUTABLE_MODE),
         ...stageNodeBinary(settings, root, node),
@@ -227,7 +264,7 @@ const stagePayload = ({ settings, node, addon, metadata }: StageRequest): Staged
         ...stageAddon(settings, root, addon),
         ...stageGlitter(settings, root),
         ...stageCatalogs(settings, root),
-        ...stageExtraFiles(settings, root, metadata),
+        ...stageExtraFiles(settings, root, addon, settings.extraFiles),
         ...stageMetadata(settings, root, metadata),
         ...stageIcons(settings, root),
         ...stageSchemas(settings, root),
@@ -274,10 +311,8 @@ const stageActivation = (
 };
 
 const stageOverlay = (
-    settings: DeploySettings,
+    { settings, addon, metadata, notices }: OverlayRequest,
     target: DeployTargetName,
-    notices: NoticeSection[],
-    metadata: StagedMetadata,
 ): StagedFile[] => {
     const root = join(settings.paths.overlay, target);
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
@@ -287,30 +322,36 @@ const stageOverlay = (
     if (target === "deb") {
         return [
             ...activation,
-            ...stagePackageFiles(settings, root, target),
-            writeInto(root, join(SHARE_DOC, settings.binaryName, "copyright"), renderCopyright(settings, notices)),
+            ...stageExtraFiles(settings, root, addon, settings.packageFiles.deb),
+            writeInto(
+                root,
+                join(SHARE_DOC, settings.binaryName, "copyright"),
+                renderCopyright(settings, notices[target]),
+            ),
         ];
     }
 
     return [
         ...activation,
         ...(target === "appimage" ? stageBuiltSchemas(settings, root) : []),
-        ...(target === "rpm" ? stagePackageFiles(settings, root, target) : []),
+        ...(target === "rpm" ? stageExtraFiles(settings, root, addon, settings.packageFiles.rpm) : []),
         ...(licenseFile === null ? [] : [copyInto(root, licenseDestination(settings), licenseFile)]),
-        writeInto(root, noticesDestination(settings), renderNotices(settings, notices)),
+        writeInto(root, noticesDestination(settings), renderNotices(settings, notices[target])),
     ];
 };
 
-const stageOverlays = (
-    settings: DeploySettings,
-    notices: Record<DeployTargetName, NoticeSection[]>,
-    metadata: StagedMetadata,
-): Record<DeployTargetName, StagedFile[]> => ({
-    appimage: stageOverlay(settings, "appimage", notices.appimage, metadata),
-    deb: stageOverlay(settings, "deb", notices.deb, metadata),
-    flatpak: stageOverlay(settings, "flatpak", notices.flatpak, metadata),
-    rpm: stageOverlay(settings, "rpm", notices.rpm, metadata),
-});
+const stageOverlays = (request: OverlayRequest): Record<DeployTargetName, StagedFile[]> => {
+    const overlays = {
+        appimage: stageOverlay(request, "appimage"),
+        deb: stageOverlay(request, "deb"),
+        flatpak: stageOverlay(request, "flatpak"),
+        rpm: stageOverlay(request, "rpm"),
+    };
+
+    assertStagedArchitecture(request.settings, Object.values(overlays).flat());
+
+    return overlays;
+};
 
 export {
     i18nConfigDestination,

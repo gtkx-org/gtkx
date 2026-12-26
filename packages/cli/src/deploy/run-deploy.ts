@@ -495,7 +495,7 @@ const buildArchPayload = async ({ options, plan, settings, metadata }: BuildPayl
         node,
         stage,
         notices,
-        overlays: stageOverlays(builtSettings, notices, metadata),
+        overlays: stageOverlays({ settings: builtSettings, addon, metadata, notices }),
     };
 };
 

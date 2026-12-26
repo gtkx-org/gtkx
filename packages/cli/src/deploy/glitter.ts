@@ -47,15 +47,19 @@ const resolveGlitterReleases = async (
     return dirs.map((dir) => readRelease(dir, resolveGlitterLibraries(config, root)));
 };
 
+/** Lists the directories in which the files at `paths` hold a copy of Glitter, whether the app uses Glitter or not. */
+const findGlitterCopies = (paths: string[]): string[] =>
+    paths.filter((path) => path.endsWith(`/${GLITTER_LOADER_PATH}`)).map(dirname);
+
 /**
  * Lists the directories in which the files at `paths` hold a copy of Glitter: the app's own, and that of each helper
  * command. It lists none for an app that uses the system's GTK, which has no release in `glitter`.
  */
 const glitterCopies = (glitter: GlitterRelease[], paths: string[]): string[] =>
-    glitter.length === 0 ? [] : paths.filter((path) => path.endsWith(`/${GLITTER_LOADER_PATH}`)).map(dirname);
+    glitter.length === 0 ? [] : findGlitterCopies(paths);
 
 /** Tells whether `path` is a GIR file or typelib of one of `copies` of Glitter. No packaged program loads these. */
 const isGlitterIntrospection = (copies: string[], path: string): boolean =>
     copies.some((copy) => INTROSPECTION_DIRS.some((dir) => isPathWithin(join(copy, dir), path)));
 
-export { type GlitterRelease, glitterCopies, isGlitterIntrospection, resolveGlitterReleases };
+export { findGlitterCopies, type GlitterRelease, glitterCopies, isGlitterIntrospection, resolveGlitterReleases };
