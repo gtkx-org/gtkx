@@ -187,7 +187,7 @@ The call that launches the app still fails with `UnknownMethod`, because it arri
 ```tsx [src/app.tsx]
 import * as Gio from "@gtkx/gi/gio";
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { exportCounter } from "./counter-service.js";
 
 const CounterService = () => {
@@ -200,15 +200,28 @@ const CounterService = () => {
     return null;
 };
 
-export const App = () => (
-    <>
-        <CounterService />
-        <AdwApplication inactivityTimeout={30_000}>
-            <AdwApplicationWindow title="Counter" />
-        </AdwApplication>
-    </>
-);
+export const App = () => {
+    const [isOpen, setIsOpen] = useState(true);
+
+    return (
+        <>
+            <CounterService />
+            <AdwApplication inactivityTimeout={30_000} onActivate={() => setIsOpen(true)}>
+                {isOpen && (
+                    <AdwApplicationWindow
+                        title="Counter"
+                        onCloseRequest={() => {
+                            setIsOpen(false);
+                        }}
+                    />
+                )}
+            </AdwApplication>
+        </>
+    );
+};
 ```
+
+This app outlives its window, so `onActivate` renders the window again when the user starts the app a second time.
 
 An app launched this way ends about ten seconds after it starts, even if it has just answered a call. To keep it running for the `inactivityTimeout` after each call, [hold the application](/guide/application-lifecycle#when-the-app-ends) while the method runs. A component beside the application element gets it from `Gio.Application.getDefault()`.
 

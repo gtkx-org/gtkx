@@ -910,7 +910,8 @@ type GtkApplicationProps = {
      * without activating. A second launch defers to the primary instance without starting, so it never mounts them.
      *
      * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
-     * `release()` once when it ends.
+     * `release()` once when it ends. An application that is held outlives its window, so render the window again in
+     * `onActivate`.
      *
      * The application owns its ID on the bus before it starts. A D-Bus call that launches the application therefore
      * fails when it is for an object that these components export; later calls reach it. Export an object that has to
@@ -935,9 +936,22 @@ type GtkApplicationProps = {
      *     return null;
      * };
      *
-     * <AdwApplication startupChildren={<BackgroundSync />}>
-     *     <AdwApplicationWindow title="Notes" />
-     * </AdwApplication>
+     * const App = () => {
+     *     const [isOpen, setIsOpen] = useState(true);
+     *
+     *     return (
+     *         <AdwApplication startupChildren={<BackgroundSync />} onActivate={() => setIsOpen(true)}>
+     *             {isOpen && (
+     *                 <AdwApplicationWindow
+     *                     title="Notes"
+     *                     onCloseRequest={() => {
+     *                         setIsOpen(false);
+     *                     }}
+     *                 />
+     *             )}
+     *         </AdwApplication>
+     *     );
+     * };
      * ```
      */
     startupChildren?: SlotNode;
