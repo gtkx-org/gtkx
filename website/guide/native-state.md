@@ -11,7 +11,7 @@ description: "Follow GObject properties, signals and list models from components
 
 ## Following a property
 
-<span id="names-no-gir-declares"></span>`useProperty(object, name)` returns a GObject property's current value and re-renders when it changes. Property names are camelCase, as in props:
+<span id="names-no-gir-declares"></span>[`useProperty(object, name)`](/reference/@gtkx/react/index/functions/useProperty) returns a GObject property's current value and re-renders when it changes. Property names are camelCase, as in props:
 
 ```tsx [src/components/theme-icon.tsx]
 import * as Adw from "@gtkx/gi/adw";
@@ -62,7 +62,7 @@ export const EntryLength = () => {
 
 ## Following a list model
 
-`useListModelItems(model, itemClass)` returns the items of a `Gio.ListModel` as an array and re-renders when the model changes. The hook follows the list, not the properties of its items, so give each item a component that follows them:
+[`useListModelItems(model, itemClass)`](/reference/@gtkx/react/index/functions/useListModelItems) returns the items of a `Gio.ListModel` as an array and re-renders when the model changes. The hook follows the list, not the properties of its items, so give each item a component that follows them:
 
 <<< @/figures/guide/native-state-monitor-list.tsx [src/components/monitor-list.tsx]
 
@@ -72,7 +72,7 @@ Outside a component, every `Gio.ListModel` is iterable: `[...model]` and `for…
 
 ## Connecting a signal
 
-`useSignal(object, signal, handler)` connects a handler for the component's lifetime and reconnects when the object changes. `isImmediate: true` also runs it once, with no arguments, when it connects, which reads the initial state:
+[`useSignal(object, signal, handler)`](/reference/@gtkx/react/index/functions/useSignal) connects a handler for the component's lifetime and reconnects when the object changes. `isImmediate: true` also runs it once, with no arguments, when it connects, which reads the initial state:
 
 ```tsx [src/components/paste-button.tsx]
 import * as Gdk from "@gtkx/gi/gdk";
@@ -113,7 +113,7 @@ For a signal of an element you render, use its `on…` prop instead.
 
 ## Acting after layout
 
-Effects run before GTK lays out the widgets a commit adds, so a call that needs a new widget's size or position, such as scrolling it into view or focusing it, has nothing to work with there. `useAfterLayout(widget, action)` runs the action once GTK has laid the widget out, before it draws the frame:
+Effects run before GTK lays out the widgets a commit adds, so a call that needs a new widget's size or position, such as scrolling it into view or focusing it, has nothing to work with there. [`useAfterLayout(widget, action)`](/reference/@gtkx/react/index/functions/useAfterLayout) runs the action once GTK has laid the widget out, before it draws the frame:
 
 ```tsx [src/components/results.tsx]
 import * as Gtk from "@gtkx/gi/gtk";
@@ -148,7 +148,7 @@ export const Results = ({ results, selected }: ResultsProps) => {
 
 ## The application
 
-`useApplication()` returns the `Gtk.Application` of the nearest [application element](/guide/application-lifecycle#the-application-element):
+[`useApplication()`](/reference/@gtkx/react/index/functions/useApplication) returns the `Gtk.Application` of the nearest [application element](/guide/application-lifecycle#the-application-element):
 
 ```tsx [src/hooks/use-notify.ts]
 import * as Gio from "@gtkx/gi/gio";

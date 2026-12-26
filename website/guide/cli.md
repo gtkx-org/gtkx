@@ -142,7 +142,7 @@ Opens the native Storybook explorer for the project's stories, with hot reload. 
 
 ## `gtkx mcp`
 
-Runs the MCP server that exposes the running app and the generated API reference to an agent. MCP clients start it. See [App Inspection (MCP)](/guide/mcp), and [Choose the available tools](/guide/mcp#choose-the-available-tools) for `--tools`.
+Runs the MCP server that exposes the running app and the generated API reference to an agent. MCP clients start it. See [App Inspection (MCP)](/guide/mcp), and [`mcp.tools`](/reference/@gtkx/config/index/type-aliases/McpOptions#tools) for the patterns of `--tools`.
 
 <!--@include: @/.vitepress/cli/gtkx-mcp.md-->
 

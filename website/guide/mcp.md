@@ -104,22 +104,4 @@ The server documents the generated bindings, not how to build a GTKX app. For th
 
 ## Choose the available tools
 
-Set `mcp.readOnly` to leave out app interactions, or name the tools in [`mcp.tools`](/reference/@gtkx/config/index/type-aliases/McpOptions#tools):
-
-```ts
-import { defineConfig } from "@gtkx/config";
-
-export default defineConfig({
-    applicationId: "com.example.app",
-    mcp: {
-        tools: ["gtkx_*", "!gtkx_take_screenshot"],
-        readOnly: true,
-    },
-});
-```
-
-[Command-line options](/guide/cli#gtkx-mcp) override the project settings for one client:
-
-```bash
-npx --no gtkx mcp --read-only --tools "gtkx_*_api,gtkx_get_widget_tree"
-```
+Set [`mcp.readOnly`](/reference/@gtkx/config/index/type-aliases/McpOptions#readonly) to leave out app interactions, or name the tools in [`mcp.tools`](/reference/@gtkx/config/index/type-aliases/McpOptions#tools). For one client, pass the options of [`gtkx mcp`](/guide/cli#gtkx-mcp) instead.
