@@ -1587,6 +1587,31 @@ describe("keyboard on GTK's own widgets", () => {
 
         expect(criticals).toEqual([]);
     });
+
+    it.runIf(future.v3UseGlitter && future.v3RealKeyEvents)(
+        "starts a search in the GtkEntry of a search bar from its capture widget",
+        async () => {
+            const field = createRef<Gtk.Entry>();
+            await render(
+                <GtkBox name="page" orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkSearchBar name="bar">
+                        <GtkEntry ref={field} name="field" />
+                    </GtkSearchBar>
+                    <GtkButton name="other" label="Other" />
+                </GtkBox>,
+            );
+            const bar = screen.getByName("bar", { as: Gtk.SearchBar });
+            expect(field.current).toBeInstanceOf(Gtk.Entry);
+            if (field.current) bar.connectEntry(field.current);
+            bar.setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
+
+            const criticals = await collectCriticals(() => userEvent.keyboard(screen.getByName("other"), "a"));
+
+            expect(criticals).toEqual([]);
+            expect(bar.getSearchMode()).toBe(true);
+            expect(screen.getByName("field", { as: Gtk.Entry })).toHaveDisplayValue("a");
+        },
+    );
 });
 
 describe("keyboard in a tree view's interactive search", () => {
@@ -1609,6 +1634,22 @@ describe("keyboard in a tree view's interactive search", () => {
 
         return screen.getByName("tree", { as: Gtk.TreeView });
     };
+
+    it.runIf(future.v3UseGlitter)(
+        "opens the search popover of a tree view with a column without a GTK critical",
+        async () => {
+            const tree = await renderTree();
+            const column = new Gtk.TreeViewColumn();
+            const cell = new Gtk.CellRendererText();
+            column.packStart(cell, true);
+            column.addAttribute(cell, "text", 0);
+            tree.appendColumn(column);
+
+            const criticals = await collectCriticals(() => userEvent.keyboard(tree, "{Control>}f{/Control}"));
+
+            expect(criticals).toEqual([]);
+        },
+    );
 
     it("moves between the matches in the search popover without its key forwarding", async () => {
         const tree = await renderTree();
