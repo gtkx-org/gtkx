@@ -48,7 +48,10 @@ type Root = {
      * the container instead.
      */
     render: (element: ReactNode) => void;
-    /** Unmounts the rendered tree and runs its effect cleanups. */
+    /**
+     * Unmounts the rendered tree and runs its effect cleanups. An application in the tree loses its windows, so it
+     * ends unless something holds it. Other roots stay mounted.
+     */
     unmount: () => void;
 };
 

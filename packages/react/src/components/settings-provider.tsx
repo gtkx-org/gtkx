@@ -19,7 +19,25 @@ type SettingsProviderProps = {
      * new `Gio.Settings` instance, while the children stay mounted.
      */
     backend?: Gio.SettingsBackend | undefined;
-    /** Receives the `Gio.Settings` instance, for calls the hooks do not cover such as `reset` and `createAction`. */
+    /**
+     * Receives the `Gio.Settings` instance, for calls the hooks do not cover such as `reset` and `createAction`.
+     *
+     * @example
+     * A dialog that saves only when the user confirms renders its own provider and delays the instance's changes. The
+     * hooks inside the provider read and write those changes, and `settings.apply()` saves them. Without that call,
+     * they go when the dialog closes.
+     * ```tsx
+     * <SettingsProvider
+     *     schema={schema}
+     *     ref={(instance) => {
+     *         instance?.delay();
+     *         setSettings(instance);
+     *     }}
+     * >
+     *     <DarkStyleRow />
+     * </SettingsProvider>
+     * ```
+     */
     ref?: Ref<Gio.Settings>;
     /** Elements whose `useSetting` and `useBindSetting` calls use the instance. */
     children?: ReactNode;
