@@ -564,9 +564,13 @@ type FutureOptions = {
      * server that `gtkx dev` runs all follow it. A button is then named by all of its content, so an expanded
      * `GtkExpander` is named by its title and its content. The button inside a menu, scale or dialog button has the
      * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value. A font dialog
-     * button's font, a drop-down's `accessibleLabel`, which GTK replaces with the selected item, an
-     * `AdwPreferencesPage` title, the outer row of an `AdwExpanderRow` and presentation labels name nothing, and a
-     * widget that is unmapped or hidden from the accessibility tree has no name.
+     * button's font, an `AdwPreferencesPage` title, the outer row of an `AdwExpanderRow` and presentation labels name
+     * nothing, and a widget that is unmapped or hidden from the accessibility tree has no name.
+     *
+     * With `v3UseGlitter`, a drop-down is named by its `accessibleLabel`, a widget whose `labelled-by` targets have no
+     * text is named by its own label, and an open popover adds nothing to the name of its button. The system's GTK
+     * names a drop-down after its selected item, ignores the label of a widget with such targets, and counts an open
+     * popover as content.
      *
      * @defaultValue `false`: `@gtkx/testing` computes names itself, and can name a widget that GTK leaves unnamed
      * from its label property, `title` or the labels inside it.

@@ -162,12 +162,14 @@ type MatcherImplementations = {
      * Asserts the accessible description a screen reader conveys, empty when the widget has none; with no argument,
      * that it has one. A widget that is unmapped, or whose role is `NONE` or `PRESENTATION`, has none. The description
      * is the one GTK computes, which is empty for a role that takes no name. With a `described-by` relation, GTK
-     * computes it from the targets alone: each adds its `description`, or else the descriptions and tooltips of its
-     * content, or else its tooltip. Otherwise GTK uses the widget's `description`, then the descriptions and tooltips
-     * of its content if its role takes its name from content, then its tooltip unless that is also its accessible name.
-     * The button inside a menu button, drop-down, scale button or dialog button has the outer widget's description.
-     * When GTK's description is empty, screen readers such as Orca read the names of the `described-by` targets
-     * instead, or the text of a target that has no name, unless that repeats the widget's accessible name.
+     * computes it from the targets: each adds its `description`, or else the descriptions and tooltips of its content,
+     * or else its tooltip. Without one, or under `future.v3UseGlitter` when the targets add nothing, GTK uses the
+     * widget's `description`, then the descriptions and tooltips of its content if its role takes its name from
+     * content, then its tooltip unless that is also its accessible name. The content includes an open popover only
+     * without `future.v3UseGlitter`. The button inside a menu button, drop-down, scale button or dialog button has the
+     * outer widget's description. When GTK's description is empty, screen readers such as Orca read the names of the
+     * `described-by` targets instead, or the text of a target that has no name, unless that repeats the widget's
+     * accessible name.
      */
     toHaveAccessibleDescription: TextMatcher;
     /**

@@ -40,6 +40,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { act, render, screen, type TextExpectation, userEvent, waitFor, within } from "@gtkx/testing";
 import { useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import {
     renderButton,
@@ -907,7 +908,7 @@ describe("toHaveAccessibleDescription", () => {
         );
     });
 
-    it("reads no description for rows whose only description is a tooltip", async () => {
+    it("reads the tooltip of a row without a subtitle on Glitter alone", async () => {
         await render(
             <AdwPreferencesGroup>
                 <AdwSwitchRow title="Accept the terms" tooltipText="Accept the terms to continue" />
@@ -921,8 +922,10 @@ describe("toHaveAccessibleDescription", () => {
 
         expect(
             screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Accept the terms", as: Adw.SwitchRow }),
-        ).not.toHaveAccessibleDescription();
-        expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).not.toHaveAccessibleDescription();
+        ).toHaveAccessibleDescription(future.v3UseGlitter ? "Accept the terms to continue" : "");
+        expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).toHaveAccessibleDescription(
+            future.v3UseGlitter ? "Choose a theme" : "",
+        );
     });
 
     it("takes from a described-by target its own description or tooltip, or else its name", async () => {
@@ -963,7 +966,7 @@ describe("toHaveAccessibleDescription", () => {
         expect(screen.getByName("descendant")).toHaveAccessibleDescription("Child tooltip");
     });
 
-    it("ignores a widget's own description when a described-by relation describes it", async () => {
+    it("reads a widget's own description on Glitter alone when its described-by target has none", async () => {
         await render(
             <DescribedEntry
                 name="described"
@@ -972,7 +975,23 @@ describe("toHaveAccessibleDescription", () => {
             />,
         );
 
-        expect(screen.getByName("described")).toHaveAccessibleDescription("Visible text");
+        expect(screen.getByName("described")).toHaveAccessibleDescription(
+            future.v3UseGlitter ? "Own description" : "Visible text",
+        );
+    });
+
+    it("ignores a widget's own description when its described-by target has one", async () => {
+        await render(
+            <DescribedEntry
+                name="described"
+                accessibleDescription="Own description"
+                describer={(ref) => (
+                    <GtkLabel ref={ref} label="Visible text" accessibleDescription="Label description" />
+                )}
+            />,
+        );
+
+        expect(screen.getByName("described")).toHaveAccessibleDescription("Label description");
     });
 
     it("reads the names, or else the text, of described-by targets as screen readers do", async () => {
