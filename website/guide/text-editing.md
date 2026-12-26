@@ -33,7 +33,7 @@ For a `GtkSourceView`, create a `GtkSource.Buffer` in the same way.
 
 When your state owns the text, format it in the `onChanged` handler and render the result.
 
-When the buffer owns the text, handle `onEndUserAction`, which runs once GTK has finished the edit. Calling the buffer's methods from `onChanged` makes GTK warn about invalid iterators:
+When the buffer owns the text, handle `onEndUserAction`, which runs once GTK has finished the edit. Inserting or deleting text in `onChanged` makes GTK warn about invalid iterators:
 
 <<< @/figures/guide/native-state-shortcodes.tsx [src/components/editor.tsx]
 
