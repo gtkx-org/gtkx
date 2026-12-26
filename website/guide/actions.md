@@ -139,7 +139,7 @@ export const NotePane = ({
 
 ## Menus
 
-`GMenu` describes a menu as data. Pass it as the `menuModel` of a `GtkMenuButton`, or of a `GtkPopoverMenu` for a context menu, and point each item at an action:
+`GMenu` describes a menu as data. Pass it as the `menuModel` of a `GtkMenuButton`, or of a `GtkPopoverMenu` for a [context menu](#context-menus), and point each item at an action:
 
 <<< @/figures/guide/actions-main-menu.tsx [src/components/main-menu.tsx]
 
@@ -169,6 +169,20 @@ export const RecentMenu = ({ names }: { names: string[] }) => (
 If an item stays grayed out while its action is enabled, see [Troubleshooting](/guide/troubleshooting#a-menu-item-or-button-stays-grayed-out).
 
 <span id="widgets-in-menus"></span>A popover menu can also [show a widget](/guide/advanced-elements#widgets-in-menus) in place of an item.
+
+### Context menus
+
+A context menu opens at the pointer on a right-click, and at the widget on the Menu key or Shift+F10. Render a `GtkPopoverMenu` as a child of the widget, and open it from the widget's `controllers`:
+
+<<< @/figures/guide/actions-context-menu.tsx [src/components/note-button.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-actions-context-menu-light.png" width="360" height="260" loading="lazy" alt="A window titled Notes with a Shopping button and a context menu open over it, listing Rename and Delete." />
+    <img class="result-dark" src="/figures/guide-actions-context-menu-dark.png" width="360" height="260" loading="lazy" alt="A window titled Notes with a Shopping button and a context menu open over it, listing Rename and Delete." />
+    <figcaption>Captured from the sample above after a right-click on the button, in a window that declares <code>win.rename</code> and <code>win.delete</code>.</figcaption>
+</figure>
+
+The keys work while the widget has the focus. For the rows of a list, pass a [`rowMenu`](/guide/components#row-menus) to the list component instead.
 
 ## Buttons
 

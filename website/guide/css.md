@@ -5,7 +5,7 @@ description: "Apply widget styles and reusable classes in GTKX."
 
 # CSS
 
-GTKX provides a `style` prop for individual widgets and `@gtkx/css` for reusable styles. Use [Adwaita's style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html) for standard widget styling. For custom rules, use [GTK's supported CSS properties](https://docs.gtk.org/gtk4/css-properties.html); keep layout in widget props.
+GTKX provides a `style` prop for individual widgets and `@gtkx/css` for reusable styles. Use [Adwaita's style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html) for standard widget styling. For custom rules, use [GTK's supported CSS properties](https://docs.gtk.org/gtk4/css-properties.html); keep [layout](/guide/jsx-elements#layout) in widget props.
 
 ## Style one widget
 
@@ -45,6 +45,30 @@ Use `style` for values specific to one widget, such as a color computed from pro
 </figure>
 
 Use these classes for styles shared by several widgets, or for rules such as `@media` and `@keyframes` that the `style` prop does not expose.
+
+## Style states and parts
+
+In a nested rule, `&` stands for the widget. Add a pseudo-class to style one of its states, such as `&:hover`, `&:checked` or `&:disabled`. A widget can also consist of several CSS nodes, which a rule selects by name. This one colors the `slider` node of a scale while the pointer is over the scale:
+
+<<< @/figures/guide/css-slider.tsx [src/volume-slider.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-css-slider-light.png" width="360" height="200" loading="lazy" alt="A window titled CSS with a horizontal slider whose round handle is blue." />
+    <img class="result-dark" src="/figures/guide-css-slider-dark.png" width="360" height="200" loading="lazy" alt="A window titled CSS with a horizontal slider whose round handle is blue." />
+    <figcaption>Captured from the sample above with the pointer over the scale.</figcaption>
+</figure>
+
+The `style` prop takes the same nested rules as keys, such as `"&:hover"`. GTK's [CSS overview](https://docs.gtk.org/gtk4/css-overview.html) describes the selectors, and the documentation of each widget class lists its nodes, as that of [`Gtk.Scale`](https://docs.gtk.org/gtk4/class.Scale.html#css-nodes) does.
+
+### Find CSS nodes in the GTK Inspector
+
+To see the nodes, style classes and states of the widgets in your running app, start it with the [GTK Inspector](https://docs.gtk.org/gtk4/running.html#interactive-debugging):
+
+```bash
+GTK_DEBUG=interactive npm run dev
+```
+
+Click **Select an Object** in the inspector's header bar, then a widget in your app, and open **CSS Nodes** in the inspector's sidebar.
 
 ## Combine classes
 

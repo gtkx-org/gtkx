@@ -44,6 +44,20 @@ Returning `true` keeps the window until React unmounts it.
 
 A window that should keep its state while hidden can stay mounted: pass `visible`, and set it to `false` from `onCloseRequest`. Without `future.v3ControlledRestore`, add `hideOnClose`.
 
+### Ask before closing
+
+A window with unsaved changes should ask what to do with them before it closes. Return `true` from `onCloseRequest` to keep the window open, and render an [alert dialog](#alert-dialogs) in it. The app closes the window once the user has answered:
+
+<<< @/figures/guide/modals-unsaved-changes.tsx [src/editor-window.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-modals-unsaved-changes-light.png" width="480" height="360" loading="lazy" alt="A window titled Shopping, dimmed behind an alert dialog with the heading Save Changes?, the body Changes that are not saved will be lost, and Cancel, Discard and Save buttons." />
+    <img class="result-dark" src="/figures/guide-modals-unsaved-changes-dark.png" width="480" height="360" loading="lazy" alt="A window titled Shopping, dimmed behind an alert dialog with the heading Save Changes?, the body Changes that are not saved will be lost, and Cancel, Discard and Save buttons." />
+    <figcaption>Captured from the sample above after clicking the close button.</figcaption>
+</figure>
+
+In the main window, pass [`quit`](/reference/@gtkx/react/index/functions/quit) as `onClose`. `quit` itself does not ask, so a Quit action should call the window's `close()`, which runs `onCloseRequest`.
+
 ## Dialogs
 
 Adwaita dialog elements present on mount over their nearest window and close on unmount. Handle `onClosed` by clearing the state that rendered the dialog:

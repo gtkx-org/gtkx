@@ -76,6 +76,35 @@ To load a long list page by page, pass [`onEndReached`](/reference/@gtkx/compone
     <figcaption>Captured from the <a href="#columnview"><code>ColumnView</code> sample</a> above, sorted by the Name column.</figcaption>
 </figure>
 
+### Empty lists
+
+A list without items shows nothing. Render an `AdwStatusPage` in its place that says what belongs there:
+
+<<< @/figures/guide/components-empty-list.tsx [src/tasks.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-empty-list-light.png" width="360" height="380" loading="lazy" alt="A window titled Tasks with a check mark icon, the title No Tasks, and the description Tasks you add appear here." />
+    <img class="result-dark" src="/figures/guide-components-empty-list-dark.png" width="360" height="380" loading="lazy" alt="A window titled Tasks with a check mark icon, the title No Tasks, and the description Tasks you add appear here." />
+    <figcaption>Captured from the sample above with no tasks.</figcaption>
+</figure>
+
+### Opening a row
+
+`onActivate` runs when the user double-clicks a row or presses Enter on it. It receives the row's position, and [`findId`](/reference/@gtkx/components/functions/findId) returns the ID of the item there:
+
+```tsx
+<ListView
+    items={items}
+    renderItem={({ item }) => <TaskRow task={item} />}
+    onActivate={(position, view) => {
+        const id = findId(view, position);
+        if (id !== null) onOpen(id);
+    }}
+/>
+```
+
+`GridView` and `ColumnView` take the same handler. Set `singleClickActivate` to open a row with one click.
+
 ### Row menus
 
 `ListView`, `GridView` and `ColumnView` open a context menu on their rows, from the pointer, touch or the keyboard. Pass the [menu](/guide/actions#menus) as [`rowMenu`](/reference/@gtkx/components/type-aliases/RowMenuProps#rowmenu). The rows share it, so use [`onSetupRowMenu`](/reference/@gtkx/components/type-aliases/RowMenuProps#onsetuprowmenu) to set the item that its actions work on, such as by selecting it:

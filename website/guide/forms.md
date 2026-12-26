@@ -48,6 +48,14 @@ An invalid row gets Adwaita's `error` style and shows the message as its tooltip
 
 The rows do not add a persistent error label. Render one beside the row when your application needs visible feedback.
 
+## Submit with Enter
+
+A text row emits `onEntryActivated` when the user presses Enter in it. Submit the form there:
+
+<<< @/figures/guide/forms-sign-in.tsx [src/sign-in-form.tsx]
+
+Enter in an incomplete form shows its errors and moves the focus to the first invalid row.
+
 ## Disabled fields
 
 <span id="focus-and-disabled-fields"></span>`disabled` makes a row insensitive and omits its value from submission. Use the native `sensitive={false}` prop when the value should remain in the submitted form. Disabling the whole form also disables its rows.
