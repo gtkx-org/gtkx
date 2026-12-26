@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import type { DeploySettings, StagedFile } from "./types.js";
 import type { NfpmPackager } from "./nfpm/config.js";
+import { listFilesRecursive } from "../internal/list-files.js";
 import { GLITTER_DIRNAME } from "../vite-plugins/native.js";
 import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
@@ -127,12 +128,15 @@ const glitterRelations = (
 /**
  * Lists the app's `libraries` and the binaries in `staged`, each with the shared libraries that the package must find
  * on the system: neither the package contains them, nor do the packages that every app depends on bring them. The
- * binaries of Glitter are left out, since its release lists what they need.
+ * binaries of Glitter are left out, in the app's copy and in that of a helper command, since its release lists what they
+ * need.
  */
 const resolveSystemLibraries = (settings: DeploySettings, staged: StagedFile[]): LibraryUser[] => {
-    const glitterDir = `lib/${settings.binaryName}/${GLITTER_DIRNAME}/`;
+    const glitterFiles = settings.glitter
+        .flatMap(({ dir }) => listFilesRecursive(dir))
+        .map(({ rel }) => `/${GLITTER_DIRNAME}/${rel}`);
     const contained = new Set(staged.map((file) => basename(file.rel)));
-    const appFiles = staged.filter((file) => !file.rel.startsWith(glitterDir));
+    const appFiles = staged.filter((file) => !glitterFiles.some((path) => file.rel.endsWith(path)));
 
     return [...listedLibraries(settings), ...stagedBinaries(settings, appFiles)].map(({ name, sharedLibraries }) => ({
         name,

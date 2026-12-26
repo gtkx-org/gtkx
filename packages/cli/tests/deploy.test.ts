@@ -949,6 +949,40 @@ describe("gtkx deploy", () => {
         }
     });
 
+    it("requires nothing more for a helper command's own copy of Glitter under future.v3UseGlitter", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            future: { v3UseGlitter: true },
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                extraFiles: { "lib/cli-example-report": "dist-report" },
+            },
+        });
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write(
+            "src/report.ts",
+            'import * as GLib from "@gtkx/gi/glib"; process.stdout.write(String(GLib.getMonotonicTime()));',
+        );
+        await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
+        compileLinked(join(project.root, "dist-report"), "libstudio-report.so.1", ["libstudio-usb.so.1"]);
+        const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+        const build = join(project.root, "build", process.arch);
+        const { depends } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as { depends: string[] };
+
+        expect(existsSync(join(build, "stage/lib/cli-example-report/glitter/lib/libgtk-4.so.1"))).toBe(true);
+        expect(depends.filter((entry) => /gst|studio/.test(entry))).toEqual(["libstudio-usb.so.1()(64bit)"]);
+        expect(output).toContain("lib/cli-example-report/libstudio-report.so.1 (libstudio-usb.so.1)");
+        expect(output).not.toContain("lib/cli-example-report/glitter");
+    });
+
     it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
         const depends = await packageDepends({
             Path: installedLibrary("libgio-2.0.so.0"),
