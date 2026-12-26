@@ -1215,6 +1215,8 @@ type DeployOptions = {
      * Each value is a source path relative to the project root, or a {@link DeployExtraFileOptions} entry that
      * also sets the file mode. Each source must exist when deployment starts. A directory source installs every file
      * below it at the same path below the destination; without a mode, each file is executable when its source is.
+     * A symbolic link that leads to a file of the same directory is installed as a link, and any other as a copy of
+     * what it leads to. Deployment fails for a link that leads nowhere.
      * With `future.v3UseGlitter` on, the GIR files and typelibs of a helper command's Glitter are left out.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
      * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. To install a file outside the prefix,

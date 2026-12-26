@@ -1,8 +1,7 @@
-import { sortStringsBy } from "@gtkx/utils";
-import { type Stats, statSync } from "node:fs";
-import { join, normalize, resolve } from "node:path";
+import { isPathInside, sortStrings } from "@gtkx/utils";
+import { readdirSync, realpathSync, type Stats, statSync } from "node:fs";
+import { dirname, join, normalize, relative, resolve } from "node:path";
 import type { DeployConfig, DeployExtraFile } from "../types.js";
-import { listFilesRecursive } from "../../internal/list-files.js";
 import { glitterCopies, type GlitterRelease, isGlitterIntrospection } from "../glitter.js";
 
 type ExtraFiles = NonNullable<DeployConfig["extraFiles"]>;
@@ -14,7 +13,10 @@ const statSource = (root: string, file: DeployExtraFile): Stats => {
     try {
         return statSync(resolve(root, file.source));
     } catch {
-        throw new Error(`Cannot install "${file.destination}": its source "${file.source}" does not exist`);
+        throw new Error(
+            `Cannot install "${file.destination}": its source "${file.source}" does not exist, or is a symbolic link ` +
+                "that leads nowhere",
+        );
     }
 };
 
@@ -28,12 +30,26 @@ const sourceStats = (root: string, file: DeployExtraFile): Stats => {
     return stats;
 };
 
-const expandDirectory = (root: string, file: DeployExtraFile): DeployExtraFile[] =>
-    sortStringsBy(listFilesRecursive(resolve(root, file.source)), (entry) => entry.rel).map((entry) => ({
-        destination: join(file.destination, entry.rel),
-        source: join(file.source, entry.rel),
-        mode: file.mode,
-    }));
+/**
+ * Returns what the link that a package holds for the file at `rel` in `directory` points to, or null when the package
+ * holds the file itself: `rel` passes through no symbolic link, or leads out of `directory`.
+ */
+const getLinkTarget = (directory: string, rel: string): string | null => {
+    const path = join(directory, rel);
+    const target = realpathSync(path);
+
+    return target !== path && isPathInside(directory, target) ? relative(dirname(path), target) : null;
+};
+
+const expandDirectory = (root: string, file: DeployExtraFile): DeployExtraFile[] => {
+    const directory = realpathSync(resolve(root, file.source));
+
+    return sortStrings(readdirSync(directory, { encoding: "utf8", recursive: true })).flatMap((rel) => {
+        const entry = { ...file, destination: join(file.destination, rel), source: join(file.source, rel) };
+
+        return sourceStats(root, entry).isDirectory() ? [] : [{ ...entry, linkTarget: getLinkTarget(directory, rel) }];
+    });
+};
 
 const expandExtraFile = (root: string, file: DeployExtraFile): DeployExtraFile[] =>
     sourceStats(root, file).isDirectory() ? expandDirectory(root, file) : [file];
@@ -42,12 +58,12 @@ const resolveExtraFile = (destination: string, entry: ExtraFileEntry): DeployExt
     const normalizedDestination = normalize(destination);
 
     if (typeof entry === "string") {
-        return { destination: normalizedDestination, source: entry, mode: null };
+        return { destination: normalizedDestination, source: entry, mode: null, linkTarget: null };
     }
 
     const mode = entry.mode === undefined ? null : Number.parseInt(entry.mode, OCTAL_RADIX);
 
-    return { destination: normalizedDestination, source: entry.source, mode };
+    return { destination: normalizedDestination, source: entry.source, mode, linkTarget: null };
 };
 
 /** Lists the files that `extraFiles` installs, without the GIR files and typelibs of a helper command's Glitter. */

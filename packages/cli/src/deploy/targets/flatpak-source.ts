@@ -70,6 +70,10 @@ const pathArgument = (value: string): string => shellArgument(value.startsWith("
 const installCommand = (source: string, destination: string, mode: string): string =>
     `install -D${mode} ${pathArgument(source)} ${destination}`;
 
+const linkCommand = (target: string, destination: string): string =>
+    `mkdir -p ${DESTINATION}/${shellArgument(posix.dirname(destination))} && ` +
+    `ln -sf ${pathArgument(target)} ${DESTINATION}/${shellArgument(destination)}`;
+
 const runtimeInstallCommands = (settings: DeploySettings, nodeExtensionPath: string): string[] => {
     const lib = `${DESTINATION}/lib/${settings.binaryName}`;
     const locale = `${DESTINATION}/share/${LOCALE_DIRNAME}`;
@@ -241,6 +245,11 @@ const extraFileInstallCommands = (settings: DeploySettings): string[] =>
     settings.extraFiles.map((file) => {
         const resolved = resolve(settings.paths.root, file.source);
         assertInsideProject(settings, { destination: file.destination, source: file.source, resolved });
+
+        if (file.linkTarget !== null) {
+            return linkCommand(file.linkTarget, file.destination);
+        }
+
         const mode = file.mode ?? executableModeFor(resolved);
 
         return installCommand(

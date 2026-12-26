@@ -1,13 +1,12 @@
 import { isPathInside } from "@gtkx/utils";
-import { chmodSync, copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { StagedFile } from "../types.js";
-import { listFilesRecursive } from "../../internal/list-files.js";
 
 const EXECUTABLE_MODE = 0o755;
 const READABLE_MODE = 0o644;
 const EXECUTABLE_SUFFIXES = [".node", ".so"];
-const MODE_MASK = 0o7777;
+const LINK_MODE = 0o777;
 const EXECUTE_MASK = 0o111;
 
 const modeFor = (rel: string): number => {
@@ -22,14 +21,21 @@ const assertInsideRoot = (root: string, rel: string, abs: string): void => {
     }
 };
 
-const placeFile = (root: string, rel: string, mode: number, write: (target: string) => void): StagedFile => {
+const clearPlace = (root: string, rel: string): string => {
     const abs = join(root, rel);
     assertInsideRoot(root, rel, abs);
     mkdirSync(dirname(abs), { recursive: true });
+    rmSync(abs, { force: true });
+
+    return abs;
+};
+
+const placeFile = (root: string, rel: string, mode: number, write: (target: string) => void): StagedFile => {
+    const abs = clearPlace(root, rel);
     write(abs);
     chmodSync(abs, mode);
 
-    return { rel, abs, mode };
+    return { rel, abs, mode, linkTarget: null };
 };
 
 const copyInto = (root: string, rel: string, source: string, mode = modeFor(rel)): StagedFile =>
@@ -42,14 +48,18 @@ const writeInto = (root: string, rel: string, contents: string, mode = READABLE_
         writeFileSync(target, contents);
     });
 
-const sourceMode = (path: string): number => statSync(path).mode & MODE_MASK;
+const linkInto = (root: string, rel: string, linkTarget: string): StagedFile => {
+    const abs = clearPlace(root, rel);
+    symlinkSync(linkTarget, abs);
+
+    return { rel, abs, mode: LINK_MODE, linkTarget };
+};
 
 const executableModeFor = (path: string): number =>
-    (sourceMode(path) & EXECUTE_MASK) === 0 ? READABLE_MODE : EXECUTABLE_MODE;
+    (statSync(path).mode & EXECUTE_MASK) === 0 ? READABLE_MODE : EXECUTABLE_MODE;
 
-const copyTree = (root: string, relBase: string, sourceDir: string): StagedFile[] =>
-    listFilesRecursive(sourceDir).map((file) =>
-        copyInto(root, join(relBase, file.rel), file.absPath, sourceMode(file.absPath)),
-    );
+const copyTree = (source: string, target: string): void => {
+    cpSync(source, target, { recursive: true, verbatimSymlinks: true });
+};
 
-export { copyInto, copyTree, EXECUTABLE_MODE, executableModeFor, writeInto };
+export { copyInto, copyTree, EXECUTABLE_MODE, executableModeFor, linkInto, writeInto };

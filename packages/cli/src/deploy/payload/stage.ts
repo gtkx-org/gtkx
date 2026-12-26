@@ -24,7 +24,7 @@ import { isGlitterIntrospection } from "../glitter.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { renderNotices } from "../notices/render.js";
 import { elfMachineFor } from "../settings/arch.js";
-import { copyInto, EXECUTABLE_MODE, executableModeFor, writeInto } from "./copy-tree.js";
+import { copyInto, EXECUTABLE_MODE, executableModeFor, linkInto, writeInto } from "./copy-tree.js";
 import { stageIcons } from "./icons.js";
 import { NODE_FILENAME, renderLauncher } from "./launcher.js";
 import { stageSchemas } from "./schemas.js";
@@ -187,6 +187,10 @@ const warnMetadataCollision = (settings: DeploySettings, metadata: StagedMetadat
 };
 
 const stageExtraFile = (settings: DeploySettings, root: string, file: DeployExtraFile): StagedFile => {
+    if (file.linkTarget !== null) {
+        return linkInto(root, file.destination, file.linkTarget);
+    }
+
     const source = resolve(settings.paths.root, file.source);
 
     return copyInto(root, file.destination, source, file.mode ?? executableModeFor(source));

@@ -16,6 +16,7 @@ type StagedFile = {
     rel: string;
     abs: string;
     mode: number;
+    linkTarget: string | null;
 };
 
 type NodeRuntime = {
@@ -72,6 +73,7 @@ type DeployExtraFile = {
     destination: string;
     source: string;
     mode: number | null;
+    linkTarget: string | null;
 };
 
 type DeployDesktopAction = {
