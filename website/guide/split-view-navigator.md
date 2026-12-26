@@ -5,7 +5,7 @@ description: "Keep a sidebar selection beside its detail pages with the split vi
 
 # Split View Navigator
 
-`createSplitViewNavigator` keeps its first screen in the sidebar and places the other screens in a content stack. Use it when the sidebar selects data, such as a folder whose messages appear beside it:
+[`createSplitViewNavigator`](/reference/@gtkx/navigation/functions/createSplitViewNavigator) keeps its first screen in the sidebar and places the other screens in a content stack. Use it when the sidebar selects data, such as a folder whose messages appear beside it:
 
 <<< @/figures/guide/navigation-split-view.tsx [src/mail.tsx]
 

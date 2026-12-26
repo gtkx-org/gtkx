@@ -1,6 +1,6 @@
 # GTKX examples
 
-These applications use the GTKX packages in this workspace. Start with [Hello World](hello-world/) for a small application or the [Tasks tutorial](../tutorial/) for a complete app.
+These applications use the GTKX packages in this workspace. Start with [Hello World](hello-world/) for a small application or the [Notes app](../tutorial/) from the tutorial for a complete app.
 
 | Example                       | What it demonstrates                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------- |
@@ -22,4 +22,4 @@ Replace `hello-world` with the example's directory name; Storybook uses `storybo
 
 The browser additionally needs WebKitGTK 6.0 development files. GTK Demo needs GtkSourceView 5 and GTK 4.22 or later. Adwaita Demo needs libadwaita 1.9 or later. Each example's README covers its requirements and behavior.
 
-To build your own standalone application, use [Getting Started](https://gtkx.dev/guide/getting-started). The [Tasks app](../tutorial/) installs published packages separately from this workspace.
+To build your own standalone application, use [Getting Started](https://gtkx.dev/guide/getting-started). The [Notes app](../tutorial/) installs published packages separately from this workspace.

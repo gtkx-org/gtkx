@@ -23,7 +23,7 @@ createRoot().render(
 );
 ```
 
-`createRoot()` without a container renders at the top level, where the application element goes. The application element is `AdwApplication`, or the element of any other `Gtk.Application` class, such as `GtkApplication`:
+[`createRoot()`](/reference/@gtkx/react/index/functions/createRoot) without a container renders at the top level, where the application element goes. The application element is `AdwApplication`, or the element of any other `Gtk.Application` class, such as `GtkApplication`:
 
 ```tsx [src/app.tsx]
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -58,7 +58,7 @@ A component outside the application element mounts in every launch, even a secon
 A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.org/gio/method.Application.hold.html), so:
 
 - Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it.
-- `quit()` from `@gtkx/react` ends the app, even while something holds it.
+- [`quit()`](/reference/@gtkx/react/index/functions/quit) from `@gtkx/react` ends the app, even while something holds it.
 - A first render without a window ends the app at once. An app that waits for saved data must render its window first and show a placeholder inside it; see [Restoring state](/guide/navigation-state#restoring-state) for React Navigation's state persistence.
 
 <span id="work-without-a-window"></span>D-Bus activation starts an app without opening its windows, and so does an autostart entry whose `Exec` line passes `--gapplication-service`. An app that has work to do in such a launch renders it in the `startupChildren` of its application element, and holds the application while the work lasts.

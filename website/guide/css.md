@@ -34,7 +34,7 @@ Use `style` for values specific to one widget, such as a color computed from pro
 
 ## Create reusable classes
 
-`css` accepts a tagged template or style object and returns a class name for `cssClasses`:
+[`css`](/reference/@gtkx/css/variables/css) accepts a tagged template or style object and returns a class name for `cssClasses`:
 
 <<< @/figures/guide/css-overdue.tsx [src/due-label.tsx]
 
@@ -64,7 +64,7 @@ const action = css({ minWidth: 96 });
 
 ## Apply global rules
 
-`injectGlobal` inserts selectors without a generated class:
+[`injectGlobal`](/reference/@gtkx/css/variables/injectGlobal) inserts selectors without a generated class:
 
 ```ts
 import { injectGlobal } from "@gtkx/css";

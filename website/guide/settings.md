@@ -44,7 +44,7 @@ export const App = () => (
 
 ## Reading and writing a key
 
-`useSetting(schema, key)` returns the key's value and a setter, and re-renders when the value changes, including from another instance or `gsettings set`:
+[`useSetting(schema, key)`](/reference/@gtkx/react/index/functions/useSetting) returns the key's value and a setter, and re-renders when the value changes, including from another instance or `gsettings set`:
 
 <<< @/figures/guide/settings/src/components/dark-style-row.tsx [src/components/dark-style-row.tsx]
 
@@ -52,7 +52,7 @@ export const App = () => (
 
 ## Binding a key to a property
 
-`useBindSetting` keeps a key and an object's property in step, both ways by default, with no React state between them. Use it for values the widget owns, such as a window's size:
+[`useBindSetting`](/reference/@gtkx/react/index/functions/useBindSetting) keeps a key and an object's property in step, both ways by default, with no React state between them. Use it for values the widget owns, such as a window's size:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";
@@ -82,7 +82,7 @@ export const Window = () => {
 
 ## Settings outside components
 
-Code outside a component, such as a timer that refreshes data or a [command without a display](/guide/command-line#commands-without-a-display), uses `readSetting` and `writeSetting` from `@gtkx/react/settings`. They check key names and value types as the hooks do, need no provider, and importing them opens no display:
+Code outside a component, such as a timer that refreshes data or a [command without a display](/guide/command-line#commands-without-a-display), uses [`readSetting`](/reference/@gtkx/react/settings/functions/readSetting) and [`writeSetting`](/reference/@gtkx/react/settings/functions/writeSetting) from `@gtkx/react/settings`. They check key names and value types as the hooks do, need no provider, and importing them opens no display:
 
 <<< @/figures/guide/settings/src/toggle-dark-style.ts [src/toggle-dark-style.ts]
 

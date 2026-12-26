@@ -80,7 +80,7 @@ The URL must appear directly inside `fork(...)`, or inside `fileURLToPath(...)` 
 
 A child is a separate process with its own event loop, so it can import GTKX itself, for example to run a GStreamer pipeline away from the application's main loop, which a worker cannot do. It shares no memory with the app, so exchange plain data with `process.send()` in the child and `child.on("message")` in the app.
 
-`fork` takes [Node's options](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options), such as `detached` for a service that outlives the app and `stdio` to read what the child prints.
+`fork` takes [Node's options](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options), such as `stdio` to read what the child prints. A running child keeps the app's process alive. For a service that outlives the app, pass `detached`, then call `child.unref()` and `child.disconnect()`.
 
 ## Standalone workers that own GTKX
 
