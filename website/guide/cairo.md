@@ -256,7 +256,7 @@ A widget that draws thousands of items, such as a diagram or a map, can take the
 
 :::
 
-`SceneCanvas` renders its children into a root of the second renderer, which updates the scene in the same frame as the rest of the window. The renderer's `injectIntoDevTools()` call lets Fast Refresh update the components it draws. A second renderer does not see the app's contexts, so `useContextBridge` from `its-fine` provides them again inside the root. The items then read props, state and contexts like any component:
+`SceneCanvas` renders its children into a root of the second renderer, which updates the scene in the same frame as the rest of the window. The renderer's `injectIntoDevTools()` call lets Fast Refresh update the components it draws. A second renderer does not see the app's contexts, so `useContextBridge` from `its-fine` provides them again inside the root. The items then read props, state and contexts like any component. An [error boundary](/guide/error-handling#react-error-boundaries) for them goes inside `SceneCanvas`:
 
 <<< @/figures/guide/cairo-scene/board.tsx [src/scene/board.tsx]
 

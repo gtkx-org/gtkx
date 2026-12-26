@@ -19,7 +19,8 @@ class SceneCanvasBase extends Gtk.Widget {
         using cr = snapshot.appendCairo(
             new Graphene.Rect().init(0, 0, this.getWidth(), this.getHeight()),
         );
-        for (const { props } of this.scene.rects) {
+        for (const { props, isHidden } of this.scene.rects) {
+            if (isHidden) continue;
             cr.setSourceRgb(...props.color);
             cr.rectangle(props.x, props.y, props.width, props.height);
             cr.fill();

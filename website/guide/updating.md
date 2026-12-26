@@ -25,7 +25,7 @@ The command rewrites every GTKX package version in the project, or in each packa
 
 To go back to an earlier release, restore every `package.json`, the lockfile and any pnpm or Yarn file with catalogs from version control, then install again.
 
-<span id="projects-on-2-0-0-beta-12-or-earlier"></span>A project on 2.0.0-beta.12 or earlier has a CLI without the `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`.
+<span id="projects-on-2-0-0-beta-12-or-earlier"></span>The CLI installed in the project runs the upgrade. One from 2.9 or earlier does not update Yarn catalogs or restore the files after a failure, and one from 2.0.0-beta.12 or earlier has no `upgrade` command. From those releases, run the newest CLI instead, with `npx @gtkx/cli@latest upgrade`.
 
 ## Type corrections
 
