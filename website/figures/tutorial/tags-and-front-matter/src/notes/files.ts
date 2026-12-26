@@ -1,5 +1,13 @@
 import * as GLib from "@gtkx/gi/glib";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import {
+    access,
+    constants,
+    mkdir,
+    readdir,
+    readFile,
+    stat,
+    writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
@@ -56,13 +64,23 @@ export const readNote = async (
     }
 };
 
-export const readNotes = async (folder: string): Promise<Note[]> => {
+export const readNotes = async (
+    folder: string,
+    onReadError: (name: string) => void,
+): Promise<Note[]> => {
     await mkdir(folder, { recursive: true });
+    await access(folder, constants.X_OK);
     const names = (await readdir(folder))
         .map(noteName)
         .filter((name) => name !== null);
     const notes = await Promise.all(
-        names.map((name) => readNote(folder, name)),
+        names.map((name) =>
+            readNote(folder, name).catch(() => {
+                onReadError(name);
+
+                return null;
+            }),
+        ),
     );
 
     return notes.filter((note) => note !== null);

@@ -1,6 +1,6 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
-import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
@@ -47,10 +47,19 @@ export const readNote = async (folder: string, name: string): Promise<Note | nul
     }
 };
 
-export const readNotes = async (folder: string): Promise<Note[]> => {
+export const readNotes = async (folder: string, onReadError: (name: string) => void): Promise<Note[]> => {
     await mkdir(folder, { recursive: true });
+    await access(folder, constants.X_OK);
     const names = (await readdir(folder)).map(noteName).filter((name) => name !== null);
-    const notes = await Promise.all(names.map((name) => readNote(folder, name)));
+    const notes = await Promise.all(
+        names.map((name) =>
+            readNote(folder, name).catch(() => {
+                onReadError(name);
+
+                return null;
+            }),
+        ),
+    );
 
     return notes.filter((note) => note !== null);
 };

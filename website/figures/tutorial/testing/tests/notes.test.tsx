@@ -18,6 +18,7 @@ import {
     readdirSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -59,6 +60,34 @@ const editorText = (view: Gtk.TextView): string => {
 
     return buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true);
 };
+
+const linkNote = (target: string): void =>
+    symlinkSync(target, join(notesFolder(), "Linked.md"));
+
+const addTarget = (): string => {
+    const folder = join(dirname(notesFolder()), "Elsewhere");
+    mkdirSync(folder);
+    onTestFinished(() => {
+        chmodSync(folder, 0o755);
+        rmSync(folder, { recursive: true });
+    });
+    const target = join(folder, "Target.md");
+    writeFileSync(target, "Kept elsewhere\n");
+
+    return target;
+};
+
+const brokenLinks: [string, () => void][] = [
+    ["a link to itself", () => linkNote("Linked.md")],
+    [
+        "a link into a folder it can't enter",
+        () => {
+            const target = addTarget();
+            chmodSync(dirname(target), 0o000);
+            linkNote(target);
+        },
+    ],
+];
 
 describe("Notes", () => {
     it("lists the Markdown files in the folder, newest first", async () => {
@@ -705,6 +734,37 @@ describe("Notes", () => {
         ).toBeDefined();
     });
 
+    it("says when it may list the notes folder but not enter it", async () => {
+        chmodSync(notesFolder(), 0o444);
+        onTestFinished(() => chmodSync(notesFolder(), 0o755));
+        await render(<App />, {
+            container: rootElement,
+            onCaughtError: () => {},
+        });
+
+        expect(await screen.findByText("Can’t Open Folder")).toBeDefined();
+        expect(screen.getByText(/EACCES/)).toBeDefined();
+    });
+
+    it("opens a folder that holds a note it can't read, without the note", async () => {
+        chmodSync(join(notesFolder(), "Groceries.md"), 0o000);
+        await render(<App />, { container: rootElement });
+
+        expect(
+            await screen.findByText("Couldn’t read “Groceries”"),
+        ).toBeDefined();
+        expect(
+            await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Reading list",
+            }),
+        ).toBeDefined();
+        expect(
+            screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Groceries",
+            }),
+        ).toBeNull();
+    });
+
     it("leaves out a note it can't read until the note can be read again", async () => {
         await render(<App />, { container: rootElement });
         await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
@@ -739,6 +799,67 @@ describe("Notes", () => {
                 name: "Groceries",
             }),
         ).toBeDefined();
+    });
+
+    it.each(brokenLinks)(
+        "opens a folder that holds %s, without the note",
+        async (_link, addLink) => {
+            addLink();
+            await render(<App />, { container: rootElement });
+
+            expect(
+                await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                    name: "Groceries",
+                }),
+            ).toBeDefined();
+            expect(
+                screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                    name: "Linked",
+                }),
+            ).toBeNull();
+            expect(
+                await screen.findByText("Couldn’t read “Linked”"),
+            ).toBeDefined();
+        },
+    );
+
+    it.each(brokenLinks)(
+        "leaves out %s added while the folder is open",
+        async (_link, addLink) => {
+            await render(<App />, { container: rootElement });
+            await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Groceries",
+            });
+
+            addLink();
+
+            expect(
+                await screen.findByText("Couldn’t read “Linked”"),
+            ).toBeDefined();
+            expect(
+                screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                    name: "Groceries",
+                }),
+            ).toBeDefined();
+            expect(
+                screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                    name: "Linked",
+                }),
+            ).toBeNull();
+        },
+    );
+
+    it("reloads a linked note when the file it points to changes", async () => {
+        const target = addTarget();
+        linkNote(target);
+        await render(<App />, { container: rootElement });
+        const editor = await openNote("Linked");
+
+        writeFileSync(target, "Changed elsewhere\n");
+
+        await waitFor(() => {
+            expect(editorText(editor)).toBe("Changed elsewhere\n");
+        });
     });
 
     it("offers to create the first note in an empty folder", async () => {

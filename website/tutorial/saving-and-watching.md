@@ -17,7 +17,7 @@ npm install --save-dev @types/write-file-atomic
 
 `files.ts` gains `writeNote`, which saves a note's text with write-file-atomic, so the file holds either the old text or the new one, never part of it. `readNote` now returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{4,16,21-25,27-44,60-64} [src/notes/files.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{2-9,11,23,28-32,34-51,55-58,60,65-71,77-81} [src/notes/files.ts]
 
 The editor reports each change to its buffer:
 
@@ -39,13 +39,13 @@ npm install chokidar
 
 The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-24,30-31,34-53,57,59-134,138-139,141-163,168,171,176-181} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-3,6-9,13-23,29-30,33-52,56,58-158,161-163,165-187,192,195,200-205} [src/notes/notes-store.ts]
 
 - `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top.
 - `save` writes every note whose text differs from `saved`, the text the app last read or wrote, 400 milliseconds after the last change.
 - `refresh` rereads each file chokidar reports and compares its text with `saved`. The same text is the app's own save. Any other text came from another program and replaces the note, also when the note has unsaved edits; `onReplaced` then tells the user. `refresh` waits for the note's latest write first, so older text never comes back.
 - Closing the folder runs a waiting save at once and closes the watcher; see [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
-- A failed write calls `onSaveError`, a note that can't be read leaves the list and calls `onReadError`, and a watcher that fails shows the error page from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder).
+- A failed write calls `onSaveError`. A note that can't be read, or a link that can't be followed, leaves the list and calls `onReadError`. An error about the folder itself shows the error page from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder): chokidar then names the folder, or reports a failed `lstat` inside it, which can't come from a link because `lstat` doesn't follow one.
 
 `SIGTERM`, which ends the app at shutdown, doesn't wait for a save that closing the folder has started. Quit from a listener of your own, and Node finishes the save first; see [Handling termination signals](/guide/application-lifecycle#handling-termination-signals):
 

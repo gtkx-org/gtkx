@@ -46,7 +46,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 `src/notes/files.ts` gains the file operations:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,86-126} [src/notes/files.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,9,97-137} [src/notes/files.ts]
 
 - Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first. A file created between the two steps is still replaced.
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files; see [Async operations](/guide/calling-native-apis#async-operations).
@@ -54,7 +54,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 The store's `rename` and `trash` actions run these operations and update the list:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,103-106,185-189,214-240} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{11-12,25,41-42,103-106,209-213,238-264} [src/notes/notes-store.ts]
 
 - `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write. Without it, a write still running could bring the file back under its old name.
 - `trash` keeps the note's text and resolves to a function that restores the note by writing the text back with `create`. [Undo from a toast](#undo-from-a-toast) calls it.

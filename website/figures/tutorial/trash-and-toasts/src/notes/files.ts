@@ -2,6 +2,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import {
     access,
+    constants,
     mkdir,
     readdir,
     readFile,
@@ -65,13 +66,23 @@ export const readNote = async (
     }
 };
 
-export const readNotes = async (folder: string): Promise<Note[]> => {
+export const readNotes = async (
+    folder: string,
+    onReadError: (name: string) => void,
+): Promise<Note[]> => {
     await mkdir(folder, { recursive: true });
+    await access(folder, constants.X_OK);
     const names = (await readdir(folder))
         .map(noteName)
         .filter((name) => name !== null);
     const notes = await Promise.all(
-        names.map((name) => readNote(folder, name)),
+        names.map((name) =>
+            readNote(folder, name).catch(() => {
+                onReadError(name);
+
+                return null;
+            }),
+        ),
     );
 
     return notes.filter((note) => note !== null);
