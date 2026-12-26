@@ -34,7 +34,7 @@ The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX s
 
 The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements.config` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
 
-<span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system.
+<span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, and `gtkx deploy` packages the app for those alone.
 
 ### Shared packages
 

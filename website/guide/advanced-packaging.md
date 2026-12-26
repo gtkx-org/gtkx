@@ -30,7 +30,7 @@ With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter),
 
 On a system without a GPU driver, the executable [crashes at startup](/guide/troubleshooting#an-executable-from-bun-compile-crashes-at-startup) unless GTK draws with Cairo.
 
-The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported assets, the compiled [settings schemas](/guide/settings#your-app-s-schema), the [translations](/guide/internationalization) and the application icon. An application that imports assets or uses settings fails to start as an executable, and a translated one shows its source language; run their bundles instead.
+The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` and `assets/` for imported assets, the compiled [settings schemas](/guide/settings#your-app-s-schema), the [translations](/guide/internationalization) and the application icon. An application that imports assets or uses settings fails to start as an executable, and a translated one shows its source language; run their bundles instead.
 
 ## Native libraries
 
@@ -156,7 +156,7 @@ deploy: {
 ```
 
 With `isDbusActivatable: true`, choosing an entry starts the application if needed and activates its `app.<id>`
-action, so register an application action under each ID. An action launch does not emit `activate`, so the windows render only after the handler calls `activate()`:
+action, so register an application action under each ID. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";
@@ -177,6 +177,7 @@ export const App = () => {
     return (
         <AdwApplication
             ref={application}
+            onActivate={(app) => app.getActiveWindow()?.present()}
             actions={<GSimpleAction name="today" onActivate={showToday} />}
         >
             <MainWindow view={view} />

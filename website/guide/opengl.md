@@ -70,7 +70,7 @@ Fast Refresh keeps a realized area, so after you edit the code that `onRealize` 
 
 ## Request another frame
 
-Changing `onRender` requests a new frame, including when a render supplies a new handler. Do not update React state from `onRender`: the update supplies a new handler, which requests another frame. If the scene changes without replacing the handler, for example through a ref, call `queueRender()` on the area obtained through its `ref`.
+Changing `onRender` requests a new frame, including when a render supplies a new handler. Do not set state from `onRender` that the handler also reads: each update supplies a new handler, which requests another frame. If the scene changes without replacing the handler, for example through a ref, call `queueRender()` on the area obtained through its `ref`.
 
 For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html). [`useTickCallback`](/reference/@gtkx/react/index/functions/useTickCallback) runs one while the area is mounted:
 

@@ -56,7 +56,7 @@ npm install react-error-boundary
 - `FolderBoundary` renders its children only once the store has opened `folder`. The effect that opens it runs after the first render, so until then there is no read to wait for, and the boundary shows `FolderLoading` itself.
 - Reading fails when the path names a file, or a folder you aren't allowed to read. `FolderError` then shows the reason.
 
-## List the notes
+## Show the list
 
 Install `@gtkx/components`, which renders GTK's list widgets from data:
 
@@ -99,5 +99,5 @@ Close the window and run `npm run dev` again: the app reads the folder only when
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-the-notes-folder-light.png" width="360" height="480" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />
     <img class="result-dark" src="/figures/tutorial-the-notes-folder-dark.png" width="360" height="480" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />
-    <figcaption>Captured from <a href="#list-the-notes"><code>src/app.tsx</code></a> above.</figcaption>
+    <figcaption>Captured from <a href="#show-the-list"><code>src/app.tsx</code></a> above.</figcaption>
 </figure>

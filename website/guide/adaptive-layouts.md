@@ -9,7 +9,7 @@ When the user makes a window narrow, its layout may no longer fit. Move the view
 
 ## Window breakpoints
 
-The `breakpoints` prop of an Adwaita window or dialog takes `AdwBreakpoint` elements. Each calls `onApply` when its condition starts to hold and `onUnapply` when it stops, so a component can keep the result in state and render another layout. This window moves its view switcher from the header bar to the bottom when it is narrow:
+The `breakpoints` prop of an Adwaita window or dialog takes `AdwBreakpoint` elements. Each calls `onApply` when it starts to apply and `onUnapply` when it stops, so a component can keep the result in state and render another layout. When the conditions of several hold, only the last of them applies, so put the narrowest last. This window moves its view switcher from the header bar to the bottom when it is narrow:
 
 <<< @/figures/guide/native-state-breakpoint.tsx [src/components/main-window.tsx]
 

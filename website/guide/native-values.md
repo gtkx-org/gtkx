@@ -67,11 +67,9 @@ For example, to show a menu of your own for a `<select>` in a web page, copy the
 />
 ```
 
-### Embedded records and unions
+### Embedded records
 
-<span id="reading-embedded-records"></span>A field that embeds another record by value, such as `Pango.Item.analysis`, is a view of its parent's memory. It follows later changes to the parent and keeps the parent alive.
-
-A union holds one of its members at a time, so check its tag before you read a member. `action.uri` of a `Poppler.Action` reads while `action.type` is `Poppler.ActionType.URI`, and throws otherwise.
+<span id="embedded-records-and-unions"></span><span id="reading-embedded-records"></span>A field that embeds another record by value, such as `Pango.Item.analysis`, is a view of its parent's memory. It follows later changes to the parent and keeps the parent alive.
 
 ## Text offsets
 

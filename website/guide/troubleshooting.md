@@ -74,7 +74,7 @@ If Node.js itself reports that `libatomic.so.1` is missing, install `libatomic` 
 
 ### The app quits as it starts
 
-The app ends at once, and `gtkx dev` reports `Application quit`. A first render that shows no window ends the app. Render the window first, and show a placeholder inside it while data loads. [When the app ends](/guide/application-lifecycle#when-the-app-ends) covers an app that runs without a window.
+The app ends at once, and `gtkx dev` reports `Application quit`. A first render without a window ends the app. Render the window first, and show a placeholder inside it while data loads. [When the app ends](/guide/application-lifecycle#when-the-app-ends) covers an app that runs without a window.
 
 ### The process stays alive after the window closes
 
