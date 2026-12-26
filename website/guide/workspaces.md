@@ -19,7 +19,7 @@ Inside a workspace whose root lists the target directory, in the `packages` of `
 pnpm create gtkx@latest apps/my-app
 ```
 
-The app installs through the workspace and gets no lockfile or package manager configuration of its own, so `pnpm add`, `gtkx upgrade` and other commands run from the app act on the whole workspace.
+The app installs through the workspace and gets no lockfile or package manager configuration of its own. `gtkx upgrade`, run from the app, updates GTKX in every package of the workspace.
 
 The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX server, the scaffold also adds one named `gtkx` to the `.mcp.json` there, where AI clients are usually opened. That server starts the app's [MCP server](/guide/mcp) through the workspace's package manager:
 
@@ -32,7 +32,7 @@ The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX s
 
 ### Shared bindings
 
-The apps of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
+The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that shapes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
 
 <span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system.
 
@@ -82,17 +82,21 @@ Packages installed from a registry stay outside: their messages are not extracte
 
 ## Component libraries
 
-A component library is a package of GTKX components that apps install, from their workspace or from a registry. It is not an application, so it has no `applicationId`. It needs a `gtkx.config.ts` only to list the GIR libraries its components import beyond Adwaita and GTK:
+A component library is a package of GTKX components that apps install, from their workspace or from a registry. It is not an application, so it has no `applicationId`. Its `gtkx.config.ts` lists the GIR libraries its components import beyond Adwaita and GTK. In a workspace, it also needs the settings that the apps' [shared bindings](#shared-bindings) depend on, such as their `future` flags:
 
 ```ts [gtkx.config.ts]
 import { defineConfig } from "@gtkx/config";
 
 export default defineConfig({
     libraries: ["GtkSource-5"],
+    future: {
+        v3UseGlitter: true,
+        // The other flags that the apps turn on
+    },
 });
 ```
 
-`gtkx codegen`, `gtkx build`, `gtkx storybook` and the Vitest plugin work in such a package, with or without the file.
+`gtkx codegen`, `gtkx build`, `gtkx storybook` and the Vitest plugin work in such a package.
 
 List `@gtkx/react` and `react` as peer dependencies in the library's `package.json`, with any other GTKX package its components import at runtime, such as `@gtkx/css` or `@gtkx/cairo`, so that it uses the app's copies. Do not make it depend on `@gtkx/gi` or `@gtkx/jsx`: each app generates those for the libraries it declares, so an app that uses the package must list in `libraries` every GIR library the package imports beyond Adwaita and GTK. A library that builds on another library with [registered classes](/guide/subclassing) lists that library as a peer dependency too.
 

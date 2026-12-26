@@ -83,7 +83,11 @@ export const DocumentWindow = () => {
                         menuTab.current = route?.key ?? null;
                     }}
                 >
-                    <Tabs.Screen name="Document" component={Document} />
+                    <Tabs.Screen
+                        name="Document"
+                        component={Document}
+                        initialParams={{ title: "Untitled" }}
+                    />
                 </Tabs.Navigator>
             </NavigationContainer>
         </AdwApplicationWindow>

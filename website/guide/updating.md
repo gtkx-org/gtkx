@@ -135,4 +135,20 @@ GTKX 2.2 changed and removed these APIs to fix [GHSA-cwg3-qj6g-x67g](https://git
 | `mapBuffer`, `mapBufferRange`, `mapNamedBuffer`, `mapNamedBufferRange`, and the types `GLpointer` and `MapBufferAccessMask`         | Write and read the buffer with `bufferSubData` and `getBufferSubData`.                                                                                              |
 | `drawTransformFeedback`, `drawTransformFeedbackInstanced`, `drawTransformFeedbackStream` and `drawTransformFeedbackStreamInstanced` | Call `drawArrays` or `drawArraysInstanced`. The vertex count is the result of a `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` query times the vertices of each primitive. |
 
-The [GHSA-cwg3-qj6g-x67g](https://github.com/gtkx-org/gtkx/security/advisories/GHSA-cwg3-qj6g-x67g) advisory covers the other generated functions that 2.2 changed or removed, and what to use instead.
+The [GHSA-cwg3-qj6g-x67g](https://github.com/gtkx-org/gtkx/security/advisories/GHSA-cwg3-qj6g-x67g) advisory covers the other generated functions that 2.2 changed or removed for it, and what to use instead.
+
+2.2 also made these changes:
+
+| API                                                                                                                                           | What to change                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generated functions that take or return a bare pointer, such as `GLib.malloc`, `GObject.signalHandlerFind` and `Gdk.GLTextureBuilder.setSync` | Delete the calls; nothing replaces them.                                                                                                                   |
+| The low-level exports of `@gtkx/runtime`, such as `t`, `alloc`, `read` and `write`                                                            | Use the generated bindings. To call a C library that has no GIR file, [write one](/guide/advanced-configuration#libraries-that-you-build-yourself) for it. |
+| A fractional or out-of-range number written to an integer property of an object, as in `box.spacing = 2.5`, which throws a `RangeError`       | Round or clamp the number first.                                                                                                                           |
+
+GTKX 2.2.1 no longer generates these functions:
+
+| API                                    | What to change                                     |
+| -------------------------------------- | -------------------------------------------------- |
+| `Gdk.Texture.download`                 | Call `downloadBytes` of a `Gdk.TextureDownloader`. |
+| `GObject.signalEmitv`                  | Call the object's `emit`.                          |
+| `Gio.Application.addMainOptionEntries` | Call `addMainOption` for each option.              |
