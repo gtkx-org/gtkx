@@ -25,10 +25,16 @@ function Completions({ entry, words }: CompletionsProps) {
                 propagationPhase={Gtk.PropagationPhase.CAPTURE}
                 onKeyPressed={(keyval) => {
                     if (match === undefined) return false;
-                    if (keyval === Gdk.KEY_Down) setIndex(index + 1);
-                    else if (keyval === Gdk.KEY_Tab) entry.setText(match);
-                    else return false;
-                    return true;
+                    if (keyval === Gdk.KEY_Down) {
+                        setIndex(index + 1);
+                        return true;
+                    }
+                    if (keyval === Gdk.KEY_Tab) {
+                        entry.setText(match);
+                        entry.setPosition(-1);
+                        return true;
+                    }
+                    return false;
                 }}
             />
             {match !== undefined &&

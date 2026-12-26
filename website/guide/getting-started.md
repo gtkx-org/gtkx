@@ -94,12 +94,14 @@ For noninteractive creation and existing directories, see [`gtkx create`](/guide
 
 `npm run dev` runs `gtkx dev`, which opens the app and watches your source files. Fast Refresh applies most edits to the open window and keeps its state; some edits [restart the app](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) instead.
 
-| Command          | Result                                                           |
-| ---------------- | ---------------------------------------------------------------- |
-| `npm run dev`    | Run the app and watch source files                               |
-| `npm run build`  | Bundle the app into `dist/`, whose files must stay together      |
-| `npm start`      | Run that production bundle with Node.js                          |
-| `npm run deploy` | Build a distributable package; see [Deploying](/guide/deploying) |
+| Command             | Result                                                           |
+| ------------------- | ---------------------------------------------------------------- |
+| `npm run dev`       | Run the app and watch source files                               |
+| `npm run build`     | Bundle the app into `dist/`, whose files must stay together      |
+| `npm start`         | Run that production bundle with Node.js                          |
+| `npm run typecheck` | Check the types, which the other commands do not                 |
+| `npm test`          | Run the tests; see [Testing](/guide/testing)                     |
+| `npm run deploy`    | Build a distributable package; see [Deploying](/guide/deploying) |
 
 ## Project structure
 

@@ -9,13 +9,26 @@ Move CPU-bound computation to a [Node worker](https://nodejs.org/api/worker_thre
 
 ## Moving work to a worker
 
-Start the worker from the application and send its results back as messages:
+Start the worker in an effect and send its results back as messages. Terminate it in the effect's cleanup, because a running worker [keeps the app alive](/guide/application-lifecycle#ending-work-on-unmount) after its window has closed:
 
 ```ts
 import { Worker } from "node:worker_threads";
+import { useEffect, useState } from "react";
 
-const worker = new Worker(new URL("./indexer.ts", import.meta.url));
-worker.on("message", setRows);
+export const useIndex = (): string[] => {
+    const [rows, setRows] = useState<string[]>([]);
+
+    useEffect(() => {
+        const worker = new Worker(new URL("./indexer.ts", import.meta.url));
+        worker.on("message", setRows);
+
+        return () => {
+            void worker.terminate();
+        };
+    }, []);
+
+    return rows;
+};
 ```
 
 Write the URL directly inside `new Worker(...)`, with a relative path to the worker's source file, so that `gtkx build` finds the worker and emits it.

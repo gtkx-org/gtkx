@@ -47,6 +47,10 @@ The store edits the notes in memory, saves them, and watches the folder for chan
 - Closing the folder runs a waiting save at once and closes the watcher; see [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
 - A failed write calls `onSaveError`, a note that can't be read leaves the list and calls `onReadError`, and a watcher that fails shows the error page from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder).
 
+`SIGTERM`, which ends the app at shutdown, doesn't wait for a save that closing the folder has started. Quit from a listener of your own, and Node finishes the save first; see [Handling termination signals](/guide/application-lifecycle#handling-termination-signals):
+
+<<< @/figures/tutorial/saving-and-watching/src/index.tsx{1,11} [src/index.tsx]
+
 ## Report a failed save
 
 A [toast](/guide/components#toasts) from `@gtkx/components` names a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced. `useToast` works only below `ToastProvider`, so the navigator and the effect that opens the folder move into `NoteNavigation`:
