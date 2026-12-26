@@ -637,6 +637,20 @@ describe("Notes", () => {
         expect(screen.getByText("A notes app over plain files")).toBeVisible();
     });
 
+    it("shows a note whose tags are not valid YAML", async () => {
+        writeFileSync(
+            join(notesFolder(), "Alias.md"),
+            "---\ntags: *urgent*\n---\n\nNot a YAML alias\n",
+        );
+        await render(<App />, { container: rootElement });
+
+        expect(
+            await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Alias",
+            }),
+        ).toBeVisible();
+    });
+
     it("previews a note's tags without its front matter", async () => {
         writeFileSync(join(notesFolder(), "Ideas.md"), IDEAS);
         Gio.Settings.new(schema.id).setBoolean("preview", true);

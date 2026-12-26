@@ -18,10 +18,10 @@ rm tests/app.test.tsx
 
 ## Mark strings for translation
 
-Install `@gtkx/i18n`:
+Install `@gtkx/i18n` with its peer dependencies:
 
 ```bash
-npm install @gtkx/i18n
+npm install @gtkx/i18n i18next@^27 react-i18next@^18
 ```
 
 Until [Translate the App](/tutorial/internationalization) adds catalogs, every `t("…")` shows its source text. Pass `t` a string literal, as every chapter does, so that GTKX can extract the message; [Keep messages extractable](/guide/internationalization#keep-messages-extractable) lists the forms it reads.
