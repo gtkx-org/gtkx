@@ -213,7 +213,7 @@ const ServerLock = registerClass(ServerLockBase, {
 
 Pass the signal to what the method awaits. It aborts when the caller cancels the operation.
 
-To serve data as a `Gio.InputStream`, implement `vfuncReadAsync` and `vfuncSkip`, as the flag's reference describes.
+To serve data as a `Gio.InputStream`, implement `vfuncReadAsync` and `vfuncSkip`, as the flag's reference describes. A `Gdk.ContentProvider` subclass must close the stream in `vfuncWriteMimeTypeAsync` once it has written the data, or the app that reads the data waits.
 
 ## Construction
 
