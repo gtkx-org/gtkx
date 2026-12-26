@@ -4,7 +4,7 @@ Notes is the Markdown notes app built in the [GTKX tutorial](https://gtkx.dev/tu
 
 ![Notes showing a rendered Markdown note beside the note list](assets/screenshot.png)
 
-This app is excluded from the pnpm workspace and installs the GTKX packages declared in [package.json](package.json). Install the [native prerequisites](https://gtkx.dev/guide/getting-started), GtkSourceView 5 and the gettext tools, then run from this directory:
+This app is excluded from the pnpm workspace and installs the GTKX packages declared in [package.json](package.json). Install the [native prerequisites](https://gtkx.dev/guide/getting-started) and the gettext tools, then run from this directory:
 
 ```bash
 npm install
