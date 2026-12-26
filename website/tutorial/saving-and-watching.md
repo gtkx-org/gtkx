@@ -39,7 +39,7 @@ npm install chokidar
 
 The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-24,30-31,34-53,57,59-134,138-139,141-163,166,169,173-178} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-24,30-31,34-53,57,59-134,138-139,141-163,168,171,176-181} [src/notes/notes-store.ts]
 
 - `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top.
 - `save` writes every note whose text differs from `saved`, the text the app last read or wrote, 400 milliseconds after the last change.

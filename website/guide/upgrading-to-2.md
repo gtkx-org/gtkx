@@ -5,7 +5,7 @@ description: "Migrate a GTKX 1.x application to GTKX 2, including configuration,
 
 # Upgrading to 2.0
 
-GTKX 2.0 makes the behaviors previewed in 1.6 unconditional and removes their compatibility APIs. [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6), then move every `@gtkx/*` package to the same 2.0 version and work through this checklist. The [changelog](https://github.com/gtkx-org/gtkx/releases) lists each 2.0 prerelease's changes. Do not install `@gtkx/gi` or `@gtkx/jsx`; codegen creates them for the project.
+GTKX 2.0 makes the behaviors previewed in 1.6 unconditional and removes their compatibility APIs. [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6), then move every `@gtkx/*` package to the same 2.x version and work through this checklist. The [changelog](https://github.com/gtkx-org/gtkx/releases) lists each 2.0 prerelease's changes. Do not install `@gtkx/gi` or `@gtkx/jsx`; codegen creates them for the project.
 
 ## Before you upgrade
 
@@ -31,7 +31,7 @@ pnpm dlx @gtkx/cli@latest upgrade
 
 :::
 
-It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`. On a release day, the package manager's release-age gate can make the command run an older CLI; [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run it past the gate.
+It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. The sections of that page from [Type corrections](/guide/updating#type-corrections) on apply too, because they list what changed after 2.0. Later releases need only `npx gtkx upgrade`. On a release day, the package manager's release-age gate can make the command run an older CLI; [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run it past the gate.
 
 Stop running apps and dev sessions before the first [`gtkx codegen --force`](/guide/cli#gtkx-codegen) after upgrading.
 

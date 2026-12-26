@@ -40,7 +40,7 @@ The window saves its size, and the navigation opens the folder the settings name
 
 When `folder` changes, the effect saves and closes the old folder and opens the new one, while the window stays open. An action finishes in the folder it started in, and changes the list only while that folder is open:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,41,43-44,185,197,201-203,217,221-223,236,239,244-255} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,41,43-44,187,199,203-205,219,223-225,238,241,246-257} [src/notes/notes-store.ts]
 
 Preferences is also the way out of a folder the app can't read. `FolderError` says so, and its button opens the dialog:
 

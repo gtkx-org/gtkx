@@ -152,8 +152,8 @@ signing: {
 },
 ```
 
-If a passphrase protects the key file, set it in the environment variable that
-[`keyFile`](/reference/@gtkx/config/index/type-aliases/DeployDebSigningOptions#keyfile) names.
+If a passphrase protects the key file, set the environment variable that the reference of `keyFile` gives for
+[Debian packages](/reference/@gtkx/config/index/type-aliases/DeployDebSigningOptions#keyfile) or [RPM packages](/reference/@gtkx/config/index/type-aliases/DeployRpmSigningOptions#keyfile).
 
 ### Screenshots
 

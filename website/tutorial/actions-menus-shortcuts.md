@@ -25,7 +25,7 @@ The `wx` [flag](https://nodejs.org/api/fs.html#file-system-flags) makes `writeFi
 
 The store's `create` action adds the note to the list at once and returns the name it used. It records the text in `saved`, so the watcher from [Watch the folder](/tutorial/saving-and-watching#watch-the-folder) skips the write as it skips the app's own saves:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{7-13,37,181-191} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{7-13,37,183-193} [src/notes/notes-store.ts]
 
 `src/navigation.ts` creates a navigation container ref, which the window passes to `NavigationContainer` below, and `openNote` navigates through it; see React Navigation's [Navigation ref](https://reactnavigation.org/docs/navigation-ref):
 
