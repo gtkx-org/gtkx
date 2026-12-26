@@ -906,8 +906,8 @@ type GtkApplicationProps = {
     /**
      * Components that mount when the application starts, before it activates and its `children` mount, and stay until
      * it shuts down. Use it for work that needs no window, such as answering D-Bus calls or ringing an alarm: an
-     * application launched with `--gapplication-service`, as D-Bus activation and autostart do, starts without
-     * activating. A second launch hands over to the primary instance without starting, so it never mounts them.
+     * application launched with `--gapplication-service`, as D-Bus activation does and an autostart entry can, starts
+     * without activating. A second launch hands over to the primary instance without starting, so it never mounts them.
      *
      * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
      * `release()` once when it ends.
