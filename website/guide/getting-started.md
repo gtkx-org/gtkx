@@ -72,7 +72,7 @@ cd my-app
 npm run dev
 ```
 
-The first run downloads Glitter, about 13 MB, and generates the bindings. The starter uses an Adwaita application window with a counter. Click the button to increase the count. Change its label in `src/app.tsx` and save; the open window should update.
+The first run downloads Glitter, about 13 MB, and generates the bindings. The starter uses an Adwaita application window with a counter. Click the button to increase the count. Change the text `Welcome to GTKX!` in `src/app.tsx` and save; the open window should update.
 
 <figure class="result">
     <img class="result-light" src="/figures/guide-getting-started-app-light.png" width="400" height="300" loading="lazy" alt="A window titled My App showing Welcome to GTKX!, Count: 0, and a blue Increment button." />
