@@ -51,20 +51,6 @@ The window moves from `src/app.tsx` into `src/components/window.tsx`, and the No
 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/screens/notes-screen.tsx{5-6,35-45,61-68} [src/screens/notes-screen.tsx]
 
-## Keyboard shortcuts
-
-`actionAccels` on the application element [binds keys to actions](/guide/actions#keyboard-accelerators) by their prefixed names. The application element declares `quit` in its own `actions` prop, so its name is `app.quit`. `src/app.tsx` now holds only the application element:
-
-<<< @/figures/tutorial/actions-menus-shortcuts/src/app.tsx{1-2,4,6-24} [src/app.tsx]
-
-Ctrl+N, Ctrl+? and Ctrl+Q are the [standard GNOME keys](https://developer.gnome.org/hig/reference/keyboard.html) for New, Keyboard Shortcuts and Quit. `<Control>question` is GTK's name for Ctrl+?.
-
-`src/dialogs/shortcuts.tsx` lists the keys in an `AdwShortcutsDialog`:
-
-<<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/shortcuts.tsx [src/dialogs/shortcuts.tsx]
-
-An item with an `actionName` shows the keys from `actionAccels`; see [The shortcuts dialog](/guide/actions#the-shortcuts-dialog).
-
 ## Mount the dialogs
 
 Which dialog is open is React state. `Window` keeps a `dialog` value that the Keyboard Shortcuts and About actions set, and `src/dialogs/dialogs.tsx` renders the matching dialog:
@@ -74,6 +60,20 @@ Which dialog is open is React state. `Window` keeps a `dialog` value that the Ke
 <<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/about.tsx [src/dialogs/about.tsx]
 
 `onClosed` sets `dialog` back to `none` when the user closes the dialog; see [Dialogs](/guide/modals-and-portals#dialogs).
+
+## Keyboard shortcuts
+
+`src/dialogs/shortcuts.tsx` lists the keys in an `AdwShortcutsDialog`:
+
+<<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/shortcuts.tsx [src/dialogs/shortcuts.tsx]
+
+An item with an `actionName` shows the keys that the application binds to that action; see [The shortcuts dialog](/guide/actions#the-shortcuts-dialog).
+
+`actionAccels` on the application element [binds keys to actions](/guide/actions#keyboard-accelerators) by their prefixed names. The application element declares `quit` in its own `actions` prop, so its name is `app.quit`. `src/app.tsx` now holds only the application element:
+
+<<< @/figures/tutorial/actions-menus-shortcuts/src/app.tsx{1-2,4,6-24} [src/app.tsx]
+
+Ctrl+N, Ctrl+? and Ctrl+Q are the [standard GNOME keys](https://developer.gnome.org/hig/reference/keyboard.html) for New, Keyboard Shortcuts and Quit. `<Control>question` is GTK's name for Ctrl+?.
 
 ## Run it
 
