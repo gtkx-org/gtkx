@@ -221,29 +221,15 @@ A field such as `tag!: string` or `tag?: string` gives each instance a JavaScrip
 
 ### A nested form error does not appear
 
-React Hook Form updates nested `errors` objects in place, so the React Compiler can keep rendering an old result for a message read below a field array or a nested object. Add the [`"use no memo"`](https://react.dev/reference/react-compiler/directives/use-no-memo) directive to the component that renders the message:
+React Hook Form updates nested `errors` objects in place, so the React Compiler keeps an old result where JSX reads a message through such an object. Read the text into a variable first:
 
 ```tsx
-import { useFieldArray, useForm } from "@gtkx/forms";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+const message = form.formState.errors.stops?.root?.message;
 
-type Trip = { stops: { city: string; nights: number }[] };
-
-const StopsError = () => {
-    "use no memo";
-    const form = useForm<Trip>({ defaultValues: { stops: [] } });
-    useFieldArray({
-        control: form.control,
-        name: "stops",
-        rules: {
-            validate: (stops) => stops.length <= 6 || "Plan at most six stops",
-        },
-    });
-    const message = form.formState.errors.stops?.root?.message;
-
-    return message ? <GtkLabel cssClasses={["error"]} label={message} /> : null;
-};
+return message ? <GtkLabel cssClasses={["error"]} label={message} /> : null;
 ```
+
+A component that loops over the object or passes it on needs the [`"use no memo"`](https://react.dev/reference/react-compiler/directives/use-no-memo) directive instead.
 
 ### A spring started from a layout effect does not move
 
