@@ -13,7 +13,7 @@ GTKX writes a prop again only when its value has changed. It compares two native
 
 [Handlers don't report the props that a commit writes](/guide/jsx-elements#props-signals-and-notifications). Handlers for what follows from the write run at once, such as `onNotifySelectedItem` when the commit writes `selected`, or `onMap` when it shows a hidden widget.
 
-When a commit adds or removes elements, GTK's reactions reach your handlers once the commit and its layout effects have finished, so refs are set by then:
+When a commit adds or removes elements, these handlers wait until the commit and its layout effects have finished, so refs are set by then:
 
 - `onNotifyX` runs when adding or removing children changed the property, such as the selected page after the selected tab is removed.
 - Signals that a widget emits when it is added to a shown window, such as `onRealize` and `onMap`, run then too.
@@ -167,7 +167,7 @@ The element's ref receives the parent's object, and its children are placed in t
 
 ## Custom props
 
-An element behavior adds a prop to an element, for a native API that is no property. Export a `defineElements` map from a module, keyed by GLib type name, and register it through `elements.behaviors`:
+An element behavior adds a prop to an element, for a native API that is no property. Export a [`defineElements`](/reference/@gtkx/react/config/functions/defineElements) map from a module, keyed by GLib type name, and register it through `elements.behaviors`:
 
 ```ts [gtkx.config.ts]
 import { defineConfig } from "@gtkx/config";
@@ -260,7 +260,7 @@ export default defineElements({ GtkTextView: { behaviors: [footer] } });
 
 ### Behaviors from a component library
 
-A component library exports the behaviors of the classes it registers beside its components. Each app includes them in its behaviors module with `mergeElementConfigs`:
+A component library exports the behaviors of the classes it registers beside its components. Each app includes them in its behaviors module with [`mergeElementConfigs`](/reference/@gtkx/react/config/functions/mergeElementConfigs):
 
 ::: code-group
 
