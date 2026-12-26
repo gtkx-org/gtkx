@@ -7,6 +7,7 @@ import { type ComponentProps, createRef, type RefObject, useState } from "react"
 import { describe, expect, it } from "vitest";
 
 type Icon = ComponentProps<typeof GtkDragSource>["icon"];
+type DropTypes = ComponentProps<typeof GtkDropTarget>["types"];
 
 const Source = ({ icon, sourceRef }: { icon: Icon; sourceRef: RefObject<Gtk.DragSource | null> }) => (
     <GtkLabel controllers={<GtkDragSource ref={sourceRef} icon={icon} />}>Drag source</GtkLabel>
@@ -40,9 +41,7 @@ describe("drag source icons", () => {
 describe("drop target types", () => {
     it("leaves the target alone when a render repeats its types", async () => {
         const targetRef = createRef<Gtk.DropTarget>();
-        const board = (types: GObject.Type[]) => (
-            <GtkBox controllers={<GtkDropTarget ref={targetRef} types={types} />} />
-        );
+        const board = (types: DropTypes) => <GtkBox controllers={<GtkDropTarget ref={targetRef} types={types} />} />;
         const { rerender } = await render(board([Gdk.FileList]));
         let changes = 0;
         targetRef.current?.on("notify::formats", () => {
