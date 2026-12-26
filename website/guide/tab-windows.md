@@ -53,7 +53,7 @@ export const App = () => {
 };
 ```
 
-`TabViewScreenOwner` keeps the screen of a moved tab mounted, such as a terminal with a running shell, after the window that opened the tab closes. Without it, that screen starts again in its new window. The owner also changes where an error in a screen goes: it reaches the error boundaries around the owner, and a boundary there replaces every window. To handle the error in its own tab, render the boundaries in the navigator's `screenLayout`, as the [`TabViewScreenOwner` reference](/reference/@gtkx/navigation/functions/TabViewScreenOwner) shows.
+`TabViewScreenOwner` keeps the screen of a moved tab mounted, such as a terminal with a running shell, after the window that opened the tab closes. Without it, that screen starts again in its new window. The owner also changes which error boundaries catch a screen's errors, as the [`TabViewScreenOwner` reference](/reference/@gtkx/navigation/functions/TabViewScreenOwner) explains.
 
 ## Move tabs between the windows
 
@@ -142,6 +142,6 @@ export const DocumentWindow = ({
 };
 ```
 
-A tab takes its params and its mounted screen along, and no `usePreventRemove` guard can hold it back. Moving the last tab out of a window ends in an unhandled `CLOSE_TAB`, as closing it does, so the sample closes the empty window.
+Moving the last tab out of a window ends in an unhandled `CLOSE_TAB`, as closing it does, so the sample closes the empty window.
 
 The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/adwaita-demo) adds shortcuts and the overview to such windows.
