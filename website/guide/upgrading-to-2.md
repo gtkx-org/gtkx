@@ -245,9 +245,9 @@ The old names are no longer accepted.
 ## Verify the upgrade
 
 ```bash
-gtkx codegen --force
-tsc --noEmit
-gtkx build
+npx gtkx codegen --force
+npx tsc --noEmit
+npx gtkx build
 ```
 
 Finally run the application and inspect it. `@gtkx/react` now registers the Adwaita elements itself, so every application initializes the Adwaita stylesheet and the build depends on the Adwaita introspection and runtime libraries even when it renders no Adwaita widget.

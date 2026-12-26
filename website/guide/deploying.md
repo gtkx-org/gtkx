@@ -45,7 +45,7 @@ The example expects an icon such as `data/icons/hicolor/scalable/apps/com.exampl
 Set `deploy.targets` for the project's usual formats, or override them for one run with [`--target`](/guide/cli#gtkx-deploy):
 
 ```bash
-gtkx deploy --target deb,rpm
+npx gtkx deploy --target deb,rpm
 ```
 
 <span id="architectures"></span>[`--arch`](/guide/cli#gtkx-deploy) builds Debian and RPM packages for the other
@@ -86,8 +86,8 @@ To check the package's metadata first, add `--print-manifests`. It stops before 
 `gtkx build` writes the production build to `dist/`. To package an existing build:
 
 ```bash
-gtkx build
-gtkx deploy --skip-build
+npx gtkx build
+npx gtkx deploy --skip-build
 ```
 
 <span id="child-processes"></span>Keep the files in `dist/` together.
@@ -187,7 +187,7 @@ for dependency preparation, including previews.
 After you commit the lockfile, generate the Flatpak manifest and `generated-sources.json`:
 
 ```bash
-gtkx deploy --target flatpak --print-manifests
+npx gtkx deploy --target flatpak --print-manifests
 ```
 
 Both files are in `build/<arch>/targets/flatpak/`. With Glitter, the manifest builds its libraries from source, with the

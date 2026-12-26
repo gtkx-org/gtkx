@@ -16,8 +16,8 @@ Boolean options also take a `--no-` form, as in `--no-read-only`. Only `gtkx dev
 <span id="selecting-another-configuration"></span>`gtkx dev`, `gtkx codegen`, `gtkx build`, `gtkx deploy` and `gtkx storybook` accept `--config` to read another configuration file:
 
 ```bash
-gtkx dev --config gtkx.enterprise.config.ts
-gtkx build --config gtkx.enterprise.config.ts
+npx gtkx dev --config gtkx.enterprise.config.ts
+npx gtkx build --config gtkx.enterprise.config.ts
 ```
 
 For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
@@ -56,7 +56,7 @@ During development, `gtkx dev` passes the arguments after `--` to the applicatio
 `gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. GTK's rendering and debug variables still apply, as in `GSK_RENDERER=gl gtkx dev --headless`. Pass `--size` for another display size:
 
 ```bash
-gtkx dev --headless --size 1280x720
+npx gtkx dev --headless --size 1280x720
 ```
 
 Use Ctrl+C to stop the session and release its display.

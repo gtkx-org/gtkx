@@ -193,8 +193,8 @@ application's data without opening a window. Build the helper into its own direc
 `gtkx deploy` rebuilds only `dist/`:
 
 ```bash
-gtkx build src/report.ts --out dist-report
-gtkx deploy
+npx gtkx build src/report.ts --out dist-report
+npx gtkx deploy
 ```
 
 With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), the directory of a helper that loads GTKX holds a copy
