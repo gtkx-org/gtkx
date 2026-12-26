@@ -50,7 +50,7 @@ The preview state moves from the window to the `preview` key, so a note opens th
 
 <<< @/figures/tutorial/preferences-and-theming/src/screens/note-screen.tsx{6,12,14,16,20} [src/screens/note-screen.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{4,8,24-28,31,35,46,56,60,62,65,91,93-96} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{4,8,24-28,31,36,47,57,61,63,66,92,94-97} [src/components/window-actions.tsx]
 
 ## The preferences dialog
 
@@ -73,7 +73,7 @@ The `Dialog` union gains a `preferences` kind:
 - Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.
 - The row's subtitle shows the folder in use. `displayFolder`, a new function in `src/notes/files.ts`, writes the home folder as `~`:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{25-30} [src/notes/files.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{26-31} [src/notes/files.ts]
 
 ## Run it
 

@@ -6,6 +6,7 @@ import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export const defaultFolder = (): string =>
     join(GLib.getUserSpecialDir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) ?? GLib.getHomeDir(), "Notes");
@@ -37,7 +38,7 @@ export const readNote = async (folder: string, name: string): Promise<Note | nul
             return null;
         }
 
-        return toNote(name, await readFile(path, "utf8"), info.mtimeMs);
+        return toNote(name, decoder.decode(await readFile(path)), info.mtimeMs);
     } catch (error) {
         if (isMissing(error)) {
             return null;

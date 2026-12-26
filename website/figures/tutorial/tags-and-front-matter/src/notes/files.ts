@@ -13,6 +13,7 @@ import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export const defaultFolder = (): string =>
     join(
@@ -54,7 +55,7 @@ export const readNote = async (
             return null;
         }
 
-        return toNote(name, await readFile(path, "utf8"), info.mtimeMs);
+        return toNote(name, decoder.decode(await readFile(path)), info.mtimeMs);
     } catch (error) {
         if (isMissing(error)) {
             return null;

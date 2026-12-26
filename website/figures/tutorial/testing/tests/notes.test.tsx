@@ -901,6 +901,24 @@ describe("Notes", () => {
         },
     );
 
+    it("leaves a note that isn't UTF-8 out of the list", async () => {
+        writeFileSync(
+            join(notesFolder(), "Menu.md"),
+            Buffer.from("Café\n", "latin1"),
+        );
+        await render(<App />, { container: rootElement });
+
+        expect(await screen.findByText("Couldn’t read “Menu”")).toBeDefined();
+        expect(
+            screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Groceries",
+            }),
+        ).toBeDefined();
+        expect(
+            screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Menu" }),
+        ).toBeNull();
+    });
+
     it("reloads a linked note when the file it points to changes", async () => {
         const target = addTarget();
         linkNote(target);
