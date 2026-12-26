@@ -210,7 +210,7 @@ export const App = () => (
 );
 ```
 
-An app launched this way ends about ten seconds after it starts, even if it has just answered a call. To keep it running for the `inactivityTimeout` after each call, [hold the application](/guide/application-lifecycle#when-the-app-ends) while the method runs.
+An app launched this way ends about ten seconds after it starts, even if it has just answered a call. To keep it running for the `inactivityTimeout` after each call, [hold the application](/guide/application-lifecycle#when-the-app-ends) while the method runs. A component beside the application element gets it from `Gio.Application.getDefault()`.
 
 ### Without an application
 
@@ -320,7 +320,7 @@ export const exportTabs = (
 
 <span id="gjs-d-bus-wrappers"></span>`Gio.createDBusProxy` takes the place of GJS's `Gio.DBusProxy.makeProxyWrapper`, and `Gio.exportDBusObject` that of `Gio.DBusExportedObject.wrapJSObject`. When porting:
 
-- Await the proxy's methods: they return promises, and there are no `Sync` or `Remote` variants.
+- Call each method by its D-Bus name, as in `await proxy.Increment(1)`. It returns a promise, and there are no `Sync`, `Remote` or `Async` variants.
 - Connect to `g-signal::<name>` instead of calling `connectSignal`.
 - Write a property with `setRemoteProperty` instead of assigning it.
 - An exported method receives the invocation as its last argument instead of the file descriptor list, and returns a promise instead of being an `Async` method that replies itself.
