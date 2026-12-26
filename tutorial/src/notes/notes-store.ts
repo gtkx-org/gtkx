@@ -1,7 +1,6 @@
 import { watch } from "chokidar";
 import { debounce, type DebouncedFunction } from "es-toolkit";
-import { once } from "node:events";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { use } from "react";
 import { create } from "zustand";
 import { createNote, noteName, readNote, readNotes, renameNote, trashNote, writeNote } from "./files.js";
@@ -65,6 +64,7 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
         const saved = new Map<string, string>();
         const writes = new Map<string, Promise<void>>();
         const failing = new Set<string>();
+        const unreadable = new Set<string>();
 
         const write = (name: string, text: string): void => {
             saved.set(name, text);
@@ -102,6 +102,7 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             const lastWrite = writes.get(name);
             await lastWrite;
             const note = await readNote(path, name);
+            unreadable.delete(name);
             if (signal.aborted || writes.get(name) !== lastWrite || note?.text === saved.get(name)) {
                 return;
             }
@@ -123,7 +124,17 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             }
             saved.delete(name);
             set((state) => ({ notes: withNote(state.notes, name, null) }));
-            onReadError(name);
+            if (!unreadable.has(name)) {
+                unreadable.add(name);
+                onReadError(name);
+            }
+        };
+
+        const reread = (file: string): void => {
+            const name = noteName(basename(file));
+            if (name !== null) {
+                void refresh(name).catch(() => leaveOut(name));
+            }
         };
 
         const failFolder = (error: Error): void => {
@@ -133,6 +144,15 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             const read = Promise.reject(error);
             void read.catch(() => undefined);
             set({ read });
+        };
+
+        const handleWatchError = (error: NodeJS.ErrnoException): void => {
+            const { path: file, syscall } = error;
+            if (file === undefined || file === path || (syscall === "lstat" && dirname(file) === path)) {
+                failFolder(error);
+            } else {
+                reread(file);
+            }
         };
 
         const load = async (): Promise<void> => {
@@ -148,15 +168,13 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
                 ignoreInitial: true,
                 depth: 0,
                 ignored: (file, stats) => stats?.isFile() === true && noteName(basename(file)) === null,
-            }).on("all", (_event, file) => {
-                const name = noteName(basename(file));
-                if (name !== null) {
-                    void refresh(name).catch(() => leaveOut(name));
-                }
-            });
+            })
+                .on("all", (_event, file) => reread(file))
+                .on("error", (error) => handleWatchError(error instanceof Error ? error : new Error(String(error))));
             signal.addEventListener("abort", () => void watcher.close());
-            await once(watcher, "ready");
-            watcher.on("error", (error) => failFolder(error instanceof Error ? error : new Error(String(error))));
+            await new Promise<void>((resolve) => {
+                watcher.on("ready", resolve);
+            });
         };
 
         const read = load();
