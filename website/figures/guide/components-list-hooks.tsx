@@ -53,6 +53,7 @@ export function Playlist({ tracks }: { tracks: Track[] }) {
                         <GtkSingleSelection
                             ref={selection}
                             model={model}
+                            autoselect={false}
                             onNotifySelected={(position) => {
                                 setPlayingId(tracks[position]?.id ?? playingId);
                             }}

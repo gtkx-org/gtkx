@@ -23,7 +23,7 @@ The [list components](/guide/components#list-components) take arrays and leave t
 
 ## Native models
 
-Some data arrives in a `Gio.ListModel`, such as the files of a folder in a `Gtk.DirectoryList`. To hold its selection or sort order in React state, read its items with [`useListModelItems`](/reference/@gtkx/react/index/functions/useListModelItems) and pass them to a component. Render the view once the folder has loaded, or it drops the selected IDs that are not listed yet:
+Some data arrives in a `Gio.ListModel`, such as the files of a folder in a `Gtk.DirectoryList`. To hold its selection or sort order in React state, read its items with [`useListModelItems`](/reference/@gtkx/react/index/functions/useListModelItems) and pass them to a component. Render the view once the folder has loaded, or it drops the selected IDs that are not listed yet. `getAttributeAsString` gives every file an ID, while `getName` throws for a name that is not UTF-8:
 
 <<< @/figures/guide/components-native-items.tsx [src/folder-list.tsx]
 
