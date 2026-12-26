@@ -21,7 +21,7 @@ pnpm create gtkx@latest apps/my-app
 
 The app installs through the workspace and gets no lockfile or package manager configuration of its own, so `pnpm add`, `gtkx upgrade` and other commands run from the app act on the whole workspace.
 
-The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root, where AI clients are usually opened. That server starts the app's [MCP server](/guide/mcp) through the workspace's package manager:
+The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX server, the scaffold also adds one named `gtkx` to the `.mcp.json` there, where AI clients are usually opened. That server starts the app's [MCP server](/guide/mcp) through the workspace's package manager:
 
 | Workspace       | Command                                             |
 | --------------- | --------------------------------------------------- |

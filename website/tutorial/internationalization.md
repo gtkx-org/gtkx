@@ -10,7 +10,7 @@ GTK apps are translated with [GNU gettext](https://www.gnu.org/software/gettext/
 
 ## Extract the messages
 
-Every visible string has gone through `t()` since [Create a Window](/tutorial/your-first-window), which also installed `@gtkx/i18n`. GTKX starts managing translations once such a project has a `po` folder whose `LINGUAS` file lists the locales, one per line:
+All text except that of errors has gone through `t()` since [Create a Window](/tutorial/your-first-window), which also installed `@gtkx/i18n`. GTKX starts managing translations once such a project has a `po` folder whose `LINGUAS` file lists the locales, one per line:
 
 ```text [po/LINGUAS]
 fr

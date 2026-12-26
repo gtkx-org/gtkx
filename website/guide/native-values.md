@@ -1,6 +1,6 @@
 ---
 title: "Native Values"
-description: "Pass and read GTypes, GValues, byte arrays, records and text offsets."
+description: "Pass and read GTypes, byte arrays, records and text offsets."
 ---
 
 # Native Values
