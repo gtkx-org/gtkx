@@ -125,6 +125,47 @@ my-app/
 
 The scaffold also writes the package manager's settings, described in [Release-age gates](/guide/cli#release-age-gates), and [files for coding agents](/guide/mcp#what-agents-are-given).
 
+## Adding GTKX to an existing package
+
+To add an app to a package that you already have, install GTKX in it:
+
+```bash
+npm install @gtkx/react react
+npm install -D @gtkx/cli @gtkx/config @types/react typescript
+```
+
+Set `"type": "module"` in `package.json`, and create `gtkx.config.ts` with the app's ID:
+
+```ts [gtkx.config.ts]
+import { defineConfig } from "@gtkx/config";
+
+export default defineConfig({
+    applicationId: "com.example.PriceList",
+    future: { v3UseGlitter: true },
+});
+```
+
+Turn on the other [`future` flags](/guide/upgrading-to-3#turn-on-the-future-flags) too, as a new project does. In `tsconfig.json`, set the module system and the JSX transform:
+
+```json [tsconfig.json]
+{
+    "compilerOptions": {
+        "module": "NodeNext",
+        "jsx": "react-jsx",
+        "strict": true,
+        "skipLibCheck": true,
+        "noEmit": true
+    },
+    "include": ["src", "gtkx.config.ts"]
+}
+```
+
+Write `src/index.tsx` and `src/app.tsx` as [Application Lifecycle](/guide/application-lifecycle#the-application-element) shows, then start the app:
+
+```bash
+npx gtkx dev
+```
+
 ## Next
 
 - [Tutorial](/tutorial/): build Notes, a Markdown notes app with file watching, search, tests, and packaging.

@@ -11,32 +11,44 @@ During development, pass the application's arguments [after `--`](/guide/cli#app
 
 ## Reading arguments
 
-With `Gio.ApplicationFlags.HANDLES_COMMAND_LINE`, the arguments of every launch, including the first, reach the running instance through the [`command-line`](https://docs.gtk.org/gio/signal.Application.command-line.html) signal instead of `activate`. Nothing activates the application by itself then, so the handler must call `application.activate()` to show the window:
+With `Gio.ApplicationFlags.HANDLES_COMMAND_LINE`, the arguments of every launch, including the first, reach the running instance through the [`command-line`](https://docs.gtk.org/gio/signal.Application.command-line.html) signal instead of `activate`. Nothing activates the application by itself then, so the handler must call `application.activate()` to show the window. This app adds a task for each argument, as in `tasks "Buy milk" "Call Ada"`:
 
 ```tsx
 import * as Gio from "@gtkx/gi/gio";
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { GtkLabel } from "@gtkx/jsx/gtk";
 import { quit } from "@gtkx/react";
+import { useState } from "react";
 
-const handleCommandLine = (
-    commandLine: Gio.ApplicationCommandLine,
-    application: Gio.Application,
-): number => {
-    application.activate();
-    commandLine.setExitStatus(0);
-    commandLine.done();
-    return 0;
+export const App = () => {
+    const [tasks, setTasks] = useState<string[]>([]);
+
+    const handleCommandLine = (
+        commandLine: Gio.ApplicationCommandLine,
+        application: Gio.Application,
+    ): number => {
+        const [, ...titles] = commandLine.getArguments();
+        setTasks((current) => [...current, ...titles]);
+        application.activate();
+        commandLine.setExitStatus(0);
+        commandLine.done();
+        return 0;
+    };
+
+    return (
+        <AdwApplication
+            flags={Gio.ApplicationFlags.HANDLES_COMMAND_LINE}
+            onCommandLine={handleCommandLine}
+        >
+            <AdwApplicationWindow title="Tasks" onCloseRequest={quit}>
+                <GtkLabel label={tasks.join("\n")} />
+            </AdwApplicationWindow>
+        </AdwApplication>
+    );
 };
-
-export const App = () => (
-    <AdwApplication
-        flags={Gio.ApplicationFlags.HANDLES_COMMAND_LINE}
-        onCommandLine={handleCommandLine}
-    >
-        <AdwApplicationWindow title="Tasks" onCloseRequest={quit} />
-    </AdwApplication>
-);
 ```
+
+`getArguments()` returns the program's name first, then the arguments without the [options that you declare](#declaring-options). When an argument is a path, open it with `commandLine.createFileForArg(path)`, which resolves it against the directory of the launch that passed it.
 
 A second launch waits until the handler calls [`done()`](https://docs.gtk.org/gio/method.ApplicationCommandLine.done.html).
 

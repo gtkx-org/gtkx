@@ -135,9 +135,8 @@ Flatpak defaults permit display access and hardware rendering. Add network or fi
 your application needs it; use the [Flatpak permission documentation](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
 to choose the arguments for `deploy.flatpak.finishArgs`.
 
-To open files from the file manager, list their types in `deploy.fileAssociations` and set
-`Gio.ApplicationFlags.HANDLES_OPEN` on the application element, which then receives the files in `onOpen`, as
-[Opening links](/guide/navigation-state#opening-links) shows for URIs.
+To open files from the file manager, list their types in `deploy.fileAssociations`, as
+[Application Lifecycle](/guide/application-lifecycle#opening-files-from-the-file-manager) shows.
 
 ### Signing
 
@@ -199,3 +198,29 @@ Native npm dependencies still use their packaged binaries, so review them agains
 and test the final manifest before submission; a successful preview does not validate the source build.
 <span id="flatpak-in-containers"></span>The [Flatpak tutorial](/tutorial/flatpak) covers Flathub's linter and the
 submission.
+
+## Publish a new version
+
+Raise the `version` in `package.json` and add the release to
+[`deploy.releases`](/reference/@gtkx/config/index/type-aliases/DeployOptions#releases), whose notes software centers show:
+
+```ts
+releases: [
+    {
+        version: "1.1.0",
+        date: "2026-03-02",
+        notes: ["Tasks can have a due date."],
+    },
+    { version: "1.0.0", date: "2026-01-15" },
+],
+```
+
+Run `npm run deploy` again and publish what it builds. An installed app does not update itself. How users get the new
+version depends on the package:
+
+| Package                 | What you publish                                                                                                                                                                                                                                                                 | How users get it                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Flatpak on Flathub      | A [pull request](https://docs.flathub.org/docs/for-app-authors/maintenance#creating-updates) to the app's Flathub repository, with the [manifest](#publishing-on-flathub) generated for the new `tag`                                                                            | With their other Flatpak updates                                                                                                |
+| `.flatpak` bundle       | The new bundle, as a download                                                                                                                                                                                                                                                    | They install it over the old one; `flatpak update` does not find it                                                             |
+| Debian and RPM packages | The new package, in an APT or DNF repository of your own or as a download                                                                                                                                                                                                        | With their system updates if they added the repository; otherwise they install the download over the old one                    |
+| AppImage                | The new file, with the `.zsync` file that `gtkx deploy` writes beside it when [`updateInformation`](/reference/@gtkx/config/index/type-aliases/DeployAppImageOptions#updateinformation) says [where it will be](https://docs.appimage.org/packaging-guide/optional/updates.html) | With a tool such as [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate); otherwise they download the new file |

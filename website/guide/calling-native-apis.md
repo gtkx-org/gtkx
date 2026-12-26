@@ -1,6 +1,6 @@
 ---
 title: "Calling Native APIs"
-description: "Await and cancel native operations, wait for a signal, and pass GTypes, GValues, variants and integers to the generated bindings."
+description: "Await and cancel native operations, wait for a signal, open links and files, use the clipboard, and pass GTypes, GValues, variants and integers."
 ---
 
 # Calling Native APIs
@@ -75,6 +75,64 @@ const prepared = async (stream: Gtk.MediaStream, signal: AbortSignal) => {
     }
 };
 ```
+
+## Opening links and files
+
+A `GtkLinkButton` opens its `uri` in the browser by itself. To open a link or a file from your own code, such as a menu action, launch it in the user's default app:
+
+```ts [src/open-externally.ts]
+import * as Gio from "@gtkx/gi/gio";
+import * as Gtk from "@gtkx/gi/gtk";
+
+export const openLink = (uri: string, parent: Gtk.Window | null) =>
+    new Gtk.UriLauncher({ uri }).launch(parent);
+
+export const openFile = (path: string, parent: Gtk.Window | null) =>
+    new Gtk.FileLauncher({ file: Gio.File.newForPath(path) }).launch(parent);
+```
+
+Pass the window from `useParentWindow`, and handle failures as in [Awaiting async operations](#awaiting-async-operations). To show a file in the file manager, call `openContainingFolder` instead of `launch`.
+
+## Copying and pasting text
+
+Text fields copy and paste by themselves. To do it from your own code, use the clipboard of a widget, such as the button that the user clicked:
+
+```tsx [src/components/invite-code.tsx]
+import type * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
+
+type InviteCodeProps = {
+    code: string;
+    onPaste: (code: string) => void;
+    onError: (error: unknown) => void;
+};
+
+export const InviteCode = ({ code, onPaste, onError }: InviteCodeProps) => {
+    const paste = async (button: Gtk.Button) => {
+        try {
+            const text = await button.getClipboard().readTextAsync();
+            if (text !== null) onPaste(text);
+        } catch (error) {
+            onError(error);
+        }
+    };
+
+    return (
+        <GtkBox spacing={6}>
+            <GtkButton
+                label="Copy Code"
+                onClicked={(button) => button.getClipboard().set(code)}
+            />
+            <GtkButton
+                label="Paste Code"
+                onClicked={(button) => void paste(button)}
+            />
+        </GtkBox>
+    );
+};
+```
+
+`readTextAsync` rejects when the clipboard holds no text, such as after the user copies an image. The button in [Connecting a signal](/guide/native-state#connecting-a-signal) is available only while there is text to paste.
 
 ## Passing a GType
 
