@@ -12,7 +12,10 @@ import type {
 import type { ReactNode } from "react";
 import type { StackNavigationEventMap, StackNavigationOptions } from "../stack/types.js";
 
-/** Events the split view navigator emits: the stack's transition events, from the content pane. */
+/**
+ * Events the split view navigator emits: the stack's transition events, from the content pane. The first content route
+ * fills an empty pane and emits none.
+ */
 type SplitViewNavigationEventMap = StackNavigationEventMap;
 /**
  * Per-screen options of the split view navigator: the ones a stack screen takes, except `presentation`. To present a

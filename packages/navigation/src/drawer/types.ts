@@ -105,7 +105,27 @@ type DrawerContentProps = {
 
 /** Props of the drawer navigator beyond the options every navigator shares. */
 type DrawerNavigationConfig = {
-    /** Renders the sidebar; defaults to a header bar above a {@link DrawerItemList}. */
+    /**
+     * Renders the sidebar; defaults to a header bar above a {@link DrawerItemList}.
+     *
+     * @example
+     * ```tsx
+     * const Sidebar = (props: DrawerContentProps) => (
+     *     <AdwToolbarView
+     *         top={<AdwHeaderBar end={<GtkMenuButton iconName="open-menu-symbolic" menuModel={<MainMenu />} />} />}
+     *     >
+     *         <GtkScrolledWindow hscrollbarPolicy={Gtk.PolicyType.NEVER}>
+     *             <DrawerItemList {...props} />
+     *         </GtkScrolledWindow>
+     *     </AdwToolbarView>
+     * );
+     *
+     * <Drawer.Navigator drawerContent={(props) => <Sidebar {...props} />}>
+     *     <Drawer.Screen name="Inbox" component={Inbox} />
+     *     <Drawer.Screen name="Settings" component={Settings} />
+     * </Drawer.Navigator>;
+     * ```
+     */
     drawerContent?: (props: DrawerContentProps) => ReactNode;
     /**
      * Whether the sidebar overlays the content instead of sitting beside it, starting closed and closing whenever the

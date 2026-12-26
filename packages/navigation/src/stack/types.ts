@@ -63,8 +63,8 @@ type StackNavigationOptions = HeaderOptions & {
      */
     canPop?: boolean;
     /**
-     * Whether pushing and popping this page animates; defaults to `"default"`. A screen presented as a dialog always
-     * animates.
+     * Whether pushing and popping this page animates; defaults to `"default"`. Replacing or resetting the stack switches
+     * pages without a transition. A screen presented as a dialog always animates.
      */
     animation?: "default" | "none";
     /**

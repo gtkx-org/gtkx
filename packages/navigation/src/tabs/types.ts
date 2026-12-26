@@ -63,6 +63,35 @@ type TabNavigationConfig = {
      * Renders the tabs in place of the view switcher, in the same position. To act as the view switcher does, a pressed
      * tab must emit `tabPress` and navigate to its route unless a listener prevents it. Dragging either bar moves the
      * window, so a drag source on a tab must claim the press, for example in its `onPrepare`.
+     *
+     * @example
+     * ```tsx
+     * const ViewTabs = ({ state, descriptors, navigation }: TabBarProps) => (
+     *     <GtkBox spacing={6} accessibleRole={Gtk.AccessibleRole.TAB_LIST}>
+     *         {state.routes.map(({ key, name, params }, index) => (
+     *             <GtkButton
+     *                 key={key}
+     *                 label={descriptors[key]?.options.tabBarLabel ?? name}
+     *                 cssClasses={[index === state.index ? "raised" : "flat"]}
+     *                 accessibleRole={Gtk.AccessibleRole.TAB}
+     *                 accessibleSelected={index === state.index}
+     *                 onClicked={() => {
+     *                     const event = navigation.emit({ type: "tabPress", target: key, canPreventDefault: true });
+     *
+     *                     if (!event.defaultPrevented) {
+     *                         navigation.navigate(name, params);
+     *                     }
+     *                 }}
+     *             />
+     *         ))}
+     *     </GtkBox>
+     * );
+     *
+     * <Tabs.Navigator tabBar={(props) => <ViewTabs {...props} />}>
+     *     <Tabs.Screen name="Inbox" component={Inbox} />
+     *     <Tabs.Screen name="Archive" component={Archive} options={{ tabBarLabel: "Archived" }} />
+     * </Tabs.Navigator>;
+     * ```
      */
     tabBar?: (props: TabBarProps) => ReactNode;
 };

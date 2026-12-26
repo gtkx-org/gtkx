@@ -97,6 +97,9 @@ function SplitViewNavigator({
 /**
  * Creates a master/detail navigator rendered with `AdwNavigationSplitView`: the first screen fills the sidebar
  * pane, the rest are a stack in the content pane, and a narrow window collapses the two into one.
+ *
+ * The open content route has the focus even while the sidebar shows beside it, so a `useFocusEffect` in the sidebar
+ * screen ends when a content route opens. Refresh the sidebar from its data source or the navigation state instead.
  */
 function createSplitViewNavigator<
     const ParamList extends ParamListBase,
@@ -106,6 +109,9 @@ function createSplitViewNavigator<
 /**
  * Creates a master/detail navigator rendered with `AdwNavigationSplitView`: the first screen fills the sidebar
  * pane, the rest are a stack in the content pane, and a narrow window collapses the two into one.
+ *
+ * The open content route has the focus even while the sidebar shows beside it, so a `useFocusEffect` in the sidebar
+ * screen ends when a content route opens. Refresh the sidebar from its data source or the navigation state instead.
  */
 function createSplitViewNavigator<
     const ParamList extends ParamListBase,
