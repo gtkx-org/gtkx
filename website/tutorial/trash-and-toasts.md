@@ -22,7 +22,7 @@ F2 renames the open note, and the shortcuts dialog lists the key:
 
 Both actions need the open note's name and are disabled while no note is open. Window actions render outside the navigator, so `useOpenNoteName`, in `src/navigation.ts`, now uses [`useRootNavigationState`](/reference/@gtkx/navigation/functions/useRootNavigationState), and two new functions read the route through the container ref:
 
-<<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,6,23-40,42,46} [src/navigation.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,6,17-34,36,40} [src/navigation.ts]
 
 `closeNoteIfOpen` returns to the list when the given note is open. It dispatches `popToTop`, because `goBack` would keep the note mounted behind the list on a narrow window.
 

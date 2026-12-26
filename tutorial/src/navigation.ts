@@ -10,12 +10,6 @@ export const Split = createSplitViewNavigator<RootParamList>();
 
 export const navigationRef = createNavigationContainerRef<RootParamList>();
 
-type RootNavigatorType = typeof Split;
-
-declare module "@react-navigation/core" {
-    interface RootNavigator extends RootNavigatorType {}
-}
-
 export const openNote = (name: string): void => {
     navigationRef.navigate("Note", { name });
 };

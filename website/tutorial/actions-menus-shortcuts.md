@@ -29,7 +29,7 @@ The store's `create` action adds the note to the list at once and returns the na
 
 `src/navigation.ts` creates a navigation container ref, which the window passes to `NavigationContainer` below, and `openNote` navigates through it; see React Navigation's [Navigation ref](https://reactnavigation.org/docs/navigation-ref):
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/navigation.ts{1-5,14-15,29-31} [src/navigation.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/navigation.ts{1-5,14-15,23-25} [src/navigation.ts]
 
 ## Menus
 
