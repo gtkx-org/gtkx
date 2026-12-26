@@ -6,7 +6,7 @@ import {
     GtkScrolledWindow,
     GtkSingleSelection,
 } from "@gtkx/jsx/gtk";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 type Track = { id: string; title: string };
 
@@ -17,11 +17,14 @@ const tracks: Track[] = [
     { id: "outro", title: "Outro" },
 ];
 
-export function Playlist() {
-    const [playingId, setPlayingId] = useState("night");
-    const playing = tracks.findIndex(({ id }) => id === playingId);
-    const model = useListModel(tracks, { key: (track) => track.id });
-    const [factory, cells] = useItemFactory<Track>(({ item }) => (
+type TrackCellProps = { track: Track; listItem: Gtk.ListItem };
+
+function TrackCell({ track, listItem }: TrackCellProps) {
+    useLayoutEffect(() => {
+        listItem.setAccessibleLabel(track.title);
+    }, [listItem, track.title]);
+
+    return (
         <GtkLabel
             halign={Gtk.Align.START}
             marginStart={12}
@@ -29,8 +32,17 @@ export function Playlist() {
             marginTop={12}
             marginBottom={12}
         >
-            {item.title}
+            {track.title}
         </GtkLabel>
+    );
+}
+
+export function Playlist() {
+    const [playingId, setPlayingId] = useState("night");
+    const playing = tracks.findIndex(({ id }) => id === playingId);
+    const model = useListModel(tracks, { key: (track) => track.id });
+    const [factory, cells] = useItemFactory<Track>(({ item, listItem }) => (
+        <TrackCell track={item} listItem={listItem} />
     ));
 
     return (

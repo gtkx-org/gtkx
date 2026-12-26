@@ -197,7 +197,8 @@ type ItemFactoryRenderArgs<T> = {
     item: T;
     /**
      * The `Gtk.ListItem` that holds the cell. A column view cell is a `Gtk.ColumnViewCell`, which is one too. The cell
-     * renders again with another list item when GTK shows its item through that one, as after its view was hidden.
+     * renders again with another list item when GTK shows its item through that one, as after its view was hidden. To
+     * name the row of a list or grid view for screen readers, call `listItem.setAccessibleLabel` in a layout effect.
      */
     listItem: Gtk.ListItem;
     /** The `Gtk.TreeListRow` of the item when the model is a `Gtk.TreeListModel`, for `GtkTreeExpander`; otherwise `null`. */

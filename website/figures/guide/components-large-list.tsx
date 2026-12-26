@@ -13,7 +13,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 const COUNT = 1_000_000;
 
@@ -60,9 +60,14 @@ const ReadingsModel = createElementComponent<GObjectProps<Readings>>(
     Readings,
 );
 
-export function ReadingList() {
-    const [readings, setReadings] = useState<Readings | null>(null);
-    const [factory, cells] = useItemFactory<Gtk.StringObject>(({ item }) => (
+type ReadingCellProps = { reading: string; listItem: Gtk.ListItem };
+
+function ReadingCell({ reading, listItem }: ReadingCellProps) {
+    useLayoutEffect(() => {
+        listItem.setAccessibleLabel(reading);
+    }, [listItem, reading]);
+
+    return (
         <GtkLabel
             halign={Gtk.Align.START}
             marginStart={12}
@@ -70,9 +75,18 @@ export function ReadingList() {
             marginTop={6}
             marginBottom={6}
         >
-            {item.getString()}
+            {reading}
         </GtkLabel>
-    ));
+    );
+}
+
+export function ReadingList() {
+    const [readings, setReadings] = useState<Readings | null>(null);
+    const [factory, cells] = useItemFactory<Gtk.StringObject>(
+        ({ item, listItem }) => (
+            <ReadingCell reading={item.getString()} listItem={listItem} />
+        ),
+    );
 
     return (
         <GtkBox orientation={Gtk.Orientation.VERTICAL}>
