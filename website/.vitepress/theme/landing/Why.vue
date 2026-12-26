@@ -14,7 +14,7 @@ const GLIB_SIDE = ["GTK 4", "libadwaita", "the libraries you add"];
                 <h2 class="section-title">Node.js owns the process</h2>
                 <p class="section-sub">
                     That is why npm packages, Vite, and Vitest work in a GTKX app. GTKX targets one platform, GTK and
-                    Adwaita on Linux, and exposes all of it.
+                    Adwaita on Linux, and gives you their own widgets and APIs.
                 </p>
                 <p class="why__gjs">
                     In <a href="https://gjs.guide">GJS</a>, GNOME's JavaScript runtime, it is the reverse: your code
