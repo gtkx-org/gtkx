@@ -25,7 +25,7 @@ import {
 import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
-import { createRef, type ReactNode, useEffect } from "react";
+import { createRef, type ReactElement, type ReactNode, useEffect } from "react";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
@@ -480,11 +480,17 @@ describe("icons whose props are all construct-only", () => {
         expect(icon instanceof Gio.BytesIcon && icon.getBytes()?.equal(pngBytes(255))).toBe(true);
     });
 
-    it("builds a new emblemed icon exactly when the icon element it wraps builds a new one", async () => {
+    it.each<{ form: string; wrap: (icon: ReactElement) => ReactElement }>([
+        { form: "element", wrap: (icon) => icon },
+        { form: "fragment", wrap: (icon) => <>{icon}</> },
+    ])("builds a new emblemed icon exactly when the icon $form it wraps builds a new one", async ({ wrap }) => {
         const [first, second] = [pngFile("first.png", 0), pngFile("second.png", 255)];
         const image = createRef<Gtk.Image>();
         const picture = (path: string) => (
-            <GtkImage ref={image} gicon={<GEmblemedIcon gicon={<GFileIcon file={Gio.File.newForPath(path)} />} />} />
+            <GtkImage
+                ref={image}
+                gicon={<GEmblemedIcon gicon={wrap(<GFileIcon file={Gio.File.newForPath(path)} />)} />}
+            />
         );
         const { rerender } = await render(picture(first));
         const icons = recordIcons(image.current);

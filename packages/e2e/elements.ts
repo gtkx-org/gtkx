@@ -1,9 +1,41 @@
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { defineBehavior, defineElements, mergeElementConfigs } from "@gtkx/react/config";
 import { adaptAdjustment } from "./tests/fixtures/adjustment-adapter.js";
 
 export default mergeElementConfigs(
     defineElements({
+        GMenuItem: {
+            behaviors: [
+                defineBehavior<Gio.MenuItem>({
+                    attach: (item, child, info) => {
+                        if (info.slot === "emblem" && child instanceof Gio.ThemedIcon) {
+                            item.setIcon(child);
+
+                            return true;
+                        }
+
+                        if (info.slot === "children" && child instanceof Gio.MenuModel) {
+                            item.setSubmenu(child);
+
+                            return true;
+                        }
+
+                        return undefined;
+                    },
+                    update: (item, _prev, next) => {
+                        const badge = next.badge as { text: string } | undefined;
+
+                        if (badge !== undefined) {
+                            item.setAttributeValue("x-badge", GLib.Variant.newString(badge.text));
+                        }
+
+                        return ["badge"];
+                    },
+                }),
+            ],
+        },
         GtkxE2eAdjustmentAdapter: { behaviors: [adaptAdjustment] },
         GtkWidget: {
             behaviors: [

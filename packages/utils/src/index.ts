@@ -33,7 +33,7 @@ export { getIndent, indentOf } from "./json/index.ts";
 export { createLogger, error, formatCauses, info, logger, Logger, warn } from "./log/index.ts";
 export { type AllUnionFields, type DistributedOmit, omit, pickBy } from "./object/index.ts";
 export { isPathInside, isPathWithin, toPosixPath } from "./path.ts";
-export { isDeepEqual, isRecord } from "./predicate/index.ts";
+export { isDeepEqual, isPlainObject, isRecord } from "./predicate/index.ts";
 export {
     type CleanupDirectoryIdentity,
     cleanupDirectoryIdentity,

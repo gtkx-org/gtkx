@@ -9074,6 +9074,8 @@ describe("generated bindings", () => {
             "export const layout = createElement(AdwMultiLayoutView, { sidebarSlot: 'Files' });",
             "export const color = createElement(GtkColorChooserWidget, { onColorActivated: (rgba) => { rgba.red = 1; } });",
             "export const drawn = createElement(GtkDrawingArea, { drawFunc: chartProps.drawFunc });",
+            "export const boxed = createElement(GtkPopover, { layoutManager: new BoxLayout() });",
+            "export const menu = createElement(GtkPopoverMenu, { layoutManager: createElement(GtkBoxLayout) });",
             "textLabel.connect('notify::lable', () => {});",
             "textLabel.on('notify::useMarkup', () => {});",
             "textLabel.once('notify::font', () => {});",
@@ -9087,7 +9089,7 @@ describe("generated bindings", () => {
         const consumer = `import { createElement, type ReactNode } from "react";
             import { Settings } from "@gtkx/gi/gio";
             import { Object as GObject, paramSpecInt, ParamFlags, signalConnect, undeclared } from "@gtkx/gi/gobject";
-            import { DrawingArea, Entry, Label, Scale, type Widget } from "@gtkx/gi/gtk";
+            import { BoxLayout, DrawingArea, Entry, Label, Scale, type Widget } from "@gtkx/gi/gtk";
             import {
                 AdwActionRow, AdwApplication, AdwCarousel, AdwHeaderBar, AdwMultiLayoutView, AdwSwipeTracker,
                 AdwToolbarView,
@@ -9095,8 +9097,8 @@ describe("generated bindings", () => {
             import { DockPanel } from "@gtkx/jsx/dock";
             import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
             import {
-                GtkButton, GtkColorChooserWidget, GtkDrawingArea,
-                type GtkDrawingAreaProps, GtkEntry, GtkFrame, GtkLabel, GtkOverlay, GtkPopoverMenu, GtkScale,
+                GtkBox, GtkBoxLayout, GtkButton, GtkColorChooserWidget, GtkDrawingArea,
+                type GtkDrawingAreaProps, GtkEntry, GtkFrame, GtkLabel, GtkOverlay, GtkPopover, GtkPopoverMenu, GtkScale,
                 type GtkScaleProps, GtkStack, GtkStackSwitcher, GtkSwitch, GtkTextView,
             } from "@gtkx/jsx/gtk";
             import { createElementComponent } from "@gtkx/react";
@@ -9136,6 +9138,7 @@ describe("generated bindings", () => {
             export const shown = createElement(GtkFrame, { labelWidget: createElement(GtkLabel) });
             export const docked = createElement(DockPanel, { child: createElement(GtkLabel) });
             export const popover = createElement(GtkPopoverMenu, { menuModel: createElement(GMenu) });
+            export const box = createElement(GtkBox, { layoutManager: createElement(GtkBoxLayout) });
             export const bar = createElement(AdwHeaderBar, {
                 start: [createElement(GtkButton), [isShown && createElement(GtkEntry), null]],
                 end: isShown ? createElement(GtkButton) : undefined,

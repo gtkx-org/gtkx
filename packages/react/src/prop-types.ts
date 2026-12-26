@@ -400,8 +400,9 @@ type MenuProps = {
 } & ChildrenProps;
 
 /**
- * Props of a `Gio.MenuItem` element. A menu keeps a copy of each item, so a changed prop builds a new item, which takes
- * the place of the entry and reaches the `ref`.
+ * Props of a `Gio.MenuItem` element. A menu keeps a copy of each item, so a changed prop other than a callback builds a
+ * new item, which takes the place of the entry and reaches the `ref`. That includes the props that element behaviors
+ * add.
  */
 type MenuItemProps = MenuItemAttributes & {
     /**

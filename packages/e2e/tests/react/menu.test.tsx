@@ -1,10 +1,10 @@
 import type { GMenuItemProps, GMenuProps } from "@gtkx/jsx/gio";
-import type { ReactNode, RefObject } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GMenu, GMenuItem, GSimpleAction } from "@gtkx/jsx/gio";
+import { GMenu, GMenuItem, GSimpleAction, GThemedIcon } from "@gtkx/jsx/gio";
 import {
     GtkApplication,
     GtkApplicationWindow,
@@ -26,6 +26,14 @@ import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
+
+declare module "@gtkx/jsx/gio" {
+    interface GMenuItemProps {
+        badge?: { text: string; format?: (text: string) => string };
+        emblem?: ReactElement;
+        children?: ReactNode;
+    }
+}
 
 type MenuRef = RefObject<Gtk.PopoverMenu | null>;
 type MenuItem = NonNullable<GMenuProps["items"]>[number];
@@ -388,6 +396,24 @@ describe("render - Menu items", () => {
             to: { label: "2×", action: "win.speed" },
             attributes: { action: "win.speed", target: undefined },
         },
+        {
+            change: "behavior prop is added",
+            from: { label: "Inbox" },
+            to: { label: "Inbox", badge: { text: "3" } },
+            attributes: { label: "Inbox", "x-badge": "3" },
+        },
+        {
+            change: "behavior prop changes",
+            from: { label: "Inbox", badge: { text: "3" } },
+            to: { label: "Inbox", badge: { text: "4" } },
+            attributes: { label: "Inbox", "x-badge": "4" },
+        },
+        {
+            change: "behavior prop is removed",
+            from: { label: "Inbox", badge: { text: "3" } },
+            to: { label: "Inbox" },
+            attributes: { label: "Inbox", "x-badge": undefined },
+        },
     ])("replaces only the entry whose $change", async ({ from, to, attributes }) => {
         const { menu, change } = await renderEntry(from);
         const changes = recordItemsChanged(menu);
@@ -419,6 +445,20 @@ describe("render - Menu items", () => {
         },
     );
 
+    it("replaces an entry when the submenu in a fragment has another key", async () => {
+        const drawEntry = (label: string): GMenuItemProps => ({
+            label: "Open",
+            submenu: (
+                <>
+                    <GMenu key={label} items={[{ label }]} />
+                </>
+            ),
+        });
+        const { menu, change } = await renderEntry(drawEntry("Today"));
+        await change(drawEntry("Older"));
+        expect(itemLabel(requireLink(submenuAt(menu, 1)), 0)).toBe("Older");
+    });
+
     it("keeps an entry when the items of its submenu change", async () => {
         const { menu, change } = await renderEntry({ label: "Open", submenu: <GMenu items={[{ label: "Today" }]} /> });
         const changes = recordItemsChanged(menu);
@@ -429,6 +469,50 @@ describe("render - Menu items", () => {
 
     it("keeps an entry when its target becomes an equal variant", async () => {
         const drawEntry = (): GMenuItemProps => ({ action: "win.speed", target: GLib.Variant.newDouble(2) });
+        const { menu, change } = await renderEntry(drawEntry());
+        const changes = recordItemsChanged(menu);
+        await change(drawEntry());
+        expect(changes).toEqual([]);
+    });
+
+    it.each<{ form: string; draw: (name: string) => ReactElement }>([
+        { form: "element", draw: (name) => <GThemedIcon name={name} /> },
+        {
+            form: "fragment",
+            draw: (name) => (
+                <>
+                    <GThemedIcon name={name} />
+                </>
+            ),
+        },
+    ])("replaces an entry when the $form that a behavior attaches to it changes", async ({ draw }) => {
+        const { menu, change } = await renderEntry({ emblem: draw("mail-read") });
+        const icon = () => menu.getItemAttributeValue(1, Gio.MENU_ATTRIBUTE_ICON, null)?.print(false);
+        const changes = recordItemsChanged(menu);
+
+        expect(icon()).toContain("mail-read");
+        await change({ emblem: draw("mail-read") });
+        expect(changes).toEqual([]);
+        await change({ emblem: draw("mail-unread") });
+        expect(icon()).toContain("mail-unread");
+        await change({});
+        expect(icon()).toBeUndefined();
+    });
+
+    it("replaces an entry when the child that a behavior attaches to it changes", async () => {
+        const { menu, change } = await renderEntry({ label: "Open" });
+
+        await change({ label: "Open", children: <GMenu items={[{ label: "Today" }]} /> });
+        expect(itemLabel(requireLink(submenuAt(menu, 1)), 0)).toBe("Today");
+        await change({ label: "Open" });
+        expect(submenuAt(menu, 1)).toBeNull();
+    });
+
+    it("keeps an entry when the props of its behaviors are equal", async () => {
+        const drawEntry = (): GMenuItemProps => ({
+            badge: { text: "3", format: (text) => text },
+            emblem: <GThemedIcon name="mail-read" />,
+        });
         const { menu, change } = await renderEntry(drawEntry());
         const changes = recordItemsChanged(menu);
         await change(drawEntry());

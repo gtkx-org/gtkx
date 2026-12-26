@@ -1,4 +1,3 @@
-/// <reference types="@gtkx/react/env" />
 import { setTimeout as delay } from "node:timers/promises";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -6,7 +5,6 @@ import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
 import { GtkButton, GtkPopoverMenu } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { rootElement } from "@gtkx/react";
-import { future } from "virtual:gtkx-config";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -139,12 +137,11 @@ describe("the items of a menu with nested submenus", () => {
         expect(isShown("Mail")).toBe(true);
     });
 
-    it.runIf(future.v3PointerCrossings)(
-        "keep the focus of a click that opens a submenu without enabled items",
-        async () => {
-            await userEvent.click(item("Share"));
+    it("move the focus into their submenu without enabled items when they are clicked", async () => {
+        await userEvent.hover(item("Share"));
+        await userEvent.click(item("Share"));
+        const submenu = screen.getByRole(MENU_ITEM, { name: "Mail", as: Gtk.Widget }).getAncestor(Gtk.PopoverMenu);
 
-            expect(item("Share")).toHaveFocus();
-        },
-    );
+        expect(submenu?.getRoot()?.getFocus()?.getAncestor(Gtk.PopoverMenu)).toBe(submenu);
+    });
 });

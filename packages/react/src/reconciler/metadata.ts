@@ -23,6 +23,7 @@ import {
     EXCLUSIVE_PROPS,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
+    FLAGGED_UNSUPPORTED_PROPS,
     mergeControlledProps,
     REQUIRED_PARENTS,
     SELF_FILLED_PROPS,
@@ -57,6 +58,7 @@ type TypeInfo = {
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
+    flaggedUnsupportedProps: Set<string>;
     unresettableProps: Set<string>;
     committedProps: Set<string>;
     selfFilledProps: Set<string>;
@@ -171,6 +173,10 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
+    addAll(
+        future.v3ExactPropTypes ? info.unsupportedProps : info.flaggedUnsupportedProps,
+        FLAGGED_UNSUPPORTED_PROPS[ancestor],
+    );
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
     addAll(info.committedProps, COMMITTED_PROPS[ancestor]);
     addAll(info.selfFilledProps, SELF_FILLED_PROPS[ancestor]);
@@ -330,6 +336,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         behaviors: [],
         omittedProps: new Set(),
         unsupportedProps: new Set(),
+        flaggedUnsupportedProps: new Set(),
         unresettableProps: new Set(),
         committedProps: new Set(),
         selfFilledProps: new Set(),

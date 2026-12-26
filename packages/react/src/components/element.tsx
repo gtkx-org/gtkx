@@ -1,6 +1,6 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import { type AnyClass, getClassType, TYPE_INVALID } from "@gtkx/runtime";
-import { isFastRefreshing } from "@gtkx/utils";
+import { isFastRefreshing, isPlainObject, omit } from "@gtkx/utils";
 import {
     createElement,
     type ElementType,
@@ -151,25 +151,32 @@ type Build = { values: unknown[]; key: number };
 const isCallback = (value: unknown): boolean =>
     typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID;
 
-const isSameElementProp = (name: string, prev: unknown, next: unknown): boolean =>
-    name === "children" || name === "ref" || (isCallback(prev) && isCallback(next)) || isSameBuildValue(prev, next);
+const getBuildProps = ({ type, props }: ReactElement<Props>): Props =>
+    omit(props, type === Fragment ? ["ref"] : ["children", "ref"]);
 
-const isSameElementProps = (prev: Props, next: Props): boolean =>
-    [...new Set([...Object.keys(prev), ...Object.keys(next)])].every((name) =>
-        isSameElementProp(name, prev[name], next[name]),
+const isSameRecord = (prev: Props, next: Props): boolean =>
+    [...new Set([...Object.keys(prev), ...Object.keys(next)])].every(
+        (name) => (isCallback(prev[name]) && isCallback(next[name])) || isSameBuildValue(prev[name], next[name]),
     );
 
 /**
- * Whether a construct-only value builds the same object as before: a native value counts by content, as the
- * reconciler compares it, and an element by its type, key and props other than callbacks, refs and children.
+ * Whether a value builds the same object as before: a native value counts by content, as the reconciler compares it, a
+ * plain object by its values other than callbacks, a fragment by its key and children, and any other element by its
+ * type, key and props other than callbacks, refs and children.
  */
 const isSameBuildValue = (prev: unknown, next: unknown): boolean => {
     if (isValidElement<Props>(prev) && isValidElement<Props>(next)) {
-        return prev.type === next.type && prev.key === next.key && isSameElementProps(prev.props, next.props);
+        return (
+            prev.type === next.type && prev.key === next.key && isSameRecord(getBuildProps(prev), getBuildProps(next))
+        );
     }
 
     if (Array.isArray(prev) && Array.isArray(next)) {
         return prev.length === next.length && prev.every((item, index) => isSameBuildValue(item, next[index]));
+    }
+
+    if (isPlainObject(prev) && isPlainObject(next)) {
+        return isSameRecord(prev, next);
     }
 
     return isSameNativeValue(prev, next);

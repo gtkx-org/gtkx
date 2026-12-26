@@ -822,13 +822,17 @@ type FutureOptions = {
      * - The hooks of an `ElementBehavior` receive no element in a prop other than `children`. A prop that takes only an
      *   element holds the object built from it, typed `GObject.Object`.
      * - `useBindSetting` takes no number key for an enum property. Declare the key with the enum.
+     * - A `GtkPopover` takes no `layoutManager`, which GTK does not support on it
+     *   (https://github.com/gtkx-org/gtkx/issues/3246). Set the prop on a widget inside the popover. This is the one
+     *   case that throws at run time too.
      *
-     * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
-     * a pnpm workspace, must set it alike.
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
      *
      * @defaultValue `false`: the types accept all of these. The widget is shown nowhere, the text is dropped, writing to
      * the record throws, `drawFunc` receives a `Gtk.DrawingArea`, the handler of the misspelled name never runs, a
-     * behavior's hook receives an object typed as an element, and binding the key throws
+     * behavior's hook receives an object typed as an element, binding the key throws, and GTKX logs a warning in
+     * development for a popover's `layoutManager`
      */
     v3ExactPropTypes?: boolean | undefined;
     /**
