@@ -31,7 +31,7 @@ Opening Notes from the launcher while it runs activates the running app. Present
 
 <<< @/figures/tutorial/packaging/src/app.tsx{17-19} [src/app.tsx]
 
-Notes is translated, so its metadata needs French text too. The next `npm run deploy` adds it to `po/fr.po`. Translate it as in [Translate the App](/tutorial/internationalization#add-a-translation).
+Notes is translated, so its metadata needs French text too. The next `npm run deploy` adds it to `po/fr.po`. Translate it as in [Translate the App](/tutorial/internationalization#add-a-translation). Gettext guesses some of these texts from earlier ones and marks them `#, fuzzy`: correct the guess and delete that mark, or the text stays untranslated.
 
 ## Icons and screenshots
 
