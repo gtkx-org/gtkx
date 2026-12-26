@@ -19,9 +19,7 @@ export default defineConfig({
 });
 ```
 
-List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`.
-
-Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they live outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do. If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
+List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they live outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do. If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
 
 `gtkx dev` regenerates the bindings and restarts the app when the configuration changes.
 
@@ -121,7 +119,7 @@ interface ImportMetaEnv {
 }
 ```
 
-`gtkx build` writes each value into the JavaScript it emits in `dist/` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
+`gtkx build` writes the value of each `VITE_` variable into the JavaScript it emits in `dist/` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
 
 ## Vite plugins
 

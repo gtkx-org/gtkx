@@ -154,8 +154,7 @@ deploy: {
 ```
 
 With `isDbusActivatable: true`, choosing an entry starts the application if needed and activates its `app.<id>`
-action, so register an application action under each ID. An action launch does not emit `activate`,
-so the windows render only after the handler calls `activate()`:
+action, so register an application action under each ID. An action launch does not emit `activate`, so the windows render only after the handler calls `activate()`:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";

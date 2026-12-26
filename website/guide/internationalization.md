@@ -165,6 +165,6 @@ French comes with `glibc-langpack-fr` on Fedora and with `language-pack-fr` on U
 
 A normal `gtkx deploy` refreshes the catalog with application and metadata messages, then compiles and packages the translations. The same PO files supply desktop-entry names, AppStream text, and MIME descriptions.
 
-<span id="translate-settings-schemas"></span>The template also holds the `<summary>` and `<description>` of the app's settings schemas; [Translate settings schemas](/guide/advanced-internationalization#translate-settings-schemas) makes their translations appear.
+<span id="translate-settings-schemas"></span>The template also holds the `<summary>` and `<description>` of the app's settings schemas; [Translate settings schemas](/guide/advanced-internationalization#translate-settings-schemas) shows how to make their translations appear.
 
 See [Deploying](/guide/deploying) for the packaging workflow.
