@@ -44,16 +44,11 @@ A split view navigator keeps its first screen in the sidebar and shows the other
 
 - `RootParamList` maps each screen to its route parameters: the `Notes` list takes none, and a `Note` takes the note's name.
 - The `declare module` block registers the navigator as the app's root, which types `useNavigation()` and route parameters everywhere.
-- `useOpenNoteName` reads the navigation state with [`useNavigationState`](https://reactnavigation.org/docs/use-navigation-state/), which `@gtkx/navigation` re-exports. The route at the state's `index` is the open page: a `Note` route gives that note's name, and the sidebar's own route gives `null`.
+- `useOpenNoteName` gives the open note's name, or `null` while the list shows, as a [sidebar that selects the open item](/guide/split-view-navigator#collapsing-the-panes) needs.
 
-The window renders the navigator inside a `NavigationContainer`, which takes the toolbar view's place inside `FolderBoundary`. Both screens wait for the same notes from the store:
+The window renders the navigator inside a [`NavigationContainer`](/guide/navigation#navigationcontainer), which takes the toolbar view's place inside `FolderBoundary`. Both screens wait for the same notes from the store. The window now opens at 720 by 480, wide enough for both panes:
 
 <<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,11,14,28,35-57} [src/app.tsx]
-
-- `NavigationContainer` holds the navigation state; [NavigationContainer](/guide/navigation#navigationcontainer) covers what else it accepts.
-- `contentPlaceholder` fills the content pane until a note opens.
-- Each screen's `title` names its header bar: Notes over the sidebar, and the note's name, read from the route, over the editor.
-- The window opens at 720 by 480, wide enough for both panes.
 
 ## Select the open note
 
@@ -62,7 +57,7 @@ The list now selects a row, and the selection follows the route:
 <<< @/figures/tutorial/the-note-editor/src/screens/notes-screen.tsx{7-8,35-37,40,48,61-67} [src/screens/notes-screen.tsx]
 
 - `selectedIds` holds the open note's name, so the highlighted row matches the content pane however the note was opened.
-- `onSelectionChanged` reports the row the user picks, and `navigate` opens that note. In a split view, `navigate` replaces the open note rather than stacking another page above it; see [Split view navigator](/guide/split-view-navigator).
+- `onSelectionChanged` reports the row the user picks, and `navigate` opens that note; see [Selecting content](/guide/split-view-navigator#selecting-content).
 - The empty state's `compact` style class fits the status page into the narrow sidebar, as libadwaita's [`AdwStatusPage`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StatusPage.html) recommends.
 
 ## The editor
@@ -71,12 +66,9 @@ The editor shows a note's text in a [`GtkSourceView`](https://gnome.pages.gitlab
 
 <<< @/figures/tutorial/the-note-editor/src/editor/note-editor.tsx [src/editor/note-editor.tsx]
 
-- The view's `buffer` prop takes a `GtkSourceBuffer` element, which holds the text, its language and its colors. Object properties accept elements, as [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications) describes.
+- The view's `buffer` prop takes a `GtkSourceBuffer` element, which holds the text, its language and its colors; see [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications).
 - `defaultText` fills the buffer when the editor mounts and leaves the text to the user from then on.
-- `getLanguage("markdown")` loads GtkSourceView's Markdown definition once, when the module loads.
-- GtkSourceView includes `Adwaita` and `Adwaita-dark` style schemes, which match the app's light and dark styles. `useProperty` follows the style manager's `dark` property and re-renders when it changes, so the buffer switches scheme with the system; see [Following a property](/guide/native-state#following-a-property).
-- `accessibleLabel` names the text view for screen readers.
-- `wrapMode` wraps long lines at word boundaries, or between characters for a word longer than the line. The margins keep the text off the pane's edges.
+- GtkSourceView includes `Adwaita` and `Adwaita-dark` style schemes. [`useProperty`](/guide/native-state#following-a-property) follows the style manager's `dark` property, so the buffer switches with the system.
 
 The note screen looks up the note named in the route and opens it in the editor:
 

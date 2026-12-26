@@ -12,9 +12,9 @@ Notes keeps its files in a `Notes` folder inside the user's Documents folder:
 
 <<< @/figures/tutorial/the-notes-folder/src/notes/files.ts [src/notes/files.ts]
 
-[`GLib.getUserSpecialDir`](https://docs.gtk.org/glib/func.get_user_special_dir.html) returns the Documents folder set in `user-dirs.dirs`, which the desktop may have localized or moved, or `null` when there is none; Notes then uses the home folder.
+[`GLib.getUserSpecialDir`](https://docs.gtk.org/glib/func.get_user_special_dir.html) returns the user's Documents folder, which the desktop may have localized or moved, or `null` when there is none; Notes then uses the home folder.
 
-`readNotes` creates the folder on first launch, keeps the visible `.md` files, and reads them in parallel. `readNote` calls `stat` before reading a file, which gives its modification time and skips anything that isn't a file, such as a folder named `something.md`.
+`readNotes` creates the folder on first launch, keeps the visible `.md` files, and reads them in parallel.
 
 ## Read the notes
 
@@ -36,11 +36,11 @@ npm install zustand
 
 <<< @/figures/tutorial/the-notes-folder/src/notes/notes-store.ts [src/notes/notes-store.ts]
 
-- `create` returns the store as a hook, `useNotesStore`. A component passes it a selector, such as `(state) => state.notes`, and re-renders when the value it selects changes. See [`create`](https://zustand.docs.pmnd.rs/reference/apis/create).
+- `create` returns the store as a hook, `useNotesStore`.
 - `notes` maps each note's name to the note. `open` records the folder in `folder`, empties `notes`, and keeps the promise of the folder's read in `read`.
-- `useNotes` takes a selector like `useNotesStore`, but first passes `read` to React's [`use`](https://react.dev/reference/react/use). While the read runs, the component suspends, and if the read fails, `use` throws its error. Later changes to `notes` leave `read` as it is, so they never suspend the component again.
+- A component passes `useNotes` a selector, such as `(state) => state.notes`, for the value it needs. The hook first passes `read` to React's [`use`](https://react.dev/reference/react/use): while the read runs, the component suspends, and if the read fails, `use` throws its error.
 - `open` returns a function that closes the folder: it aborts the read, so a read that finishes afterwards sets no state.
-- The scaffold's [Strict Mode](/guide/getting-started#the-entry-point-src-index-tsx) opens the folder, closes it and opens it again, so no component receives the first `read`. The empty `catch` keeps a failure of that one from stopping the app; `use` still throws the error of the second.
+- In development, [Strict Mode](/guide/getting-started#the-entry-point-src-index-tsx) opens the folder twice. The empty `catch` keeps a failure of the first read, which the second replaces, from stopping the app.
 
 ## Wait for the folder
 
@@ -55,8 +55,7 @@ npm install react-error-boundary
 <<< @/figures/tutorial/the-notes-folder/src/components/folder-boundary.tsx [src/components/folder-boundary.tsx]
 
 - `FolderBoundary` renders its children only once the store has opened `folder`. The effect that opens it runs after the first render, so until then there is no read to wait for, and the boundary shows `FolderLoading` itself.
-- `Suspense` shows `FolderLoading`, a spinner under a header bar, while the folder is read.
-- `ErrorBoundary` catches the error that `use` throws and shows `FolderError` in place of its children. Reading fails when the path names a file rather than a folder, or a folder you aren't allowed to read. `getErrorMessage` from react-error-boundary gives the error's message, which says why.
+- Reading fails when the path names a file, or a folder you aren't allowed to read. `FolderError` then shows the reason.
 
 ## List the notes
 
@@ -70,17 +69,16 @@ The notes screen reads the notes with `useNotes`, so it renders only once the fo
 
 <<< @/figures/tutorial/the-notes-folder/src/screens/notes-screen.tsx [src/screens/notes-screen.tsx]
 
-- `ListView` takes `items` as `{ id, value }` pairs and a `renderItem` for each row. The note's name is its ID, which is unique within a folder. [List components](/guide/components#list-components) covers selection and how IDs keep rows' state.
-- `isFlat` says no item has children, so the list skips looking for a tree.
-- GTK names a list row from its own accessible label, not from its content, so `rowProps` labels each row with the note's name.
-- The `navigation-sidebar` style class gives the rows Adwaita's sidebar look, and the `heading`, `dimmed` and `caption` classes style the labels; see [Style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html). Both labels end in an ellipsis when the window is too narrow, and the scrolled window never scrolls sideways.
+- Each item's ID is the note's name, which is unique within a folder; see [List components](/guide/components#list-components).
+- `rowProps` gives each row the note's name for screen readers.
+- The `navigation-sidebar` style class gives the rows Adwaita's sidebar look, and the `heading`, `dimmed` and `caption` classes style the labels; see [Style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html).
 
 The app opens the notes folder and shows the screen, inside `FolderBoundary`, in place of the status page:
 
 <<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-13,17-20,26-27,32-36} [src/app.tsx]
 
 - The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects).
-- `defaultWidth` and `defaultHeight` open the window at 360 by 480. Without them, the window would open at the size of the spinner it shows first, too short for the empty state.
+- `defaultWidth` and `defaultHeight` open the window at 360 by 480.
 
 ## Run it
 
@@ -100,7 +98,7 @@ Save the files. The new imports restart the app, which creates the notes folder 
 
 :::
 
-Close the window and run `npm run dev` again: the app reads the folder only when it starts until [Save and Watch Files](/tutorial/saving-and-watching) watches it. The window lists the notes, newest first. If `Notes` is a file, or a folder you can't read, the window says Can’t Open Folder instead, with the reason under it.
+Close the window and run `npm run dev` again: the app reads the folder only when it starts until [Save and Watch Files](/tutorial/saving-and-watching) watches it. The window lists the notes, newest first.
 
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-the-notes-folder-light.png" width="360" height="480" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />

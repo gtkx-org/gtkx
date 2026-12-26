@@ -19,7 +19,7 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 <<< @/figures/tutorial/tags-and-front-matter/src/notes/note.ts{3,5,7-8,15-16,20-55,69-81} [src/notes/note.ts]
 
 - `frontmatter` makes the parser recognize the block only at the very start of the file, and `frontmatterFromMarkdown` turns it into a `yaml` node, the first child of the root. A file without the block has no tags.
-- `FrontMatter` is a zod schema for what the block may hold: `tags` as a list (`tags: [home, reading]`) or a single tag (`tags: home`). A leading `#` is dropped, so `home` and `#home` are the same tag, and other keys are ignored. A `#` after a space starts a YAML comment, so a tag written with one must be quoted: `tags: "#home"`.
+- `FrontMatter` is a zod schema for what the block may hold: `tags` as a list (`tags: [home, reading]`) or a single tag (`tags: home`). A leading `#` is dropped, so `home` and `#home` are the same tag.
 - A YAML or schema problem, such as `tags: 2026`, which YAML reads as a number, leaves the note without tags and puts the message in `tagsError`. The note still loads and shows in the list, and the preview shows the message.
 
 ## Filter the list
@@ -28,21 +28,15 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 
 <<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,24-54,117,139-140,142,151-153,158-174} [src/screens/notes-screen.tsx]
 
-- `allTags` collects the tags of every note once, sorted alphabetically.
-- `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The tooltip says what the drop-down is for, since it shows only the current choice.
-- `selectedTag` is what the user chose, and `tag` is what the list uses. When the chosen tag no longer exists, for example after you edit it out of the last note that had it, `tag` falls back to all notes, and passing it as `selectedId` moves the drop-down back to "All Notes".
-- The tag and the search apply together: a note shows when it has the tag and matches the query. The search indexes each note's whole text, front matter included, so searching for a tag name also finds its notes.
-- The drop-down renders only when some note has a tag, so a folder without front matter looks as before.
+- `TagFilter` renders a [`DropDown`](/guide/components#dropdown) with "All Notes" followed by each tag.
+- `selectedTag` is what the user chose, and `tag` is what the list uses. When the chosen tag no longer exists, for example after you edit it out of the last note that had it, `tag` falls back to all notes.
+- The tag and the search apply together.
 
 ## Show tags in the preview
 
-Now the block is a `yaml` node, and `Block` renders nothing for a node it has no case for. The editor still gets `note.text`, so the front matter stays editable.
-
-`MarkdownPreview`, in `src/preview/markdown-preview.tsx`, shows the tags above the note, or the reason they couldn't be read:
+`Block` renders nothing for the `yaml` node. `MarkdownPreview`, in `src/preview/markdown-preview.tsx`, shows the tags above the note, or the reason they couldn't be read:
 
 <<< @/figures/tutorial/tags-and-front-matter/src/preview/markdown-preview.tsx{159-169,195-205} [src/preview/markdown-preview.tsx]
-
-`Tags` renders a row of labels with libadwaita's `caption-heading` and `accent` [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html). A note without tags renders no row, and `tagsError` shows in a label with the `warning` style class.
 
 ## Run it
 

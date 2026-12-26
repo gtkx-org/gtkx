@@ -22,8 +22,7 @@ npm install -D @types/mdast
 <<< @/figures/tutorial/the-markdown-preview/src/notes/note.ts{1-4,10,14-29} [src/notes/note.ts]
 
 - `toNote` parses the text once and keeps the tree on the note as `tree`.
-- `getExcerpt` walks the tree depth first with `visit` from [unist-util-visit](https://github.com/syntax-tree/unist-util-visit) to the first paragraph, including one inside a list item or a block quote, and returning `EXIT` ends the walk there. Headings, which usually repeat the note's name, and code blocks aren't paragraphs.
-- `toString` from [mdast-util-to-string](https://github.com/syntax-tree/mdast-util-to-string) joins the paragraph's text: emphasis and links give their children's text, inline code its code and an image its description.
+- `getExcerpt` takes the text of the first paragraph, so headings and code blocks don't count. [unist-util-visit](https://github.com/syntax-tree/unist-util-visit) finds the paragraph, and [mdast-util-to-string](https://github.com/syntax-tree/mdast-util-to-string) joins its text.
 
 ## Map nodes to widgets
 
@@ -39,12 +38,10 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 <<< @/figures/tutorial/the-markdown-preview/src/preview/markdown-preview.tsx [src/preview/markdown-preview.tsx]
 
-- `MarkdownPreview` takes the note and renders the children of its `tree`, which `toNote` has already parsed.
-- `Block` picks a widget for each block node. Headings, paragraphs and HTML blocks are labels with markup, and a code block is a monospace label the user can select. A block quote and each list item render their own children, so lists and quotes nest. Other nodes, such as link definitions, render nothing.
-- The labels take their look from libadwaita [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html): `title-1` to `title-4` and `heading` size the headings, `monospace` sets code in a fixed-width font, and `dimmed` lowers a quote's contrast.
-- `AdwClamp` keeps lines a readable length in a wide window, and the scrolled window scrolls only vertically, since the labels wrap.
+- `Block` picks a widget for each block node. A block quote and each list item render their own children, so lists and quotes nest.
+- The labels take their look from libadwaita's [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html), and `AdwClamp` keeps lines a readable length.
 - `accessibleRole` tells screen readers what each widget is: the preview is a document named Preview, and headings are headings rather than plain labels.
-- Every label reports an activated link through `onActivateLink`. Blocks nest to any depth, so `LinkContext` hands the handler down rather than passing it through every block's props; see React's [`createContext`](https://react.dev/reference/react/createContext).
+- Every label reports an activated link through `onActivateLink`. Blocks nest to any depth, so `LinkContext` hands the handler down.
 
 ## Switch between editor and preview
 
@@ -52,14 +49,14 @@ The note screen, `src/screens/note-screen.tsx`, puts the editor and the preview 
 
 <<< @/figures/tutorial/the-markdown-preview/src/screens/note-screen.tsx{1,4,8,10,12-16,23-31,43-57} [src/screens/note-screen.tsx]
 
-- Each child sits in a [`GtkStackPage`](/guide/jsx-elements#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
+- Each child sits in a [`GtkStackPage`](/guide/jsx-elements#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.
 
 The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `NoteNavigation`, in `src/app.tsx`:
 
 <<< @/figures/tutorial/the-markdown-preview/src/app.tsx{8,11,24,86-93,95-97} [src/app.tsx]
 
-- `headerEnd` puts the button at the end of the content pane's header bar; [`HeaderOptions`](/reference/@gtkx/navigation/type-aliases/HeaderOptions) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications).
+- `headerEnd` puts the button in the content pane's header bar; [`HeaderOptions`](/reference/@gtkx/navigation/type-aliases/HeaderOptions) lists the other header options.
 - The `Note` screen takes a function as its child instead of `component`, so it can pass `preview` along with the navigator's props; see React Navigation's [Passing additional data](https://reactnavigation.org/docs/hello-react-navigation#passing-additional-data).
 - The state outlives each note, so the preview stays on when another note opens.
 
@@ -69,24 +66,11 @@ A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relau
 
 <<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31} [src/notes/files.ts]
 
-`linkedNoteName` accepts only a relative link, one without a scheme ([`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html)), to a visible `.md` file in the notes folder, and decodes escapes such as `%20` with [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html). Any other link gives `null`, including one that escapes a `/`.
+`linkedNoteName` gives the note's name for a relative link to a `.md` file in the folder, and `null` for any other link.
 
-`openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label's default handler for [`activate-link`](https://docs.gtk.org/gtk4/signal.Label.activate-link.html) opens it in the system's app for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
+`openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label opens the link in the system's app for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
 
-## Restyle it while it runs
-
-`npm run dev` applies each saved component to the open window with Fast Refresh: React state, such as the open note, and the widgets the edit didn't change stay as they were, and the refreshed components' effects run again. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists the edits that restart the app.
-
-Open Meeting notes, one of the [sample notes](/tutorial/the-notes-folder), which has a quote and a code block.
-
-The preview renders the quote as dimmed text and the code block as a plain monospace label. Change `CodeBlock` and `QuoteBlock` in `src/preview/markdown-preview.tsx`, saving after each:
-
-<<< @/figures/tutorial/fast-refresh/src/preview/markdown-preview.tsx{74-88,92-101} [src/preview/markdown-preview.tsx]
-
-- `CodeBlock` puts the label in a box with the [`card`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html#boxed-lists-cards) style class, which gives it the rounded background of a boxed list. The margins keep the code clear of the card's edge, and `hexpand` stretches the label across the card.
-- `QuoteBlock` sets a vertical [`GtkSeparator`](https://docs.gtk.org/gtk4/class.Separator.html) beside the quote's blocks, as a bar. The module already imports `GtkSeparator` for thematic breaks.
-
-## Run it
+## Check the preview
 
 Save the files. The new imports restart the app. The excerpts in the list now show text without Markdown syntax.
 
@@ -98,7 +82,20 @@ Open a note and press the eye button in its header bar: the note shows as headin
     <figcaption>Captured from <a href="#switch-between-editor-and-preview"><code>src/app.tsx</code></a> above, after opening Website relaunch and turning on the preview.</figcaption>
 </figure>
 
-Save each change to `markdown-preview.tsx` with Meeting notes in the preview: the code block moves into a card, the quote gets its bar, and the note stays open.
+## Restyle it while it runs
+
+`npm run dev` applies each saved component to the open window and keeps its state; [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists the edits that restart the app.
+
+Open Meeting notes, one of the [sample notes](/tutorial/the-notes-folder#run-it), with the preview on. It renders the quote as dimmed text and the code block as a plain monospace label. Change `CodeBlock` and `QuoteBlock` in `src/preview/markdown-preview.tsx`, saving after each:
+
+<<< @/figures/tutorial/fast-refresh/src/preview/markdown-preview.tsx{74-88,92-101} [src/preview/markdown-preview.tsx]
+
+- `CodeBlock` puts the label in a box with the [`card`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html#boxed-lists-cards) style class, which gives it the rounded background of a boxed list.
+- `QuoteBlock` sets a vertical [`GtkSeparator`](https://docs.gtk.org/gtk4/class.Separator.html) beside the quote's blocks, as a bar.
+
+## Run it
+
+Each save shows in the open window: the code block moves into a card, the quote gets its bar, and the note stays open.
 
 <figure class="result">
     <WindowClip name="tutorial-fast-refresh" :width="720" :height="480" alt="The Notes window showing Meeting notes as a rendered preview while two edits are saved: the code block moves into a card, then the quote gets a bar beside it." />

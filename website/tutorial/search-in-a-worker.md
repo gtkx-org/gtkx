@@ -18,11 +18,10 @@ The worker, in a new file `src/search/search-worker.ts`, holds the index and ans
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/search-worker.ts [src/search/search-worker.ts]
 
-- `searchFunctions` holds the functions the main thread can call: `update` adds, replaces or drops notes in the index, and `search` returns the names of the notes that match a query.
-- `createBirpc` runs each call that arrives through `parentPort` and posts back its result or error. `SearchFunctions` exports the functions' type for the main thread.
+- `searchFunctions` holds the functions the main thread can call, and `createBirpc` runs them.
 - The options make the note name the document ID, since file names are unique, and let "kick" and "kikoff" find "kickoff"; see MiniSearch's [search options](https://lucaong.github.io/minisearch/types/MiniSearch.SearchOptions.html).
 
-A worker can't use GTK, since only the main thread owns GTKX's GLib integration; this one needs only MiniSearch and Node. [Workers and Helper Processes](/guide/workers) explains how `gtkx dev`, Vitest and `gtkx build` load a worker file and which syntax it can use.
+A worker can't use GTK, and this one needs only MiniSearch and Node; see [Workers and Helper Processes](/guide/workers).
 
 ## Talk to the worker
 
@@ -30,11 +29,7 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/use-search-worker.ts [src/search/use-search-worker.ts]
 
-- The first effect starts a worker when the screen mounts and terminates it on unmount. `createBirpc` connects to its messages through `post`, `on` and `off`, and returns an `rpc` whose `update` and `search` return a promise of the answer.
-- `createBirpc<SearchFunctions>` types those calls. `import type` brings in only the type, which compilation removes, so the main thread never loads the worker's module.
-- The second effect runs whenever the notes or the query change. It sends only the notes whose text differs from `indexed`, the text last sent, and the names that disappeared, so a save re-indexes one note, then it searches if the query isn't empty.
-- The hook returns the set of matching names, or `null` while the query is empty, which means "show every note". The effect's cleanup sets `latest` to `false`, so an answer that arrives after the query or the notes changed is dropped.
-- When a call fails, such as after the worker throws, `fail` stops using the worker, shows every note again, and shows a toast that search stopped working.
+The first effect starts the worker and terminates it on unmount. The second sends only the notes whose text changed, then searches. The hook returns the matching names, or `null` while the query is empty. When a call fails, it shows every note and a toast.
 
 ## The search entry
 
@@ -42,15 +37,14 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 <<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-16,18,22,47-65,85-87,107-109,112-126,128-161} [src/screens/notes-screen.tsx]
 
-- `onChanged` stores the entry's text in `query` on every edit, so the list narrows as you type. The query is trimmed before it reaches the hook.
-- `onSearchChanged` would come too late to update `text`: the entry emits [`search-changed`](https://docs.gtk.org/gtk4/signal.SearchEntry.search-changed.html) only once typing pauses, and by then GTKX has put the old `query` back. See [Updating from a handler](/guide/controlled-props#updating-from-a-handler).
-- Escape emits [`stop-search`](https://docs.gtk.org/gtk4/signal.SearchEntry.stop-search.html), and `onStopSearch` empties the query.
-- `accessibleLabel` names the entry for screen readers and for tests, which find it by that name in [Test the App](/tutorial/testing).
+- `onChanged` stores the entry's text in `query` on every edit, so the list narrows as you type. Update the text from `onChanged`, not `onSearchChanged`; see [Updating from a handler](/guide/controlled-props#updating-from-a-handler).
+- `onStopSearch` empties the query when you press Escape.
+- `accessibleLabel` names the entry for screen readers and for the tests of [Test the App](/tutorial/testing).
 - The list keeps only the notes in the matches, still newest first, and a status page replaces it when none match.
 
 ## Focus search with Ctrl+F
 
-`FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. Its `GLOBAL` scope handles Ctrl+F anywhere in the window, not only while the sidebar has focus. The callback needs the entry widget, so the entry's `ref` puts it in `searchEntry`, a ref object from [`useRef`](https://react.dev/reference/react/useRef), and the callback reads `searchEntry.current` when the shortcut fires. The callback returns whether `grabFocus` succeeded; `false`, before the entry exists or when it can't take focus, leaves the key to other handlers. See [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
+`FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. It handles Ctrl+F anywhere in the window and focuses the entry that `searchEntry` holds; see [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
 
 The shortcuts dialog from [Keyboard shortcuts](/tutorial/actions-menus-shortcuts#keyboard-shortcuts) lists the key. Ctrl+F belongs to no action, so its item names the keys with `accelerator`:
 
