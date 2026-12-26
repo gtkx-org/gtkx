@@ -543,6 +543,34 @@ describe("Notes", () => {
         });
     });
 
+    it("opens a completed link to a note whose name has special characters", async () => {
+        writeFileSync(
+            join(notesFolder(), "Todo: 100% [`<draft>`].md"),
+            "# Plan\n",
+        );
+        await render(<App />, { container: rootElement });
+
+        const editor = await openNote("Groceries");
+        await userEvent.type(editor, "[[todo");
+        await within(editor).findByText("Todo: 100% [`<draft>`]");
+        await userEvent.keyboard(editor, "{Enter}");
+        await userEvent.click(
+            screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, {
+                name: "Preview (Ctrl+Shift+P)",
+            }),
+        );
+        await userEvent.keyboard(
+            (await findPreview()).getByText(/Todo: 100% \[`<draft>`\]$/),
+            "{Enter}",
+        );
+
+        expect(
+            await screen.findByRole(Gtk.AccessibleRole.HEADING, {
+                name: "Plan",
+            }),
+        ).toBeVisible();
+    });
+
     it("completes a link from letters spread through a note's name", async () => {
         await render(<App />, { container: rootElement });
 

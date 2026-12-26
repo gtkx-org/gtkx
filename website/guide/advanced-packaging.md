@@ -225,8 +225,12 @@ The launcher runs the helper with the bundled Node.js runtime. Every target inst
 set -e
 self=$(readlink -f "$0")
 prefix=$(dirname "$(dirname "$self")")
+export LD_LIBRARY_PATH='$ORIGIN'
 exec "$prefix/lib/tally/node" "$prefix/lib/tally-report/bundle.mjs" "$@"
 ```
+
+`LD_LIBRARY_PATH` lets the helper find the libraries beside the bundled Node.js, such as
+[one of your own](#libraries-of-your-own).
 
 Debian, RPM, AppImage, and prebuilt Flatpak packages then contain the helper. Inside the Flatpak sandbox, run
 it with `flatpak run --command=tally-report <application ID>`. GTKX does not merge the helper's notices into the

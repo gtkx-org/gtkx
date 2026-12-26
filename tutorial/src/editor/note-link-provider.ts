@@ -39,9 +39,8 @@ const openLinkAt = (iter: Gtk.TextIter): { start: Gtk.TextIter; query: string } 
     return { start, query };
 };
 
-const escape = (text: string, special: RegExp): string => text.replace(special, "\\$&");
-
-const markdownLink = (name: string): string => `[${escape(name, /[\\[\]]/g)}](<${escape(`${name}.md`, /[\\<>]/g)}>)`;
+const markdownLink = (name: string): string =>
+    `[${name.replace(/[\\[\]`<]/g, "\\$&")}](<${GLib.Uri.escapeString(`${name}.md`, " ", true)}>)`;
 
 const linkQuery = (context: GtkSource.CompletionContext): string | null => {
     const [, , end] = context.getBounds();

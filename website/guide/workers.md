@@ -35,13 +35,27 @@ Write the URL directly inside `new Worker(...)`, with a relative path to the wor
 
 Only one thread in a process can use GTKX, and in an application that is the main thread. A worker uses Node APIs and posts plain data to the main thread; it cannot import generated GI modules or call native functions.
 
-A library that starts the workers itself, such as poolifier, takes the path of your worker's file. Import it with [`?worker&url`](/reference/@gtkx/cli/env/_worker_url/):
+A library that starts the workers itself, such as poolifier, takes the path of your worker's file. Import it with [`?worker&url`](/reference/@gtkx/cli/env/_worker_url/), and stop the workers in the effect's cleanup too:
 
 ```ts
 import { FixedThreadPool } from "poolifier";
+import { useEffect, useRef } from "react";
 import squarePath from "./square.ts?worker&url";
 
-const pool = new FixedThreadPool<number, number>(2, squarePath);
+export const useSquarePool = () => {
+    const poolRef = useRef<FixedThreadPool<number, number>>(null);
+
+    useEffect(() => {
+        const pool = new FixedThreadPool<number, number>(2, squarePath);
+        poolRef.current = pool;
+
+        return () => {
+            void pool.destroy();
+        };
+    }, []);
+
+    return poolRef;
+};
 ```
 
 During `gtkx dev` and Vitest, Node loads the worker's source directly, so its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Add `"erasableSyntaxOnly": true` to the scaffold's `compilerOptions`, so that `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties.

@@ -25,7 +25,7 @@ With `text` or children, an editable view copies the whole text into state on ea
 - `beginUserAction` and `endUserAction` make the changes between them one undo step.
 - `useProperty` follows the buffer's properties, such as `hasSelection` or `canUndo`. To run code after each edit, such as an autosave, connect to the buffer's `changed` signal with [`useSignal`](/guide/native-state#connecting-a-signal).
 - `setText` replaces the whole text, as when the user opens another document, and clears the undo history. With `defaultText`, give the buffer element a new `key` instead.
-- Inserting a child anchor clears the undo history. Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), insert child anchors and images between `beginIrreversibleAction` and `endIrreversibleAction`, or a later undo can delete the wrong characters.
+- Inserting a child anchor clears the undo history. Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), insert child anchors and images between `beginIrreversibleAction` and `endIrreversibleAction`, or a later undo can delete the wrong characters. Create the anchor with the buffer's `createChildAnchor`, because inserting a `new Gtk.TextChildAnchor()` crashes the app there.
 
 For a `GtkSourceView`, create a `GtkSource.Buffer` in the same way.
 

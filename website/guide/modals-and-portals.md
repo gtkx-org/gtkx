@@ -46,7 +46,7 @@ A window that should keep its state while hidden can stay mounted: pass `visible
 
 ### Ask before closing
 
-A window with unsaved changes should ask what to do with them before it closes. Return `true` from `onCloseRequest` to keep the window open, and render an [alert dialog](#alert-dialogs) in it. The app closes the window once the user has answered:
+A window with unsaved changes should ask what to do with them before it closes. Return `true` from `onCloseRequest` to keep the window open, and render an [alert dialog](#alert-dialogs) in it. The app closes the window once the user has answered, but keeps it open when `onSave` resolves to `false` because the file could not be saved:
 
 <<< @/figures/guide/modals-unsaved-changes.tsx [src/editor-window.tsx]
 

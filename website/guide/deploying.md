@@ -75,7 +75,7 @@ On Fedora, build an RPM of a scaffolded project:
 npm run deploy -- --target rpm
 ```
 
-Use `--target deb` on Debian or Ubuntu. With pnpm, run `pnpm run deploy --target rpm`, because `pnpm deploy` is pnpm's built-in command.
+Use `--target deb` on Debian or Ubuntu. With pnpm, run `pnpm run deploy --target rpm`, because `pnpm deploy` is a command of pnpm itself before 12.30.
 
 The finished package is under `build/out`. Install it on a compatible system and open the application from the desktop launcher to check the packaged build.
 

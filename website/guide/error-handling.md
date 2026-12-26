@@ -45,7 +45,9 @@ GLib's [`G_DEBUG`](https://docs.gtk.org/glib/running.html) environment variable 
 
 ## Uncaught exceptions
 
-A function that native code calls, such as a signal handler, a draw function or a timer callback, has no JavaScript caller to catch what it throws. Its exception is an uncaught exception, and so is a render error that no [error boundary](#react-error-boundaries) catches or a promise rejection that nothing handles. Node prints the error and ends the process, which closes the application and loses unsaved work. GJS logs such exceptions and keeps running; GTKX does not, so catch errors inside the callbacks that the application should survive, and show the failure through application state.
+When GTK runs a signal handler, a draw function or a timer callback on its own, as for a click or a new frame, no JavaScript caller can catch what the function throws. Its exception is an uncaught exception, and so is a render error that no [error boundary](#react-error-boundaries) catches or a promise rejection that nothing handles. Node prints the error and ends the process, which closes the application and loses unsaved work. GJS logs such exceptions and keeps running; GTKX does not, so catch errors inside the callbacks that the application should survive, and show the failure through application state.
+
+When your own code makes native code run such a function, the call throws the function's exception: `adjustment.setValue(5)` throws what a `value-changed` handler throws.
 
 To report crashes, listen for Node's [`uncaughtExceptionMonitor`](https://nodejs.org/api/process.html#event-uncaughtexceptionmonitor), which does not change that exit. <span id="addon-panics"></span>Don't keep the application running from an `uncaughtException` listener: Node advises against it, and native state may be invalid after an error inside GTKX's native addon. Turn on [`sourceMaps`](/reference/@gtkx/config/index/type-aliases/Config#sourcemaps) to make a built app's stack traces point into your source.
 
@@ -53,7 +55,7 @@ To report crashes, listen for Node's [`uncaughtExceptionMonitor`](https://nodejs
 
 An error boundary can replace a failed descendant's rendered UI with a fallback. Use it around a recoverable part of the interface, and render the fallback with GTKX elements. React's [error boundary documentation](https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary) describes the component contract.
 
-A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. It does not catch errors in event handlers or in promises, except an error thrown in a transition from `useTransition`. Catch the others in the signal handler or around the awaited operation, then update application state to show the error.
+A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. The exception is a [controlled prop](/guide/controlled-props), such as `value` or `position`, that changes to such a value on a widget already on screen: that error is uncaught. A boundary does not catch errors in event handlers or in promises, except an error thrown in a transition from `useTransition`. Catch the others in the signal handler or around the awaited operation, then update application state to show the error.
 
 A boundary also catches a rejected promise that a component reads with `use`. If the application exits anyway, see [Troubleshooting](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects).
 

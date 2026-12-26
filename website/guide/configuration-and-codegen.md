@@ -19,7 +19,7 @@ export default defineConfig({
 });
 ```
 
-List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they are outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do. If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
+List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they are outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do.
 
 `gtkx dev` regenerates the bindings and restarts the app when the configuration changes.
 
@@ -95,6 +95,8 @@ pkg-config --modversion gtk4 libadwaita-1 glib-2.0
 ```
 
 Other distributions need equivalent development packages; [GTK's Linux installation guide](https://www.gtk.org/docs/installations/linux) lists their names.
+
+If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
 
 ::: tip Older distributions
 Debian 13 and Ubuntu 24.04 ship GTK and libadwaita releases older than the minimums. Turn on `v3UseGlitter`, or run the Fedora command inside a [Toolbx](https://containertoolbx.org/) or [Distrobox](https://distrobox.it/) container, which shares your desktop session with the app.

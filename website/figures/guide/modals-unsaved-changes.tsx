@@ -14,16 +14,16 @@ export const EditorWindow = ({
     children,
 }: {
     isModified: boolean;
-    onSave: () => void;
+    onSave: () => Promise<boolean>;
     onClose: () => void;
     children: ReactNode;
 }) => {
     const [isAsking, setIsAsking] = useState(false);
 
-    const answer = (response: string) => {
+    const answer = async (response: string) => {
         setIsAsking(false);
         if (response === "cancel") return;
-        if (response === "save") onSave();
+        if (response === "save" && !(await onSave())) return;
         onClose();
     };
 
@@ -58,7 +58,7 @@ export const EditorWindow = ({
                             appearance: Adw.ResponseAppearance.SUGGESTED,
                         },
                     ]}
-                    onResponse={answer}
+                    onResponse={(response) => void answer(response)}
                 />
             )}
         </AdwApplicationWindow>

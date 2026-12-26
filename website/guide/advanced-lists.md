@@ -61,7 +61,7 @@ A `GtkFilterListModel` filters a native model in the same way, with a `filter` s
 
 ## Large lists
 
-The components and `useListModel` compare every key on each change, so the cost of a change grows with the number of rows. For a table that re-sorts often, turn on [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), which keeps the widgets of its cells.
+The components and `useListModel` compare every key on each change, so the cost of a change grows with the number of rows. For a table that re-sorts often, turn on [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), which lets a cell keep its widgets when GTK binds it to another row.
 
 ### Menu buttons in rows
 

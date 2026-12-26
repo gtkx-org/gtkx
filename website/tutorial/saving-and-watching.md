@@ -53,7 +53,7 @@ The store edits the notes in memory, saves them, and watches the folder for chan
 
 ## Report a failed save
 
-A [toast](/guide/components#toasts) from `@gtkx/components` reports a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced. `useToast` works only below `ToastProvider`, so the navigator and the effect that opens the folder move into `NoteNavigation`:
+A [toast](/guide/components#toasts) from `@gtkx/components` reports a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced. `useToast` needs the `ToastProvider` above it, so the navigator and the effect that opens the folder move into `NoteNavigation`:
 
 <<< @/figures/tutorial/saving-and-watching/src/app.tsx{1,10,18-91,106-110} [src/app.tsx]
 

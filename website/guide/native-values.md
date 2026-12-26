@@ -53,7 +53,7 @@ A record ends when you unmap it, or transfer it to a call that needs the only re
 
 ### Records passed to callbacks
 
-A record that a signal handler or callback receives is valid until the handler returns. To keep one, keep a copy, such as the one that `Gst.Caps.copy()` returns, or create a new record from its fields. A `GLib.Error` and a reference-counted record, such as `Gst.Message` or `WebKit.ScriptMessageReply`, can be kept as they are. GStreamer is stricter: a `Gst.Query`, and a buffer or other mini object that a virtual method receives without taking it over, are valid only until the call returns.
+A record that a signal handler or callback receives is valid until the handler returns. To keep one, keep a copy, such as the one that `Gst.Structure.copy()` returns, or create a new record from its fields. A `GLib.Error` and a reference-counted record, such as `Gst.Message` or `WebKit.ScriptMessageReply`, can be kept as they are. GStreamer is stricter: a `Gst.Query`, and a buffer or other mini object that a virtual method receives without taking it over, are valid only until the call returns.
 
 For example, to show a menu of your own for a `<select>` in a web page, copy the rectangle that the signal passes:
 

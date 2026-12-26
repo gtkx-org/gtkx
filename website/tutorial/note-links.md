@@ -24,7 +24,7 @@ GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be par
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 
-`vfuncDisplay` fills each row of the popup with a document icon and the note's name. `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`. The angle brackets allow spaces in the file name, and `escape` adds a backslash before the characters that would end the link text or the file name early.
+`vfuncDisplay` fills each row of the popup with a document icon and the note's name. `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`. The angle brackets allow spaces in the file name. `GLib.Uri.escapeString` encodes its other special characters, such as the `%` of `100% done`, and a backslash goes before the characters that would end the link text early.
 
 ## Attach it to the editor
 
