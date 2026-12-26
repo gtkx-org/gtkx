@@ -21,7 +21,10 @@ type ConstructOnlyPropNames<Props> = typeof constructOnlyProps extends keyof Pro
 
 /** Text and GtkBuilder menu attributes of a menu item, written onto the item when it is inserted. */
 type MenuItemAttributes = {
-    /** Text shown for the entry, or the heading of the submenu or section it introduces. */
+    /**
+     * Text shown for the entry, or the heading of the submenu or section it introduces. In the text of an entry or a
+     * submenu, an underscore marks a mnemonic and a double underscore shows one.
+     */
     label?: string | null;
     /**
      * Detailed action name the entry activates, ignored when `submenu` or `section` is given. An action with a

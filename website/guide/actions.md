@@ -158,13 +158,15 @@ import { GMenu } from "@gtkx/jsx/gio";
 export const RecentMenu = ({ names }: { names: string[] }) => (
     <GMenu
         items={names.map((name) => ({
-            label: name,
+            label: name.replaceAll("_", "__"),
             action: "win.open",
             target: GLib.Variant.newString(name),
         }))}
     />
 );
 ```
+
+An underscore in a label marks a mnemonic, so the sample doubles those of a file name.
 
 If an item stays grayed out while its action is enabled, see [Troubleshooting](/guide/troubleshooting#a-menu-item-or-button-stays-grayed-out).
 
