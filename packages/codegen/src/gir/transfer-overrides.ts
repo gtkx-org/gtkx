@@ -25,6 +25,19 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      */
     ["adw_spring_animation_new", "full"],
     ["adw_timed_animation_new", "full"],
+    /* These functions return a value that their object or their caller keeps, but their metadata transfers it.
+     */
+    ["adw_carousel_get_scroll_params", "none"],
+    ["adw_entry_row_get_attributes", "none"],
+    ["adw_flap_get_reveal_params", "none"],
+    ["adw_leaflet_get_child_transition_params", "none"],
+    ["gdk_rgba_print", "none"],
+    ["gdk_texture_downloader_get_color_state", "none"],
+    ["gtk_font_chooser_get_font_map", "none"],
+    ["gtk_font_dialog_button_get_language", "none"],
+    ["gtk_font_dialog_get_language", "none"],
+    ["gtk_gesture_single_get_current_sequence", "none"],
+    ["GtkFontChooserIface.get_font_map", "none"],
     /* gst_device_create_element expects the floating reference its documentation asks implementations for, which GIR
      * writes as transfer none.
      */
