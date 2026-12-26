@@ -65,12 +65,12 @@ Shared preview configuration belongs in `.storybook/preview.tsx`, as the default
 
 With the [GTKX Vitest setup](/guide/testing), import and compose the same module:
 
-```tsx
+```tsx [tests/button.test.tsx]
 import * as Gtk from "@gtkx/gi/gtk";
 import { composeStories } from "@gtkx/storybook";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { expect, it } from "vitest";
-import * as stories from "./button.stories.js";
+import * as stories from "../src/button.stories.js";
 
 const { Default } = composeStories(stories);
 
