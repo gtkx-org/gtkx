@@ -418,6 +418,10 @@ type FutureOptions = {
      * to their rendered value after every change the user makes, unless a handler renders the new value. Leaving such
      * a prop out, or passing `undefined`, leaves the value to the widget.
      *
+     * An update made after the handler returns, such as inside `startTransition`, after an `await` or from a timer,
+     * comes after the restore. Text typed before it commits is then missing from the field, as in a controlled input of
+     * React DOM.
+     *
      * The flag covers `text` on editable widgets, such as `GtkEntry`, `AdwEntryRow` and `GtkSpinButton`, and on text
      * buffers, such as `GtkTextBuffer` and `GtkSourceBuffer`, but not text given to a buffer as children; `active` on
      * `GtkCheckButton`, `GtkToggleButton`, `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`,

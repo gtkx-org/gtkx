@@ -34,7 +34,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { act, render, screen, type TypeOptions, userEvent, waitFor, within } from "@gtkx/testing";
-import { createRef, useState } from "react";
+import { createRef, startTransition, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { getBufferText } from "../helpers/buffer-text.js";
@@ -62,12 +62,38 @@ const phoneNumber = (proposed: unknown): string => {
     return digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits;
 };
 const shortcodes = (proposed: unknown): string => String(proposed).replaceAll(":x:", "✗");
+const cardNumber = (proposed: unknown): string => digitsOnly(proposed).replaceAll(/(\d{4})(?=\d)/g, "$1 ");
+const nationalNumber = (proposed: unknown): string => digitsOnly(proposed).replace(/^(\d{3})(\d{3})(?=\d)/, "($1) $2-");
+const licenseKey = (proposed: unknown): string =>
+    upperCase(proposed)
+        .replaceAll(/[^A-Z\d]/g, "")
+        .replaceAll(/(.{4})(?=.)/g, "$1-");
+const amount = (proposed: unknown): string => {
+    const [whole = "", ...decimals] = String(proposed).replaceAll(",", "").split(".");
+
+    return [whole.replaceAll(/\B(?=(\d{3})+$)/g, ","), ...decimals].join(".");
+};
+
+/** What a user types into the middle of a text whose handler moves its separators, with `|` where the cursor stands. */
+const REGROUPED_TEXTS = [
+    { from: "12|34 5678", typed: "3456", to: "1234 56|34 5678", format: cardNumber },
+    { from: "1234| 5678", typed: "5566", to: "1234 5566| 5678", format: cardNumber },
+    { from: "(555|) 123-45", typed: "98", to: "(555) 98|1-2345", format: nationalNumber },
+    { from: "AB12|-CD34", typed: "xy", to: "AB12-XY|CD-34", format: licenseKey },
+    { from: "1,2|34,567", typed: ".5", to: "12.5|34567", format: amount },
+];
+const LATE_UPDATES: { when: string; defer: (update: () => void) => void }[] = [
+    { when: "inside startTransition", defer: startTransition },
+    { when: "after an await", defer: (update) => void Promise.resolve().then(update) },
+    { when: "from a timer", defer: (update) => void setTimeout(update, 5) },
+];
 
 const STRINGS = ["Red", "Green", "Blue"];
 const TABS = ["First", "Second", "Third"];
 const UNDO = "{Control>}z{/Control}";
 const REDO = "{Control>}y{/Control}";
 const entryRef = createRef<Gtk.Entry>();
+const entryRowRef = createRef<Adw.EntryRow>();
 const checkRef = createRef<Gtk.CheckButton>();
 const toggleRef = createRef<Gtk.ToggleButton>();
 const switchRef = createRef<Gtk.Switch>();
@@ -236,6 +262,32 @@ const WHOLE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
         />
     ),
 };
+
+type TypedField = ControlledCase<boolean | number | string> & { widget: () => Gtk.Widget; cursor: () => number };
+
+const TYPED_FIELDS: TypedField[] = [
+    { ...ENTRY_TEXT, widget: () => mounted(entryRef), cursor: () => mounted(entryRef).getPosition() },
+    { ...ENTRY_BUFFER_TEXT, widget: () => mounted(entryRef), cursor: () => mounted(entryRef).getPosition() },
+    {
+        ...ENTRY_TEXT,
+        name: "AdwEntryRow text",
+        field: ({ value, onUserChange }) => (
+            <GtkListBox>
+                <AdwEntryRow
+                    ref={entryRowRef}
+                    title="Name"
+                    text={value as string}
+                    onChanged={(row) => onUserChange(row.getText())}
+                />
+            </GtkListBox>
+        ),
+        read: () => mounted(entryRowRef).getText(),
+        widget: () => mounted(entryRowRef),
+        cursor: () => mounted(entryRowRef).getPosition(),
+    },
+    { ...BUFFER_TEXT, widget: () => mounted(textViewRef), cursor: viewCursor },
+    { ...BUFFER_CHILDREN, widget: () => mounted(textViewRef), cursor: viewCursor },
+];
 
 const CASES: ControlledCase<boolean | number | string>[] = [
     ENTRY_TEXT,
@@ -455,13 +507,22 @@ const hideTextFrom = async (offset: number): Promise<Gtk.TextBuffer> => {
     return buffer;
 };
 
-const renderField = async <V,>(testCase: ControlledCase<V>, initial: V | undefined, answer: Answer<V> | null) => {
+const renderField = async <V,>(
+    testCase: ControlledCase<V>,
+    initial: V | undefined,
+    answer: Answer<V> | null,
+    defer: (update: () => void) => void = (update) => {
+        update();
+    },
+) => {
     const Field = testCase.field;
     const Harness = (): ReactNode => {
         const [state, setState] = useState({ value: initial });
         const onUserChange = (proposed: V): void => {
             if (answer !== null) {
-                setState({ value: answer(proposed, state.value) });
+                defer(() => {
+                    setState({ value: answer(proposed, state.value) });
+                });
             }
         };
 
@@ -489,6 +550,34 @@ const typeIntoEntry = async (
     await userEvent.type(mounted(entryRef), text, options);
 
     return mounted(entryRef);
+};
+
+const withoutCursor = (marked: string): string => marked.replace("|", "");
+
+/** The text of `field`, with `|` where its cursor stands. */
+const markedText = ({ read, cursor }: TypedField): string => {
+    const text = String(read());
+
+    return `${text.slice(0, cursor())}|${text.slice(cursor())}`;
+};
+
+/** Types `text` into `field` at the `|` of `marked`, waiting for the field to show each character as `format` leaves it. */
+const typeSlowly = async (
+    field: TypedField,
+    marked: string,
+    text: string,
+    format: (text: unknown) => string,
+): Promise<void> => {
+    await userEvent.type(field.widget(), "", { initialSelectionStart: marked.indexOf("|") });
+
+    for (const char of text) {
+        const before = field.read();
+        await userEvent.type(field.widget(), char, { shouldFocus: false });
+        await waitFor(() => {
+            expect(field.read()).not.toBe(before);
+            expect(field.read()).toBe(format(field.read()));
+        });
+    }
 };
 
 const Toggle = ({ active }: { active?: boolean }): ReactNode => (
@@ -659,6 +748,26 @@ describe("controlled props", () => {
             await rerender(<Field value="HELLO WORLD" onUserChange={ignoreChange} />);
             expect(mounted(entryRef).cursorPosition).toBe(0);
             expect(mounted(entryRef).selectionBound).toBe(5);
+        });
+    });
+
+    describe.each(TYPED_FIELDS)("$name cursor", (field) => {
+        it.each(REGROUPED_TEXTS)("stays after $typed typed at $from when a handler regroups the text", async (text) => {
+            await renderField(field, withoutCursor(text.from), text.format);
+            await userEvent.type(field.widget(), text.typed, { initialSelectionStart: text.from.indexOf("|") });
+            expect(markedText(field)).toBe(text.to);
+        });
+
+        it.each(LATE_UPDATES)("stays after the text typed when a handler updates it $when", async ({ defer }) => {
+            await renderField(field, "", accept, defer);
+            await typeSlowly(field, "|", "abcd", String);
+            expect(markedText(field)).toBe("abcd|");
+        });
+
+        it.each(LATE_UPDATES)("stays after the text typed when a handler regroups it $when", async ({ defer }) => {
+            await renderField(field, "1234 5678", cardNumber, defer);
+            await typeSlowly(field, "1234| 5678", "5566", cardNumber);
+            expect(markedText(field)).toBe("1234 5566| 5678");
         });
     });
 
@@ -1059,6 +1168,18 @@ describe.skipIf(future.v3ControlledRestore)("controlled props without future.v3C
             expect(await changeField(testCase, testCase.initial, keep)).toBe(testCase.changed);
         });
     });
+
+    it.each(TYPED_FIELDS)(
+        "keeps the cursor of $name after the typed text that late updates bring back",
+        async (field) => {
+            const Field = field.field;
+            const { rerender } = await render(<Field value="" onUserChange={ignoreChange} />);
+            await userEvent.type(field.widget(), "ab");
+            await rerender(<Field value="a" onUserChange={ignoreChange} />);
+            await rerender(<Field value="ab" onUserChange={ignoreChange} />);
+            expect(markedText(field)).toBe("ab|");
+        },
+    );
 
     it("shows the text a buffer element writes, without calling the entry's handler", async () => {
         const { changes, writeBuffer } = await renderBufferedEntry();
