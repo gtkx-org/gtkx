@@ -184,7 +184,7 @@ type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
 /** Key of one item: the same for the item on every render, and unique within its array. */
 type ItemKey = string | number;
 
-/** Options of {@link useListModel}. */
+/** Options of `useListModel`. */
 type ListModelOptions<T> = {
     /** Returns the key of an item. The model reads it from the latest render each time the array changes. */
     key: (item: T, index: number) => ItemKey;
@@ -695,7 +695,7 @@ type ToastProviderProps = {
      * Ref also given to the `AdwToastOverlay` the toasts appear over, used while no {@link ToastOverlay} is
      * rendered.
      *
-     * @deprecated Since 2.1. Render {@link ToastOverlay} in place of `AdwToastOverlay` and pass no ref. It will be
+     * @deprecated Since 2.1. Render `ToastOverlay` in place of `AdwToastOverlay` and pass no ref. It will be
      * removed in 3.0.
      */
     overlayRef?: RefObject<Adw.ToastOverlay | null> | undefined;
@@ -703,7 +703,7 @@ type ToastProviderProps = {
     children?: ReactNode | undefined;
 };
 
-/** The `Gio.SimpleAction` props {@link StatefulAction} and {@link ParameterAction} keep, with the name they require. */
+/** The `Gio.SimpleAction` props `StatefulAction` and `ParameterAction` keep, with the name they require. */
 type StatefulActionBaseProps = Omit<
     GSimpleActionProps,
     "name" | "state" | "parameterType" | "onActivate" | "onChangeState"

@@ -174,4 +174,4 @@ for (const { message } of gl.getDebugMessageLog()) {
 }
 ```
 
-<span id="show-an-error"></span>When the area draws nothing, `area.getError()` returns why the context could not be created.
+<span id="show-an-error"></span>When the context cannot be created, the area shows the reason, and `area.getError()` returns it.
