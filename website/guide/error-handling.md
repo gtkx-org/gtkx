@@ -55,13 +55,13 @@ To report crashes, listen for Node's [`uncaughtExceptionMonitor`](https://nodejs
 
 An error boundary can replace a failed descendant's rendered UI with a fallback. Use it around a recoverable part of the interface, and render the fallback with GTKX elements. React's [error boundary documentation](https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary) describes the component contract.
 
-A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. Some [controlled props](/guide/controlled-props) are an exception: when one such as `value` or `position` changes to such a value on a widget already on screen, the error is uncaught. A boundary does not catch errors in event handlers or in promises, except an error thrown in a transition from `useTransition`. Catch the others in the signal handler or around the awaited operation, then update application state to show the error.
+A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. With `future.v3ControlledRestore`, some [controlled props](/guide/controlled-props) are an exception: when one such as `value` or `position` changes to such a value on a widget already on screen, the error is uncaught. A boundary does not catch errors in event handlers or in promises, except an error thrown in a transition from `useTransition`. Catch the others in the signal handler or around the awaited operation, then update application state to show the error.
 
 A boundary also catches a rejected promise that a component reads with `use`. If the application exits anyway, see [Troubleshooting](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects).
 
 ## Reporting render errors
 
-An error that a boundary catches never becomes an uncaught exception, so `uncaughtExceptionMonitor` does not see it. To report it, pass `onCaughtError` to `createRoot`. `onUncaughtError` receives the render errors that no boundary catches. Both handlers also receive the component stack, which lists the components that failed:
+An error that a boundary catches never becomes an uncaught exception, so `uncaughtExceptionMonitor` does not see it. To report it, pass `onCaughtError` to `createRoot`. `onUncaughtError` receives the render errors that no boundary catches. Both handlers also receive the component stack, which names the component that failed and its parents:
 
 ```tsx [src/index.tsx]
 import { createRoot } from "@gtkx/react";

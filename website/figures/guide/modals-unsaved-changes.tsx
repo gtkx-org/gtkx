@@ -5,7 +5,7 @@ import {
     AdwHeaderBar,
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 
 export const EditorWindow = ({
     isModified,
@@ -19,9 +19,9 @@ export const EditorWindow = ({
     children: ReactNode;
 }) => {
     const [isAsking, setIsAsking] = useState(false);
+    const [isSaving, startSaving] = useTransition();
 
     const answer = async (response: string) => {
-        setIsAsking(false);
         if (response === "cancel") return;
         if (response === "save" && !(await onSave())) return;
         onClose();
@@ -38,7 +38,9 @@ export const EditorWindow = ({
                 return true;
             }}
         >
-            <AdwToolbarView top={<AdwHeaderBar />}>{children}</AdwToolbarView>
+            <AdwToolbarView sensitive={!isSaving} top={<AdwHeaderBar />}>
+                {children}
+            </AdwToolbarView>
             {isAsking && (
                 <AdwAlertDialog
                     heading="Save Changes?"
@@ -58,7 +60,10 @@ export const EditorWindow = ({
                             appearance: Adw.ResponseAppearance.SUGGESTED,
                         },
                     ]}
-                    onResponse={(response) => void answer(response)}
+                    onResponse={(response) => {
+                        setIsAsking(false);
+                        startSaving(() => answer(response));
+                    }}
                 />
             )}
         </AdwApplicationWindow>

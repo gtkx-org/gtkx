@@ -118,7 +118,10 @@ type CreditSection = {
 
 /** One additional link in an `Adw.AboutDialog`. */
 type AboutDialogLink = {
-    /** Link label, with underscores marking mnemonics. */
+    /**
+     * Link label as Pango markup, with underscores marking mnemonics; escape plain text from outside the app with
+     * `GLib.markupEscapeText(text, -1)`.
+     */
     title: string;
     /** Address opened when the link is activated. */
     url: string;
@@ -126,7 +129,10 @@ type AboutDialogLink = {
 
 /** One credit or acknowledgement section in an `Adw.AboutDialog`. */
 type AboutDialogSection = {
-    /** Optional section heading. */
+    /**
+     * Optional section heading as Pango markup; escape plain text from outside the app with
+     * `GLib.markupEscapeText(text, -1)`.
+     */
     name?: string | null;
     /** Names, email addresses or links in the format accepted by libadwaita. */
     people: ArrayProp<string>;
@@ -154,9 +160,15 @@ type AboutDialogLegalSection = {
 type AboutDialogOtherApp = {
     /** Application ID, also used to look up its icon. */
     appid: string;
-    /** Application name. */
+    /**
+     * Application name as Pango markup; escape plain text from outside the app with
+     * `GLib.markupEscapeText(text, -1)`.
+     */
     name: string;
-    /** Short description of the application. */
+    /**
+     * Short description of the application as Pango markup; escape plain text from outside the app with
+     * `GLib.markupEscapeText(text, -1)`.
+     */
     summary: string;
 };
 
