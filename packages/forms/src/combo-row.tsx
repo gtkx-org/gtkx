@@ -11,6 +11,9 @@ import { useFieldWidget, widgetProps } from "./internal/field.js";
  * asynchronously restore the selection without changing the form's value or dirty state. Its ref receives the native
  * row and keeps React callback-ref cleanup, and controllers passed through `controllers` stay attached beside the
  * form's focus tracking.
+ *
+ * While validation fails, the row has the `error` style class and an accessible invalid state, and shows the message as
+ * its tooltip. A correction brings back the classes and the tooltip that the props give.
  */
 function ComboRow<
     TFieldValues extends FieldValues = FieldValues,
