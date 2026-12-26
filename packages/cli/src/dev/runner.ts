@@ -717,7 +717,7 @@ const restartForServerConfig = async (session: DevSession, changedPath: string):
 };
 
 const restartForFont = async (session: DevSession, changedPath: string): Promise<void> => {
-    session.deps.log(`Font import added: ${changedPath}`);
+    session.deps.log(`Font import changed: ${changedPath}`);
     await requestRestart(session);
 };
 
