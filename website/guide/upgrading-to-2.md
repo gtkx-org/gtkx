@@ -17,7 +17,7 @@ Use ESM `import` and `export` in application code, configuration files, and thei
 
 ## Run the upgrade command
 
-Upgrade `react`, `@types/react`, and `vitest` first, then run the 2.0 upgrade command from the project directory:
+Upgrade `react`, `@types/react`, and `vitest` first, and `i18next` and `react-i18next` if `package.json` lists them, then run the 2.0 upgrade command from the project directory:
 
 ::: code-group
 
@@ -141,7 +141,7 @@ A form `ComboRow` now controls a non-nullable string field. Replace `null` or `u
 
 ### Update internationalization
 
-Keep catalog declarations in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`; replace imported aliases, `i18n.t` member calls, keys that are neither string literals nor typed as a union of them, and CommonJS declarations with those static forms. Import them from `@gtkx/i18n`, because extraction no longer reads the messages of `useTranslation` and `Trans` from `react-i18next`. It also no longer follows a `t` received through `withTranslation`, the `Translation` render prop or a function parameter, as 1.6 did: codegen leaves those messages out without an error and keeps their translations as obsolete PO entries, and `tsc` then rejects their keys. Import `t` from `@gtkx/i18n` or call `useTranslation()` in those modules; the next codegen run restores the obsolete translations.
+Keep catalog declarations in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`; replace imported aliases, `i18n.t` member calls, keys that are neither string literals nor typed as a union of them, and CommonJS declarations with those static forms. Import them from `@gtkx/i18n`, because extraction no longer reads the messages of `useTranslation` and `Trans` from `react-i18next`. It also no longer follows a `t` received through `withTranslation`, the `Translation` render prop or a function parameter, as 1.6 did: codegen leaves those messages out without an error and keeps their translations as obsolete PO entries, and `tsc` then rejects their keys. It does not reject them in a component written inside the call, as in `withTranslation()(({ t }) => …)`, so search for `withTranslation(`. Import `t` from `@gtkx/i18n` or call `useTranslation()` in those modules; the next codegen run restores the obsolete translations.
 
 Replace the removed positional plural overload:
 
