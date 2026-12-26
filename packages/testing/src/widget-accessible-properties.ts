@@ -25,7 +25,6 @@ import {
     isNativeWidget,
     owningWidget,
     relationCandidates,
-    sortRelationTargets,
 } from "./traversal.js";
 import { callBooleanGetter, callStringGetter, getCallableMethod, readStringProperty } from "./widget-getters.js";
 
@@ -79,7 +78,7 @@ const readAccessibleWidgets = (accessible: Gtk.Accessible, relation: Gtk.Accessi
     const targets = readAccessibleRelation(accessible, relation, relationCandidates(owner));
     const widgets = targets.filter((target): target is Gtk.Widget => target instanceof Gtk.Widget);
 
-    return widgets.length > 0 ? sortRelationTargets(owner, widgets) : null;
+    return widgets.length > 0 ? widgets : null;
 };
 
 const stripMnemonic = (text: string): string => text.replaceAll(/_(.)/g, "$1");
@@ -280,8 +279,8 @@ const tabPanelTitle = (widget: Gtk.Widget): string | null => {
     return null;
 };
 
-const nameFromAuthor = (widget: Gtk.Accessible): string | null =>
-    (isLabelPreferred(widget) ? null : getWidgetLabelledByName(widget)) ??
+const nameFromAuthor = (widget: Gtk.Accessible, visited: Set<Gtk.Accessible>): string | null =>
+    (isLabelPreferred(widget) ? null : getWidgetLabelledByName(widget, visited)) ??
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL) ??
     readFirstText(widget, ["title"]);
 
@@ -297,8 +296,12 @@ const nameFromContent = (widget: Gtk.Accessible): string | null => {
     return childLabels.length > 0 ? childLabels.join(" ") : null;
 };
 
-const nameFromAllowedSources = (widget: Gtk.Accessible, role: Gtk.AccessibleRole): string | null => {
-    const authored = isNameFromAuthor(role) ? nameFromAuthor(widget) : null;
+const nameFromAllowedSources = (
+    widget: Gtk.Accessible,
+    role: Gtk.AccessibleRole,
+    visited: Set<Gtk.Accessible>,
+): string | null => {
+    const authored = isNameFromAuthor(role) ? nameFromAuthor(widget, visited) : null;
 
     if (authored) {
         return authored;
@@ -313,7 +316,12 @@ const nameFromAllowedSources = (widget: Gtk.Accessible, role: Gtk.AccessibleRole
     return isNameFromAuthor(role) ? callStringGetter(widget, "getTooltipText") : null;
 };
 
-const getInferredName = (widget: Gtk.Accessible): string | null => {
+/**
+ * The name of a widget without `future.v3SpokenNames`. The widgets in `visited` are those whose `labelled-by` relations
+ * led to this one. A widget labelled by itself adds its own text there, and a relation back to any other of them adds
+ * none.
+ */
+const getInferredName = (widget: Gtk.Accessible, visited: Set<Gtk.Accessible> = new Set()): string | null => {
     const role = widget.getAccessibleRole();
 
     if (isNameProhibited(role)) {
@@ -324,7 +332,7 @@ const getInferredName = (widget: Gtk.Accessible): string | null => {
         return tabPanelTitle(widget);
     }
 
-    return nameFromAllowedSources(widget, role);
+    return nameFromAllowedSources(widget, role, visited);
 };
 
 /**
@@ -562,34 +570,41 @@ const isLabelPreferred = (accessible: Gtk.Accessible): boolean =>
 
 const joinTexts = (texts: string[]): string | null => (texts.length > 0 ? texts.join(" ") : null);
 
-const labelledByText = (targets: Gtk.Widget[]): string | null => joinTexts(collectAccessibleNames(targets));
+const labelledByText = (widget: Gtk.Widget, targets: Gtk.Widget[]): string | null =>
+    joinTexts(collectAccessibleNames(targets.filter((target) => target !== widget)));
 
-const referencedName = (target: Gtk.Widget, isPresentationIncluded: boolean): string =>
-    getInferredName(target) ||
+const referencedName = (target: Gtk.Widget, isPresentationIncluded: boolean, visited: Set<Gtk.Accessible>): string =>
+    getInferredName(target, visited) ||
     (isPresentationIncluded ? namingLabelText(target) : null) ||
     collectLabels(target).join(" ");
 
-const getWidgetLabelledByName = (widget: Gtk.Accessible): string | null => {
-    const targets = readAccessibleWidgets(widget, Gtk.AccessibleRelation.LABELLED_BY);
-    const isPresentationIncluded = MENU_ITEM_ROLES.has(widget.getAccessibleRole());
+const getWidgetLabelledByName = (widget: Gtk.Accessible, visited: Set<Gtk.Accessible>): string | null => {
+    if (visited.has(widget)) {
+        return null;
+    }
 
-    return targets === null
-        ? null
-        : joinTexts(
-              targets.map((target) => referencedName(target, isPresentationIncluded)).filter((text) => text !== ""),
-          );
+    const targets = readAccessibleWidgets(widget, Gtk.AccessibleRelation.LABELLED_BY) ?? [];
+    const isPresentationIncluded = MENU_ITEM_ROLES.has(widget.getAccessibleRole());
+    const visitedNext = new Set([...visited, widget]);
+
+    return joinTexts(
+        targets
+            .filter((target) => !visited.has(target))
+            .map((target) => referencedName(target, isPresentationIncluded, visitedNext))
+            .filter((text) => text !== ""),
+    );
 };
 
 const getWidgetLabelledByText = (widget: Gtk.Widget): string | null => {
     const targets = readAccessibleWidgets(widget, Gtk.AccessibleRelation.LABELLED_BY);
 
-    return targets === null ? null : labelledByText(targets);
+    return targets === null ? null : labelledByText(widget, targets);
 };
 
 const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
     const targets = readAccessibleWidgets(widget, Gtk.AccessibleRelation.LABELLED_BY);
 
-    return targets === null || isSelfLabelling(widget, targets) ? null : labelledByText(targets);
+    return targets === null || isSelfLabelling(widget, targets) ? null : labelledByText(widget, targets);
 };
 
 /** The text a walk computes as GTK does: the accessible name or the accessible description. */
@@ -615,8 +630,9 @@ const hasVisibleText = (text: string | null): text is string => text !== null &&
 
 /**
  * The text that a relation gives a widget, or null when the widget's own text counts instead: when it has no such
- * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred. A target whose text
- * is already being read adds none and keeps the widget's own text out, as with the row around a spin button.
+ * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred. A target that is
+ * still being read, as the row around a spin button, or that already gave its text adds none and keeps the widget's
+ * own text out.
  */
 const getRelatedParts = (
     accessible: Gtk.Accessible,
@@ -638,7 +654,13 @@ const getRelatedParts = (
             isTargetVisited = true;
         } else {
             visited.add(target);
-            parts.push(...getTextParts(target, property, visited, "reference"));
+            const targetParts = getTextParts(target, property, visited, "reference");
+
+            if (targetParts.length === 0) {
+                visited.delete(target);
+            }
+
+            parts.push(...targetParts);
         }
     }
 

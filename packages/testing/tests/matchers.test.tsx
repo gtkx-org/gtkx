@@ -121,7 +121,7 @@ const DoublyDescribedEntry = (): ReactNode => {
 
     return (
         <VBox>
-            <GtkEntry name="several" accessibleDescribedBy={first && second ? [first, second] : undefined} />
+            <GtkEntry name="several" accessibleDescribedBy={first && second ? [second, first] : undefined} />
             <GtkLabel ref={setFirst} label="First" />
             <GtkLabel ref={setSecond} label="Second" />
         </VBox>
@@ -131,17 +131,62 @@ const DoublyDescribedEntry = (): ReactNode => {
 const SplitLabelledEntry = (): ReactNode => {
     const [first, setFirst] = useState<Gtk.Widget | null>(null);
     const [second, setSecond] = useState<Gtk.Widget | null>(null);
+    const targets = first && second ? [second, first] : undefined;
 
     return (
         <>
-            <GtkEntry name="field" accessibleLabelledBy={first && second ? [first, second] : undefined} />
+            <GtkEntry
+                name="field"
+                accessibleLabelledBy={targets}
+                accessibleInvalid={Gtk.AccessibleInvalidState.TRUE}
+                accessibleErrorMessage={targets}
+            />
             <GtkWindow title="First">
-                <GtkLabel ref={setFirst} label="Search" />
+                <GtkLabel ref={setFirst} label="terms" />
             </GtkWindow>
             <GtkWindow title="Second">
-                <GtkLabel ref={setSecond} label="terms" />
+                <GtkLabel ref={setSecond} label="Search" />
             </GtkWindow>
         </>
+    );
+};
+
+const SelfLabelledEntry = ({ accessibleLabel }: { accessibleLabel?: string }): ReactNode => {
+    const [entry, setEntry] = useState<Gtk.Widget | null>(null);
+    const [label, setLabel] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            <GtkLabel ref={setLabel} label="First" />
+            <GtkEntry
+                ref={setEntry}
+                name="field"
+                accessibleLabel={accessibleLabel}
+                accessibleLabelledBy={entry && label ? [entry, label] : undefined}
+            />
+        </VBox>
+    );
+};
+
+const MutuallyLabelledEntries = (): ReactNode => {
+    const [street, setStreet] = useState<Gtk.Widget | null>(null);
+    const [city, setCity] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            <GtkEntry
+                ref={setStreet}
+                name="street"
+                accessibleLabel="Street"
+                accessibleLabelledBy={city ? [city] : undefined}
+            />
+            <GtkEntry
+                ref={setCity}
+                name="city"
+                accessibleLabel="City"
+                accessibleLabelledBy={street ? [street] : undefined}
+            />
+        </VBox>
     );
 };
 
@@ -832,10 +877,47 @@ describe("accessible state and property matchers", () => {
         expect(screen.getByName("field")).toHaveAccessibleName("Search terms");
     });
 
-    it("read labelled-by targets in several windows in the order the windows were created", async () => {
+    it("read the texts of targets in several windows in the order of the relation", async () => {
         await render(<SplitLabelledEntry />);
 
         expect(screen.getByName("field")).toHaveAccessibleName("Search terms");
+        expect(screen.getByName("field")).toHaveAccessibleErrorMessage("Search terms");
+    });
+
+    it("read a name from every labelled-by target, however many there are", async () => {
+        const labels = Array.from({ length: 12 }, (_, index) => `Part ${String(index)}`);
+        const buildForm = (targets?: Gtk.Widget[]): ReactNode => (
+            <VBox>
+                {labels.map((label) => (
+                    <GtkLabel key={label} label={label} />
+                ))}
+                <GtkEntry name="field" accessibleLabelledBy={targets} />
+            </VBox>
+        );
+        const { rerender } = await render(buildForm());
+        await rerender(buildForm(screen.getAllByText(/^Part/)));
+
+        expect(screen.getByName("field")).toHaveAccessibleName(labels.join(" "));
+    });
+
+    it("read the name of an entry labelled by itself from its accessibleLabel and its other targets", async () => {
+        await render(<SelfLabelledEntry accessibleLabel="own" />);
+
+        expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "own First" })).toHaveAccessibleName("own First");
+        expect(screen.getByName("field")).not.toHaveAccessibleDescription();
+    });
+
+    it("read the label text of an entry labelled by itself once", async () => {
+        await render(<SelfLabelledEntry />);
+
+        expect(screen.getByLabelText("First")).toHaveAccessibleName("First");
+    });
+
+    it("read the names of entries labelled by each other from the other's accessibleLabel", async () => {
+        await render(<MutuallyLabelledEntries />);
+
+        expect(screen.getByName("street")).toHaveAccessibleName("City");
+        expect(screen.getByName("city")).toHaveAccessibleName("Street");
     });
 
     it.each(TARGET_PLACES)("read the error message from a target in %s", async (place) => {
@@ -1015,7 +1097,7 @@ describe("toHaveAccessibleDescription", () => {
         expect(screen.getByName("hidden-button")).not.toHaveAccessibleDescription();
         expect(screen.getByName("entry")).toHaveAccessibleDescription("Typed hint");
         expect(screen.getByName("described")).toHaveAccessibleDescription("First hint");
-        expect(screen.getByName("several")).toHaveAccessibleDescription("First Second");
+        expect(screen.getByName("several")).toHaveAccessibleDescription("Second First");
     });
 
     it("drops described-by names that repeat the accessible name", async () => {

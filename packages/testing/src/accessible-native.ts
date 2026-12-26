@@ -4,7 +4,8 @@ import { t } from "@gtkx/runtime/internal";
 type CheckInt = (accessible: Gtk.Accessible, attribute: number, expected: number) => string | null;
 type CheckString = (accessible: Gtk.Accessible, attribute: number, expected: string | null) => string | null;
 type CheckDouble = (accessible: Gtk.Accessible, attribute: number, expected: number) => string | null;
-type CheckRelation = (...args: unknown[]) => string | null;
+type CheckRelation = (accessible: Gtk.Accessible, relation: Gtk.AccessibleRelation, target: null) => string | null;
+type PrintAddress = (format: "%p", accessible: Gtk.Accessible) => string;
 /** A value GTK holds for an accessible property: a string, a number, a token, or a boolean. */
 type AccessibleAttributeValue = boolean | number | string;
 type PropertyReader = (accessible: Gtk.Accessible, property: Gtk.AccessibleProperty) => AccessibleAttributeValue | null;
@@ -12,18 +13,7 @@ type NativeCall = (...inputs: unknown[]) => unknown;
 type CheckArg = typeof DOUBLE_ARG | typeof INT_ARG | typeof OBJECT_ARG | typeof STRING_ARG;
 
 const GTK_LIB = "libgtk-4.so.1";
-const MAX_RELATION_TARGETS = 8;
-const relationBindings: Map<number, CheckRelation> = new Map();
-
-const REVERSE_RELATIONS: Partial<Record<Gtk.AccessibleRelation, Gtk.AccessibleRelation>> = {
-    [Gtk.AccessibleRelation.LABELLED_BY]: Gtk.AccessibleRelation.LABEL_FOR,
-    [Gtk.AccessibleRelation.DESCRIBED_BY]: Gtk.AccessibleRelation.DESCRIPTION_FOR,
-    [Gtk.AccessibleRelation.ERROR_MESSAGE]: Gtk.AccessibleRelation.ERROR_MESSAGE_FOR,
-    [Gtk.AccessibleRelation.CONTROLS]: Gtk.AccessibleRelation.CONTROLLED_BY,
-    [Gtk.AccessibleRelation.DETAILS]: Gtk.AccessibleRelation.DETAILS_FOR,
-    [Gtk.AccessibleRelation.FLOW_TO]: Gtk.AccessibleRelation.FLOW_FROM,
-};
-
+const PRINTED_ADDRESS = /(?<=<)0x[\da-f]+(?=>)/g;
 const UNDEFINED_VALUE = -1;
 const INT_SENTINEL = -2_147_483_648;
 const NUMBER_SENTINEL = -Number.MAX_VALUE;
@@ -108,6 +98,13 @@ const checkStateInt = buildAccessibleCheck("gtk_test_accessible_check_state", [I
 const checkPropertyInt = buildAccessibleCheck(CHECK_PROPERTY, [INT_ARG]) as CheckInt;
 const checkPropertyDouble = buildAccessibleCheck(CHECK_PROPERTY, [DOUBLE_ARG]) as CheckDouble;
 const checkPropertyString = buildAccessibleCheck(CHECK_PROPERTY, [STRING_ARG]) as CheckString;
+const checkRelation = buildAccessibleCheck("gtk_test_accessible_check_relation", [OBJECT_ARG]) as CheckRelation;
+
+const printAddress = t.fn("libglib-2.0.so.0", "g_strdup_printf", {
+    args: [STRING_ARG, OBJECT_ARG],
+    returns: t.string("full"),
+    fixedArgCount: 1,
+}) as PrintAddress;
 
 function buildAccessibleCheck(symbol: string, varargs: CheckArg[]): NativeCall {
     return t.fn(GTK_LIB, symbol, {
@@ -117,100 +114,36 @@ function buildAccessibleCheck(symbol: string, varargs: CheckArg[]): NativeCall {
     });
 }
 
-const buildRelationBinding = (targetCount: number): CheckRelation => {
-    const targets = Array.from({ length: targetCount + 1 }, () => OBJECT_ARG);
-
-    return buildAccessibleCheck("gtk_test_accessible_check_relation", targets) as CheckRelation;
-};
-
-const relationBindingFor = (targetCount: number): CheckRelation => {
-    const cached = relationBindings.get(targetCount);
-
-    if (cached !== undefined) {
-        return cached;
-    }
-
-    const built = buildRelationBinding(targetCount);
-    relationBindings.set(targetCount, built);
-
-    return built;
-};
-
-const isRelationExactly = (
-    accessible: Gtk.Accessible,
-    relation: Gtk.AccessibleRelation,
-    candidate: Gtk.Accessible,
-    targetCount: number,
-): boolean => {
-    const call = relationBindingFor(targetCount);
-    const repeated = Array.from({ length: targetCount }, () => candidate);
-
-    return call(accessible, relation, ...repeated, null) === null;
-};
-
-const relationSizeWith = (
-    accessible: Gtk.Accessible,
-    relation: Gtk.AccessibleRelation,
-    candidate: Gtk.Accessible,
-): number => {
-    for (let size = 1; size <= MAX_RELATION_TARGETS; size += 1) {
-        if (isRelationExactly(accessible, relation, candidate, size)) {
-            return size;
-        }
-    }
-
-    return 0;
-};
-
-const possibleTargets = function* (
-    relation: Gtk.AccessibleRelation,
-    candidates: Iterable<Gtk.Accessible>,
-): Generator<Gtk.Accessible> {
-    const reverse = REVERSE_RELATIONS[relation];
-    const seen: Set<Gtk.Accessible> = new Set();
-
-    for (const candidate of candidates) {
-        if (seen.has(candidate)) {
-            continue;
-        }
-
-        seen.add(candidate);
-
-        if (reverse === undefined || Gtk.testAccessibleHasRelation(candidate, reverse)) {
-            yield candidate;
-        }
-    }
-};
-
 /**
- * Returns the targets of an accessible's relation that are among `candidates`, in the order the candidates come.
- * Candidates are tried until every target is found, so the likeliest should come first.
+ * Returns the targets of an accessible's relation that are among `candidates`, once each and in the order of the
+ * relation. GTK has no getter for them, but a check that fails returns the relation it found, with the address of each
+ * target. Candidates are tried until every target is found, so the likeliest should come first.
  */
 const readAccessibleRelation = (
     accessible: Gtk.Accessible,
     relation: Gtk.AccessibleRelation,
     candidates: Iterable<Gtk.Accessible>,
 ): Gtk.Accessible[] => {
-    if (!Gtk.testAccessibleHasRelation(accessible, relation)) {
+    const addresses = new Set(checkRelation(accessible, relation, null)?.match(PRINTED_ADDRESS));
+    const targets: Map<string, Gtk.Accessible> = new Map();
+
+    if (addresses.size === 0) {
         return [];
     }
 
-    const targets: Gtk.Accessible[] = [];
-    let size = 0;
+    for (const candidate of candidates) {
+        const address = printAddress("%p", candidate);
 
-    for (const candidate of possibleTargets(relation, candidates)) {
-        size ||= relationSizeWith(accessible, relation, candidate);
+        if (addresses.has(address)) {
+            targets.set(address, candidate);
+        }
 
-        if (size > 0 && isRelationExactly(accessible, relation, candidate, size)) {
-            targets.push(candidate);
-
-            if (targets.length >= size) {
-                break;
-            }
+        if (targets.size === addresses.size) {
+            break;
         }
     }
 
-    return targets;
+    return [...addresses].flatMap((address) => targets.get(address) ?? []);
 };
 
 const memberOfDomain = (
