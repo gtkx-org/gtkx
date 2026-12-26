@@ -8,7 +8,9 @@
 /// <reference types="@gtkx/react/env" />
 
 /**
- * Bundles a file of any type as a GResource. `?resource=/exact/path` chooses its resource path.
+ * Bundles a file of any type as a GResource. Its resource path starts with the configured application ID, as
+ * `/com/example/Tasks` does for `com.example.Tasks`, followed by the file's path in the project; the `applicationId`
+ * prop of an application element does not change it. `?resource=/exact/path` chooses another path.
  *
  * @module
  */
@@ -20,7 +22,11 @@ declare module "*?resource" {
 }
 
 /**
- * Bundles an icon into the app's private icon theme. `?icon=name` chooses its name; the file name is the default.
+ * Bundles an icon into the app's private icon theme. `?icon=name` chooses its name; the file name is the default. The
+ * build fails when two files claim one name, so a library gives its icons names that start with its own.
+ *
+ * An icon under `icons/<size>/<context>/` or `icons/hicolor/<size>/<context>/`, such as `icons/scalable/actions/`,
+ * keeps its size and context in the theme. GTK uses an icon from any other directory only when no theme has the name.
  *
  * @module
  */
@@ -31,7 +37,8 @@ declare module "*?icon" {
 }
 
 /**
- * Bundles a font with the app and makes its family available to Pango.
+ * Bundles a font with the app and makes its family available to Pango. Import a font for its side effect when it only
+ * supplies characters that the app's other fonts lack.
  *
  * @module
  */
