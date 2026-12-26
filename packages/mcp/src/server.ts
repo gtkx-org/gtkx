@@ -109,10 +109,11 @@ const INSTRUCTIONS =
     "The widget tools drive a GTKX app running under `gtkx dev`: they read " +
     "its live widget tree, query it by accessible role and name, click and type, and capture screenshots. " +
     "They wait briefly for a starting app, so start `gtkx dev` before or alongside a widget request. " +
-    "Without `applicationId` they use the app of the project this server started in, and fail when it is not " +
-    "running instead of using another project's app; pass an `applicationId` from `gtkx_list_apps` to drive any " +
-    "running app. One GTKX MCP server at a time drives the apps: while another one owns the app socket, the " +
-    "widget tools fail and say so, and they take the socket over once that server stops. " +
+    "Without `applicationId` or `pid` they use the app of the project this server started in, and fail when it is " +
+    "not running instead of using another project's app; pass an `applicationId` from `gtkx_list_apps` to drive any " +
+    "running app, or a `pid` to drive one of several running copies of an app. One GTKX MCP server at a time drives " +
+    "the apps: while another one owns the app socket, the widget tools fail and say so, and they take the socket " +
+    "over once that server stops. " +
     "The reference tools answer from the " +
     "bindings generated for a specific project, so they describe that project's GIR libraries rather than " +
     "the GNOME platform in general; prefer them over recalled Adwaita or GTK knowledge, which is usually C, " +
@@ -126,26 +127,32 @@ const INSTRUCTIONS =
     "widget to target instead.";
 
 const APPLICATION_ID_DESCRIPTION =
-    "Application ID to query, as `gtkx_list_apps` lists it. If not specified, a server started inside a project " +
-    "uses the app from that project and never another project's: the call fails when no app from the project " +
-    "registers in time. `gtkx storybook` registers its explorer under the project's ID with a `.Storybook` " +
-    "suffix; the project's app is preferred over it, and while the project's app is reconnecting (when this " +
-    "server has just started, or after a `gtkx dev` restart) the tool waits for it instead of using the explorer. " +
-    "A server started outside a project uses the first connected app. The tool waits briefly for the requested " +
-    "app to register.";
+    "Application ID to query, as `gtkx_list_apps` lists it. Of several running copies of the app, it selects the " +
+    "one from this server's project, or else the one that connected last; pass `pid` to select another. If neither " +
+    "is specified, a server started inside a project uses the app from that project and never another project's: " +
+    "the call fails when no app from the project registers in time. `gtkx storybook` registers its explorer under " +
+    "the project's ID with a `.Storybook` suffix; the project's app is preferred over it, and while the project's " +
+    "app is reconnecting (when this server has just started, or after a `gtkx dev` restart) the tool waits for it " +
+    "instead of using the explorer. A server started outside a project uses the first connected app. The tool " +
+    "waits briefly for the requested app to register.";
+
+const PID_DESCRIPTION =
+    "Process ID of the app to query, as `gtkx_list_apps` lists it. It selects one of several running copies of an " +
+    "app, such as those of two Git worktrees. An app has a new process ID each time `gtkx dev` starts it again.";
 
 const APP_TIMEOUT_DESCRIPTION =
-    "Milliseconds to wait for the requested app to register, or, without `applicationId`, for an app from this " +
-    "server's project, including the time the project's app gets to reconnect before its Storybook explorer is " +
-    "used (default: 10000).";
+    "Milliseconds to wait for the requested app to register, or, without `applicationId` or `pid`, for an app from " +
+    "this server's project, including the time the project's app gets to reconnect before its Storybook explorer " +
+    "is used (default: 10000).";
 
 const WIDGET_ID_DESCRIPTION =
     "Widget ID obtained from `gtkx_get_widget_tree`, `gtkx_query_widgets`, or `gtkx_get_widget_props`. " +
-    "IDs are scoped to a single app. An ID stays valid for as long as its widget is mounted and stops " +
+    "IDs are scoped to one running copy of an app. An ID stays valid for as long as its widget is mounted and stops " +
     "resolving once the widget is unmounted.";
 
 const applicationIdShape = {
     applicationId: z.string().optional().describe(APPLICATION_ID_DESCRIPTION),
+    pid: z.number().int().optional().describe(PID_DESCRIPTION),
     appTimeout: z.number().int().nonnegative().optional().describe(APP_TIMEOUT_DESCRIPTION),
 };
 
@@ -387,7 +394,7 @@ const logSocketError = (event: Event): void => {
 
 const appWithWindows = async (appRouter: AppRouter, app: AppInfo): Promise<AppWithWindows> => {
     try {
-        const result = await appRouter.sendToApp<{ windows: AppWindow[] }>(app.applicationId, "app.getWindows", {});
+        const result = await appRouter.sendToApp<{ windows: AppWindow[] }>(app, "app.getWindows", {});
 
         return { ...app, windows: result.windows };
     } catch (error) {
@@ -401,10 +408,10 @@ const listAppsTool = (appRouter: AppRouter): Tool =>
         title: "List apps",
         kind: "readOnly",
         description:
-            "List connected GTKX applications and their open windows. An app whose windows cannot be read, " +
-            "such as one an error stopped under `gtkx dev`, has `error` in place of `windows`. " +
-            "Returns the current snapshot unless waitForApps is true; only the first seconds of a new server " +
-            "session wait for running apps to reconnect.",
+            "List connected GTKX applications and their open windows. Each running copy of an app is listed, with " +
+            "its own `pid`. An app whose windows cannot be read, such as one an error stopped under `gtkx dev`, " +
+            "has `error` in place of `windows`. Returns the current snapshot unless waitForApps is true; only the " +
+            "first seconds of a new server session wait for running apps to reconnect.",
         inputSchema: listAppsShape,
         handler: async ({ waitForApps, timeout }) => {
             await (waitForApps ? appRouter.waitForAnyApp(timeout) : appRouter.waitForStartupReconnect());
@@ -450,9 +457,9 @@ const screenshotTool = (appRouter: AppRouter): Tool =>
             "`gtkx_get_widget_tree` to find widget IDs for interaction. A screenshot taken right after an " +
             "interaction can catch an animation midway; take another once it finishes.",
         inputSchema: screenshotShape,
-        handler: async ({ applicationId, appTimeout, returnImage, ...params }) => {
+        handler: async ({ applicationId, pid, appTimeout, returnImage, ...params }) => {
             const result = await appRouter.sendToApp<{ data: string; mimeType: string; savedPath?: string }>(
-                applicationId,
+                { applicationId, pid },
                 "widget.screenshot",
                 params,
                 appTimeout,
@@ -480,8 +487,8 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
             "form, and objects use their GType name plus `widgetId` for widgets. Unknown properties fail; " +
             "values that cannot be converted include a `note`.",
         inputSchema: widgetPropsShape,
-        handler: async ({ applicationId, appTimeout, ...params }) => {
-            const result = await appRouter.sendToApp(applicationId, "widget.getProps", params, appTimeout);
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp({ applicationId, pid }, "widget.getProps", params, appTimeout);
 
             return textContent(JSON.stringify(result, null, 2));
         },
@@ -499,9 +506,9 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
                 "types, roles, and properties. For large apps, pass `maxDepth` for a shallow overview and/or " +
                 "`rootId` to render just one subtree instead of the whole (possibly truncated) tree.",
             inputSchema: treeShape,
-            handler: async ({ applicationId, appTimeout, rootId, maxDepth }) => {
+            handler: async ({ applicationId, pid, appTimeout, rootId, maxDepth }) => {
                 const result = await appRouter.sendToApp<{ tree: string }>(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.getTree",
                     {
                         rootId,
@@ -527,9 +534,9 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
                 "links or the items a canvas draws, which the widget tree leaves out; " +
                 "`gtkx_get_widget_props` and the pointer tools, such as `gtkx_click`, take their IDs.",
             inputSchema: queryWidgetsShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.query",
                     params,
                     appTimeout,
@@ -651,9 +658,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "session started with --headless, that includes widgets that handle clicks themselves, such as a " +
                 "color chooser's swatches; press {Space} or {Enter} on them with `gtkx_press_keys` instead.",
             inputSchema: widgetPointShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<ClickResult>(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.click",
                     params,
                     appTimeout,
@@ -675,8 +682,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
                 "an open dialog is refused with an error identifying the dialog.",
             inputSchema: widgetPointShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.hover", params, appTimeout);
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+                await appRouter.sendToApp({ applicationId, pid }, "widget.hover", params, appTimeout);
 
                 return textContent("Hovered");
             },
@@ -693,8 +700,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "widget behind an open dialog is refused with an error identifying the dialog, and typing while " +
                 "`gtkx_press_keys` holds a modifier is refused with an error listing it.",
             inputSchema: typeShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.type", params, appTimeout);
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+                await appRouter.sendToApp({ applicationId, pid }, "widget.type", params, appTimeout);
 
                 return textContent("Typed text");
             },
@@ -715,9 +722,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "to enter text in an editable widget. A terminal, a web view or another widget that reads key events " +
                 "itself receives keys only when the app sets `future.v3RealKeyEvents` in gtkx.config.ts.",
             inputSchema: pressKeysShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<PressKeysResult>(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.pressKeys",
                     params,
                     appTimeout,
@@ -740,8 +747,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
                 "its center. A widget behind an open dialog is refused with an error identifying the dialog.",
             inputSchema: pointerShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.pointer", params, appTimeout);
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+                await appRouter.sendToApp({ applicationId, pid }, "widget.pointer", params, appTimeout);
 
                 return textContent(`Applied ${params.input}`);
             },
@@ -764,8 +771,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "`GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
                 "`gtkx_drag_and_drop`.",
             inputSchema: dragShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+                await appRouter.sendToApp({ applicationId, pid }, "widget.drag", params, appTimeout);
 
                 return textContent("Dragged");
             },
@@ -787,9 +794,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "the widget or its ancestors receives scrolls, and the result says when nothing handled the scroll, " +
                 "as at the end of a list.",
             inputSchema: scrollShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<ScrollResult>(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.scroll",
                     params,
                     appTimeout,
@@ -809,9 +816,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "widget is insensitive, and the result says the value the range ended at when it is not `value`, as " +
                 "when the range rounds it or the app keeps a value of its own.",
             inputSchema: slideShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<SlideResult>(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.slide",
                     params,
                     appTimeout,
@@ -830,8 +837,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "then `update` and `scale-changed` with `scale`, then `end`. It fails when neither the widget nor an " +
                 "ancestor has a zoom gesture.",
             inputSchema: zoomShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.zoom", params, appTimeout);
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+                await appRouter.sendToApp({ applicationId, pid }, "widget.zoom", params, appTimeout);
 
                 return textContent("Zoomed");
             },
@@ -853,9 +860,9 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "target, as when it is scrolled out of view or in a popover, which also ends a held drag. The " +
                 "result says when no drop target took the drop.",
             inputSchema: dragAndDropShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<DragAndDropResult>(
-                    applicationId,
+                    { applicationId, pid },
                     "widget.dragAndDrop",
                     params,
                     appTimeout,
@@ -870,8 +877,13 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             kind: "action",
             description: "Emit a GObject signal on a widget. Use this for custom interactions.",
             inputSchema: fireEventShape,
-            handler: async ({ applicationId, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp(applicationId, "widget.fireEvent", params, appTimeout);
+            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+                const result = await appRouter.sendToApp(
+                    { applicationId, pid },
+                    "widget.fireEvent",
+                    params,
+                    appTimeout,
+                );
 
                 return textContent(JSON.stringify(result, null, 2));
             },
@@ -1020,7 +1032,8 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     });
 
     appRouter.addEventListener("appUnregistered", (event) => {
-        log.info(`app unregistered: ${(event as AppUnregisteredEvent).detail}`);
+        const appInfo = (event as AppUnregisteredEvent).detail;
+        log.info(`app unregistered: ${appInfo.applicationId} (PID: ${String(appInfo.pid)})`);
     });
 
     const mcpServer = new McpServer({ name: "gtkx-mcp", version: options.version }, { instructions: INSTRUCTIONS });

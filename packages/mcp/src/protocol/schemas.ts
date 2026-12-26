@@ -33,6 +33,9 @@ type SerializedProperty = {
 
 type AppInfo = z.output<typeof RegisterParamsSchema>;
 
+/** Which running app a request is for: every value given must match, and without any it is the default app. */
+type AppTarget = { applicationId?: string | undefined; pid?: number | undefined };
+
 type ServerRequestParams<Method extends keyof typeof ServerRequestParamsSchemas> = z.infer<
     (typeof ServerRequestParamsSchemas)[Method]
 >;
@@ -305,6 +308,7 @@ export {
     type SerializedWidget,
     type SerializedProperty,
     type AppInfo,
+    type AppTarget,
     type ServerRequestParams,
     type ParamsSchema,
     type ServerInitiatedMethod,

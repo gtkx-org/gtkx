@@ -12,10 +12,10 @@ import {
     REQUEST_TIMEOUT_CODE,
     requestTimeoutError,
 } from "./protocol/errors.js";
-import { type AppInfo, RECONNECT_DELAY_MS, RegisterParamsSchema } from "./protocol/schemas.js";
+import { type AppInfo, type AppTarget, RECONNECT_DELAY_MS, RegisterParamsSchema } from "./protocol/schemas.js";
 
 type AppRegisteredEvent = CustomEvent<AppInfo>;
-type AppUnregisteredEvent = CustomEvent<string>;
+type AppUnregisteredEvent = CustomEvent<AppInfo>;
 type PendingAppWait = { reject: (error: Error) => void };
 type ProjectMatcher = (projectRoot: string) => boolean;
 type AppMatcher = (info: AppInfo) => boolean;
@@ -50,22 +50,25 @@ const appWaitTimeoutError = (timeout: number): Error =>
 const projectAppNotRunningError = (projectRoot: string): Error =>
     new Error(
         `The app this server serves, from the project at ${projectRoot}, is not running: start it with ` +
-            "'gtkx dev' in that directory. Without applicationId the tools use only this project's app; pass an " +
-            "applicationId from gtkx_list_apps to target another running app.",
+            "'gtkx dev' in that directory. Without applicationId or pid the tools use only this project's app; pass " +
+            "one from gtkx_list_apps to target another running app.",
     );
 
 function appRegisteredEvent(info: AppInfo): AppRegisteredEvent {
     return new CustomEvent("appRegistered", { detail: info });
 }
 
-function appUnregisteredEvent(applicationId: string): AppUnregisteredEvent {
-    return new CustomEvent("appUnregistered", { detail: applicationId });
+function appUnregisteredEvent(info: AppInfo): AppUnregisteredEvent {
+    return new CustomEvent("appUnregistered", { detail: info });
 }
+
+const isDefaultTarget = (target: AppTarget): boolean => target.applicationId === undefined && target.pid === undefined;
+
+const matchesTarget = (info: AppInfo, { applicationId, pid }: AppTarget): boolean =>
+    (applicationId === undefined || info.applicationId === applicationId) && (pid === undefined || info.pid === pid);
 
 class AppRouter extends EventTarget {
     private apps: Map<string, RegisteredApp> = new Map();
-
-    private connectionToApp: Map<string, string> = new Map();
 
     private unregisteredConnections: Set<string> = new Set();
 
@@ -98,18 +101,20 @@ class AppRouter extends EventTarget {
         });
     }
 
-    private resolveTargetApp(applicationId: string | undefined): RegisteredApp {
-        const app = applicationId ? this.apps.get(applicationId) : this.getDefaultApp();
+    private findTargetApp(target: AppTarget): RegisteredApp | undefined {
+        const apps = [...this.apps.values()].filter(({ info }) => matchesTarget(info, target));
+
+        return apps.findLast(({ info }) => this.isFromServerProject(info)) ?? apps.at(-1);
+    }
+
+    private resolveTargetApp(target: AppTarget): RegisteredApp {
+        const app = isDefaultTarget(target) ? this.getDefaultApp() : this.findTargetApp(target);
 
         if (app) {
             return app;
         }
 
-        if (applicationId) {
-            throw appNotFoundError(applicationId);
-        }
-
-        throw noAppConnectedError();
+        throw isDefaultTarget(target) ? noAppConnectedError() : appNotFoundError(target);
     }
 
     private handleRequest(connection: ProtocolConnection, request: JSONRPCRequest): Promise<Result> {
@@ -140,8 +145,7 @@ class AppRouter extends EventTarget {
         const params = parseResult.data;
         this.removeApp(connection);
         this.unregisteredConnections.delete(connection.id);
-        this.apps.set(params.applicationId, { info: params, connection });
-        this.connectionToApp.set(connection.id, params.applicationId);
+        this.apps.set(connection.id, { info: params, connection });
         this.dispatchEvent(appRegisteredEvent(params));
 
         return { success: true };
@@ -162,26 +166,19 @@ class AppRouter extends EventTarget {
     }
 
     private removeApp(connection: ProtocolConnection): void {
-        const applicationId = this.connectionToApp.get(connection.id);
-        this.connectionToApp.delete(connection.id);
+        const app = this.apps.get(connection.id);
 
-        if (applicationId === undefined) {
+        if (app === undefined) {
             return;
         }
 
-        const app = this.apps.get(applicationId);
-
-        if (app?.connection !== connection) {
-            return;
-        }
-
-        this.apps.delete(applicationId);
+        this.apps.delete(connection.id);
 
         if (this.isProjectApp(app.info)) {
             this.projectAppLeftAt = Date.now();
         }
 
-        this.dispatchEvent(appUnregisteredEvent(applicationId));
+        this.dispatchEvent(appUnregisteredEvent(app.info));
     }
 
     private isFromServerProject(info: AppInfo): boolean {
@@ -315,9 +312,9 @@ class AppRouter extends EventTarget {
     }
 
     /**
-     * The app a request without an application ID goes to: for a server started inside a project, the project's
-     * app or else its Storybook explorer, and never another project's app; for a server started outside a
-     * project, the first connected app.
+     * The app a request without a target goes to: for a server started inside a project, the project's app or else
+     * its Storybook explorer, the last connected of several copies, and never another project's app; for a server
+     * started outside a project, the first connected app.
      */
     getDefaultApp(): RegisteredApp | undefined {
         const apps = [...this.apps.values()];
@@ -328,7 +325,7 @@ class AppRouter extends EventTarget {
 
         const fromServerProject = apps.filter(({ info }) => this.isFromServerProject(info));
 
-        return fromServerProject.find(({ info }) => this.isProjectApp(info)) ?? fromServerProject[0];
+        return fromServerProject.findLast(({ info }) => this.isProjectApp(info)) ?? fromServerProject.at(-1);
     }
 
     getProjectRoot(): string | undefined {
@@ -397,26 +394,27 @@ class AppRouter extends EventTarget {
 
     /**
      * Opens the app socket like `listen` and resolves with the app a request is routed to, waiting up to `timeout`
-     * for it to register. Without an application ID this is the app `getDefaultApp` picks, and a server started
-     * inside a project rejects when none from its project registers in time. While the project's app is expected
-     * back the wait holds out for it instead of settling for its Storybook explorer: for `timeout` after it
-     * disconnects, and, for a request in the first client reconnect interval after the socket starts listening,
-     * until two reconnect intervals after it started.
+     * for it to register. When several apps match the target, it is the one from the server's project, or else the
+     * one that connected last. Without a target this is the app `getDefaultApp` picks, and a server started inside a
+     * project rejects when none from its project registers in time. While the project's app is expected back the wait
+     * holds out for it instead of settling for its Storybook explorer: for `timeout` after it disconnects, and, for a
+     * request in the first client reconnect interval after the socket starts listening, until two reconnect intervals
+     * after it started.
      */
-    async waitForApp(applicationId?: string, timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
+    async waitForApp(target: AppTarget, timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
         await this.listen();
 
-        if (applicationId === undefined) {
+        if (isDefaultTarget(target)) {
             return this.waitForDefaultApp(timeout);
         }
 
-        const app = this.apps.get(applicationId);
+        const app = this.findTargetApp(target);
 
         if (app) {
             return app.info;
         }
 
-        return this.requireRegistration((info) => info.applicationId === applicationId, timeout);
+        return this.requireRegistration((info) => matchesTarget(info, target), timeout);
     }
 
     /**
@@ -425,14 +423,14 @@ class AppRouter extends EventTarget {
      * query's timeout.
      */
     async sendToApp<T>(
-        applicationId: string | undefined,
+        target: AppTarget,
         method: string,
         params?: RequestParams,
         waitTimeout?: number,
         requestedWait = 0,
     ): Promise<T> {
-        await this.waitForApp(applicationId, waitTimeout);
-        const app = this.resolveTargetApp(applicationId);
+        await this.waitForApp(target, waitTimeout);
+        const app = this.resolveTargetApp(target);
         const timeout = REQUEST_TIMEOUT_MS + requestedWait;
 
         try {
