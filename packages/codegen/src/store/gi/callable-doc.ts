@@ -27,11 +27,38 @@ const UNTYPED_CALLBACK_NOTE =
     "GTKX calls a `GObject.Callback` with no arguments and discards its result, because the library does not declare " +
     "its signature.";
 
-const ABORTABLE_DOC = "a `Gio.Cancellable`, or an `AbortSignal`, that cancels the operation";
+const OWN_MAIN_LOOP_NOTE =
+    "GLib's main loop runs until then: GTK still draws and calls signal handlers, but Node's event loop stands still, " +
+    "so timers, network requests and promises wait, and so do React updates outside `flushSync`.";
+
+const ABORTABLE_DOC =
+    "a `Gio.Cancellable`, or an `AbortSignal`, that cancels the operation; the promise then rejects with the " +
+    "library's own error, such as `Gio.IOErrorEnum.CANCELLED`, or with the `reason` of the signal";
 
 const FUNCTION_NOTES: Map<string, string> = new Map([
     ["atspi_device_listener_add_callback", PERMANENT_CALLBACK_NOTE],
     ["atspi_event_listener_register_from_callback", PERMANENT_CALLBACK_NOTE],
+    [
+        "g_main_loop_run",
+        `The call returns when the loop quits. ${OWN_MAIN_LOOP_NOTE} GTKX already runs GLib's default main context ` +
+            "from Node's event loop, so await a promise instead.",
+    ],
+    [
+        "g_unix_signal_add_full",
+        "For `SIGINT`, `SIGTERM` and `SIGHUP`, listen with Node's `process.on` instead. Removing the last source for a " +
+            "signal resets the signal to its default action, which silently disables GTKX's exit handling and every " +
+            "`process.on` listener for it.",
+    ],
+    [
+        "gdk_content_register_serializer",
+        "The serializer must close its output stream once it has written the data. The stream otherwise stays open " +
+            "until JavaScript collects its object, and the app that reads the data waits until then.",
+    ],
+    [
+        "gst_buffer_foreach_meta",
+        "The callback can use the buffer it receives only until it returns. To keep the buffer, keep the copy that " +
+            "`buffer.copyDeep()` returns.",
+    ],
     ["gst_debug_add_log_function", PERMANENT_CALLBACK_NOTE],
     [
         "gst_pad_probe_info_get_buffer",
@@ -40,8 +67,33 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
             "it. To change the data, write to a copy from `buffer.copyDeep()` and pass the copy to `info.setBuffer`.",
         ].join("\n"),
     ],
+    [
+        "gst_pad_probe_info_get_query",
+        "The probe can use the query only until it returns, so it must answer the query before then.",
+    ],
+    [
+        "gst_pad_set_query_function_full",
+        "The function can use the query it receives only until it returns, so it must answer the query before then.",
+    ],
+    [
+        "gtk_print_operation_run",
+        `Without \`allowAsync\`, the call returns when the dialog closes. ${OWN_MAIN_LOOP_NOTE} Set \`allowAsync\`, or ` +
+            "use `Gtk.PrintDialog`.",
+    ],
     ["gupnp_service_proxy_add_notify_full", PERMANENT_CALLBACK_NOTE],
     ["gupnp_service_proxy_add_raw_notify", PERMANENT_CALLBACK_NOTE],
+    [
+        "jsc_value_new_functionv",
+        "The function can only tell the app that a script called it. Create it with `GObject.TYPE_NONE` and no " +
+            "parameter types, because with a return type the script gets `0` or `null` without an error. To exchange " +
+            "values with a web page, use a script message handler, such as one that " +
+            "`WebKit.UserContentManager.registerScriptMessageHandlerWithReply` registers.",
+    ],
+    [
+        "webkit_print_operation_run_dialog",
+        `The call returns when the dialog closes. ${OWN_MAIN_LOOP_NOTE} Ask for the settings with ` +
+            "`Gtk.PrintDialog.setup`, and pass them to this operation before you call `print()`.",
+    ],
 ]);
 
 const untypedCallbackNote = (context: ModuleContext, callable: GirFunction): string | undefined => {

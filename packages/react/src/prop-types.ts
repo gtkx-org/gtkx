@@ -878,7 +878,10 @@ type AdwCarouselProps = {
     page?: number | undefined;
 } & ChildrenProps;
 
-/** Props of a `Gtk.Application` element, whose `children` are the windows it owns and mount once it activates. */
+/**
+ * Props of a `Gtk.Application` element, whose `children` are the windows it owns and mount once it activates. Its
+ * `applicationId` defaults to the one in `gtkx.config.ts`, including a `$development` override under `gtkx dev`.
+ */
 type GtkApplicationProps = {
     /**
      * `Gio.Action` elements the application exposes as `app.<name>`. They mount when the application starts, which

@@ -32,7 +32,10 @@ const enumTypeTag: unique symbol = Symbol("gtkx.enumType");
  * GType field, like the generated classes.
  */
 type TypedEnum = {
-    /** GType the enumeration or flags type is registered under. */
+    /**
+     * GType the enumeration, flags type or error domain is registered under. Reading it registers the type, so
+     * `GObject.typeFromName` finds the type afterwards.
+     */
     readonly __type__: bigint;
     readonly [enumTypeTag]: true;
 };

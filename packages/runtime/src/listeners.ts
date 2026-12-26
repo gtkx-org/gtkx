@@ -107,6 +107,15 @@ const acceptingHandler =
  * never settles and is collected with it, and a helper process must hold itself open with {@link keepAlive} while it
  * waits.
  *
+ * @example
+ * ```ts
+ * // WebKit shows its error page unless a `load-failed` handler connected after this call returns `true`.
+ * view.loadHtml(html, "about:blank");
+ * await once(view, "load-changed", {
+ *     filter: (event) => event === WebKit.LoadEvent.FINISHED,
+ *     rejectOn: "load-failed",
+ * });
+ * ```
  * @param instance The object emitting the signal.
  * @param name The signal name, optionally with a `::detail` suffix.
  * @param options The `AbortSignal` that stops waiting, the filter, and the signal that rejects.
