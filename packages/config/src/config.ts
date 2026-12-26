@@ -852,6 +852,9 @@ type FutureOptions = {
      * with an empty `Uint8Array` at the end. It must implement `vfuncSkip` too. Such a stream has no synchronous
      * `read()`, so `vfuncSkip` can throw `Gio.IOErrorEnum.NOT_SUPPORTED`.
      *
+     * A subclass of `Gdk.ContentProvider` must close the stream that `vfuncWriteMimeTypeAsync` receives once it has
+     * written the data. The app that reads the data waits until then.
+     *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
      *

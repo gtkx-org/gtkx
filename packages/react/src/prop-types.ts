@@ -915,10 +915,36 @@ type GtkApplicationProps = {
      * application launched with `--gapplication-service`, as D-Bus activation and autostart do, starts without
      * activating. A second launch hands over to the primary instance without starting, so it never mounts them.
      *
+     * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
+     * `release()` once when it ends.
+     *
      * The application owns its ID on the bus before it starts. A D-Bus call that launches the application therefore
      * fails when it is for an object that these components export; later calls reach it. Export an object that has to
      * answer that call on `Gio.busGetSync(Gio.BusType.SESSION, null)`, from an effect of a component beside the
      * application element.
+     *
+     * @example
+     * ```tsx
+     * const BackgroundSync = () => {
+     *     const application = useApplication();
+     *
+     *     useEffect(() => {
+     *         application.hold();
+     *         const timer = setInterval(syncNotes, 60_000);
+     *
+     *         return () => {
+     *             clearInterval(timer);
+     *             application.release();
+     *         };
+     *     }, [application]);
+     *
+     *     return null;
+     * };
+     *
+     * <AdwApplication startupChildren={<BackgroundSync />}>
+     *     <AdwApplicationWindow title="Notes" />
+     * </AdwApplication>
+     * ```
      */
     startupChildren?: SlotNode;
     /**

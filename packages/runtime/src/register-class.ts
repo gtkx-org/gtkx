@@ -611,7 +611,9 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * Vfuncs must be prototype methods; function-valued fields never reach the vtable. A matching
  * `on<SignalName>` method becomes the signal's default handler.
  *
- * `vfuncConstructed` runs before field initializers and the constructor body. Native-created
+ * `vfuncConstructed` runs before field initializers and the constructor body, so keep the state it sets in
+ * properties or in fields declared with `declare`. Of the properties given to the constructor or as element
+ * props, only construct properties are set by then. Native-created
  * instances never run the JavaScript constructor, so native-required state belongs in properties
  * or `vfuncConstructed`. A new `Gio.AsyncInitable` must implement `vfuncInitAsync`.
  *
