@@ -37,16 +37,7 @@ npx gtkx mcp init --client claude
 
 Configure a stdio server that runs `npx --no gtkx mcp`. Clients start servers without a terminal, where plain `npx` would install and run an unrelated `gtkx` package from the npm registry when `@gtkx/cli` is missing; `--no` makes it fail instead.
 
-Start the server in the app's directory. It reads the configuration and generated bindings of the directory it starts in, and pnpm installs the CLI only in the app, not at a workspace root. An app scaffolded into a [workspace](/guide/workspaces#add-an-app) gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root, where AI clients are usually opened. That server starts the app's MCP server through the workspace's package manager:
-
-| Workspace       | Command                                             |
-| --------------- | --------------------------------------------------- |
-| pnpm            | `pnpm --dir apps/my-app exec gtkx mcp`              |
-| npm             | `npm exec --no --workspace apps/my-app -- gtkx mcp` |
-| Yarn 2 or newer | `yarn workspace my-app exec gtkx mcp`               |
-| Yarn 1          | `yarn --silent --cwd apps/my-app gtkx mcp`          |
-
-When the root `.mcp.json` already has a GTKX server, such as an earlier app's, the scaffold adds none, because [one server drives every running GTKX app](#several-apps). When the file is not a valid MCP configuration, the scaffold leaves it unchanged and prints the entry to add.
+Start the server in the app's directory, where it reads the configuration and the generated bindings. In a monorepo, see [Add an app](/guide/workspaces#add-an-app).
 
 ### Start the app
 
@@ -65,7 +56,7 @@ Ask the agent to inspect the running app before changing it, then verify the res
 3. Click, type, drag, or press keys through the interaction tools.
 4. Take a screenshot to check the rendered result.
 
-A screenshot shows the window at the moment it is taken, so one taken straight after a click can catch a transition half done, such as a stack crossfading between pages. Take another once the animation has finished. In a [headless session](/guide/cli#headless-sessions), `gtkx_take_screenshot` with `display` captures the whole display as the compositor shows it, with popovers, menus and other windows in place; it needs [grim](https://gitlab.freedesktop.org/emersion/grim) installed.
+In a [headless session](/guide/cli#headless-sessions), the agent can also capture the whole display, with popovers, menus and other windows in place. Install [grim](https://gitlab.freedesktop.org/emersion/grim) for that.
 
 ### Tools
 
@@ -91,27 +82,17 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |
 | `gtkx_get_api_docs`     | Yes       | Read the reference for one symbol or member                            |
 
-For a large window, request a subtree or limit the depth rather than reading the whole tree again. Widget IDs last only while their widgets are mounted, so query again after the UI they belong to is replaced.
-
-The widget tree leaves out the accessible objects that are not widgets, such as the links of a label, the pages of a stack or the items a custom-drawn widget exposes. `gtkx_query_widgets` finds them by role when the query sets `options.nonWidgets`, and the pointer tools, such as `gtkx_click`, take the IDs it returns.
-
-<span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
-
-A Wayland compositor gives the clipboard to an app only in answer to real input. What the app copies in response to these tools can therefore stay in the app, while another program on the display, such as `wl-paste`, reads an empty or older clipboard. To check such a copy, have the agent paste it in the app with `{Control>}v{/Control}`, or make the copy with a real click or key press.
+<span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse. When a program outside the app reads an empty clipboard after an agent copied something, see [Troubleshooting](/guide/troubleshooting#another-program-cannot-read-what-an-agent-copied).
 
 <span id="errors"></span>An error the app raises while handling an interaction comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as it does for any [uncaught error](/guide/error-handling#uncaught-exceptions).
 
 ### Several apps
 
-All GTKX MCP servers of a session share one socket, and the server that owns it lists and drives every running GTKX app. Use `gtkx_list_apps` to find the running apps and pass `applicationId` to target one. Without `applicationId`, a server started inside a project uses that project's app and never another project's, so the call fails while the project's app is not running.
-
-A second server, such as the one another editor starts, runs beside the first. Its reference tools work at once. Its widget tools fail with an error saying that another server owns the socket, and they take the socket over once that server stops; the running apps then reconnect to it.
-
-The [Storybook explorer](/guide/storybook) registers under the project's application ID with a `.Storybook` suffix, so `gtkx dev` and `gtkx storybook` can run together.
+A server lists and drives every running GTKX app, and only one server at a time drives them. The agent finds the apps with `gtkx_list_apps` and passes `applicationId` to target one. Without it, a server started inside a project uses that project's app and never another project's, so the call fails while the project's app is not running.
 
 ## Look up generated bindings
 
-The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules. They use the same GIR files and GTKX overrides as code generation, so members GTKX adds, such as `GLib.Variant.deepUnpack` or `GObject.Object.connect`, appear with the signatures the bindings declare. They work without a running app.
+The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules, with the members GTKX adds. They work without a running app.
 
 Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. [`gtkx docs`](/guide/jsx-elements#element-reference) writes static reference pages from the same bindings.
 
@@ -119,9 +100,7 @@ Clients that browse MCP resources can read the reference there too.
 
 ### What agents are given
 
-In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. Text outside that section is preserved, and so is a section that a Markdown formatter has only rewrapped or realigned. It creates a `CLAUDE.md` import only when that file does not already exist.
-
-Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output.
+In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. It keeps your text outside that section. The [`agents`](/reference/@gtkx/config/index/type-aliases/AgentsOptions) options turn either off. Commit the rules file and ignore `.gtkx/`, as scaffolded projects do.
 
 The reference has a page for each JSX element of the project's bindings. For everything else, such as namespace functions, interfaces and records, the rules send agents to the generated declarations and `gtkx_get_api_docs`. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
 
@@ -131,7 +110,7 @@ The server documents the generated bindings, not how to build a GTKX app. For th
 
 ## Choose the available tools
 
-Set `mcp.readOnly` to expose only the read-only tools, leaving out app interactions. Use `mcp.tools` to select tools by name:
+Set `mcp.readOnly` to leave out app interactions, or name the tools in [`mcp.tools`](/reference/@gtkx/config/index/type-aliases/McpOptions#tools):
 
 ```ts
 import { defineConfig } from "@gtkx/config";

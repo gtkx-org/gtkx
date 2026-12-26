@@ -59,7 +59,7 @@ Then start the app with `--devtools`. In a scaffolded project, pass the flag thr
 npx gtkx dev --devtools
 ```
 
-Either side can start first. The app connects as soon as DevTools listens and reconnects when you reopen DevTools. The connection lasts through Fast Refresh, and `gtkx dev` connects again after it restarts the app. Without `--devtools`, a session does not load DevTools support, and production builds never include it.
+Either side can start first, and the app reconnects when DevTools or the app restarts. Production builds never include DevTools support.
 
 DevTools listens on port 8097. To use another port, set `REACT_DEVTOOLS_PORT` for both commands:
 
@@ -70,7 +70,7 @@ REACT_DEVTOOLS_PORT=8098 npx gtkx dev --devtools
 
 ## Inspect components
 
-The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Some elements also show an internal component below them: `LazyElement` for one that its parent creates, such as a stack page, `PresentedDialog` for a dialog, and `RebuiltElement` for one that GTKX creates again when a prop changes. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
+The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
 
 The **Profiler** tab records renders. Start recording, use the app, then stop to see which components rendered in each commit and how long they took.
 
