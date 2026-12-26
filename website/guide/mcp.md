@@ -80,7 +80,7 @@ Ask the agent to inspect the running app before changing it, then verify the res
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |
 | `gtkx_get_api_docs`     | Yes       | Read the reference for one symbol or member                            |
 
-<span id="simulated-input"></span><span id="errors"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
+<span id="simulated-input"></span><span id="errors"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting). In an app on your desktop, they simulate input and leave your pointer alone, so `gtkx_drag_and_drop`, which moves the pointer, needs a [headless session](/guide/cli#headless-sessions).
 
 ### Several apps
 
