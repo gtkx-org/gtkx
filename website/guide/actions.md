@@ -45,7 +45,7 @@ export const Window = () => {
 };
 ```
 
-`enabled={false}` greys out every menu item and button that points at the action and stops its accelerators.
+`enabled={false}` grays out every menu item and button that points at the action and stops its accelerators.
 
 ### Parameters and state
 
@@ -79,11 +79,11 @@ export const PreviewAction = ({
 );
 ```
 
-Activating a boolean action without a parameter requests the opposite state, so the menu item toggles it without an `onActivate` handler. A string state makes a choice: each menu item or button passes its value as the target, and `onStateChange` receives the one the user picked.
+A string state makes a choice: each menu item or button passes its value as the target, and `onStateChange` receives the one the user picked.
 
 ### Actions for one widget
 
-Actions that belong to part of the window, such as a tab's context menu, go in a `GSimpleActionGroup` in that widget's `actionGroups` prop. Its `prefix` names them, and they reach the widget and its descendants. Bind their keys with a `GtkShortcutController` on the same widget, because [`actionAccels`](#keyboard-accelerators) never runs them:
+Actions that belong to part of the window, such as a tab's context menu, go in a `GSimpleActionGroup` in that widget's `actionGroups` prop. Bind their keys with a `GtkShortcutController` on the same widget:
 
 ```tsx
 import { GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
@@ -135,15 +135,7 @@ export const NoteTab = ({
 );
 ```
 
-The key works while the focus is inside the widget, and a menu shows it beside the item.
-
-### Actions of the open document
-
-A menu in the header bar is outside the document's widget, so it does not reach the actions there. Pass the component that renders the document to the window's `actionGroups` instead. It returns the group together with a [portal](/guide/modals-and-portals#createportal) for the document's widgets, and keeps the document's state:
-
-<<< @/figures/guide/actions-open-document.tsx [src/components/document-window.tsx]
-
-Because the group is on the window, `actionAccels` runs its actions too.
+<span id="actions-of-the-open-document"></span>A menu outside the widget, such as one in the header bar, does not reach these actions. [Advanced Elements](/guide/advanced-elements) shows how the open document can declare actions for the whole window.
 
 ## Menus
 
@@ -174,15 +166,11 @@ export const RecentMenu = ({ names }: { names: string[] }) => (
 );
 ```
 
-GTK greys out an item or a button when it does not find the action, or when the target is not of the action's parameter type. Run the app with `GTK_DEBUG=actions` to see the reason.
-
-The `section` or `submenu` of an item can also be a `Gio.MenuModel` that already exists, such as the menu of corrections that a spell-checking library returns.
-
-A `GtkMenuButton` builds its popover and every item as soon as it has the model. In a list, let the rows share one menu or build a row's menu only when it opens, as [Row menus](/guide/components#row-menus) shows.
+If an item stays grayed out while its action is enabled, see [Troubleshooting](/guide/troubleshooting).
 
 ### Widgets in menus
 
-A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the `GtkMenuButton`, `GtkPopoverMenu` or `GtkPopoverMenuBar` showing the menu, as GtkBuilder's `<child type="ID">` does:
+A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the element that shows the menu:
 
 <<< @/figures/guide/components-menu-widget.tsx [src/components/app-menu.tsx]
 
@@ -204,7 +192,7 @@ Any widget that implements `Gtk.Actionable`, such as `GtkButton`, `GtkToggleButt
     <figcaption>Captured from the sample above at the start of a header bar, in a window that declares <code>win.new</code> and <code>win.open</code>.</figcaption>
 </figure>
 
-The button follows the action's `enabled` state. A toggle button for a stateful action shows the action's state.
+A toggle button for a stateful action shows the action's state.
 
 ## Running an action from code
 
@@ -212,7 +200,7 @@ Call `activateAction` on a widget inside the window, with the action's prefixed 
 
 <<< @/figures/guide/actions-command-palette.tsx [src/components/command-palette.tsx]
 
-Do not call it on the window itself. An application window also has the `activateAction` of `Gio.ActionGroup`, which takes the name without its prefix, and [`future.v3InterfaceMethodPrecedence`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence) makes that the one you call. When you have only the window, as from `useParentWindow`, name the method you mean: `Gtk.Widget.prototype.activateAction.call(window, "win.new", null)`.
+Call it on a widget inside the window, not on the window itself, which has [another method of that name](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3interfacemethodprecedence).
 
 ## Keyboard accelerators
 
@@ -241,9 +229,9 @@ export const App = () => (
 );
 ```
 
-The keys work in every window that has the action, except [while an Adwaita dialog is open](/guide/modals-and-portals#shortcuts-while-a-dialog-is-open) over it, and menus show them beside the item. They do not run the actions in the `actionGroups` of a widget inside the window, although a menu shows them beside those too: bind their keys on [the widget itself](#actions-for-one-widget). [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
+The keys work in every window that has the action, except [while a dialog is open](/guide/modals-and-portals#dialogs) over it, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
-An accelerator runs its action before the focused widget sees the key, so an accelerator on a key that text fields also use, such as Delete or `<Control>c`, takes that key from a text field the user is editing. Bind such a key with a [shortcut controller](#shortcuts-without-an-action) on the window instead, and make the shortcut's action `<GtkNamedAction actionName="win.trash" />`: GTK runs it after the focused widget, so the action runs only when no widget used the key.
+An accelerator runs before the focused widget sees the key. For a key that text fields use, such as Delete, put a [shortcut controller](#shortcuts-without-an-action) on the window instead, with `<GtkNamedAction actionName="win.trash" />` as the shortcut's action.
 
 ### Shortcuts without an action
 
@@ -282,7 +270,7 @@ export const SearchShortcut = ({
 );
 ```
 
-Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on the window. `GLOBAL` scope handles the key anywhere in the window, but not in an [Adwaita dialog open over it](/guide/modals-and-portals#shortcuts-while-a-dialog-is-open). A callback that returns `false` leaves the key unhandled, so other handlers still receive it. See [`Gtk.ShortcutController`](https://docs.gtk.org/gtk4/class.ShortcutController.html) for the other scopes.
+Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on the window. `GLOBAL` scope handles the key anywhere in the window. [`Gtk.ShortcutScope`](https://docs.gtk.org/gtk4/enum.ShortcutScope.html) describes the other scopes.
 
 ## The shortcuts dialog
 
@@ -298,44 +286,4 @@ Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on th
 
 The items describe shortcuts; they do not register them. Render the dialog from state that a `win.shortcuts` action sets, and clear that state in `onClosed`, as [Dialogs](/guide/modals-and-portals#dialogs) shows.
 
-Sections and items are fixed once the dialog is mounted: libadwaita can add them but not remove or move them. To change them, give the dialog a `key` that changes with its sections, so React builds a new dialog.
-
-## Actions in a registered class
-
-In a [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, add a table of actions with `addActionEntries`:
-
-```ts
-import * as Gio from "@gtkx/gi/gio";
-import * as Gtk from "@gtkx/gi/gtk";
-import { registerClass } from "@gtkx/runtime";
-
-class ChartBase extends Gtk.Widget {
-    declare private chartActions: Gio.SimpleActionGroup;
-    declare depth: number;
-
-    override vfuncConstructed(): void {
-        super.vfuncConstructed();
-        this.depth = 5;
-        this.chartActions = new Gio.SimpleActionGroup();
-        this.chartActions.addActionEntries([
-            { name: "zoom-in", activate: () => this.setDepth(this.depth - 1) },
-            {
-                name: "set-depth",
-                parameterType: "i",
-                activate: (_action, depth) =>
-                    this.setDepth(depth?.getInt32() ?? 5),
-            },
-        ]);
-        this.insertActionGroup("chart", this.chartActions);
-    }
-
-    setDepth(depth: number): void {
-        this.depth = Math.max(1, depth);
-        this.queueDraw();
-    }
-}
-
-export const Chart = registerClass(ChartBase, { typeName: "ExampleChart" });
-```
-
-A menu item with the action `chart.zoom-in` then activates the first entry.
+<span id="actions-in-a-registered-class"></span>For actions that a widget class of your own declares, see [Subclassing GObject](/guide/subclassing#adding-actions).
