@@ -29,12 +29,19 @@ type ParseStep = { step: TypedStep; next: number };
 type KeyEventController = Gtk.EventControllerKey | Gtk.EventControllerLegacy;
 type KeyStopController = KeyEventController | Gtk.ShortcutController;
 type ControllerStop = { widget: Gtk.Widget; controller: KeyStopController };
+type LibraryKeyStop = { widget: Gtk.Widget; controller: Gtk.EventControllerKey };
 type CompletionStop = { widget: Gtk.Widget; completionList: Gtk.Widget };
 type KeyStop = ControllerStop | CompletionStop;
 type KeyTarget = { root: Gtk.Root | null; focus: Gtk.Widget | null };
 type MatchingShortcut = { shortcut: Gtk.Shortcut; host: Gtk.Widget; index: number };
 /** The widgets a key propagates through, from the one GTK delivers it to up to its window or the popover it stays in. */
 type KeyPath = [Gtk.Widget, ...Gtk.Widget[]];
+
+/**
+ * What one search of a window finds for a key: the key's path, the widgets that a search entry captures keys from, and
+ * the `GtkText` of each entry that a tree view searches from.
+ */
+type KeyRoute = { path: KeyPath; captureWidgets: Set<Gtk.Widget>; treeSearchTexts: Set<Gtk.Widget> };
 
 /**
  * The keys of a sequence whose presses nothing handled, named as `keyboard` input names them, and the widget GTK
@@ -450,24 +457,13 @@ const isTextViewKeyController = (controller: Gtk.EventController, widget: Gtk.Wi
 const isTextViewLibraryController = (controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.TextView && !isTextViewKeyController(controller, widget);
 
-const capturesKeysOf = (candidate: Gtk.Widget, widget: Gtk.Widget): boolean =>
-    (candidate instanceof Gtk.SearchEntry || candidate instanceof Gtk.SearchBar) &&
-    candidate.getKeyCaptureWidget() === widget;
+/** A search bar with a key capture widget adds a named key controller to it, which forwards the current event. */
+const isSearchBarKeyCapture = (controller: Gtk.EventController): boolean =>
+    controller.getName() === SEARCH_BAR_CAPTURE_NAME;
 
-/**
- * A search entry or search bar with a key capture widget adds a key controller to that widget, which forwards the
- * current event to the entry. The search bar gives its controller a name; the search entry leaves its own unnamed.
- */
-const isSearchKeyCapture = (controller: Gtk.EventController, widget: Gtk.Widget): boolean => {
-    const name = controller.getName();
-
-    return (
-        name === SEARCH_BAR_CAPTURE_NAME ||
-        (name === null &&
-            (capturesKeysOf(widget, widget) ||
-                descendants(widget).some((candidate) => capturesKeysOf(candidate, widget))))
-    );
-};
+/** A font chooser dialog forwards keys to its font chooser with a controller that it leaves unnamed. */
+const isFontChooserForwarder = (controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.FontChooserDialog && controller.getName() === null;
 
 const isFileChooserForwarder = (_controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.FileChooserWidget || getWidgetTypeName(widget) === FILE_CHOOSER_ENTRY_TYPE_NAME;
@@ -502,14 +498,28 @@ const isDeprecatedWidgetForwarder = (_controller: Gtk.EventController, widget: G
  */
 const REAL_EVENT_KEY_HANDLERS: ((controller: Gtk.EventController, widget: Gtk.Widget) => boolean)[] = [
     isTextViewLibraryController,
-    isSearchKeyCapture,
+    isSearchBarKeyCapture,
     isFileChooserForwarder,
+    isFontChooserForwarder,
     isDeprecatedWidgetForwarder,
     isLibraryEventReader,
 ];
 
 const needsRealKeyEvent = (controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     REAL_EVENT_KEY_HANDLERS.some((needsEvent) => needsEvent(controller, widget));
+
+const TREE_SEARCH_MOVE_KEYVALS = new Set([Gdk.KEY_Up, Gdk.KEY_KP_Up, Gdk.KEY_Down, Gdk.KEY_KP_Down]);
+const TREE_SEARCH_REPEAT_KEYVALS = new Set([Gdk.KEY_g, Gdk.KEY_G]);
+const TREE_SEARCH_CANCEL_KEYVALS = new Set([Gdk.KEY_Escape, Gdk.KEY_Tab, Gdk.KEY_KP_Tab, Gdk.KEY_ISO_Left_Tab]);
+
+const isTreeSearchPopover = (widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Popover &&
+    widget.getParent() instanceof Gtk.TreeView &&
+    widget.getChild() instanceof Gtk.Text;
+
+const isTreeSearchMove = (keyval: number, modifiers: Gdk.ModifierType): boolean =>
+    TREE_SEARCH_MOVE_KEYVALS.has(keyval) ||
+    (TREE_SEARCH_REPEAT_KEYVALS.has(keyval) && (modifiers & Gdk.ModifierType.CONTROL_MASK) !== 0);
 
 const SOURCE_COMPLETION_CONTROLLER_NAME = "gtk-source-completion";
 const SOURCE_COMPLETION_LIST_TYPE_NAME = "GtkSourceCompletionList";
@@ -613,14 +623,12 @@ const getKeyFocus = (window: Gtk.Root): Gtk.Widget => {
 };
 
 /**
- * The path of a key to the window, from its focus widget. An open autohide popover holds GTK's grab, and the one
- * opened last is last in the tree: a key whose focus widget is outside it goes to the popover, and a key inside it
- * propagates no further than the popover.
+ * The path of a key to the window, from its focus widget. An open autohide popover holds GTK's grab: a key whose focus
+ * widget is outside it goes to the popover, and a key inside it propagates no further than the popover.
  */
-const keyPropagationPath = (window: Gtk.Root): KeyPath => {
+const keyPropagationPath = (window: Gtk.Root, grab: Gtk.Widget | null): KeyPath => {
     const focus = getKeyFocus(window);
-    const grab = descendants(window).filter(isGrabbingPopover).toArray().at(-1);
-    const eventWidget = grab === undefined || (focus.isSensitive() && focus.isAncestor(grab)) ? focus : grab;
+    const eventWidget = grab === null || (focus.isSensitive() && focus.isAncestor(grab)) ? focus : grab;
     const path: KeyPath = [eventWidget];
 
     for (const ancestor of ancestors(eventWidget)) {
@@ -634,14 +642,56 @@ const keyPropagationPath = (window: Gtk.Root): KeyPath => {
     return path;
 };
 
-const keyPropagationChain = (path: KeyPath): KeyStop[] => {
+/** Searches the window once for what a key needs. The popover opened last is last in the tree, and holds the grab. */
+const keyRouteThrough = (window: Gtk.Root): KeyRoute => {
+    const captureWidgets = new Set<Gtk.Widget>();
+    const treeSearchTexts = new Set<Gtk.Widget>();
+    let grab: Gtk.Widget | null = null;
+
+    for (const widget of descendants(window)) {
+        if (isGrabbingPopover(widget)) {
+            grab = widget;
+        } else if (widget instanceof Gtk.SearchEntry) {
+            const captureWidget = widget.getKeyCaptureWidget();
+
+            if (captureWidget !== null) {
+                captureWidgets.add(captureWidget);
+            }
+        } else if (widget instanceof Gtk.TreeView) {
+            const entry = widget.getSearchEntry();
+            const text = entry && getEditableDelegate(entry);
+
+            if (text !== null) {
+                treeSearchTexts.add(text);
+            }
+        }
+    }
+
+    return { path: keyPropagationPath(window, grab), captureWidgets, treeSearchTexts };
+};
+
+/** Whether the stop is a key controller without a JavaScript listener, whose handlers are then a library's own. */
+const isLibraryKeyStop = (stop: KeyStop): stop is LibraryKeyStop =>
+    "controller" in stop &&
+    stop.controller instanceof Gtk.EventControllerKey &&
+    !hasSignalListener(stop.controller, KEY_CONTROLLER_SIGNALS);
+
+/**
+ * Whether the stop is the key controller that a search entry adds to its key capture widget, which forwards the current
+ * event to the entry, wherever in the window the entry is. The search entry leaves the controller unnamed.
+ */
+const isSearchEntryKeyCapture = (stop: KeyStop, { captureWidgets }: KeyRoute): boolean =>
+    isLibraryKeyStop(stop) && captureWidgets.has(stop.widget) && stop.controller.getName() === null;
+
+const keyPropagationChain = (route: KeyRoute): KeyStop[] => {
+    const { path } = route;
     const [eventWidget] = path;
 
     return [
         ...path.toReversed().flatMap((current) => keyStopsInPhase(current, Gtk.PropagationPhase.CAPTURE, eventWidget)),
         ...keyStopsInPhase(eventWidget, Gtk.PropagationPhase.TARGET, eventWidget),
         ...path.flatMap((current) => keyStopsInPhase(current, Gtk.PropagationPhase.BUBBLE, eventWidget)),
-    ];
+    ].filter((stop) => !isSearchEntryKeyCapture(stop, route));
 };
 
 /** The toplevel surface and keyboard that a real key event in the widget's window comes from. */
@@ -922,12 +972,37 @@ const isKeyTargetInvalidated = (widget: Gtk.Widget, target: KeyTarget): boolean 
     return current.root !== target.root || current.focus !== target.focus || !widget.getMapped();
 };
 
-const didHandlePress = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): boolean => {
-    const [widget] = path;
+/**
+ * Whether GTK's handler for a tree view's interactive search would forward the key with
+ * `gtk_event_controller_key_forward()`, which emulated keys have no event for. The handler is on the search popover, or
+ * on the key controller of the entry set with `setSearchEntry`. It handles the keys that move between the matches, and
+ * in the popover those that close it, without an event, and forwards every other key.
+ */
+const isTreeSearchForwarded = (
+    { widget }: LibraryKeyStop,
+    { treeSearchTexts }: KeyRoute,
+    keyval: number,
+    modifiers: Gdk.ModifierType,
+): boolean =>
+    !isTreeSearchMove(keyval, modifiers) &&
+    (isTreeSearchPopover(widget) ? !TREE_SEARCH_CANCEL_KEYVALS.has(keyval) : treeSearchTexts.has(widget));
+
+const didRouteStopHandlePress = (
+    stop: KeyStop,
+    route: KeyRoute,
+    keyval: number,
+    modifiers: Gdk.ModifierType,
+): boolean =>
+    isLibraryKeyStop(stop) && isTreeSearchForwarded(stop, route, keyval, modifiers)
+        ? didInputMethodTake(stop.controller, stop.widget, { keyval, isPress: true }, modifiers)
+        : didStopHandlePress(stop, keyval, modifiers);
+
+const didHandlePress = (route: KeyRoute, keyval: number, modifiers: Gdk.ModifierType): boolean => {
+    const [widget] = route.path;
     const target = keyTargetFor(widget);
 
-    for (const stop of keyPropagationChain(path)) {
-        if (didStopHandlePress(stop, keyval, modifiers) || isKeyTargetInvalidated(widget, target)) {
+    for (const stop of keyPropagationChain(route)) {
+        if (didRouteStopHandlePress(stop, route, keyval, modifiers) || isKeyTargetInvalidated(widget, target)) {
             return true;
         }
     }
@@ -941,20 +1016,20 @@ const didStopHandleRelease = (stop: KeyStop, keyval: number, modifiers: Gdk.Modi
     didKeyOrLegacyControllerHandle(stop.controller, stop.widget, { keyval, isPress: false }, modifiers);
 
 /** Releases the key along the path until a controller handles it or removes the widget it goes to, as GTK does. */
-const emitKeyReleased = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): void => {
-    const [widget] = path;
+const emitKeyReleased = (route: KeyRoute, keyval: number, modifiers: Gdk.ModifierType): void => {
+    const [widget] = route.path;
 
-    for (const stop of keyPropagationChain(path)) {
+    for (const stop of keyPropagationChain(route)) {
         if (didStopHandleRelease(stop, keyval, modifiers) || !widget.getRealized()) {
             return;
         }
     }
 };
 
-const didApplyKeyPress = (path: KeyPath, keyval: number, modifiers: Gdk.ModifierType): boolean => {
-    const [widget] = path;
+const didApplyKeyPress = (route: KeyRoute, keyval: number, modifiers: Gdk.ModifierType): boolean => {
+    const [widget] = route.path;
 
-    if (didHandlePress(path, keyval, modifiers)) {
+    if (didHandlePress(route, keyval, modifiers)) {
         return true;
     }
 
@@ -1064,17 +1139,17 @@ const isUnhandledPress = (widget: Gtk.Widget, state: UserEventState, action: Key
     const modifiers = state.modifierState;
     updateModifierState(state, action);
     const window = findKeyWindow(widget);
-    const path = window && keyPropagationPath(window);
+    const route = window && keyRouteThrough(window);
 
     if (!action.isPress) {
-        if (path) {
-            emitKeyReleased(path, action.keyval, modifiers);
+        if (route) {
+            emitKeyReleased(route, action.keyval, modifiers);
         }
 
         return false;
     }
 
-    const isHandled = path !== null && didApplyKeyPress(path, action.keyval, modifiers);
+    const isHandled = route !== null && didApplyKeyPress(route, action.keyval, modifiers);
 
     return !isHandled && MODIFIER_KEYVAL_TO_MASK[action.keyval] === undefined;
 };
@@ -1187,7 +1262,7 @@ const reportKeyboard = async (state: UserEventState, widget: Gtk.Widget, input: 
         yield async () => {
             await focusKeyTarget(widget);
             const keyWindow = findKeyWindow(widget);
-            keyWidget = keyWindow ? keyPropagationPath(keyWindow)[0] : widget;
+            keyWidget = keyWindow ? keyRouteThrough(keyWindow).path[0] : widget;
         };
         yield* keySteps(window, state, parseKeyboardInput(input), unhandled);
     };

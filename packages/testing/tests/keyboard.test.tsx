@@ -20,6 +20,7 @@ import {
     GtkEventControllerKey,
     GtkEventControllerLegacy,
     GtkFileChooserWidget,
+    GtkFontDialogButton,
     GtkLabel,
     GtkListBox,
     GtkMenuButton,
@@ -1493,6 +1494,25 @@ describe("keyboard on GTK's own widgets", () => {
         expect(criticals).toEqual([]);
     });
 
+    it("keeps keys from the capture widget of a search entry beside it without a real event", async () => {
+        const criticals = await collectCriticals(async () => {
+            await render(
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkSearchEntry name="search" />
+                    <GtkBox name="page">
+                        <GtkButton name="other" label="Other" />
+                    </GtkBox>
+                </GtkBox>,
+            );
+            screen
+                .getByName("search", { as: Gtk.SearchEntry })
+                .setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
+            await userEvent.keyboard(screen.getByName("other"), "a");
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
     it("keeps keys from a search bar's capture widget without a real event", async () => {
         const search = createRef<Gtk.SearchEntry>();
         const criticals = await collectCriticals(async () => {
@@ -1518,6 +1538,16 @@ describe("keyboard on GTK's own widgets", () => {
         const criticals = await collectCriticals(async () => {
             await render(<GtkFileChooserWidget name="files" />);
             await userEvent.keyboard(screen.getByName("files"), "a");
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("presses keys in a font dialog without its key forwarding", async () => {
+        const criticals = await collectCriticals(async () => {
+            await render(<GtkFontDialogButton dialog={new Gtk.FontDialog()} />);
+            await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON));
+            await userEvent.keyboard("{Control}{ArrowDown}");
         });
 
         expect(criticals).toEqual([]);
@@ -1555,6 +1585,50 @@ describe("keyboard on GTK's own widgets", () => {
             await userEvent.keyboard(tree, "a");
         });
 
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe("keyboard in a tree view's interactive search", () => {
+    const renderTree = async (): Promise<Gtk.TreeView> => {
+        const model = Gtk.ListStore.new([GObject.TYPE_STRING]);
+
+        for (const word of ["alpha", "alpine", "beta"]) {
+            const value = new GObject.Value();
+            value.init(GObject.TYPE_STRING);
+            value.setString(word);
+            model.setValue(model.append(), 0, value);
+        }
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkEntry name="search" />
+                <GtkTreeView name="tree" model={model} searchColumn={0} />
+            </GtkBox>,
+        );
+
+        return screen.getByName("tree", { as: Gtk.TreeView });
+    };
+
+    it("moves between the matches in the search popover without its key forwarding", async () => {
+        const tree = await renderTree();
+        await userEvent.keyboard(tree, "{Control>}f{/Control}");
+
+        const criticals = await collectCriticals(() => userEvent.keyboard("al{Control}{ArrowDown}"));
+
+        expect(tree.getCursor()[0]?.toString()).toBe("1");
+        expect(criticals).toEqual([]);
+    });
+
+    it("moves between the matches in the tree view's own entry without its key forwarding", async () => {
+        const tree = await renderTree();
+        const search = screen.getByName("search", { as: Gtk.Entry });
+        tree.setSearchEntry(search);
+
+        const criticals = await collectCriticals(() => userEvent.keyboard(search, "al{Control}{ArrowDown}{Escape}"));
+
+        expect(tree.getCursor()[0]?.toString()).toBe("1");
+        expect(search).toHaveDisplayValue("al");
         expect(criticals).toEqual([]);
     });
 });
