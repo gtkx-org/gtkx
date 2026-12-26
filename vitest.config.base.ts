@@ -25,6 +25,7 @@ const sourceResolveConfig = defineConfig({
     },
     test: {
         setupFiles: process.env.CI === undefined ? [] : [RECORD_LOADED_GTK],
+        env: { NODE_DISABLE_COMPILE_CACHE: "1" },
         server: {
             deps: {
                 inline: INLINE_DEPS,

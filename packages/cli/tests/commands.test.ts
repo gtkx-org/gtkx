@@ -1,12 +1,13 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import { createProject } from "./project.js";
-import { invoke } from "./invoke.js";
+import { invoke, stopWhenTestEnds } from "./invoke.js";
 
 const runCli = (root: string, args: string[], cwd = root) => {
     const runtime = join(root, "runtime");
@@ -19,6 +20,14 @@ const runCli = (root: string, args: string[], cwd = root) => {
         encoding: "utf8",
         timeout: 30_000,
     });
+};
+
+const writeEntries = (cache: string, count: number) => {
+    mkdirSync(cache, { recursive: true });
+
+    for (let entry = 0; entry < count; entry += 1) {
+        writeFileSync(join(cache, String(entry)), "");
+    }
 };
 
 const listMcpTools = async (root: string, args: string[]) => {
@@ -128,6 +137,46 @@ describe("CLI commands", () => {
         await invoke(["cleanup"]);
         expect(caches.some(existsSync)).toBe(false);
         expect(existsSync(join(project.root, "unrelated/keep.txt"))).toBe(true);
+    });
+
+    it("removes a compile cache that a running process still writes to", async () => {
+        using project = createProject();
+        vi.stubEnv("XDG_CACHE_HOME", project.root);
+        const cache = join(project.root, "gtkx/compile-cache/v0.0.0-x64-current");
+        writeEntries(cache, 2000);
+        const script = `
+            const { writeFileSync } = require("node:fs");
+            process.stdout.write("ready");
+            for (let entry = 0; ; entry += 1) {
+                writeFileSync(${JSON.stringify(join(cache, "written-"))} + entry, "");
+            }
+        `;
+        const writer = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"] });
+        stopWhenTestEnds(writer);
+        await once(writer.stdout, "data");
+        await invoke(["cleanup"]);
+        expect(existsSync(cache)).toBe(false);
+    });
+
+    it.each([
+        { entries: 10, isKept: true },
+        { entries: 10_001, isKept: false },
+    ])("bounds the compile cache that all projects share, which holds $entries entries", ({ entries, isKept }) => {
+        using project = createProject();
+        vi.stubEnv("XDG_CACHE_HOME", project.root);
+        vi.stubEnv("NODE_DISABLE_COMPILE_CACHE", undefined);
+        const cache = join(project.root, "gtkx/compile-cache/v0.0.0-x64-other");
+        writeEntries(cache, entries);
+        expect(runCli(project.root, ["--version"]).status).toBe(0);
+        expect(existsSync(cache)).toBe(isKept);
+        expect(readdirSync(dirname(cache))).toHaveLength(isKept ? 2 : 1);
+    });
+
+    it("writes nothing to the developer's compile cache when a test runs a command", () => {
+        using project = createProject();
+        vi.stubEnv("XDG_CACHE_HOME", project.root);
+        expect(runCli(project.root, ["--version"]).status).toBe(0);
+        expect(existsSync(join(project.root, "gtkx/compile-cache"))).toBe(false);
     });
 
     it("writes editor MCP configuration and preserves other registered servers", async () => {
