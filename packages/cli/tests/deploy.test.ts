@@ -1,4 +1,4 @@
-import { GLITTER_VERSION, readElfInfo, resolveGlitter } from "@gtkx/utils";
+import { GLITTER_VERSION, readElfInfo, readOptionalElfInfo, resolveGlitter } from "@gtkx/utils";
 import { execFile } from "node:child_process";
 import {
     chmodSync,
@@ -17,7 +17,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -89,11 +89,27 @@ const compileLinked = (directory: string, name: string, needed: string[], args: 
     return output;
 };
 
+const ELF_MACHINES = { arm64: 183, x64: 62 };
+const FOREIGN_ARCH = process.arch === "arm64" ? "x64" : "arm64";
+
 /** Marks a compiled library as one for the architecture that the tests do not run on. */
 const retarget = (path: string): void => {
     const library = readFileSync(path);
-    library.writeUInt16LE(process.arch === "arm64" ? 62 : 183, 0x12);
+    library.writeUInt16LE(ELF_MACHINES[FOREIGN_ARCH], 0x12);
     writeFileSync(path, library);
+};
+
+/** Gives a project that generates its own bindings an addon of `@gtkx/native` for each architecture. */
+const installAddons = (root: string, addons: Record<string, string>): void => {
+    const native = join(root, "node_modules/.pnpm/@gtkx+native@0.0.0/node_modules/@gtkx/native");
+    rmSync(native);
+    mkdirSync(native);
+    for (const file of ["index.js", "main.js", "package.json"]) {
+        copyFileSync(new URL(`../../native/${file}`, import.meta.url), join(native, file));
+    }
+    for (const [arch, addon] of Object.entries(addons)) {
+        copyFileSync(addon, join(native, `native.linux-${arch}-gnu.node`));
+    }
 };
 
 const createCompileCacheProject = (node: Record<string, unknown> = {}) => {
@@ -187,15 +203,11 @@ const packageDepends = async (
     return { deb: depends("deb"), rpm: depends("rpm"), output };
 };
 
-/**
- * Deploys an app with a helper command that `gtkx build --out` wrote, so that each carries a copy of Glitter. The RPM
- * package also holds the helper outside its prefix, and the helper brings a library of its own.
- */
-const deployHelperCommand = async (): Promise<{ root: string; build: string; output: string }> => {
+/** Creates an app whose `src/report.ts` is the entry of a helper command. Both load GTKX. */
+const createHelperProject = (config: Record<string, unknown>, deploy: Record<string, unknown>) => {
     const project = createProject({
         applicationIcon: "icon.svg",
-        libraries: ["GtkSource-5"],
-        future: { v3UseGlitter: true },
+        ...config,
         deploy: {
             name: "CLI Example",
             summary: "Exercises the deployment command",
@@ -203,26 +215,82 @@ const deployHelperCommand = async (): Promise<{ root: string; build: string; out
             description: ["An example application used to exercise real deployment output."],
             developer: { name: "GTKX", email: "hello@gtkx.dev" },
             license: "MIT",
-            node: { source: "host", shouldStrip: false },
-            extraFiles: { "lib/cli-example-report": "dist-report" },
-            rpm: { extraFiles: { "/opt/cli-example-audit": "dist-report" } },
+            ...deploy,
         },
     });
     onTestFinished(() => {
         project[Symbol.dispose]();
     });
-    linkWorkspaceBindings(project.root);
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-    project.write(
-        "src/report.ts",
-        'import * as GLib from "@gtkx/gi/glib"; process.stdout.write(String(GLib.getMonotonicTime()));',
+    for (const entry of ["src/index.ts", "src/report.ts"]) {
+        project.write(
+            entry,
+            'import * as GLib from "@gtkx/gi/glib"; process.stdout.write(String(GLib.getMonotonicTime()));',
+        );
+    }
+
+    return project;
+};
+
+/**
+ * Deploys an app with a helper command that `gtkx build --out` wrote, so that each carries a copy of Glitter. The RPM
+ * package also holds the helper outside its prefix, and the helper brings a library of its own.
+ */
+const deployHelperCommand = async (): Promise<{ root: string; build: string; output: string }> => {
+    const project = createHelperProject(
+        { libraries: ["GtkSource-5"], future: { v3UseGlitter: true } },
+        {
+            node: { source: "host", shouldStrip: false },
+            extraFiles: { "lib/cli-example-report": "dist-report" },
+            rpm: { extraFiles: { "/opt/cli-example-audit": "dist-report" } },
+        },
     );
+    linkWorkspaceBindings(project.root);
     await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
     compileLinked(join(project.root, "dist-report"), "libstudio-report.so.1", ["libstudio-usb.so.1"]);
     const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
 
     return { root: project.root, build: join(project.root, "build", process.arch), output };
+};
+
+/**
+ * Deploys an app for the architecture that the tests do not run on, with the directory `helpers` in which
+ * `gtkx build --out` wrote the helper command `report`. The Debian package also holds that command outside its prefix.
+ *
+ * @returns A function that lists the binaries below a directory of the build, each with its architecture.
+ */
+const deployHelpers = async (
+    future: Record<string, unknown>,
+    writeHelpers: (helpers: string) => void = () => {},
+): Promise<(directory: string) => [string, number][]> => {
+    const project = createHelperProject(
+        { codegen: true, future },
+        {
+            extraFiles: { "lib/cli-example-helpers": "helpers" },
+            deb: { extraFiles: { "/opt/cli-example-report": "helpers/report" } },
+        },
+    );
+    const own = compileLinked(project.root, "own.node", []);
+    const foreign = compileLinked(project.root, "foreign.node", []);
+    retarget(foreign);
+    installAddons(project.root, { [process.arch]: own, [FOREIGN_ARCH]: foreign });
+    await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "helpers/report"]);
+    writeHelpers(join(project.root, "helpers"));
+    await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb", "--arch", FOREIGN_ARCH]);
+
+    return (directory) => {
+        const packaged = join(project.root, "build", FOREIGN_ARCH, directory);
+
+        return readdirSync(packaged, { recursive: true, encoding: "utf8" })
+            .toSorted()
+            .flatMap((path) => {
+                const file = join(packaged, path);
+                const info = statSync(file).isFile() ? readOptionalElfInfo(file) : null;
+
+                return info === null ? [] : [[path, info.machine]];
+            });
+    };
 };
 
 /** What each file of {@link writeVendor} is in a package: the target of a link, or null for a file of its own. */
@@ -1098,15 +1166,10 @@ describe("gtkx deploy", () => {
             arm64: await resolveGlitter(GLITTER_VERSION, "arm64", libraries),
             x64: await resolveGlitter(GLITTER_VERSION, "x64", libraries),
         };
-        const native = join(project.root, "node_modules/.pnpm/@gtkx+native@0.0.0/node_modules/@gtkx/native");
-        rmSync(native);
-        mkdirSync(native);
-        for (const file of ["index.js", "main.js", "package.json"]) {
-            copyFileSync(new URL(`../../native/${file}`, import.meta.url), join(native, file));
-        }
-        for (const [arch, release] of Object.entries(releases)) {
-            copyFileSync(join(release, "glitter.node"), join(native, `native.linux-${arch}-gnu.node`));
-        }
+        installAddons(project.root, {
+            arm64: join(releases.arm64, "glitter.node"),
+            x64: join(releases.x64, "glitter.node"),
+        });
         compileLinked(project.root, "libstudio-window.so.1", ["libX11.so.6"]);
         const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"];
         expect(await invoke([...deploy, "--arch", "x64,arm64"])).not.toContain("libX11.so.6");
@@ -1219,6 +1282,51 @@ describe("gtkx deploy", () => {
             filesIn(join(build, "stage/lib/cli-example/glitter")).toSorted(),
         );
         expect(introspection(contents.map((content) => content.dst))).toEqual([]);
+    });
+
+    it("packages a helper command's addon for the architecture of the package", async () => {
+        const binariesIn = await deployHelpers({});
+        const addon = [["gtkx.node", ELF_MACHINES[FOREIGN_ARCH]]];
+
+        expect(binariesIn("stage/lib/cli-example-helpers/report")).toEqual(addon);
+        expect(binariesIn("overlay/deb/opt/cli-example-report")).toEqual(addon);
+    });
+
+    it("packages a helper command's Glitter for the architecture of the package, but its own library as it is", async () => {
+        const binariesIn = await deployHelpers({ v3UseGlitter: true }, (helpers) => {
+            compileLinked(join(helpers, "report"), "libstudio-report.so.1", []);
+            mkdirSync(join(helpers, "audit"));
+            symlinkSync("../report/glitter", join(helpers, "audit/glitter"));
+            symlinkSync("../report/gtkx.node", join(helpers, "audit/gtkx.node"));
+        });
+
+        const app = binariesIn("stage/lib/cli-example").filter(([path]) => path !== "node");
+        const report = [...app, ["libstudio-report.so.1", readElfInfo(process.execPath).machine]];
+
+        expect(app.map(([path]) => path)).toEqual(
+            expect.arrayContaining(["glitter/glitter.node", "glitter/lib/libgtk-4.so.1", "gtkx.node"]),
+        );
+        expect(app.filter(([, machine]) => machine !== ELF_MACHINES[FOREIGN_ARCH])).toEqual([]);
+        expect(binariesIn("stage/lib/cli-example-helpers/audit")).toEqual(app);
+        expect(binariesIn("stage/lib/cli-example-helpers/report")).toEqual(report);
+        expect(binariesIn("overlay/deb/opt/cli-example-report")).toEqual(report);
+    });
+
+    it.each([
+        { binary: "gtkx.node", deploy: { extraFiles: { "lib/cli-example-report": "dist-report" } } },
+        { binary: "glitter/glitter.node", deploy: { extraFiles: { "lib/cli-example-report": "dist-report" } } },
+        { binary: "gtkx.node", deploy: { deb: { extraFiles: { "/opt/cli-example-report": "dist-report" } } } },
+    ])("refuses to package the $binary of a helper command built for another architecture", async (helper) => {
+        const project = createHelperProject({}, { node: { source: "host", shouldStrip: false }, ...helper.deploy });
+        linkWorkspaceBindings(project.root);
+        const binary = join(project.root, "dist-report", helper.binary);
+        mkdirSync(dirname(binary), { recursive: true });
+        compileLinked(dirname(binary), basename(binary), []);
+        const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"];
+        await invoke(deploy);
+        retarget(binary);
+
+        await expect(invoke(deploy)).rejects.toThrow();
     });
 
     it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
