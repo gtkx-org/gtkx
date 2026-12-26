@@ -36,3 +36,5 @@ export const SearchField = registerClass(SearchFieldBase, {
         klass.setAccessibleRole(Gtk.AccessibleRole.SEARCH_BOX);
     },
 });
+
+export type SearchField = InstanceType<typeof SearchField>;
