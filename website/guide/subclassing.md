@@ -257,7 +257,7 @@ Implement every method that `Bar` implements: GTK has no default for them, and c
 
 Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), dispose the `Gtk.ATContext` before its object goes away. Otherwise, once a screen reader has read the object, the app exits with an error status when it quits. Call `runDispose()` on every object you drop, as the effect's cleanup does.
 
-[Role queries](/guide/testing#finding-widgets) find these objects in tests with the `as` option.
+[Role queries](/guide/advanced-testing#links-and-drawn-parts) find these objects in tests with the `as` option.
 
 ## GtkBuilder and `.ui` files
 
