@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join, parse } from "node:path";
 import * as WebKit from "@gtkx/gi/webkit";
 import { GtkProgressBar } from "@gtkx/jsx/gtk";
 import { flushSync, useProperty, useSignal } from "@gtkx/react";
@@ -6,13 +7,23 @@ import { useState } from "react";
 
 type DownloadProps = { download: WebKit.Download; folder: string };
 
+const freePath = (folder: string, fileName: string) => {
+    const { name, ext } = parse(fileName);
+    let path = join(folder, fileName);
+    for (let copy = 1; existsSync(path); copy += 1) {
+        path = join(folder, `${name} (${copy})${ext}`);
+    }
+    return path;
+};
+
 const DownloadProgress = ({ download, folder }: DownloadProps) => {
     const progress = useProperty(download, "estimatedProgress");
     const [name, setName] = useState("");
 
     useSignal(download, "decide-destination", (suggestedName) => {
-        setName(suggestedName);
-        download.setDestination(join(folder, suggestedName));
+        const path = freePath(folder, suggestedName);
+        setName(basename(path));
+        download.setDestination(path);
         return true;
     });
 
