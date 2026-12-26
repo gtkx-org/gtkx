@@ -402,6 +402,42 @@ describe("gtkx dev sessions", () => {
         });
     });
 
+    it("prints the schema that restarts the application when it is saved, imported or no longer imported", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const addedPath = "data/org.gtkx.added.gschema.xml";
+        const launchesPath = join(project.root, "launches.txt");
+        const launches = () => readIfWritten(launchesPath).length;
+        project.write(SCHEMA_PATH, schemaWithDefault("first"));
+        project.write(addedPath, '<schemalist><schema id="org.gtkx.added" path="/org/gtkx/added/"/></schemalist>');
+        project.write("src/schemas.ts", `import "../${SCHEMA_PATH}";`);
+        project.write(
+            "src/index.ts",
+            `import "./schemas.ts";
+            import { Application } from "@gtkx/gi/gio";
+            import { applicationId } from "virtual:gtkx-config";
+            import { appendFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            appendFileSync(${JSON.stringify(launchesPath)}, ".");`,
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(launches).toBe(1);
+        project.write(SCHEMA_PATH, schemaWithDefault("second"));
+        await expect.poll(launches).toBe(2);
+        project.write("src/schemas.ts", `import "../${SCHEMA_PATH}";\nimport "../${addedPath}";`);
+        await expect.poll(launches).toBe(3);
+        project.write("src/schemas.ts", `import "../${SCHEMA_PATH}";`);
+        await expect.poll(launches).toBe(4);
+        await session.stop();
+        const [saved, added, dropped] = session.output().split("Restarting dev runner");
+        expect(saved).toContain(join(project.root, SCHEMA_PATH));
+        expect(added).toContain(join(project.root, addedPath));
+        expect(dropped).toContain(join(project.root, addedPath));
+    });
+
     it("starts with the schema that the entry reaches through a path alias and a workspace package beside an unused one", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
