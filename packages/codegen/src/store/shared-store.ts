@@ -1,4 +1,4 @@
-import { GLITTER_VERSION, sortStrings } from "@gtkx/utils";
+import { findGlitterPackage, GLITTER_VERSION, sortStrings } from "@gtkx/utils";
 import { configCandidatePaths } from "@gtkx/config/internal";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -14,7 +14,6 @@ const sharedProjectSchema = z.object({
     configFile: z.string().optional(),
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
-    glitterVersion: z.string().nullable(),
     future: z.record(z.enum(BINDING_FLAGS), z.boolean()),
     jsx: z.string().nullable(),
 });
@@ -72,8 +71,17 @@ const conflictingLibrary = (project: SharedProject, required: SharedProject): st
     return null;
 };
 
-const describeDifference = (project: SharedProject, required: SharedProject): string | null => {
+const glitterVersionFor = (root: string): string => findGlitterPackage(root)?.version ?? GLITTER_VERSION;
+
+const describeDifference = (
+    [root, project]: [string, SharedProject],
+    [other, required]: [string, SharedProject],
+): string | null => {
     const flag = BINDING_FLAGS.find((name) => required.future[name] !== project.future[name]);
+
+    if (flag === "v3UseGlitter") {
+        return "only one of the projects uses Glitter (`glitter` or `future.v3UseGlitter`)";
+    }
 
     if (flag !== undefined) {
         return `only one of the projects sets \`future.${flag}\``;
@@ -83,8 +91,8 @@ const describeDifference = (project: SharedProject, required: SharedProject): st
         return "the projects search different GIR directories (`girPath`)";
     }
 
-    if ((required.glitterVersion ?? GLITTER_VERSION) !== (project.glitterVersion ?? GLITTER_VERSION)) {
-        return "the projects use different releases of Glitter (`glitter.version`)";
+    if (project.future.v3UseGlitter && glitterVersionFor(other) !== glitterVersionFor(root)) {
+        return `the projects use Glitter ${glitterVersionFor(root)} and ${glitterVersionFor(other)} (\`@gtkx/glitter\`)`;
     }
 
     if ((required.jsx === null) !== (project.jsx === null)) {
@@ -121,7 +129,7 @@ const shareStore = (
     const projects: [string, SharedProject][] = [[owner, project]];
 
     for (const [other, required] of otherProjects(storeDir, owner, resolvesStore)) {
-        const difference = describeDifference(project, required);
+        const difference = describeDifference([owner, project], [other, required]);
 
         if (difference === null) {
             projects.push([other, required]);

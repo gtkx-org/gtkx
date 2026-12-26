@@ -597,9 +597,9 @@ const flatpakSourceSchema = z.strictObject({
 /** The `deploy.flatpak` options: runtime, sandbox permissions, build and distribution of the Flatpak. */
 type DeployFlatpakOptions = {
     /**
-     * Package local build output or build from a pinned Git source inside the SDK. A source build with
-     * `future.v3UseGlitter` on also builds Glitter's GTK, libadwaita and Pango from source, and GtkSourceView, VTE
-     * and libshumate if the app uses them.
+     * Package local build output or build from a pinned Git source inside the SDK. A source build of an app that uses
+     * Glitter also builds its GTK, libadwaita and Pango from source, and GtkSourceView, VTE and libshumate if the app
+     * uses them.
      *
      * @defaultValue `"prebuilt"`
      */
@@ -613,8 +613,7 @@ type DeployFlatpakOptions = {
     /**
      * Flatpak runtime branch.
      *
-     * @defaultValue `"51"`, or in source mode with `future.v3UseGlitter` on, the GNOME version of the release of Glitter,
-     * such as `"50"`
+     * @defaultValue `"51"`, or in source mode with Glitter, the GNOME version of its release, such as `"50"`
      */
     runtimeVersion?: string | undefined;
     /**
@@ -669,7 +668,7 @@ type DeployFlatpakOptions = {
      * Patterns added to the cleanup defaults. An empty array disables cleanup.
      *
      * @defaultValue `[]`, on top of `/include`, `/share/pkgconfig`, `*.la` and `*.a`, and in source mode with
-     * `future.v3UseGlitter` on, the typelibs of Glitter's libraries
+     * Glitter, the typelibs of its libraries
      */
     cleanup?: string[] | undefined;
     /**
@@ -1218,7 +1217,7 @@ type DeployOptions = {
      * below it at the same path below the destination; without a mode, each file is executable when its source is.
      * A symbolic link that leads to a file of the same directory is installed as a link, and any other as a copy of
      * what it leads to. Deployment fails for a link that leads nowhere.
-     * With `future.v3UseGlitter` on, the GIR files and typelibs of a helper command's Glitter are left out.
+     * In an app that uses Glitter, the GIR files and typelibs of a helper command's Glitter are left out.
      * Every prebuilt package installs the `gtkx.node` and the Glitter of a helper command that `gtkx build --out` wrote
      * for its own architecture, and any other addon or library as it is.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
@@ -1237,8 +1236,8 @@ type DeployOptions = {
      * Minimum runtime library versions keyed by GIR library ID. GTKX writes the minimums of `Gtk-4.0` and `Adw-1`
      * into the Debian and RPM package dependencies. It does not infer them from the app's code, so raise them when the
      * app uses a newer API. For any other library a deployment warns, and the package that ships it belongs in
-     * `deploy.depends` with its version. With `future.v3UseGlitter` on, the app includes GTK, libadwaita
-     * and those of its `libraries` that Glitter has, and their minimums change nothing.
+     * `deploy.depends` with its version. With Glitter, the app includes GTK, libadwaita and those of its `libraries`
+     * that Glitter has, and their minimums change nothing.
      *
      * @defaultValue `{}`: library dependencies have no version constraint
      * @example
@@ -1251,7 +1250,7 @@ type DeployOptions = {
      * Additional Debian and RPM dependencies merged with automatically detected dependencies.
      *
      * @defaultValue None: only the detected dependencies, such as `libgtk-4-1` on Debian, or the libraries that
-     * Glitter needs with `future.v3UseGlitter` on
+     * Glitter needs when the app uses it
      */
     depends?: DeployPackageRelationOptions | undefined;
     /**

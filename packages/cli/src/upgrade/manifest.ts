@@ -25,11 +25,6 @@ const parseManifest = (value: unknown): Manifest => ManifestSchema.parse(value);
 const readManifest = (directory: string): Manifest =>
     parseManifest(JSON.parse(readFileSync(manifestPath(directory), "utf8")));
 
-/**
- * Whether a package belongs to the GTKX release train, which publishes every package at one version.
- */
-const isGtkxPackage = (name: string): boolean => name.startsWith("@gtkx/") || name === "create-gtkx";
-
 const dependencyNames = (manifest: Manifest, fields: readonly DependencyField[]): string[] => [
     ...new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {}))),
 ];
@@ -37,7 +32,6 @@ const dependencyNames = (manifest: Manifest, fields: readonly DependencyField[])
 export {
     type DependencyField,
     dependencyNames,
-    isGtkxPackage,
     MANIFEST_FILE,
     type Manifest,
     manifestPath,

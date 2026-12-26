@@ -25,7 +25,7 @@ The full workspace needs more system libraries than a minimal application:
 | Headless examples and tests       | Sway, `dbus-daemon`, gtk4-layer-shell development files, Mesa rendering support, fonts, icons, MIME data, and GSettings schemas. |
 | Localization and packaging checks | GNU gettext and the packaging tools used by the target formats, including RPM and Debian tooling and Flatpak helpers.            |
 
-An application needs GTK 4.20 and libadwaita 1.8 or later from the system unless it turns on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter). The full workspace needs GTK 4.22 and libadwaita 1.9 for the GTK and Adwaita demos. Distribution package names and available versions vary. The [CI setup action](https://github.com/gtkx-org/gtkx/blob/main/.github/actions/setup-ci/action.yml) installs the complete verification environment on Ubuntu 26.04, including packaging tools and fonts.
+An application needs GTK 4.20 and libadwaita 1.8 or later from the system unless it uses [Glitter](/guide/configuration-and-codegen#gtk-from-glitter). The full workspace needs GTK 4.22 and libadwaita 1.9 for the GTK and Adwaita demos. Distribution package names and available versions vary. The [CI setup action](https://github.com/gtkx-org/gtkx/blob/main/.github/actions/setup-ci/action.yml) installs the complete verification environment on Ubuntu 26.04, including packaging tools and fonts.
 
 On Debian or Ubuntu releases providing those library versions, the development packages include:
 
@@ -73,7 +73,7 @@ Generated outputs, test fixtures, changelogs, and generated agent instructions a
 
 ## Generated bindings
 
-The root `gtkx.config.base.ts` defines the shared configuration imported by workspace packages. It selects the workspace's additional native libraries, and turns on `future.v3UseGlitter` for tasks that run in the [`glitter` configuration](/contributing/testing#on-glitter). The root generation targets select it explicitly with `--config`; package and application configs keep the normal `gtkx.config.ts` filename. Codegen reads `GTKX_GIR_PATH` when GIR files are installed outside the normal search paths.
+The root `gtkx.config.base.ts` defines the shared configuration imported by workspace packages. It selects the workspace's additional native libraries, and turns on `glitter` for tasks that run in the [`glitter` configuration](/contributing/testing#on-glitter). The root generation targets select it explicitly with `--config`; package and application configs keep the normal `gtkx.config.ts` filename. Codegen reads `GTKX_GIR_PATH` when GIR files are installed outside the normal search paths.
 
 Regenerate the workspace's bindings and other codegen targets through Nx:
 

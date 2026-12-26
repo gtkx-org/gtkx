@@ -1,4 +1,12 @@
-import { error, exitCodeForSignal, info, installGracefulShutdown, isPathWithin, warn } from "@gtkx/utils";
+import {
+    error,
+    exitCodeForSignal,
+    info,
+    installedDirectory,
+    installGracefulShutdown,
+    isPathWithin,
+    warn,
+} from "@gtkx/utils";
 import { type FSWatcher, watch as watchFs } from "chokidar";
 import { type ChildProcess, fork as nodeFork } from "node:child_process";
 import { existsSync, readFileSync, type Stats, statSync } from "node:fs";
@@ -7,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
 import { createRetainedStagingDir } from "../internal/staging-dir.js";
 import { workerPreloadArgs } from "../internal/worker-preload-args.js";
-import { installedDirectory, linkedSourcePackages } from "../internal/linked-packages.js";
+import { linkedSourcePackages } from "../internal/linked-packages.js";
 import {
     DEV_RUNNER_FAILED,
     DEV_RUNNER_READY,

@@ -1,10 +1,5 @@
-import {
-    GLITTER_VERSION,
-    type ProcessIdentity,
-    readProcessIdentity,
-    resolveExecutable,
-    resolveGlitter,
-} from "@gtkx/utils";
+import { resolveGlitterDirs } from "@gtkx/config/internal";
+import { type ProcessIdentity, readProcessIdentity, resolveExecutable } from "@gtkx/utils";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -315,10 +310,12 @@ describe("headless Vitest integration", () => {
         }
     });
 
-    it("loads Glitter into the workers and forked children of a package under future.v3UseGlitter", async () => {
+    it("loads the installed Glitter into the workers and forked children of a package", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-glitter-"));
-        mkdirSync(join(directory.path, "node_modules"));
-        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        mkdirSync(join(directory.path, "node_modules/@gtkx"), { recursive: true });
+        for (const name of ["vitest", "@gtkx/glitter"]) {
+            symlinkSync(join(workspace, "node_modules", name), join(directory.path, "node_modules", name), "dir");
+        }
         writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
         writeFileSync(
             join(directory.path, "gtkx.config.ts"),
@@ -326,7 +323,7 @@ describe("headless Vitest integration", () => {
                 codegen: false,
                 libraries: ["Speller-1.0"],
                 girPath: ["gir"],
-                future: { v3UseGlitter: true },
+                glitter: true,
             };`,
         );
         mkdirSync(join(directory.path, "gir"));
@@ -377,9 +374,10 @@ describe("headless Vitest integration", () => {
         } finally {
             await runner.close();
         }
-        const glitter = realpathSync(await resolveGlitter(GLITTER_VERSION, process.arch, ["GtkSource-5"]));
+        const config = { glitter: true, libraries: ["GtkSource-5"] };
+        const [glitter = ""] = await resolveGlitterDirs(config, directory.path, process.arch);
         const libraries = ["libadwaita-1.so.0", "libgtk-4.so.1", "libgtksourceview-5.so.0"].map((name) =>
-            join(glitter, "lib", name),
+            join(realpathSync(glitter), "lib", name),
         );
         expect(JSON.parse(readFileSync(join(directory.path, "libraries.json"), "utf8"))).toEqual({
             worker: libraries,

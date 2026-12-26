@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ControlledProp } from "@gtkx/config";
+import type { Config, ControlledProp } from "@gtkx/config";
 import { CONTROLLED_PROPS, defaultPropName, mergeControlledProps } from "@gtkx/config/elements";
 import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import ts from "typescript";
@@ -651,13 +651,18 @@ const writeProgramGir = (dir: string, library: string, include: string): void =>
     );
 };
 
-const writeGlitterGir = (cache: string, version: string, folder: string, libraries: string[]): void => {
-    for (const library of libraries) {
-        writeProgramGir(
-            join(cache, "gtkx/glitter", version, `glitter-${version}-linux-${process.arch}-${folder}`),
-            library,
-            "GLib-2.0",
-        );
+const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
+
+/** Installs a Glitter package that has a GIR file for each of `libraries` in its folder, such as `gir`. */
+const installGlitter = (root: string, version: string, libraries: Record<string, string>): void => {
+    for (const name of ["@gtkx/glitter", GLITTER_PLATFORM]) {
+        const directory = join(root, "node_modules", name);
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version }));
+    }
+
+    for (const [library, folder] of Object.entries(libraries)) {
+        writeProgramGir(join(root, "node_modules", GLITTER_PLATFORM, folder), library, "GLib-2.0");
     }
 };
 
@@ -9988,11 +9993,8 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
-    it("binds Glitter's GIR files before the project's own only under future.v3UseGlitter", async () => {
+    it("binds the GIR files of the installed Glitter before the project's own only with glitter", async () => {
         using directory = createProject();
-        const version = "50.99";
-        const cache = join(directory.path, "cache");
-        const glitterGir = join(cache, "gtkx/glitter", version, `glitter-${version}-linux-${process.arch}-gir`);
         const gir = (nullability: string) => `<?xml version="1.0"?>
              <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
                xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
@@ -10009,47 +10011,39 @@ describe("generated bindings", () => {
                  </function>
                </namespace>
              </repository>`;
-        mkdirSync(glitterGir, { recursive: true });
-        writeFileSync(join(glitterGir, "Program-1.0.gir"), gir(' nullable="1"'));
+        await expect(generateBindings({ cwd: directory.path, config: { glitter: true } })).rejects.toThrow();
+        installGlitter(directory.path, "50.99.0", { "Adw-1": "gir" });
+        writeFileSync(
+            join(directory.path, "node_modules", GLITTER_PLATFORM, "gir/Program-1.0.gir"),
+            gir(' nullable="1"'),
+        );
         writeFileSync(join(directory.path, "Program-1.0.gir"), gir(""));
-        vi.stubEnv("XDG_CACHE_HOME", cache);
-        onTestFinished(() => {
-            vi.unstubAllEnvs();
-        });
-        const generate = (v3UseGlitter: boolean) =>
+        const generate = (config: Pick<Config, "future" | "glitter">) =>
             generateBindings({
                 cwd: directory.path,
-                config: {
-                    libraries: ["Program-1.0"],
-                    girPath: [directory.path],
-                    glitter: { version },
-                    future: { v3UseGlitter },
-                },
+                config: { libraries: ["Program-1.0"], girPath: [directory.path], ...config },
             });
         const source = 'import { setName } from "@gtkx/gi/program"; setName(null);';
 
-        await generate(true);
+        await generate({ glitter: true });
         expect(diagnostics(directory.path, source)).toEqual([]);
-        await generate(false);
+        await generate({ glitter: false, future: { v3UseGlitter: true } });
         expect(diagnostics(directory.path, source)).not.toEqual([]);
+        await generate({ future: { v3UseGlitter: true } });
+        expect(diagnostics(directory.path, source)).toEqual([]);
     });
 
     it("binds the listed libraries that Glitter has from its GIR files, also for projects that list different ones", async () => {
         using directory = createProject();
         const consumer = createNestedProject(join(directory.path, "consumer"));
-        const cache = join(directory.path, "cache");
-        writeGlitterGir(cache, "50.99", "gir", ["Adw-1"]);
-        writeGlitterGir(cache, "50.99", "gtksourceview/share/gir-1.0", ["GtkSource-5"]);
-        writeGlitterGir(cache, "50.99", "vte/share/gir-1.0", ["Vte-3.91"]);
-        writeGlitterGir(cache, "50.99", "gtksourceview-vte/share/gir-1.0", ["GtkSource-5", "Vte-3.91"]);
-        vi.stubEnv("XDG_CACHE_HOME", cache);
-        onTestFinished(() => {
-            vi.unstubAllEnvs();
+        installGlitter(directory.path, "50.99.0", {
+            "Adw-1": "gir",
+            "GtkSource-5": "gtksourceview/share/gir-1.0",
+            "Vte-3.91": "vte/share/gir-1.0",
         });
 
-        const config = { glitter: { version: "50.99" }, future: { v3UseGlitter: true } };
-        await generateBindings({ cwd: directory.path, config: { ...config, libraries: ["GtkSource-5"] } });
-        await generateBindings({ cwd: consumer, config: { ...config, libraries: ["Vte-3.91"] } });
+        await generateBindings({ cwd: directory.path, config: { glitter: true, libraries: ["GtkSource-5"] } });
+        await generateBindings({ cwd: consumer, config: { glitter: true, libraries: ["Vte-3.91"] } });
         const { gi } = resolveStore(directory.path);
         for (const module of ["gtksource", "vte"]) {
             expect(readFileSync(join(gi.linkDir, module, `${module}.d.ts`), "utf8")).toContain("getGlitterName");
@@ -10058,70 +10052,46 @@ describe("generated bindings", () => {
 
     it("binds a library that Glitter has from its GIR files for a project that reaches it through others", async () => {
         using directory = createProject();
-        const cache = join(directory.path, "cache");
-        writeGlitterGir(cache, "50.99", "gir", ["Adw-1"]);
-        writeGlitterGir(cache, "50.99", "gtksourceview/share/gir-1.0", ["GtkSource-5"]);
+        installGlitter(directory.path, "50.99.0", { "Adw-1": "gir", "GtkSource-5": "gtksourceview/share/gir-1.0" });
         writeProgramGir(join(directory.path, "gir"), "Editor-1.0", "Speller-1.0");
         writeProgramGir(join(directory.path, "gir"), "Speller-1.0", "GtkSource-5");
-        vi.stubEnv("XDG_CACHE_HOME", cache);
-        onTestFinished(() => {
-            vi.unstubAllEnvs();
-        });
 
         await generateBindings({
             cwd: directory.path,
-            config: {
-                libraries: ["Editor-1.0"],
-                girPath: ["gir"],
-                glitter: { version: "50.99" },
-                future: { v3UseGlitter: true },
-            },
+            config: { glitter: true, libraries: ["Editor-1.0"], girPath: ["gir"] },
         });
         const { gi } = resolveStore(directory.path);
         expect(readFileSync(join(gi.linkDir, "gtksource/gtksource.d.ts"), "utf8")).toContain("getGlitterName");
     });
 
-    it("shares the store between projects on one release of Glitter, wherever each found it", async () => {
+    it("shares the store only between projects that have the same release of Glitter installed", async () => {
         using directory = createProject();
         const consumer = createNestedProject(join(directory.path, "consumer"));
-        const [cache, movedCache] = [join(directory.path, "cache"), join(directory.path, "moved-cache")];
-        writeGlitterGir(cache, "50.99", "gir", ["Adw-1"]);
-        writeGlitterGir(movedCache, "50.99", "gir", ["Adw-1"]);
-        writeGlitterGir(movedCache, "50.98", "gir", ["Adw-1"]);
-        onTestFinished(() => {
-            vi.unstubAllEnvs();
-        });
+        const generate = (cwd: string, glitter = true) => generateBindings({ cwd, config: { glitter } });
 
-        const generate = (cwd: string, version: string) =>
-            generateBindings({ cwd, config: { glitter: { version }, future: { v3UseGlitter: true } } });
-        vi.stubEnv("XDG_CACHE_HOME", cache);
-        await generate(directory.path, "50.99");
-        vi.stubEnv("XDG_CACHE_HOME", movedCache);
-        await generate(consumer, "50.99");
-        await expect(generate(consumer, "50.98")).rejects.toThrow();
+        installGlitter(directory.path, "50.99.0", { "Adw-1": "gir" });
+        await generate(directory.path);
+        await generate(consumer);
+        installGlitter(consumer, "50.99.0", { "Adw-1": "gir" });
+        await generate(consumer);
+        await expect(generate(consumer, false)).rejects.toThrow();
+
+        installGlitter(consumer, "50.98.0", { "Adw-1": "gir" });
+        await expect(generate(consumer)).rejects.toThrow();
     });
 
-    it("needs a pkg-config that knows GObject Introspection only without future.v3UseGlitter", async () => {
+    it("needs a pkg-config that knows GObject Introspection only without Glitter", async () => {
         using directory = createProject();
-        const version = "50.99";
-        const cache = join(directory.path, "cache");
         const packages = join(directory.path, "pkgconfig");
         const girPath = resolveGirPath(undefined, directory.path);
-        mkdirSync(join(cache, "gtkx/glitter", version, `glitter-${version}-linux-${process.arch}-gir`), {
-            recursive: true,
-        });
+        installGlitter(directory.path, "50.99.0", { "Adw-1": "gir" });
         mkdirSync(packages);
-        vi.stubEnv("XDG_CACHE_HOME", cache);
         vi.stubEnv("PKG_CONFIG_LIBDIR", packages);
         vi.stubEnv("PKG_CONFIG_PATH", "");
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
-        const generate = (v3UseGlitter: boolean) =>
-            generateBindings({
-                cwd: directory.path,
-                config: { girPath, glitter: { version }, future: { v3UseGlitter } },
-            });
+        const generate = (glitter: boolean) => generateBindings({ cwd: directory.path, config: { girPath, glitter } });
 
         await expect(generate(true)).resolves.toMatchObject({ isRegenerated: true });
         await expect(generate(true)).resolves.toMatchObject({ isRegenerated: false });

@@ -21,6 +21,7 @@
     "devDependencies": {
         "@gtkx/cairo": "workspace:*",
         "@gtkx/config": "workspace:*",
+        "@gtkx/glitter": "catalog:",
         "@gtkx/native": "workspace:*",
         "@gtkx/react": "workspace:*",
         "@gtkx/runtime": "workspace:*",

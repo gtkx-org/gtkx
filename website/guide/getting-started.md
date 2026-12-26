@@ -30,7 +30,7 @@ sudo dnf install gtk4 glib2-devel
 ```
 
 ```bash [Debian and Ubuntu]
-sudo apt install libgtk-4-1 libglib2.0-dev-bin xz-utils
+sudo apt install libgtk-4-1 libglib2.0-dev-bin
 ```
 
 ```bash [Arch Linux]
@@ -72,7 +72,7 @@ cd my-app
 npm run dev
 ```
 
-The first run downloads Glitter, about 13 MB, and generates the bindings. The starter uses an Adwaita application window with a counter. Click the button to increase the count. Change its label in `src/app.tsx` and save; the open window should update.
+The first run generates the bindings. The starter uses an Adwaita application window with a counter. Click the button to increase the count. Change its label in `src/app.tsx` and save; the open window should update.
 
 <figure class="result">
     <img class="result-light" src="/figures/guide-getting-started-app-light.png" width="400" height="300" loading="lazy" alt="A window titled My App showing Welcome to GTKX!, Count: 0, and a blue Increment button." />
@@ -131,7 +131,7 @@ To add an app to a package that you already have, install GTKX in it:
 
 ```bash
 npm install @gtkx/react react
-npm install -D @gtkx/cli @gtkx/config @types/react typescript
+npm install -D @gtkx/cli @gtkx/config @gtkx/glitter @types/react typescript
 ```
 
 Set `"type": "module"` in `package.json`, and create `gtkx.config.ts` with the app's ID:

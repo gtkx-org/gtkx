@@ -85,8 +85,8 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * A worker's standard input is `/dev/null`, so code that reads it gets its end instead of waiting.
  *
  * The processes and threads that a test starts, and those they start in turn, inherit
- * the worker's display and session bus. With `future.v3UseGlitter` on in the project's
- * configuration, the workers and the Node.js processes they fork load GTK and libadwaita from Glitter.
+ * the worker's display and session bus. In a project that uses
+ * Glitter, the workers and the Node.js processes they fork load GTK and libadwaita from Glitter.
  *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that

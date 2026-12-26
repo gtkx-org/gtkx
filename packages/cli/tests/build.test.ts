@@ -1,4 +1,5 @@
-import { GLITTER_VERSION, resolveGlitter, resolveGlitterGir } from "@gtkx/utils";
+import { resolveGlitterDirs } from "@gtkx/config/internal";
+import { downloadGlitterGir } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -495,13 +496,15 @@ describe("gtkx build", () => {
     });
 
     it.each([
-        ["the system's GTK", {}],
-        ["Glitter", { v3UseGlitter: true }],
-    ])("opens the libraries a project lists before %s, so gtk4-layer-shell makes layer surfaces", async (_, future) => {
-        using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"], future });
-        project.write(
-            "src/panel.ts",
-            `import * as Gtk from "@gtkx/gi/gtk";
+        ["the system's GTK", false],
+        ["Glitter", true],
+    ])(
+        "opens the libraries a project lists before %s, so gtk4-layer-shell makes layer surfaces",
+        async (_, glitter) => {
+            using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"], glitter });
+            project.write(
+                "src/panel.ts",
+                `import * as Gtk from "@gtkx/gi/gtk";
             import * as LayerShell from "@gtkx/gi/gtk4layershell";
             export const presentPanel = () => {
                 const window = new Gtk.Window();
@@ -512,26 +515,31 @@ describe("gtkx build", () => {
                 window.destroy();
                 return result;
             };`,
-        );
-        project.write(
-            "src/index.ts",
-            `import "@gtkx/gi/gtk";
+            );
+            project.write(
+                "src/index.ts",
+                `import "@gtkx/gi/gtk";
             const { presentPanel } = await import("./panel.ts");
             process.stdout.write(JSON.stringify(presentPanel()));`,
-        );
+            );
 
-        await invoke(["build", "--cwd", project.root]);
-        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
-        try {
-            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
-                timeout: 30_000,
-            });
+            await invoke(["build", "--cwd", project.root]);
+            const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+            try {
+                const { stdout } = await promisify(execFile)(
+                    process.execPath,
+                    [join(project.root, "dist/bundle.mjs")],
+                    {
+                        timeout: 30_000,
+                    },
+                );
 
-            expect(JSON.parse(stdout)).toEqual({ isSupported: true, isLayerWindow: true });
-        } finally {
-            stopDisplay();
-        }
-    });
+                expect(JSON.parse(stdout)).toEqual({ isSupported: true, isLayerWindow: true });
+            } finally {
+                stopDisplay();
+            }
+        },
+    );
 
     it("opens the libraries that each app of a workspace lists, in its order", { timeout: 900_000 }, async () => {
         const libraries = ["Gtk4LayerShell-1.0", "GdkWayland-4.0"];
@@ -1093,12 +1101,16 @@ describe("gtkx build", () => {
         expect((await run("dist-helper/bundle.mjs")).stdout).toBe("beach.png");
     });
 
-    it("runs an app, its workers and its forked children on the Glitter in its output under future.v3UseGlitter", async () => {
+    it.each([
+        ["the installed Glitter", { glitter: true }],
+        ["the downloaded Glitter", { future: { v3UseGlitter: true } }],
+    ])("runs an app, its workers and its forked children on %s, which its output has", async (_, options) => {
         const fileModes = (dir: string) =>
             readdirSync(dir, { recursive: true, encoding: "utf8" })
                 .toSorted()
                 .map((path) => [path, statSync(join(dir, path)).mode]);
-        using project = createProject({ libraries: ["GtkSource-5"], future: { v3UseGlitter: true } });
+        const config = { libraries: ["GtkSource-5"], ...options };
+        using project = createProject(config);
         using moved = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-glitter-"));
         linkWorkspaceBindings(project.root);
         project.write(
@@ -1155,13 +1167,12 @@ describe("gtkx build", () => {
         } finally {
             stopDisplay();
         }
-        expect(fileModes(join(dist, "glitter"))).toEqual(
-            fileModes(await resolveGlitter(GLITTER_VERSION, process.arch, ["GtkSource-5"])),
-        );
+        const [glitter = ""] = await resolveGlitterDirs(config, project.root, process.arch);
+        expect(fileModes(join(dist, "glitter"))).toEqual(fileModes(glitter));
     });
 
     it("ships the native addon and Glitter only with a bundle that loads GTKX, be it only in a lazy module or a worker", async () => {
-        using project = createProject({ future: { v3UseGlitter: true } });
+        using project = createProject({ glitter: true });
         linkWorkspaceBindings(project.root);
         project.write(
             "src/user.ts",
@@ -1209,7 +1220,7 @@ describe("gtkx build", () => {
     it("generates bindings from an installed Glitter and leaves its libraries there under GTKX_GLITTER_PREFIX", async () => {
         using prefix = mkdtempDisposableSync(join(tmpdir(), "gtkx-glitter-prefix-"));
         const girDir = join(prefix.path, "share/gir-1.0");
-        cpSync(await resolveGlitterGir(GLITTER_VERSION), girDir, { recursive: true });
+        cpSync(await downloadGlitterGir(), girDir, { recursive: true });
         writeFileSync(
             join(girDir, "Installed-1.0.gir"),
             `<repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
@@ -1238,7 +1249,7 @@ describe("gtkx build", () => {
 
         expect(await runBundle(project.root, "dist")).toBe("42 string");
         expect(existsSync(join(project.root, "dist/glitter"))).toBe(false);
-        expect(output).not.toContain("v3UseGlitter");
+        expect(output).not.toContain("@gtkx/glitter");
     });
 
     it("bundles the entries of child processes started with fork from a URL or its file path", async () => {

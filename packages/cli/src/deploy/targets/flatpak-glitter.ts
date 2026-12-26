@@ -1,4 +1,4 @@
-import { libraryArchivesFor, resolveGlitterFlatpak } from "@gtkx/utils";
+import { downloadGlitterFlatpak, libraryArchivesFor } from "@gtkx/utils";
 import { cpSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { DeploySettings } from "../types.js";
@@ -26,8 +26,8 @@ const glitterTypelibs = (settings: DeploySettings): string[] =>
 
 /** Copies those modules and their patches beside the manifest in `dir`. */
 const stageGlitterModules = async (settings: DeploySettings, dir: string): Promise<void> => {
-    for (const { version } of settings.glitter) {
-        cpSync(await resolveGlitterFlatpak(version), join(dir, GLITTER_DIRNAME), { recursive: true });
+    for (const { flatpakDir } of settings.glitter) {
+        cpSync(flatpakDir ?? (await downloadGlitterFlatpak()), join(dir, GLITTER_DIRNAME), { recursive: true });
     }
 };
 

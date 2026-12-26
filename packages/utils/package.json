@@ -52,6 +52,14 @@
         "@types/which": "^3.0.5",
         "vitest": "catalog:"
     },
+    "peerDependencies": {
+        "@gtkx/glitter": "^50.38.0"
+    },
+    "peerDependenciesMeta": {
+        "@gtkx/glitter": {
+            "optional": true
+        }
+    },
     "engines": {
         "node": ">=26.7.0"
     }

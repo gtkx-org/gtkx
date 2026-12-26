@@ -2,7 +2,6 @@ import { dataDirs, formatChildProcessError, resolveExecutable } from "@gtkx/util
 import { execFileSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { FutureOptions } from "./config.ts";
 
 /** The name of the directories that libraries install their GIR files in. */
 const GIR_DIRECTORY = "gir-1.0";
@@ -12,16 +11,12 @@ const SYSTEM_TYPELIB_PATHS = ["/usr/lib64/girepository-1.0", "/usr/lib/gireposit
 const searchPath = (value: string | undefined): string[] => (value ?? "").split(":").filter((path) => path.length > 0);
 
 /**
- * The directories that `resolveGirPath` of `@gtkx/codegen` documents. With `future.v3UseGlitter` on, those that
+ * The directories that `resolveGirPath` of `@gtkx/codegen` documents. For a project that `usesGlitter`, those that
  * pkg-config reports are left out when GObject Introspection's development files are not installed.
  *
  * @throws If pkg-config is installed but fails while being queried.
  */
-const resolveGirDirs = (
-    configGirPath: string[] | undefined,
-    root: string,
-    future: FutureOptions | undefined,
-): string[] => {
+const resolveGirDirs = (configGirPath: string[] | undefined, root: string, usesGlitter: boolean): string[] => {
     const paths: string[] = [];
 
     if (configGirPath) {
@@ -33,7 +28,7 @@ const resolveGirDirs = (
     const systemPaths = [
         ...dataDirs().map((dir) => join(dir, GIR_DIRECTORY)),
         SYSTEM_GIR_PATH,
-        ...queryPkgConfigGirDirs(future),
+        ...queryPkgConfigGirDirs(usesGlitter),
     ];
     paths.push(...systemPaths.filter(existsSync));
 
@@ -55,11 +50,7 @@ const resolvePkgConfig = (): string | undefined => {
     }
 };
 
-const queryPkgConfigVariable = (
-    pkgConfig: string,
-    variable: string,
-    future: FutureOptions | undefined,
-): string | undefined => {
+const queryPkgConfigVariable = (pkgConfig: string, variable: string, usesGlitter: boolean): string | undefined => {
     try {
         const output = execFileSync(pkgConfig, [`--variable=${variable}`, "gobject-introspection-1.0"], {
             encoding: "utf8",
@@ -73,7 +64,7 @@ const queryPkgConfigVariable = (
         const { code, status } = error as NodeJS.ErrnoException & Partial<SpawnSyncReturns<string>>;
         const isPackageUnknown = typeof status === "number";
 
-        if (code === "ENOENT" || (isPackageUnknown && future?.v3UseGlitter === true)) {
+        if (code === "ENOENT" || (isPackageUnknown && usesGlitter)) {
             return;
         }
 
@@ -81,15 +72,15 @@ const queryPkgConfigVariable = (
     }
 };
 
-const queryPkgConfigGirDirs = (future: FutureOptions | undefined): string[] => {
+const queryPkgConfigGirDirs = (usesGlitter: boolean): string[] => {
     const pkgConfig = resolvePkgConfig();
 
     if (pkgConfig === undefined) {
         return [];
     }
 
-    const girDir = queryPkgConfigVariable(pkgConfig, "girdir", future);
-    const libDir = queryPkgConfigVariable(pkgConfig, "libdir", future);
+    const girDir = queryPkgConfigVariable(pkgConfig, "girdir", usesGlitter);
+    const libDir = queryPkgConfigVariable(pkgConfig, "libdir", usesGlitter);
 
     return [girDir, libDir === undefined ? undefined : join(libDir, GIR_DIRECTORY)].filter(
         (path): path is string => path !== undefined,
@@ -99,15 +90,16 @@ const queryPkgConfigGirDirs = (future: FutureOptions | undefined): string[] => {
 /**
  * The system directories to search for typelibs, in precedence order: `GI_TYPELIB_PATH`, which GObject Introspection
  * searches first, then the typelibdir pkg-config reports for gobject-introspection-1.0, then
- * `/usr/lib64/girepository-1.0` and `/usr/lib/girepository-1.0`. Duplicates are dropped. With `future.v3UseGlitter` on,
- * the typelibdir is left out when GObject Introspection's development files are not installed.
+ * `/usr/lib64/girepository-1.0` and `/usr/lib/girepository-1.0`. Duplicates are dropped. For a project that
+ * `usesGlitter`, the typelibdir is left out when GObject Introspection's development files are not installed.
  *
  * @throws If pkg-config is installed but fails while being queried.
  */
-const resolveTypelibPath = (future: FutureOptions | undefined): string[] => {
+const resolveTypelibPath = (usesGlitter: boolean): string[] => {
     const envPath = searchPath(process.env.GI_TYPELIB_PATH);
     const pkgConfig = resolvePkgConfig();
-    const typelibDir = pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", future);
+    const typelibDir =
+        pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", usesGlitter);
 
     return [...new Set([...envPath, ...(typelibDir === undefined ? [] : [typelibDir]), ...SYSTEM_TYPELIB_PATHS])];
 };

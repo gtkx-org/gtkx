@@ -15,6 +15,7 @@ import {
     readUninstalledPeers,
     resolveTargetVersion,
 } from "../upgrade/package-manager.js";
+import { findPackagesWithoutGlitter } from "../upgrade/glitter.js";
 import { snapshotUpgradeFiles } from "../upgrade/snapshot.js";
 import { planUpgrade, upgradedPackages, type UpgradePlan } from "../upgrade/specs.js";
 import { installedGtkxPackages, listedGtkxPackages } from "../upgrade/version-skew.js";
@@ -25,9 +26,9 @@ const report = (root: string, plan: UpgradePlan): void => {
     for (const change of plan.changes) {
         const place = `${relative(root, change.file)} ${change.location}`;
         info(
-            change.from === null
-                ? `upgrade: ${place} adds ${change.name} ${change.to}, a peer dependency of a GTKX package`
-                : `upgrade: ${place} ${change.name} ${change.from} -> ${change.to}`,
+            "from" in change
+                ? `upgrade: ${place} ${change.name} ${change.from} -> ${change.to}`
+                : `upgrade: ${place} adds ${change.name} ${change.to}, ${change.reason}`,
         );
     }
 
@@ -159,7 +160,8 @@ const upgrade = defineCommand({
         const version = resolveTargetVersion(releases, args.version, packageManifest.version);
         const publishedVersions = releases.flatMap(({ versions }) => versions);
         const peers = await readUninstalledPeers(installer, names, version);
-        const plan = planUpgrade(workspace, installer, { version, publishedVersions, peers });
+        const withoutGlitter = await findPackagesWithoutGlitter(workspace);
+        const plan = planUpgrade(workspace, installer, { version, publishedVersions, peers, withoutGlitter });
         assertUpgradable(workspace, plan, version);
         info(`upgrade: moving GTKX packages to ${version}`);
         report(workspace.root, plan);

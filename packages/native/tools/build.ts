@@ -1,8 +1,8 @@
-import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GLITTER_LIB_DIR } from "./glitter.ts";
 import { verifyNativeArtifacts } from "./verify-artifacts.ts";
 
 const PORTABLE_ARGS = ["--use-napi-cross", "--target-dir", "target/portable", "--output-dir", "build/portable"];
@@ -20,8 +20,8 @@ const linkVariables = (library: string, directory: string): NodeJS.ProcessEnv =>
 };
 
 // The linker of the cross toolchain cannot read the GLib of a current distribution, so the addon links Glitter's.
-const portableEnvironment = async (): Promise<NodeJS.ProcessEnv> => {
-    const glib = join(await resolveGlitter(GLITTER_VERSION, process.arch), "lib", "glib");
+const portableEnvironment = (): NodeJS.ProcessEnv => {
+    const glib = join(GLITTER_LIB_DIR, "glib");
 
     return {
         ...process.env,
@@ -65,7 +65,7 @@ if (args[0] === "--from-artifacts") {
     copyFileSync(artifacts.javascript, join(process.cwd(), "index.js"));
     copyFileSync(artifacts.declarations, join(process.cwd(), "index.d.ts"));
 } else if (args[0] === "--portable") {
-    buildAddon([...PORTABLE_ARGS, ...args.slice(1)], await portableEnvironment());
+    buildAddon([...PORTABLE_ARGS, ...args.slice(1)], portableEnvironment());
 } else {
     buildAddon(args, process.env);
 }
