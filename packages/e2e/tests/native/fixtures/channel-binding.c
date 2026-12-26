@@ -24,3 +24,9 @@ gtkx_binding_get_data (guint length, GByteArray *data, GError **error)
 
   return TRUE;
 }
+
+gboolean
+g_tls_connection_get_channel_binding_data (guint length, GByteArray *data, GError **error)
+{
+  return gtkx_binding_get_data (length, data, error);
+}
