@@ -1,13 +1,15 @@
 ---
 title: "Subclassing GObject"
-description: "Register native types in TypeScript and render them through JSX."
+description: "Register native types in TypeScript, render them through JSX, and implement virtual functions and interfaces."
 ---
 
 # Subclassing GObject
 
-Use React components to compose your interface. Register a subclass when a native API needs a new type, custom properties, or a virtual-function implementation. For background on the native object system, see the [GObject documentation](https://docs.gtk.org/gobject/concepts.html), and for construction order, disposal and other uncommon cases, [Advanced Subclassing](/guide/subclassing-advanced).
+Use React components to compose your interface. Register a subclass when a native API needs a new type, custom properties, or a virtual-function implementation. The [GObject documentation](https://docs.gtk.org/gobject/concepts.html) explains the native object system.
 
-<span id="custom-layout-callbacks"></span>A container whose only custom behavior is measurement and allocation needs no subclass. Pass a `GtkCustomLayout` through `layoutManager` instead:
+## Custom layout without a subclass {#custom-layout-callbacks}
+
+A container whose only custom behavior is measurement and allocation needs no subclass. Pass a `GtkCustomLayout` through `layoutManager` instead:
 
 ```tsx
 import * as Gtk from "@gtkx/gi/gtk";
@@ -36,9 +38,7 @@ import { GtkCustomLayout, GtkLabel } from "@gtkx/jsx/gtk";
 </AdwBin>;
 ```
 
-`requestMode` returns the child's mode, so GTK passes `measure` the width when it asks for the height. Without it, `forSize` is always `-1`, and a label that wraps gets the height of one line, which cuts it off.
-
-`GtkGrid` and `GtkFixed` keep their own layout manager, so do not give them another.
+`requestMode` lets a child that wraps get its height from its width.
 
 ## Register a class
 
@@ -63,7 +63,7 @@ const TaggedScale = registerClass(TaggedScaleBase, {
 type TaggedScale = InstanceType<typeof TaggedScale>;
 ```
 
-Use the returned class so TypeScript recognizes the registered properties and signals. Register once at module scope, before rendering instances. See the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for registration options.
+Use the returned class so TypeScript recognizes the registered properties and signals. Register once at module scope, before rendering instances. <span id="class-level-setup"></span>The [options of `registerClass`](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions) also set a widget's CSS name (`cssName`) and run native calls during registration (`classInit`).
 
 ## Rendering a registered class
 
@@ -85,21 +85,54 @@ const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
 />;
 ```
 
-The element behaves as its parent type's element does: that of an application subclass runs the application, and that of a window or dialog subclass presents it. It takes its parent type's props and the properties, with their `onNotify…` handlers, and signals the registration declares. When no type it inherits from places widget children, as for a direct `Gtk.Widget` subclass, the element places them as GtkBuilder places a `<child>` of such a class: each widget becomes a child of the instance, in JSX order after the children the class creates itself, for its `vfuncMeasure` and `vfuncSizeAllocate` or its layout manager to lay out.
+The element takes its parent type's props and the properties and signals that the registration declares.
 
-Declared native properties are passed into construction. Construct-only props must remain unchanged while the element is mounted. Omitting a writable prop on a later render restores its ParamSpec default. <span id="initialization-order"></span>Other element props are set only after `vfuncConstructed` returns, so reading them there returns their defaults; see [Construction](/guide/subclassing-advanced#construction).
-
-<span id="elements-that-cannot-be-children"></span>For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals), and add native placement rules through [custom props](/guide/jsx-elements#custom-props).
+<span id="elements-that-cannot-be-children"></span>For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals). Add native placement rules through [custom props](/guide/jsx-elements#custom-props).
 
 ## Properties
 
 Use `declare` for native properties. A JavaScript field would shadow the native accessor, even without an initializer, as in `tag!: string`. Declare read-only and construct-only fields as `readonly`.
 
-<span id="overriding-an-inherited-property"></span><span id="inspecting-a-paramspec"></span><span id="binding-properties"></span>[Advanced Subclassing](/guide/subclassing-advanced#overriding-an-inherited-property) covers redeclaring a parent's property and [holding a JavaScript value](/guide/subclassing-advanced#holding-a-javascript-value), the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) inspecting a ParamSpec, and [Native State](/guide/native-state#binding-properties) binding properties.
+<span id="overriding-an-inherited-property"></span><span id="inspecting-a-paramspec"></span><span id="binding-properties"></span><span id="properties-and-the-hooks"></span>The [`properties` option](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions#properties) describes getters and setters of your own, and inherited properties.
 
-### Properties and the hooks
+### Holding a JavaScript value
 
-`useProperty`, `useSignal` and `useBindSetting` accept registered classes like any other object, typed from their declared properties and signals. See [Native State](/guide/native-state#objects-that-jsx-creates) for passing an instance that JSX created.
+Declare a property with `GObject.paramSpecJsobject` when its value has no GType, such as the array a chart draws. The class's element then takes the value as a prop:
+
+```tsx
+import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
+
+class SparklineBase extends Gtk.Widget {
+    declare values: number[] | null;
+}
+
+const Sparkline = registerClass(SparklineBase, {
+    typeName: "ExampleSparkline",
+    properties: {
+        values: GObject.paramSpecJsobject(
+            "values",
+            null,
+            null,
+            GObject.ParamFlags.READWRITE,
+        ),
+    },
+});
+
+type Sparkline = InstanceType<typeof Sparkline>;
+
+const SparklineElement = createElementComponent<GtkWidgetProps<Sparkline>>(
+    "ExampleSparkline",
+    Sparkline,
+);
+
+const Week = () => <SparklineElement values={[1, 3, 2]} />;
+```
+
+Pass a new array for new data.
 
 ## Declaring signals
 
@@ -120,19 +153,11 @@ class CounterBase extends withSignals(GObject.Object, {
 const Counter = registerClass(CounterBase, { typeName: "ExampleCounter" });
 ```
 
-`registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body.
-
-With [`future.v3ExactHandlerTypes`](/guide/upgrading-to-3), handlers and `emit` take their types from `paramTypes`; without it, annotate the parameters of your handlers. Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
-
-### Default handlers
-
-A class method named `on<SignalName>`, such as `onCycleCompleted` for the `cycle-completed` signal above, becomes the signal's default handler, with `this` bound to the instance; a registered subclass can chain to it with `super.onCycleCompleted()`. When an inherited signal has a generated `vfunc` member, such as `Gtk.Button`'s `vfuncClicked` for `clicked`, override that instead, as in [Subclass virtual methods](#subclass-virtual-methods).
+`registerClass` installs these signals on the new type. <span id="default-handlers"></span>Its [`signals` option](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions#signals) describes default handlers.
 
 ## Overriding virtual functions
 
-### Subclass virtual methods
-
-Implement the generated `vfunc` method with its declared signature. Use `super` to chain to the parent implementation:
+<span id="subclass-virtual-methods"></span>Implement the generated `vfunc` method with its declared signature. Use `super` to chain to the parent implementation:
 
 ```ts
 import * as Gtk from "@gtkx/gi/gtk";
@@ -153,44 +178,101 @@ class PaddedLabel extends Gtk.Label {
 registerClass(PaddedLabel, { typeName: "ExamplePaddedLabel" });
 ```
 
-Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values. A direct `Gtk.Widget` subclass whose height depends on its width must override `vfuncGetRequestMode` beside `vfuncMeasure`, for the reason the [custom layout](#custom-layout-callbacks) sets `requestMode`.
+Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values, and return [whole numbers](/guide/calling-native-apis#passing-integers) where the slot takes an integer. A direct `Gtk.Widget` subclass whose height depends on its width must also override `vfuncGetRequestMode`.
 
-Return whole numbers where the slot takes an integer, as `vfuncMeasure` does. GJS truncates a fractional result silently; GTKX rejects it with an error that names the vfunc, such as `RangeError: PaddedLabel.vfuncMeasure returned a value its native caller cannot take: Value 99.5 is not an integer, int32 expects a whole number`. Round sizes computed from fractional values, such as Pango units divided by `Pango.SCALE`, with `Math.round`, `Math.floor` or `Math.ceil` before returning them. See [Passing integers](/guide/calling-native-apis#passing-integers).
+<span id="slots-with-no-generated-member"></span>When `super` has no member for a slot, such as `vfuncDispose`, chain with [`callParent`](/reference/@gtkx/runtime/functions/callParent).
 
-### Draw with Cairo in `vfuncSnapshot`
+<span id="draw-with-cairo-in-vfuncsnapshot"></span>[Draw in a registered widget](/guide/cairo#draw-in-a-registered-widget) shows a `vfuncSnapshot` that draws with Cairo.
 
-A widget that draws with Cairo from its own `vfuncSnapshot` gets a context from `snapshot.appendCairo(bounds)`. Declare it with `using` so it is released once the method has drawn:
+### Reporting a vfunc error
+
+Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`. An exception from any other vfunc is an [uncaught exception](/guide/error-handling#uncaught-exceptions).
+
+### Asynchronous virtual functions
+
+With [`future.v3AsyncVfuncs`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3asyncvfuncs), one method that returns a promise implements a virtual function that starts an operation, such as `acquire_async`, together with the one that finishes it:
 
 ```ts
-import { type ImageSurface } from "@gtkx/cairo";
-import * as Graphene from "@gtkx/gi/graphene";
-import * as Gtk from "@gtkx/gi/gtk";
+import * as Gio from "@gtkx/gi/gio";
 import { registerClass } from "@gtkx/runtime";
+import { setTimeout } from "node:timers/promises";
 
-class CanvasBase extends Gtk.Widget {
-    surface: ImageSurface | null = null;
-
-    override vfuncSnapshot(snapshot: Gtk.Snapshot): void {
-        using cr = snapshot.appendCairo(
-            new Graphene.Rect().init(0, 0, this.getWidth(), this.getHeight()),
-        );
-        if (this.surface) {
-            cr.setSourceSurface(this.surface, 0, 0);
-            cr.paint();
-        }
+class ServerLockBase extends Gio.Permission {
+    protected override async vfuncAcquireAsync(
+        signal: AbortSignal,
+    ): Promise<boolean> {
+        await setTimeout(10, undefined, { signal });
+        return true;
     }
 }
 
-const Canvas = registerClass(CanvasBase, { typeName: "ExampleCanvas" });
+const ServerLock = registerClass(ServerLockBase, {
+    typeName: "ExampleServerLock",
+});
 ```
 
-Without `using`, a widget that keeps drawing into `surface` grows in memory with every frame until garbage collection; [Release contexts you create](/guide/cairo#release-contexts-you-create) explains why. A `GtkDrawingArea` `drawFunc` needs no call.
+Pass the signal to what the method awaits. It aborts when the caller cancels the operation.
 
-<span id="disposal"></span>`vfuncDispose` may not run for an object GTK disposes after its JavaScript object was collected, so stop timers and other JavaScript-driven work where they start. A callback that refers to `this` on a controller or animation the widget keeps stops the widget from being collected. [Disposal](/guide/subclassing-advanced#disposal) covers both.
+To serve data as a `Gio.InputStream`, implement `vfuncReadAsync` and `vfuncSkip`, as the flag's reference describes.
+
+## Construction
+
+<span id="initialization-order"></span>`vfuncConstructed` runs while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet, and element props are set after it returns. Keep the state that this override needs in native properties or in fields declared with `declare`.
+
+Objects that native code creates never run the JavaScript constructor or its field initializers. Initialize the state that those instances need in `vfuncConstructed`, and chain to the parent.
+
+## Disposal
+
+GTKX skips `vfuncDispose` once the instance's JavaScript object has been collected, which is usual for a widget that React unmounted. Stop timers in `vfuncUnmap` or in an effect cleanup instead.
+
+A widget is never collected while an object it keeps holds a callback that refers to the widget, such as an event controller whose handler calls `this.queueDraw()`. Every instance that React mounts then stays in memory after it unmounts. In a controller's handler, reach the widget through the controller, as in `click.getWidget()`.
+
+## Adding actions
+
+A registered class that builds its own action group, such as a widget with a context menu, adds a table of actions with `addActionEntries`. The callbacks refer to the widget, so insert the group in `vfuncRoot` and remove it in `vfuncUnroot`, or the widget stays in memory:
+
+```ts
+import * as Gio from "@gtkx/gi/gio";
+import * as Gtk from "@gtkx/gi/gtk";
+import { registerClass } from "@gtkx/runtime";
+
+class ChartBase extends Gtk.Widget {
+    depth = 5;
+
+    override vfuncRoot(): void {
+        super.vfuncRoot();
+        const actions = new Gio.SimpleActionGroup();
+        actions.addActionEntries([
+            { name: "zoom-in", activate: () => this.setDepth(this.depth - 1) },
+            {
+                name: "set-depth",
+                parameterType: "i",
+                activate: (_action, depth) =>
+                    this.setDepth(depth?.getInt32() ?? 5),
+            },
+        ]);
+        this.insertActionGroup("chart", actions);
+    }
+
+    override vfuncUnroot(): void {
+        this.insertActionGroup("chart", null);
+        super.vfuncUnroot();
+    }
+
+    setDepth(depth: number): void {
+        this.depth = Math.max(1, depth);
+        this.queueDraw();
+    }
+}
+
+export const Chart = registerClass(ChartBase, { typeName: "ExampleChart" });
+```
+
+A menu item with the action `chart.zoom-in` then activates the first entry.
 
 ## Implementing an interface
 
-List the generated interface value in `implements` and implement its required vfunc methods. The generated `Impl` type checks their signatures:
+List the generated interface in `implements` and implement its required vfuncs as prototype methods, not arrow-function fields. The generated `Impl` type checks their signatures:
 
 ```ts
 import * as Gio from "@gtkx/gi/gio";
@@ -221,20 +303,30 @@ const LevelStore = registerClass(LevelStoreBase, {
 type LevelStore = InstanceType<typeof LevelStore>;
 ```
 
-Write vfuncs as prototype methods, not arrow-function fields.
+The `Impl` type does not check that every required operation has an implementation, and calling one that has none can end the process. [`Gio.ListModel`](https://docs.gtk.org/gio/iface.ListModel.html) also requires change notifications when items change.
 
-Every slot of an `Impl` type is optional, so TypeScript rejects `implements` on a class that fills none of them, such as a `Gtk.Scrollable` widget that only overrides the interface's adjustment and scroll-policy properties; register that class with `implements: [Gtk.Scrollable]` and leave out the `implements` clause.
+Registration adds the interface's public members to instances. Inside the class, declare any added member you call, such as `declare itemsChanged: Gio.ListModel["itemsChanged"];`.
 
-The `Impl` type checks signatures; it does not establish that every required native operation has an implementation, and calling one that has none can end the process. Follow the interface's behavior contract. For this example, [Gio.ListModel](https://docs.gtk.org/gio/iface.ListModel.html) also requires change notifications when items change.
+## Delegating `Gtk.Editable`
 
-Registration adds the interface's public members to instances. Inside the class, declare any added member you call, such as `declare itemsChanged: Gio.ListModel["itemsChanged"];`. Use a base class whose native state agrees with the implementation you provide.
+GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once it exists and `finishDelegate()` before you unparent it. GTKX forwards the interface's properties to the delegate, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
 
-Inside the class, TypeScript does not accept `this` where the interface is expected, because only the registered class has the interface's type. Cast it to that class's instance type, as in `new Gtk.SingleSelection({ model: this as LevelStore })`.
+<<< @/figures/guide/subclassing-search-field.ts [src/search-field.ts]
 
-To connect to or emit the interface's own signals inside the class, declare its signal maps, `__signals__` for `connect` and `on` and `__signalEmit__` for `emit`:
+Release the delegate in `vfuncUnroot`, which runs however the widget leaves its window, rather than in `vfuncDispose`, which GTKX can skip ([Disposal](#disposal)).
 
-<<< @/figures/guide/subclassing-network-monitor.ts [src/offline-monitor.ts]
+## Accessible objects that are not widgets
 
-`Gio.NetworkMonitor` has a prerequisite, `Gio.Initable`. List an interface's prerequisites in `implements` and implement their methods too, unless the class you extend already does.
+A widget that draws its content can expose the parts of it, such as the bars of a chart, to screen readers. Give each part an object of a registered class that implements [`Gtk.Accessible`](https://docs.gtk.org/gtk4/iface.Accessible.html), and return the first one from the widget's `vfuncGetFirstAccessibleChild`:
 
-<span id="class-level-setup"></span><span id="slots-with-no-generated-member"></span><span id="delegating-gtk-editable"></span><span id="reporting-a-vfunc-error"></span><span id="adding-actions"></span><span id="gtkbuilder-and-ui-files"></span>[Advanced Subclassing](/guide/subclassing-advanced) covers class-level setup, slots with no generated member, delegating `Gtk.Editable`, accessible objects that are not widgets, reporting vfunc errors and `.ui` files, and [Actions in a registered class](/guide/actions#actions-in-a-registered-class) covers action groups.
+<<< @/figures/guide/subclassing-bar-chart.tsx [src/visits-chart.tsx]
+
+Implement every method that `Bar` implements: GTK has no default for them, and calling one that is missing ends the process.
+
+Dispose the `Gtk.ATContext` before its object goes away. Otherwise, once a screen reader has read the object, the app exits with an error status when it quits. Call `runDispose()` on every object you drop, as the effect's cleanup does.
+
+[Role queries](/guide/testing#finding-widgets) find these objects in tests with the `as` option.
+
+## GtkBuilder and `.ui` files
+
+Port a `.ui` file or a `Gtk.Template` to JSX rather than loading it. GTKX has no JavaScript `Gtk.BuilderScope`, so a `.ui` file with `<signal>` handlers does not load.

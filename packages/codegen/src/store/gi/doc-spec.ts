@@ -50,6 +50,13 @@ const PROP_NOTES: Map<string, string> = new Map([
             "```",
         ].join("\n"),
     ],
+    [
+        "GtkGLArea:allowed-apis",
+        [
+            "GTK rejects a change with a critical once the area is realized, and the area keeps its context. To switch",
+            "APIs, give the element a React `key` that changes with `allowedApis`, so that React replaces the area.",
+        ].join("\n"),
+    ],
     ["GtkFileChooser:filter", "A `GtkFileChooserNative` keeps its last filter when it is removed or set to `null`."],
     [
         "GtkWindow:title",
