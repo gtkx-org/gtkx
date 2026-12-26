@@ -1,3 +1,32 @@
+## 2.11.0 (2026-12-26)
+
+### 🚀 Features
+
+- Under `v3UseGlitter`, `GtkSource-5`, `Vte-3.91` and `Shumate-1.0` come from Glitter 50.30, whose VTE supports only UTF-8, when `libraries` has them or a library that includes them. `getMarkAttributes()`, `searchGetRegex()`, `getUserShell()`, `getTileFinish()`, `getTileAsync()` and the arguments of `hyperlink-hover-uri-changed` can now be `null` in the types. ([#3265](https://github.com/gtkx-org/gtkx/pull/3265))
+- `v3UseGlitter` now uses Glitter 50.33, whose GIR files correct some types: `GLibUnix.openPipe` and `GLib.unixOpenPipe` take only the flags and return the descriptors, `GLibUnix.signalAddFull` is `signalAdd`, and `GLib.Bytes` loses the instance method `newFromBytes`. The results of `Gdk.Event.getEventSequence`, `GdkPixbuf.PixbufAnimation.getStaticImage`, `Gio.AppInfo.getSupportedTypes`, `lookupCertificateIssuer` and `lookupCertificateForHandleAsync` of `Gio.TlsDatabase`, and `vfuncRead` and `vfuncReadUserValue` of `Gio.SettingsBackend` can now be `null`, and so can the `keys` of `Gio.Settings.vfuncChangeEvent` and the `connection` of `Gio.BusNameLostCallback` and `Gio.BusNameVanishedCallback`. ([#3266](https://github.com/gtkx-org/gtkx/pull/3266))
+- With `v3UseGlitter`, a source Flatpak now builds GTK, libadwaita, Pango and, for an app that uses them, GtkSourceView, VTE and libshumate from their upstream sources with Glitter's patches, as Flathub requires, instead of using Glitter's prebuilt archives. It runs on the GNOME 50 runtime by default. ([#3266](https://github.com/gtkx-org/gtkx/pull/3266))
+
+### 🩹 Fixes
+
+- Changing the `applicationId` or `flags` of a running application, or the `allowedApis` of a realized `GtkGLArea`, no longer logs a critical. The object keeps the value it has, and a warning in development says how to apply the new one. ([#3261](https://github.com/gtkx-org/gtkx/pull/3261))
+- Animating or changing a prop such as `opacity` or a margin no longer writes all of an element's accessible props again, so views that animate many labeled elements spend less time on each frame. ([#3217](https://github.com/gtkx-org/gtkx/pull/3217))
+- One undo in a text buffer takes back an edit together with the text a handler renders for it, such as uppercased input, and one redo brings both back. That text no longer clears the undo history, or blocks undo under `future.v3ControlledRestore`. ([#3222](https://github.com/gtkx-org/gtkx/pull/3222))
+- The API reference now covers edge cases that only the guides described, such as what an unmounted widget keeps running and when a native callback's record stops being valid. ([#3258](https://github.com/gtkx-org/gtkx/pull/3258))
+- `GLibUnix.openPipe` now returns both descriptors of the pipe in a project that uses Glitter. It returned only the first. ([#3257](https://github.com/gtkx-org/gtkx/pull/3257))
+- Elements keep working after a prop that GTK cannot unset is removed or set to `null`, such as the `startupId` of a `GtkWindow` or the `pty` of a `VteTerminal`: the property keeps its last value, and the prop's documentation says so. ([#3228](https://github.com/gtkx-org/gtkx/pull/3228))
+- A changed prop that an element behavior adds to `GMenuItem` now replaces the menu entry, as a changed `label` does. Construct-only props such as the `gicon` of `GEmblemedIcon` now take a changed element inside a fragment, which threw. ([#3253](https://github.com/gtkx-org/gtkx/pull/3253))
+- A widget whose `layoutManager` element is removed gets its own layout manager back and stays laid out. A `GtkPopover` given a `layoutManager`, which GTK does not support, logs a warning in development, and throws under `future.v3ExactPropTypes`. ([#3250](https://github.com/gtkx-org/gtkx/pull/3250))
+- After the pointer moves over an item of a popover menu, `userEvent.keyboard` and the other key helpers wait until GTK has given the item the focus. The item no longer takes the focus back from the one that a key moved it to. ([#3233](https://github.com/gtkx-org/gtkx/pull/3233))
+- The CLI is now type-checked against the types of `hosted-git-info` 10, the version it runs. ([#3223](https://github.com/gtkx-org/gtkx/pull/3223))
+- `gtkx codegen` no longer fails after an upgrade of GTKX in a workspace where several apps set `v3UseGlitter`. ([#3265](https://github.com/gtkx-org/gtkx/pull/3265))
+- Under `v3UseGlitter`, the item of an open submenu stays selected, a closing popover gives the focus back, a list focused before its first size stays where it is, undo works after a paintable is inserted into a text buffer, a text view can be created with only a horizontal adjustment, and `newFromStreamAtScaleAsync()` and `saveToStreamvAsync()` of `GdkPixbuf.Pixbuf` return promises. ([#3268](https://github.com/gtkx-org/gtkx/pull/3268))
+- The compile cache of the `gtkx` command no longer grows without limit: it starts over once it holds 10,000 files. `gtkx cleanup` now also removes a cache that a running `gtkx` command writes to. ([#3262](https://github.com/gtkx-org/gtkx/pull/3262))
+- `userEvent.click` on a menu item whose submenu is open leaves the focus in the submenu, as a real click does, also when no item in it is enabled. ([#3254](https://github.com/gtkx-org/gtkx/pull/3254))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.10.0 (2026-12-25)
 
 ### 🚀 Features
