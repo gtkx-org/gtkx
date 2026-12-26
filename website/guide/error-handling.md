@@ -56,3 +56,25 @@ An error boundary can replace a failed descendant's rendered UI with a fallback.
 A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. It does not catch errors in event handlers or in promises. Catch those in the signal handler or around the awaited operation, then update application state to show the error.
 
 The exception is a rejected promise that a component reads with `use`, which a boundary does catch. If the application exits anyway, see [Troubleshooting](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects).
+
+## Reporting render errors
+
+An error that a boundary catches never becomes an uncaught exception, so `uncaughtExceptionMonitor` does not see it. To report it, pass `onCaughtError` to `createRoot`. `onUncaughtError` receives the render errors that no boundary catches. Both handlers also receive the component stack, which names the components that failed:
+
+```tsx [src/index.tsx]
+import { createRoot } from "@gtkx/react";
+import { App } from "./app.js";
+import { reportError } from "./report-error.js";
+
+createRoot(undefined, {
+    onCaughtError: (error, { componentStack }) => {
+        reportError(error, componentStack);
+    },
+    onUncaughtError: (error, { componentStack }) => {
+        reportError(error, componentStack);
+        throw error;
+    },
+}).render(<App />);
+```
+
+`onUncaughtError` replaces GTKX's own handling, so throw the error again. Otherwise the app closes its windows and exits as if nothing had failed. The error you throw also reaches `uncaughtExceptionMonitor`, so report it in only one of the two.

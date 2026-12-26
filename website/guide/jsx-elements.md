@@ -67,6 +67,48 @@ Handlers don't report what GTKX writes for you. Writing a prop doesn't call that
 
 <span id="content-that-scrolls"></span>Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
 
+## Layout
+
+Containers place widgets, and the props of each widget say how it uses the space it gets. `GtkBox` puts its children in a row, or in a column with a vertical `orientation`:
+
+<<< @/figures/guide/jsx-elements-layout.tsx [src/invite-panel.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-jsx-elements-layout-light.png" width="360" height="260" loading="lazy" alt="A window titled Team with an Invite someone heading, a wide Email address entry beside an Add button, and a Send Invites button in the bottom right corner." />
+    <img class="result-dark" src="/figures/guide-jsx-elements-layout-dark.png" width="360" height="260" loading="lazy" alt="A window titled Team with an Invite someone heading, a wide Email address entry beside an Add button, and a Send Invites button in the bottom right corner." />
+    <figcaption>Captured from the <a href="#layout">layout sample</a> above.</figcaption>
+</figure>
+
+- `spacing` sets the gap between the children of a box, and the `margin…` props the space around one widget.
+- `hexpand` and `vexpand` give a widget the space that is left over.
+- `halign` and `valign` place a widget in its space. By default it fills the space.
+
+GTK's [widget gallery](https://docs.gtk.org/gtk4/visual_index.html#containers) shows the other containers. [Adaptive Layouts](/guide/adaptive-layouts) changes a layout with the size of the window.
+
+## Names for screen readers
+
+A screen reader announces a widget by its text, and a button that shows only an icon by its `tooltipText`. Give a widget with neither, such as a slider or an entry, an `accessibleLabel`:
+
+```tsx
+import { GtkAdjustment, GtkBox, GtkButton, GtkScale } from "@gtkx/jsx/gtk";
+
+export const VolumeControl = () => (
+    <GtkBox spacing={6}>
+        <GtkButton
+            iconName="audio-volume-muted-symbolic"
+            tooltipText="Mute"
+        />
+        <GtkScale
+            hexpand
+            accessibleLabel="Volume"
+            adjustment={<GtkAdjustment upper={100} />}
+        />
+    </GtkBox>
+);
+```
+
+Every widget takes the other [`accessible…` props](/reference/@gtkx/react/index/type-aliases/AccessibleProps) too, such as `accessibleDescription` for a longer explanation. [Tests](/guide/testing#finding-widgets) find widgets by the same names.
+
 ## Event controllers
 
 A widget handles input that none of its signals reports, such as a click, a drag or a scroll on a `GtkDrawingArea`, through event controller elements in its `controllers` prop. This canvas adds a dot where it is clicked and zooms when it is scrolled:

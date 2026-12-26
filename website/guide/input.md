@@ -65,11 +65,19 @@ A `GtkDragSource` in a widget's `controllers` makes the widget draggable, and it
 
 Drag a type of your own for anything that is not text. GTK gives a drop to the innermost widget that accepts its type, and every text field accepts strings. If the rows dragged the ID as a string, a drop on a text field inside a row would insert the ID there, and the row's `onDrop` would never run.
 
-A target for files dragged from a file manager lists `Gdk.FileList`. [Passing a GValue](/guide/calling-native-apis#passing-a-gvalue) covers dragging content whose type GTKX cannot infer.
+[Passing a GValue](/guide/calling-native-apis#passing-a-gvalue) covers dragging content whose type GTKX cannot infer.
 
 An `onMotion` handler must return the action that the target accepts at that position, such as `Gdk.DragAction.MOVE`. A handler that returns nothing refuses the drop, so `onDrop` never runs. To highlight a target under a drag, give it a [`style`](/guide/css) for `&:drop(active)` instead.
 
 GTK's [drag-and-drop overview](https://docs.gtk.org/gtk4/drag-and-drop.html) covers drag icons and actions, and [Testing](/guide/testing#pointer) covers `dragAndDrop`.
+
+### Open files dropped from the file manager
+
+A file manager drags a `Gdk.FileList`, which holds the dropped files as `Gio.File` objects:
+
+<<< @/figures/guide/input-file-drop.tsx [src/drop-area.tsx]
+
+A test drops files with [`userEvent.drop`](/guide/testing#pointer).
 
 ### Drag a widget inside a draggable one
 

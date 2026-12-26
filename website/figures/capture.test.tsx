@@ -13,7 +13,7 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
-import { GtkBox, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkScrolledWindow, GtkTextBuffer, GtkTextView } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { rootElement } from "@gtkx/react";
 import { StoryCatalog, Storybook } from "@gtkx/storybook/explorer";
@@ -24,10 +24,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReactElement, ReactNode } from "react";
 import { afterAll, describe, expect, it } from "vitest";
+import { NoteButton } from "./guide/actions-context-menu.js";
 import { MainMenu } from "./guide/actions-main-menu.js";
 import { Shortcuts } from "./guide/actions-shortcuts.js";
 import { Toolbar } from "./guide/actions-toolbar.js";
 import { EmployeeTable } from "./guide/components-column-view.js";
+import { Tasks as EmptyTasks } from "./guide/components-empty-list.js";
 import { ReadingList } from "./guide/components-large-list.js";
 import { Playlist } from "./guide/components-list-hooks.js";
 import { FolderList } from "./guide/components-native-items.js";
@@ -37,10 +39,12 @@ import { SourceTypePicker } from "./guide/components-drop-down.js";
 import { AppMenu } from "./guide/components-menu-widget.js";
 import { Circle } from "./guide/cairo-circle.js";
 import { NameGrid } from "./guide/components-grid.js";
+import { InvitePanel } from "./guide/jsx-elements-layout.js";
 import { ShoppingList } from "./guide/jsx-elements-text-tags.js";
 import { ColorArea } from "./guide/opengl-color-area.js";
 import { AccentOverride } from "./guide/css-accent.js";
 import { DueLabel } from "./guide/css-overdue.js";
+import { VolumeSlider } from "./guide/css-slider.js";
 import { PreferencesForm } from "./guide/forms-preferences.js";
 import { Greeting } from "./guide/internationalization-greeting.js";
 import { App as StarterApp } from "./guide/getting-started-app.js";
@@ -53,6 +57,7 @@ import { MainWindow } from "./guide/native-state-breakpoint.js";
 import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
 import { MemberAvatar } from "./guide/modals-tooltip.js";
+import { EditorWindow } from "./guide/modals-unsaved-changes.js";
 import { App as DrawerApp } from "./guide/navigation-drawer.js";
 import { Cards } from "./guide/navigation-modal.js";
 import { Mail as SplitMail } from "./guide/navigation-split-view.js";
@@ -745,6 +750,12 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         </SampleWindow>,
     ],
     [
+        "guide-components-empty-list",
+        <SampleWindow title="Tasks" height={380}>
+            <EmptyTasks tasks={[]} />
+        </SampleWindow>,
+    ],
+    [
         "guide-components-column-view",
         <SampleWindow title="ColumnView">
             <EmployeeTable />
@@ -881,6 +892,12 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         </SampleWindow>,
     ],
     [
+        "guide-jsx-elements-layout",
+        <SampleWindow title="Team">
+            <InvitePanel />
+        </SampleWindow>,
+    ],
+    [
         "guide-jsx-elements-text-tags",
         <SampleWindow title="GtkTextView" height={200}>
             <ShoppingList />
@@ -899,6 +916,18 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         </SampleWindow>,
     ],
     [
+        "guide-css-slider",
+        <SampleWindow title="CSS" height={200}>
+            <VolumeSlider />
+        </SampleWindow>,
+        {
+            prepare: async () => {
+                const slider = await screen.findByRole(Gtk.AccessibleRole.SLIDER);
+                slider.setStateFlags(Gtk.StateFlags.PRELIGHT, false);
+            },
+        },
+    ],
+    [
         "guide-cairo-circle",
         <SampleWindow title="Cairo">
             <Circle />
@@ -909,6 +938,24 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         <SampleWindow title="Lists" width={480} height={360}>
             <RenameDialog onResponse={() => {}} />
         </SampleWindow>,
+    ],
+    [
+        "guide-modals-unsaved-changes",
+        <AdwApplication>
+            <EditorWindow isModified onSave={() => {}} onClose={() => {}}>
+                <GtkTextView
+                    leftMargin={12}
+                    topMargin={12}
+                    buffer={<GtkTextBuffer>Milk, bread and apples</GtkTextBuffer>}
+                />
+            </EditorWindow>
+        </AdwApplication>,
+        {
+            prepare: async () => {
+                await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Close" }));
+                await screen.findByText("Save Changes?");
+            },
+        },
     ],
     [
         "guide-modals-tooltip",
@@ -931,6 +978,31 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
             prepare: async () => {
                 await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Main Menu" }));
                 await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "About Notes" });
+            },
+        },
+    ],
+    [
+        "guide-actions-context-menu",
+        <SampleWindow
+            title="Notes"
+            actions={
+                <>
+                    <GSimpleAction name="rename" />
+                    <GSimpleAction name="delete" />
+                </>
+            }
+        >
+            <GtkBox halign={Gtk.Align.CENTER} valign={Gtk.Align.START} marginTop={24}>
+                <NoteButton title="Shopping" onOpen={() => {}} />
+            </GtkBox>
+        </SampleWindow>,
+        {
+            prepare: async () => {
+                await userEvent.pointer(
+                    screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Shopping" }),
+                    "[MouseRight]",
+                );
+                await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Delete" });
             },
         },
     ],

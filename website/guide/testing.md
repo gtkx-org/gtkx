@@ -135,6 +135,28 @@ await render(<App />, { container: rootElement });
 
 For hooks, use `renderHook` and assert on `result.current`.
 
+### Context providers
+
+A component that reads a context needs its provider in the test too. Pass a component that renders the providers as `wrapper`:
+
+```tsx
+import { ToastProvider } from "@gtkx/components";
+import { render } from "@gtkx/testing";
+import type { ReactNode } from "react";
+import { ProfileMenu } from "../src/profile-menu.js";
+import { UserContext } from "../src/user-context.js";
+
+const Providers = ({ children }: { children: ReactNode }) => (
+    <UserContext value={{ name: "Ada" }}>
+        <ToastProvider>{children}</ToastProvider>
+    </UserContext>
+);
+
+await render(<ProfileMenu />, { wrapper: Providers });
+```
+
+`rerender` keeps the wrapper, and `renderHook` takes the same option.
+
 <span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop.
 
 <span id="command-line-launches"></span>To test an app that reads arguments, see [Command-line launches](/guide/advanced-testing#command-line-launches).
@@ -199,6 +221,34 @@ expect(await screen.findByText("December")).toBeVisible();
 `fireEvent(object, signalName, ...args)` emits a GObject signal directly. Await its promise so the resulting React updates finish before asserting. Use it when testing a signal handler or a tree without a visible window. Wrap state changes made outside these helpers in `act`.
 
 <span id="notifications"></span><span id="fake-timers"></span>For asynchronous assertions, use `waitFor`; for a widget leaving the tree, use `waitForElementToBeRemoved`. Under Vitest's fake timers, see [Fake timers](/guide/advanced-testing#fake-timers).
+
+### Native dialogs
+
+Queries find a dialog that the app renders, such as an `AdwAlertDialog`, like any other widget. The file chooser of a [`Gtk.FileDialog`](/guide/calling-native-apis#awaiting-async-operations) shows the files of the machine that runs the test instead. Mock the method that opens it, and return the file that the user would pick:
+
+```tsx
+import * as Gio from "@gtkx/gi/gio";
+import * as Gtk from "@gtkx/gi/gtk";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { expect, it, vi } from "vitest";
+import { OpenButton } from "../src/open-button.js";
+
+it("opens the file that the user picks", async () => {
+    const file = Gio.File.newForPath("/notes/groceries.md");
+    const open = vi
+        .spyOn(Gtk.FileDialog.prototype, "open")
+        .mockResolvedValue(file);
+    const onFile = vi.fn();
+
+    await render(<OpenButton onFile={onFile} />);
+    await userEvent.click(
+        screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open" }),
+    );
+
+    await waitFor(() => expect(onFile).toHaveBeenCalledWith(file));
+    open.mockRestore();
+});
+```
 
 ## Assertions and debugging
 
