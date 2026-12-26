@@ -197,7 +197,7 @@ const EXPECTED_ANCESTORS: Record<string, string[]> = {
 const UNRESETTABLE_PROPS: Record<string, string[]> = {
     AdwAboutWindow: ["title"],
     AdwPreferencesWindow: ["title"],
-    GApplication: ["actionGroup", "applicationId"],
+    GApplication: ["actionGroup"],
     GtkCellRendererPixbuf: ["pixbufExpanderClosed", "pixbufExpanderOpen"],
     GtkCellRendererText: ["language"],
     GtkComboBox: ["entryTextColumn", "idColumn"],
@@ -208,6 +208,16 @@ const UNRESETTABLE_PROPS: Record<string, string[]> = {
     GtkWindow: ["startupId"],
     VteTerminal: ["contextMenu", "pty"],
     WebKitPrintOperation: ["pageSetup", "printSettings"],
+};
+
+/**
+ * Props that a library takes only until it registers an application or realizes a widget, and refuses with a critical
+ * afterwards, keyed by GLib type name. Elements then leave them unwritten, so the object keeps the value it has.
+ * Subtypes inherit an entry.
+ */
+const SETUP_PROPS: Record<string, string[]> = {
+    GApplication: ["actionGroup", "applicationId", "flags", "version"],
+    GtkGLArea: ["allowedApis", "useEs"],
 };
 
 /**
@@ -858,6 +868,7 @@ export {
     SELF_FILLED_PROPS,
     SELF_TYPED_PROPS,
     SET_PROPS,
+    SETUP_PROPS,
     SHORTHAND_PROPS,
     SIBLING_NAME_PROPS,
     UNRESETTABLE_PROPS,
