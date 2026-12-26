@@ -33,7 +33,7 @@ If drawing data changes in place, such as an `ImageSurface` that event handlers 
 
 ## Draw in a registered widget
 
-A [registered widget class](/guide/subclassing) that draws in its own `vfuncSnapshot` gets a context from `snapshot.appendCairo(bounds)`. Declare it with [`using`](#release-contexts-you-create), so that it is released once the method has drawn:
+A [registered widget class](/guide/subclassing) that draws in its own `vfuncSnapshot` gets a context from `snapshot.appendCairo(bounds)`. Declare it with [`using`](/reference/@gtkx/cairo/classes/Context#dispose), so that it is released once the method has drawn:
 
 ```ts
 import { type ImageSurface } from "@gtkx/cairo";
@@ -152,11 +152,7 @@ const writeSwatch = (path: string): void => {
 };
 ```
 
-## Release contexts you create
-
-Declare a context you create with [`using`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using), in a function outside the component, as `writeSwatch` above does. Inside a component or hook, the React Compiler turns the declaration into a `const`, which releases nothing.
-
-Until a context is released it holds its surface, and a widget that creates one for each frame can grow to gigabytes.
+<span id="release-contexts-you-create"></span>Declare a context you create with [`using`](/reference/@gtkx/cairo/classes/Context#dispose), which releases it, in a function outside the component, as `writeSwatch` does.
 
 ## Write pixels
 

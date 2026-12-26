@@ -1,6 +1,6 @@
 ---
 title: "Application Lifecycle"
-description: "Start the application from the entry point, know when it ends, start it again, end pending work, handle termination signals, and run an application without React."
+description: "Start the application from the entry point, know when it ends, end pending work, and handle termination signals."
 ---
 
 # Application Lifecycle
@@ -51,39 +51,7 @@ A component outside the application element mounts in every launch, even a secon
 
 <span id="command-line-apps"></span><span id="commands-without-a-display"></span>To read the arguments of a launch, declare options or run a command without a window, see [Command-Line Apps](/guide/command-line).
 
-### Work without a window
-
-D-Bus activation and autostart start an app without activating it, so its windows wait until something asks for them. Render the components that have to run in such a launch in `startupChildren`:
-
-```tsx [src/app.tsx]
-import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-import { useApplication } from "@gtkx/react";
-import { useEffect } from "react";
-
-const BackgroundSync = () => {
-    const application = useApplication();
-
-    useEffect(() => {
-        application.hold();
-        const timer = setInterval(() => console.log("Syncing"), 60_000);
-
-        return () => {
-            clearInterval(timer);
-            application.release();
-        };
-    }, [application]);
-
-    return null;
-};
-
-export const App = () => (
-    <AdwApplication startupChildren={<BackgroundSync />}>
-        <AdwApplicationWindow title="Notes" />
-    </AdwApplication>
-);
-```
-
-The hold keeps the app running while it has no window. Each `hold()` needs one `release()`.
+<span id="running-without-react"></span><span id="keeping-a-helper-process-alive"></span>An app that uses the generated bindings without React has no application element. It constructs the application and awaits its `runAsync()`, whose documentation in your editor and in the [`gtkx docs`](/guide/cli#gtkx-docs) pages has an example.
 
 ### When the app ends
 
@@ -93,20 +61,9 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 - `quit()` from `@gtkx/react` ends the app, even while something holds it.
 - A first render that shows no window ends the app at once. An app that waits for saved data must render its window first and show a placeholder inside it; see [Restoring state](/guide/navigation-state#restoring-state) for React Navigation's state persistence.
 
-### Starting the app again
+<span id="work-without-a-window"></span>D-Bus activation and autostart start an app without opening its windows. An app that has work to do in such a launch renders it in the `startupChildren` of its application element, and holds the application while the work lasts.
 
-Some changes, such as another language, take effect only in a new process. `relaunch()` from `@gtkx/react` quits the app and starts it again:
-
-```tsx
-import { GtkButton } from "@gtkx/jsx/gtk";
-import { relaunch } from "@gtkx/react";
-
-export const RestartButton = () => (
-    <GtkButton label="Restart Now" onClicked={relaunch} />
-);
-```
-
-The new start waits for the process to end, so [work that is still pending](#ending-work-on-unmount) delays it.
+<span id="starting-the-app-again"></span>To apply a change that needs a new process, such as another language, call [`relaunch()`](/reference/@gtkx/react/index/functions/relaunch). It quits the app and starts it again.
 
 ## Ending work on unmount
 
@@ -142,8 +99,6 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 };
 ```
 
-`gtkx dev` prints a warning when pending work keeps the process running after the application quits.
-
 ### Cleanups while the app quits
 
 Save state synchronously in a cleanup. A termination signal ends the process as soon as the tree is unmounted, so asynchronous work that a cleanup starts is lost. An [uncaught exception](/guide/error-handling#uncaught-exceptions) ends the process without running the cleanups.
@@ -152,7 +107,7 @@ Save state synchronously in a cleanup. A termination signal ends the process as 
 
 ## Handling termination signals
 
-GTKX handles `SIGINT`, `SIGTERM` and `SIGHUP`: it quits the application, unmounts the tree, then ends the process with that signal. To do something else first, listen with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events), not `GLibUnix.signalAdd`. A listener you add takes over, so finish your cleanup and call `quit()`:
+GTKX handles `SIGINT`, `SIGTERM` and `SIGHUP`: it quits the application, unmounts the tree, then ends the process with that signal. To do something else first, listen with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events). A listener you add takes over, so finish your cleanup and call `quit()`:
 
 ```tsx
 import { quit } from "@gtkx/react";
@@ -175,30 +130,3 @@ export const useQuitOnSignals = (save: () => void): void => {
     }, [save]);
 };
 ```
-
-## Running without React
-
-In an app that uses the generated bindings without React, construct the application and run it with `runAsync()`, as a GJS app calls `run()`:
-
-```ts [src/index.ts]
-import * as Gtk from "@gtkx/gi/gtk";
-import process from "node:process";
-
-const application = new Gtk.Application({
-    applicationId: "com.example.Notes",
-});
-
-application.on("activate", () => {
-    const window =
-        application.getActiveWindow() ??
-        new Gtk.ApplicationWindow({ application, title: "Notes" });
-    window.present();
-});
-
-process.exitCode = await application.runAsync([
-    "notes",
-    ...process.argv.slice(2),
-]);
-```
-
-<span id="keeping-a-helper-process-alive"></span>The documentation of `runAsync` in your editor and in [`gtkx docs`](/guide/cli#gtkx-docs) pages says when a run ends and what a second run does.

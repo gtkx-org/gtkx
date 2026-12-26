@@ -9,7 +9,7 @@ Read [Calling Native APIs](/guide/calling-native-apis) first: it covers the valu
 
 ## GTypes
 
-A generated enumeration, flags type or error domain that is registered with GObject carries its GType as `__type__`, as classes do. Pass the object itself to a method, and its `__type__` to a JSX prop:
+A generated enumeration, flags type or error domain that is registered with GObject carries its GType as `__type__`, as classes do. Pass the object itself where a method or a JSX prop takes a GType:
 
 ```tsx
 import * as GObject from "@gtkx/gi/gobject";
@@ -17,10 +17,10 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { AdwEnumListModel } from "@gtkx/jsx/adw";
 
 const isEnum = GObject.typeIsA(Gtk.SortType, GObject.TYPE_ENUM);
-const orders = <AdwEnumListModel enumType={Gtk.SortType.__type__} />;
+const orders = <AdwEnumListModel enumType={Gtk.SortType} />;
 ```
 
-Use `__type__` rather than `GObject.typeFromName`, which finds a type only once something has registered it.
+Without [`future.v3WiderPropTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3widerproptypes), a JSX prop takes only the `__type__`, as in `enumType={Gtk.SortType.__type__}`. Don't look the type up with `GObject.typeFromName`, which finds a type only once something has registered it.
 
 ## GValues
 

@@ -39,7 +39,7 @@ The library's documentation, such as GLib's [`GKeyFileError`](https://docs.gtk.o
 
 ## Values of the wrong type
 
-A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number its type cannot hold, such as a fraction for an integer. Property writes follow the same rule: a number outside the property's range throws, and the property keeps its value.
+A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number that [its type cannot hold](/guide/calling-native-apis#passing-integers). A number outside a property's own range does not always throw, because an assignment calls the property's setter method when it has one: `widget.opacity = 5` sets 1.
 
 ## GLib criticals and warnings
 

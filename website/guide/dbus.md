@@ -26,8 +26,6 @@ export const COUNTER_XML = `<node>
 </node>`;
 ```
 
-Arguments unpack as [`deepUnpack()`](/guide/calling-native-apis#gvariant-values) unpacks them.
-
 ## Consuming a service
 
 `Gio.createDBusProxy` resolves with a proxy that has the interface's methods and properties. [`useProperty`](/guide/native-state#following-a-property) follows a property in a component:
@@ -50,20 +48,26 @@ const createCounter = async () =>
 
 const counterPromise = createCounter();
 
-export const CounterButton = () => {
+type CounterButtonProps = {
+    onError: (error: unknown) => void;
+};
+
+export const CounterButton = ({ onError }: CounterButtonProps) => {
     const counter = use(counterPromise);
     const value = useProperty(counter, "Value");
 
     return (
         <GtkButton
             label={`Count: ${value ?? "unknown"}`}
-            onClicked={() => counter.Increment(1, { timeoutMsec: 5_000 })}
+            onClicked={() =>
+                counter.Increment(1, { timeoutMsec: 5_000 }).catch(onError)
+            }
         />
     );
 };
 ```
 
-Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy. A failed call rejects with a [`GLib.Error`](/guide/error-handling#matching-errors-by-domain-and-code).
+Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy. A call fails while the service is not running, for example. It then rejects with a [`GLib.Error`](/guide/error-handling#matching-errors-by-domain-and-code), and a rejection that nothing handles [ends the app](/guide/error-handling#uncaught-exceptions).
 
 Each D-Bus signal arrives as the detailed signal `g-signal::<name>`:
 
@@ -73,8 +77,6 @@ useSignal(counter, "g-signal::Changed", (_sender, _signal, parameters) => {
     onChanged(value);
 });
 ```
-
-A proxy can be created while the name has no owner. Its properties are then `null` and calls fail; `notify::g-name-owner` reports the change.
 
 ## Calling D-Bus directly
 
@@ -174,11 +176,11 @@ export const exportCounter = (
 
 To export such an object while a component is mounted, call `exportCounter` from an effect and dispose the export in the cleanup.
 
-<span id="the-caller-and-file-descriptors"></span><span id="signals-to-one-client"></span>The documentation of `Gio.exportDBusObject` and `Gio.DBusImplementation`, which your editor and [`gtkx docs`](/guide/cli#gtkx-docs) show, covers the caller, file descriptors and signals to one client.
+<span id="the-caller-and-file-descriptors"></span><span id="signals-to-one-client"></span>The documentation of `Gio.exportDBusObject` and `Gio.DBusImplementation`, which your editor shows, covers <span id="errors"></span>error names, the caller, file descriptors and signals to one client.
 
 ### When D-Bus starts the app
 
-With [`deploy.isDbusActivatable`](/guide/advanced-packaging#desktop-actions), a call to the app's bus name launches the app without opening its windows. Render the component that exports the object in [`startupChildren`](/guide/application-lifecycle#work-without-a-window), so that the object exists in every launch.
+With [`deploy.isDbusActivatable`](/guide/advanced-packaging#desktop-actions), a call to the app's bus name launches the app without opening its windows. Render the component that exports the object in [`startupChildren`](/guide/application-lifecycle#when-the-app-ends), so that the object exists in every launch.
 
 The call that launches the app still fails with `UnknownMethod`, because it arrives before the application starts. If the object must answer that call, as a GNOME Shell search provider must, export it on the session bus from the first effect of a component beside the application element:
 
@@ -232,23 +234,6 @@ Gio.busOwnName(
 ```
 
 The last handler runs when the service loses the name or cannot get it, and lets the process end.
-
-### Errors
-
-Throw `Gio.DBusError.newForDbusError(name, message)` to reply with an error name of your own:
-
-```ts
-Increment(step) {
-    if (step === 0) {
-        throw Gio.DBusError.newForDbusError(
-            "com.example.Counter.Error.ZeroStep",
-            "The step must not be zero",
-        );
-    }
-    value += step;
-    return value;
-},
-```
 
 ### Objects that come and go
 

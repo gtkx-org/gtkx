@@ -19,8 +19,6 @@ Import the file without a query wherever a hook needs it. GTKX compiles and bund
 import schema from "../data/com.example.Notes.gschema.xml";
 ```
 
-A schema without a `path` attribute is relocatable: its import has an `at(path)` method, and each path keeps its own values. Pass what `at` returns wherever a schema is expected.
-
 [Translate settings schemas](/guide/internationalization#translate-settings-schemas) covers the schema text, and [Test data and settings](/guide/testing#test-data-and-settings) how tests start from the defaults.
 
 ## The settings instance
@@ -42,7 +40,7 @@ export const App = () => (
 );
 ```
 
-`useSetting` and `useBindSetting` find the instance by the schema they are given. If your app reads several schemas, or several paths of a relocatable one, nest a provider for each.
+`useSetting` and `useBindSetting` find the instance by the schema they are given. If your app reads several schemas, nest a provider for each.
 
 <span id="saving-on-confirmation"></span>The provider's [`ref`](/reference/@gtkx/react/index/type-aliases/SettingsProviderProps#ref) receives the instance, for example to hold changes back until the user confirms a dialog.
 
@@ -52,9 +50,7 @@ export const App = () => (
 
 <<< @/figures/guide/settings/src/components/dark-style-row.tsx [src/components/dark-style-row.tsx]
 
-`scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`. A key the schema does not declare fails `tsc`, and so does a value of the wrong type.
-
-Like a `useState` setter, the setter also takes a function of the stored value, such as `(tags) => [...tags, "ideas"]`.
+`scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`.
 
 ## Binding a key to a property
 
@@ -91,8 +87,6 @@ export const Window = () => {
 Code outside a component, such as a timer that refreshes data or a [command without a display](/guide/command-line#commands-without-a-display), uses `readSetting` and `writeSetting` from `@gtkx/react/settings`. They check key names and value types as the hooks do, need no provider, and importing them opens no display:
 
 <<< @/figures/guide/settings/src/toggle-dark-style.ts [src/toggle-dark-style.ts]
-
-A write may reach the disk after the call returns, so a command that ends right after a write must call [`Gio.Settings.sync()`](https://docs.gtk.org/gio/type_func.Settings.sync.html) first.
 
 ## System schemas
 

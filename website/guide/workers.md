@@ -69,33 +69,7 @@ The URL must appear directly inside `fork(...)`, or inside `fileURLToPath(...)` 
 
 A child is a separate process with its own event loop, so it can import GTKX itself, for example to run a GStreamer pipeline away from the application's main loop, which a worker cannot do. It shares no memory with the app, so exchange plain data with `process.send()` in the child and `child.on("message")` in the app.
 
-For a service that keeps running after the app exits, detach the child and close the channel that `fork` opens to it:
-
-```ts
-import { fork } from "node:child_process";
-
-const service = fork(new URL("./service.ts", import.meta.url), {
-    detached: true,
-    stdio: ["ignore", "inherit", "inherit", "ipc"],
-});
-service.disconnect();
-service.unref();
-```
-
-To collect what a child prints, as `execFile` does, pipe its standard output:
-
-```ts
-import { fork } from "node:child_process";
-import { text } from "node:stream/consumers";
-
-const report = fork(new URL("./report.ts", import.meta.url), {
-    stdio: ["ignore", "pipe", "inherit", "ipc"],
-});
-
-if (report.stdout !== null) {
-    showReport(await text(report.stdout));
-}
-```
+`fork` takes [Node's options](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options), such as `detached` for a service that outlives the app and `stdio` to read what the child prints.
 
 ## Standalone workers that own GTKX
 
@@ -124,34 +98,11 @@ Terminating a worker with live native work or registrations is unsupported.
 
 ## Callbacks from other threads
 
-Some libraries call back from threads of their own. GStreamer, for example, calls pad probes and bus sync handlers from its streaming threads, and emits signals such as `new-sample` on `appsink` there. GTKX runs such a handler on the main thread while the calling thread waits, so the library receives its return value.
+Some libraries call back from threads of their own. GStreamer, for example, calls pad probes and bus sync handlers from its streaming threads, and emits signals such as `new-sample` on `appsink` and `about-to-finish` on `playbin` there. GTKX runs such a handler on the main thread while the calling thread waits, so the library receives its return value.
 
 The calling thread also waits while the main thread runs other JavaScript, so keep such handlers short, and avoid long synchronous work on the main thread while a stream plays. A handler must not wait for the thread that called it, as a pad probe that sets its own pipeline's state to `NULL` would.
 
 When the main thread stays inside one native call for about 100 ms while such a call waits, GTKX skips the call and logs a warning, because that native call may itself be waiting for the calling thread. The library then carries on as if the handler did nothing. Stopping a pipeline is the common case: clear a bus sync handler with `bus.setSyncHandler(null)` before `pipeline.setState(Gst.State.NULL)`, or the state change takes about 100 ms longer for each streaming thread.
-
-Gapless playback depends on such a handler. Set the next track's URI from `about-to-finish`, and `playbin` or `playbin3` switches to it without a gap. No GIR file describes these elements, so name the signal with [`GObject.undeclared`](/guide/native-state#names-no-gir-declares):
-
-```ts
-import * as GObject from "@gtkx/gi/gobject";
-import * as Gst from "@gtkx/gi/gst";
-
-const tracks = [
-    "file:///music/01.ogg",
-    "file:///music/02.ogg",
-    "file:///music/03.ogg",
-];
-const player = Gst.ElementFactory.make("playbin", "player");
-if (player === null)
-    throw new Error("GStreamer's playbin element is not installed");
-
-player.on(GObject.undeclared("about-to-finish"), () => {
-    const next = tracks.shift();
-    if (next !== undefined) player.setProperty("uri", next);
-});
-player.setProperty("uri", tracks.shift() ?? null);
-player.setState(Gst.State.PLAYING);
-```
 
 ## Keeping a helper process alive
 

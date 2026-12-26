@@ -38,8 +38,6 @@ import { GtkCustomLayout, GtkLabel } from "@gtkx/jsx/gtk";
 </AdwBin>;
 ```
 
-`requestMode` lets a child that wraps get its height from its width.
-
 ## Register a class
 
 Extend a generated GI class and pass the class declaration to `registerClass`. Choose an application-specific `typeName`; native type names share a process-wide namespace.
@@ -63,7 +61,9 @@ const TaggedScale = registerClass(TaggedScaleBase, {
 type TaggedScale = InstanceType<typeof TaggedScale>;
 ```
 
-Use the returned class so TypeScript recognizes the registered properties and signals. Register once at module scope, before rendering instances. <span id="class-level-setup"></span>The [options of `registerClass`](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions) also set a widget's CSS name (`cssName`) and run native calls during registration (`classInit`).
+Use the returned class so TypeScript recognizes the registered properties and signals. Register once at module scope, before rendering instances.
+
+<span id="declaring-signals"></span><span id="default-handlers"></span>Declare signals with the [`signals` option](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions#signals), or with [`withSignals`](/reference/@gtkx/runtime/functions/withSignals) when the class emits them itself. <span id="class-level-setup"></span>The [options of `registerClass`](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions) also set a widget's CSS name (`cssName`) and run native calls during registration (`classInit`).
 
 ## Rendering a registered class
 
@@ -93,67 +93,7 @@ The element takes its parent type's props and the properties and signals that th
 
 Use `declare` for native properties. A JavaScript field would shadow the native accessor, even without an initializer, as in `tag!: string`. Declare read-only and construct-only fields as `readonly`.
 
-<span id="overriding-an-inherited-property"></span><span id="inspecting-a-paramspec"></span><span id="binding-properties"></span><span id="properties-and-the-hooks"></span>The [`properties` option](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions#properties) describes getters and setters of your own, and inherited properties.
-
-### Holding a JavaScript value
-
-Declare a property with `GObject.paramSpecJsobject` when its value has no GType, such as the array a chart draws. The class's element then takes the value as a prop:
-
-```tsx
-import * as GObject from "@gtkx/gi/gobject";
-import * as Gtk from "@gtkx/gi/gtk";
-import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
-import { createElementComponent } from "@gtkx/react";
-import { registerClass } from "@gtkx/runtime";
-
-class SparklineBase extends Gtk.Widget {
-    declare values: number[] | null;
-}
-
-const Sparkline = registerClass(SparklineBase, {
-    typeName: "ExampleSparkline",
-    properties: {
-        values: GObject.paramSpecJsobject(
-            "values",
-            null,
-            null,
-            GObject.ParamFlags.READWRITE,
-        ),
-    },
-});
-
-type Sparkline = InstanceType<typeof Sparkline>;
-
-const SparklineElement = createElementComponent<GtkWidgetProps<Sparkline>>(
-    "ExampleSparkline",
-    Sparkline,
-);
-
-const Week = () => <SparklineElement values={[1, 3, 2]} />;
-```
-
-Pass a new array for new data.
-
-## Declaring signals
-
-Declare custom signals with `withSignals` when the class emits or connects to them itself:
-
-```ts
-import * as GObject from "@gtkx/gi/gobject";
-import { registerClass, withSignals } from "@gtkx/runtime";
-
-class CounterBase extends withSignals(GObject.Object, {
-    "cycle-completed": { paramTypes: [GObject.TYPE_INT] },
-}) {
-    complete(cycles: number): void {
-        this.emit("cycle-completed", cycles);
-    }
-}
-
-const Counter = registerClass(CounterBase, { typeName: "ExampleCounter" });
-```
-
-`registerClass` installs these signals on the new type. <span id="default-handlers"></span>Its [`signals` option](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions#signals) describes default handlers.
+<span id="overriding-an-inherited-property"></span><span id="inspecting-a-paramspec"></span><span id="binding-properties"></span><span id="properties-and-the-hooks"></span>The [`properties` option](/reference/@gtkx/runtime/type-aliases/RegisterClassOptions#properties) describes getters and setters of your own, and inherited properties. <span id="holding-a-javascript-value"></span>For a value that has no GType, such as the array a chart draws, declare the property with `GObject.paramSpecJsobject`.
 
 ## Overriding virtual functions
 
@@ -181,6 +121,8 @@ registerClass(PaddedLabel, { typeName: "ExamplePaddedLabel" });
 Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values, and return [whole numbers](/guide/calling-native-apis#passing-integers) where the slot takes an integer. A direct `Gtk.Widget` subclass whose height depends on its width must also override `vfuncGetRequestMode`.
 
 <span id="slots-with-no-generated-member"></span>When `super` has no member for a slot, such as `vfuncDispose`, chain with [`callParent`](/reference/@gtkx/runtime/functions/callParent).
+
+<span id="construction"></span><span id="initialization-order"></span>`vfuncConstructed` runs while `super()` is still executing. The [reference of `registerClass`](/reference/@gtkx/runtime/functions/registerClass) says what is set by then.
 
 <span id="draw-with-cairo-in-vfuncsnapshot"></span>[Draw in a registered widget](/guide/cairo#draw-in-a-registered-widget) shows a `vfuncSnapshot` that draws with Cairo.
 
@@ -211,15 +153,7 @@ const ServerLock = registerClass(ServerLockBase, {
 });
 ```
 
-Pass the signal to what the method awaits. It aborts when the caller cancels the operation.
-
-To serve data as a `Gio.InputStream`, implement `vfuncReadAsync` and `vfuncSkip`, as the flag's reference describes. A `Gdk.ContentProvider` subclass must close the stream in `vfuncWriteMimeTypeAsync` once it has written the data, or the app that reads the data waits.
-
-## Construction
-
-<span id="initialization-order"></span>`vfuncConstructed` runs while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet, and element props are set after it returns. Keep the state that this override needs in native properties or in fields declared with `declare`.
-
-Objects that native code creates never run the JavaScript constructor or its field initializers. Initialize the state that those instances need in `vfuncConstructed`, and chain to the parent.
+To serve data as a `Gio.InputStream`, implement `vfuncReadAsync` and `vfuncSkip`, as the flag's reference describes.
 
 ## Disposal
 
@@ -329,4 +263,4 @@ Dispose the `Gtk.ATContext` before its object goes away. Otherwise, once a scree
 
 ## GtkBuilder and `.ui` files
 
-Port a `.ui` file or a `Gtk.Template` to JSX rather than loading it. GTKX has no JavaScript `Gtk.BuilderScope`, so a `.ui` file with `<signal>` handlers does not load.
+Port a `.ui` file or a `Gtk.Template` to JSX rather than loading it. GTKX has no built-in JavaScript `Gtk.BuilderScope`, so a `.ui` file with `<signal>` handlers loads only through one that you register.

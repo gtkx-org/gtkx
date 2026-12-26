@@ -50,6 +50,16 @@ pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
 
 A call fails with `Failed to find symbol '…'`, or the generated bindings lack a widget, property or method that the docs use. With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, the bindings offer the API of GTK 4.22, libadwaita 1.9 and GLib 2.84, whatever the system has. Without it, compare `pkg-config --modversion gtk4 libadwaita-1` with the [minimum versions](/guide/configuration-and-codegen#gtk-from-the-system), and turn the flag on or use a distribution or development container that meets them. Installing newer npm packages does not upgrade the system's GTK or libadwaita.
 
+### A build stops with `invalid nplurals value`
+
+`msgfmt` rejects a catalog such as `po/zh_CN.po`. Codegen creates a catalog with a placeholder `Plural-Forms` header when gettext knows no plural rule for its locale, such as `ar` or `zh_CN`. The build accepts the placeholder until you translate a plural message. Replace it with the [plural rule of the language](https://www.gnu.org/software/gettext/manual/html_node/Plural-forms.html), which for `zh_CN` is:
+
+```po
+"Plural-Forms: nplurals=1; plural=0;\n"
+```
+
+Give each plural message as many `msgstr[…]` lines as `nplurals` says.
+
 ## Running
 
 ### No display connection
@@ -321,6 +331,6 @@ An agent copies text in the app through the [MCP tools](/guide/mcp#tools), and `
 
 ### Flatpak stops at `rofiles-fuse`
 
-<span id="deployment-refuses-its-output-directory"></span>If Flatpak stops while spawning `rofiles-fuse`, the system cannot provide FUSE, as in some containers. Set `deploy.flatpak.shouldUseRofilesFuse: false` in `gtkx.config.ts` and retry.
+<span id="deployment-refuses-its-output-directory"></span>Set `deploy.flatpak.shouldUseRofilesFuse: false` in `gtkx.config.ts` when the system cannot provide FUSE, as in some containers.
 
 The failed build can leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.

@@ -9,15 +9,13 @@ Most generated methods take and return plain JavaScript values. Operations that 
 
 ## Async operations
 
-GTKX turns a pair of native functions that start and finish an operation into one method that returns a promise. Await the method and handle failures with `try`/`catch`. The promise resolves to what the finish function returns, such as `[contents, etag]` for `loadContentsAsync`.
-
-<span id="callback-only-methods-and-external-finish-owners"></span>Check the generated signature for the libraries your project binds: some methods whose name ends in `Async` take a callback instead, and their documentation in your editor says how to finish the operation.
+<span id="callback-only-methods-and-external-finish-owners"></span>GTKX turns a pair of native functions that start and finish an operation into one method that returns a promise. Await the method and handle failures with `try`/`catch`. The promise resolves to what the finish function returns, such as `[contents, etag]` for `loadContentsAsync`.
 
 <span id="calls-that-run-their-own-main-loop"></span>A few synchronous calls, such as `Gtk.PrintOperation.run`, stop Node's timers, requests and promises until their dialog closes. Use an asynchronous call instead, as [Troubleshooting](/guide/troubleshooting#timers-and-requests-stop-while-a-print-dialog-is-open) shows.
 
 ### Awaiting async operations
 
-Create a file dialog through JSX and keep its instance in a callback ref. The dialog is not a widget, so [portal](/guide/modals-and-portals#createportal) it to `rootElement`. [`useParentWindow`](/reference/@gtkx/react/index/functions/useParentWindow) supplies the window it opens over. With `modal={false}`, that window still takes input while the dialog is open, so a second button can cancel it through an `AbortController`:
+Create a file dialog through JSX and keep its instance in a callback ref. The dialog is not a widget, so [portal](/guide/modals-and-portals#createportal) it to `rootElement`. [`useParentWindow`](/reference/@gtkx/react/index/functions/useParentWindow) supplies the window it opens over:
 
 ```tsx
 import type * as Gio from "@gtkx/gi/gio";
@@ -34,56 +32,36 @@ type OpenButtonProps = {
 const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
     const parentWindow = useParentWindow();
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
-    const [opening, setOpening] = useState<AbortController | null>(null);
 
     const open = async (fileDialog: Gtk.FileDialog) => {
-        const controller = new AbortController();
-        setOpening(controller);
-
         try {
-            onFile(await fileDialog.open(parentWindow, controller.signal));
+            onFile(await fileDialog.open(parentWindow));
         } catch (error) {
-            const isExpected =
-                controller.signal.aborted || Gtk.DialogError.isDismissal(error);
-
-            if (!isExpected) {
-                onError(error);
-            }
+            if (Gtk.DialogError.isDismissal(error)) return;
+            onError(error);
         }
-
-        setOpening(null);
     };
 
     return (
         <>
-            {createPortal(
-                <GtkFileDialog modal={false} ref={setDialog} />,
-                rootElement,
-            )}
+            {createPortal(<GtkFileDialog ref={setDialog} />, rootElement)}
             <GtkButton
                 iconName="document-open-symbolic"
-                sensitive={dialog !== null && opening === null}
+                sensitive={dialog !== null}
                 onClicked={() => {
                     if (dialog) void open(dialog);
                 }}
-            />
-            <GtkButton
-                iconName="process-stop-symbolic"
-                sensitive={opening !== null}
-                onClicked={() => opening?.abort()}
             />
         </>
     );
 };
 ```
 
-`Gtk.DialogError.isDismissal` recognizes a dialog that the user dismissed. The sample ignores that outcome and its own cancellation, and reports every other failure.
+`Gtk.DialogError.isDismissal` recognizes a dialog that the user dismissed. The sample ignores that outcome and reports every other failure.
 
 ### Cancelling async operations
 
 <span id="cancellation-with-gio-cancellable"></span>Pass an `AbortSignal` where a method takes its `Gio.Cancellable`, as you would pass one to `fetch`. Aborting the signal cancels the native operation, and the promise rejects with the signal's `reason`. In an effect, abort the controller in the cleanup, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows for `fetch`.
-
-To cancel a `for await` loop over a `Gio.InputStream` or a `Gio.FileEnumerator`, iterate over `stream.values(signal)`.
 
 ### Awaiting a signal
 
@@ -99,8 +77,6 @@ const prepared = async (stream: Gtk.MediaStream, signal: AbortSignal) => {
     }
 };
 ```
-
-Its [options](/reference/@gtkx/runtime/type-aliases/OnceOptions) can also wait for a particular emission with `filter`, and reject the promise when another signal reports a failure with `rejectOn`.
 
 ## Passing a GType
 
