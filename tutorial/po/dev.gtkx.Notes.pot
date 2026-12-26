@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 00:58+0100\n"
+"POT-Creation-Date: 2026-12-26 20:12+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -27,7 +27,7 @@ msgid "Choose another notes folder in Preferences"
 msgstr ""
 
 #: src/components/folder-boundary.tsx:28 src/components/main-menu.tsx:19
-#: src/dialogs/preferences.tsx:80 src/dialogs/shortcuts.tsx:11
+#: src/dialogs/preferences.tsx:81 src/dialogs/shortcuts.tsx:11
 msgid "Preferences"
 msgstr ""
 
@@ -120,27 +120,27 @@ msgstr ""
 msgid "Notes Folder"
 msgstr ""
 
-#: src/dialogs/preferences.tsx:48
+#: src/dialogs/preferences.tsx:49
 msgid "Use the Default Folder"
 msgstr ""
 
-#: src/dialogs/preferences.tsx:56
+#: src/dialogs/preferences.tsx:57
 msgid "Choose Folder"
 msgstr ""
 
-#: src/dialogs/preferences.tsx:81 src/dialogs/shortcuts.tsx:9
+#: src/dialogs/preferences.tsx:82 src/dialogs/shortcuts.tsx:9
 msgid "General"
 msgstr ""
 
-#: src/dialogs/preferences.tsx:82
+#: src/dialogs/preferences.tsx:83
 msgid "Appearance"
 msgstr ""
 
-#: src/dialogs/preferences.tsx:84
+#: src/dialogs/preferences.tsx:85
 msgid "Style"
 msgstr ""
 
-#: src/dialogs/preferences.tsx:94
+#: src/dialogs/preferences.tsx:95
 msgid "Storage"
 msgstr ""
 

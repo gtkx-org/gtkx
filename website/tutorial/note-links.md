@@ -20,7 +20,7 @@ GtkSourceView asks completion providers for suggestions, called proposals. A pro
 
 GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be part of a word, such as `[`, and the provider opens the popup when that character is the second `[` of `[[`. `openLinkAt` finds the last `[[` before the cursor on its line and returns where it starts and the query typed after it, or `null` once a `]` closes it.
 
-`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts for the query, closest match first. `vfuncPopulateAsync` returns a promise of the model that holds them; see [Asynchronous virtual functions](/guide/subclassing#asynchronous-virtual-functions).
+`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts for the query, closest match first. `fuzzyMatch` knows only ASCII letters, so `proposals` also keeps each name that contains the query. `vfuncPopulateAsync` returns a promise of the model that holds them; see [Asynchronous virtual functions](/guide/subclassing#asynchronous-virtual-functions).
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 

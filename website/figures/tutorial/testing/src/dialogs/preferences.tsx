@@ -55,6 +55,7 @@ const FolderRow = () => {
             )}
             <AdwActionRow
                 title={t("Notes Folder")}
+                useMarkup={false}
                 subtitle={displayFolder(
                     folder === "" ? defaultFolder() : folder,
                 )}

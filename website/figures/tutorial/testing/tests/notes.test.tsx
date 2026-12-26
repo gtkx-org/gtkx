@@ -580,6 +580,16 @@ describe("Notes", () => {
         expect(await within(editor).findByText("Reading list")).toBeDefined();
     });
 
+    it("completes a link to a note whose name has letters outside ASCII", async () => {
+        writeFileSync(join(notesFolder(), "Café.md"), "# Café\n");
+        await render(<App />, { container: rootElement });
+
+        const editor = await openNote("Groceries");
+        await userEvent.type(editor, "[[café");
+
+        expect(await within(editor).findByText("Café")).toBeDefined();
+    });
+
     it("shows each note's first paragraph as plain text", async () => {
         await render(<App />, { container: rootElement });
 
