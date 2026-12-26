@@ -43,17 +43,19 @@ let handler: RelaunchHandler = (args) => {
 let isRequested = false;
 
 /**
- * Starts the application again once the process ends, with its own arguments and the environment it then has. The
- * arguments leave out `--gapplication-service`, with which the application would show no window. Only the first call
- * takes effect.
+ * Starts the application again once the process ends, with its own arguments and the environment it then has. Only the
+ * first call takes effect.
+ *
+ * @param showsWindow Whether to leave out `--gapplication-service`, with which the application would show no window.
  */
-const requestRelaunch = (): void => {
+const requestRelaunch = (showsWindow: boolean): void => {
     if (isRequested) {
         return;
     }
 
     isRequested = true;
-    handler(process.argv.slice(2).filter((argument) => argument !== SERVICE_FLAG));
+    const args = process.argv.slice(2);
+    handler(showsWindow ? args.filter((argument) => argument !== SERVICE_FLAG) : args);
 };
 
 /** Replaces how {@link requestRelaunch} starts the application again, for a process that another one manages. */

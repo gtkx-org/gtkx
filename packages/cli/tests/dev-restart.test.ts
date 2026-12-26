@@ -452,25 +452,33 @@ describe("gtkx dev restarts", () => {
         });
     });
 
-    it("opens the window of a service that relaunches before it renders", async () => {
+    it("keeps an application that relaunches before it renders a service", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
-        writeWidgetApp(project, readyPath, "export const Content = () => null;");
-        renameSync(join(project.root, "src/index.tsx"), join(project.root, "src/main.tsx"));
+        linkWorkspaceBindings(project.root);
         project.write(
             "src/index.tsx",
-            `import { relaunch } from "@gtkx/react";
+            `import { AdwApplication } from "@gtkx/jsx/adw";
+            import { createRoot, relaunch } from "@gtkx/react";
+            import { writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            const Ready = () => {
+                useEffect(() => writeFileSync(${JSON.stringify(readyPath)}, process.argv.slice(2).join(" ")), []);
+                return null;
+            };
             if (process.env.EXAMPLE_PROFILE === "home") {
                 process.env.EXAMPLE_PROFILE = "work";
                 relaunch();
             } else {
-                await import("./main.tsx");
+                createRoot().render(
+                    <AdwApplication applicationId="org.gtkx.example" startupChildren={<Ready />} />
+                );
             }`,
         );
         vi.stubEnv("EXAMPLE_PROFILE", "home");
 
         await withSession("dev", project.root, readyPath, () => Promise.resolve(), [], ["--gapplication-service"]);
 
-        expect(readFileSync(readyPath, "utf8")).toBe("ready");
+        expect(readFileSync(readyPath, "utf8")).toBe("--gapplication-service");
     });
 });
