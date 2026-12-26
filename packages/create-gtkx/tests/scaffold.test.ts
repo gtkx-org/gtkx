@@ -199,6 +199,15 @@ describe("scaffold command", () => {
         expect(parse(read(target, ".yarnrc.yml"))).toEqual({ nodeLinker: "node-modules" });
     });
 
+    it("writes no settings that Yarn 1 does not read", async () => {
+        vi.stubEnv("npm_config_user_agent", yarnUserAgent("1.22.22"));
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-yarn-classic-"));
+        const target = join(directory.path, "example");
+        expect((await create(target, ["--package-manager", "yarn"])).status).toBe(0);
+        expect(existsSync(join(target, ".yarnrc.yml"))).toBe(false);
+        expect(JSON.parse(read(target, "package.json"))).not.toHaveProperty("dependenciesMeta");
+    });
+
     it("leaves out the preapproval when the yarnPath release overriding the pin rejects it", async () => {
         vi.stubEnv("npm_config_user_agent", yarnUserAgent("4.18.1"));
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-yarn-path-"));
@@ -424,32 +433,32 @@ describe("scaffold command", () => {
             corepackYarn: "1.22.22",
             pin: {},
             server: { command: "yarn", args: ["workspace", "example", "exec", "gtkx", "mcp"] },
-            hasPreapproval: true,
+            hasMissingSettings: true,
         },
         {
             userAgent: "npm/11.20.0 node/v26.7.0 linux x64",
             corepackYarn: "1.22.22",
             pin: { packageManager: "yarn@4.18.1" },
             server: { command: "yarn", args: ["workspace", "example", "exec", "gtkx", "mcp"] },
-            hasPreapproval: true,
+            hasMissingSettings: true,
         },
         {
             userAgent: "npm/11.20.0 node/v26.7.0 linux x64",
             corepackYarn: "4.18.1",
             pin: {},
             server: { command: "yarn", args: ["workspace", "example", "exec", "gtkx", "mcp"] },
-            hasPreapproval: true,
+            hasMissingSettings: true,
         },
         {
             userAgent: "yarn/1.22.22 npm/? node/v26.7.0 linux x64",
             corepackYarn: "4.18.1",
             pin: {},
             server: { command: "yarn", args: ["--silent", "--cwd", "apps/example", "gtkx", "mcp"] },
-            hasPreapproval: false,
+            hasMissingSettings: false,
         },
     ])(
         "leaves the linker and build scripts of an app in a Yarn workspace to the workspace root ($userAgent with Corepack's Yarn $corepackYarn)",
-        async ({ userAgent, corepackYarn, pin, server, hasPreapproval }) => {
+        async ({ userAgent, corepackYarn, pin, server, hasMissingSettings }) => {
             vi.stubEnv("npm_config_user_agent", userAgent);
             using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-yarn-workspace-"));
             const bin = join(directory.path, "bin");
@@ -475,17 +484,47 @@ describe("scaffold command", () => {
             expect(JSON.parse(read(target, "package.json"))).not.toHaveProperty("packageManager");
             expect(read(directory.path, "package.json")).toBe(root);
             expect(read(directory.path, ".yarnrc.yml")).toBe(settings);
-            expect(output).toContain(join(directory.path, ".yarnrc.yml"));
-            expect(output).toContain("nodeLinker: node-modules");
-            expect(output).toContain(join(directory.path, "package.json"));
-            expect(output).toContain('"@swc/core"');
+            for (const setting of [
+                join(directory.path, ".yarnrc.yml"),
+                "nodeLinker: node-modules",
+                join(directory.path, "package.json"),
+                '"@swc/core"',
+                'npmPreapprovedPackages:\n│    - "@gtkx/*"\n│    - create-gtkx',
+            ]) {
+                expect(output.includes(setting)).toBe(hasMissingSettings);
+            }
+
             expect(output).not.toContain('"esbuild"');
-            expect(output.includes('npmPreapprovedPackages:\n│    - "@gtkx/*"\n│    - create-gtkx')).toBe(
-                hasPreapproval,
-            );
             expect(JSON.parse(read(directory.path, ".mcp.json"))).toEqual({ mcpServers: { gtkx: server } });
         },
     );
+
+    it("installs the development dependencies of an app in a Yarn 1 workspace", async () => {
+        vi.stubEnv("npm_config_user_agent", yarnUserAgent("1.22.22"));
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-yarn-classic-workspace-"));
+        const modules = join(directory.path, "node_modules");
+        const bin = join(modules, ".bin");
+        mkdirSync(bin, { recursive: true });
+        writeInstallStub(
+            bin,
+            "yarn",
+            `import { mkdirSync, readFileSync, rmSync } from "node:fs";\nconst { dependencies, devDependencies } = JSON.parse(readFileSync("package.json", "utf8"));\nconst added = args.includes("-D") ? args.map((spec) => spec.slice(0, spec.lastIndexOf("@"))) : [];\nfor (const name of Object.keys({ ...dependencies, ...devDependencies })) {\n    const path = \`${modules}/\${name}\`;\n    rmSync(path, { recursive: true, force: true });\n    if (!added.includes(name)) mkdirSync(path, { recursive: true });\n}\n`,
+        );
+        writeFileSync(
+            join(directory.path, "package.json"),
+            JSON.stringify({ name: "kitchen", private: true, workspaces: ["apps/*"] }),
+        );
+        const target = join(directory.path, "apps/example");
+        const { status } = await create(target, ["--no-skip-install", "--package-manager", "yarn"]);
+        expect(status).toBe(0);
+        const { dependencies, devDependencies } = JSON.parse(read(target, "package.json")) as Record<
+            "dependencies" | "devDependencies",
+            Record<string, string>
+        >;
+        const names = Object.keys({ ...dependencies, ...devDependencies });
+        expect(names).toEqual(expect.arrayContaining(["@gtkx/react", "@gtkx/cli", "vitest"]));
+        expect(names.filter((name) => !existsSync(join(modules, name)))).toEqual([]);
+    });
 
     it("reports the workspace root settings when the install of a workspace app fails", async () => {
         vi.stubEnv("npm_config_user_agent", yarnUserAgent("4.18.1"));
