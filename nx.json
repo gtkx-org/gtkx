@@ -85,6 +85,9 @@
                 },
                 "options": {
                     "command": "tsc -p tsconfig.lib.json"
+                },
+                "configurations": {
+                    "glitter": {}
                 }
             }
         ],
@@ -160,7 +163,10 @@
         },
         "typecheck": [
             {
-                "inputs": ["...", "sharedGlobals"]
+                "inputs": ["...", "sharedGlobals"],
+                "configurations": {
+                    "glitter": {}
+                }
             },
             {
                 "filter": {
