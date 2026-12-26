@@ -63,8 +63,6 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. The worker's session bus has a notifications service, so a test can [act on the notifications](#notifications) the app sends. Portals, keyrings and other desktop services are absent; [Services on the session bus](/guide/advanced-testing#services-on-the-session-bus) shows how a test provides one.
 
-To change a GTK or GStreamer variable, such as `GSK_RENDERER`, set it in Vitest's [`test.env`](https://vitest.dev/config/env).
-
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
 ### Test data and settings
@@ -135,11 +133,9 @@ import { rootElement } from "@gtkx/react";
 await render(<App />, { container: rootElement });
 ```
 
-An application window such as `AdwApplicationWindow` must render inside an application element, so wrap a window component tested on its own in `AdwApplication`. Use the `wrapper` option for context providers.
+For hooks, use `renderHook` and assert on `result.current`.
 
-Cleanup runs after each test. For hooks, use `renderHook` and assert on `result.current`.
-
-<span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop. `vi.resetModules()` cannot reset it, because GTKX refuses to load twice in one process.
+<span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop.
 
 <span id="command-line-launches"></span>To test an app that reads arguments, see [Command-line launches](/guide/advanced-testing#command-line-launches).
 
@@ -166,8 +162,6 @@ await userEvent.click(row);
 expect(row).toBeChecked();
 ```
 
-GTK ignores `accessibleLabel` on widgets whose role takes no name, such as a plain `GtkBox` or a `GtkDrawingArea`. Give such a widget a role that is named, as in `<GtkDrawingArea accessibleRole={Gtk.AccessibleRole.IMG} accessibleLabel="Usage chart" />`.
-
 The links of a label and the parts that a widget draws are not widgets. [Links and drawn parts](/guide/advanced-testing#links-and-drawn-parts) shows how to find and click them.
 
 ## Interacting and waiting
@@ -187,9 +181,7 @@ await user.click(saveButton);
 
 ### Keys
 
-Use `type` to enter text in a field, and `keyboard` to press keys. `type` commits each character as an input method does and presses only the keys named in braces, such as `{Enter}`. A key handler, a shortcut or an activity timer above the field therefore receives nothing for the text, so test it with `keyboard`.
-
-Some of GTK's own key handlers do not see these keys. The [`keyboard` reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard) lists them, and the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3realkeyevents) future flag reaches them.
+Use `type` to enter text in a field, and [`keyboard`](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard) to press keys. `type` presses no key for a character, so test a key handler or a shortcut with `keyboard`.
 
 ### Pointer
 
@@ -200,7 +192,7 @@ await userEvent.hover(chart, { x: 150, y: 50 });
 expect(await screen.findByText("December")).toBeVisible();
 ```
 
-<span id="sliders-and-drag-and-drop"></span>Use `slide(range, value)` for a slider and `drag` for a drag gesture. Use `dragAndDrop(source, target)` to drag one widget onto another, or `drop(target, content)` for content from outside. Advanced Testing covers [a drag in progress](/guide/advanced-testing#a-drag-in-progress) and [a drop from another app](/guide/advanced-testing#a-drop-from-another-app).
+<span id="sliders-and-drag-and-drop"></span>Use `slide(range, value)` for a slider and `drag` for a drag gesture. Use `dragAndDrop(source, target)` to drag one widget onto another, or `drop(target, content)` for content from outside. To test what the app does while a drag rests on a widget, pass [`whileOver`](/reference/@gtkx/testing/type-aliases/DropOptions#whileover). Advanced Testing covers [a drop from another app](/guide/advanced-testing#a-drop-from-another-app).
 
 <span id="scrolling"></span>`scroll` turns the mouse wheel over a widget, and `zoom` and `rotate` pinch on it. The [`userEvent` reference](/reference/@gtkx/testing/type-aliases/UserEvent) describes every helper.
 
@@ -246,8 +238,6 @@ await screenshot(screen.getByText("80 %"), { path: "label.png" });
 GLib criticals appear in the test output but do not fail a test; see [GLib criticals and warnings](/guide/error-handling#glib-criticals-and-warnings).
 
 To stop a test at a breakpoint, see [Breakpoints](/guide/cli#breakpoints).
-
-When a test expects an error boundary's fallback, pass `onCaughtError` to `render` to keep the error out of the output.
 
 ## Continuous integration
 

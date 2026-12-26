@@ -94,6 +94,21 @@ type DropOptions = {
      * receives to drop on another widget instead, such as a row of that folder. The target then needs no drop target of
      * its own. Other pointer helpers would move the same pointer, so call none here. When it rejects, or the test ends
      * first, the drag ends without a drop.
+     *
+     * @example
+     * ```ts
+     * await userEvent.dragAndDrop(
+     *     screen.getByText("Card"),
+     *     screen.getByText("Archive"),
+     *     undefined,
+     *     {
+     *         whileOver: async (drag) => {
+     *             const list = await screen.findByRole(Gtk.AccessibleRole.LIST);
+     *             await drag.moveTo(list);
+     *         },
+     *     },
+     * );
+     * ```
      */
     whileOver?: ((drag: HeldDrag) => unknown) | undefined;
 };

@@ -19,7 +19,15 @@ type AccessibleProps = {
     accessibleHasPopup?: boolean | null | undefined;
     /** Keyboard shortcuts that activate the widget. */
     accessibleKeyShortcuts?: string | null | undefined;
-    /** Short name announced for the widget. */
+    /**
+     * Short name announced for the widget. GTK ignores it on a widget whose role takes no name, such as a plain
+     * `GtkBox` or a `GtkDrawingArea`, so give such a widget a role that is named.
+     *
+     * @example
+     * ```tsx
+     * <GtkDrawingArea accessibleRole={Gtk.AccessibleRole.IMG} accessibleLabel="Usage chart" />;
+     * ```
+     */
     accessibleLabel?: string | null | undefined;
     /** Depth of the widget within a hierarchy of headings, list items, or tree rows. */
     accessibleLevel?: number | null | undefined;
