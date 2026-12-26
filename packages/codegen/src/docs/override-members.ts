@@ -3,6 +3,7 @@ import ts from "typescript";
 import type { ApiMemberKind } from "./api-reference.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { namespaceOverrides, overrideModulePath } from "../store/gi/overrides.js";
+import { nodeDocComment } from "./doc-comment.js";
 import type { SignatureEntry } from "./render.js";
 
 /**
@@ -24,13 +25,6 @@ const isStaticKind = (kind: ApiMemberKind): boolean => STATIC_KINDS.has(kind);
 const printSignature = (source: ts.SourceFile, node: ts.Node): string =>
     PRINTER.printNode(ts.EmitHint.Unspecified, node, source).replace(/;$/, "");
 
-const docText = (node: ts.Node): string =>
-    ts
-        .getJSDocCommentsAndTags(node)
-        .filter(ts.isJSDoc)
-        .map((doc) => ts.getTextOfJSDocComment(doc.comment) ?? "")
-        .join("\n\n");
-
 const declaredMember = (
     source: ts.SourceFile,
     owner: string,
@@ -43,7 +37,7 @@ const declaredMember = (
         kind,
         name: node.name === undefined ? "constructor" : node.name.getText(source),
         signature: printSignature(source, signature),
-        doc: docText(node),
+        ...nodeDocComment([node]),
     },
 });
 
@@ -199,7 +193,7 @@ const mergeOverloads = (members: PageMember[]): PageMember[] => {
                 : {
                       ...previous,
                       signature: `${previous.signature}\n${member.signature}`,
-                      doc: previous.doc.length > 0 ? previous.doc : member.doc,
+                      ...(previous.doc.length > 0 ? {} : { doc: member.doc, notes: member.notes }),
                   },
         );
     }
@@ -230,4 +224,4 @@ const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
 const overrideMembersFor = (members: OverrideMembers, namespaceName: string, ownerName: string): PageMember[] =>
     members.get(`${namespaceName}.${ownerName}`) ?? [];
 
-export { docText, isStaticKind, overrideMembers, overrideMembersFor, type PageMember, type OverrideMembers };
+export { isStaticKind, overrideMembers, overrideMembersFor, type PageMember, type OverrideMembers };

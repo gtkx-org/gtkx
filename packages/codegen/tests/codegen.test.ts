@@ -1724,6 +1724,139 @@ describe("generated bindings", () => {
         expect(page.outcome === "page" ? page.markdown : "").toContain("### `caption`");
     });
 
+    it("documents the tags of an element prop's comment", () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "props.ts"),
+            `type Badge = {
+                /**
+                 * Text the badge shows.
+                 *
+                 * @example
+                 * \`\`\`tsx
+                 * <GApplication badge={{ text: "3" }} />
+                 * \`\`\`
+                 */
+                text: string;
+                /** Color of the badge. */
+                color?: string;
+            };
+            export interface CustomProps {
+                /**
+                 * Badge on the launcher.
+                 *
+                 * It replaces the one that {@link setBadge} set.
+                 *
+                 * @remarks
+                 * Launchers differ:
+                 *
+                 * - some show no badge
+                 * - others show numbers only
+                 *
+                 * @defaultValue \`null\`
+                 * @see {@link https://example.org/badges the badge format}
+                 * @since 1.2
+                 * @example
+                 * \`\`\`tsx
+                 * <GApplication
+                 *     badge={{ text: "3" }}
+                 * />
+                 * \`\`\`
+                 */
+                badge?: Badge | null;
+                /**
+                 * Called with each count.
+                 *
+                 * @param count - The new count.
+                 * @returns Whether to show it.
+                 * @throws {RangeError} When the count is negative.
+                 * @deprecated Since 1.3. Use {@link badge}.
+                 * @example
+                 * onCount(3);
+                 */
+                onCount?: (count: number) => boolean;
+            }`,
+        );
+        const reference = loadApiReference({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            props: { GApplication: { module: "./props.js", export: "CustomProps" } },
+        });
+        const result = reference.lookup("GApplication");
+        const page = result.outcome === "page" ? result.markdown : "";
+        const block = (prop: string) => page.split(`### \`${prop}\`\n`)[1]?.split("\n### ")[0];
+        const badge = block("badge");
+        expect(badge).toContain(
+            "Badge on the launcher.\n\nIt replaces the one that `setBadge` set.\n\nLaunchers differ:",
+        );
+        expect(badge).toContain("\n- some show no badge\n- others show numbers only\n");
+        expect(badge).toContain("**Default** `null`");
+        expect(badge).toContain("**See** [the badge format](https://example.org/badges)");
+        expect(badge).toContain("_Available since 1.2._");
+        expect(badge).toContain('\n```tsx\n<GApplication\n    badge={{ text: "3" }}\n/>\n```');
+        expect(badge).toContain('\n  ```tsx\n  <GApplication badge={{ text: "3" }} />\n  ```\n- `color?: string');
+        const onCount = block("onCount");
+        expect(onCount).toContain("- `count`: The new count.");
+        expect(onCount).toContain("**Returns** Whether to show it.");
+        expect(onCount).toContain("**Throws** `RangeError` When the count is negative.");
+        expect(onCount).toContain("> **Deprecated.** Since 1.3. Use `badge`.");
+        expect(onCount).toContain("\n```ts\nonCount(3);\n```");
+    });
+
+    it("documents the comment of a props type on the page of the element that takes it", () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "props.ts"),
+            `/** Picture on a badge, read again at each launch. */
+            type Picture = {
+                /** Name of its icon. */
+                icon: string;
+            };
+            /**
+             * Props of an application with a badge.
+             *
+             * A launcher that restarts loses the badge until {@link badge} changes.
+             *
+             * @remarks
+             * Launchers differ.
+             *
+             * @since 1.2
+             * @example
+             * \`\`\`tsx
+             * <GApplication badge={{ icon: "mail" }} />
+             * \`\`\`
+             */
+            export type BadgeProps = { badge: Picture } | { count: number };
+            /** Props of an element that holds actions. A renamed action loses its state. */
+            export interface ActionProps {
+                actions?: string[];
+            }`,
+        );
+        const reference = loadApiReference({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            props: {
+                GApplication: { module: "./props.js", export: "BadgeProps" },
+                GActionMap: { module: "./props.js", export: "ActionProps" },
+            },
+        });
+        const result = reference.lookup("GApplication");
+        const page = result.outcome === "page" ? result.markdown : "";
+        const [intro, ...props] = page.split("\n## Props\n")[1]?.split("\n### ") ?? [];
+        expect(intro).toContain(
+            "Props of an application with a badge.\n\n" +
+                "A launcher that restarts loses the badge until `badge` changes.\n\nLaunchers differ.",
+        );
+        expect(intro).toContain("_Available since 1.2._");
+        expect(intro).toContain('\n```tsx\n<GApplication badge={{ icon: "mail" }} />\n```');
+        expect(intro).toContain("Props of an element that holds actions. A renamed action loses its state.");
+        expect(props.find((prop) => prop.startsWith("`badge`"))).toContain(
+            "Picture on a badge, read again at each launch.\n\n- `icon: string`: Name of its icon.",
+        );
+    });
+
     it("documents the default prop of a configured controlled prop", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
@@ -2418,6 +2551,27 @@ describe("generated bindings", () => {
             .filter((symbol) => symbol.name === "signalHandlerDisconnect");
         expect(symbols.map((symbol) => symbol.kind)).toEqual(["function"]);
         expect(symbols[0]?.summary).toMatch(/^Disconnects the handler connected to instance under handlerId/);
+    });
+
+    it("documents the tags of the comments that overrides and the runtime give their declarations", () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const reference = loadApiReference({ libraries: ["Gio-2.0"], girPath, resolveFrom: directory.path });
+        const page = (name: string) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        const run = page("Gio.Application.runAsync");
+        expect(run).toContain("\nStartup handles GLib command-line options");
+        expect(run).toContain("- `argv`: Command-line arguments");
+        expect(run).toContain("**Returns** GLib's command-line exit status");
+        expect(run).toContain("\n```ts\nconst application = new Gtk.Application(");
+        const connect = page("GObject.signalConnect");
+        expect(connect).toContain("- `isAfter`: Run the handler after the default handler");
+        expect(connect).toContain("**Throws** `TypeError` When");
+        expect(page("GLib.logSetWriterFunc")).toContain("_Available since 2.50._");
+        expect(page("GObject.signalConnectClosureById")).toMatch(/^description: ".* as signalConnectClosure does/m);
+        expect(page("GObject.signalConnectClosureById")).toContain("as `signalConnectClosure` does");
     });
 
     it("names parameters in the API reference's prose as its signatures name them", () => {
