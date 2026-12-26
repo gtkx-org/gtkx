@@ -30,6 +30,8 @@ const UNREADABLE_NOTIFY_DEPRECATION = {
 
 const KEPT_VALUE_NOTE = "The property keeps its last value when the prop is removed or set to `null`.";
 
+const REMOVED_PROP_NOTE = "The property keeps its last value when the prop is removed.";
+
 const KEPT_CURSOR_NOTE =
     "Writing the prop keeps the cursor and the selection on the characters around them, so a handler can format what the " +
     "user types. A cursor where the write inserts text stays before that text.";
@@ -100,7 +102,8 @@ const PROP_NOTES: Map<string, string> = new Map([
     ],
 ]);
 
-const propNoteFor = (glibName: string | undefined, property: GirProperty): string | undefined => {
+/** What a library's documentation of `property` leaves out about its JSX prop, which `isKept` when it is removed. */
+const propNoteFor = (glibName: string | undefined, property: GirProperty, isKept: boolean): string | undefined => {
     if (glibName === undefined) {
         return undefined;
     }
@@ -113,7 +116,7 @@ const propNoteFor = (glibName: string | undefined, property: GirProperty): strin
 
     return UNRESETTABLE_PROPS[glibName]?.includes(name)
         ? KEPT_VALUE_NOTE
-        : PROP_NOTES.get(`${glibName}:${property.name}`);
+        : (PROP_NOTES.get(`${glibName}:${property.name}`) ?? (isKept ? REMOVED_PROP_NOTE : undefined));
 };
 
 const annotationSpec = (links: DocLinks, annotations: GirAnnotations): JsDocSpec => ({

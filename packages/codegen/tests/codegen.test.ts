@@ -1759,6 +1759,26 @@ describe("generated bindings", () => {
         expect(block).toContain("[GtkLabel](");
     });
 
+    it("documents which props keep their value when removed", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+        writeDocs({
+            ...(await readBuiltinElementsForDocs()),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+        const propBlock = (page: string, prop: string): string | undefined =>
+            readFileSync(join(outDir, "gtk", page), "utf8")
+                .split(`### \`${prop}\``)[1]
+                ?.split("### ")[0];
+        expect(propBlock("button.md", "iconName")).toContain("keeps its last value");
+        expect(propBlock("scale-button.md", "adjustment")).toContain("keeps its last value");
+        expect(propBlock("button.md", "label")).not.toContain("keeps its last value");
+        expect(propBlock("menu-button.md", "iconName")).not.toContain("keeps its last value");
+    });
+
     it("constructs records with new through their new constructor like GJS", async () => {
         using directory = createProject();
         writeFileSync(
