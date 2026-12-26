@@ -12,7 +12,7 @@ cd my-app
 npm run dev
 ```
 
-For the application ID, language, tests, package manager and other options, see [Scaffold Options](https://gtkx.dev/guide/cli#gtkx-create).
+For the application ID, language, tests, package manager and other options, see [`gtkx create`](https://gtkx.dev/guide/cli#gtkx-create).
 
 [Guide](https://gtkx.dev/guide/getting-started) · [GTKX](https://gtkx.dev)
 
