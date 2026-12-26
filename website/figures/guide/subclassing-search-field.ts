@@ -33,5 +33,6 @@ export const SearchField = registerClass(SearchFieldBase, {
     implements: [Gtk.Editable],
     classInit(klass) {
         klass.setLayoutManagerType(Gtk.BoxLayout);
+        klass.setAccessibleRole(Gtk.AccessibleRole.SEARCH_BOX);
     },
 });

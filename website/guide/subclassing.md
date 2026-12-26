@@ -247,6 +247,8 @@ GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.E
 
 Attach the delegate in `vfuncRoot` and release it in `vfuncUnroot`, which also run when the widget moves to another parent. Don't release it in `vfuncDispose`, which GTKX can skip ([Disposal](#disposal)).
 
+Give the class an accessible role, because GTK hides the inner `Gtk.Text` from screen readers.
+
 ## Accessible objects that are not widgets
 
 A widget that draws its content can expose the parts of it, such as the bars of a chart, to screen readers. Give each part an object of a registered class that implements [`Gtk.Accessible`](https://docs.gtk.org/gtk4/iface.Accessible.html), and return the first one from the widget's `vfuncGetFirstAccessibleChild`:
