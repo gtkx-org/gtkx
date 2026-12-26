@@ -77,6 +77,10 @@ const FILESYSTEM_OWNED_TREES = ["/usr/share/icons/", "/usr/share/locale/", "/usr
 const contentFor = (prefix: string, file: StagedFile): NfpmContent => {
     const destination = posix.resolve(prefix, file.rel);
 
+    if (file.linkTarget !== null) {
+        return { src: file.linkTarget, dst: destination, type: "symlink" };
+    }
+
     return {
         src: file.abs,
         dst: destination,

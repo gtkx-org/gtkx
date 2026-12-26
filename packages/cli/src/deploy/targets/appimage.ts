@@ -115,8 +115,8 @@ const buildAppDir = (payload: DeployPayload): string => {
     const settings = payload.settings;
     const appDir = appDirFor(settings);
     rmSync(appDir, { recursive: true, force: true, maxRetries: 5 });
-    copyTree(appDir, USR_DIR, settings.paths.stage);
-    copyTree(appDir, USR_DIR, join(settings.paths.overlay, TARGET_DIR));
+    copyTree(settings.paths.stage, join(appDir, USR_DIR));
+    copyTree(join(settings.paths.overlay, TARGET_DIR), join(appDir, USR_DIR));
     copyInto(appDir, join(USR_DIR, "lib", settings.binaryName, LIBATOMIC_SONAME), libatomicPath());
     writeInto(appDir, APPRUN_FILENAME, renderAppRun(settings), EXECUTABLE_MODE);
 

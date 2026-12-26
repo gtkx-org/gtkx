@@ -890,6 +890,25 @@ describe("gtkx build", () => {
         }
     });
 
+    it("copies the icons that the links in an icon theme directory lead to", async () => {
+        using project = createProject({ applicationIcon: "data/icons" });
+        linkWorkspaceBindings(project.root);
+        const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>';
+        project.write("data/logo.svg", icon);
+        project.write("data/icons/hicolor/64x64/apps/org.gtkx.example.svg", icon);
+        const theme = join(project.root, "data/icons/hicolor");
+        mkdirSync(join(theme, "scalable/apps"), { recursive: true });
+        symlinkSync("../../../../logo.svg", join(theme, "scalable/apps/org.gtkx.example.svg"));
+        symlinkSync("64x64", join(theme, "32x32@2"));
+
+        await invoke(["build", "--cwd", project.root]);
+
+        for (const size of ["32x32@2", "64x64", "scalable"]) {
+            const copy = join(project.root, "dist/icons/hicolor", size, "apps/org.gtkx.example.svg");
+            expect(readFileSync(copy, "utf8")).toBe(icon);
+        }
+    });
+
     it("bundles and packages the GSettings schemas of a workspace package the application uses", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

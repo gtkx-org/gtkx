@@ -27,11 +27,11 @@ const listedLibraries = ({ libraries, sharedLibraries }: DeploySettings): Librar
 
 /**
  * Lists the binaries in `staged` that the packages can run. A prebuild for another architecture or for musl, which a
- * multi-platform npm package ships beside the one in use, is left out.
+ * multi-platform npm package ships beside the one in use, is left out, and so is a link to another binary.
  */
 const runnableBinaries = (settings: DeploySettings, staged: StagedFile[]): RunnableBinary[] =>
     staged.flatMap((file) => {
-        const info = readOptionalElfInfo(file.abs);
+        const info = file.linkTarget === null ? readOptionalElfInfo(file.abs) : null;
 
         return info !== null && runsOn(settings, info) ? [{ file, info }] : [];
     });

@@ -9,6 +9,7 @@ import {
     mkdtempDisposableSync,
     readFileSync,
     readdirSync,
+    readlinkSync,
     realpathSync,
     rmSync,
     statSync,
@@ -16,7 +17,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -223,6 +224,38 @@ const deployHelperCommand = async (): Promise<{ root: string; build: string; out
 
     return { root: project.root, build: join(project.root, "build", process.arch), output };
 };
+
+/** What each file of {@link writeVendor} is in a package: the target of a link, or null for a file of its own. */
+const VENDORED_FILES = {
+    "docs/notes.txt": null,
+    "lib/libstudio.so": "libstudio.so.1.2",
+    "lib/libstudio.so.1": "libstudio.so.1.2",
+    "lib/libstudio.so.1.2": null,
+    "lib64/libstudio.so": "../lib/libstudio.so.1.2",
+    "lib64/libstudio.so.1": "../lib/libstudio.so.1.2",
+    "lib64/libstudio.so.1.2": "../lib/libstudio.so.1.2",
+};
+
+/** Writes `vendor`, a directory with relative and absolute links to its own files and a link that leads out of it. */
+const writeVendor = (project: ReturnType<typeof createProject>): void => {
+    const vendor = join(project.root, "vendor");
+    project.write("vendor/lib/libstudio.so.1.2", "library\n");
+    project.write("shared/notes.txt", "notes\n");
+    symlinkSync("libstudio.so.1.2", join(vendor, "lib/libstudio.so.1"));
+    symlinkSync(join(vendor, "lib/libstudio.so.1"), join(vendor, "lib/libstudio.so"));
+    symlinkSync("lib", join(vendor, "lib64"));
+    symlinkSync("../shared", join(vendor, "docs"));
+};
+
+const filesBelow = (directory: string): Record<string, string | null> =>
+    Object.fromEntries(
+        readdirSync(directory, { recursive: true, withFileTypes: true })
+            .filter((entry) => !entry.isDirectory())
+            .map((entry) => {
+                const path = join(entry.parentPath, entry.name);
+                return [relative(directory, path), entry.isSymbolicLink() ? readlinkSync(path) : null];
+            }),
+    );
 
 describe("gtkx deploy", () => {
     it("writes deployment manifests and stages a real built application", async () => {
@@ -470,6 +503,165 @@ describe("gtkx deploy", () => {
             "/opt/cli-example drwxr-xr-x ",
             "/opt/cli-example/[id].html -rw-r--r-- ",
         ]);
+    });
+
+    it("installs the links of an extraFiles directory in every package", async () => {
+        const vendor = "lib/cli-example/vendor";
+        using project = createProject({
+            applicationIcon: "icons",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                homepage: "https://gtkx.dev",
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                extraFiles: { [vendor]: "vendor" },
+                deb: { compression: "none", extraFiles: { "/opt/cli-example": "vendor" } },
+                rpm: { compression: "zstd", extraFiles: { "/opt/cli-example": "vendor" } },
+            },
+        });
+        using extracted = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-links-"));
+        linkWorkspaceBindings(project.root);
+        writeVendor(project);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write(
+            "icons/hicolor/scalable/apps/org.gtkx.example.svg",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',
+        );
+        const linkedIcon = "hicolor/scalable/apps/studio.svg";
+        symlinkSync("org.gtkx.example.svg", join(project.root, "icons", linkedIcon));
+
+        await invoke(["deploy", "--cwd", project.root, "--target", "appimage,deb,rpm"]);
+        const [appimage, deb, rpm] = ["AppImage", "deb", "rpm"].map((extension) =>
+            join(project.root, globSync(`build/out/*.${extension}`, { cwd: project.root }).join("")),
+        );
+        const run = promisify(execFile);
+        await run(String(appimage), ["--appimage-extract"], { cwd: extracted.path });
+        await run("dpkg-deb", ["--extract", String(deb), join(extracted.path, "deb")]);
+        const { stdout } = await run("rpm", [
+            "-qp",
+            "--qf",
+            String.raw`[%{FILEMODES:perms} %{FILENAMES} %{FILELINKTOS}\n]`,
+            String(rpm),
+        ]);
+        const rpmFiles = (directory: string) =>
+            Object.fromEntries(
+                stdout
+                    .split("\n")
+                    .map((line) => line.split(" "))
+                    .filter(([mode, path]) => mode?.startsWith("d") === false && path?.startsWith(`${directory}/`))
+                    .map(([, path, target]) => [relative(directory, String(path)), target === "" ? null : target]),
+            );
+
+        for (const usr of ["squashfs-root/usr", "deb/usr"].map((path) => join(extracted.path, path))) {
+            expect(filesBelow(join(usr, vendor))).toEqual(VENDORED_FILES);
+            expect(readFileSync(join(usr, vendor, "docs/notes.txt"), "utf8")).toBe("notes\n");
+            expect(existsSync(join(usr, "share/icons", linkedIcon))).toBe(true);
+        }
+        expect(filesBelow(join(extracted.path, "deb/opt/cli-example"))).toEqual(VENDORED_FILES);
+        expect(rpmFiles(join("/usr", vendor))).toEqual(VENDORED_FILES);
+        expect(rpmFiles("/opt/cli-example")).toEqual(VENDORED_FILES);
+        expect(rpmFiles("/usr/share/icons")).toHaveProperty([linkedIcon]);
+    });
+
+    it("installs the links of an extraFiles directory in a source Flatpak", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the source Flatpak manifest",
+                categories: ["Utility"],
+                description: ["An example application used to exercise a Flathub source manifest."],
+                developer: { id: "dev.gtkx", name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                homepage: "https://gtkx.dev",
+                releases: [{ version: "1.0.0", date: "2026-12-26" }],
+                contentRating: {},
+                extraFiles: { "lib/cli-example/vendored files": "vendor" },
+                flatpak: {
+                    mode: "source",
+                    source: { url: "https://example.org/cli-example.git", commit: "0".repeat(40) },
+                },
+            },
+        });
+        using prefix = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-prefix-"));
+        linkWorkspaceBindings(project.root);
+        writeVendor(project);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+        const { modules } = parse(
+            readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
+        ) as { modules: { "build-commands": string[] }[] };
+        const commands = modules.at(-1)?.["build-commands"].filter((command) => command.includes("vendored files"));
+        await promisify(execFile)("sh", ["-ec", String(commands?.join("\n"))], {
+            cwd: project.root,
+            env: { ...process.env, FLATPAK_DEST: prefix.path },
+        });
+
+        expect(filesBelow(join(prefix.path, "lib/cli-example/vendored files"))).toEqual(VENDORED_FILES);
+    });
+
+    it("replaces a link of an extraFiles directory with the file that a later entry installs there", async () => {
+        const destination = "lib/cli-example/vendor";
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                extraFiles: { [destination]: "vendor", [`${destination}/lib/libstudio.so`]: "shared/notes.txt" },
+            },
+        });
+        linkWorkspaceBindings(project.root);
+        writeVendor(project);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
+        const vendor = join(project.root, "build", process.arch, "stage", destination);
+
+        expect(filesBelow(vendor)).toEqual({ ...VENDORED_FILES, "lib/libstudio.so": null });
+        expect(readFileSync(join(vendor, "lib/libstudio.so"), "utf8")).toBe("notes\n");
+        expect(readFileSync(join(vendor, "lib/libstudio.so.1"), "utf8")).toBe("library\n");
+    });
+
+    it.each([
+        { name: "a file that does not exist", target: "libstudio.so.1" },
+        { name: "itself", target: "libstudio.so" },
+        { name: "neither a file nor a directory", target: "/dev/null" },
+    ])("refuses an extraFiles directory with a link to $name", async ({ target }) => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                extraFiles: { "lib/cli-example/vendor": "vendor" },
+            },
+        });
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write("vendor/README", "Libraries\n");
+        symlinkSync(target, join(project.root, "vendor/libstudio.so"));
+
+        await expect(
+            invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]),
+        ).rejects.toThrow();
     });
 
     it("prepares the package of every --target option and checks every --arch option", async () => {
@@ -1110,6 +1302,21 @@ describe("gtkx deploy", () => {
                 output.includes(name),
             ),
         ).toEqual([]);
+    });
+
+    it("requires no library that a packaged link names, and names the libraries of a linked binary once", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-linked-"));
+        compileLinked(directory.path, "libstudio-own.so.0.1", ["libstudio-usb.so.1"]);
+        symlinkSync("libstudio-own.so.0.1", join(directory.path, "libstudio-own.so.0"));
+        compileLinked(directory.path, "libstudio-window.so.1", ["libstudio-own.so.0"]);
+        const { rpm, output } = await packageDepends(
+            { Own: "libstudio-own.so.0" },
+            { extraFiles: { "lib/cli-example/vendor": directory.path } },
+        );
+
+        expect(rpm.filter((entry) => entry.includes("studio"))).toEqual(["libstudio-usb.so.1()(64bit)"]);
+        expect(output).not.toContain("(libstudio-own.so.0)");
+        expect(output.match(/\(libstudio-usb\.so\.1\)/g)).toHaveLength(1);
     });
 
     it("requires the glibc that its own architecture's binaries need, whatever other prebuilds need", async () => {
