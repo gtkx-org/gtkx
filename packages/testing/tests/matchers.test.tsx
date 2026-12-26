@@ -867,7 +867,9 @@ describe("toHaveAccessibleDescription", () => {
             </AdwPreferencesGroup>,
         );
 
-        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON)).toHaveAccessibleDescription("Invite a guest");
+        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: "Guests" })).toHaveAccessibleDescription(
+            "Invite a guest",
+        );
     });
 
     it("reads a spin row's text for its spin button when the row has no tooltip", async () => {
@@ -877,7 +879,7 @@ describe("toHaveAccessibleDescription", () => {
             </AdwPreferencesGroup>,
         );
 
-        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON)).toHaveAccessibleDescription("0");
+        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: "Seats" })).toHaveAccessibleDescription("0");
     });
 
     it("reads a row's subtitle", async () => {

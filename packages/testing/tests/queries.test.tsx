@@ -298,10 +298,6 @@ const renderTwoButtons = () =>
         </VBox>,
     );
 
-/** The name of the button in an `AdwSpinRow` whose value is 0, which the name GTK computes on Glitter includes. */
-const getSpinButtonName = (title: string): string =>
-    future.v3SpokenNames && future.v3UseGlitter ? `${title} 0` : title;
-
 describe("ByRole", () => {
     it("matches a role, and narrows it by name, level, description and busy state", async () => {
         const { container } = await render(
@@ -446,8 +442,8 @@ describe("ByRole", () => {
             </VBox>,
         );
 
-        expect(await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON)).toHaveAccessibleName(
-            getSpinButtonName("Amount"),
+        expect(await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON, { name: "Amount" })).toHaveAccessibleName(
+            "Amount",
         );
     });
 
@@ -466,9 +462,7 @@ describe("ByRole", () => {
         const countVisitsToFindLast = (count: number): number => {
             const visits = vi.spyOn(Gtk.Widget.prototype, "getFirstChild");
             expect(
-                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, {
-                    name: getSpinButtonName(`Row ${String(count - 1)}`),
-                }),
+                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}` }),
             ).toBeDefined();
             const total = visits.mock.calls.length;
             visits.mockRestore();

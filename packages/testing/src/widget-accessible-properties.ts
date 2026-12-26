@@ -613,22 +613,10 @@ const RANGE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
 
 const hasVisibleText = (text: string | null): text is string => text !== null && /\S/.test(text);
 
-const getRelationParts = (accessible: Gtk.Accessible, property: TextProperty, visited: Set<Gtk.Widget>): string[] => {
-    const parts: string[] = [];
-
-    for (const target of readAccessibleWidgets(accessible, TEXT_RELATIONS[property]) ?? []) {
-        if (!visited.has(target)) {
-            visited.add(target);
-            parts.push(...getTextParts(target, property, visited, "reference"));
-        }
-    }
-
-    return parts;
-};
-
 /**
  * The text that a relation gives a widget, or null when the widget's own text counts instead: when it has no such
- * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred.
+ * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred. A target whose text
+ * is already being read adds none and keeps the widget's own text out, as with the row around a spin button.
  */
 const getRelatedParts = (
     accessible: Gtk.Accessible,
@@ -642,9 +630,19 @@ const getRelatedParts = (
         return null;
     }
 
-    const parts = getRelationParts(accessible, property, visited);
+    const parts: string[] = [];
+    let isTargetVisited = false;
 
-    return parts.length === 0 && future.v3UseGlitter ? null : parts;
+    for (const target of readAccessibleWidgets(accessible, TEXT_RELATIONS[property]) ?? []) {
+        if (visited.has(target)) {
+            isTargetVisited = true;
+        } else {
+            visited.add(target);
+            parts.push(...getTextParts(target, property, visited, "reference"));
+        }
+    }
+
+    return parts.length === 0 && !isTargetVisited && future.v3UseGlitter ? null : parts;
 };
 
 const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRole): string[] | null => {
