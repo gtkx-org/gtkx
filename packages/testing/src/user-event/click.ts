@@ -3,6 +3,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
 import type { Step } from "../act.js";
+import { scheduleNextFrame } from "../frame-sync.js";
 import { ancestors } from "../traversal.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { type ChildInFlowBox, type RowInListBox, selectFlowBoxChild, selectListBoxRow } from "./box-selection.js";
@@ -607,7 +608,8 @@ const createHeldSequence = (
 /**
  * The steps that press and release a pointer's button on its widget, as often as given. A press that reaches a widget
  * library's own click gesture is made with the headless display's pointer, whose events that gesture can read. The
- * click gestures there are then reset, so that they stop counting presses before GTK's double-click time runs out.
+ * click gestures there are then reset, so that they stop counting presses before GTK's double-click time runs out. When
+ * a press closes a popover, GTK moves the focus out of the popover with its next frame, which a user's release follows.
  */
 const clickSteps = function* (sequence: PointerSequence, nPress: number): Generator<Step> {
     const { state, widget, button, point } = sequence;
@@ -632,8 +634,12 @@ const clickSteps = function* (sequence: PointerSequence, nPress: number): Genera
 
     for (let press = 0; press < nPress; press++) {
         yield joinSteps(
-            () => {
+            async () => {
                 pressPointer(sequence);
+
+                if (sequence.isDismissing) {
+                    await scheduleNextFrame(widget);
+                }
             },
             () => {
                 releasePointer(sequence);
