@@ -27,7 +27,7 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
     <figcaption>Captured from the sample above. The handler clears the framebuffer to gray, and GTK draws it below the header bar.</figcaption>
 </figure>
 
-For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/gtk-demo/src/demos/opengl).
+For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.11.0/examples/gtk-demo/src/demos/opengl).
 
 ## Manage context resources
 

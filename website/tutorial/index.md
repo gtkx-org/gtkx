@@ -11,7 +11,7 @@ Build **Notes**, a Markdown notes app that keeps each note as a plain file in a 
 
 The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). You need Linux, Node.js 26.7 or later and a few system packages; [Getting Started](/guide/getting-started#what-you-need) covers installation. Later chapters install GtkSourceView and the gettext tools when they need them.
 
-This tutorial uses GTKX 2.10. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
+This tutorial uses GTKX 2.11. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
 
 ## Check your setup
 
@@ -60,4 +60,4 @@ Examples you apply are titled with their file. Most show the whole file: create 
 
 Commit your project with its lockfile after each chapter's **Run it** checks pass, so `git diff` shows the next chapter's changes.
 
-The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.10.0/tutorial) is a reference for the complete app. It includes later features, so copy only what each chapter describes.
+The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.11.0/tutorial) is a reference for the complete app. It includes later features, so copy only what each chapter describes.

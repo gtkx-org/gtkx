@@ -46,7 +46,7 @@ msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 ```
 
-The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.10.0/tutorial/po/fr.po) has every French message. Run codegen again after you change a message.
+The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.11.0/tutorial/po/fr.po) has every French message. Run codegen again after you change a message.
 
 ## Plurals
 
