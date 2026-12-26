@@ -1,7 +1,7 @@
 import { info } from "@gtkx/utils";
 import { findStaleHeadlessDisplays, reapStaleHeadlessDisplays } from "@gtkx/vitest/headless";
 import { defineCommand } from "citty";
-import { findCompileCaches, reapCompileCaches } from "../internal/compile-cache-store.js";
+import { findCompileCaches, reapCompileCaches } from "../internal/compile-cache.js";
 
 const DISPLAY_LABEL = "stale headless runtime directories";
 const COMPILE_CACHE_LABEL = "compile cache directories";

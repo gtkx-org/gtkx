@@ -30,7 +30,7 @@ const deployHelloWorld = (directory: string, targets: string): string => {
     execFileSync(
         join(directory, "node_modules/.bin/gtkx"),
         ["deploy", "--config", "gtkx.packages.config.ts", "--target", targets],
-        { cwd: directory, stdio: "inherit" },
+        { cwd: directory, env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: "1" }, stdio: "inherit" },
     );
 
     return join(directory, "build/out");
