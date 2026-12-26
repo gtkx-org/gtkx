@@ -144,7 +144,7 @@ const PACKAGES = [
                         <p class="snips__file">npm test</p>
                         <pre
                             class="snips__out"
-                        ><span class="snips__ok">✓</span> tests/settings-panel.test.tsx (1 test) 30ms</pre>
+                        ><span class="snips__ok">✓</span> tests/settings-panel.test.tsx (1 test)</pre>
                     </div>
                 </article>
 
