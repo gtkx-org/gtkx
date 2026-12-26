@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { defineConfig, mergeConfig } from "vitest/config";
-import { sourceResolveConfig } from "../../../../vitest.config.base.js";
+import { bindingsCacheKey, sourceResolveConfig } from "../../../../vitest.config.base.js";
 import type { NativeTestContext } from "./context.d.ts";
 import { nativeCoverage, nativeTests } from "../../../native/tools/test-paths.js";
 
@@ -18,6 +18,7 @@ const project = (name: string, include: string[], context: NativeTestContext) =>
         sourceResolveConfig,
         defineConfig({
             root: nativeTests,
+            plugins: [bindingsCacheKey(join(nativeTests, "node_modules/@gtkx/gi"))],
             test: {
                 name,
                 include,

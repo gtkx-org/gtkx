@@ -204,7 +204,7 @@ type Regions = Record<string, Box>;
 type Measurement = { width: number; height: number; regions: Regions };
 
 type FigureOptions = {
-    before?: () => void;
+    before?: () => void | Promise<void>;
     prepare?: () => Promise<void>;
     regions?: () => Regions;
     after?: () => void;
@@ -547,6 +547,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
             initialStoryId="preview-markdown--formatting"
         />,
         {
+            before: () => storyCatalog.load([]),
             prepare: async () => {
                 await act(() =>
                     storyCatalog.load([
@@ -727,6 +728,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
             initialStoryId="components-button--default"
         />,
         {
+            before: () => guideStoryCatalog.load([]),
             prepare: async () => {
                 await act(() =>
                     guideStoryCatalog.load([
@@ -1120,7 +1122,7 @@ describe("documentation figures", () => {
     it.each(captures)("captures $file", async ({ name, file, element, options, colorScheme }) => {
         Adw.StyleManager.getDefault().setColorScheme(colorScheme);
         try {
-            options?.before?.();
+            await options?.before?.();
             await render(element, { container: rootElement });
             await options?.prepare?.();
             expect(Adw.StyleManager.getDefault().getDark()).toBe(colorScheme === Adw.ColorScheme.FORCE_DARK);
