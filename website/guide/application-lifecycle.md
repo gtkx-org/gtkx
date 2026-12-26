@@ -45,7 +45,7 @@ export const App = () => (
 
 When it mounts, the application element creates the application, with the application ID from [`gtkx.config.ts`](/guide/configuration-and-codegen#the-config-file), and runs it with the process's command-line arguments. Its children mount once the application activates, so the windows among them become the application's windows, and unmount when it shuts down. [`useApplication()`](/guide/native-state#the-application) returns the application to any component inside.
 
-The application ID makes the app single-instance. A second launch hands its arguments to the running instance and exits, and the running instance receives `activate` again. The `onActivate` handler above presents the window then; without it, the second launch appears to do nothing.
+The application ID makes the app single-instance. A second launch activates the running instance and exits: the running instance receives `activate` again. The `onActivate` handler above presents the window then; without it, the second launch appears to do nothing.
 
 A component outside the application element mounts in every launch, even a second one. Put a component that loads data, such as a provider, inside the element, so that only the running instance loads it.
 
