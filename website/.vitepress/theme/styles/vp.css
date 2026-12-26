@@ -291,7 +291,7 @@ html.dark .vp-doc .result-dark {
     margin-inline-start: 0.25em;
 }
 
-.numbered-tutorial .VPSidebarItem.level-0 > .items > li {
+.numbered-tutorial .VPSidebar .nav {
     counter-reset: tutorial-chapter -1;
 }
 
@@ -312,7 +312,7 @@ html.dark .vp-doc .result-dark {
     color: var(--vp-c-text-3);
 }
 
-.numbered-tutorial .VPSidebarItem.level-1:first-child > .item > .link::before {
+.numbered-tutorial .group:not(.group ~ .group) .VPSidebarItem.level-1:first-child > .item > .link::before {
     content: "";
 }
 
