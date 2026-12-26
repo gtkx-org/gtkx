@@ -15,7 +15,6 @@
         "${configDir}/generate-tutorial-bindings.ts",
         "${configDir}/guide/**/*.ts",
         "${configDir}/tutorial/**/*.ts",
-        "${configDir}/tutorial/*/.storybook/*.ts",
         "${configDir}/tutorial/*/package.json"
     ],
     "exclude": ["${configDir}/node_modules", "${configDir}/out-tsc"],
