@@ -38,7 +38,7 @@ Pass `ListView` its `items` as `{ id, value }` pairs, and a `renderItem`. Select
 
 To render a tree, nest items in [`children`](/reference/@gtkx/components/type-aliases/ListItem#children), and control the expanded rows with `expandedIds` and `onExpandedChange`.
 
-A row keeps its component state under its [`id`](/reference/@gtkx/components/type-aliases/ListItem#id). A row that scrolls away unmounts and loses that state, so keep state that must last, such as a draft, outside the row.
+Keep state that must last, such as a draft, outside the row: a row that scrolls far away [loses its component state](/reference/@gtkx/components/type-aliases/ListItem#id).
 
 To scroll to an item, pass the view from the component's `ref` and the item's ID to [`scrollToItem`](/reference/@gtkx/components/functions/scrollToItem).
 
