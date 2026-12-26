@@ -20,7 +20,7 @@ Create `tests/setup.ts`:
 
 <<< @/figures/tutorial/testing/tests/setup.ts [tests/setup.ts]
 
-- `XDG_DATA_HOME` points into a temporary directory, so a note moved to the trash goes to a trash there instead of yours; see [Test data and settings](/guide/testing#test-data-and-settings).
+- `HOME` and `XDG_DATA_HOME` point into a temporary directory, so a note moved to the trash goes to a trash there instead of yours; see [Test data and settings](/guide/testing#test-data-and-settings).
 - Before each test, `beforeEach` copies the fixtures into a new notes folder and gives them fixed modification times, so the list's newest-first order is known. It also resets every settings key and points `folder` at the new notes folder.
 
 The fixtures are two notes. Create `tests/fixtures/Groceries.md`:
