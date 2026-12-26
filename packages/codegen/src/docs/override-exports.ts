@@ -3,6 +3,7 @@ import type { DeclaredSymbolEntry } from "./symbol-page.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { overrideIndexPath } from "../store/gi/overrides.js";
 import { barrelSource } from "../store/gi-store.js";
+import { symbolDocComment } from "./doc-comment.js";
 
 type OverrideExportKind = DeclaredSymbolEntry["kind"];
 
@@ -87,7 +88,7 @@ const moduleExports = (program: ts.Program, namespace: GirNamespace, fileName: s
                 kind,
                 namespace,
                 name: exported.name,
-                doc: ts.displayPartsToString(symbol.getDocumentationComment(checker)),
+                ...symbolDocComment(checker, [symbol]),
                 declaration: declarationText(checker, exported.name, symbol, kind),
             },
         ];

@@ -8,7 +8,6 @@ import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirRecord } from "../gir/record.js";
 import { ModuleContext } from "../writer/context.js";
-import type { JsDocSpec } from "../writer/doc.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isOpaquePointerAlias } from "../analysis/scalar-pointer.js";
@@ -52,6 +51,7 @@ import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/recor
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
 import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js";
+import type { DocComment } from "./doc-comment.js";
 import { isStaticKind, type OverrideMembers, overrideMembersFor, type PageMember } from "./override-members.js";
 import {
     annotationNotes,
@@ -59,6 +59,7 @@ import {
     classMethodEntries,
     deprecationMeta,
     docMarkdown,
+    type DocNotes,
     docsSignatureContext,
     firstSentence,
     implementsLine,
@@ -79,7 +80,8 @@ import {
     type SignatureEntry,
     signatureMembers,
     staticSection,
-    tagNotes,
+    noteBlocks,
+    specNotes,
 } from "./render.js";
 
 type GiSymbolBase = {
@@ -122,7 +124,7 @@ type GiSymbolEntry =
  * A name a namespace declares in TypeScript rather than in GIR, with its declaration: a name its overrides export, or a
  * type its bindings declare beside a class, interface or record.
  */
-type DeclaredSymbolEntry = GiSymbolBase & { kind: "alias" | "constant" | "function"; declaration: string };
+type DeclaredSymbolEntry = GiSymbolBase & DocComment & { kind: "alias" | "constant" | "function"; declaration: string };
 
 type ClassSymbol = GiSymbolBase & { klass: GirClass };
 type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
@@ -153,7 +155,7 @@ type PropertyAccessorSetup = {
 type ResolvedRecordField = NonNullable<ReturnType<typeof resolveRecordFieldEntry>>;
 
 const qualifiedName = (entry: GiSymbolBase): string => `${entry.namespace.name}.${entry.name}`;
-const pageTagNotes = (spec: JsDocSpec): string[] => tagNotes({ ...spec, deprecated: undefined, since: undefined });
+const pageNotes = (notes: DocNotes): string[] => noteBlocks({ ...notes, deprecated: undefined, since: undefined });
 
 const frontmatter = (
     entry: GiSymbolBase,
@@ -322,7 +324,7 @@ const implementingSection = (entry: ClassPageSymbol, context: ModuleContext): Me
             name,
             signature,
             doc: docWithNote(tags, doc, note),
-            tags,
+            notes: specNotes(tags),
         })),
     ),
 });
@@ -431,7 +433,7 @@ const ownerPropertyEntries = (owner: MemberOwner, setup: PropertyAccessorSetup, 
                 origin: owner.origin,
             }),
             doc: docMarkdown(setup.context.docLinks, property.doc),
-            tags: annotationSpec(setup.context.docLinks, property.annotations),
+            notes: specNotes(annotationSpec(setup.context.docLinks, property.annotations)),
             origin: owner.origin,
         });
     }
@@ -478,7 +480,7 @@ const ownerSignalEntries = (owner: MemberOwner, library: Library, seen: Set<stri
             name: signal.name,
             signature: renderDocsSignalHandlerType(library, signal),
             doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
-            tags,
+            notes: specNotes(tags),
             origin: owner.origin,
         });
     }
@@ -769,7 +771,7 @@ const recordInstanceEntries = (context: ModuleContext, record: GirRecord): Signa
             name: rendered.name,
             signature: rendered.signature,
             doc: docWithNote(tags, callable.doc, callableNote(context, callable, undefined)),
-            tags,
+            notes: specNotes(tags),
         });
     }
 
@@ -842,7 +844,7 @@ const fieldsSection = (
             name: field.jsName,
             meta: fieldMeta(field),
             doc: docMarkdown(context.docLinks, field.doc),
-            tags: { ...annotationSpec(context.docLinks, field.annotations), throws: field.throws },
+            notes: specNotes({ ...annotationSpec(context.docLinks, field.annotations), throws: field.throws }),
         });
     }
 
@@ -893,7 +895,7 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
             name,
             signature: functionSignature({ context, name, fn, siblings, keyword: "" }),
             doc: docWithNote(tags, callableDescription(fn, finishFn), callableNote(context, fn, finishFn)),
-            tags,
+            notes: specNotes(tags),
         };
     });
 
@@ -980,7 +982,7 @@ const callbackPage = (entry: GiSymbolBase & { kind: "callback"; callback: GirCal
         ...pageHeader(entry, "callback", library),
         "## Signature",
         `\`\`\`ts\n${signature}\n\`\`\``,
-        ...pageTagNotes(callableSpec(docsContext, fn, options)),
+        ...pageNotes(specNotes(callableSpec(docsContext, fn, options))),
     ]);
 };
 
@@ -1040,7 +1042,7 @@ const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction 
         ...pageHeader(entry, "function", library),
         `\`\`\`ts\n${signature}\n\`\`\``,
         note,
-        ...pageTagNotes(spec),
+        ...pageNotes(specNotes(spec)),
     ]);
 };
 
@@ -1065,9 +1067,11 @@ const renderDeclarationPage = (entry: DeclaredSymbolEntry, library: Library): st
         frontmatter(entry, entry.kind, docLinksFor(library, entry.namespace)),
         `# ${qualifiedName(entry)}`,
         kindLine(entry.kind, entry.namespace),
-        entry.doc ?? "",
+        entry.doc,
+        ...noteBlocks({ ...entry.notes, params: [], labeled: [], examples: [] }),
         importBlock(entry),
         `\`\`\`ts\n${entry.declaration}\n\`\`\``,
+        ...pageNotes(entry.notes),
     ]);
 
 export {

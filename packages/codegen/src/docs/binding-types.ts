@@ -10,13 +10,13 @@ import { renderSignalDeclarations } from "../store/gi/signal.js";
 import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { Declaration } from "../writer/module.js";
-import { docText } from "./override-members.js";
+import { type DocComment, nodeDocComment } from "./doc-comment.js";
 
 /** A class, interface or record whose bindings declare types beside it. */
 type BindingTypeOwner = { kind: "class" | "interface"; klass: GirClass } | { kind: "record"; record: GirRecord };
 
 /** A type the bindings declare beside its owner, with its documentation and its declaration without comments. */
-type BindingType = { name: string; doc: string; declaration: string };
+type BindingType = DocComment & { name: string; declaration: string };
 
 const PRINTER = ts.createPrinter({ removeComments: true });
 
@@ -27,7 +27,7 @@ const parseTypes = ({ code }: Declaration): BindingType[] => {
         .filter((statement) => ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement))
         .map((statement) => ({
             name: statement.name.text,
-            doc: docText(statement),
+            ...nodeDocComment([statement]),
             declaration: PRINTER.printNode(ts.EmitHint.Unspecified, statement, source).replace(/^export /, ""),
         }));
 };

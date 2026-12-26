@@ -39,11 +39,21 @@ import {
     stripStandaloneMemoryManagement,
 } from "../writer/memory-management.js";
 
+/** What the tags of a documentation comment say, in Markdown. */
+type DocNotes = {
+    params: { name: string; text: string }[];
+    /** The tags that a page shows as a label with their text, such as `Returns`. */
+    labeled: { label: string; text: string }[];
+    deprecated: { since: string | undefined; text: string } | undefined;
+    since: string | undefined;
+    examples: string[];
+};
+
 type SignatureEntry = {
     name: string;
     signature: string;
     doc: string;
-    tags?: JsDocSpec | undefined;
+    notes: DocNotes;
 };
 
 type OriginSignatureEntry = SignatureEntry & { origin: string | undefined };
@@ -65,7 +75,7 @@ type MetaDocEntry = {
     name: string;
     meta: string;
     doc: string;
-    tags?: JsDocSpec | undefined;
+    notes?: DocNotes | undefined;
     origin?: string | undefined;
 };
 
@@ -278,32 +288,21 @@ const implementsLine = (names: string[]): string[] => {
 const joinSections = (sections: string[]): string =>
     `${sections.filter((section) => section.length > 0).join("\n\n")}\n`;
 
-const paramNotes = (spec: JsDocSpec): string[] => {
-    const entries = (spec.params ?? [])
-        .map((param) => ({ name: param.name, text: inlineValueMarkdown(spec.links, param.doc, spec.identifiers) }))
-        .filter((entry) => entry.text.length > 0);
+const paramNotes = (params: DocNotes["params"]): string[] => {
+    const bullets = params
+        .filter((param) => param.text.length > 0)
+        .map((param) => `- \`${param.name}\`: ${param.text}`);
 
-    if (entries.length === 0) {
-        return [];
-    }
-
-    const bullets = entries.map((entry) => `- \`${entry.name}\`: ${entry.text}`);
-
-    return [["**Parameters**", "", ...bullets].join("\n")];
+    return bullets.length === 0 ? [] : [["**Parameters**", "", ...bullets].join("\n")];
 };
 
-const labelledNote = (label: string, text: string): string[] => (text.length === 0 ? [] : [`${label} ${text}`]);
-
-const deprecationNote = (spec: JsDocSpec): string[] => {
-    const deprecation = spec.deprecated;
-
+const deprecationNote = (deprecation: DocNotes["deprecated"]): string[] => {
     if (deprecation === undefined) {
         return [];
     }
 
-    const since = deprecation.since;
+    const { since, text } = deprecation;
     const heading = since === undefined ? "**Deprecated.**" : `**Deprecated since ${since}.**`;
-    const text = inlineMarkdown(spec.links, deprecation.doc, spec.identifiers);
     const body = text.length === 0 ? heading : `${heading} ${text}`;
 
     return [`> ${body}`];
@@ -312,19 +311,28 @@ const deprecationNote = (spec: JsDocSpec): string[] => {
 const sinceNote = (since: string | undefined): string[] =>
     since === undefined || since.length === 0 ? [] : [`_Available since ${since}._`];
 
-const tagNotes = (spec: JsDocSpec | undefined): string[] => {
-    if (spec === undefined) {
-        return [];
-    }
+const noteBlocks = (notes: DocNotes): string[] => [
+    ...paramNotes(notes.params),
+    ...notes.labeled.filter(({ text }) => text.length > 0).map(({ label, text }) => `**${label}** ${text}`),
+    ...deprecationNote(notes.deprecated),
+    ...sinceNote(notes.since),
+    ...notes.examples.map((example) => `**Example**\n\n${example}`),
+];
 
-    return [
-        ...paramNotes(spec),
-        ...labelledNote("**Returns**", valueDocMarkdown(spec.links, spec.returns, spec.identifiers)),
-        ...labelledNote("**Throws**", inlineMarkdown(spec.links, spec.throws, spec.identifiers)),
-        ...deprecationNote(spec),
-        ...sinceNote(spec.since),
-    ];
-};
+/** The notes of a GIR entry, whose documentation `spec` holds as the library wrote it. */
+const specNotes = ({ links, identifiers, params, returns, throws, deprecated, since }: JsDocSpec): DocNotes => ({
+    params: (params ?? []).map(({ name, doc }) => ({ name, text: inlineValueMarkdown(links, doc, identifiers) })),
+    labeled: [
+        { label: "Returns", text: valueDocMarkdown(links, returns, identifiers) },
+        { label: "Throws", text: inlineMarkdown(links, throws, identifiers) },
+    ],
+    deprecated: deprecated && {
+        since: deprecated.since,
+        text: inlineMarkdown(links, deprecated.doc, identifiers),
+    },
+    since,
+    examples: [],
+});
 
 const deprecationMeta = (annotations: GirAnnotations): string[] => {
     if (!annotations.isDeprecated) {
@@ -337,7 +345,7 @@ const deprecationMeta = (annotations: GirAnnotations): string[] => {
 };
 
 const annotationNotes = (links: DocLinks, annotations: GirAnnotations, identifiers?: Map<string, string>): string[] =>
-    tagNotes({ ...annotationSpec(links, annotations), identifiers });
+    noteBlocks(specNotes({ ...annotationSpec(links, annotations), identifiers }));
 
 const signalTags = (links: DocLinks, library: Library, signal: GirCallable, isSelfIncluded: boolean): JsDocSpec =>
     isSelfIncluded ? selfHandlerSpec(links, library, signal) : signalHandlerSpec(links, library, signal);
@@ -345,7 +353,7 @@ const signalTags = (links: DocLinks, library: Library, signal: GirCallable, isSe
 const metaBlock = (entry: MetaDocEntry): string => {
     const lines = [`### \`${entry.name}\``, "", entry.meta];
 
-    for (const note of [entry.doc, ...tagNotes(entry.tags)]) {
+    for (const note of [entry.doc, ...(entry.notes === undefined ? [] : noteBlocks(entry.notes))]) {
         if (note.length > 0) {
             lines.push("", note);
         }
@@ -407,7 +415,7 @@ const signatureBlock = (name: string, signature: string, notes: string[]): strin
 };
 
 const signatureEntryBlock = (entry: SignatureEntry, leadingNotes: string[] = []): string =>
-    signatureBlock(entry.name, entry.signature, [...leadingNotes, entry.doc, ...tagNotes(entry.tags)]);
+    signatureBlock(entry.name, entry.signature, [...leadingNotes, entry.doc, ...noteBlocks(entry.notes)]);
 
 const staticEntry = (options: StaticSectionOptions, callable: GirFunction): SignatureEntry | undefined => {
     const signature = renderStaticSignature(options.context, callable, {
@@ -430,7 +438,7 @@ const staticEntry = (options: StaticSectionOptions, callable: GirFunction): Sign
             callableDescription(callable, finishFn),
             callableNote(options.context, callable, finishFn),
         ),
-        tags,
+        notes: specNotes(tags),
     };
 };
 
@@ -512,7 +520,7 @@ const instanceMethodEntries = (signatureContext: ModuleContext, klass: GirClass)
                 instanceMemberDescription(signatureContext, method, scope),
                 instanceMemberNote(signatureContext, method, scope),
             ),
-            tags,
+            notes: specNotes(tags),
         });
     }
 
@@ -553,7 +561,9 @@ export {
     classMethodEntries,
     instanceMethodEntries,
     qualifiedClassName,
-    tagNotes,
+    noteBlocks,
+    specNotes,
+    type DocNotes,
     type MetaDocEntry,
     type SignatureEntry,
     type OriginSignatureEntry,

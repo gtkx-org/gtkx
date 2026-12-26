@@ -543,22 +543,22 @@ type GtkShortcutTriggerElementProps = {
     accelerator: string;
 } & GeneratedElementProps<object, "accelerator">;
 
-/**
- * Props of a `Gtk.MediaFile` element, which opens its source when it is created. Its playback and audio state are the
- * stream's own props, such as `playing`, `muted`, `volume` and `loop`. A `GtkVideo` given the stream sets its `loop`
- * to the video's own, so pass `loop` to the video there. The stream pauses when the element unmounts.
- *
- * @example
- * ```tsx
- * const QuickLook = ({ file, playing }: { file: Gio.File; playing: boolean }) => (
- *     <GtkVideo loop mediaStream={<GtkMediaFile file={file} muted playing={playing} />} />
- * );
- * ```
- */
+/** Props of a `Gtk.MediaFile` element, which opens its source when it is created. */
 type GtkMediaFileElementProps = {
     /**
      * File the stream plays. A file with another URI builds a new media file and closes the one it replaces, so a
-     * widget showing the stream switches to the new one; a new `Gio.File` for the same URI keeps the stream.
+     * widget showing the stream switches to the new one; a new `Gio.File` for the same URI keeps the stream. The
+     * stream pauses when the element unmounts.
+     *
+     * Its playback and audio state are the stream's own props, such as `playing`, `muted`, `volume` and `loop`. A
+     * `GtkVideo` given the stream sets its `loop` to the video's own, so pass `loop` to the video there.
+     *
+     * @example
+     * ```tsx
+     * const QuickLook = ({ file, playing }: { file: Gio.File; playing: boolean }) => (
+     *     <GtkVideo loop mediaStream={<GtkMediaFile file={file} muted playing={playing} />} />
+     * );
+     * ```
      */
     file?: Gio.File | null | undefined;
     /**
@@ -568,19 +568,22 @@ type GtkMediaFileElementProps = {
     inputStream?: Gio.InputStream | null | undefined;
 };
 
-/**
- * Props of a `Gtk.Svg` element. SVG with other bytes, another `resource` or other `features` builds a new object, which
- * the widget showing the element switches to and the `ref` receives. Loading reports what it cannot parse to `onError`.
- *
- * @example
- * ```tsx
- * const Sketch = ({ text, isPlaying }: { text: string; isPlaying: boolean }) => (
- *     <GtkPicture paintable={<GtkSvg bytes={Buffer.from(text)} playing={isPlaying} />} />
- * );
- * ```
- */
+/** Props of a `Gtk.Svg` element. */
 type GtkSvgElementProps = {
-    /** SVG to show, such as `Buffer.from(text)`. It takes the place of `resource`. */
+    /**
+     * SVG to show, such as `Buffer.from(text)`. It takes the place of `resource`. Loading reports what it cannot parse
+     * to `onError`.
+     *
+     * SVG with other bytes, another `resource` or other `features` builds a new object, which the widget showing the
+     * element switches to and the `ref` receives.
+     *
+     * @example
+     * ```tsx
+     * const Sketch = ({ text, isPlaying }: { text: string; isPlaying: boolean }) => (
+     *     <GtkPicture paintable={<GtkSvg bytes={Buffer.from(text)} playing={isPlaying} />} />
+     * );
+     * ```
+     */
     bytes?: GLib.Bytes | Uint8Array | null | undefined;
     /** Resource to load the SVG from. */
     resource?: string | null | undefined;

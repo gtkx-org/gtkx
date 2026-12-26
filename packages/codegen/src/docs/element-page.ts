@@ -51,6 +51,7 @@ import {
     instanceMethodEntries,
     joinSections,
     type MetaDocEntry,
+    noteBlocks,
     originSignatureBlocks,
     type OriginSignatureEntry,
     propertyMetaLine,
@@ -61,6 +62,7 @@ import {
     signalTags,
     signatureMembers,
     sortedMetaBlocks,
+    specNotes,
     staticSection,
 } from "./render.js";
 import { bindingMembersFor } from "./binding-members.js";
@@ -107,6 +109,8 @@ type ChildPlacement = {
     /** The props of the element that an example shows. */
     props: string;
 };
+
+const LINE_START_IN_ITEM = /\n(?=.)/g;
 
 const CHILD_PLACEMENTS: ChildPlacement[] = [
     { container: "AdwTabView", element: "AdwTabPage", props: 'title="Notes"' },
@@ -222,7 +226,7 @@ const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
             property.doc,
             propNoteFor(owner.glibName, property, isKeptWhenRemoved(context.library, owner.klass, property)),
         ),
-        tags,
+        notes: specNotes(tags),
     };
 };
 
@@ -239,7 +243,7 @@ const defaultPropEntry = (
         ...(owner.origin === undefined ? [] : [`from \`${owner.origin}\``]),
     ].join(" · "),
     doc: defaultPropDoc(jsName),
-    tags: annotationSpec(ownerLinks(context, owner), property.annotations),
+    notes: specNotes(annotationSpec(ownerLinks(context, owner), property.annotations)),
 });
 
 const propertyAccessorSetup = (context: ElementPageContext, owner: MemberOwner): PropertyAccessorSetup => {
@@ -271,7 +275,7 @@ const handwrittenPropMeta = (prop: HandwrittenProp, owner: MemberOwner, construc
         `\`${prop.type}\``,
         ...(constructOnly.includes(prop.name) ? ["construct-only"] : []),
         ...(owner.origin === undefined ? [] : [`from \`${owner.origin}\``]),
-        ...(prop.deprecation === undefined ? [] : ["deprecated"]),
+        ...(prop.notes.deprecated === undefined ? [] : ["deprecated"]),
     ].join(" · ");
 
 const acceptedChildTypesDoc = (context: ElementPageContext, owner: MemberOwner): string => {
@@ -301,8 +305,9 @@ const propTypeShapeDoc = (shape: PropTypeShape): string =>
         "",
         ...shape.fields.map((field) => {
             const signature = `\`${field.name}${field.isOptional ? "?" : ""}: ${field.type}\``;
+            const item = field.doc.length === 0 ? `- ${signature}` : `- ${signature}: ${field.doc}`;
 
-            return field.doc.length === 0 ? `- ${signature}` : `- ${signature}: ${field.doc}`;
+            return [item, ...noteBlocks(field.notes)].join("\n\n").replaceAll(LINE_START_IN_ITEM, "\n  ");
         }),
     ].join("\n");
 
@@ -321,7 +326,7 @@ const handwrittenPropEntry = (
         name: prop.name,
         meta: handwrittenPropMeta(prop, owner, constructOnly),
         doc,
-        tags: { links: ownerLinks(context, owner), deprecated: prop.deprecation },
+        notes: prop.notes,
     };
 };
 
@@ -529,7 +534,7 @@ const ownerSignalEntries = (
             name,
             signature: renderDocsSignalSignature(context.library, signal, selfType),
             doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
-            tags,
+            notes: specNotes(tags),
             origin: owner.origin,
         });
     }
