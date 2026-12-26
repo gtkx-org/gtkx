@@ -157,8 +157,6 @@ const REFRESH_DROP_REASONS: ReadonlyMap<string, string> = new Map([
     [CONSTRUCT_ONLY_PROP_CHANGE, "the edit changed a construct-only prop, which only a newly built element accepts"],
     [APPLICATION_ID_IN_USE, "the edit remounted the application element, whose ID only a new process can register"],
 ]);
-const SAVE_ACTION = "File changed";
-const RETRY_ACTION = "Retrying pending save";
 const NONE_REJECTED: ReadonlySet<EnvironmentModuleNode> = new Set();
 
 /** What to print of `cause`: Vite logs the error of a module it loads without its causes. */
@@ -461,7 +459,7 @@ const unpatchedReason = (
         const reason = unpatchedExportReason(session, moduleExports, loaded.get(module));
 
         if (reason !== null) {
-            return reason;
+            return `${module.file ?? module.url} ${reason}`;
         }
     }
 
@@ -470,7 +468,7 @@ const unpatchedReason = (
 
 const completeRefresh = async (session: DevSession, changedPath: string, unpatched: string | null): Promise<void> => {
     if (unpatched !== null) {
-        warn(`${DROPPED_REFRESH}: ${changedPath} ${unpatched}`);
+        warn(`${DROPPED_REFRESH}: ${unpatched}`);
         await requestRestart(session);
 
         return;
@@ -528,14 +526,14 @@ const refreshChangedModules = async (
     await requestRestart(session);
 };
 
-const applyModuleChange = async (session: DevSession, changedPath: string, action: string): Promise<void> => {
+const applyModuleChange = async (session: DevSession, changedPath: string): Promise<void> => {
     const changed = savedModules(session, changedPath);
 
     if (changed.length === 0) {
         return;
     }
 
-    session.deps.log(`${action}: ${changedPath}`);
+    session.deps.log(`File changed: ${changedPath}`);
 
     if (session.failure.isDown()) {
         await requestRestart(session);
@@ -581,16 +579,23 @@ const awaitMissingImport = (session: DevSession, changedPath: string, cause: unk
     session.pendingSaves.set(changedPath, missingName);
 };
 
-const applySave = async (session: DevSession, changedPath: string, action: string): Promise<void> => {
-    try {
-        await applyModuleChange(session, changedPath, action);
-    } catch (error_) {
-        if (session.controller.isShuttingDown()) {
-            return;
-        }
+const reportFailedRefresh = (session: DevSession, changedPaths: string[], cause: unknown): void => {
+    if (session.controller.isShuttingDown()) {
+        return;
+    }
 
-        awaitMissingImport(session, changedPath, error_);
-        error("Hot reload failed:", unreportedDetail(session.server, error_));
+    for (const changedPath of changedPaths) {
+        awaitMissingImport(session, changedPath, cause);
+    }
+
+    error("Hot reload failed:", unreportedDetail(session.server, cause));
+};
+
+const applySave = async (session: DevSession, changedPath: string): Promise<void> => {
+    try {
+        await applyModuleChange(session, changedPath);
+    } catch (error_) {
+        reportFailedRefresh(session, [changedPath], error_);
     }
 };
 
@@ -599,21 +604,50 @@ const savesAwaiting = (session: DevSession, createdPath: string): string[] =>
         .filter(([, missingName]) => isMissingImport(createdPath, missingName))
         .map(([changedPath]) => changedPath);
 
-const retryPendingSaves = async (session: DevSession, waiting: string[]): Promise<void> => {
+/** Lists the modules that failed to load because the created file was missing. */
+const modulesAwaiting = (session: DevSession, createdPath: string): EnvironmentModuleNode[] =>
+    session.moduleGraph.idToModuleMap
+        .values()
+        .filter(({ ssrError }) => {
+            const missingName = missingImportName(ssrError);
+
+            return missingName !== null && isMissingImport(createdPath, missingName);
+        })
+        .toArray();
+
+/**
+ * Refreshes the saves that wait for the created file together with the modules that failed without it: each of those
+ * keeps the import that it could not resolve until it loads again.
+ */
+const retryFailedLoads = async (
+    session: DevSession,
+    createdPath: string,
+    waiting: string[],
+    failed: EnvironmentModuleNode[],
+): Promise<void> => {
     for (const changedPath of waiting) {
         if (session.controller.isShuttingDown() || (await didRestartForImports(session, changedPath))) {
             return;
         }
 
         session.pendingSaves.delete(changedPath);
-        await applySave(session, changedPath, RETRY_ACTION);
+        session.deps.log(`Retrying pending save: ${changedPath}`);
+    }
+
+    const saved = waiting.flatMap((changedPath) => savedModules(session, changedPath));
+
+    try {
+        await refreshChangedModules(session, createdPath, [...new Set([...saved, ...failed])]);
+    } catch (error_) {
+        reportFailedRefresh(session, waiting, error_);
     }
 };
 
 const handleFileCreate = async (session: DevSession, createdPath: string): Promise<void> => {
     const waiting = savesAwaiting(session, createdPath);
+    const failed = modulesAwaiting(session, createdPath);
 
-    if (waiting.length === 0) {
+    if (waiting.length + failed.length === 0) {
         return;
     }
 
@@ -625,13 +659,19 @@ const handleFileCreate = async (session: DevSession, createdPath: string): Promi
         return;
     }
 
-    await retryPendingSaves(session, waiting);
+    await retryFailedLoads(session, createdPath, waiting, failed);
 };
 
 const handleFileRemove = async (session: DevSession, removedPath: string): Promise<void> => {
     const module = session.moduleGraph.getModuleById(removedPath);
 
-    if (!module || (module.importers.size === 0 && isUnused(session, module))) {
+    if (!module) {
+        return;
+    }
+
+    if (module.importers.size === 0 && isUnused(session, module)) {
+        session.moduleGraph.invalidateModule(module);
+
         return;
     }
 
@@ -868,7 +908,7 @@ const applyChange = async (session: DevSession, change: WatchedChange): Promise<
     const stylesheet = requestedStylesheetFor(session, change.path);
 
     if (!stylesheet || hasLoadedFileModule(session, change.path)) {
-        await applySave(session, change.path, SAVE_ACTION);
+        await applySave(session, change.path);
     }
 
     if (stylesheet) {

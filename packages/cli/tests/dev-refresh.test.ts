@@ -582,6 +582,107 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
+    it("loads modules again once the file that one of them could not import is created", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Home } from "./home.tsx"; import { LazyPage } from "./lazy-page.tsx";`,
+            "<Home /><LazyPage />",
+        );
+        const attemptedPath = (name: string) => join(project.root, `attempted-${name}`);
+        const attempt = (name: string, source: string) => {
+            project.write(
+                `src/${name}-attempt.ts`,
+                `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(attemptedPath(name))}, "");`,
+            );
+            project.write(
+                `src/${name}-inner.ts`,
+                `import "./${name}-attempt.ts"; export { default as text } from ${JSON.stringify(source)};`,
+            );
+            project.write(`src/${name}.ts`, `export { text } from "./${name}-inner.ts";`);
+        };
+        project.write("package.json", JSON.stringify({ type: "module", imports: { "#/*": "./src/*" } }));
+        attempt("lazy", "./lazy-text.ts");
+        project.write(
+            "src/lazy-page.tsx",
+            `import { useEffect, useState } from "react";
+            import { useFlag, useProbe } from "./probe.ts";
+            export const LazyPage = () => {
+                const isOpen = useFlag("open");
+                const [text, setText] = useState("closed");
+                useEffect(() => {
+                    if (isOpen) import("./lazy.ts").then(({ text }) => setText(text), () => setText("failed"));
+                }, [isOpen]);
+                useProbe("LazyPage", text);
+                return null;
+            };`,
+        );
+        project.write("src/home.tsx", label("Home", `"home"`));
+        await app.run(async () => {
+            const { pid, Home } = app.probes();
+
+            for (const [name, source, path, content] of [
+                ["relative", "./relative-text.ts", "src/relative-text.ts", `export default "relative";`],
+                ["aliased", "#/aliased-text.ts", "src/aliased-text.ts", `export default "aliased";`],
+                ["raw", "./raw-text.txt?raw", "src/raw-text.txt", "raw"],
+            ] as const) {
+                attempt(name, source);
+                project.write("src/home.tsx", label("Home", "text", `import { text } from "./${name}.ts";`));
+                await expect.poll(() => existsSync(attemptedPath(name))).toBe(true);
+                project.write(path, content);
+                await expect.poll(app.value("Home")).toBe(name);
+            }
+
+            project.write("open", "");
+            await expect.poll(app.value("LazyPage")).toBe("failed");
+            project.write("src/lazy-text.ts", `export default "lazy";`);
+            await expect.poll(app.value("LazyPage")).toBe("lazy");
+            expect(app.probes()).toMatchObject({ pid, Home: { token: Home?.token } });
+        });
+    });
+
+    it("runs the new code of a module that was deleted and created again while no other imported it", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        const imports = `import { code } from "./code.ts";`;
+        const code = (value: string) => `export const code = ${JSON.stringify(value)};`;
+        project.write("src/code.ts", code("first"));
+        project.write("src/home.tsx", label("Home", "code", imports));
+        await app.run(async () => {
+            const { pid } = app.probes();
+            project.write("src/home.tsx", label("Home", `"none"`));
+            await expect.poll(app.value("Home")).toBe("none");
+            rmSync(join(project.root, "src/code.ts"));
+
+            for (const value of ["deleted", "still deleted"]) {
+                project.write("src/home.tsx", label("Home", JSON.stringify(value)));
+                await expect.poll(app.value("Home")).toBe(value);
+            }
+
+            project.write("src/code.ts", code("second"));
+            project.write("src/home.tsx", label("Home", "code", imports));
+            await expect.poll(app.value("Home")).toBe("second");
+            expect(app.probes().pid).toBe(pid);
+        });
+    });
+
+    it("starts the application again once a file imported by an alias is back", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        const greeting = (text: string) => `export const greeting = ${JSON.stringify(text)};`;
+        project.write("package.json", JSON.stringify({ type: "module", imports: { "#/*": "./src/*" } }));
+        project.write("src/greeting.ts", greeting("first"));
+        project.write("src/home.tsx", label("Home", "greeting", `import { greeting } from "#/greeting.ts";`));
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(app.path)).toBe(true);
+        await expect.poll(session.output).toContain("HMR enabled");
+        rmSync(join(project.root, "src/greeting.ts"));
+        await expect.poll(session.output).toContain("Waiting for a change");
+        project.write("src/greeting.ts", greeting("second"));
+        await expect.poll(app.value("Home")).toBe("second");
+        await session.stop();
+    });
+
     it("restarts for a saved module that the application uses or loads while its entry is still loading", async () => {
         using project = createProject();
         const app = writeProbedApp(

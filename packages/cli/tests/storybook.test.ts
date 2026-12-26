@@ -260,6 +260,29 @@ describe("gtkx storybook", () => {
         });
     });
 
+    it("loads stories again once the file that a module they import could not import is created", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.txt");
+        const attemptedPath = join(project.root, "attempted.txt");
+        const attempt = (path: string, text: string) =>
+            `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(path)}, ${text});`;
+        project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+        project.write("stories/attempt.ts", attempt(attemptedPath, `"attempted"`));
+        project.write("stories/badge.ts", `import "./attempt.ts"; export { text } from "./text.ts";`);
+        project.write(
+            "stories/badge.stories.tsx",
+            `import { text } from "./badge.ts"; ${attempt(readyPath, "text")}
+            export default { title: "Badge" }; export const Empty = { render: () => null };`,
+        );
+        const session = startDevSession(project.root, { name: "storybook" });
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(() => existsSync(attemptedPath)).toBe(true);
+        project.write("stories/text.ts", `export const text = "created";`);
+        await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe("created");
+        await session.stop();
+    });
+
     it("rejects storybook stories outside the workspace root", async () => {
         using project = createProject();
         const app = join(project.root, "workspace/apps/timer");
