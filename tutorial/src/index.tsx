@@ -1,4 +1,4 @@
-import { createRoot } from "@gtkx/react";
+import { createRoot, quit } from "@gtkx/react";
 import { StrictMode } from "react";
 import { App } from "./app.js";
 
@@ -7,3 +7,5 @@ createRoot().render(
         <App />
     </StrictMode>,
 );
+
+process.on("SIGTERM", quit);

@@ -24,7 +24,6 @@ const UNSHOWN_FILES = new Set([
     "po/dev.gtkx.Notes.pot",
     "po/fr.po",
     "src/gtkx-env.d.ts",
-    "src/index.tsx",
     "tsconfig.json",
 ]);
 

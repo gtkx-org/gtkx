@@ -37,7 +37,7 @@ A split view navigator keeps its first screen in the sidebar and shows the other
 <<< @/figures/tutorial/the-note-editor/src/navigation.ts [src/navigation.ts]
 
 - `RootParamList` maps each screen to its route parameters: the `Notes` list takes none, and a `Note` takes the note's name.
-- The `declare module` block registers the navigator as the app's root, which types `useNavigation()` and route parameters everywhere.
+- The `declare module` block registers the navigator as the app's root, so `useNavigation()` checks the screens and their parameters everywhere.
 - `useOpenNoteName` gives the open note's name, or `null` when no note is open.
 
 The window renders the navigator inside a [`NavigationContainer`](/guide/navigation#navigationcontainer), which takes the toolbar view's place inside `FolderBoundary`. Both screens wait for the same notes from the store. The window now opens at 720 by 480, wide enough for both panes:

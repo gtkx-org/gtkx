@@ -107,4 +107,4 @@ Save state synchronously in a cleanup. A termination signal ends the process as 
 
 ## Handling termination signals
 
-GTKX handles `SIGINT`, `SIGTERM` and `SIGHUP`: it quits the application, unmounts the tree, then ends the process with that signal. For work that must finish before the application quits, such as an upload, listen with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events) instead. Your listener takes over, so call `quit()` from it when the work is done.
+GTKX handles `SIGINT`, `SIGTERM` and `SIGHUP`: it quits the application, unmounts the tree, then ends the process with that signal. For work that must finish before the application quits, such as an upload, listen with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events) instead. Your listener takes over, so call `quit()` from it when the work is done. The process then also waits for asynchronous work that the cleanups start.
