@@ -126,9 +126,9 @@ type DevSession = TrackedModules & {
     /** The modules whose last import an edit dropped, which stay loaded until the next process. */
     unimported: Set<EnvironmentModuleNode>;
     schemaFiles: Set<string>;
+    savedSchemas: Set<string>;
     workerSources: Map<string, WorkerSource>;
     hasPendingCatalogChange: boolean;
-    hasPendingSchemaChange: boolean;
     isParked: boolean;
     keepsApplicationOnError: boolean;
     storybook: StorybookSession | undefined;
@@ -195,7 +195,7 @@ const didPass = async (check: Promise<void>, failure: string): Promise<boolean> 
 const requestRestart = async (session: DevSession): Promise<void> => {
     if (
         (!session.hasPendingCatalogChange || (await didPass(checkCatalogs(session), "Translation catalogs failed"))) &&
-        (!hasSchemaChange(session) || (await didPass(checkSchemas(session), "Schema compilation failed")))
+        (changedSchemas(session).size === 0 || (await didPass(checkSchemas(session), "Schema compilation failed")))
     ) {
         await restartProcess(session);
     }
@@ -743,8 +743,9 @@ const currentSchemaFiles = (session: DevSession): Set<string> =>
         ...loadedSchemas(session).keys(),
     ]);
 
-const hasSchemaChange = (session: DevSession): boolean =>
-    session.hasPendingSchemaChange || currentSchemaFiles(session).symmetricDifference(session.schemaFiles).size > 0;
+/** Lists the schemas that were saved, deleted, newly imported or no longer imported since the process started. */
+const changedSchemas = (session: DevSession): Set<string> =>
+    currentSchemaFiles(session).symmetricDifference(session.schemaFiles).union(session.savedSchemas);
 
 const checkSchemas = async (session: DevSession): Promise<void> => {
     const { config, environments } = session.server;
@@ -769,10 +770,17 @@ const hasChangedSchemaInputs = (session: DevSession, change: WatchedChange): boo
     session.importScan.update(change.path);
 
     if (isSchemaFile && (session.schemaFiles.has(change.path) || currentSchemaFiles(session).has(change.path))) {
-        session.hasPendingSchemaChange = true;
+        session.savedSchemas.add(change.path);
     }
 
-    return !session.importScan.getUnparsed().some((path) => session.imports.has(path)) && hasSchemaChange(session);
+    return (
+        !session.importScan.getUnparsed().some((path) => session.imports.has(path)) && changedSchemas(session).size > 0
+    );
+};
+
+const restartForSchemas = async (session: DevSession): Promise<void> => {
+    session.deps.log(`Settings schemas changed: ${[...changedSchemas(session)].join(", ")}`);
+    await requestRestart(session);
 };
 
 const didRestartForWorker = async (session: DevSession, change: WatchedChange): Promise<boolean> => {
@@ -851,7 +859,7 @@ const didRestartForChange = async (session: DevSession, change: WatchedChange): 
     const { root } = session.server.config;
 
     if (hasChangedSchemaInputs(session, change)) {
-        await requestRestart(session);
+        await restartForSchemas(session);
 
         return true;
     }
@@ -1240,9 +1248,9 @@ const createSession = (
         unimported: new Set(),
         ...tracked,
         schemaFiles: new Set(projectSchemaFiles(server.config.root, tracked.importScan.getImports())),
+        savedSchemas: new Set(),
         workerSources: new Map(),
         hasPendingCatalogChange: false,
-        hasPendingSchemaChange: false,
         isParked: false,
         keepsApplicationOnError,
         storybook: undefined,
