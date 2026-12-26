@@ -36,6 +36,9 @@ export function FolderList({ folder }: { folder: Gio.File }) {
                         selectionMode={Gtk.SelectionMode.MULTIPLE}
                         selectedIds={selectedIds}
                         onSelectionChanged={setSelectedIds}
+                        rowProps={({ item }) => ({
+                            accessibleLabel: item.getName(),
+                        })}
                         renderItem={({ item }) => (
                             <GtkLabel
                                 halign={Gtk.Align.START}

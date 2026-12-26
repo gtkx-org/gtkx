@@ -76,6 +76,7 @@ export function SortableTasks({ initialTasks }: { initialTasks: Task[] }) {
     return (
         <ListView<Task>
             items={tasks.map((task) => ({ id: task.id, value: task }))}
+            rowProps={({ item }) => ({ accessibleLabel: item.title })}
             renderItem={({ item }) => <TaskRow task={item} onMove={moveTask} />}
         />
     );

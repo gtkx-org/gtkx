@@ -19,7 +19,7 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
  *
  * The form keeps a copy of the password in the JavaScript heap from the first edit on. For a secret that should stay in
  * the entry until the user submits, render an `AdwPasswordEntryRow` from `@gtkx/jsx/adw` and call `getText()` on its
- * ref in the submit handler.
+ * ref in the submit handler. A password that a handler copies from any entry into React state is in the heap too.
  */
 function PasswordEntryRow<
     TFieldValues extends FieldValues = FieldValues,

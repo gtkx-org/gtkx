@@ -65,10 +65,8 @@ Handlers don't report what GTKX writes for you. Writing a prop doesn't call that
 
 ## Child slots
 
-- An element that shows one child, such as `GtkScrolledWindow`, takes one: wrap several in a `GtkBox`.
+- <span id="content-that-scrolls"></span>An element that shows one child, such as `GtkScrolledWindow`, takes one: wrap several in a `GtkBox`.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
-
-<span id="content-that-scrolls"></span>If pictures disappear from a page that scrolls, see [Troubleshooting](/guide/troubleshooting#a-picture-in-a-list-or-a-scrolled-page-has-no-height).
 
 ## Event controllers
 
@@ -144,6 +142,6 @@ To switch pages from state instead, set `visibleChildName` to a page's `name`, a
 gtkx docs
 ```
 
-The pages describe the project's configured libraries and element props. Rerun the command after changing the libraries or `elements.config`.
+Rerun the command after changing the libraries or `elements.config`.
 
 <span id="objects-a-parent-owns"></span><span id="custom-props"></span><span id="advanced-customizing-elements"></span><span id="props-that-take-an-element"></span><span id="behaviors-from-a-component-library"></span><span id="layer-shell-windows"></span>[Advanced Elements](/guide/advanced-elements) covers objects that a parent creates itself and props of your own.

@@ -78,7 +78,7 @@ injectGlobal`
 
 ### Import a stylesheet
 
-A plain `.css` import also works: the GTKX CLI turns it into an `injectGlobal` call.
+<span id="restyle-a-component-library"></span>A plain `.css` import also works: the GTKX CLI turns it into an `injectGlobal` call.
 
 <span id="load-adwaita-s-style-css"></span>A relative `url()` in the stylesheet, such as `background-image: url("../data/paper.png")`, becomes a [`?resource`](/guide/assets#resources) file. In `css` and `style`, interpolate a `?resource` import instead:
 
@@ -90,8 +90,6 @@ const paper = css`
     background-image: url("resource://${paperPath}");
 `;
 ```
-
-<span id="restyle-a-component-library"></span>Styles that a [component library](/guide/workspaces#component-libraries) adds rank below your app's, so your rules win over them.
 
 ## Follow appearance preferences
 
@@ -130,5 +128,3 @@ import bodyFont from "../data/fonts/Inter-Regular.otf?font";
 
 <GtkLabel label="Bundled" style={{ fontFamily: bodyFont }} />;
 ```
-
-See [Fonts](/guide/assets#fonts) for font imports.

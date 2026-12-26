@@ -18,8 +18,6 @@ Choose how to give the buffer its text by who changes it:
 | `defaultText` on `<GtkTextBuffer>`                     | The buffer       | An editor whose text only the user changes                                          |
 | The view's `buffer`, set to a buffer your app creates  | The buffer       | An editor whose text your code also changes, or a buffer that several views show    |
 
-The [`v3ControlledRestore`](/guide/controlled-props#restoring-the-rendered-value) flag restores `text`, but not children.
-
 With `text` or children, an editable view copies the whole text into state on each keystroke, and React renders all of it again. Start an editor from a buffer your app creates instead, and change its text with the buffer's methods:
 
 <<< @/figures/guide/jsx-elements-editor.tsx [src/components/editor.tsx]
@@ -33,7 +31,7 @@ For a `GtkSourceView`, create a `GtkSource.Buffer` in the same way.
 
 ## Change what the user types
 
-When your state owns the text, format it in the `onChanged` handler and render the result. The cursor stays with the characters around it. To put it after text that you add, call `placeCursor` on the buffer, or `selectRegion` on an entry, in a layout effect.
+When your state owns the text, format it in the `onChanged` handler and render the result.
 
 When the buffer owns the text, handle `onEndUserAction`, which runs once GTK has finished the edit. Calling the buffer's methods from `onChanged` makes GTK warn about invalid iterators:
 
@@ -115,24 +113,6 @@ const Note = ({ text, tasks }: { text: string; tasks: Task[] }) => (
 
 ## Open at a line
 
-GTK measures the lines of a text view in idle callbacks that follow the layout, so in a long text a scroll from [`useAfterLayout`](/guide/native-state#acting-after-layout) alone stops at the wrong line. Scroll from an idle callback of default priority, which GLib runs once GTK has measured them:
+<span id="extend-a-selection"></span>GTK measures the lines of a text view in idle callbacks that follow the layout, so in a long text a scroll from [`useAfterLayout`](/guide/native-state#acting-after-layout) alone stops at the wrong line. Scroll from an idle callback of default priority, which GLib runs once GTK has measured them:
 
 <<< @/figures/guide/native-state-text-line.tsx [src/components/text-at-line.tsx]
-
-## Extend a selection
-
-A text view emits `extend-selection` to turn a double or triple click into a word or a line. Its handler moves the `start` and `end` iterators that it receives, and the view selects the text between them. Your code can emit the signal too, and then read the bounds from its own iterators. After this call, `start` and `end` bound the word around offset 8:
-
-```ts
-const start = buffer.getIterAtOffset(8);
-const end = buffer.getIterAtOffset(8);
-view.emit(
-    "extend-selection",
-    Gtk.TextExtendSelection.WORD,
-    buffer.getIterAtOffset(8),
-    start,
-    end,
-);
-```
-
-An iterator keeps its buffer alive. A handler connected to a buffer that captures one of its iterators therefore keeps the buffer until you disconnect the handler.

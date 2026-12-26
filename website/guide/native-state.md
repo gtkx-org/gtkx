@@ -11,7 +11,7 @@ description: "Follow GObject properties, signals and list models from components
 
 ## Following a property
 
-`useProperty(object, name)` returns a GObject property's current value and re-renders when it changes. Property names are camelCase, as in props:
+<span id="names-no-gir-declares"></span>`useProperty(object, name)` returns a GObject property's current value and re-renders when it changes. Property names are camelCase, as in props:
 
 ```tsx [src/components/theme-icon.tsx]
 import * as Adw from "@gtkx/gi/adw";
@@ -36,8 +36,6 @@ To style by the color scheme, prefer the media queries in [CSS](/guide/css#follo
 Read a native value through the hook rather than with a getter such as `adjustment.getValue()` during render. The React Compiler keeps what a component computes until a prop changes, so the component would keep showing the first value.
 
 <span id="binding-properties"></span>Outside a component, [`bindProperty`](https://docs.gtk.org/gobject/method.Object.bind_property.html) keeps a property of one object in step with a property of another.
-
-<span id="names-no-gir-declares"></span>TypeScript rejects a property or signal that no GIR declares, such as those of a GStreamer plugin. Mark its name with `GObject.undeclared`, as in `useProperty(playbin, GObject.undeclared("volume"))`. What it reads is typed `unknown`.
 
 ### Objects that JSX creates
 
@@ -109,7 +107,7 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 };
 ```
 
-For a signal of an element you render, use its `on…` prop instead. Pass `isAfter: true` to run after the signal's default handler.
+For a signal of an element you render, use its `on…` prop instead. To run after the signal's default handler, keep the element's object in state from its ref and pass `isAfter: true` to `useSignal`.
 
 `useSignal` holds the object while the component is mounted. Outside a component, keep a reference to the object, or its handlers [stop running](/guide/troubleshooting#a-handler-connected-outside-a-component-stops-running) once JavaScript collects it.
 
