@@ -32,7 +32,7 @@ A synchronous call reads and writes the memory of a typed array, so it can fill 
 
 ### Creating records
 
-`new` creates a record that has a constructor of its own, as in `new GLib.VariantType("s")`, or that holds no pointer. The latter takes its fields as an object, as in `new Gdk.RGBA({ red: 1, alpha: 1 })`. Any other record, such as a `Json.ObjectIter`, has to come from a function of its library. When a C function fills such a record in memory that its caller provides, GTKX provides the memory and returns the record with the other results:
+`new` creates a record that has a constructor of its own, as in `new GLib.VariantType("s")`, or that holds no pointer. The latter takes its fields as an object, as in `new Gdk.RGBA({ red: 1, alpha: 1 })`. Any other record, such as a `GstRtp.RTPBuffer`, has to come from a function of its library. When a C function fills such a record in memory that its caller provides, GTKX provides the memory and returns the record with the other results:
 
 ```ts
 import * as Gst from "@gtkx/gi/gst";

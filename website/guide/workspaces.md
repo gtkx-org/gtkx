@@ -126,7 +126,7 @@ Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@g
 
 [`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`. The library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file. The build copies the stylesheets, images and other files that those modules import beside them, so keep the files under `src` and import each one. Import your own modules by relative paths, since the built files keep a [module alias](/guide/configuration-and-codegen#module-aliases) that points at `src`.
 
-Publish the package with your package manager after building it, for example with `npm publish`. An app that installs the package needs no extra configuration. The styles that the library adds rank below the app's, so an app can restyle the library's widgets whatever the order and specificity of the rules.
+Publish the package with your package manager after building it, for example with `npm publish`. The styles that the library adds rank below the app's, so an app can restyle the library's widgets whatever the order and specificity of the rules.
 
 To try a library checkout in an app, install the packed library, such as the file `npm pack` writes, or make both packages of one [monorepo](#monorepos).
 

@@ -35,7 +35,7 @@ npx gtkx mcp init --client claude
 
 ### Other clients
 
-Configure a stdio server that runs `npx --no gtkx mcp`. Clients start servers without a terminal, where plain `npx` would install and run an unrelated `gtkx` package from the npm registry when `@gtkx/cli` is missing; `--no` makes it fail instead.
+Configure a stdio server that runs `npx --no gtkx mcp`. `--no` makes `npx` fail when `@gtkx/cli` is missing, instead of looking for a package named `gtkx` on npm.
 
 Start the server in the app's directory, where it reads the configuration and the generated bindings. In a monorepo, see [Add an app](/guide/workspaces#add-an-app).
 
