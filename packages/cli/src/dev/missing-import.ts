@@ -2,7 +2,7 @@ import { isRecord } from "@gtkx/utils";
 import { basename, dirname, extname } from "node:path";
 import { stripQuery } from "../vite-plugins/strip-query.js";
 
-const LOAD_FAILURE_PATTERN = /Failed to load url (\S+)/;
+const LOAD_FAILURE_PATTERN = /Failed to load url (?<source>\S+)|Cannot find module '(?<source>[^']+)'/;
 const INDEX_NAME = "index";
 const NAMELESS_URLS = new Set(["", ".", ".."]);
 
@@ -13,9 +13,13 @@ const missingImportSource = (cause: unknown): string | undefined => {
         return cause.specifier;
     }
 
+    if (isRecord(cause) && cause.code === "ENOENT" && typeof cause.path === "string") {
+        return cause.path;
+    }
+
     const message = cause instanceof Error ? cause.message : String(cause);
 
-    return LOAD_FAILURE_PATTERN.exec(message)?.[1];
+    return LOAD_FAILURE_PATTERN.exec(message)?.groups?.source;
 };
 
 const missingImportName = (cause: unknown): string | null => {

@@ -134,6 +134,14 @@ const invalidateFailedLoad = (state: StorybookState): void => {
         return;
     }
 
+    const { moduleGraph } = state.server.environments.ssr;
+
+    for (const module of moduleGraph.idToModuleMap.values()) {
+        if (module.ssrError !== null) {
+            moduleGraph.invalidateModule(module);
+        }
+    }
+
     for (const path of state.modules.keys()) {
         invalidate(state.server, path);
     }
