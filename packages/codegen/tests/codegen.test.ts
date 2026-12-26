@@ -1804,6 +1804,59 @@ describe("generated bindings", () => {
         expect(onCount).toContain("\n```ts\nonCount(3);\n```");
     });
 
+    it("documents the comment of a props type on the page of the element that takes it", () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "props.ts"),
+            `/** Picture on a badge, read again at each launch. */
+            type Picture = {
+                /** Name of its icon. */
+                icon: string;
+            };
+            /**
+             * Props of an application with a badge.
+             *
+             * A launcher that restarts loses the badge until {@link badge} changes.
+             *
+             * @remarks
+             * Launchers differ.
+             *
+             * @since 1.2
+             * @example
+             * \`\`\`tsx
+             * <GApplication badge={{ icon: "mail" }} />
+             * \`\`\`
+             */
+            export type BadgeProps = { badge: Picture } | { count: number };
+            /** Props of an element that holds actions. A renamed action loses its state. */
+            export interface ActionProps {
+                actions?: string[];
+            }`,
+        );
+        const reference = loadApiReference({
+            libraries: ["Gio-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            props: {
+                GApplication: { module: "./props.js", export: "BadgeProps" },
+                GActionMap: { module: "./props.js", export: "ActionProps" },
+            },
+        });
+        const result = reference.lookup("GApplication");
+        const page = result.outcome === "page" ? result.markdown : "";
+        const [intro, ...props] = page.split("\n## Props\n")[1]?.split("\n### ") ?? [];
+        expect(intro).toContain(
+            "Props of an application with a badge.\n\n" +
+                "A launcher that restarts loses the badge until `badge` changes.\n\nLaunchers differ.",
+        );
+        expect(intro).toContain("_Available since 1.2._");
+        expect(intro).toContain('\n```tsx\n<GApplication badge={{ icon: "mail" }} />\n```');
+        expect(intro).toContain("Props of an element that holds actions. A renamed action loses its state.");
+        expect(props.find((prop) => prop.startsWith("`badge`"))).toContain(
+            "Picture on a badge, read again at each launch.\n\n- `icon: string`: Name of its icon.",
+        );
+    });
+
     it("documents the default prop of a configured controlled prop", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");

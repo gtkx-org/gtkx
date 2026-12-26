@@ -4,7 +4,8 @@ import type { GirClass } from "../gir/class.js";
 import type { Library } from "../gir/library.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
-import type { HandwrittenProp, PropTypeShape } from "./handwritten-props.js";
+import type { DocComment } from "./doc-comment.js";
+import type { HandwrittenProp, HandwrittenProps, PropTypeShape } from "./handwritten-props.js";
 import { type MemberSection, withMembers } from "./symbol-page.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableProperty } from "../analysis/property-admission.js";
@@ -71,7 +72,7 @@ import { type OverrideMembers, overrideMembersFor } from "./override-members.js"
 type ElementPageContext = {
     library: Library;
     linkFor: (glibName: string) => string | undefined;
-    handwrittenProps: ReadonlyMap<string, HandwrittenProp[]>;
+    handwrittenProps: ReadonlyMap<string, HandwrittenProps>;
     lazyOmittedProps: ReadonlyMap<string, string[]>;
     overrideMembers: OverrideMembers;
 };
@@ -299,17 +300,24 @@ const acceptedChildTypesDoc = (context: ElementPageContext, owner: MemberOwner):
     );
 };
 
+const commentBlocks = ({ doc, notes }: DocComment): string[] => [
+    ...(doc.length === 0 ? [] : [doc]),
+    ...noteBlocks(notes),
+];
+
 const propTypeShapeDoc = (shape: PropTypeShape): string =>
     [
         `**\`${shape.name}\` fields**`,
-        "",
-        ...shape.fields.map((field) => {
-            const signature = `\`${field.name}${field.isOptional ? "?" : ""}: ${field.type}\``;
-            const item = field.doc.length === 0 ? `- ${signature}` : `- ${signature}: ${field.doc}`;
+        ...commentBlocks(shape),
+        shape.fields
+            .map((field) => {
+                const signature = `\`${field.name}${field.isOptional ? "?" : ""}: ${field.type}\``;
+                const item = field.doc.length === 0 ? `- ${signature}` : `- ${signature}: ${field.doc}`;
 
-            return [item, ...noteBlocks(field.notes)].join("\n\n").replaceAll(LINE_START_IN_ITEM, "\n  ");
-        }),
-    ].join("\n");
+                return [item, ...noteBlocks(field.notes)].join("\n\n").replaceAll(LINE_START_IN_ITEM, "\n  ");
+            })
+            .join("\n"),
+    ].join("\n\n");
 
 const handwrittenPropEntry = (
     context: ElementPageContext,
@@ -343,7 +351,9 @@ const handwrittenPropEntries = (
     }
 
     const entries: MetaDocEntry[] = [];
-    const props = (context.handwrittenProps.get(declared.type) ?? []).filter((prop) => !omitted.includes(prop.name));
+    const props = (context.handwrittenProps.get(declared.type)?.props ?? []).filter(
+        (prop) => !omitted.includes(prop.name),
+    );
 
     for (const prop of props) {
         if (seen.has(prop.name)) {
@@ -413,7 +423,7 @@ const inheritedChildrenProp = (entry: GlibNamedClass, context: ElementPageContex
     for (const ancestor of ancestorChain(context.library, entry.klass, entry.namespace.name)) {
         const glibName = getGlibName(ancestor.klass);
         const declared = glibName === undefined ? undefined : elementPropTypeFor(glibName);
-        const props = declared === undefined ? undefined : context.handwrittenProps.get(declared.type);
+        const props = declared === undefined ? undefined : context.handwrittenProps.get(declared.type)?.props;
         const children = props?.find((prop) => prop.name === "children");
 
         if (children !== undefined) {
@@ -477,6 +487,13 @@ const LAZY_CHILDREN_ENTRY: MetaDocEntry = {
     doc: LAZY_CHILDREN_PROP.doc,
 };
 
+const propsTypeBlocks = (entry: GlibNamedClass, context: ElementPageContext): string[] =>
+    memberOwners(entry, context).flatMap(({ glibName }) => {
+        const declared = glibName === undefined ? undefined : context.handwrittenProps.get(glibName);
+
+        return declared === undefined ? [] : commentBlocks(declared);
+    });
+
 const propsSection = (entry: GlibNamedClass, context: ElementPageContext, selfType: string): string[] => {
     const lazyOmitted = context.lazyOmittedProps.get(entry.glibName);
     const seen: Set<string> = new Set(lazyOmitted === undefined ? [] : [...lazyOmitted, LAZY_CHILDREN_PROP.name]);
@@ -500,11 +517,9 @@ const propsSection = (entry: GlibNamedClass, context: ElementPageContext, selfTy
         "Props inherited from ancestor elements are documented on their own pages.",
     ].join(" ");
 
-    if (entries.length === 0) {
-        return ["## Props", intro, ...omissionNote];
-    }
+    const leading = ["## Props", ...propsTypeBlocks(entry, context), intro, ...omissionNote];
 
-    return ["## Props", intro, ...omissionNote, ...sortedMetaBlocks(entries)];
+    return entries.length === 0 ? leading : [...leading, ...sortedMetaBlocks(entries)];
 };
 
 const ownerSignalEntries = (

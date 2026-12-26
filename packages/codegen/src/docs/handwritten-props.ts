@@ -11,7 +11,7 @@ type PropTypeField = DocComment & {
     isOptional: boolean;
 };
 
-type PropTypeShape = {
+type PropTypeShape = DocComment & {
     name: string;
     fields: PropTypeField[];
 };
@@ -22,8 +22,13 @@ type HandwrittenProp = DocComment & {
     shapes: PropTypeShape[];
 };
 
+/** The props type of an element, with the comment of the type itself. */
+type HandwrittenProps = DocComment & {
+    props: HandwrittenProp[];
+};
+
 type PropsCatalog = {
-    byType: Map<string, HandwrittenProp[]>;
+    byType: Map<string, HandwrittenProps>;
     dependencies: PropsDependencies;
 };
 
@@ -31,6 +36,7 @@ type ExportContext = {
     checker: ts.TypeChecker;
     declaration: ts.Node;
     type: ts.Type;
+    comment: DocComment;
 };
 
 const WHITESPACE_RUN = /\s+/g;
@@ -60,6 +66,7 @@ const exportContext = (program: ts.Program, entry: PropsExport): ExportContext =
         checker,
         type: checker.getDeclaredTypeOfSymbol(symbol),
         declaration: symbol.declarations?.[0] ?? source,
+        comment: symbolDocComment(checker, [symbol]),
     };
 };
 
@@ -191,6 +198,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
         const fields = checker.getPropertiesOfType(candidate).filter((field) => !isSymbolProperty(checker, field));
         shapes.set(alias.name.text, {
             name: alias.name.text,
+            ...nodeDocComment([alias]),
             fields: fields.map((field) => toPropTypeField(context, field)),
         });
 
@@ -315,7 +323,7 @@ const contextualProps = (
     program: ts.Program,
     fileName: string,
     entries: UnionExport[],
-): [string, HandwrittenProp[]][] => {
+): [string, HandwrittenProps][] => {
     const source = program.getSourceFile(fileName);
 
     if (source === undefined) {
@@ -338,22 +346,25 @@ const contextualProps = (
 
         return [
             entry.glibName,
-            props.map((prop) => {
-                const initializer = values[index++];
-                const type = initializer === undefined ? undefined : context.checker.getContextualType(initializer);
+            {
+                ...context.comment,
+                props: props.map((prop) => {
+                    const initializer = values[index++];
+                    const type = initializer === undefined ? undefined : context.checker.getContextualType(initializer);
 
-                if (type === undefined) {
-                    throw new Error("Cannot resolve a configured element prop context");
-                }
+                    if (type === undefined) {
+                        throw new Error("Cannot resolve a configured element prop context");
+                    }
 
-                return {
-                    name: prop.name,
-                    type: formatType(context, type),
-                    doc: prop.doc,
-                    notes: prop.notes,
-                    shapes: propTypeShapes(context, type),
-                };
-            }),
+                    return {
+                        name: prop.name,
+                        type: formatType(context, type),
+                        doc: prop.doc,
+                        notes: prop.notes,
+                        shapes: propTypeShapes(context, type),
+                    };
+                }),
+            },
         ];
     });
 };
@@ -361,7 +372,7 @@ const contextualProps = (
 const resolveUnionProps = (
     entries: UnionExport[],
     withSource: (fileName: string, source: string) => ts.Program,
-): [string, HandwrittenProp[]][] => {
+): [string, HandwrittenProps][] => {
     if (entries.length === 0) {
         return [];
     }
@@ -378,7 +389,7 @@ const createPropsCatalog = (options: PropsProgramOptions): PropsCatalog => {
 
     const { program, exports, dependencies, withSource } = createPropsProgram(options);
     const unions: UnionExport[] = [];
-    const byType: Map<string, HandwrittenProp[]> = new Map();
+    const byType: Map<string, HandwrittenProps> = new Map();
 
     for (const entry of exports) {
         const context = exportContext(program, entry);
@@ -386,11 +397,11 @@ const createPropsCatalog = (options: PropsProgramOptions): PropsCatalog => {
         if (context.type.isUnion()) {
             unions.push({ entry, props: unionProps(context, context.type.types) });
         } else {
-            byType.set(entry.glibName, declaredProps(context));
+            byType.set(entry.glibName, { ...context.comment, props: declaredProps(context) });
         }
     }
 
     return { byType: new Map([...byType, ...resolveUnionProps(unions, withSource)]), dependencies };
 };
 
-export { createPropsCatalog, type HandwrittenProp, type PropsCatalog, type PropTypeShape };
+export { createPropsCatalog, type HandwrittenProp, type HandwrittenProps, type PropsCatalog, type PropTypeShape };
