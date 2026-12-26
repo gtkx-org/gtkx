@@ -29,6 +29,42 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
 
 For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.11.0/examples/gtk-demo/src/demos/opengl).
 
+## Compile a shader
+
+OpenGL does not throw when a shader fails to compile or a program fails to link. Check the status of each, and read the driver's message from its log:
+
+```ts [src/shaders.ts]
+import * as gl from "@gtkx/gl";
+
+const attachShader = (program: number, type: number, source: string): void => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, 1, [source], null);
+    gl.compileShader(shader);
+
+    if (!gl.getShaderiv(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader));
+    }
+
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+};
+
+export const createProgram = (vertex: string, fragment: string): number => {
+    const program = gl.createProgram();
+    attachShader(program, gl.VERTEX_SHADER, vertex);
+    attachShader(program, gl.FRAGMENT_SHADER, fragment);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramiv(program, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(program));
+    }
+
+    return program;
+};
+```
+
+The message names the line of the shader's source, as in ``0:5(40): error: `tint' undeclared`` for line 5. Call `createProgram` in `onRealize`, and delete the program in `onUnrealize`, as the next section shows for a buffer.
+
 ## Manage context resources
 
 Create GL objects in `onRealize` and delete them in `onUnrealize`, making the area's context current first in both. Realization follows the native widget's lifecycle, so it can happen after the React component mounts. Keep the object names in refs:

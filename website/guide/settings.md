@@ -1,6 +1,6 @@
 ---
 title: "Settings"
-description: "Store preferences with GSettings: compile a schema, provide its settings instance, and read, write and bind its keys."
+description: "Store preferences with GSettings: compile a schema, provide its settings instance, and read, write and bind its keys. Keep passwords in the keyring."
 ---
 
 # Settings
@@ -85,6 +85,46 @@ export const Window = () => {
 Code outside a component, such as a timer that refreshes data or a [command without a display](/guide/command-line#commands-without-a-display), uses [`readSetting`](/reference/@gtkx/react/settings/functions/readSetting) and [`writeSetting`](/reference/@gtkx/react/settings/functions/writeSetting) from `@gtkx/react/settings`. They check key names and value types as the hooks do, need no provider, and importing them opens no display:
 
 <<< @/figures/guide/settings/src/toggle-dark-style.ts [src/toggle-dark-style.ts]
+
+## Passwords and tokens
+
+Settings are not encrypted. Keep a password or an access token in the user's keyring instead, through [libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/). Install its development package, `libsecret-devel` on Fedora, `libsecret-1-dev` on Debian and Ubuntu or `libsecret` on Arch Linux, and add it to `gtkx.config.ts`:
+
+```ts [gtkx.config.ts]
+export default defineConfig({
+    applicationId: "com.example.Notes",
+    libraries: ["Secret-1"],
+});
+```
+
+A schema names the attributes that identify a secret, here the account that a token belongs to:
+
+```ts [src/token.ts]
+import * as Secret from "@gtkx/gi/secret";
+
+const schema = new Secret.Schema(
+    "com.example.Notes.Token",
+    Secret.SchemaFlags.NONE,
+    new Map([["account", Secret.SchemaAttributeType.STRING]]),
+);
+
+export const saveToken = (account: string, token: string) =>
+    Secret.passwordStore(
+        schema,
+        new Map([["account", account]]),
+        Secret.COLLECTION_DEFAULT,
+        `Notes token for ${account}`,
+        token,
+    );
+
+export const loadToken = (account: string) =>
+    Secret.passwordLookup(schema, new Map([["account", account]]));
+
+export const deleteToken = (account: string) =>
+    Secret.passwordClear(schema, new Map([["account", account]]));
+```
+
+`loadToken` resolves to `null` when the keyring has no token for the account. Each call rejects when the desktop has no keyring.
 
 ## System schemas
 

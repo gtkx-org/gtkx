@@ -23,6 +23,28 @@ List additional libraries by GIR name and version, for example `libraries: ["Web
 
 `gtkx dev` regenerates the bindings and restarts the app when the configuration changes.
 
+### Finding a library's GIR name
+
+The development package of a library contains its GIR file, and the file's name without `.gir` is the library's name and version. For WebKitGTK, list the files of its package:
+
+::: code-group
+
+```bash [Fedora]
+rpm -ql webkitgtk6.0-devel | grep '\.gir$'
+```
+
+```bash [Debian and Ubuntu]
+dpkg -L libwebkitgtk-6.0-dev | grep '\.gir$'
+```
+
+```bash [Arch Linux]
+pacman -Ql webkitgtk-6.0 | grep '\.gir$'
+```
+
+:::
+
+The output includes `/usr/share/gir-1.0/WebKit-6.0.gir`, so the entry is `WebKit-6.0`. Its modules are `@gtkx/gi/webkit` and `@gtkx/jsx/webkit`, named after the library in lower case without its version.
+
 <span id="every-option"></span>Use the [configuration reference](/reference/@gtkx/config/index/type-aliases/Config) for available settings. Application icons and package metadata are covered in [Deploying](/guide/deploying), and agent tool settings in [MCP](/guide/mcp).
 
 ## GTK and libadwaita

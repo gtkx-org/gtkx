@@ -1,6 +1,6 @@
 ---
 title: "Application Lifecycle"
-description: "Start the application from the entry point, know when it ends, end pending work, and handle termination signals."
+description: "Start the application, open files, start at login, send notifications, end pending work, and handle termination signals."
 ---
 
 # Application Lifecycle
@@ -64,6 +64,133 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 <span id="work-without-a-window"></span>D-Bus activation starts an app without opening its windows, and so does an autostart entry whose `Exec` line passes `--gapplication-service`. An app that has work to do in such a launch renders it in the `startupChildren` of its application element, and holds the application while the work lasts.
 
 <span id="starting-the-app-again"></span>To apply a change that needs a new process, such as another language, call [`relaunch()`](/reference/@gtkx/react/index/functions/relaunch). It quits the app and starts it again.
+
+## Opening files from the file manager
+
+List the types of the files that your app opens in [`deploy.fileAssociations`](/reference/@gtkx/config/index/type-aliases/DeployOptions#fileassociations), so that the file manager offers the installed app for them:
+
+```ts [gtkx.config.ts]
+export default defineConfig({
+    applicationId: "com.example.Notes",
+    deploy: {
+        fileAssociations: [{ extension: "md", mimeType: "text/markdown" }],
+    },
+});
+```
+
+Set `Gio.ApplicationFlags.HANDLES_OPEN` on the application element, which then receives the files in `onOpen`:
+
+```tsx [src/app.tsx]
+import * as Gio from "@gtkx/gi/gio";
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { GtkLabel } from "@gtkx/jsx/gtk";
+import { quit } from "@gtkx/react";
+import { useState } from "react";
+
+export const App = () => {
+    const [file, setFile] = useState<Gio.File>();
+
+    return (
+        <AdwApplication
+            flags={Gio.ApplicationFlags.HANDLES_OPEN}
+            onActivate={(application) =>
+                application.getActiveWindow()?.present()
+            }
+            onOpen={([opened], _hint, application) => {
+                setFile(opened);
+                application.getActiveWindow()?.present();
+            }}
+        >
+            <AdwApplicationWindow title="Notes" onCloseRequest={quit}>
+                <GtkLabel label={file?.getPath() ?? "No note is open"} />
+            </AdwApplicationWindow>
+        </AdwApplication>
+    );
+};
+```
+
+A launch with files calls `onOpen` instead of `onActivate`. When the app already runs, its running instance receives the files. During development, pass a file as an [application argument](/guide/cli#application-arguments). To open links of your own scheme, see [Opening links](/guide/navigation-state#opening-links).
+
+## Starting at login
+
+An app asks the desktop to start it at login through the [Background portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Background.html). Install the development package of [libportal](https://libportal.org/), add `Xdp-1.0` to `libraries` in `gtkx.config.ts`, and send the request, for example from a switch in the preferences:
+
+```ts [src/start-at-login.ts]
+import * as Xdp from "@gtkx/gi/xdp";
+
+export const setStartAtLogin = (enabled: boolean) =>
+    Xdp.Portal.new().requestBackground(
+        null,
+        "Tasks reminds you of what is due.",
+        ["tasks", "--gapplication-service"],
+        enabled ? Xdp.BackgroundFlags.AUTOSTART : Xdp.BackgroundFlags.NONE,
+    );
+```
+
+`tasks` is the app's [`binaryName`](/reference/@gtkx/config/index/type-aliases/DeployOptions#binaryname). With `--gapplication-service`, the app starts [without its windows](#work-without-a-window); leave the argument out to open them at login.
+
+The promise rejects when the user refuses. The portal identifies an app by its installed desktop entry, so it also refuses an app that is not installed, such as one that you run with `gtkx dev`. Install a package to try it.
+
+## Sending a notification
+
+Send a [`Gio.Notification`](https://docs.gtk.org/gio/class.Notification.html) through the application. Its buttons run actions of the application, so they work without a window. This one completes the task that it reminds of, with [`ParameterAction`](/guide/actions#parameters-and-state) from `@gtkx/components`:
+
+```tsx [src/app.tsx]
+import { ParameterAction } from "@gtkx/components";
+import * as Gio from "@gtkx/gi/gio";
+import { Variant } from "@gtkx/gi/glib";
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { GtkButton } from "@gtkx/jsx/gtk";
+import { quit, useApplication } from "@gtkx/react";
+import { useState } from "react";
+
+type Task = { id: string; title: string };
+
+const RemindButton = ({ task }: { task: Task }) => {
+    const application = useApplication();
+
+    const remind = () => {
+        const notification = Gio.Notification.new(task.title);
+        notification.addButtonWithTarget(
+            "Mark as Done",
+            "app.complete",
+            new Variant("s", task.id),
+        );
+        application.sendNotification(task.id, notification);
+    };
+
+    return <GtkButton label={`Remind me: ${task.title}`} onClicked={remind} />;
+};
+
+export const App = () => {
+    const [task, setTask] = useState<Task | null>({
+        id: "milk",
+        title: "Buy milk",
+    });
+
+    const complete = (id: string) => {
+        if (task?.id === id) setTask(null);
+    };
+
+    return (
+        <AdwApplication
+            actions={
+                <ParameterAction
+                    name="complete"
+                    parameterType="s"
+                    onActivate={complete}
+                />
+            }
+        >
+            <AdwApplicationWindow title="Tasks" onCloseRequest={quit}>
+                {task && <RemindButton task={task} />}
+            </AdwApplicationWindow>
+        </AdwApplication>
+    );
+};
+```
+
+[GNOME](https://developer.gnome.org/documentation/tutorials/notifications.html) shows the notifications of installed apps only, so install a package to see one, or check it in a [test](/guide/advanced-testing#notifications). For a button to start the app after it has quit, turn on [`deploy.isDbusActivatable`](/reference/@gtkx/config/index/type-aliases/DeployOptions#isdbusactivatable).
 
 ## Ending work on unmount
 
