@@ -253,11 +253,9 @@ const SidebarToggle = () => {
         <GtkToggleButton
             iconName="sidebar-show-symbolic"
             active={isOpen}
-            onToggled={(button) => {
-                if (button.getActive() !== isOpen) {
-                    navigation.dispatch(DrawerActions.toggleDrawer());
-                }
-            }}
+            onToggled={() =>
+                navigation.dispatch(DrawerActions.toggleDrawer())
+            }
         />
     );
 };
