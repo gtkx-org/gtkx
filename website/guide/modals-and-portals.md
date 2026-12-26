@@ -63,12 +63,14 @@ In the main window, pass [`quit`](/reference/@gtkx/react/index/functions/quit) a
 Adwaita dialog elements present on mount over their nearest window and close on unmount. Handle `onClosed` by clearing the state that rendered the dialog:
 
 ```tsx
-import { AdwDialog } from "@gtkx/jsx/adw";
+import { AdwDialog, AdwHeaderBar, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 
 const Notice = ({ onClose }: { onClose: () => void }) => (
     <AdwDialog onClosed={onClose} title="Notice">
-        <GtkLabel>Nothing to report.</GtkLabel>
+        <AdwToolbarView top={<AdwHeaderBar />}>
+            <GtkLabel>Nothing to report.</GtkLabel>
+        </AdwToolbarView>
     </AdwDialog>
 );
 ```
@@ -83,7 +85,7 @@ To confirm before closing, for example when there are unsaved changes, set `canC
 
 ### Alert dialogs
 
-`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array:
+`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array. A widget that it renders as a child, such as an entry, appears below the body:
 
 <<< @/figures/guide/modals-rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 
