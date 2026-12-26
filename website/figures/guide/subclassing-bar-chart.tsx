@@ -116,9 +116,9 @@ export const VisitsChart = ({ visits }: { visits: Visit[] }) => {
             contentHeight={100}
             drawFunc={(area, cr) => {
                 Gdk.cairoSetSourceRgba(cr, area.getColor());
-                for (const [index, { count }] of visits.entries()) {
+                visits.forEach(({ count }, index) => {
                     cr.rectangle(index * 40, 100 - count, 30, count);
-                }
+                });
                 cr.fill();
             }}
         />

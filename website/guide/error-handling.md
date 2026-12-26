@@ -45,7 +45,9 @@ GLib's [`G_DEBUG`](https://docs.gtk.org/glib/running.html) environment variable 
 
 ## Uncaught exceptions
 
-A function that native code calls, such as a signal handler, a draw function or a timer callback, has no JavaScript caller to catch what it throws. Its exception is an uncaught exception, and so is a render error that no [error boundary](#react-error-boundaries) catches or a promise rejection that nothing handles. Node prints the error and ends the process, which closes the application and loses unsaved work. GJS logs such exceptions and keeps running; GTKX does not, so catch errors inside the callbacks that the application should survive, and show the failure through application state.
+When GTK runs a signal handler, a draw function or a timer callback on its own, as for a click or a new frame, no JavaScript caller can catch what the function throws. Its exception is an uncaught exception, and so is a render error that no [error boundary](#react-error-boundaries) catches or a promise rejection that nothing handles. Node prints the error and ends the process, which closes the application and loses unsaved work. GJS logs such exceptions and keeps running; GTKX does not, so catch errors inside the callbacks that the application should survive, and show the failure through application state.
+
+When your own code makes native code run such a function, the call throws the function's exception: `adjustment.setValue(5)` throws what a `value-changed` handler throws.
 
 To report crashes, listen for Node's [`uncaughtExceptionMonitor`](https://nodejs.org/api/process.html#event-uncaughtexceptionmonitor), which does not change that exit. <span id="addon-panics"></span>Don't keep the application running from an `uncaughtException` listener: Node advises against it, and native state may be invalid after an error inside GTKX's native addon. Turn on [`sourceMaps`](/reference/@gtkx/config/index/type-aliases/Config#sourcemaps) to make a built app's stack traces point into your source.
 

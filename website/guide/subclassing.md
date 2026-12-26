@@ -126,7 +126,7 @@ Output parameters become return values, grouped into a tuple when there are seve
 
 ### Reporting a vfunc error
 
-Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`. An exception from any other vfunc is an [uncaught exception](/guide/error-handling#uncaught-exceptions).
+Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`. An exception from any other vfunc is thrown by the JavaScript call that made GTK run the vfunc. When GTK runs it on its own, as it does to draw a frame, it is an [uncaught exception](/guide/error-handling#uncaught-exceptions).
 
 ### Asynchronous virtual functions
 
