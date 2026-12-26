@@ -64,6 +64,8 @@ A project that sets [`future.v3UseGlitter`](/reference/@gtkx/config/index/type-a
 | The `connection` that a `Gio.BusNameLostCallback` or `Gio.BusNameVanishedCallback` receives, which can be `null`                                                                                                                                                                                 | Type the parameter as `Gio.DBusConnection \| null`.                                     |
 | With GtkSourceView, VTE or libshumate from Glitter: the results of `GtkSource.View.getMarkAttributes`, `Vte.Terminal.searchGetRegex`, `Vte.getUserShell`, and `getTileAsync` and `getTileFinish` of `Shumate.FileCache`, and the arguments of `hyperlink-hover-uri-changed`, which can be `null` | Handle the `null`.                                                                      |
 
+A project that sets [`future.v3ExactPropTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3exactproptypes) can no longer give a `GtkPopover` a `layoutManager`, which GTK does not support: `tsc` reports the prop, and the element throws. Set it on a widget inside the popover.
+
 ## Changed in 2.10
 
 GTKX 2.10 adds to these types, so code that depends on their earlier form can need an edit:
