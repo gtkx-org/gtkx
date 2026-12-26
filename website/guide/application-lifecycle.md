@@ -61,7 +61,7 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 - [`quit()`](/reference/@gtkx/react/index/functions/quit) from `@gtkx/react` ends the app, even while something holds it.
 - A first render without a window ends the app at once. An app that waits for saved data must render its window first and show a placeholder inside it; see [Restoring state](/guide/navigation-state#restoring-state) for React Navigation's state persistence.
 
-<span id="work-without-a-window"></span>D-Bus activation starts an app without opening its windows, and so does an autostart entry whose `Exec` line passes `--gapplication-service`. An app that has work to do in such a launch renders it in the `startupChildren` of its application element, and holds the application while the work lasts. Such an app can outlive its window and has to render it again in `onActivate`, as the example in [When D-Bus starts the app](/guide/dbus#when-d-bus-starts-the-app) does.
+<span id="work-without-a-window"></span>D-Bus activation starts an app without opening its windows, and so does an autostart entry whose `Exec` line passes `--gapplication-service`. An app that has work to do in such a launch renders it in the `startupChildren` of its application element, and holds the application while the work lasts.
 
 <span id="starting-the-app-again"></span>To apply a change that needs a new process, such as another language, call [`relaunch()`](/reference/@gtkx/react/index/functions/relaunch). It quits the app and starts it again.
 
@@ -108,8 +108,6 @@ export const App = () => {
     );
 };
 ```
-
-Without the [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments) future flag, which a new project turns on, `onOpen` receives the number of files before the hint.
 
 A launch with files calls `onOpen` instead of `onActivate`. When the app already runs, its running instance receives the files. During development, pass a file as an [application argument](/guide/cli#application-arguments). To open links of your own scheme, see [Opening links](/guide/navigation-state#opening-links).
 

@@ -68,7 +68,7 @@ export const CounterButton = ({ onError }: CounterButtonProps) => {
 };
 ```
 
-Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy, and an [error boundary](/guide/error-handling#react-error-boundaries), because `use` throws when D-Bus cannot start the service. The empty `catch` [lets the boundary handle that error](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects). A call fails while the service is not running, for example. It then rejects with a [`GLib.Error`](/guide/error-handling#matching-errors-by-domain-and-code), and a rejection that nothing handles [ends the app](/guide/error-handling#uncaught-exceptions).
+Render the button inside a [`<Suspense>`](https://react.dev/reference/react/Suspense), because `use` waits for the proxy, and an [error boundary](/guide/error-handling#react-error-boundaries), because `use` throws when the service fails to start. The empty `catch` [lets the boundary handle that error](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects). A call fails while the service is not running, for example. It then rejects with a [`GLib.Error`](/guide/error-handling#matching-errors-by-domain-and-code), and a rejection that nothing handles [ends the app](/guide/error-handling#uncaught-exceptions).
 
 Each D-Bus signal arrives as the detailed signal `g-signal::<name>`:
 
@@ -224,7 +224,7 @@ export const App = () => {
 
 This app outlives its window, so `onActivate` renders the window again when the user starts the app a second time.
 
-An app launched this way ends about ten seconds after it starts, even if it has just answered a call. To keep it running for the `inactivityTimeout` after each call, [hold the application](/guide/application-lifecycle#when-the-app-ends) while the method runs. A component beside the application element gets it from `Gio.Application.getDefault()`.
+An app launched this way ends about ten seconds after it starts, even if it has just answered a call. To keep it running for the `inactivityTimeout` after each call, [hold the application](/guide/application-lifecycle#when-the-app-ends) while the method runs.
 
 ### Without an application
 
@@ -334,7 +334,7 @@ export const exportTabs = (
 
 <span id="gjs-d-bus-wrappers"></span>`Gio.createDBusProxy` takes the place of GJS's `Gio.DBusProxy.makeProxyWrapper`, and `Gio.exportDBusObject` that of `Gio.DBusExportedObject.wrapJSObject`. When porting:
 
-- Call each method by its D-Bus name, as in `await proxy.Increment(1)`. It returns a promise, and there are no `Sync`, `Remote` or `Async` variants.
+- Await the proxy's methods: they return promises, and there are no `Sync` or `Remote` variants.
 - Connect to `g-signal::<name>` instead of calling `connectSignal`.
 - Write a property with `setRemoteProperty` instead of assigning it.
 - An exported method receives the invocation as its last argument instead of the file descriptor list, and returns a promise instead of being an `Async` method that replies itself.

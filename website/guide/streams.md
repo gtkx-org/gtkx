@@ -59,8 +59,6 @@ export const compress = async (source: Gio.File, target: Gio.File) => {
 
 Keep the `discard` step, or a copy that fails can destroy the user's file. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so the file would later be replaced with the part that was written. Closing the stream with a canceled `Gio.Cancellable` keeps the old file. An aborted `AbortSignal` does not work here, because the call then rejects without closing the stream.
 
-When `target` is a symbolic or hard link, only `REPLACE_DESTINATION` keeps the old file: without it, GIO empties the file before the copy starts. A copy that succeeds then replaces the link, and the new file gets default permissions. Add `Gio.FileCreateFlags.PRIVATE` when other users must not read it.
-
 Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`. When that stream is destroyed, Node ends the loop without an error and aborts `signal`, so `writeTo` checks it before it closes the file.
 
 ## Passing a connection to a Node library
@@ -106,7 +104,7 @@ Closing the two streams of a connection leaves the connection open, so `destroy`
 
 ## Passing data to a GIO reader
 
-An API that reads a `Gio.InputStream`, such as `WebKit.URISchemeRequest.finish`, takes `Gio.MemoryInputStream.newFromBytes(bytes)` for a body that you have in full. A body that is still arriving needs a pipe or, with `future.v3AsyncVfuncs`, a subclass of `Gio.InputStream` that [implements `vfuncReadAsync` and `vfuncSkip`](/guide/subclassing#asynchronous-virtual-functions). For the pipe, add `"GioUnix-2.0"` and `"GLibUnix-2.0"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
+An API that reads a `Gio.InputStream`, such as `WebKit.URISchemeRequest.finish`, takes `Gio.MemoryInputStream.newFromBytes(bytes)` for a body that you have in full. A body that is still arriving needs a pipe. Add `"GioUnix-2.0"` and `"GLibUnix-2.0"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
 
 ```ts [src/input-from.ts]
 import { Socket } from "node:net";
@@ -134,4 +132,4 @@ export const inputFrom = (
 
 The sample needs the [`v3ExactOutputTypes`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3exactoutputtypes) or [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag, which new projects turn on; `openPipe` takes other arguments without them.
 
-The pipe doesn't pass on errors. When the source fails, the reader gets the data so far and then the end of the stream, as if the body were complete. A subclass can throw the error instead.
+The pipe doesn't pass on errors. When the source fails, the reader gets the data so far and then the end of the stream, as if the body were complete.

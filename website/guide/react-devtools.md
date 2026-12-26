@@ -63,7 +63,7 @@ Either side can start first, and the app reconnects when DevTools or the app res
 
 ## Inspect components
 
-The **Components** tab shows the component tree. Each GTKX element is a component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app.
+The **Components** tab shows the component tree. Each GTKX element is one component named after its JSX name, such as `GtkButton`. Select a component to read and edit its props, hooks and state; edits apply to the running app.
 
 The **Profiler** tab records the app's renders. The **Suspense** tab is not supported and stays blank, but the **Components** tab lists the app's `Suspense` components.
 
@@ -73,4 +73,4 @@ To find needless renders, open **View settings** and turn on **Highlight updates
 
 Hovering a component in the tree outlines the widgets it renders.
 
-To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the element that created it, such as `GtkButton`, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows that are open when it starts. Pressing the button closes an open menu or popover, so find the components in those through the tree.
+To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the element that created it, such as `GtkButton`, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows and popovers that are open when it starts.

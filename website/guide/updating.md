@@ -23,7 +23,7 @@ The command rewrites every GTKX package version in the project, or in each packa
 
 <span id="release-days"></span>If the upgrade fails, the command restores each `package.json`, the lockfile and the package manager's settings, so the project stays on its previous release.
 
-To go back to an earlier release, restore every `package.json`, the lockfile and any pnpm or Yarn file with catalogs from version control, then install again.
+To go back to an earlier release, restore `package.json` and the lockfile from version control.
 
 <span id="projects-on-2-0-0-beta-12-or-earlier"></span>A project on 2.0.0-beta.12 or earlier has a CLI without the `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`.
 
@@ -107,6 +107,7 @@ It no longer generates these functions either, because the wrapper releases the 
 - `GIRepository.BaseInfo.clear`
 - `GstMpegts.dvbComponentDescriptorFree`
 - `GstRtsp.rtspRangeFree`
+- `Gtk.targetTableFree` of GTK 3
 - `Poppler.Page.freeAnnotMapping`, `freeFormFieldMapping`, `freeImageMapping`, `freeLinkMapping`, `freeTextAttributes` and `selectionRegionFree`
 - `Soup.headerFreeParamList`
 

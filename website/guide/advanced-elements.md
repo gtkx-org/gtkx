@@ -34,7 +34,7 @@ When a commit moves a child, the child appears at once in its new place. To slid
 
 <<< @/figures/guide/animations-reorder.tsx [src/task-list.tsx]
 
-GTK has not computed the new places yet, so the sample adds up the natural heights of the rows. Don't set `vexpand` on the rows, or they become taller than that. The rows use `useSpringValue` because the `api` of a hook such as `useSpring` [does not move a spring](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) from a layout effect of the commit that adds it.
+GTK has not computed the new places yet, so the sample adds up the natural heights of the rows. Don't set `vexpand` on the rows, or they become taller than that. The rows use `useSpringValue` because [the `api` of a hook such as `useSpring` is not ready](/guide/troubleshooting#a-spring-started-from-a-layout-effect-does-not-move) in a layout effect.
 
 ## Updates that a native callback needs at once
 
@@ -58,7 +58,7 @@ When the object can hold children, the handler can also create it and leave the 
 
 ### Tooltips that show widgets
 
-`tooltipText` and `tooltipMarkup` take only text. To show widgets, set `hasTooltip`, commit them with `flushSync` in `onQueryTooltip`, and pass them to the tooltip's `setCustom`. GTK shows what the tooltip holds when the handler returns, so without `flushSync` it can open empty:
+`tooltipText` and `tooltipMarkup` take only text. To show widgets, set `hasTooltip`, commit them with `flushSync` in `onQueryTooltip`, and pass them to the tooltip's `setCustom`. GTK shows what the tooltip holds when the handler returns, so without `flushSync` it opens empty:
 
 <<< @/figures/guide/modals-tooltip.tsx [src/components/member-avatar.tsx]
 

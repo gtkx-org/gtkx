@@ -239,7 +239,7 @@ type DeployDesktopActionOptions = {
     name: string;
     /**
      * Arguments appended to the launch command when the action is chosen. Launchers activate the `app.<id>`
-     * application action of a D-Bus-activatable application instead of running this command, except in an AppImage.
+     * application action of a D-Bus-activatable application instead of running this command.
      *
      * @defaultValue `[]`
      */
@@ -1205,7 +1205,7 @@ type DeployOptions = {
      */
     metainfoExtra?: string[] | undefined;
     /**
-     * Enable D-Bus activation in the desktop entry and generate a session bus service file. An AppImage has neither.
+     * Enable D-Bus activation in the desktop entry and generate a session bus service file.
      *
      * @defaultValue `false`
      */
