@@ -56,8 +56,6 @@ Ask the agent to inspect the running app before changing it, then verify the res
 3. Click, type, drag, or press keys through the interaction tools.
 4. Take a screenshot to check the rendered result.
 
-In a [headless session](/guide/cli#headless-sessions), the agent can also capture the whole display, with popovers, menus and other windows in place. Install [grim](https://gitlab.freedesktop.org/emersion/grim) for that.
-
 ### Tools
 
 | Tool                    | Read-only | Use                                                                    |
@@ -82,13 +80,11 @@ In a [headless session](/guide/cli#headless-sessions), the agent can also captur
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |
 | `gtkx_get_api_docs`     | Yes       | Read the reference for one symbol or member                            |
 
-<span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse. When a program outside the app reads an empty clipboard after an agent copied something, see [Troubleshooting](/guide/troubleshooting#another-program-cannot-read-what-an-agent-copied).
-
-<span id="errors"></span>An error the app raises while handling an interaction comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as it does for any [uncaught error](/guide/error-handling#uncaught-exceptions).
+<span id="simulated-input"></span><span id="errors"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse. When a program outside the app reads an empty clipboard after an agent copied something, see [Troubleshooting](/guide/troubleshooting#another-program-cannot-read-what-an-agent-copied).
 
 ### Several apps
 
-A server lists and drives every running GTKX app, and only one server at a time drives them. The agent finds the apps with `gtkx_list_apps` and passes `applicationId` to target one. Without it, a server started inside a project uses that project's app and never another project's, so the call fails while the project's app is not running.
+A server lists and drives every running GTKX app, and only one server at a time drives them. Without other instructions, the agent uses the app of the project the server started in.
 
 ## Look up generated bindings
 
@@ -101,8 +97,6 @@ Clients that browse MCP resources can read the reference there too.
 ### What agents are given
 
 In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. It keeps your text outside that section. The [`agents`](/reference/@gtkx/config/index/type-aliases/AgentsOptions) options turn either off. Commit the rules file and ignore `.gtkx/`, as scaffolded projects do.
-
-The reference has a page for each JSX element of the project's bindings. For everything else, such as namespace functions, interfaces and records, the rules send agents to the generated declarations and `gtkx_get_api_docs`. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
 
 ## Point the agent to the guide
 
