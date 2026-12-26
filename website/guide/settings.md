@@ -101,3 +101,5 @@ To read a schema installed on the system, such as `org.gnome.desktop.interface` 
 [`SettingsSchema`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) says where to find the types and values of an installed schema. Keep `as const satisfies SettingsSchema`, so that the hooks see literal types.
 
 The app reads the schema installed on the user's machine. The provider throws when that machine lacks the schema, so wrap it in an [error boundary](/guide/error-handling#react-error-boundaries) if the app can run without it.
+
+In a Flatpak, the keys of a system schema have their defaults instead of the desktop's values. Read the desktop's style and fonts from the properties of [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StyleManager.html) there, such as `dark` and `monospaceFontName`, with [`useProperty`](/guide/native-state#following-a-property).

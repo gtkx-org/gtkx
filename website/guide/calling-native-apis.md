@@ -57,9 +57,9 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
 
 `Gtk.DialogError.isDismissal` recognizes a dialog that the user dismissed. The sample ignores that outcome and reports every other failure.
 
-### Cancelling async operations
+### Canceling async operations
 
-<span id="cancellation-with-gio-cancellable"></span>Pass an `AbortSignal` where a method takes its `Gio.Cancellable`, as you would pass one to `fetch`. Aborting the signal cancels the native operation, and the promise rejects with the signal's `reason`. In an effect, abort the controller in the cleanup, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows for `fetch`.
+<span id="cancellation-with-gio-cancellable"></span><span id="cancelling-async-operations"></span>Pass an `AbortSignal` where a method takes its `Gio.Cancellable`, as you would pass one to `fetch`. Aborting the signal cancels the native operation, and the promise rejects with the signal's `reason`. In an effect, abort the controller in the cleanup, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows for `fetch`.
 
 ### Awaiting a signal
 
