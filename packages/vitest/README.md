@@ -4,16 +4,18 @@ Vitest plugin that runs GTK tests in isolated headless displays.
 
 The Vitest plugin gives each worker a private Wayland display and D-Bus session. It requires Sway, `dbus-daemon`, and the native GTKX dependencies. Use `@gtkx/testing` to render and interact with widgets.
 
-Scaffolded projects use the `@gtkx/cli/vitest-plugin` entry point. For direct use, install `@gtkx/vitest` as a development dependency and configure its default export:
+An app or a component library uses this plugin through `@gtkx/cli/vitest-plugin`, which adds the project's generated bindings, settings schemas and assets. Scaffolded projects are set up this way:
 
 ```ts
-import gtkx from "@gtkx/vitest";
+import gtkx from "@gtkx/cli/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
     plugins: [gtkx()],
 });
 ```
+
+The default export of `@gtkx/vitest` is the plugin alone, for a package that has none of these.
 
 [Guide](https://gtkx.dev/guide/testing) · [API reference](https://gtkx.dev/reference/@gtkx/vitest/) · [GTKX](https://gtkx.dev)
 

@@ -59,7 +59,7 @@ Export the package's source, so that apps run without building it first and `gtk
 }
 ```
 
-When `exports` names the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn write them into the published `package.json`, but npm does not.
+When `exports` names the built files instead, as in a [component library](#component-libraries), the apps load what the package's last `gtkx build` wrote. To publish a package that your apps use from source, repeat the library's `exports` under `publishConfig`: pnpm and Yarn 2 or later write them into the published `package.json`, but npm and Yarn 1 do not.
 
 An app's [Storybook](/guide/storybook) can show the stories of a shared package. Add a pattern that reaches them to the app's Storybook configuration:
 

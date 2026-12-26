@@ -53,9 +53,9 @@ To report crashes, listen for Node's [`uncaughtExceptionMonitor`](https://nodejs
 
 An error boundary can replace a failed descendant's rendered UI with a fallback. Use it around a recoverable part of the interface, and render the fallback with GTKX elements. React's [error boundary documentation](https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary) describes the component contract.
 
-A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. It does not catch errors in event handlers or in promises. Catch those in the signal handler or around the awaited operation, then update application state to show the error.
+A boundary also catches an error from applying an element's props or placing its children, such as a value the widget's property refuses. It does not catch errors in event handlers or in promises, except an error thrown in a transition from `useTransition`. Catch the others in the signal handler or around the awaited operation, then update application state to show the error.
 
-The exception is a rejected promise that a component reads with `use`, which a boundary does catch. If the application exits anyway, see [Troubleshooting](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects).
+A boundary also catches a rejected promise that a component reads with `use`. If the application exits anyway, see [Troubleshooting](/guide/troubleshooting#the-app-exits-when-a-promise-read-with-use-rejects).
 
 ## Reporting render errors
 

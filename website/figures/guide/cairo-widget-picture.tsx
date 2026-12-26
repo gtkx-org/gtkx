@@ -1,5 +1,4 @@
-import * as Gdk from "@gtkx/gi/gdk";
-import * as GObject from "@gtkx/gi/gobject";
+import type * as Gdk from "@gtkx/gi/gdk";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
@@ -22,13 +21,6 @@ export const drawPicture = (
     return renderer.renderTexture(node, viewport);
 };
 
-const pictureValue = (paintable: Gtk.WidgetPaintable): GObject.Value => {
-    const value = new GObject.Value();
-    value.init(Gdk.Texture);
-    value.setObject(drawPicture(paintable, 2));
-    return value;
-};
-
 export const YearCard = ({ notes }: { notes: number }) => {
     const [paintable] = useState(() => new Gtk.WidgetPaintable());
 
@@ -43,7 +35,7 @@ export const YearCard = ({ notes }: { notes: number }) => {
             <GtkButton
                 label="Copy Picture"
                 onClicked={(button) => {
-                    button.getClipboard().set(pictureValue(paintable));
+                    button.getClipboard().set(drawPicture(paintable, 2));
                 }}
             />
         </GtkBox>
