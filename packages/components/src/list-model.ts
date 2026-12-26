@@ -266,6 +266,9 @@ function subscribeItemValues(listener: ValuesListener): () => void {
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
+ * A `selected` prop on the selection model around it is applied before the model takes the new array, so it selects a
+ * row of the old one. To hold the selection in state, set it on the selection model in a layout effect after this hook.
+ *
  * @param items The items, one row each.
  * @param options `key` returns the key of an item.
  * @returns The model.

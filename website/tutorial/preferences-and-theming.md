@@ -36,7 +36,7 @@ The window saves its size, and the navigation opens the folder the settings name
 <<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,15,21,24,26,101,111,120-121,124-135,140,145,148} [src/components/window.tsx]
 
 - `NoteNavigation` reads `folder` with `useSetting`, and falls back to the default folder while the key is empty.
-- `useBindSetting` keeps the two size keys in step with the window, which opens at the size it had when it closed, and at 960 by 640 the first time; see [Binding a key to a property](/guide/settings#binding-a-key-to-a-property).
+- `useBindSetting` keeps the two size keys in step with the window, which opens at its last size, or its last unmaximized size if it was maximized, and at 960 by 640 the first time; see [Binding a key to a property](/guide/settings#binding-a-key-to-a-property).
 
 When `folder` changes, the effect saves and closes the old folder and opens the new one, while the window stays open. An action finishes in the folder it started in, and changes the list only while that folder is open:
 

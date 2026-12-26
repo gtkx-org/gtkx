@@ -399,7 +399,7 @@ type SignalClass<TClass extends AnyClass, TSignals> = RegisteredClass<
  * A class whose instances are `TInstance` with the signals that `TSignals` declares, constructed with `TArgs`, and
  * abstract when `TAbstract` is `true`.
  *
- * @deprecated Since 2.5. Use {@link SignalClass}, the type {@link withSignals} returns. It will be removed in 3.0.
+ * @deprecated Since 2.5. Use `SignalClass`, the type `withSignals` returns. It will be removed in 3.0.
  */
 type SignalBaseClass<TInstance extends object, TArgs extends unknown[], TSignals, TAbstract extends boolean> = {
     /** Object the class's instances inherit from. */

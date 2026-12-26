@@ -898,8 +898,8 @@ type GtkApplicationProps = {
     /**
      * Accelerators bound to the actions of the application and its windows, and to those in a window's own
      * `actionGroups`. They never run an action in the `actionGroups` of a widget inside the window, although a menu
-     * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog that is open
-     * over it.
+     * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog or a
+     * popover that is open over it.
      *
      * An accelerator runs its action before the focused widget sees the key, so one on a key that text fields use, such
      * as Delete, takes the key from them. Bind such a key with a `GtkShortcutController` in the window's `controllers`,

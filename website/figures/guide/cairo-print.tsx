@@ -15,7 +15,9 @@ export const createPrint = (lines: string[]): Gtk.PrintOperation => {
             1,
             Math.floor(context.getHeight() / lineHeight),
         );
-        operation.setNPages(Math.ceil(lines.length / linesPerPage));
+        operation.setNPages(
+            Math.max(1, Math.ceil(lines.length / linesPerPage)),
+        );
     });
 
     operation.connect("draw-page", (context, page) => {
