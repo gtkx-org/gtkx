@@ -22,11 +22,9 @@ gtkx build --config gtkx.enterprise.config.ts
 
 The path is relative to the project root selected by `--cwd` and must stay inside it. For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
 
-A project has one set of generated bindings, which `tsc` and your editor read too. A selected file must therefore have the same `libraries`, `girPath`, `glitter.version`, `elements` and [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags) as `gtkx.config.ts`. Otherwise the command stops with an error that names the setting.
-
 ## `gtkx create`
 
-Creates a project. `npm create gtkx` runs the same scaffolder, and `gtkx create` runs it from a directory that already has `@gtkx/cli` installed, such as a workspace gaining another app; [Add an app](/guide/workspaces#add-an-app) covers that case. For an interactive first project, follow [Getting Started](/guide/getting-started). To create a project from a script, pass the directory and `--yes`:
+Creates a project. `npm create gtkx` runs the same scaffolder; [Add an app](/guide/workspaces#add-an-app) covers `gtkx create` in a workspace. For an interactive first project, follow [Getting Started](/guide/getting-started). To create a project from a script, pass the directory and `--yes`:
 
 ```bash
 npm create gtkx@latest -- my-app --yes --application-id com.example.MyApp \
@@ -35,17 +33,11 @@ npm create gtkx@latest -- my-app --yes --application-id com.example.MyApp \
 
 <!--@include: @/.vitepress/cli/gtkx-create.md-->
 
-`npm create gtkx@latest -- --help` prints every option. The package name is the directory name, lowercased, without accents and with other characters replaced by hyphens when the name is not a valid npm package name, so `Unit Converter` becomes `unit-converter`. The new project depends on the major versions this GTKX release supports, not the newest ones: React, `@types/react` and Vitest within GTKX's peer ranges, the Vite range `@gtkx/cli` depends on, TypeScript 6 and the `@types/node` major of the oldest supported Node.js; when a later release supports a new major, run `gtkx upgrade` before moving those packages. With Yarn 2 or newer, the new `package.json` pins the installing Yarn release in its `packageManager` field, so Corepack runs that release on every machine, except in an app inside a Yarn workspace, whose root owns the pin.
-
-While a GTKX release is being published, its packages reach the registry one at a time. The command then stops before it creates anything; try again once the release is complete.
+The new project depends on the major versions that this GTKX release supports, not on the newest ones. When a later release supports a new major version of React, Vitest, Vite or TypeScript, run [`gtkx upgrade`](#gtkx-upgrade) before you move those packages.
 
 ### Existing directories
 
-Without prompts, a directory that holds anything other than `.git` stops the command before it changes anything, and the error lists the scaffold files it would replace. `--overwrite` replaces those files and leaves every other file in place. Interactive runs ask before replacing them. The command refuses a destination reached through a symbolic link.
-
-The package manager's own settings are added to rather than replaced. A `packageManager` field naming the chosen package manager stays in the new `package.json`, so the project keeps its pinned version.
-
-The scaffold initializes a Git repository with an initial commit only in a new or empty directory outside an existing repository.
+Without prompts, a directory that holds anything other than `.git` stops the command before it changes anything, and the error lists the scaffold files it would replace. `--overwrite` replaces those files and leaves every other file in place. Interactive runs ask before replacing them.
 
 ### Release-age gates
 
@@ -72,7 +64,7 @@ min-release-age-exclude[]=create-gtkx
 
 :::
 
-[Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) lists the package managers that gate by default and the Yarn releases that get the setting.
+[Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run a new release past the gate.
 
 ## `gtkx dev`
 
@@ -82,11 +74,11 @@ Runs the app from source and watches the project. Fast Refresh applies most edit
 
 ### Application arguments
 
-During development, `gtkx dev` passes the arguments after `--` to the application, so `gtkx dev -- notes.txt` starts an app with `HANDLES_OPEN` on that file. When the launch ends, the command exits with the status the app exits with. pnpm and Yarn 2 or newer pass `--` on to the `dev` script, as in `pnpm dev -- notes.txt`; npm removes the first `--`, so write `npm run dev -- -- notes.txt`. An option before `--` must be one `gtkx dev` defines: `gtkx dev --verbose` stops with an error naming `--verbose` rather than starting the app, so application options always go after `--`.
+During development, `gtkx dev` passes the arguments after `--` to the application, so `gtkx dev -- notes.txt` starts an app with `HANDLES_OPEN` on that file. When the launch ends, the command exits with the status the app exits with. pnpm and Yarn 2 or newer pass `--` on to the `dev` script, as in `pnpm dev -- notes.txt`; npm removes the first `--`, so write `npm run dev -- -- notes.txt`.
 
 ### Headless sessions
 
-`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. GTK's rendering and debug variables are the exception: a `GSK_RENDERER`, `GSK_DEBUG`, `GDK_DEBUG`, `GDK_DISABLE` or `GTK_DEBUG` set in the shell replaces GTKX's value, as in `GSK_RENDERER=gl gtkx dev --headless`. Pass `--size` for another display size:
+`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. GTK's rendering and debug variables still apply, as in `GSK_RENDERER=gl gtkx dev --headless`. Pass `--size` for another display size:
 
 ```bash
 gtkx dev --headless --size 1280x720
@@ -143,17 +135,17 @@ npx vitest run --inspect-brk --no-file-parallelism
 
 ### New releases
 
-Once a day, after the app has started, `gtkx dev` asks the registry whether a newer GTKX release is available. When there is one, it names that release and [`gtkx upgrade`](#gtkx-upgrade), which moves the project to it. Set [`updateNotifier: false`](/reference/@gtkx/config/index/type-aliases/Config#updatenotifier) in `gtkx.config.ts` to turn the check off.
+`gtkx dev` tells you when a newer GTKX release is available, unless you set [`updateNotifier: false`](/reference/@gtkx/config/index/type-aliases/Config#updatenotifier) in `gtkx.config.ts`. [`gtkx upgrade`](#gtkx-upgrade) moves the project to it.
 
 ## `gtkx build`
 
 Bundles the app for production into `dist/bundle.mjs`. See [Production build output](/guide/deploying#production-build-output).
 
-In a project without an `applicationId`, such as a [component library](/guide/workspaces#component-libraries), it builds the library instead and takes no entry file. It compiles each module under `src` into a JavaScript file and a declaration file with the project's own `tsc` and `tsconfig.json`, leaving out tests, which Vitest's default `include` matches, such as `legend.test.tsx`, and the stories that [Storybook](/guide/storybook) lists. It then copies each file that the emitted modules import through a relative path to the same place beside them, with the `@import` and `url()` targets of the stylesheets it copies, and fails when such a file does not exist or is outside `src`. It also copies the declaration files under `src` that the emitted declarations refer to, such as a hand-written `types.d.ts` or the `.gschema.d.xml.ts` types of a [settings schema](/guide/settings). It replaces an output directory that is empty or holds JavaScript modules, each with its declaration file beside it, and no other TypeScript files.
+In a project without an `applicationId`, such as a [component library](/guide/workspaces#component-libraries), it builds the library instead and takes no entry file.
 
 <!--@include: @/.vitepress/cli/gtkx-build.md-->
 
-For `--out`, choose a directory below the project root that is empty or contains an earlier GTKX build, and add it to `.gitignore`, which scaffolded projects set up only for `dist/` and `build/`. GTKX rejects unrelated files, symlinked paths, output inside `.gtkx`, which it reserves for generated files, output nested inside another build, and output inside the deploy output directory (`build/` unless `deploy.outDir` says otherwise), which every deployment replaces. The bundle also runs on Bun and Deno; see [Advanced Packaging](/guide/advanced-packaging#run-with-bun-or-deno).
+For `--out`, choose a directory below the project root that is empty or holds an earlier GTKX build, and add it to `.gitignore`.
 
 ## `gtkx deploy`
 
@@ -161,7 +153,7 @@ Builds the app and packages it for distribution. See [Deploying](/guide/deployin
 
 <!--@include: @/.vitepress/cli/gtkx-deploy.md-->
 
-Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"` or `gtkx deploy --out packages` changes this deployment directory to `packages`, with finished artifacts in `packages/out`. Each deployment replaces its managed output directory. Choose an empty directory or an earlier GTKX deploy directory below the project root, outside `dist/` and `.gtkx`; symlinked output paths and unrelated files are rejected.
+Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"` or `gtkx deploy --out packages` changes this deployment directory to `packages`, with finished artifacts in `packages/out`. Each deployment replaces this directory. Choose an empty directory or an earlier GTKX deploy directory below the project root, outside `dist/` and `.gtkx`.
 
 ## `gtkx codegen`
 
@@ -193,7 +185,7 @@ Adds the `gtkx` server to an MCP client's project configuration file. See [Setup
 
 <!--@include: @/.vitepress/cli/gtkx-mcp-init.md-->
 
-The command adds a `gtkx` entry to the client's project configuration file, replacing an older one and keeping the file's other entries and indentation. When it cannot edit the file safely, such as a JSON file with comments or a Codex file that already declares `gtkx` as an inline table, it leaves the file unchanged and prints the entry to add. For Codex it writes a `[mcp_servers.gtkx]` table to `.codex/config.toml`, which Codex reads only in a [trusted project](https://developers.openai.com/codex/mcp).
+For Codex, that file is `.codex/config.toml`, which Codex reads only in a [trusted project](https://developers.openai.com/codex/mcp).
 
 ## `gtkx upgrade`
 

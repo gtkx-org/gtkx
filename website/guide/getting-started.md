@@ -17,7 +17,7 @@ Install [Node.js](https://nodejs.org/en/download) with your preferred version ma
 node --version
 ```
 
-If Node.js reports that `libatomic.so.1` is missing, install `libatomic` on Fedora or `libatomic1` on Debian and Ubuntu.
+If the command stops with `cannot open shared object file`, see [A shared library is missing](/guide/troubleshooting#a-shared-library-is-missing).
 
 ### System packages
 
@@ -39,13 +39,13 @@ sudo pacman -S --needed gtk4 glib2
 
 :::
 
-The distribution's GTK package is in each command for the graphics, font and printing libraries it brings along, which a desktop installation already has. Your app still loads GTK from Glitter. On another distribution, install its GTK 4 package and the package that has `glib-compile-resources`.
+Your app still loads GTK from Glitter, not from the package installed here. On another distribution, install its GTK 4 package and the package that has `glib-compile-resources`.
 
 ::: tip Projects without Glitter
 A project whose `gtkx.config.ts` does not turn on `future.v3UseGlitter` runs on the system's GTK and needs [its development packages](/guide/configuration-and-codegen#gtk-from-the-system).
 :::
 
-Run the app from a graphical desktop session. In a development container, the container also needs access to the session's display and D-Bus; installing libraries alone does not provide that connection.
+Run the app from a graphical desktop session.
 
 ## Scaffolding a new app
 
@@ -67,9 +67,7 @@ yarn create gtkx@latest
 
 The scaffolder asks for a project directory, a display name, an application ID such as `com.example.MyApp`, and a package manager, then whether to use TypeScript and include the Vitest setup. Keep TypeScript and Vitest for typed components and native widget tests.
 
-The `yarn` command needs Yarn 2 or later. With Yarn 1, start the project with npm or pnpm and choose Yarn as the package manager. Yarn projects get `nodeLinker: node-modules` in `.yarnrc.yml`, because GTKX generates its bindings into `node_modules` and does not support Plug'n'Play.
-
-Within a day of a GTKX release, pnpm and Yarn quietly run the previous `create-gtkx`, which scaffolds the previous release; [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run the new one.
+The `yarn` command needs Yarn 2 or later. With Yarn 1, start the project with npm or pnpm and choose Yarn as the package manager.
 
 Start the app:
 
@@ -103,13 +101,11 @@ For noninteractive creation and existing directories, see [`gtkx create`](/guide
 | Command          | Result                                                           |
 | ---------------- | ---------------------------------------------------------------- |
 | `npm run dev`    | Run the app and watch source files                               |
-| `npm run build`  | Bundle the app into `dist/bundle.mjs`                            |
+| `npm run build`  | Bundle the app into `dist/`, whose files must stay together      |
 | `npm start`      | Run that production bundle with Node.js                          |
 | `npm run deploy` | Build a distributable package; see [Deploying](/guide/deploying) |
 
 With pnpm, run the last one as `pnpm run deploy`, because `pnpm deploy` is pnpm's built-in command.
-
-The production bundle loads GTK and libadwaita from `dist/glitter`, so keep that directory beside it.
 
 ## Project structure
 
@@ -129,9 +125,9 @@ my-app/
    └─ app.test.tsx
 ```
 
-`gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. It also turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so a new project already behaves as GTKX 3.0 will. `data/icons/` holds the app icon. The component lives in `src/app.tsx`; `src/index.tsx` renders it. Without TypeScript, the source files end in `.jsx` and `.js` and there is no `tsconfig.json` or `src/gtkx-env.d.ts`; without Vitest, there is no `vitest.config.ts` or `tests/`.
+`gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. It also turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so a new project already behaves as GTKX 3.0 will. `data/icons/` holds the app icon. The component lives in `src/app.tsx`; `src/index.tsx` renders it.
 
-The scaffold also writes `.gitignore`, the package manager's settings in `.npmrc`, `pnpm-workspace.yaml` or `.yarnrc.yml` (see [Release-age gates](/guide/cli#release-age-gates)), and `.mcp.json` and `.claude/settings.json`, which give Claude Code the [MCP server](/guide/mcp) and permission to run the project's commands. The first `npm run dev` generates the bindings and adds `AGENTS.md` and `CLAUDE.md`, the instructions for coding agents, with their element reference in the ignored `.gtkx/` directory; see [What agents are given](/guide/mcp#what-agents-are-given).
+The scaffold also writes the package manager's settings, described in [Release-age gates](/guide/cli#release-age-gates), and [files for coding agents](/guide/mcp#what-agents-are-given).
 
 ## The entry point: `src/index.tsx`
 
@@ -149,7 +145,7 @@ createRoot().render(
 );
 ```
 
-Under `npm run dev`, React's [Strict Mode](https://react.dev/reference/react/StrictMode) runs the effects of each new component twice, with their cleanup in between, so an effect that leaves a file monitor or a socket open shows up early. The production bundle runs them once.
+Under `npm run dev`, React's [Strict Mode](https://react.dev/reference/react/StrictMode) runs the effects of each new component twice. The production bundle runs them once.
 
 The starter's `<AdwApplication>` gets its application ID from `gtkx.config.ts`. [The application element](/guide/application-lifecycle#the-application-element) explains the application, its windows and when the app ends.
 
