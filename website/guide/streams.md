@@ -57,7 +57,7 @@ export const compress = async (source: Gio.File, target: Gio.File) => {
 };
 ```
 
-Keep the `discard` step, or a copy that fails can destroy the user's file. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so the file would later be replaced with the part that was written. Closing the stream with a cancelled `Gio.Cancellable` keeps the old file. An aborted `AbortSignal` does not work here, because the call then rejects without closing the stream.
+Keep the `discard` step, or a copy that fails can destroy the user's file. `replaceAsync` replaces the file when its stream closes, and a stream left open closes when JavaScript collects its object, so the file would later be replaced with the part that was written. Closing the stream with a canceled `Gio.Cancellable` keeps the old file. An aborted `AbortSignal` does not work here, because the call then rejects without closing the stream.
 
 Where a library takes a `Writable`, pass `Duplex.from(writeTo(output))`. When that stream is destroyed, Node ends the loop without an error and aborts `signal`, so `writeTo` checks it before it closes the file.
 

@@ -46,7 +46,7 @@ export const QueryProvider = ({ children }: { children: ReactNode }) => {
 
 - Without `setIsServer`, TanStack Query acts as on a server: by default it retries no failed query, and it ignores `refetchInterval`.
 - `onlineManager` pauses queries and mutations while the network is down, and resumes them when it returns.
-- `queryClient.clear()` cancels the timers of the queries that no component uses any more. Otherwise, they keep the process running after the last window closes, for five minutes by default.
+- `queryClient.clear()` cancels the timers of the queries that no component uses anymore. Otherwise, they keep the process running after the last window closes, for five minutes by default.
 
 Then refetch stale queries when a window becomes active:
 
