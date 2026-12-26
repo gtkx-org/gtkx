@@ -160,6 +160,12 @@ Turn on the other [`future` flags](/guide/upgrading-to-3#turn-on-the-future-flag
 }
 ```
 
+Create `src/gtkx-env.d.ts`, which types `import.meta.env` and the imports of stylesheets and [assets](/guide/assets):
+
+```ts [src/gtkx-env.d.ts]
+/// <reference types="@gtkx/cli/env" />
+```
+
 Write `src/index.tsx` and `src/app.tsx` as [Application Lifecycle](/guide/application-lifecycle#the-application-element) shows, then start the app:
 
 ```bash
