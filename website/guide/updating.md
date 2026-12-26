@@ -23,7 +23,7 @@ The command rewrites every GTKX package version in the project, or in each packa
 
 <span id="release-days"></span>If the upgrade fails, the command restores each `package.json`, the lockfile and the package manager's settings, so the project stays on its previous release.
 
-To go back to an earlier release, restore `package.json` and the lockfile from version control.
+To go back to an earlier release, restore every `package.json`, the lockfile and the file with the catalogs from version control, then install again.
 
 <span id="projects-on-2-0-0-beta-12-or-earlier"></span>A project on 2.0.0-beta.12 or earlier has a CLI without the `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`.
 

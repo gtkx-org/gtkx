@@ -51,7 +51,7 @@ const Sections = ({
             if (section)
                 navigation.reset({
                     index: 1,
-                    routes: [route, { name: section.name }],
+                    routes: [route, { key: section.name, name: section.name }],
                 });
         }}
     >
