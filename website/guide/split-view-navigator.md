@@ -74,7 +74,7 @@ Content pages use the [stack's](/guide/navigation#stack-navigator) headers, back
 
 Going back to the sidebar of collapsed panes removes the content screens. Turn on the [`v3KeptSplitViewContent`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptsplitviewcontent) future flag to keep them.
 
-An `AdwSidebar` that fills the window should look like a page rather than a sidebar. Read [`useSplitViewCollapsed()`](/reference/@gtkx/navigation/variables/useSplitViewCollapsed) in the sidebar screen to switch its mode:
+An `AdwSidebar` that fills the window should look like a page rather than a sidebar. Read [`useSplitViewCollapsed()`](/reference/@gtkx/navigation/functions/useSplitViewCollapsed) in the sidebar screen to switch its mode:
 
 ```tsx
 import * as Adw from "@gtkx/gi/adw";

@@ -189,7 +189,7 @@ await user.click(saveButton);
 
 Use `type` to enter text in a field, and `keyboard` to press keys. `type` commits each character as an input method does and presses only the keys named in braces, such as `{Enter}`. A key handler, a shortcut or an activity timer above the field therefore receives nothing for the text, so test it with `keyboard`.
 
-Some of GTK's own key handlers do not see these keys. The [`keyboard` reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard-1) lists them, and the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3realkeyevents) future flag reaches them.
+Some of GTK's own key handlers do not see these keys. The [`keyboard` reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard) lists them, and the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3realkeyevents) future flag reaches them.
 
 ### Pointer
 
