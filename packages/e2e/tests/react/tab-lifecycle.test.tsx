@@ -1,13 +1,16 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwTabBar, AdwTabOverview, AdwTabPage, AdwTabView, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkApplication, GtkApplicationWindow, GtkBox, GtkEntry } from "@gtkx/jsx/gtk";
 import { createPortal, createRoot, rootElement, useSignal } from "@gtkx/react";
+import { isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
+import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
 const uniqueAppId = createAppIdFactory("org.gtkx.tablifecycletest");
@@ -47,6 +50,16 @@ const collectUntilReleased = async (reference: WeakRef<object>): Promise<void> =
     }
 
     await settle();
+};
+
+const thumbnailWitness = (picture: Gtk.Picture): NativeHandle => {
+    const thumbnail = picture.getAncestor(GObject.typeFromName("AdwTabThumbnail"));
+
+    if (thumbnail === null) {
+        throw new Error("Expected the picture of a tab thumbnail");
+    }
+
+    return finalizationWitness(thumbnail);
 };
 
 const TitledPages = ({ titles }: { titles: string[] }) =>
@@ -364,6 +377,36 @@ describe("native tab lifecycle", () => {
         expect(view.current?.getSelectedPage()?.getTitle()).toBe("Two");
         for (const widget of retained) {
             expect(widget).not.toBeRooted();
+        }
+    });
+
+    it("clears the pictures of a removed tab overview that are still referenced", async () => {
+        const view = createRef<Adw.TabView>();
+        const App = ({ showOverview }: { showOverview: boolean }) => (
+            <GtkBox>
+                {showOverview && (
+                    <AdwTabOverview view={view.current} open>
+                        <GtkBox />
+                    </AdwTabOverview>
+                )}
+                <AdwTabView ref={view}>
+                    <TitledPages titles={["One", "Two"]} />
+                </AdwTabView>
+            </GtkBox>
+        );
+        const { rerender } = await render(<App showOverview={false} />);
+        await rerender(<App showOverview />);
+        const pictures = screen
+            .getAllByRole(Gtk.AccessibleRole.IMG, { hidden: true })
+            .filter((widget) => widget instanceof Gtk.Picture);
+        const thumbnails = pictures.map(thumbnailWitness);
+        expect(pictures).toHaveLength(2);
+
+        await rerender(<App showOverview={false} />);
+        await gcUntil(() => !thumbnails.some(isNativeHandleAlive));
+
+        for (const picture of pictures) {
+            expect(picture.getPaintable()).toBeNull();
         }
     });
 
