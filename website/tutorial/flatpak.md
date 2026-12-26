@@ -46,7 +46,7 @@ Fix each error, or explain it in the submission; [Flathub's linter documentation
 
 ## Run it
 
-Install the bundle and start Notes:
+Close any Notes window that is still open, then install the bundle and start Notes:
 
 ```bash
 flatpak install --user build/out/dev.gtkx.Notes-1.0.0-x86_64.flatpak

@@ -89,7 +89,7 @@ export const TermsForm = () => {
 };
 ```
 
-`field.ref` needs a handle with a no-argument `focus()` method. Passing the widget directly does not work, because GTK's `focus` method expects a direction.
+`field.ref` needs a handle with a no-argument `focus()` method. Passing the widget directly does not focus it, because a widget has `grabFocus()` and no `focus()`.
 
 See the [forms reference](/reference/@gtkx/forms/) for GTKX prop types and the [testing guide](/guide/testing) for driving native controls.
 

@@ -85,7 +85,7 @@ Add a script that builds and runs them, and make `npm test` run both suites:
 
 ## Run it
 
-The French locale must be installed: `locale -a` lists it, and on Fedora it comes with `glibc-langpack-fr`. Start the app in French:
+The French locale must be installed: `locale -a` lists it, and on Fedora it comes with `glibc-langpack-fr`. Close the window, because a second start only activates the running app, then start Notes in French:
 
 ```sh
 LANG=fr_FR.UTF-8 LANGUAGE=fr npm run dev
