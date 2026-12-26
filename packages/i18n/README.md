@@ -2,7 +2,7 @@
 
 Gettext localization for GTK apps through react-i18next.
 
-Translate React content with `useTranslation` and `Trans`. Codegen, `gtkx dev` and builds extract messages into gettext catalogs and compile them, so the gettext tools must be on `PATH`. At startup, the app loads the catalog for the current locale.
+Translate React content with `useTranslation` and `Trans`. Codegen, `gtkx dev` and builds extract messages into gettext catalogs, and `gtkx dev` and builds compile them, so the gettext tools must be on `PATH`. At startup, the app loads the catalog for the current locale.
 
 In an existing GTKX app:
 

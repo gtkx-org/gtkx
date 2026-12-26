@@ -157,7 +157,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 const prepareDrag = () => Gdk.ContentProvider.newForValue("Copied text");
 ```
 
-When the content needs another type, such as an enumeration, an interface or a parent class, initialize a `GObject.Value` yourself. Clipboards and drop targets match content by GType, so this matters for files and textures. A file passed directly is offered as its implementation class, `GLocalFile`, and no other app can paste it. Declare `Gio.File` instead, or `Gdk.Texture` for a texture:
+When the content needs another type, such as an enumeration, an interface or a parent class, initialize a `GObject.Value` yourself. Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), files and textures need this too: GTK offers a file passed directly as its implementation class, `GLocalFile`, and no other app can paste it. Declare `Gio.File` instead, or `Gdk.Texture` for a texture:
 
 ```ts
 import * as Gdk from "@gtkx/gi/gdk";
