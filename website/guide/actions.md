@@ -49,7 +49,7 @@ export const Window = () => {
 
 ### Parameters and state
 
-An action can take a parameter, which menu items and buttons pass as their target. Declare it with `ParameterAction` from [`@gtkx/components`](/guide/components). Its `parameterType` is a [GVariant type string](https://docs.gtk.org/glib/struct.VariantType.html), and `onActivate` receives the parameter as a plain value:
+An action can take a parameter, which menu items and buttons pass as their target. Declare it with [`ParameterAction`](/reference/@gtkx/components/functions/ParameterAction) from [`@gtkx/components`](/guide/components). Its `parameterType` is a [GVariant type string](https://docs.gtk.org/glib/struct.VariantType.html), and `onActivate` receives the parameter as a plain value:
 
 ```tsx
 import { ParameterAction } from "@gtkx/components";
@@ -59,7 +59,7 @@ export const OpenAction = ({ onOpen }: { onOpen: (name: string) => void }) => (
 );
 ```
 
-An action with a state is a toggle or a choice. `StatefulAction` takes the state as a plain value. Render it from React and update it in `onStateChange`, which receives the requested value. A menu item shows a boolean state as a check box:
+An action with a state is a toggle or a choice. [`StatefulAction`](/reference/@gtkx/components/variables/StatefulAction) takes the state as a plain value. Render it from React and update it in `onStateChange`, which receives the requested value. A menu item shows a boolean state as a check box:
 
 ```tsx
 import { StatefulAction } from "@gtkx/components";

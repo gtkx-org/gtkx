@@ -13,7 +13,7 @@ npm install @gtkx/animated @react-spring/core@^10 @react-spring/shared@^10
 
 ## Animated components
 
-`animated(Component)` wraps a GTKX element so its mutable props accept values from React Spring. Create the wrapper at module scope, then pass it the values a hook returns:
+[`animated(Component)`](/reference/@gtkx/animated/variables/animated) wraps a GTKX element so its mutable props accept values from React Spring. Create the wrapper at module scope, then pass it the values a hook returns:
 
 ```tsx
 import { animated, useSpring } from "@gtkx/animated";

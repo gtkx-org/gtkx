@@ -5,7 +5,7 @@ description: "Open any number of documents as tabs, with an overview and context
 
 # Tab View Navigator
 
-`createTabViewNavigator` renders its routes as the pages of an `AdwTabView`, with an `AdwTabBar` under the header and an optional `AdwTabOverview`. Unlike the [tab navigator](/guide/navigation#tab-navigator), it opens any number of tabs from one screen, so a document or browser window declares the screen once and opens it repeatedly:
+[`createTabViewNavigator`](/reference/@gtkx/navigation/functions/createTabViewNavigator) renders its routes as the pages of an `AdwTabView`, with an `AdwTabBar` under the header and an optional `AdwTabOverview`. Unlike the [tab navigator](/guide/navigation#tab-navigator), it opens any number of tabs from one screen, so a document or browser window declares the screen once and opens it repeatedly:
 
 <<< @/figures/guide/navigation-tab-view.tsx [src/documents.tsx]
 
@@ -29,7 +29,7 @@ Native interaction flows back into the state: selecting a tab emits a cancellabl
 
 Closing the last tab is left unhandled, so the container's `onUnhandledAction` can close the window. In a section of the app, set [`replaceLastTab`](/reference/@gtkx/navigation/type-aliases/TabViewRouterOptions#replacelasttab) to open a new tab instead.
 
-An `AdwTabButton` shows the number of tabs and opens the overview with the `overview.open` action, as in the sample above. It needs the navigator's native view, which `useTabView` returns inside the navigator.
+An `AdwTabButton` shows the number of tabs and opens the overview with the `overview.open` action, as in the sample above. It needs the navigator's native view, which [`useTabView`](/reference/@gtkx/navigation/functions/useTabView) returns inside the navigator.
 
 The [tab view configuration reference](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig) lists the settings of the bars, the overview and the menu. <span id="dropping-content-on-tabs"></span>To let tabs take other content, such as a file from another app, pass an [`extraDropTarget`](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig#extradroptarget).
 
