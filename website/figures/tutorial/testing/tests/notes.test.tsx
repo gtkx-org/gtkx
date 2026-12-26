@@ -389,9 +389,11 @@ describe("Notes", () => {
         );
         await userEvent.keyboard(ideas, "{F2}");
         await expect(
-            screen.findByRole(Gtk.AccessibleRole.ALERT_DIALOG, {
-                name: "Rename Note",
-            }),
+            screen.findByRole(
+                Gtk.AccessibleRole.ALERT_DIALOG,
+                { name: "Rename Note" },
+                { timeout: 500 },
+            ),
         ).rejects.toThrow();
     });
 

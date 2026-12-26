@@ -45,7 +45,7 @@ GJS is the better fit for [GNOME Shell extensions](https://gjs.guide/extensions/
 
 ### node-gtk
 
-[node-gtk](https://github.com/romgrk/node-gtk) also runs GTK inside a Node.js process, through GObject Introspection bindings. Its API is imperative: code creates widgets and calls their methods to keep them in step with state. It is built on Nan rather than [Node-API](https://nodejs.org/api/n-api.html), and it generates TypeScript declarations on request. It also ships a project scaffolder, CSS hot reloading and Flatpak bundling.
+[node-gtk](https://github.com/romgrk/node-gtk) also runs GTK inside a Node.js process, on Linux, macOS and Windows, through GObject Introspection bindings. Its API is imperative: code creates widgets and calls their methods to keep them in step with state. It is built on Nan rather than [Node-API](https://nodejs.org/api/n-api.html), and it generates TypeScript declarations on request. It also ships a project scaffolder and CSS hot reloading; its Flatpak bundler is in the repository, but not yet in a release.
 
 GTKX renders declarative React components, and its native addon is written in Rust on Node-API. It is TypeScript-first: [codegen](/guide/configuration-and-codegen) generates typed bindings and JSX props for the libraries your project uses.
 

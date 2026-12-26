@@ -68,7 +68,7 @@ Vitest's [fake timers](https://vitest.dev/guide/mocking/timers) replace JavaScri
 
 ```ts
 vi.useFakeTimers();
-await user.type(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX), "mus");
+await userEvent.type(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX), "mus");
 await waitFor(() => expect(screen.queryByText("photos/")).toBeNull());
 ```
 

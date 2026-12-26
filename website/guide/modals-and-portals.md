@@ -95,14 +95,14 @@ A `GtkPopover` rendered as a child of a widget is anchored to that widget. Open 
 
 The app decides what is open by what it renders. A close button, Escape, a gesture or the window manager only asks to close, and the app answers by rendering something else. Until it answers, GTKX keeps the native state matching React as far as the toolkit allows:
 
-| Element                                                | Answered by                                                            | When nothing answers                                    |
-| ------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------- |
-| Adwaita dialogs                                        | `onClosed` or `onCloseAttempt`; `onResponse` on `AdwAlertDialog`       | The dialog stays open.                                  |
-| `AdwBottomSheet` given `open`                          | `onNotifyOpen` or `onCloseAttempt`                                     | The sheet stays open.                                   |
-| Open-state props, such as `showSidebar` and `open`     | Rendering the new value, usually from the matching `onNotify…` handler | GTKX restores the rendered value before the next frame. |
-| Tab pages of `AdwTabView`                              | `onClosePage`                                                          | The tab stays open.                                     |
-| Windows                                                | `onCloseRequest`                                                       | The window closes, so the user can always close it.     |
-| `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed` or `onNotifyVisible`, `onNotifyActive`                      | The popover stays open.                                 |
+| Element                                                | Answered by                                                            | When nothing answers                                                                                             |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Adwaita dialogs                                        | `onClosed` or `onCloseAttempt`; `onResponse` on `AdwAlertDialog`       | Without `onClosed` or `onResponse`, the dialog stays open. With one, it closes even if the app still renders it. |
+| `AdwBottomSheet` given `open`                          | `onNotifyOpen` or `onCloseAttempt`                                     | The sheet stays open.                                                                                            |
+| Open-state props, such as `showSidebar` and `open`     | Rendering the new value, usually from the matching `onNotify…` handler | GTKX restores the rendered value before the next frame.                                                          |
+| Tab pages of `AdwTabView`                              | `onClosePage`                                                          | The tab stays open.                                                                                              |
+| Windows                                                | `onCloseRequest`                                                       | The window closes, so the user can always close it.                                                              |
+| `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed` or `onNotifyVisible`, `onNotifyActive`                      | The popover stays open.                                                                                          |
 
 A window given `visible` stays open too. Without [`future.v3ControlledRestore`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3controlledrestore), which a new project turns on, that window and the popovers close.
 

@@ -215,7 +215,9 @@ describe("Notes", () => {
 
         await userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.DIALOG, { name: "Preferences" }), "{Escape}");
         await userEvent.keyboard(ideas, "{F2}");
-        await expect(screen.findByRole(Gtk.AccessibleRole.ALERT_DIALOG, { name: "Rename Note" })).rejects.toThrow();
+        await expect(
+            screen.findByRole(Gtk.AccessibleRole.ALERT_DIALOG, { name: "Rename Note" }, { timeout: 500 }),
+        ).rejects.toThrow();
     });
 
     it("restores a trashed note into its own folder after a switch", async () => {
