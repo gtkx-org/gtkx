@@ -6,7 +6,11 @@ import config from "./tutorial/flatpak/gtkx.config.ts";
 
 const modulesDir = join(import.meta.dirname, "..", "..", "build", "tutorial-bindings", "node_modules");
 const future = Object.fromEntries(FUTURE_FLAGS.map((flag) => [flag, true]));
-const { libraries, girPath, store } = await resolveCodegenInputs(import.meta.dirname, { ...config, future });
+const { libraries, girPath, store } = await resolveCodegenInputs(import.meta.dirname, {
+    ...config,
+    libraries: ["GtkSource-5", "WebKit-6.0"],
+    future,
+});
 
 if (store.react === null) {
     throw new Error("Cannot resolve @gtkx/react from website/figures; the JSX bindings cannot be generated.");

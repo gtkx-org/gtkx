@@ -210,7 +210,7 @@ type UserEvent = {
      * Under `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the
      * release it crosses from the widget it was pressed on onto the widget under it, before the gestures receive the
      * release. To rest at a point during a drag, press with `pointer` and move with `hover` under that flag. Rejects
-     * when neither the widget nor an ancestor has a drag gesture.
+     * when neither the widget nor an ancestor has a drag gesture, and on a `Gtk.Range`, whose slider `slide` moves.
      *
      * A drag that starts where a widget of GTK or of a widget library handles drags itself is made with the headless
      * display's pointer, so the widget does what it does for a user: it selects text, selects the children under a
@@ -382,6 +382,12 @@ type UserEvent = {
      * `getCurrentEventState()`, as described for {@link userEvent}. Unless the headless display's pointer clicks, no
      * real event exists and `getCurrentEvent()` returns `null`: port upstream code that reads the button from the
      * event, such as `event.get_button()`, to `getCurrentButton()`.
+     *
+     * @example
+     * ```ts
+     * await userEvent.pointer(terminal, "[MouseRight]", { x: 20, y: 10 });
+     * expect(await screen.findByText("Open Link")).toBeVisible();
+     * ```
      */
     pointer: (widget: Gtk.Accessible, input: PointerInput, options?: PointerOptions) => Promise<void>;
 };

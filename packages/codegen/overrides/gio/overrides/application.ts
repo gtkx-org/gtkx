@@ -424,6 +424,18 @@ declare module "../gio.js" {
          *
          * @param argv Command-line arguments, starting with the program name, or `null` for no arguments.
          * @returns GLib's command-line exit status after completion.
+         * @example
+         * ```ts
+         * const application = new Gtk.Application({ applicationId: "com.example.Notes" });
+         *
+         * application.on("activate", () => {
+         *     const window =
+         *         application.getActiveWindow() ?? new Gtk.ApplicationWindow({ application, title: "Notes" });
+         *     window.present();
+         * });
+         *
+         * process.exitCode = await application.runAsync(["notes", ...process.argv.slice(2)]);
+         * ```
          */
         runAsync(argv: readonly string[] | null): Promise<number>;
     }

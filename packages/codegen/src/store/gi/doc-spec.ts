@@ -30,8 +30,28 @@ const UNREADABLE_NOTIFY_DEPRECATION = {
 
 const KEPT_VALUE_NOTE = "The property keeps its last value when the prop is removed or set to `null`.";
 
+const KEPT_CURSOR_NOTE =
+    "Writing the prop keeps the cursor and the selection on the characters around them, so a handler can format what the " +
+    "user types. A cursor where the write inserts text stays before that text.";
+
+const OPEN_STATE_NOTE =
+    "When given, the prop is controlled: GTKX restores its value before the next frame until the app renders another " +
+    "one, usually from the matching `onNotify…` handler. Leaving it out leaves the state to the widget.";
+
+const MAIN_THREAD_DECODE_NOTE =
+    "GTK decodes the file on the main thread as soon as the prop is written, so the window cannot draw until a large " +
+    "image is decoded. To avoid that, load the image into a `Gdk.Texture` with a library that decodes it elsewhere, " +
+    "and pass the texture as `paintable`.";
+
 /** What a library's documentation of a property leaves out about its JSX prop, keyed by `GtkType:property-name`. */
 const PROP_NOTES: Map<string, string> = new Map([
+    ["AdwBottomSheet:open", OPEN_STATE_NOTE],
+    ["AdwNavigationSplitView:show-content", OPEN_STATE_NOTE],
+    ["AdwOverlaySplitView:show-sidebar", OPEN_STATE_NOTE],
+    ["AdwTabOverview:open", OPEN_STATE_NOTE],
+    ["GtkSearchBar:search-mode-enabled", OPEN_STATE_NOTE],
+    ["GtkImage:file", MAIN_THREAD_DECODE_NOTE],
+    ["GtkPicture:file", MAIN_THREAD_DECODE_NOTE],
     [
         "GtkSearchEntry:key-capture-widget",
         [
@@ -49,6 +69,20 @@ const PROP_NOTES: Map<string, string> = new Map([
             "/>",
             "```",
         ].join("\n"),
+    ],
+    [
+        "GtkGLArea:allowed-apis",
+        [
+            "GTK rejects a change with a critical once the area is realized, and the area keeps its context. To switch",
+            "APIs, give the element a React `key` that changes with `allowedApis`, so that React replaces the area.",
+        ].join("\n"),
+    ],
+    ["GtkEditable:text", `${KEPT_CURSOR_NOTE} To put it after the text, call \`selectRegion\` in a layout effect.`],
+    [
+        "GtkTextBuffer:text",
+        `${KEPT_CURSOR_NOTE} To put it after the text, call \`placeCursor\` in a layout effect. One undo takes back an ` +
+            "edit together with the text a handler rendered for it. Text rendered for any other reason clears the undo " +
+            "history.",
     ],
     ["GtkFileChooser:filter", "A `GtkFileChooserNative` keeps its last filter when it is removed or set to `null`."],
     [

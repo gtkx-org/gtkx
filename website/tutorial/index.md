@@ -9,17 +9,11 @@ description: "Build a Markdown notes app for Linux with React and Adwaita, then 
 
 Build **Notes**, a Markdown notes app that keeps each note as a plain file in a folder, from an empty directory, then test, translate, and package it as a Flatpak, deb, rpm, and AppImage.
 
-The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). You need Linux, Node.js 26.7 or later and a few system packages; [Getting Started](/guide/getting-started#what-you-need) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
+The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). You need Linux, Node.js 26.7 or later and a few system packages; [Getting Started](/guide/getting-started#what-you-need) covers installation. Later chapters install GtkSourceView and the gettext tools when they need them.
 
 This tutorial uses GTKX 2.10. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
 
 ## Check your setup
-
-Confirm that Node.js is version 26.7 or later:
-
-```bash
-node --version
-```
 
 Scaffold the project:
 
@@ -35,7 +29,7 @@ pnpm create gtkx@latest
 
 :::
 
-Enter `notes` as the project directory, **Notes** as the display name and `dev.gtkx.Notes` as the application ID. Choose your package manager, and enable TypeScript and the testing setup. The scaffolder installs the dependencies and makes a first Git commit. The project turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-future-flags), so it already behaves as GTKX 3.0 will.
+Enter `notes` as the project directory, **Notes** as the display name and `dev.gtkx.Notes` as the application ID. Choose your package manager, and enable TypeScript and the testing setup. The scaffolder installs the dependencies and makes a first Git commit. Keep the [`future` flags](/guide/upgrading-to-3#turn-on-the-future-flags) it turns on; the chapters rely on them.
 
 The commands below use npm; use the equivalent commands for your package manager. If you choose another application ID, substitute it consistently throughout the tutorial.
 
@@ -48,7 +42,7 @@ npm run dev
 
 This opens an Adwaita window with a counter.
 
-Leave `npm run dev` running as you work. It applies saved edits to the open window and relaunches the app when an edit needs a restart; saving `gtkx.config.ts` also regenerates the bindings.
+Leave `npm run dev` running as you work. It applies saved edits to the open window and relaunches the app when an edit needs a restart.
 
 To let an AI coding agent inspect the running app, see [App Inspection (MCP)](/guide/mcp).
 

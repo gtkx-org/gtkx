@@ -462,11 +462,26 @@ type RegisterClassOptions<
      * such as `GstTag.TagDemuxClass`, with the members of its ancestors' class structs, such as `Gst.ElementClass`,
      * and sets the fields a C subclass sets in `class_init`, such as `minStartSize`. An exception propagates after
      * the static GType has already been registered and cannot be undone.
+     *
+     * @example
+     * ```ts
+     * const Waveform = registerClass(WaveformBase, {
+     *     typeName: "ExampleWaveform",
+     *     cssName: "waveform",
+     *     classInit(klass) {
+     *         klass.setAccessibleRole(Gtk.AccessibleRole.IMG);
+     *     },
+     * });
+     * ```
      */
     classInit?(typeStruct: ClassStruct<TInstance>): void;
     /**
      * Interfaces implemented through matching `vfunc` methods. TypeScript checks the signatures of those methods
      * through the class's own `implements` clause, such as `implements Gio.ListModelImpl`, not through this list.
+     * Every member of an `Impl` type is optional, so TypeScript rejects that clause on a class that defines none of
+     * them, such as a `Gtk.Scrollable` widget that only overrides the interface's properties: leave the clause out.
+     * Inside the class, TypeScript does not accept `this` where the interface is expected. Cast it to the registered
+     * class's instance type, as in `new Gtk.SingleSelection({ model: this as LevelStore })`.
      * An interface's prerequisites must be listed too, such as `Gio.Initable` for `Gio.NetworkMonitor`, unless the
      * parent class implements them.
      * To connect to or emit an interface's own signals inside the class body, declare its signal maps there, as in
@@ -477,14 +492,27 @@ type RegisterClassOptions<
      * ParamSpecs keyed by their JavaScript property names. Keys and ParamSpec names must canonicalize
      * to the same member. A ParamSpec belongs to the class it is declared on, so create one for each class.
      * Writes validate flags, types, and ranges and notify only on changes. Nullish values require a nullable
-     * GType; constructor `undefined` means omitted. An existing camelCase accessor remains authoritative. Leave
-     * the object without a wider annotation such as `Record<string, ParamSpec>`, so its keys stay available to
-     * `useProperty` and other typed consumers.
+     * GType; constructor `undefined` means omitted. Leave the object without a wider annotation such as
+     * `Record<string, ParamSpec>`, so its keys stay available to `useProperty` and other typed consumers.
+     *
+     * The properties of an implemented interface are overridden without being listed here. To redeclare a property of
+     * the parent class, list the result of `GObject.ParamSpec.override`.
+     *
+     * A camelCase getter and setter that the class defines for a property remain authoritative, and native reads and
+     * writes go through them. JavaScript assignments and element props call the setter directly, so call
+     * `this.notify()` with the property's name from it, or `useProperty` and bindings do not see the change. The setter
+     * also runs while `super()` executes, when the constructor or the element's first render gives the property a value
+     * and always for a construct property. Keep the value in a field declared with `declare`, as in
+     * `declare private current: number | undefined;`, and return the default while it is unset: a `#private` field
+     * throws there, and a field initializer runs afterwards and overwrites the value.
      */
     properties?: TProperties;
     /**
      * New canonical signal names, in lower case, and specs. Declared GTypes validate emissions, and a matching
-     * `on<SignalName>` method becomes the default handler.
+     * `on<SignalName>` method, such as `onCycleCompleted` for `cycle-completed`, becomes the default handler, with
+     * `this` set to the instance. A registered subclass chains to it with `super.onCycleCompleted()`. When an inherited
+     * signal has a generated `vfunc` member, as `clicked` of `Gtk.Button` has `vfuncClicked`, override that member
+     * instead.
      */
     signals?: TSignals & NoInfer<LowerCaseSignals<TSignals>>;
 };
@@ -583,7 +611,9 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * Vfuncs must be prototype methods; function-valued fields never reach the vtable. A matching
  * `on<SignalName>` method becomes the signal's default handler.
  *
- * `vfuncConstructed` runs before field initializers and the constructor body. Native-created
+ * `vfuncConstructed` runs before field initializers and the constructor body, so keep the state it sets in
+ * properties or in fields declared with `declare`. Of the properties given to the constructor or as element
+ * props, only construct properties are set by then. Native-created
  * instances never run the JavaScript constructor, so native-required state belongs in properties
  * or `vfuncConstructed`. A new `Gio.AsyncInitable` must implement `vfuncInitAsync`.
  *
@@ -594,7 +624,9 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * declares and construct properties work before that, a construct-only one when the constructor was given it.
  *
  * As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive. A disposal
- * that follows its garbage collection skips the override and runs the parent implementation.
+ * that follows its garbage collection skips the override and runs the parent implementation. It also skips a default
+ * handler such as `onDestroy`, signal handlers and emission hooks. For a widget that JavaScript never referenced,
+ * `onDestroy` receives an instance that is valid only until the handler returns.
  *
  * A ParamSpec from the `properties` option exposes `name`, `nick`, `blurb`, `flags`, `valueType` and
  * `ownerType` as fields, and its default through `getDefaultValue()`. To look a property up on a

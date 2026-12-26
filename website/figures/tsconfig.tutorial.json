@@ -13,5 +13,5 @@
         }
     },
     "files": ["node_modules/.gtkx/env.d.ts"],
-    "include": ["tutorial/**/*.ts", "tutorial/**/*.tsx", "tutorial/*/.storybook/*.ts"]
+    "include": ["guide/**/*.ts", "guide/**/*.tsx", "tutorial/**/*.ts", "tutorial/**/*.tsx"]
 }

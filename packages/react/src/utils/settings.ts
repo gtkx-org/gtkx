@@ -63,13 +63,17 @@ type SettingsSchema<
     id: string;
     /** Path a relocatable schema is instantiated at, or `null` to use the schema's own path. */
     path: string | null;
-    /** Kind of every key the schema declares, which types reads and writes of that key. */
+    /**
+     * Kind of every key the schema declares, which types reads and writes of that key. For a schema installed on the
+     * system, copy the kinds from its `.gschema.xml` file in `/usr/share/glib-2.0/schemas`.
+     */
     keys: K;
     /**
      * For an `enum` or `flags` key, which reads as a number, the number of each nick; for a key with `<choices>`, the
      * allowed strings as a readonly tuple. For a `color-scheme` key with choices,
      * `(typeof schema.values)["color-scheme"][number]` names their type and `schema.values["color-scheme"]` lists
-     * them at runtime.
+     * them at runtime. For a schema installed on the system, copy the numbers from the `.enums.xml` file that declares
+     * the enum, in the folder of the `.gschema.xml` file.
      */
     values?: V;
     /**

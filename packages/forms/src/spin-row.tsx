@@ -85,6 +85,12 @@ const useValueHandlers = (
  * `setFocus(name, { shouldSelect: true })`. Its ref receives the native row and keeps React callback-ref cleanup, and
  * controllers passed through `controllers` stay attached beside the form's focus tracking. While validation reports a
  * message, the spin button inside the row has it as its accessible description.
+ *
+ * While validation fails, the row has the `error` style class and an accessible invalid state, and shows the message as
+ * its tooltip. A correction brings back the classes and the tooltip that the props give.
+ *
+ * When GTK clamps the form's value to the range, the form keeps its value and submits it, and the row is marked invalid
+ * until an edit replaces the value.
  */
 function SpinRow<
     TFieldValues extends FieldValues = FieldValues,

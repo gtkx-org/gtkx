@@ -26,7 +26,8 @@ type FormFieldProps<
 
 /**
  * Props for an Adwaita entry row controlled by React Hook Form. Accessible props such as `accessibleDescription`
- * describe the row, not the text field inside it that takes the focus.
+ * describe the row, not the text field inside it that takes the focus. A native handler for an edit, such as
+ * `onNotifyText`, runs after the form has received the edit.
  */
 type EntryRowProps<
     TFieldValues extends FieldValues = FieldValues,
@@ -37,7 +38,8 @@ type EntryRowProps<
 
 /**
  * Props for an Adwaita password entry row controlled by React Hook Form. Accessible props such as
- * `accessibleDescription` describe the row, not the password field inside it that takes the focus.
+ * `accessibleDescription` describe the row, not the password field inside it that takes the focus. A native handler for
+ * an edit, such as `onNotifyText`, runs after the form has received the edit.
  */
 type PasswordEntryRowProps<
     TFieldValues extends FieldValues = FieldValues,
@@ -56,7 +58,8 @@ type SwitchRowProps<
 
 /**
  * Props for an Adwaita spin row controlled by React Hook Form. Accessible props such as `accessibleDescription`
- * describe the row, not the spin button inside it that takes the focus.
+ * describe the row, not the spin button inside it that takes the focus. A native handler for an edit, such as
+ * `onNotifyValue`, runs after the form has received the edit.
  */
 type SpinRowProps<
     TFieldValues extends FieldValues = FieldValues,

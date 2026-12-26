@@ -48,7 +48,10 @@ type Root = {
      * the container instead.
      */
     render: (element: ReactNode) => void;
-    /** Unmounts the rendered tree and runs its effect cleanups. */
+    /**
+     * Unmounts the rendered tree and runs its effect cleanups. An application in the tree loses its windows, so it
+     * ends unless something holds it. Other roots stay mounted.
+     */
     unmount: () => void;
 };
 
@@ -114,8 +117,7 @@ const mountContainer = (container: OpaqueRoot, element: ReactNode): void => {
  * container, until its `unmount()` is called. A tab rendered into an `Adw.TabView` this way keeps its native widget
  * and React state after libadwaita transfers it to another window and the original view unmounts. The tab view
  * navigator keeps a transferred screen mounted only until the window that opened it closes, unless a
- * `TabViewScreenOwner` renders the windows; see
- * [Windows and transfers](https://gtkx.dev/v2/guide/tab-view-navigator#windows-and-transfers).
+ * `TabViewScreenOwner` renders the windows; see [Tabs Across Windows](https://gtkx.dev/v2/guide/tab-windows).
  *
  * @param container The GObject to render into; defaults to the shared {@link rootElement}, which holds no object.
  * @param options Error callbacks and the `useId` prefix; each callback left out falls back to the behavior above.

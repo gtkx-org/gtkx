@@ -11,11 +11,21 @@ GTKX packages are released together under one version and depend on that exact v
 npx gtkx upgrade
 ```
 
-[`gtkx dev`](/guide/cli#new-releases) tells you when a newer release is available on the dist-tag your project follows.
+`gtkx dev` tells you when a newer release is available on that dist-tag, unless you [turn the notice off](/reference/@gtkx/config/index/type-aliases/Config#updatenotifier).
 
 To move a 1.x project to 2.0, follow [Upgrading to 2.0](/guide/upgrading-to-2) instead. To prepare a 2.x project for 3.0, and to list the deprecated APIs it still uses, follow [Upgrading to 3.0](/guide/upgrading-to-3).
 
-Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. A prerelease can remove an API that an earlier prerelease added, as [Releases](/releases#prereleases) explains, along with how to pin an exact release. A security fix can change or remove an API in a [minor release](/releases#deprecations); the sections below list what to change.
+Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. The sections below list what to change in your code.
+
+## What the command changes
+
+The command rewrites every GTKX package version in the project, or in each package of its workspace, including pnpm and Yarn catalog entries, and keeps their range operators. It then installs and deduplicates with the project's package manager.
+
+<span id="release-days"></span>If the upgrade fails, the command restores each `package.json`, the lockfile and the package manager's settings, so the project stays on its previous release.
+
+To go back to an earlier release, restore `package.json` and the lockfile from version control.
+
+<span id="projects-on-2-0-0-beta-12-or-earlier"></span>A project on 2.0.0-beta.12 or earlier has a CLI without the `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`.
 
 ## Type corrections
 
@@ -56,14 +66,14 @@ GTKX 2.10 adds to these types, so code that depends on their earlier form can ne
 
 `registerClass` no longer accepts a direct subclass of the classes below, because each requires a virtual function that JavaScript cannot implement. It throws a `TypeError`, and `tsc` reports most of these calls. A subclass of one of the library's own subclasses, such as `Gio.InetSocketAddress`, still registers.
 
-| Class                                        | What to use instead                                                                                                                                                                                                         |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Gio.DBusInterfaceSkeleton`                  | [`Gio.exportDBusObject`](/guide/dbus)                                                                                                                                                                                       |
-| `Gio.InputStream`, and `Gio.FileInputStream` | `Gio.MemoryInputStream` or [a pipe](/guide/calling-native-apis), or, with `future.v3AsyncVfuncs`, a subclass that [implements `vfuncReadAsync` and `vfuncSkip`](/guide/subclassing-advanced#asynchronous-virtual-functions) |
-| `Gio.SocketAddress`                          | `Gio.InetSocketAddress` or `Gio.UnixSocketAddress`                                                                                                                                                                          |
-| `Gio.SocketControlMessage`                   | `GioUnix.FDMessage` or `Gio.UnixCredentialsMessage`                                                                                                                                                                         |
-| `Soup.Auth`                                  | The `Authorization` header of the request                                                                                                                                                                                   |
-| `GstBadAudio.NonstreamAudioDecoder`          | Nothing replaces it.                                                                                                                                                                                                        |
+| Class                                        | What to use instead                                                                                                                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Gio.DBusInterfaceSkeleton`                  | [`Gio.exportDBusObject`](/guide/dbus)                                                                                                                                                                                               |
+| `Gio.InputStream`, and `Gio.FileInputStream` | `Gio.MemoryInputStream` or [a pipe](/guide/streams#passing-data-to-a-gio-reader), or, with `future.v3AsyncVfuncs`, a subclass that [implements `vfuncReadAsync` and `vfuncSkip`](/guide/subclassing#asynchronous-virtual-functions) |
+| `Gio.SocketAddress`                          | `Gio.InetSocketAddress` or `Gio.UnixSocketAddress`                                                                                                                                                                                  |
+| `Gio.SocketControlMessage`                   | `GioUnix.FDMessage` or `Gio.UnixCredentialsMessage`                                                                                                                                                                                 |
+| `Soup.Auth`                                  | The `Authorization` header of the request                                                                                                                                                                                           |
+| `GstBadAudio.NonstreamAudioDecoder`          | Nothing replaces it.                                                                                                                                                                                                                |
 
 `new Gio.FileInputStream()` and `new Gio.FileOutputStream()` throw an `Error`, `tsc` reports them, and `<GFileInputStream>` and `<GFileOutputStream>` are no longer JSX elements, because neither class implements reading or writing itself. Open a file with the `read`, `create`, `replace` or `appendTo` method of a `Gio.File` instead. The streams that these methods return work as before.
 
@@ -126,19 +136,3 @@ GTKX 2.2 changed and removed these APIs to fix [GHSA-cwg3-qj6g-x67g](https://git
 | `drawTransformFeedback`, `drawTransformFeedbackInstanced`, `drawTransformFeedbackStream` and `drawTransformFeedbackStreamInstanced` | Call `drawArrays` or `drawArraysInstanced`. The vertex count is the result of a `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` query times the vertices of each primitive. |
 
 The [GHSA-cwg3-qj6g-x67g](https://github.com/gtkx-org/gtkx/security/advisories/GHSA-cwg3-qj6g-x67g) advisory covers the other generated functions that 2.2 changed or removed, and what to use instead.
-
-## What the command changes
-
-The command rewrites every GTKX package version in the project, or in each package of its workspace, including pnpm and Yarn catalog entries, and keeps their range operators. Where a range would select a release newer than the one you name, as `^2.4.0` does once 2.5 is out, the command writes the exact version instead. A `peerDependencies` range, such as a shared package's `@gtkx/react`, moves only when it does not accept the new version, so a range like `^1.6.0 || ^2.0.0` stays as written. It then installs and deduplicates with the project's package manager.
-
-npm and pnpm install the peer dependencies of GTKX packages, such as `react-hook-form` for `@gtkx/forms`, on their own, but Yarn does not. In a Yarn project, the command adds each one that a `package.json` lacks, with the range the GTKX package declares.
-
-Before it changes any file, the command refuses a release older than the installed one, and a peer range it cannot rewrite that excludes the new version. It also refuses a release that is still being published, because its packages reach the registry one at a time; try again once they are all there. To go back to an earlier release, restore `package.json` and the lockfile from version control.
-
-When the install leaves some GTKX packages on another version, for example through `overrides`, `resolutions` or a library that depends on GTKX, the command fails and names them. Change those, or list the packages in `package.json` at the new version, and run it again.
-
-<span id="release-days"></span>Before installing, the command exempts GTKX's own packages from the package manager's [release-age gate](/guide/cli#release-age-gates) at the project or workspace root, so a release published that day installs. If the upgrade still fails, it restores each `package.json`, the lockfile and those settings, and installs the previous packages again if they were replaced, so the project stays on its previous release.
-
-If you change the version of only some GTKX packages by hand, npm stops with `ERESOLVE`, and pnpm and Yarn warn about unmet peer dependencies. `gtkx dev`, `gtkx build` and the other project commands then warn that the installed GTKX packages are not all on one version. Run `gtkx upgrade` to move them together.
-
-<span id="projects-on-2-0-0-beta-12-or-earlier"></span>A project on 2.0.0-beta.12 or earlier has a CLI without the `upgrade` command; see [Troubleshooting](/guide/troubleshooting#the-cli-has-no-upgrade-command).

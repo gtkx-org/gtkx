@@ -10,7 +10,9 @@ import { scaffold } from "./scaffolder.js";
 const CREATE_ARGS = {
     name: {
         type: "positional",
-        description: "Target directory or project name (e.g. my-app, ., apps/my-app); required without prompts",
+        description:
+            "Target directory or project name (e.g. my-app, ., apps/my-app); required without prompts. The package " +
+            "takes the directory's name, turned into a valid npm name (Unit Converter becomes unit-converter)",
         required: false,
     },
     "application-id": {
@@ -54,7 +56,9 @@ const CREATE_ARGS = {
     overwrite: {
         type: "boolean",
         alias: "f",
-        description: "Replace scaffold files in a non-empty target directory when running without prompts",
+        description:
+            "Replace scaffold files in a non-empty target directory when running without prompts, and leave " +
+            "every other file in place",
     },
     "skip-install": {
         type: "boolean",

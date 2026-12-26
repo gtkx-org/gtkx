@@ -26,7 +26,7 @@ type MenuItemAttributes = {
     /**
      * Detailed action name the entry activates, ignored when `submenu` or `section` is given. An action with a
      * parameter takes it in `target`, or in the name as GVariant text, as in `win.open('todo.md')`. A name GLib cannot
-     * parse throws. The entry is greyed out while the action is disabled, or when the type of the target is not the
+     * parse throws. The entry is grayed out while the action is disabled, or when the type of the target is not the
      * action's parameter type.
      */
     action?: string | null;
@@ -215,7 +215,11 @@ type SlotNode = "v3ExactPropTypes" extends keyof FutureTypes ? SlotElements : Re
 
 /** Props of an element that accepts children. */
 type ChildrenProps = {
-    /** Elements attached to the element's default child slot, or its text for elements that hold text. */
+    /**
+     * Elements attached to the element's default child slot, or its text for elements that hold text. A child takes the
+     * place of a prop that shows something else there, such as a button's `label` or a menu button's `menuModel`, and
+     * the prop's value returns when the child leaves.
+     */
     children?: ReactNode;
 };
 
@@ -429,7 +433,8 @@ type GtkWindowProps = {
     /**
      * Whether the window is shown. GTKX presents the window when it mounts unless `visible` is `false`, or `visible`
      * is absent and `defaultVisible` is `false`; a window rendered with `visible={false}` stays hidden until `visible`
-     * becomes `true`.
+     * becomes `true`. A hidden `Activity` around the element hides the window too, and its reveal shows the same window
+     * again, with the popovers and menus that were open in it.
      */
     visible?: boolean | undefined;
     /**
@@ -662,7 +667,8 @@ type GtkTextViewOverlayChildProps = {
 type GtkTextTagProps = {
     /**
      * The text that the tag styles. Elements with the same `name` in a buffer share one native tag, which has the props
-     * of the last of them, so give each style a name when it styles many ranges of a text.
+     * of the last of them, so give each style a name when it styles many ranges of a text. The style of a tag
+     * inside another one wins over the style of the outer tag, because GTKX gives it a higher priority in the buffer.
      */
     children?: ReactNode;
 };
@@ -891,6 +897,10 @@ type GtkApplicationProps = {
      * `actionGroups`. They never run an action in the `actionGroups` of a widget inside the window, although a menu
      * shows the keys beside it. A window runs none of them for the keys pressed in an Adwaita dialog that is open
      * over it.
+     *
+     * An accelerator runs its action before the focused widget sees the key, so one on a key that text fields use, such
+     * as Delete, takes the key from them. Bind such a key with a `GtkShortcutController` in the window's `controllers`,
+     * which runs after the focused widget.
      */
     actionAccels?: ArrayProp<ActionAccel> | null | undefined;
     /**
@@ -899,10 +909,36 @@ type GtkApplicationProps = {
      * application launched with `--gapplication-service`, as D-Bus activation and autostart do, starts without
      * activating. A second launch hands over to the primary instance without starting, so it never mounts them.
      *
+     * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
+     * `release()` once when it ends.
+     *
      * The application owns its ID on the bus before it starts. A D-Bus call that launches the application therefore
      * fails when it is for an object that these components export; later calls reach it. Export an object that has to
      * answer that call on `Gio.busGetSync(Gio.BusType.SESSION, null)`, from an effect of a component beside the
      * application element.
+     *
+     * @example
+     * ```tsx
+     * const BackgroundSync = () => {
+     *     const application = useApplication();
+     *
+     *     useEffect(() => {
+     *         application.hold();
+     *         const timer = setInterval(syncNotes, 60_000);
+     *
+     *         return () => {
+     *             clearInterval(timer);
+     *             application.release();
+     *         };
+     *     }, [application]);
+     *
+     *     return null;
+     * };
+     *
+     * <AdwApplication startupChildren={<BackgroundSync />}>
+     *     <AdwApplicationWindow title="Notes" />
+     * </AdwApplication>
+     * ```
      */
     startupChildren?: SlotNode;
     /**
@@ -1003,7 +1039,11 @@ type AlertDialogResponse = {
 
 /** Props of an `Adw.AlertDialog` element. */
 type AdwAlertDialogProps = {
-    /** Buttons the dialog offers, added and removed as the list changes. */
+    /**
+     * Buttons the dialog offers, added and removed as the list changes. A response closes a dialog that handles
+     * `onResponse` or `onClosed`, even while the app still renders it, so an error shown in its `body` cannot keep it
+     * open. To ask again, stop rendering the dialog from `onResponse` and render it again.
+     */
     responses?: ArrayProp<AlertDialogResponse> | null | undefined;
     /**
      * Widget set as the dialog's extra child, shown below the `heading` and `body` and above the
@@ -1043,7 +1083,10 @@ type AdwToolbarViewProps = {
 
 /** Props of an element that hosts breakpoints, such as `Adw.Window` or `Adw.BreakpointBin`. */
 type AdwBreakpointsProps = {
-    /** `Adw.Breakpoint` elements added to the element, each applying while its condition holds. */
+    /**
+     * `Adw.Breakpoint` elements added to the `Adw.Window`, `Adw.ApplicationWindow`, `Adw.Dialog` or
+     * `Adw.BreakpointBin`, each applying while its condition holds.
+     */
     breakpoints?: SlotNode | null | undefined;
 } & ChildrenProps;
 
@@ -1053,7 +1096,8 @@ type AdwDialogProps = {
      * Widget in the window that the dialog presents over; defaults to the nearest window element, also while it is
      * `null`. Name it for a dialog that is declared outside the window it concerns, such as one in a root of its own.
      * The dialog waits while the widget is in no window, and opens again over the new window when the widget moves to
-     * another one.
+     * another one. A hidden `Activity` around the element closes the dialog without calling `onClosed`, and its reveal
+     * shows the same dialog again.
      *
      * @example
      * ```tsx

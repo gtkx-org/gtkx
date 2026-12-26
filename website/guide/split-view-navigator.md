@@ -15,7 +15,7 @@ description: "Keep a sidebar selection beside its detail pages with the split vi
     <figcaption>Captured from the sample above. The navigator opens on the Inbox folder, which the sidebar selects first.</figcaption>
 </figure>
 
-`AdwSidebar` selects its first item on its own, and `activated` fires only when the user activates a row. The sample therefore names a content screen in `initialRouteName`, with `initialParams`, so the pane opens on the folder the sidebar shows as selected instead of on the placeholder.
+`AdwSidebar` selects its first item on its own, so the sample opens that folder with `initialRouteName` and `initialParams`.
 
 The navigator comes from `@gtkx/navigation` and renders inside a [`NavigationContainer`](/guide/navigation#navigationcontainer).
 
@@ -23,7 +23,7 @@ The navigator comes from `@gtkx/navigation` and renders inside a [`NavigationCon
 
 In a split view, `navigate` selects a content route: it updates that route and removes pages above it. Use `push` to keep multiple copies of a content page.
 
-A content route that is not open yet is pushed above the current one, as in a stack. In a sidebar of distinct section screens, as in a settings app, `navigate("Proxy")` from Wi-Fi therefore leaves a Back button to Wi-Fi, and `popTo` replaces only the top page, which keeps the previous section beneath a section's sub-page. Reset the content instead, keeping the sidebar's own route so the sidebar is not remounted:
+A content route that is not open yet is pushed above the current one, as in a stack. When each sidebar row has a screen of its own, as in a settings app, `navigate("Proxy")` from Wi-Fi therefore leaves a Back button to Wi-Fi. Reset the content instead, and keep the sidebar's own route so that the sidebar stays mounted:
 
 ```tsx
 import { GtkLabel, GtkListBox, GtkListBoxRow } from "@gtkx/jsx/gtk";
@@ -64,74 +64,34 @@ const Sections = ({
 );
 ```
 
-The sidebar stays pinned beneath the content routes. Going back from the first content page clears the selection and restores `contentPlaceholder`.
+The sidebar stays pinned beneath the content routes. While the panes are side by side, going back from the first content page removes that page and shows `contentPlaceholder`.
 
-Content pages use the [stack's](/guide/navigation#stack-navigator) headers, back controls and transition events. The first selection fills an empty pane and emits no page transition.
-
-Focus follows the selected content route even when the sidebar remains visible. A sidebar's `useFocusEffect` therefore stops when a content page is selected; refresh sidebar data based on the data source or navigation state instead.
+Content pages use the [stack's](/guide/navigation#stack-navigator) headers, back controls and transition events.
 
 ## Collapsing the panes
 
-`collapseCondition` collapses the panes while an [`Adw.BreakpointCondition`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html) holds, measured against the navigator's size. Setting `collapsed` from a breakpoint's `onApply` and `onUnapply` handlers lands after GTK has moved focus, and widening the window can then select the focused sidebar row. Use `collapsed` when the layout depends on application state rather than size.
+`collapseCondition` collapses the panes while an [`Adw.BreakpointCondition`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html) holds, measured against the navigator's size. As with [window breakpoints](/guide/adaptive-layouts#window-breakpoints), give the window a minimum size the collapsed layout fits. Use `collapsed` when the layout depends on application state instead of size.
 
-As with [window breakpoints](/guide/native-state#window-breakpoints), give the window a minimum size the collapsed layout fits:
+With the [`v3KeptSplitViewContent`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptsplitviewcontent) future flag, which a new project turns on, going back to the sidebar of collapsed panes keeps the content screens. Without it, they are removed.
 
-```tsx
-import { AdwApplicationWindow } from "@gtkx/jsx/adw";
-import { NavigationContainer } from "@gtkx/navigation";
-
-export const App = () => (
-    <AdwApplicationWindow title="Mail" widthRequest={360} heightRequest={294}>
-        <NavigationContainer>
-            <Mail />
-        </NavigationContainer>
-    </AdwApplicationWindow>
-);
-```
-
-Going back from the content to the sidebar of collapsed panes removes the content screens. Turn on the [`v3KeptSplitViewContent`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3keptsplitviewcontent) future flag to keep them, as libadwaita does, so the content is as the user left it when they open it again or widen the window. The content routes then stay in the navigator's state, whose `index` is `0` while the sidebar shows. A sidebar that selects the open item should read it at `index`:
-
-```tsx
-const openFolder = useNavigationState<MailParams, string | null>((state) => {
-    const params = state.routes[state.index]?.params;
-
-    return params && "folder" in params ? params.folder : null;
-});
-```
-
-`useSplitViewCollapsed()` tells the navigator's screens whether the panes are collapsed, whether `collapsed` or `collapseCondition` collapsed them. libadwaita's [`AdwSidebar`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.Sidebar.html) switches to page mode with the breakpoint that collapses its split view, so a sidebar screen should read the hook instead of repeating the condition in a window breakpoint:
+An `AdwSidebar` that fills the window should look like a page rather than a sidebar. Read [`useSplitViewCollapsed()`](/reference/@gtkx/navigation/functions/useSplitViewCollapsed) in the sidebar screen to switch its mode:
 
 ```tsx
 import * as Adw from "@gtkx/gi/adw";
-import { AdwSidebar, AdwSidebarItem, AdwSidebarSection } from "@gtkx/jsx/adw";
-import {
-    type SplitViewScreenProps,
-    useSplitViewCollapsed,
-} from "@gtkx/navigation";
+import { AdwSidebar } from "@gtkx/jsx/adw";
+import { useSplitViewCollapsed } from "@gtkx/navigation";
 
-const folders = ["Inbox", "Sent", "Archive"];
-
-const Folders = ({
-    navigation,
-}: SplitViewScreenProps<MailParams, "Folders">) => {
+const Folders = () => {
     const isCollapsed = useSplitViewCollapsed();
 
     return (
         <AdwSidebar
             mode={isCollapsed ? Adw.SidebarMode.PAGE : Adw.SidebarMode.SIDEBAR}
-            onActivated={(index) => {
-                const folder = folders[index];
-                if (folder) navigation.navigate("Messages", { folder });
-            }}
         >
-            <AdwSidebarSection>
-                {folders.map((folder) => (
-                    <AdwSidebarItem key={folder} title={folder} />
-                ))}
-            </AdwSidebarSection>
+            {/* The sections of the first sample */}
         </AdwSidebar>
     );
 };
 ```
 
-Sizing and sidebar placement are covered by the [split view configuration reference](/reference/@gtkx/navigation/type-aliases/SplitViewNavigationConfig).
+The [split view configuration reference](/reference/@gtkx/navigation/type-aliases/SplitViewNavigationConfig) covers sizing and sidebar placement.

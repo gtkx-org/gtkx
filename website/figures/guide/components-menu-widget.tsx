@@ -26,7 +26,7 @@ const ThemeSelector = () => {
                     ref={index === 0 ? setFirst : undefined}
                     group={index === 0 ? undefined : (first ?? undefined)}
                     label={label}
-                    active={index === 0}
+                    defaultActive={index === 0}
                     onClicked={() =>
                         Adw.StyleManager.getDefault().setColorScheme(scheme)
                     }

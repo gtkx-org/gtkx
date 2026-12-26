@@ -30,17 +30,21 @@ const deploy = defineCommand({
         },
         out: {
             type: "string",
-            description: "Output directory relative to the project root (default: deploy.outDir, otherwise build)",
+            description:
+                "Output directory relative to the project root (default: deploy.outDir, otherwise build). Each " +
+                "deployment replaces it",
         },
         "print-manifests": {
             type: "boolean",
-            description: "Write the generated manifests and metadata, then stop without packaging",
+            description:
+                "Write the generated manifests and metadata, validate the desktop entry and AppStream metadata, then " +
+                "stop without packaging",
         },
         "skip-build": {
             type: "boolean",
             description:
-                "Package what is already in dist/ instead of rebuilding; rejects a bundle built from another " +
-                "configuration or entry",
+                "Package what is already in dist/ instead of rebuilding, for example after a change to the deploy " +
+                "block alone; rejects a bundle built from another configuration or entry",
         },
     },
     async run({ args, rawArgs }) {

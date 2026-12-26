@@ -38,6 +38,10 @@ type ResolvedReactCompilerOptions = ReactCompilerOptions & {
 /**
  * GTKX project configuration authored in `gtkx.config.ts` and validated when loaded.
  *
+ * The file is an ES module, `.ts`, `.mts`, `.js` or `.mjs`, whose default export is the configuration, and the local
+ * files it imports are ES modules too. Node.js strips the types of a TypeScript file as it loads it, so the file must
+ * use erasable syntax. A JSON, JSONC, JSON5, YAML or TOML file works as well.
+ *
  * [Configuration and Codegen](https://gtkx.dev/v2/guide/configuration-and-codegen) shows how to set up the file
  * and what codegen generates from it.
  */
@@ -60,13 +64,18 @@ type Config = {
     libraries?: string[] | undefined;
     /**
      * Additional GIR search directories, searched before the system ones. Relative paths are resolved from the
-     * project root. With `future.v3UseGlitter` on, the GIR files of Glitter come first.
+     * project root. With `future.v3UseGlitter` on, the GIR files of Glitter come first. A GIR file newer than the
+     * installed library changes the declarations, not the library that runs the app.
      *
      * Bindings load a library's functions from the shared library its GIR names in the `shared-library` attribute.
      * When the GIR has no such attribute, codegen takes the name from the library's typelib, as GJS does. It looks for
      * the typelib beside the GIR, then in the typelib directory of the prefix the GIR is installed in, such as
      * `/opt/example/lib/girepository-1.0` for `/opt/example/share/gir-1.0`, then on `GI_TYPELIB_PATH` and in the
      * system typelib directories. Codegen fails for a library with functions to bind when it finds neither.
+     *
+     * When that name is the path of a file in a system library directory, such as
+     * `/usr/lib/libastal-bluetooth.so.0.1.0`, codegen records the file's soname instead, so the app also finds the
+     * library where another distribution or a Flatpak installs it. The dynamic linker loads any other path as written.
      *
      * @defaultValue None: GTKX searches the directories in `GI_GIR_PATH`, the `gir-1.0` directories under
      * `XDG_DATA_HOME`, `XDG_DATA_DIRS` and `/usr/share`, as `g-ir-scanner` does, then the GIR directories pkg-config
@@ -95,7 +104,8 @@ type Config = {
     /**
      * GApplication identifier, such as `com.example.Tasks`. Required to run or deploy the project, and to build it
      * as an application; a package that is not an application, such as a component library, leaves it out, and
-     * `gtkx build` builds it as a library.
+     * `gtkx build` builds it as a library. An application element without an `applicationId` prop takes this one, or its
+     * `$development` override under `gtkx dev`.
      *
      * @defaultValue None: the project loads as a package, with `isApplication` set to `false`
      */
@@ -166,7 +176,9 @@ type Config = {
     elements?: ElementsOptions | undefined;
     /**
      * Path to an icon theme directory or a single SVG, PNG or XPM application icon file, relative to the project
-     * root. Deployment requires an icon.
+     * root. A theme directory must hold an icon named after the application ID, such as
+     * `hicolor/scalable/apps/<applicationId>.svg`. `gtkx dev` adds the icon to the icon theme, and deployment, which
+     * requires an icon, installs it with every package. From a theme directory, it installs every file.
      *
      * @defaultValue The one `<applicationId>.svg`, `.png` or `.xpm` file in the project root, if exactly one
      * exists
@@ -402,16 +414,17 @@ type FutureOptions = {
      * a prop out, or passing `undefined`, leaves the value to the widget.
      *
      * The flag covers `text` on editable widgets, such as `GtkEntry`, `AdwEntryRow` and `GtkSpinButton`, and on text
-     * buffers, such as `GtkTextBuffer` and `GtkSourceBuffer`; `active` on `GtkCheckButton`, `GtkToggleButton`,
-     * `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`, `GtkAdjustment` and `AdwSpinRow`;
-     * `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`; `expanded` on `GtkExpander` and `AdwExpanderRow`;
-     * `enableExpansion` on `AdwExpanderRow`; `page` on `GtkNotebook`; `visiblePageName` on `AdwPreferencesDialog` and
-     * `AdwPreferencesWindow`; `position` on `GtkPaned`; `date` on `GtkCalendar`; `rgba` on `GtkColorDialogButton`;
-     * `fontDesc`, `fontFeatures` and `language` on `GtkFontDialogButton`; and `visible` on windows and popovers, but not
-     * on Adwaita dialogs, which are widgets. A `value` on the adjustment of a scrolled window therefore fixes its scroll
-     * position. A pane's `position` stays within the range its size allows: a position out of reach settles on the
-     * nearest one the pane accepts, and the pane returns to the rendered position once it has room. A calendar changes
-     * its `date` when the user turns to another month too, which `onNotifyDate` reports and `onDaySelected` does not.
+     * buffers, such as `GtkTextBuffer` and `GtkSourceBuffer`, but not text given to a buffer as children; `active` on
+     * `GtkCheckButton`, `GtkToggleButton`, `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`,
+     * `GtkAdjustment` and `AdwSpinRow`; `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`; `expanded` on
+     * `GtkExpander` and `AdwExpanderRow`; `enableExpansion` on `AdwExpanderRow`; `page` on `GtkNotebook`;
+     * `visiblePageName` on `AdwPreferencesDialog` and `AdwPreferencesWindow`; `position` on `GtkPaned`; `date` on
+     * `GtkCalendar`; `rgba` on `GtkColorDialogButton`; `fontDesc`, `fontFeatures` and `language` on
+     * `GtkFontDialogButton`; and `visible` on windows and popovers, but not on Adwaita dialogs, which are widgets. A
+     * `value` on the adjustment of a scrolled window therefore fixes its scroll position. A pane's `position` stays
+     * within the range its size allows: a position out of reach settles on the nearest one the pane accepts, and the
+     * pane returns to the rendered position once it has room. A calendar changes its `date` when the user turns to
+     * another month too, which `onNotifyDate` reports and `onDaySelected` does not.
      *
      * In `@gtkx/components`, leaving `selectedIds` or `expandedIds` out of `ListView`, `GridView` and `ColumnView`
      * leaves the selection or the expansion to the user, as leaving `selectedId` out of `DropDown` does.
@@ -420,9 +433,11 @@ type FutureOptions = {
      * or shows text the handler transformed, belongs to that edit, so one undo takes back both. An undo of an edit that
      * GTKX restored changes nothing. Text the app renders on its own, such as a newly opened file, replaces the history.
      *
-     * GTKX refuses the close request of a window given `visible`; an `onCloseRequest` handler that returns `true`
-     * still keeps the window as it is, and once `visible` is removed, the window closes. With `hideOnClose`, GTK hides
-     * the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`.
+     * GTKX refuses the close request of a window given `visible`. Rendering `visible={false}` from `onCloseRequest`
+     * hides the window and keeps the app running. An `onCloseRequest` handler that returns `true` still keeps the window
+     * as it is, and once `visible` is removed, the window closes. The refusal comes after GTK's default handler, so a
+     * handler that `useSignal` connects with `isAfter` never sees the request. With `hideOnClose`, GTK hides the window
+     * before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`.
      *
      * GTK closes a popover it has no room for. GTKX opens such a popover once each time the app renders it, then leaves
      * it closed.
@@ -631,6 +646,9 @@ type FutureOptions = {
      * GtkSourceView, still come from the system, and so does GStreamer, which `GtkVideo` and `GtkMediaFile` need in
      * version 1.24 or later to play files.
      *
+     * In Glitter's GTK, a menu item that shows a boolean state has the role `MENU_ITEM_CHECKBOX` instead of
+     * `MENU_ITEM`, so tests find it by that role.
+     *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.
      *
@@ -833,7 +851,14 @@ type FutureOptions = {
      * `vfuncAcquireAsync(signal)` does for a `Gio.Permission`, and `super.vfuncAcquireAsync(signal)` returns a promise.
      * The signal aborts when the caller cancels the operation, and a rejection is the operation's error. The method that
      * finishes the operation, such as `vfuncAcquireFinish`, is then no longer a virtual method, and a class that
-     * defines one fails to register. A `Gio.InputStream` also takes `vfuncReadAsync`, which resolves with the bytes.
+     * defines one fails to register.
+     *
+     * A subclass of `Gio.InputStream` serves data with `vfuncReadAsync`, which resolves with at most `count` bytes, and
+     * with an empty `Uint8Array` at the end. It must implement `vfuncSkip` too. Such a stream has no synchronous
+     * `read()`, so `vfuncSkip` can throw `Gio.IOErrorEnum.NOT_SUPPORTED`.
+     *
+     * A subclass of `Gdk.ContentProvider` must close the stream that `vfuncWriteMimeTypeAsync` receives once it has
+     * written the data. The app that reads the data waits until then.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.

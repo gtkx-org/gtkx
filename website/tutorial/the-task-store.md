@@ -7,6 +7,6 @@ next: false
 
 # Add Tasks
 
-The 2.0 tutorial builds Notes, a Markdown notes app, instead of Tasks. [List the Notes](/tutorial/the-notes-folder) shares the notes through a React context.
+The 2.0 tutorial builds Notes, a Markdown notes app, instead of Tasks. [List the Notes](/tutorial/the-notes-folder) shares the notes through a Zustand store.
 
 The Tasks version of this chapter is in the [1.6 tutorial](/v1/tutorial/the-task-store), written for GTKX 1.6.

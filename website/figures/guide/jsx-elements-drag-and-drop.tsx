@@ -45,8 +45,7 @@ const TaskRow = ({ task, onMove }: { task: Task; onMove: MoveTask }) => (
                 <GtkDropTarget
                     types={[DraggedTask]}
                     actions={Gdk.DragAction.MOVE}
-                    onDrop={(value, _x, y, target) => {
-                        const dragged = value.getObject();
+                    onDrop={(dragged, _x, y, target) => {
                         if (!(dragged instanceof DraggedTask)) return false;
                         const height = target.getWidget()?.getHeight() ?? 0;
                         onMove(dragged.taskId, task.id, y > height / 2);
@@ -76,6 +75,7 @@ export function SortableTasks({ initialTasks }: { initialTasks: Task[] }) {
     return (
         <ListView<Task>
             items={tasks.map((task) => ({ id: task.id, value: task }))}
+            rowProps={({ item }) => ({ accessibleLabel: item.title })}
             renderItem={({ item }) => <TaskRow task={item} onMove={moveTask} />}
         />
     );

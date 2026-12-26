@@ -24,7 +24,7 @@ export const TextAtLine = ({ text, line }: { text: string; line: number }) => {
             <GtkTextView
                 ref={setView}
                 wrapMode={Gtk.WrapMode.WORD}
-                buffer={<GtkTextBuffer text={text} />}
+                buffer={<GtkTextBuffer defaultText={text} />}
             />
         </GtkScrolledWindow>
     );

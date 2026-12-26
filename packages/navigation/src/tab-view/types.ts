@@ -213,7 +213,24 @@ type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = 
      * given both `renderMenu` and a `menuModel` throws.
      */
     renderMenu?: (ref: (menu: Gio.MenuModel | null) => void) => ReactNode;
-    /** Additional content accepted by drops on tabs. */
+    /**
+     * Content other than tabs that a tab takes when it is dropped there, such as a card dragged from the page or a file
+     * from another app.
+     *
+     * @example
+     * ```tsx
+     * <Tabs.Navigator
+     *     extraDropTarget={{ actions: Gdk.DragAction.MOVE, types: [GObject.TYPE_STRING] }}
+     *     extraDragPreload
+     *     onExtraDragValue={(route, value) =>
+     *         canMoveCard(value, route.params.title) ? Gdk.DragAction.MOVE : Gdk.DragAction.NONE
+     *     }
+     *     onExtraDragDrop={(route, value) => moveCard(value, route.params.title)}
+     * >
+     *     <Tabs.Screen name="Document" component={Document} />
+     * </Tabs.Navigator>;
+     * ```
+     */
     extraDropTarget?: TabViewExtraDropTarget | null;
     /**
      * Whether dragged content loads when the pointer reaches a tab instead of on the drop, so that `onExtraDragValue`
@@ -238,7 +255,10 @@ type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = 
         route: TabViewRoute<ParamList>,
         value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1],
     ) => boolean;
-    /** Returns the view of a new window when a tab is dragged out of this one. */
+    /**
+     * Returns the view of a new window when a tab is dragged out of this one. The tab joins the navigator that renders
+     * the view, as after the `transferTab` of `useTabView`.
+     */
     onCreateWindow?: () => Adw.TabView | null;
     /** Called with the tab whose context menu opens, or `null` when it closes, after the chosen menu action has run. */
     onSetupMenu?: (route: TabViewRoute<ParamList> | null) => void;

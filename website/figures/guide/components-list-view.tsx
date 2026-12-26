@@ -22,6 +22,7 @@ export function TaskList() {
                 selectionMode={Gtk.SelectionMode.MULTIPLE}
                 selectedIds={selectedIds}
                 onSelectionChanged={setSelectedIds}
+                rowProps={({ item }) => ({ accessibleLabel: item.title })}
                 renderItem={({ item }) => (
                     <GtkLabel
                         halign={Gtk.Align.START}

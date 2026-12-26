@@ -49,12 +49,10 @@ import { TaskList } from "./guide/components-list-view.js";
 import { Editor } from "./guide/components-stack.js";
 import { Documents as TabDocuments } from "./guide/components-tabs.js";
 import { Notifications } from "./guide/components-toasts.js";
-import { About } from "./guide/modals-about-dialog.js";
 import { MainWindow } from "./guide/native-state-breakpoint.js";
 import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
 import { MemberAvatar } from "./guide/modals-tooltip.js";
-import { UnlockDialog } from "./guide/modals-unlock-dialog.js";
 import { App as DrawerApp } from "./guide/navigation-drawer.js";
 import { Cards } from "./guide/navigation-modal.js";
 import { Mail as SplitMail } from "./guide/navigation-split-view.js";
@@ -910,26 +908,6 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         "guide-modals-rename-dialog",
         <SampleWindow title="Lists" width={480} height={360}>
             <RenameDialog onResponse={() => {}} />
-        </SampleWindow>,
-    ],
-    [
-        "guide-modals-unlock-dialog",
-        <SampleWindow title="Vault" width={480} height={360}>
-            <UnlockDialog unlock={(password) => Promise.resolve(password === "secret")} />
-        </SampleWindow>,
-        {
-            prepare: async () => {
-                const entry = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Password" });
-                await userEvent.type(entry, "guess");
-                await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Unlock" }));
-                await screen.findByText("Wrong password. Try again.");
-            },
-        },
-    ],
-    [
-        "guide-modals-about-dialog",
-        <SampleWindow title="Notes" width={480} height={600}>
-            <About onClose={() => {}} />
         </SampleWindow>,
     ],
     [

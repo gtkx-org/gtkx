@@ -80,8 +80,9 @@ const subscribe = (listener: Listener): (() => void) => {
  * `false` otherwise, or `null` before a display opens.
  *
  * @remarks
- * `gtk-enable-animations: false` makes springs jump to their targets. GTKX sets React Spring's
- * `Globals.skipAnimation` only when that setting changes, so an application can set it for its own preference.
+ * `gtk-enable-animations: false` makes springs jump to their targets, and a `loop` stops after its current pass. GTKX
+ * sets React Spring's `Globals.skipAnimation` only when that setting changes, so an application can set it for its own
+ * preference.
  * `gtk-interface-reduced-motion` leaves springs running for components to adapt;
  * it also drives GTK's `prefers-reduced-motion` media query.
  */

@@ -8,6 +8,7 @@ import schema from "../data/dev.gtkx.Notes.gschema.xml";
 const root = mkdtempSync(join(tmpdir(), "gtkx-notes-"));
 const folder = join(root, "Notes");
 
+process.env.HOME = root;
 process.env.XDG_DATA_HOME = join(root, "data");
 
 beforeEach(() => {

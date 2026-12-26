@@ -16,11 +16,11 @@ flatpak: {
 },
 ```
 
-`xdg-documents` is the folder that `XDG_DOCUMENTS_DIR` names in `~/.config/user-dirs.dirs`. Desktop sessions such as GNOME set it; without it, the permission grants nothing. The `:create` suffix creates `Notes` there on first launch. GTKX adds these arguments to its defaults, which grant the display, IPC and hardware rendering; see [Customize a package](/guide/deploying#customize-a-package) and the [Flatpak permission reference](https://docs.flatpak.org/en/latest/sandbox-permissions.html).
+`:create` creates the folder on first launch; see [Customize a package](/guide/deploying#customize-a-package).
 
-The sandbox reaches no other folder. A folder chosen in Preferences comes through the file chooser portal, which grants access but doesn't report changes other programs make there ([xdg-desktop-portal#567](https://github.com/flatpak/xdg-desktop-portal/issues/567)). A notes folder kept elsewhere needs its own `--filesystem` permission to update live.
+The sandbox reaches no other folder. Notes can open one chosen in Preferences, but needs a `--filesystem` permission for that folder to see changes other programs make there ([xdg-desktop-portal#567](https://github.com/flatpak/xdg-desktop-portal/issues/567)).
 
-The build installs the GNOME runtime from Flathub, so add Flathub as a user remote once. GTKX builds with `flatpak-builder` when it is installed and with Flathub's `org.flatpak.Builder` Flatpak otherwise; install the latter, which also carries the linter Flathub runs. Then build the Flatpak:
+Add Flathub and install its builder, which carries the linter. Then build the Flatpak:
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub \
@@ -29,7 +29,7 @@ flatpak install --user flathub org.flatpak.Builder
 npm run deploy -- --target flatpak
 ```
 
-The bundle is `build/out/dev.gtkx.Notes-1.0.0-x86_64.flatpak`, with `aarch64` on ARM. If the build stops at "Failure spawning rofiles-fuse", see [Flatpak in containers](/guide/troubleshooting#flatpak-stops-at-rofiles-fuse).
+The bundle is `build/out/dev.gtkx.Notes-1.0.0-x86_64.flatpak`, with `aarch64` on ARM.
 
 ## Check the build
 

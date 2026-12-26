@@ -10,19 +10,25 @@ GTK apps are translated with [GNU gettext](https://www.gnu.org/software/gettext/
 
 ## Extract the messages
 
-Every visible string has gone through `t()` since [Create a Window](/tutorial/your-first-window), which also installed `@gtkx/i18n`. GTKX starts managing translations once such a project has a `po` folder whose `LINGUAS` file lists the locales, one per line:
+All text except that of errors has gone through `t()` since [Create a Window](/tutorial/your-first-window), which also installed `@gtkx/i18n`. GTKX starts managing translations once such a project has a `po` folder whose `LINGUAS` file lists the locales, one per line:
 
 ```text [po/LINGUAS]
 fr
 ```
 
-Then run codegen. It calls the gettext tools that the [tutorial's requirements](/tutorial/) list:
+GTKX reads the messages with the gettext tools. On Fedora, install them; other distributions have an equivalent package:
+
+```sh
+sudo dnf install gettext
+```
+
+Then run codegen:
 
 ```sh
 npm run codegen
 ```
 
-GTKX writes the template `po/dev.gtkx.Notes.pot`, named after the application ID, with every `t()` message and the summary and description of each settings key. It creates `po/fr.po` from the template with `msginit`, and lists the files it read in `po/POTFILES.in`. Each entry gives the source text as `msgid`, an empty `msgstr` for the translation, and a `#:` comment with the lines it comes from:
+GTKX writes the template `po/dev.gtkx.Notes.pot`, with the `t()` messages and the [texts of the settings schema](/guide/advanced-internationalization#translate-settings-schemas), and [creates `po/fr.po`](/guide/internationalization#create-a-catalog) from it. Each entry gives the source text as `msgid` and an empty `msgstr` for the translation:
 
 ```po [po/dev.gtkx.Notes.pot]
 #: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:130
@@ -30,11 +36,9 @@ msgid "New Note"
 msgstr ""
 ```
 
-The same text in two places is one message, translated once. See [Create a catalog](/guide/internationalization#create-a-catalog) and [Translate settings schemas](/guide/internationalization#translate-settings-schemas).
-
 ## Add a translation
 
-Fill in each `msgstr` in `po/fr.po`, and replace the generated header comments and `Last-Translator` with your own. Placeholders such as <span v-pre>`{{name}}`</span> stay as they are; i18next fills them in after gettext returns the translation:
+Fill in each `msgstr` in `po/fr.po`, and replace the generated header comments and `Last-Translator` with your own. Placeholders such as <span v-pre>`{{name}}`</span> stay as they are:
 
 ```po [po/fr.po]
 #: src/components/window-actions.tsx:43
@@ -42,21 +46,11 @@ msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 ```
 
-The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.10.0/tutorial/po/fr.po) has every French message. When you change a message later, run codegen again: it updates the template and merges the change into `fr.po`. `npm run dev` updates only the template as you save, and leaves the PO files to codegen and builds.
+The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.10.0/tutorial/po/fr.po) has every French message. Run codegen again after you change a message.
 
 ## Plurals
 
-The note count under the sidebar title is a plural message. `t()` takes the singular as its key, the number as `count`, and both English forms as `defaultValue_one` and `defaultValue_other`:
-
-```tsx [src/screens/notes-screen.tsx]
-t("{{count}} note", {
-    count,
-    defaultValue_one: "{{count}} note",
-    defaultValue_other: "{{count}} notes",
-});
-```
-
-Its catalog entry has both source forms and one translation per plural form of the language. The `Plural-Forms` header, which `msginit` filled in for French, picks the form from the count. Its [rule](https://www.gnu.org/software/gettext/manual/html_node/Plural-forms.html) gives French the singular for 0 and 1, where English uses the plural for 0:
+The note count under the sidebar title is a plural message, so its entry takes one translation per plural form; see [Plurals and context](/guide/internationalization#plurals-and-context):
 
 ```po [po/fr.po]
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
@@ -68,15 +62,13 @@ msgstr[0] "{{count}} note"
 msgstr[1] "{{count}} notes"
 ```
 
-See [Plurals and context](/guide/internationalization#plurals-and-context).
-
 ## Test the translation
 
-gettext reads the locale once, when the process starts, so the French checks run in their own Vitest configuration with a French environment for its workers. `localeDir` points the plugin at the catalogs that `gtkx build` compiles into `dist/locale`:
+gettext reads the locale when the process starts, so the French tests run in their own Vitest configuration; see [Test translations](/guide/internationalization#test-translations):
 
 <<< @/figures/tutorial/internationalization/vitest.i18n.config.ts [vitest.i18n.config.ts]
 
-It runs the files ending in `.i18n.tsx`, which the main configuration's `tests/**/*.test.{ts,tsx}` pattern skips, and reuses the setup file. Create the French tests:
+Create the French tests:
 
 <<< @/figures/tutorial/internationalization/tests/localization.i18n.tsx [tests/localization.i18n.tsx]
 
@@ -91,8 +83,6 @@ Add a script that builds and runs them, and make `npm test` run both suites:
 }
 ```
 
-See [Test translations](/guide/internationalization#test-translations).
-
 ## Run it
 
 The French locale must be installed: `locale -a` lists it, and on Fedora it comes with `glibc-langpack-fr`. Start the app in French:
@@ -101,7 +91,7 @@ The French locale must be installed: `locale -a` lists it, and on Fedora it come
 LANG=fr_FR.UTF-8 LANGUAGE=fr npm run dev
 ```
 
-The sidebar, menus, dialogs and toasts are in French, and the note count follows French plural rules. Saving `po/fr.po` restarts the app, since gettext keeps the catalogs it loaded for the life of the process. See [Develop and build](/guide/internationalization#develop-and-build).
+The sidebar, menus, dialogs and toasts are in French, and the note count follows French plural rules.
 
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-internationalization-light.png" width="720" height="480" loading="lazy" alt="The Notes window in French: the sidebar subtitle reads 5 notes, the search entry says Rechercher dans les notes, the main menu lists Nouvelle note, Préférences, Raccourcis clavier and À propos de Notes, and the empty pane reads Aucune note sélectionnée." />

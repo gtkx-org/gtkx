@@ -27,8 +27,6 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
     <figcaption>Captured from the sample above. The handler clears the framebuffer to gray, and GTK draws it below the header bar.</figcaption>
 </figure>
 
-Like every signal handler, `onRender` also receives the area as its last argument (see [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications)).
-
 For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.10.0/examples/gtk-demo/src/demos/opengl).
 
 ## Manage context resources
@@ -66,17 +64,15 @@ export const BufferArea = () => {
 };
 ```
 
-`onRender` and `onResize` already run with the context current. Call `makeCurrent()` before issuing GL commands from other handlers. GTK sets the viewport when the area resizes; use `onResize` for other size-dependent state, such as a camera's aspect ratio. GTK calls `onRender` right after `onResize`, before React commits, so keep that state in a ref or set it inside [`flushSync`](/reference/@gtkx/react/index/functions/flushSync).
+See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
 
-Configure the context through JSX before realization. Use `area.getApi()` to choose rendering code compatible with the context that was created. A realized area keeps its context: GTK rejects a later `allowedApis` change with a critical, including one made by editing the prop while `gtkx dev` runs. To switch APIs, give the area a React `key` that changes with `allowedApis`, so React replaces it with a new area. See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
-
-Fast Refresh keeps a realized area, so after you edit the code that `onRealize` runs, or a shader source it compiles, the area keeps drawing with the objects it built before. Add a `// @refresh reset` comment to the module that renders the area. Each edit to that module, or to a module it imports, then replaces the area, which runs `onUnrealize` and `onRealize` again and resets the state of the module's components.
+Fast Refresh keeps a realized area, so after you edit the code that `onRealize` runs, or a shader source it compiles, the area keeps drawing with the objects it built before. Add a `// @refresh reset` comment to the module that renders the area. Each edit then replaces the area.
 
 ## Request another frame
 
 Changing `onRender` requests a new frame, including when a render supplies a new handler. Do not update React state from `onRender`: the update supplies a new handler, which requests another frame. If the scene changes without replacing the handler, for example through a ref, call `queueRender()` on the area obtained through its `ref`.
 
-For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html). [`useTickCallback`](/guide/native-state#running-code-every-frame) runs one while the area is mounted:
+For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html). [`useTickCallback`](/reference/@gtkx/react/index/functions/useTickCallback) runs one while the area is mounted:
 
 ```tsx
 import * as Gdk from "@gtkx/gi/gdk";
@@ -111,9 +107,9 @@ export const PulsingArea = () => {
 };
 ```
 
-## Read state and results back
+## Render to a framebuffer of your own
 
-`gl.getParameter` reads context state and implementation limits, as WebGL 2 does, and its result's type follows the name: a number, a boolean, a `bigint` for a 64-bit limit, a string or a typed array. Object bindings are object names, 0 when nothing is bound. Use it to clamp an offscreen render to the device's limit and to return to the area's framebuffer afterwards:
+<span id="read-state-and-results-back"></span>Return to the area's framebuffer after an offscreen pass. It is not framebuffer 0, so read its name with [`gl.getParameter`](/reference/@gtkx/gl/functions/getParameter) first:
 
 ```ts
 const renderOffscreen = (width: number, height: number) => {
@@ -127,20 +123,9 @@ const renderOffscreen = (width: number, height: number) => {
 };
 ```
 
-`gl.getIndexedParameter` reads one element of indexed state, such as the buffer bound to a uniform buffer binding point. Both throw a `RangeError` for a name they do not read; `ParameterValues` and `IndexedParameterValues` in the [GTKX GL reference](/reference/@gtkx/gl/) list the names they read.
+## Find out why a call failed
 
-`gl.getBufferSubData` copies a buffer's contents into a typed array on desktop OpenGL and on OpenGL ES, the API a `GtkGLArea` uses by default, so results a shader writes to a buffer, such as a compute shader's storage buffer, can come back to JavaScript.
-
-While a buffer is bound to `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER`, pixel reads and uploads such as `gl.readPixels` and `gl.texSubImage2D` take a byte offset into that buffer in place of a typed array, as in WebGL 2, and `null` stands for offset 0. They throw a `RangeError` for a typed array while such a buffer is bound, and for an offset while none is bound or when the transfer runs past the buffer's end. Several frames can then be read into one staging buffer without a copy after each read:
-
-```ts
-gl.bindBuffer(gl.PIXEL_PACK_BUFFER, staging);
-gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, frame * frameBytes);
-```
-
-`gl.getQueryObjectuiv` and the other query result readers throw a `RangeError` while a buffer is bound to `QUERY_BUFFER`.
-
-To find out why a call failed, enable `DEBUG_OUTPUT` and read the messages the driver logged with `gl.getDebugMessageLog()`, which empties the log and returns each message with its source, type, identifier and severity:
+Enable `DEBUG_OUTPUT` and read the messages the driver logged with `gl.getDebugMessageLog()`:
 
 ```ts
 gl.enable(gl.DEBUG_OUTPUT);
@@ -150,6 +135,4 @@ for (const { message } of gl.getDebugMessageLog()) {
 }
 ```
 
-## Show an error
-
-Pass a `GLib.Error` to `area.setError()` to display an error inside the widget, and pass `null` to clear it after recovery. Context initialization failures are available through `area.getError()`. See [Error Handling](/guide/error-handling) for errors raised by binding calls.
+<span id="show-an-error"></span>When the area draws nothing, `area.getError()` returns why the context could not be created.

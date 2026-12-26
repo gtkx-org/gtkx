@@ -12,7 +12,7 @@ A note menu joins the preview toggle at the end of the note's header bar. `src/c
 
 <<< @/figures/tutorial/trash-and-toasts/src/components/note-menu.tsx [src/components/note-menu.tsx]
 
-- `PreviewToggle` is the toggle button from [Add Menus and Shortcuts](/tutorial/actions-menus-shortcuts#menus), moved out of `src/components/window.tsx` unchanged.
+`PreviewToggle` is the toggle button from [Add Menus and Shortcuts](/tutorial/actions-menus-shortcuts#menus), moved out of `src/components/window.tsx` unchanged.
 
 F2 renames the open note, and the shortcuts dialog lists the key:
 
@@ -20,11 +20,11 @@ F2 renames the open note, and the shortcuts dialog lists the key:
 
 <<< @/figures/tutorial/trash-and-toasts/src/dialogs/shortcuts.tsx{29-32} [src/dialogs/shortcuts.tsx]
 
-Both actions need the open note's name and are disabled while no note is open. In `src/navigation.ts`, `useOpenNoteName` switches to `useRootNavigationState`, and two new functions read the route through the container ref:
+Both actions need the open note's name and are disabled while no note is open. Window actions render outside the navigator, so `useOpenNoteName`, in `src/navigation.ts`, now uses [`useRootNavigationState`](/reference/@gtkx/navigation/functions/useRootNavigationState), and two new functions read the route through the container ref:
 
 <<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,6,23-40,42,46} [src/navigation.ts]
 
-- `useRootNavigationState` re-renders its component after every navigation, wherever it renders ([`useRootNavigationState`](/reference/@gtkx/navigation/functions/useRootNavigationState)). `openNoteName` reads the name when a command runs, through the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref). Both give `null` while no note is open or before the container is ready, and `closeNoteIfOpen` returns to the list when the given note is open. It dispatches `popToTop`, which removes the note's screen; `goBack` would keep it mounted behind the list on a narrow window.
+`closeNoteIfOpen` returns to the list when the given note is open. It dispatches `popToTop`, because `goBack` would keep the note mounted behind the list on a narrow window.
 
 The note screen's `headerEnd` holds both buttons from `note-menu.tsx`:
 
@@ -34,10 +34,9 @@ Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 
 <<< @/figures/tutorial/trash-and-toasts/src/dialogs/rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 
-- `draft` holds the entry's text and starts as the current name. `onChanged` updates it on every keystroke.
 - `canRename` enables the Rename response only for a name that is new, valid and not taken by another note. `isTaken` selects from the store whether a note already has the draft name, and `isValidName` is in [Move to the trash](#move-to-the-trash).
 - Picking Rename calls the `renameNote` command from `useNoteCommands`, which [Undo from a toast](#undo-from-a-toast) shows.
-- `defaultResponse` with the entry's `activatesDefault` makes Enter pick Rename, and `closeResponse` makes Escape pick Cancel. Either way `onResponse` runs and calls `onClose`, which unmounts the dialog. See [Dialogs](/guide/modals-and-portals#dialogs).
+- Enter picks Rename and Escape picks Cancel. Either way `onResponse` calls `onClose`, which unmounts the dialog; see [Dialogs](/guide/modals-and-portals#dialogs).
 
 The `Dialog` union gains a `rename` kind that carries the note's name, and `Dialogs` renders `RenameDialog` for it:
 
@@ -49,17 +48,15 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 <<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,86-126} [src/notes/files.ts]
 
-- Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first and fails instead. Unlike the `wx` flag in [Window actions](/tutorial/actions-menus-shortcuts#window-actions), the check and the rename are separate steps: a file that another program creates between them is still replaced.
-- `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files. GTKX turns GIO's async and finish pair into one method that returns a promise and rejects on failure. See [Async Operations](/guide/calling-native-apis#async-operations).
+- Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first. A file created between the two steps is still replaced.
+- `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files; see [Async operations](/guide/calling-native-apis#async-operations).
 - `isValidName` rejects an empty name, a name with whitespace at either end, a `/`, which would point into another folder, and a leading `.`, which hides the file from the note list.
 
 The store's `rename` and `trash` actions run these operations and update the list:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,103-106,183-187,212-238} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,103-106,185-189,214-240} [src/notes/notes-store.ts]
 
-- `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write. Without it, that save would write the old name after the rename or trash and bring the file back.
-- `saved.delete` drops the text the app last wrote under the old name. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
-- `rename` moves the note to its new key in the list and keeps its text and modification time.
+- `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write. Without it, a write still running could bring the file back under its old name.
 - `trash` keeps the note's text and resolves to a function that restores the note by writing the text back with `create`. [Undo from a toast](#undo-from-a-toast) calls it.
 
 ## Undo from a toast
@@ -69,10 +66,9 @@ The store's `rename` and `trash` actions run these operations and update the lis
 <<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,11,14-15,26-42,46-48,63-64,69-86} [src/components/window-actions.tsx]
 
 - `WindowActions` calls `useOpenNoteName`, so opening and closing a note enables and disables `rename-note` and `trash-note`, and their menu items with them.
-- `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.
-- The `trashNote` command closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
-- The toast that follows has an Undo button, the [GNOME HIG](https://developer.gnome.org/hig/patterns/feedback/toasts.html)'s common use for a toast after a destructive action. See [Toasts](/guide/components#toasts).
-- Undo calls the function that `trash` returned, which writes the kept text back with `create`, and opens the note. GIO doesn't say where in the trash the file went, so Undo makes a new file rather than restoring the old one, which stays in the trash. The new file has a new modification time, so the note returns at the top of the list. If another note took the name in the meantime, `create` picks the next free one, and `openNote` opens whichever name it used.
+- `renameNote` opens the note under its new name once the file is renamed.
+- `trashNote` closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
+- The [toast](/guide/components#toasts) that follows has an Undo button. Undo writes the kept text back as a new file and opens the note. The trashed file stays in the trash.
 
 ## Run it
 

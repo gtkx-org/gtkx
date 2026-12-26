@@ -92,6 +92,10 @@ const assertRegistered = (name: string, cls: unknown): void => {
  * renders the `component` that `elements.config` names, and routes element-valued props into named child slots, which
  * bare intrinsic elements cannot do.
  *
+ * When no type it inherits from places widget children, as for a direct `Gtk.Widget` subclass, each child widget becomes
+ * a child of the instance, in JSX order after the children the class creates itself. The class lays them out in
+ * `vfuncMeasure` and `vfuncSizeAllocate`, or through its layout manager.
+ *
  * Supply the props type as the type argument. It cannot be inferred from the GType name;
  * the default `unknown` accepts no attributes. When the props type types `ref` with an instance of a
  * class that `registerClass` returned, as `GtkWidgetProps<Gauge>` does for a registered `Gauge`, the

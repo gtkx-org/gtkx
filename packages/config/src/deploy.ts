@@ -947,14 +947,17 @@ type DeployOptions = {
      */
     targets?: ("appimage" | "deb" | "flatpak" | "rpm")[] | undefined;
     /**
-     * Target CPU architectures. `gtkx deploy --arch` overrides it.
+     * Target CPU architectures. `gtkx deploy --arch` overrides it. Only Debian and RPM packages can be built for
+     * another architecture than the host's.
      *
      * @defaultValue The host architecture, `arm64` or `x64`
      */
     architectures?: ("arm64" | "x64")[] | undefined;
     /**
      * Deployment directory relative to the project root, with packages in its `out` directory. It must be below
-     * the project root and outside `.gtkx`, which GTKX reserves for generated files. `gtkx deploy --out` overrides it.
+     * the project root and outside `dist`, which holds the production build, and `.gtkx`, which GTKX reserves for
+     * generated files. Each deployment replaces the directory, which must be empty or hold an earlier deployment.
+     * `gtkx deploy --out` overrides it.
      *
      * @defaultValue `"build"`
      */
@@ -1133,6 +1136,10 @@ type DeployOptions = {
      * Environment variables exported by the generated launcher. Keys must be POSIX environment names. Each value is
      * exported as written, without shell expansion.
      *
+     * An AppImage sets `LD_LIBRARY_PATH` to `$ORIGIN`, the directory of the bundled Node.js, which holds the libatomic
+     * that Node.js needs. Keep `$ORIGIN` in a value given here for that variable, or the AppImage does not start on a
+     * system without libatomic.
+     *
      * @defaultValue `{}`
      * @example
      * ```ts
@@ -1177,8 +1184,12 @@ type DeployOptions = {
     desktopActions?: Record<string, DeployDesktopActionOptions> | undefined;
     /**
      * Additional desktop entry keys, overriding non-reserved generated values. `DBusActivatable` and `Version`
-     * are rejected; use `deploy.isDbusActivatable` for D-Bus activation. An application that calls `GLib.setPrgname()`
-     * should set `StartupWMClass` to the name it passes, since GTK's X11 backend gives its windows that class.
+     * are rejected; use `deploy.isDbusActivatable` for D-Bus activation.
+     *
+     * `StartupWMClass` is the program name, which GTKX sets before the entry module runs: the last segment of the
+     * production application ID, or of the `gtkx.translationDomain` that `package.json` declares. An application that
+     * calls `GLib.setPrgname()` should set `StartupWMClass` to the name it passes, since GTK's X11 backend gives its
+     * windows that class.
      *
      * @defaultValue `{}`
      */
@@ -1202,7 +1213,8 @@ type DeployOptions = {
      * below it at the same path below the destination; without a mode, each file is executable when its source is.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
      * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. To install a file outside the prefix,
-     * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}.
+     * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}. Flatpak and AppImage packages
+     * contain only their prefix.
      *
      * @defaultValue `{}`
      * @example
@@ -1213,8 +1225,9 @@ type DeployOptions = {
     extraFiles?: Record<string, string | DeployExtraFileOptions> | undefined;
     /**
      * Minimum runtime library versions keyed by GIR library ID. GTKX writes the minimums of `Gtk-4.0` and `Adw-1`
-     * into the Debian and RPM package dependencies. For any other library a deployment warns, and the package that
-     * ships it belongs in `deploy.depends` with its version. With `future.v3UseGlitter` on, the app carries GTK and
+     * into the Debian and RPM package dependencies. It does not infer them from the app's code, so raise them when the
+     * app uses a newer API. For any other library a deployment warns, and the package that ships it belongs in
+     * `deploy.depends` with its version. With `future.v3UseGlitter` on, the app carries GTK and
      * libadwaita, and their minimums change nothing.
      *
      * @defaultValue `{}`: library dependencies carry no version constraint

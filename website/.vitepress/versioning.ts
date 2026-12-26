@@ -49,14 +49,15 @@ const guideGroups: DocumentationGroup[] = [
         items: [
             { text: "JSX Elements", path: "guide/jsx-elements" },
             { text: "Components", path: "guide/components" },
+            { text: "Controlled Props", path: "guide/controlled-props" },
             { text: "CSS", path: "guide/css" },
             { text: "Actions and Shortcuts", path: "guide/actions" },
             { text: "Modals and Portals", path: "guide/modals-and-portals" },
             { text: "Navigation", path: "guide/navigation" },
             { text: "Split View Navigator", path: "guide/split-view-navigator" },
             { text: "Tab View Navigator", path: "guide/tab-view-navigator" },
+            { text: "Adaptive Layouts", path: "guide/adaptive-layouts" },
             { text: "Forms", path: "guide/forms" },
-            { text: "Controlled Props", path: "guide/controlled-props" },
             { text: "Animations", path: "guide/animations" },
             { text: "Internationalization", path: "guide/internationalization" },
         ],
@@ -69,6 +70,7 @@ const guideGroups: DocumentationGroup[] = [
             { text: "Settings", path: "guide/settings" },
             { text: "Calling Native APIs", path: "guide/calling-native-apis" },
             { text: "Error Handling", path: "guide/error-handling" },
+            { text: "React Libraries", path: "guide/react-libraries" },
         ],
     },
     {
@@ -101,14 +103,30 @@ const guideGroups: DocumentationGroup[] = [
         ],
     },
     {
-        text: "Advanced",
+        text: "Advanced Interfaces",
         items: [
-            { text: "Workers and Helper Processes", path: "guide/workers" },
-            { text: "D-Bus", path: "guide/dbus" },
-            { text: "Subclassing GObject", path: "guide/subclassing" },
-            { text: "Advanced Subclassing", path: "guide/subclassing-advanced" },
+            { text: "Advanced Elements", path: "guide/advanced-elements" },
+            { text: "Input and Drag and Drop", path: "guide/input" },
+            { text: "Text Editing", path: "guide/text-editing" },
+            { text: "Advanced Lists", path: "guide/advanced-lists" },
+            { text: "Navigation State and Links", path: "guide/navigation-state" },
+            { text: "Tabs Across Windows", path: "guide/tab-windows" },
             { text: "Cairo", path: "guide/cairo" },
             { text: "OpenGL", path: "guide/opengl" },
+        ],
+    },
+    {
+        text: "Advanced Platform",
+        items: [
+            { text: "Native Values", path: "guide/native-values" },
+            { text: "Streams", path: "guide/streams" },
+            { text: "Workers and Helper Processes", path: "guide/workers" },
+            { text: "Command-Line Apps", path: "guide/command-line" },
+            { text: "D-Bus", path: "guide/dbus" },
+            { text: "Subclassing GObject", path: "guide/subclassing" },
+            { text: "Advanced Configuration", path: "guide/advanced-configuration" },
+            { text: "Advanced Internationalization", path: "guide/advanced-internationalization" },
+            { text: "Advanced Testing", path: "guide/advanced-testing" },
         ],
     },
 ];
@@ -168,8 +186,8 @@ const guideGroupsByVersion = new Map<string, DocumentationGroup[]>([["1.6", v1Gu
 const guidePointerPaths: string[] = [
     "guide/async-operations",
     "guide/comparisons",
-    "guide/native-values",
     "guide/scaffold-options",
+    "guide/subclassing-advanced",
 ];
 
 const versionGuideGroups = (version: DocumentationVersion): DocumentationGroup[] =>

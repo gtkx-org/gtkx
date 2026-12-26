@@ -12,24 +12,19 @@ GtkSourceView asks completion providers for suggestions, called proposals. A pro
 
 <<< @/figures/tutorial/note-links/src/editor/note-link-provider.ts [src/editor/note-link-provider.ts]
 
-- `registerClass` registers each class as a native GObject type, with the interface in `implements`. Each interface method is a `vfunc` method on the class, and the generated `Impl` type, such as `GtkSource.CompletionProviderImpl`, checks its signature. See [Implementing an interface](/guide/subclassing#implementing-an-interface).
-- `NoteLinkProposal` declares the note's name as a GObject property in `properties`, so `new NoteLinkProposal({ name })` sets it when the object is constructed, and `vfuncGetTypedText` returns it as the proposal's text. The field uses `declare` because an initializer would hide the property; see [Properties](/guide/subclassing#properties).
+- `registerClass` registers each class as a GObject type that implements its interface; see [Implementing an interface](/guide/subclassing#implementing-an-interface).
+- `NoteLinkProposal` declares the note's name as a GObject property; see [Properties](/guide/subclassing#properties).
 - `NoteLinkProvider` reads the names to offer from its `noteNames` function, which the editor replaces in [Attach it to the editor](#attach-it-to-the-editor).
 
 ## Offer note names
 
 GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be part of a word, such as `[`, and the provider opens the popup when that character is the second `[` of `[[`. `openLinkAt` finds the last `[[` before the cursor on its line and returns where it starts and the query typed after it, or `null` once a `]` closes it.
 
-`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts for the query, such as Reading list for `rdl`, closest match first.
-
-GtkSourceView requests proposals asynchronously: `vfuncPopulateAsync` returns a promise of the model that holds them, as [Asynchronous virtual functions](/guide/subclassing-advanced#asynchronous-virtual-functions) describes. The names are already in memory, so it resolves at once.
+`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts for the query, closest match first. `vfuncPopulateAsync` returns a promise of the model that holds them; see [Asynchronous virtual functions](/guide/subclassing#asynchronous-virtual-functions).
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 
-`vfuncDisplay` fills each row of the popup with a document icon and the note's name. `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`:
-
-- The angle brackets allow spaces in the file name, and `escape` adds a backslash before the characters that would end the link text or the file name early.
-- `beginUserAction` and `endUserAction` group the deletion and the insertion, so a single undo restores what you typed.
+`vfuncDisplay` fills each row of the popup with a document icon and the note's name. `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`. The angle brackets allow spaces in the file name, and `escape` adds a backslash before the characters that would end the link text or the file name early.
 
 ## Attach it to the editor
 
@@ -37,7 +32,7 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 <<< @/figures/tutorial/note-links/src/screens/note-screen.tsx{7,9,15-23,25-27,34-37,57} [src/screens/note-screen.tsx]
 
-A source view creates and keeps its [`GtkSource.Completion`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/class.Completion.html), so the view's `completion` prop takes a `GtkSourceCompletion` element that sets props on that object, as [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns) describes. `NoteEditor` keeps the completion in state through the element's callback ref and passes it to `useLinkCompletion`:
+The view's `completion` prop takes a `GtkSourceCompletion` element; see [Objects a parent owns](/guide/advanced-elements#objects-a-parent-owns). `NoteEditor` keeps the completion in state through the element's callback ref and passes it to `useLinkCompletion`:
 
 <<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{6-10,12-13,17-49,55-58,69-71} [src/editor/note-editor.tsx]
 

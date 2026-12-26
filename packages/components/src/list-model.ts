@@ -33,7 +33,10 @@ type ListModelStore<T> = Gio.ListModel & KeyedListModel<T>;
  * first asks for its row, and keeps it while the key stays in the array.
  */
 class ItemObject<T = unknown> extends GObject.Object {
-    /** The array item, as of the latest commit. */
+    /**
+     * The array item, as of the latest commit. It is a JavaScript field, not a GObject property, so a
+     * `Gtk.PropertyExpression` cannot read it.
+     */
     readonly value: T;
     /** The item's key. */
     readonly key: ItemKey;

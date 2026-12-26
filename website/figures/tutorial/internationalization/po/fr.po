@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 02:11+0100\n"
+"POT-Creation-Date: 2026-12-26 00:58+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -26,7 +26,7 @@ msgid "Choose another notes folder in Preferences"
 msgstr "Choisissez un autre dossier de notes dans les préférences"
 
 #: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:27
-#: src/dialogs/preferences.tsx:103 src/dialogs/shortcuts.tsx:19
+#: src/dialogs/preferences.tsx:98 src/dialogs/shortcuts.tsx:19
 msgid "Preferences"
 msgstr "Préférences"
 
@@ -108,35 +108,35 @@ msgstr "Contributeurs GTKX"
 msgid "Markdown notes kept as plain files, built with GTKX."
 msgstr "Des notes Markdown gardées en fichiers ordinaires, construites avec GTKX."
 
-#: src/dialogs/preferences.tsx:57
+#: src/dialogs/preferences.tsx:52
 msgid "Choose a Notes Folder"
 msgstr "Choisir un dossier de notes"
 
-#: src/dialogs/preferences.tsx:62
+#: src/dialogs/preferences.tsx:57
 msgid "Notes Folder"
 msgstr "Dossier de notes"
 
-#: src/dialogs/preferences.tsx:71
+#: src/dialogs/preferences.tsx:66
 msgid "Use the Default Folder"
 msgstr "Utiliser le dossier par défaut"
 
-#: src/dialogs/preferences.tsx:79
+#: src/dialogs/preferences.tsx:74
 msgid "Choose Folder"
 msgstr "Choisir le dossier"
 
-#: src/dialogs/preferences.tsx:105 src/dialogs/shortcuts.tsx:13
+#: src/dialogs/preferences.tsx:100 src/dialogs/shortcuts.tsx:13
 msgid "General"
 msgstr "Général"
 
-#: src/dialogs/preferences.tsx:108
+#: src/dialogs/preferences.tsx:103
 msgid "Appearance"
 msgstr "Apparence"
 
-#: src/dialogs/preferences.tsx:110
+#: src/dialogs/preferences.tsx:105
 msgid "Style"
 msgstr "Style"
 
-#: src/dialogs/preferences.tsx:120
+#: src/dialogs/preferences.tsx:115
 msgid "Storage"
 msgstr "Stockage"
 

@@ -318,7 +318,8 @@ class Context implements Disposable {
      * reclaims the wrapper, as `cairo_destroy` does in C. Release a context the app obtains itself,
      * such as one from `Gtk.Snapshot.appendCairo` or `Context.create` on a long-lived surface, once
      * drawing is done: until then the context keeps its target alive, and Cairo copies a backing
-     * surface into each recording that still holds it when the app draws into it again.
+     * surface into each recording that still holds it when the app draws into it again. A widget that
+     * creates a context for each frame and does not release it can grow to gigabytes.
      *
      * A `using` declaration calls this when its block exits:
      *

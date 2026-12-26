@@ -10,10 +10,6 @@ import { useNoteCommands } from "../components/window-actions.js";
 import { defaultFolder, displayFolder } from "../notes/files.js";
 import { colorSchemeItems, schema } from "../settings.js";
 
-const isDismissal = (error: unknown): boolean =>
-    error instanceof Gtk.DialogError &&
-    (error.code === Gtk.DialogError.DISMISSED || error.code === Gtk.DialogError.CANCELLED);
-
 const FolderRow = () => {
     const { t } = useTranslation();
     const { showError } = useNoteCommands();
@@ -26,7 +22,7 @@ const FolderRow = () => {
         try {
             file = await fileDialog.selectFolder(parentWindow);
         } catch (error) {
-            if (!isDismissal(error)) {
+            if (!Gtk.DialogError.isDismissal(error)) {
                 showError(error);
             }
 
