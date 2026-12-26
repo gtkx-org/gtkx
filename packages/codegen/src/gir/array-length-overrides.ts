@@ -117,6 +117,10 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<strin
     ["gst_mpeg_video_quant_matrix_get_zigzag_from_raster:quant", 64],
     /* GIR types this IPv6 address as a pointer to one byte. libnice's address.c copies 16 bytes from it. */
     ["nice_address_set_ipv6:addr_ipv6", 16],
+    /* The GIR of GLib 2.84 types this array as a pointer to one integer. The callee writes the two descriptors of the
+     * pipe to it.
+     */
+    ["g_unix_open_pipe:fds", 2],
     /* GIR types these binary SHA-256 checksums as a pointer to one byte. ostree-core.c reads or writes
      * OSTREE_SHA256_DIGEST_LEN (32) bytes through them, and ostree_repo_write_content_finish hands over the checksum
      * that ostree_repo_write_content annotates as `(array fixed-size=32)`.

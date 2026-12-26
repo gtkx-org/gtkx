@@ -7749,14 +7749,15 @@ describe("generated bindings", () => {
             v3ExactOutputTypes: false,
             reads: `lookupExtended(table, "missing") satisfies [boolean, string, DateTime];
                 stealExtended(table, "missing") satisfies [boolean, Map<string, string>, string[]];
-                openPipe([0, 0], 0) satisfies boolean;`,
+                openPipe([0, 0], 0) satisfies boolean;
+                openUntypedPipe([0, 0], 0) satisfies boolean;`,
             overrides: `class CounterBase extends Counter {
                     override vfuncReadCount(): [boolean, string, number | null] {
                         return [true, "count", null];
                     }
                 }
                 const read: ReadCountFunc = () => [true, "count", null];`,
-            pipe: "[openPipe(descriptors, 0), [...descriptors]]",
+            pipe: (open: string) => `[${open}(descriptors, 0), [...descriptors]]`,
         },
         {
             mode: "exactly under future.v3ExactOutputTypes",
@@ -7768,7 +7769,8 @@ describe("generated bindings", () => {
                 // @ts-expect-error a hash table is null when the call returns false
                 stealExtended(table, "missing")[1] satisfies Map<string, string>;
                 stealExtended(table, "missing")[2] satisfies string[];
-                openPipe(0) satisfies [boolean, number[]];`,
+                openPipe(0) satisfies [boolean, number[]];
+                openUntypedPipe(0) satisfies [boolean, number[]];`,
             overrides: `class CounterBase extends Counter {
                     override vfuncReadCount(): [boolean, string | null, number] {
                         return [false, null, 0];
@@ -7782,7 +7784,7 @@ describe("generated bindings", () => {
                 }
                 // @ts-expect-error the native caller refuses null for a number
                 const read: ReadCountFunc = () => [false, null, null];`,
-            pipe: "openPipe(0)",
+            pipe: (open: string) => `${open}(0)`,
         },
     ])("types output values $mode", async ({ v3ExactOutputTypes, reads, overrides, pipe }) => {
         using directory = createProject();
@@ -7800,6 +7802,14 @@ describe("generated bindings", () => {
                 <parameter name="lookup_key" transfer-ownership="none">${text}</parameter>
                 <parameter name="orig_key" direction="out" caller-allocates="0" transfer-ownership="none" optional="1">${key}</parameter>
                 <parameter name="value" direction="out" caller-allocates="0" transfer-ownership="none" optional="1">${value}</parameter>
+              </parameters>
+            </function>`;
+        const openPipe = (symbol: string, fds: string) => `
+            <function name="${symbol}" c:identifier="g_unix_open_pipe" throws="1">
+              ${returnsSuccess}
+              <parameters>
+                <parameter name="fds" transfer-ownership="none">${fds}</parameter>
+                <parameter name="flags" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
               </parameters>
             </function>`;
         const counts = `
@@ -7824,15 +7834,8 @@ describe("generated bindings", () => {
                    </parameters>
                  </function>
                  <function name="read_count" c:identifier="outputs_read_count">${returnsSuccess}<parameters>${counts}</parameters></function>
-                 <function name="open_pipe" c:identifier="g_unix_open_pipe" throws="1">
-                   ${returnsSuccess}
-                   <parameters>
-                     <parameter name="fds" transfer-ownership="none">
-                       <array zero-terminated="0" c:type="gint*" fixed-size="2"><type name="gint" c:type="gint"/></array>
-                     </parameter>
-                     <parameter name="flags" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
-                   </parameters>
-                 </function>
+                 ${openPipe("open_pipe", `<array zero-terminated="0" c:type="gint*" fixed-size="2"><type name="gint" c:type="gint"/></array>`)}
+                 ${openPipe("open_untyped_pipe", `<type name="gint" c:type="gint*"/>`)}
                  <callback name="ReadCountFunc" c:type="OutputsReadCountFunc">${returnsSuccess}<parameters>${counts}</parameters></callback>
                  <class name="Counter" c:type="OutputsCounter" parent="GObject.Object" glib:type-name="OutputsCounter"
                    glib:get-type="outputs_counter_get_type" glib:type-struct="CounterClass">
@@ -7856,7 +7859,7 @@ describe("generated bindings", () => {
         await runCodegen({ libraries: ["Outputs-1.0"], girPath, gi, future: { v3ExactOutputTypes } });
         const consumer = `import { fstatSync } from "node:fs";
             import type { DateTime } from "@gtkx/gi/glib";
-            import { Counter, getCharset, type lookupChecked, lookupExtended, openPipe, type readCount, type ReadCountFunc, stealExtended } from "@gtkx/gi/outputs";
+            import { Counter, getCharset, type lookupChecked, lookupExtended, openPipe, openUntypedPipe, type readCount, type ReadCountFunc, stealExtended } from "@gtkx/gi/outputs";
             const table = new Map([["name", "value"]]);
             export const check = (count: typeof readCount, lookupOrThrow: typeof lookupChecked): unknown[] => {
                 ${reads}
@@ -7867,10 +7870,10 @@ describe("generated bindings", () => {
                 return [CounterBase, read];
             };
             const descriptors = new Int32Array(2);
-            const [opened, ends]: [boolean, number[]] = ${pipe};
+            const pipes: [boolean, number[]][] = [${pipe("openPipe")}, ${pipe("openUntypedPipe")}];
             console.log(JSON.stringify({
                 missing: [lookupExtended(table, "missing"), stealExtended(table, "missing")],
-                pipe: [opened, ends.map((end) => fstatSync(end).isFIFO())],
+                pipes: pipes.map(([opened, ends]) => [opened, ends.map((end) => fstatSync(end).isFIFO())]),
             }));`;
         expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -7884,7 +7887,10 @@ describe("generated bindings", () => {
                 [false, null, null],
                 [false, null, []],
             ],
-            pipe: [true, [true, true]],
+            pipes: [
+                [true, [true, true]],
+                [true, [true, true]],
+            ],
         });
     });
 
