@@ -44,6 +44,17 @@ writeFileSync(
              </parameter>
            </parameters>
          </function>
+         <function name="tls_connection_get_channel_binding_data"
+           c:identifier="g_tls_connection_get_channel_binding_data" throws="1">
+           <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+           <parameters>
+             <parameter name="length" transfer-ownership="none"><type name="guint" c:type="guint"/></parameter>
+             <parameter name="data" direction="out" caller-allocates="0" transfer-ownership="none" optional="1"
+               allow-none="1">
+               <array name="GLib.ByteArray" c:type="GByteArray*"><type name="guint8" c:type="guint8"/></array>
+             </parameter>
+           </parameters>
+         </function>
        </namespace>
      </repository>`,
 );
@@ -55,6 +66,7 @@ await runCodegen({
 });
 const GtkxBinding = (await import(join(linkDir, "gtkxbinding", "index.js"))) as {
     bindingGetData: (length: number) => [boolean, Uint8Array];
+    tlsConnectionGetChannelBindingData: (length: number) => [boolean, Uint8Array];
 };
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -70,4 +82,8 @@ test("a byte array the callee appends to returns its bytes and is freed", () => 
 
 test("a byte array the callee appends to before it fails is freed when the call throws", () => {
     expect(() => GtkxBinding.bindingGetData(2048)).toThrow();
+});
+
+test("channel binding data that GIR says the callee allocates returns its bytes", () => {
+    expect(GtkxBinding.tlsConnectionGetChannelBindingData(3)).toEqual([true, Uint8Array.of(0, 1, 2)]);
 });

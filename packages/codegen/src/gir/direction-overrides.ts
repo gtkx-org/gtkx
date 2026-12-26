@@ -75,6 +75,9 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["hb_ot_var_normalize_variations:coords", "out caller-allocates"],
     ["nm_utils_base64secret_decode:out_key", "out caller-allocates"],
     ["ostree_checksum_inplace_to_bytes:buf", "out caller-allocates"],
+    /* Some versions of GLib's GIR say that the callee allocates this array. It appends to the one the caller provides. */
+    ["g_dtls_connection_get_channel_binding_data:data", "out caller-allocates"],
+    ["g_tls_connection_get_channel_binding_data:data", "out caller-allocates"],
     /* GIR marks these sizes as outputs, as it marks the length of an output array, but the caller passes them: the
      * size of the array it provides, or the number of bytes it asks for.
      */
