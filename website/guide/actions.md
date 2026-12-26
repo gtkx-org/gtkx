@@ -233,7 +233,7 @@ export const App = () => (
 );
 ```
 
-The keys work in every window that has the action, except while a [dialog](/guide/modals-and-portals#dialogs) or a popover is open over it, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
+The keys work in every window that has the action, and menus show them beside the item. While a [dialog](/guide/modals-and-portals#dialogs) or a popover is open over the window, they do not run, but an open menu still runs the keys it shows. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
 ### Shortcuts without an action
 
