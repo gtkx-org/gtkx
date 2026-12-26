@@ -1,5 +1,5 @@
 import { GLITTER_VERSION } from "@gtkx/utils";
-import { createDefineConfig, type DefineConfig } from "c12";
+import { createDefineConfig, type InputConfig } from "c12";
 import { defu } from "defu";
 import { resolve } from "node:path";
 import type { PluginOption } from "vite";
@@ -218,6 +218,9 @@ type Config = {
 };
 /** A {@link Config} whose `applicationId` is known, as loaded for an application. */
 type ApplicationConfig = Config & { applicationId: string };
+
+/** A {@link Config} with optional blocks, such as `$development` and `$production`, that override it in one mode. */
+type ConfigInput = InputConfig<Config>;
 
 /** A named export of a module, which `elements.config` entries reference for components and props. */
 type ModuleExport = {
@@ -1215,10 +1218,10 @@ const configSchema = z.strictObject({
 }) satisfies z.ZodType<Config>;
 
 /**
- * Returns the given configuration unchanged, typed as {@link Config}, so `gtkx.config.ts` gets
+ * Returns the given configuration unchanged, typed as {@link ConfigInput}, so `gtkx.config.ts` gets
  * autocompletion and type checking.
  */
-const defineConfig: DefineConfig<Config> = createDefineConfig<Config>();
+const defineConfig: (input: ConfigInput) => ConfigInput = createDefineConfig<Config>();
 const validationSchema = configSchema.extend({
     applicationId: applicationIdSchema,
     future: graduatedFutureSchema.optional(),
@@ -1261,9 +1264,10 @@ const graduatedFutureKeys = (config: unknown): string[] => {
 
 /**
  * Deep-merges a configuration over a base. `override` wins over `base` on conflicting scalar and object keys, while
- * arrays are concatenated with the `override` entries first.
+ * arrays are concatenated with the `override` entries first. `$development` and `$production` blocks merge with each
+ * other in the same way, so a setting in a block of `base` still wins over a top-level one of `override` in that mode.
  */
-const mergeConfig = (base: Config, override: Config): Config => defu(override, base);
+const mergeConfig = (base: ConfigInput, override: ConfigInput): ConfigInput => defu(override, base);
 
 const resolveElementsModule = (behaviors: string | undefined, root: string | undefined): string | null => {
     if (behaviors === undefined) {
@@ -1411,6 +1415,7 @@ export {
     type ResolvedReactCompilerOptions,
     type ApplicationConfig,
     type Config,
+    type ConfigInput,
     type ElementConfigOptions,
     type ElementPropsExport,
     type ModuleExport,

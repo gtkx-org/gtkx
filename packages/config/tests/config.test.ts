@@ -1,9 +1,10 @@
 import { GLITTER_VERSION } from "@gtkx/utils";
 import { createServer } from "vite";
 import { spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import type { configSchema } from "../src/config.js";
@@ -98,6 +99,51 @@ describe("project configuration", () => {
         expect((await loadConfig(directory.path, { configFile: "gtkx.config.ts" })).config.applicationId).toBe(
             "org.gtkx.default",
         );
+    });
+
+    it("merges the mode blocks of both configurations and applies the one for the selected mode", async () => {
+        using directory = project();
+        const merged = mergeConfig(
+            { applicationId: "org.gtkx.app", $development: { codegen: false, libraries: ["Gdk-4.0"] } },
+            {
+                $development: { applicationId: "org.gtkx.app.Devel" },
+                $production: { sourceMaps: false },
+            },
+        );
+        writeFileSync(join(directory.path, "gtkx.config.json"), JSON.stringify(defineConfig(merged)));
+        expect((await loadConfig(directory.path, { mode: "development" })).config).toEqual({
+            applicationId: "org.gtkx.app.Devel",
+            codegen: false,
+            libraries: ["Gdk-4.0"],
+        });
+        expect((await loadConfig(directory.path, { mode: "production" })).config).toEqual({
+            applicationId: "org.gtkx.app",
+            sourceMaps: false,
+        });
+    });
+
+    it("types defined and merged configurations so that a project can emit their declarations", () => {
+        using directory = project();
+        mkdirSync(join(directory.path, "node_modules/@gtkx"), { recursive: true });
+        symlinkSync(
+            fileURLToPath(new URL("..", import.meta.url)),
+            join(directory.path, "node_modules/@gtkx/config"),
+            "dir",
+        );
+        writeFileSync(join(directory.path, "package.json"), '{ "type": "module" }');
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            `import { defineConfig, mergeConfig } from "@gtkx/config";
+            export const shared = defineConfig({ applicationId: "org.gtkx.app" });
+            export default mergeConfig(shared, { $development: { applicationId: "org.gtkx.app.Devel" } });`,
+        );
+        const result = spawnSync(
+            fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url)),
+            ["--module", "nodenext", "--skipLibCheck", "--declaration", "--emitDeclarationOnly", "gtkx.config.ts"],
+            { cwd: directory.path, encoding: "utf8", timeout: 30_000 },
+        );
+        expect(result.stdout).toBe("");
+        expect(result.status).toBe(0);
     });
 
     it("keeps the production application ID as the translation domain in every environment", () => {

@@ -7,6 +7,7 @@ export {
     type AgentsOptions,
     type ApplicationConfig,
     type Config,
+    type ConfigInput,
     defineConfig,
     type DeprecationsOptions,
     type ElementConfigOptions,
