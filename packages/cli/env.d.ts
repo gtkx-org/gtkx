@@ -49,6 +49,8 @@ declare module "*?font" {
     /**
      * Font family name of the bundled font. Importing the module bundles the font file with the application and
      * puts it where fontconfig finds it, so the family is available to Pango without any runtime registration.
+     * Put the name in quotes in CSS and in the `fontFamily` of a `style` prop, which reject an unquoted name with a
+     * word that starts with a digit.
      */
     const fontFamily: string;
     export default fontFamily;
