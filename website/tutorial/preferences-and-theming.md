@@ -12,7 +12,7 @@ A new file, `data/dev.gtkx.Notes.gschema.xml`, declares the app's keys:
 
 <<< @/figures/tutorial/preferences-and-theming/data/dev.gtkx.Notes.gschema.xml [data/dev.gtkx.Notes.gschema.xml]
 
-- The schema ID is the application ID, as [Your app's schema](/guide/settings#your-app-s-schema) explains, and `gettext-domain` lets the app [translate the schema's texts](/guide/internationalization#translate-settings-schemas).
+- The schema ID is the application ID, as [Your app's schema](/guide/settings#your-app-s-schema) explains, and `gettext-domain` lets the app [translate the schema's texts](/guide/advanced-internationalization#translate-settings-schemas).
 - An empty `folder` means `Notes` in the Documents folder, the default from [List the Notes](/tutorial/the-notes-folder).
 - `color-scheme` is a string limited to its `<choices>`. `default` follows the system style.
 

@@ -19,7 +19,7 @@ export default defineConfig({
 });
 ```
 
-List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`.
+List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`.
 
 Install the corresponding GIR files before generating bindings. Use [`girPath`](/reference/@gtkx/config/index/type-aliases/Config#girpath) when they live outside the standard search directories, as those of [a library that you build yourself](/guide/advanced-configuration#libraries-that-you-build-yourself) do. If a class is missing from Gio or GLib, such as `DesktopAppInfo`, see [Troubleshooting](/guide/troubleshooting#a-class-is-missing-from-gio-or-glib).
 
@@ -42,7 +42,7 @@ export default defineConfig({
 });
 ```
 
-GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it. In CI, [cache the download](/guide/testing#continuous-integration). `gtkx build` copies Glitter into `dist/glitter`, so keep that directory beside the bundle. [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages carry.
+GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it. In CI, [cache the download](/guide/testing#continuous-integration). [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages carry.
 
 Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and every other library in `libraries` still comes from there.
 
@@ -103,7 +103,7 @@ To share configuration between projects, merge each project's own settings into 
 
 ## Environment files
 
-`gtkx dev`, `gtkx build` and Vitest read [Vite's environment files](https://vite.dev/guide/env-and-mode#env-files) from the project directory: `.env`, `.env.local`, `.env.[mode]` and `.env.[mode].local`, where the mode is `development` for `gtkx dev`, `production` for `gtkx build` and `test` for Vitest. Variables whose names start with `VITE_` appear on `import.meta.env`; the others stay out of the app.
+`gtkx dev`, `gtkx build` and Vitest read [Vite's environment files](https://vite.dev/guide/env-and-mode#env-files) from the project directory: `.env`, `.env.local`, `.env.[mode]` and `.env.[mode].local`, where the mode is `development` for `gtkx dev`, `production` for `gtkx build` and `test` for Vitest.
 
 ```ini [.env]
 VITE_REPORT_URL=https://reports.example.com/submit
@@ -113,15 +113,13 @@ VITE_REPORT_URL=https://reports.example.com/submit
 const endpoint = import.meta.env.VITE_REPORT_URL;
 ```
 
-The scaffold's `src/gtkx-env.d.ts` types `import.meta.env`, including `MODE`, `DEV` and `PROD`. Declare your own variables there:
+The scaffold's `src/gtkx-env.d.ts` types `import.meta.env`. Declare your own variables there:
 
 ```ts [src/gtkx-env.d.ts]
 interface ImportMetaEnv {
     readonly VITE_REPORT_URL: string;
 }
 ```
-
-Only the project directory is read, also in a workspace.
 
 `gtkx build` writes each value into the JavaScript it emits in `dist/` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
 

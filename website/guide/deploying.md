@@ -30,11 +30,8 @@ Without a `deploy` block, the command stops and suggests a starter configuration
 
 ### Application icons
 
-The example expects an icon such as `data/icons/hicolor/scalable/apps/com.example.Tasks.svg`. A theme
-directory must contain an application icon named after `applicationId` under `hicolor/<size>/apps`.
-
-Theme directories are copied in full, so keep [other icons](/guide/assets#icons) elsewhere. Keep development icons in
-a separate directory too, and select it with a
+The example expects an icon such as `data/icons/hicolor/scalable/apps/com.example.Tasks.svg`. Keep
+[other icons](/guide/assets#icons) elsewhere. Keep development icons in a separate directory too, and select it with a
 [`$development` override](/guide/configuration-and-codegen#modes-and-shared-configuration).
 
 ## Choose a target
@@ -51,6 +48,9 @@ Set `deploy.targets` for the project's usual formats, or override them for one r
 ```bash
 gtkx deploy --target deb,rpm
 ```
+
+<span id="architectures"></span>[`--arch`](/guide/cli#gtkx-deploy) builds Debian and RPM packages for the other
+architecture.
 
 ### Build tools
 
@@ -102,22 +102,8 @@ gtkx deploy --skip-build
 
 Keep the files in `dist/` together. Changes to the `deploy` block alone do not need a rebuild.
 
-The build warns about a file or [native addon](/guide/advanced-packaging#additional-native-addons) of a dependency
-that it leaves out. The app starts without them if the code has a fallback, so run `node dist/bundle.mjs` and use the
-features that a warning names before you publish the package.
-
 <span id="child-processes"></span>The build also contains the [child processes](/guide/workers#child-processes) that the
 app starts with `fork`.
-
-### Architectures
-
-Deployment uses the host architecture unless `deploy.architectures` or [`--arch`](/guide/cli#gtkx-deploy) selects `x64`, `arm64`, or both:
-
-```bash
-gtkx deploy --target deb,rpm --arch x64,arm64
-```
-
-Only Debian and RPM packages support cross-building.
 
 ## Runtime and library requirements
 
@@ -131,10 +117,8 @@ libadwaita come from the host system or the Flatpak runtime.
 An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update GTKX or set
 [`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version), then publish new packages.
 
-Other native libraries, such as GtkSourceView, come from the host system or the Flatpak runtime either way. Generated
-GTKX bindings call the libraries directly; the installed app does not need GIR files.
-
-How a package gets those libraries depends on its format:
+Other native libraries, such as GtkSourceView, come from the host system or the Flatpak runtime either way.
+How a package gets them depends on its format:
 
 - <span id="debian-and-rpm-dependencies"></span>**RPM** packages require the shared libraries of the entries in
   `libraries` and of native addons, and RPM finds the packages that have them.
@@ -150,19 +134,9 @@ How a package gets those libraries depends on its format:
 <span id="libraries-of-your-own"></span>A package can also contain [a library that you build
 yourself](/guide/advanced-packaging#libraries-of-your-own).
 
-<span id="minimum-library-versions"></span>Without Glitter, set the oldest GTK and libadwaita that your app supports in
+<span id="minimum-library-versions"></span><span id="settings-schemas"></span><span id="proxies-and-certificate-authorities"></span>Without Glitter, set the oldest GTK and libadwaita that your app supports in
 [`deploy.minimumLibraryVersions`](/reference/@gtkx/config/index/type-aliases/DeployOptions#minimumlibraryversions), since
 GTKX does not infer them from your code.
-
-<span id="proxies-and-certificate-authorities"></span>If the requests of an installed app fail behind a proxy or with a
-company's certificate, see
-[Troubleshooting](/guide/troubleshooting#requests-fail-behind-a-proxy-or-with-a-company-certificate).
-
-### Settings schemas
-
-Debian, RPM, and Flatpak packages install the application's GSettings schemas into `share/glib-2.0/schemas`
-under their prefix, where the system compiles them. Every schema shares that directory, so each schema file
-name must start with the application ID.
 
 ## Third-party notices
 
@@ -193,11 +167,8 @@ signing: {
 },
 ```
 
-When a passphrase protects the key file, set `NFPM_PASSPHRASE` for the deployment, from a secret in CI:
-
-```bash
-NFPM_PASSPHRASE="$SIGNING_PASSPHRASE" gtkx deploy --target deb,rpm
-```
+If a passphrase protects the key file, set it in the environment variable that
+[`keyFile`](/reference/@gtkx/config/index/type-aliases/DeployDebSigningOptions#keyfile) names.
 
 ### Screenshots
 
@@ -228,12 +199,17 @@ Source mode needs a standalone project, not a member of a [workspace](/guide/wor
 Install [`flatpak-node-generator`](https://github.com/flatpak/flatpak-builder-tools/blob/master/node/README.md)
 for dependency preparation, including previews.
 
-After you commit the lockfile, generate the Flatpak manifest and `generated-sources.json`, and keep both files together.
-Regenerate them after dependency changes, such as an update of GTKX, or after a change to `glitter.version`.
+After you commit the lockfile, generate the Flatpak manifest and `generated-sources.json`:
+
+```bash
+gtkx deploy --target flatpak --print-manifests
+```
+
+Both files are in `build/<arch>/targets/flatpak/`. Keep them together, and regenerate them after dependency changes, such
+as an update of GTKX, or after a change to `glitter.version`.
 
 Native npm dependencies and Glitter still use their packaged binaries, so review them against
 [Flathub's source-build requirements](https://docs.flathub.org/docs/for-app-authors/requirements#building-from-source)
-and test the final manifest before submission; a successful preview does not validate the source build. The
-[Flatpak tutorial](/tutorial/flatpak) walks through the rest of the GTKX workflow.
-
-<span id="flatpak-in-containers"></span>When Flatpak stops at `rofiles-fuse` in a container, see [Troubleshooting](/guide/troubleshooting#flatpak-stops-at-rofiles-fuse).
+and test the final manifest before submission; a successful preview does not validate the source build.
+<span id="flatpak-in-containers"></span>The [Flatpak tutorial](/tutorial/flatpak) covers Flathub's linter and the
+submission.

@@ -56,7 +56,9 @@ const CREATE_ARGS = {
     overwrite: {
         type: "boolean",
         alias: "f",
-        description: "Replace scaffold files in a non-empty target directory when running without prompts",
+        description:
+            "Replace scaffold files in a non-empty target directory when running without prompts, and leave " +
+            "every other file in place",
     },
     "skip-install": {
         type: "boolean",

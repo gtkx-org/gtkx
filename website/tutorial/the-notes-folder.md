@@ -40,7 +40,7 @@ npm install zustand
 - `notes` maps each note's name to the note. `open` records the folder in `folder`, empties `notes`, and keeps the promise of the folder's read in `read`.
 - A component passes `useNotes` a selector, such as `(state) => state.notes`, for the value it needs. The hook first passes `read` to React's [`use`](https://react.dev/reference/react/use): while the read runs, the component suspends, and if the read fails, `use` throws its error.
 - `open` returns a function that closes the folder: it aborts the read, so a read that finishes afterwards sets no state.
-- In development, [Strict Mode](/guide/getting-started#the-entry-point-src-index-tsx) opens the folder twice. The empty `catch` keeps a failure of the first read, which the second replaces, from stopping the app.
+- In development, [Strict Mode](https://react.dev/reference/react/StrictMode) opens the folder twice. The empty `catch` keeps a failure of the first read, which the second replaces, from stopping the app.
 
 ## Wait for the folder
 
@@ -82,7 +82,7 @@ The app opens the notes folder and shows the screen, inside `FolderBoundary`, in
 
 ## Run it
 
-Save the files. The new imports restart the app, which creates the notes folder if it is missing and shows the empty state. Create the sample notes below in the folder, `~/Documents/Notes` on most desktops, in the order shown: the checks and figures of later chapters use them.
+Save the files. The app restarts, creates the notes folder if it is missing, and shows the empty state. Create the sample notes below in the folder, `~/Documents/Notes` on most desktops, in the order shown: the checks and figures of later chapters use them.
 
 ::: details The sample notes
 

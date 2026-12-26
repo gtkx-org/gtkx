@@ -1,11 +1,11 @@
 ---
 title: "Advanced Internationalization"
-description: "Let the user choose a language, follow their formats, and translate a component library."
+description: "Let the user choose a language, follow their formats, and translate settings schemas and component libraries."
 ---
 
 # Advanced Internationalization
 
-These recipes extend [Internationalization](/guide/internationalization) for apps with a language setting, users whose formats differ from their language, tests in several locales, and component libraries with their own catalogs.
+These recipes extend [Internationalization](/guide/internationalization) for apps with a language setting, users whose formats differ from their language, settings schemas with translated texts, tests in several locales, and component libraries with their own catalogs.
 
 ## Language and formats
 
@@ -78,6 +78,21 @@ Pass them to `Intl`, and to `t` as its `locale` option. The `lng` option would a
 <GtkLabel
     label={t("{{size, number}} GB free", { size, locale: numberLocale })}
 />
+```
+
+## Translate settings schemas
+
+Tools such as `gsettings describe` and dconf Editor show the `<summary>` and `<description>` of the keys in your app's [settings schema](/guide/settings#your-app-s-schema). Codegen extracts these texts into the catalogs, which needs GLib's development files (`glib2-devel` on Fedora). To show the translations, set the schema list's `gettext-domain` to your production `applicationId`:
+
+```xml [data/com.example.Tasks.gschema.xml]
+<schemalist gettext-domain="com.example.Tasks">
+    <schema id="com.example.Tasks" path="/com/example/Tasks/">
+        <key name="show-completed" type="b">
+            <default>true</default>
+            <summary>Show completed tasks</summary>
+        </key>
+    </schema>
+</schemalist>
 ```
 
 ## Test several locales

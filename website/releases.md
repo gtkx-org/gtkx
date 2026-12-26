@@ -5,7 +5,7 @@ description: "When GTKX releases ship, which release lines receive updates, what
 
 # Releases
 
-Every GTKX package, `create-gtkx` included, is released under one version number, and a project keeps them all on the same release. To follow releases, watch the [changelog](https://github.com/gtkx-org/gtkx/releases), which lists the changes in each release, or read the release announcements on the [blog](/blog/). [Updating GTKX](/guide/updating) moves a project to a newer one.
+Every GTKX package, `create-gtkx` included, is released under one version number, and a project keeps them all on the same release. <span id="release-notes-and-upgrade-guides"></span>To follow releases, watch the [changelog](https://github.com/gtkx-org/gtkx/releases), which lists the changes in each release, or read the release announcements on the [blog](/blog/). [Updating GTKX](/guide/updating) moves a project to a newer one.
 
 ## Release schedule
 
@@ -17,12 +17,12 @@ A project that turns on every [`future` flag](/guide/upgrading-to-3#turn-on-the-
 
 ## Supported versions
 
-| Line | Status     | npm dist-tag | Security updates           |
-| ---- | ---------- | ------------ | -------------------------- |
-| 2.x  | Stable     | `latest`     | The latest 2.x release     |
-| 1.x  | Superseded | None         | None since 1 December 2026 |
+| Line | Status                                                    | npm dist-tag | Security updates           |
+| ---- | --------------------------------------------------------- | ------------ | -------------------------- |
+| 2.x  | Stable                                                    | `latest`     | The latest 2.x release     |
+| 1.x  | Superseded; see [Upgrading to 2.0](/guide/upgrading-to-2) | None         | None since 1 December 2026 |
 
-Security updates for 1.x ended on 1 December 2026; [Upgrading to 2.0](/guide/upgrading-to-2) covers the move. From 3.0 on, the previous major line keeps receiving security updates for three months after the next major release ships. Only the latest release of a line receives security updates, and releases before 1.0 receive none. Report vulnerabilities as the [security policy](https://github.com/gtkx-org/gtkx/security/policy) describes.
+From 3.0 on, the previous major line keeps receiving security updates for three months after the next major release ships. Only the latest release of a line receives security updates, and releases before 1.0 receive none. Report vulnerabilities as the [security policy](https://github.com/gtkx-org/gtkx/security/policy) describes.
 
 ## Prereleases
 
@@ -39,11 +39,3 @@ A type correction that rejects code which compiled on an earlier release waits b
 A security fix is the exception: it may change or remove an API in a minor release, with no earlier warning. [Updating GTKX](/guide/updating) then lists what to change in a section for that release, such as [Removed in 2.2](/guide/updating#removed-in-2-2), and the security advisory names the change too.
 
 A major release never deprecates an API. GTKX 2.0 predates the release schedule, so it also renames and removes some APIs that 1.6 did not warn about; [Upgrading to 2.0](/guide/upgrading-to-2) lists them.
-
-## Release notes and upgrade guides
-
-- The [changelog](https://github.com/gtkx-org/gtkx/releases) has the notes for every release, with breaking changes listed separately.
-- The [blog](/blog/) has release announcements.
-- [Updating GTKX](/guide/updating) moves a project to a newer 2.x release and lists what to change for it.
-- [Upgrading to 2.0](/guide/upgrading-to-2) moves a 1.x project to 2.0.
-- [Upgrading to 3.0](/guide/upgrading-to-3) prepares a 2.x project for 3.0.

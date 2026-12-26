@@ -177,7 +177,7 @@ type Config = {
      * Path to an icon theme directory or a single SVG, PNG or XPM application icon file, relative to the project
      * root. A theme directory must hold an icon named after the application ID, such as
      * `hicolor/scalable/apps/<applicationId>.svg`. `gtkx dev` adds the icon to the icon theme, and deployment, which
-     * requires an icon, installs it with every package.
+     * requires an icon, installs it with every package. From a theme directory, it installs every file.
      *
      * @defaultValue The one `<applicationId>.svg`, `.png` or `.xpm` file in the project root, if exactly one
      * exists

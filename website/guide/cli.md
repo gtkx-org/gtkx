@@ -11,7 +11,7 @@ description: "The gtkx commands and their options, with links to the guides that
 
 <!--@include: @/.vitepress/cli/gtkx.md-->
 
-A command stops with an error on an option or argument it does not take. A subcommand's options go after its name, as in `gtkx mcp init --client vscode --cwd ../app`. Boolean options also take a `--no-` form, as in `--no-read-only`. Only `gtkx dev` and `gtkx storybook` pass arguments to the application; put them after `--`, as described in [Application arguments](#application-arguments).
+Boolean options also take a `--no-` form, as in `--no-read-only`. Only `gtkx dev` and `gtkx storybook` pass arguments to the application; put them after `--`, as described in [Application arguments](#application-arguments).
 
 <span id="selecting-another-configuration"></span>`gtkx dev`, `gtkx codegen`, `gtkx build`, `gtkx deploy` and `gtkx storybook` accept `--config` to read another configuration file:
 
@@ -20,11 +20,11 @@ gtkx dev --config gtkx.enterprise.config.ts
 gtkx build --config gtkx.enterprise.config.ts
 ```
 
-The path is relative to the project root selected by `--cwd` and must stay inside it. For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
+For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
 
 ## `gtkx create`
 
-Creates a project. `npm create gtkx` runs the same scaffolder; [Add an app](/guide/workspaces#add-an-app) covers `gtkx create` in a workspace. For an interactive first project, follow [Getting Started](/guide/getting-started). To create a project from a script, pass the directory and `--yes`:
+Creates a project. `npm create gtkx` runs the same scaffolder; [Add an app](/guide/workspaces#add-an-app) covers `gtkx create` in a workspace. For an interactive first project, follow [Getting Started](/guide/getting-started). <span id="existing-directories"></span>To create a project from a script, pass the directory and `--yes`:
 
 ```bash
 npm create gtkx@latest -- my-app --yes --application-id com.example.MyApp \
@@ -34,10 +34,6 @@ npm create gtkx@latest -- my-app --yes --application-id com.example.MyApp \
 <!--@include: @/.vitepress/cli/gtkx-create.md-->
 
 The new project depends on the major versions that this GTKX release supports, not on the newest ones. When a later release supports a new major version of React, Vitest, Vite or TypeScript, run [`gtkx upgrade`](#gtkx-upgrade) before you move those packages.
-
-### Existing directories
-
-Without prompts, a directory that holds anything other than `.git` stops the command before it changes anything, and the error lists the scaffold files it would replace. `--overwrite` replaces those files and leaves every other file in place. Interactive runs ask before replacing them.
 
 ### Release-age gates
 
@@ -133,10 +129,6 @@ pkill -USR1 -f gtkx-dev-runner
 npx vitest run --inspect-brk --no-file-parallelism
 ```
 
-### New releases
-
-`gtkx dev` tells you when a newer GTKX release is available, unless you set [`updateNotifier: false`](/reference/@gtkx/config/index/type-aliases/Config#updatenotifier) in `gtkx.config.ts`. [`gtkx upgrade`](#gtkx-upgrade) moves the project to it.
-
 ## `gtkx build`
 
 Bundles the app for production into `dist/bundle.mjs`. See [Production build output](/guide/deploying#production-build-output).
@@ -145,19 +137,15 @@ In a project without an `applicationId`, such as a [component library](/guide/wo
 
 <!--@include: @/.vitepress/cli/gtkx-build.md-->
 
-For `--out`, choose a directory below the project root that is empty or holds an earlier GTKX build, and add it to `.gitignore`.
-
 ## `gtkx deploy`
 
 Builds the app and packages it for distribution. See [Deploying](/guide/deploying).
 
 <!--@include: @/.vitepress/cli/gtkx-deploy.md-->
 
-Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"` or `gtkx deploy --out packages` changes this deployment directory to `packages`, with finished artifacts in `packages/out`. Each deployment replaces this directory. Choose an empty directory or an earlier GTKX deploy directory below the project root, outside `dist/` and `.gtkx`.
-
 ## `gtkx codegen`
 
-Generates the project's bindings, translation catalogs and TypeScript declarations. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date, but a test run leaves the catalogs alone. See [Generated bindings](/guide/configuration-and-codegen#generated-bindings).
+Generates the project's bindings, translation catalogs and TypeScript declarations. See [Generated bindings](/guide/configuration-and-codegen#generated-bindings).
 
 <!--@include: @/.vitepress/cli/gtkx-codegen.md-->
 
@@ -185,11 +173,9 @@ Adds the `gtkx` server to an MCP client's project configuration file. See [Setup
 
 <!--@include: @/.vitepress/cli/gtkx-mcp-init.md-->
 
-For Codex, that file is `.codex/config.toml`, which Codex reads only in a [trusted project](https://developers.openai.com/codex/mcp).
-
 ## `gtkx upgrade`
 
-Moves every GTKX package in the project or its workspace to one version and installs it. See [Updating GTKX](/guide/updating).
+<span id="new-releases"></span>Moves every GTKX package in the project or its workspace to one version and installs it. See [Updating GTKX](/guide/updating).
 
 <!--@include: @/.vitepress/cli/gtkx-upgrade.md-->
 
