@@ -13,6 +13,13 @@ export const VolumeSlider = () => (
         cssClasses={[volume]}
         marginStart={12}
         marginEnd={12}
-        adjustment={<GtkAdjustment upper={100} value={40} />}
+        adjustment={
+            <GtkAdjustment
+                upper={100}
+                stepIncrement={1}
+                pageIncrement={10}
+                defaultValue={40}
+            />
+        }
     />
 );

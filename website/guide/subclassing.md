@@ -81,7 +81,14 @@ const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
 <TaggedScaleElement
     tag="volume"
     widthRequest={180}
-    adjustment={<GtkAdjustment lower={0} upper={100} defaultValue={40} />}
+    adjustment={
+        <GtkAdjustment
+            upper={100}
+            stepIncrement={1}
+            pageIncrement={10}
+            defaultValue={40}
+        />
+    }
 />;
 ```
 
