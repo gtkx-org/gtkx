@@ -11,6 +11,7 @@ import { useProperty, useSignal } from "@gtkx/react";
 import { registerClass, typeName } from "@gtkx/runtime";
 import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, forwardRef, memo, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
@@ -244,6 +245,18 @@ describe("useProperty", () => {
         const { result } = await renderHook(() => useProperty(model, "hasMap"));
         expect(model.hasMap()).toBe(false);
         expect(result.current).toBe(false);
+    });
+
+    it.runIf(future.v3UseGlitter)("follows the length of an entry's text", async () => {
+        const entry = new Gtk.Entry();
+        const { result } = await renderHook(() => useProperty(entry, "textLength"));
+        expect(result.current).toBe(0);
+
+        await act(() => {
+            entry.setText("hello");
+        });
+
+        expect(result.current).toBe(5);
     });
 
     it("reads and writes a property contributed by an implemented interface", async () => {
