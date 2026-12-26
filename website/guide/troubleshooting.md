@@ -21,12 +21,12 @@ YARN_NPM_PREAPPROVED_PACKAGES='@gtkx/*,create-gtkx' \
     yarn create gtkx@latest
 ```
 
-<span id="updating"></span><span id="the-cli-has-no-upgrade-command"></span>The gate also applies to `npx @gtkx/cli@latest upgrade`:
+<span id="updating"></span><span id="the-cli-has-no-upgrade-command"></span>The gate also applies to `npx @gtkx/cli@latest upgrade`. With npm, name the release, because npx keeps the older CLI that it ran as `latest`:
 
 ::: code-group
 
 ```bash [npm]
-npx --min-release-age=0 @gtkx/cli@latest upgrade
+npx --min-release-age=0 @gtkx/cli@2.11.0 upgrade
 ```
 
 ```bash [pnpm]
