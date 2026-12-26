@@ -16,6 +16,12 @@ for (const [name, directory] of [
     process.env[name] = path;
 }
 
+mkdirSync(join(home, "config", "fontconfig"));
+writeFileSync(
+    join(home, "config", "fontconfig", "fonts.conf"),
+    "<fontconfig><alias><family>monospace</family><prefer><family>Adwaita Mono</family></prefer></alias></fontconfig>\n",
+);
+
 mkdirSync(join(home, "config", "gtk-4.0"));
 writeFileSync(
     join(home, "config", "gtk-4.0", "settings.ini"),
