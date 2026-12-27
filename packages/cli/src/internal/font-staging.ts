@@ -2,6 +2,7 @@ import { sortStrings } from "@gtkx/utils";
 import { lstatSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { ASSET_RE } from "../vite-plugins/asset-extensions.js";
 import { parseFontSpecifier } from "../vite-plugins/asset-specifier.js";
 import { fontFileName, FONTS_DIR } from "./font-path.js";
 import { isLinkedSource, libraryPackages, linkedSourcePackages } from "./linked-packages.js";
@@ -118,7 +119,7 @@ const isUnstagedFont = (fontsDir: string, sourcePath: string): boolean =>
 const hasUnstagedFontImport = (staging: RetainedStagingDir, root: string, filePath: string): boolean => {
     const fontsDir = stagedFontsDir(staging);
 
-    if (fontsDir === null || !hasFontImportMention(filePath)) {
+    if (fontsDir === null || !(ASSET_RE.test(filePath) || hasFontImportMention(filePath))) {
         return false;
     }
 

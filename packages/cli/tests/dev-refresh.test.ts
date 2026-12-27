@@ -759,6 +759,59 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
+    it("restarts for a font that is replaced or created again, also while the page that imports it is not open", async () => {
+        using project = createProject();
+        const app = writeProbedApp(
+            project,
+            `import { Home } from "./home.tsx"; import { Pages } from "./pages.tsx";`,
+            "<Home /><Pages />",
+        );
+        const probeFont = readFileSync(new URL("fixtures/probe.ttf", import.meta.url), "latin1");
+        const inFont = (text: string) => Buffer.from(text, "utf16le").swap16().toString("latin1");
+        const writeFont = (path: string, name: string) => {
+            project.write(path, Buffer.from(probeFont.replaceAll(inFont("Probe"), inFont(name)), "latin1"));
+        };
+        const writeFontLabel = (path: string, name: string, font: string) => {
+            project.write(
+                path,
+                label(
+                    name,
+                    "listed",
+                    `import { FontMap } from "@gtkx/gi/pangocairo";
+                    import family from ${JSON.stringify(font)};
+                    const names = FontMap.getDefault().listFamilies().map((family) => family.getName());
+                    const listed = names.find((name) => name === family);`,
+                ),
+            );
+        };
+        writeFont("data/title.ttf", "Probe");
+        writeFont("data/page.ttf", "Probe");
+        writeFontLabel("src/home.tsx", "Home", "../data/title.ttf?font");
+        writeFontLabel("src/page.tsx", "Page", "../data/page.ttf?font");
+        project.write(
+            "src/pages.tsx",
+            `import { lazy, Suspense } from "react";
+            import { useFlag } from "./probe.ts";
+            const Page = lazy(async () => ({ default: (await import("./page.tsx")).Page }));
+            export const Pages = () => (useFlag("open") ? <Suspense><Page /></Suspense> : null);`,
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(app.path) && app.value("Home")()).toBe("GTKX Probe");
+        await expect.poll(session.output).toContain("HMR enabled");
+        writeFont("data/title.ttf", "Other");
+        await expect.poll(app.value("Home")).toBe("GTKX Other");
+        const { pid } = app.probes();
+        writeFont("data/page.ttf", "Third");
+        await expect.poll(() => app.probes().pid).not.toBe(pid);
+        project.write("open", "");
+        await expect.poll(app.value("Page")).toBe("GTKX Third");
+        rmSync(join(project.root, "data/title.ttf"));
+        await expect.poll(session.output).toContain("Waiting for a change");
+        writeFont("data/title.ttf", "Again");
+        await expect.poll(app.value("Home")).toBe("GTKX Again");
+        await session.stop();
+    });
+
     it("restarts for a new module with a font that a component of a workspace package starts to import", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
