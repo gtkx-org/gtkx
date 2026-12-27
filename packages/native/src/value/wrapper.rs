@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use glib::prelude::{ObjectExt as _, ObjectType as _};
-use glib::translate::{Borrowed, from_glib_borrow};
+use glib::translate::{Borrowed, IntoGlib as _, from_glib_borrow};
 use napi::bindgen_prelude::*;
 use napi::{Env, sys};
 
@@ -189,10 +189,19 @@ unsafe fn borrow_object(gobject: *mut glib::gobject_ffi::GObject) -> Borrowed<gl
     unsafe { from_glib_borrow(gobject) }
 }
 
+/// The record [`install`] stored on `gobject`, which may have no reference left while it is finalized:
+/// glib-rs asserts in a debug build that an object it borrows has one.
+///
+/// # Safety
+///
+/// `gobject` must point to an object whose memory is not freed yet.
 unsafe fn handle_qdata(
     gobject: *mut glib::gobject_ffi::GObject,
 ) -> Option<NonNull<Rc<WrapperHandle>>> {
-    unsafe { borrow_object(gobject).qdata::<Rc<WrapperHandle>>(quark()) }
+    // SAFETY: the caller passes an object that is still allocated.
+    let handle = unsafe { glib::gobject_ffi::g_object_get_qdata(gobject, quark().into_glib()) };
+
+    NonNull::new(handle.cast())
 }
 
 /// Whether `gobject` lost its JavaScript wrapper for good and the wrapper's cleanup has not finished:
