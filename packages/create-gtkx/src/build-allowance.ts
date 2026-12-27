@@ -167,6 +167,18 @@ const yarnRelease = (root: string): string | null => {
     return installingYarnRelease(root);
 };
 
+const isClassicYarnRelease = (release: string | null): boolean => {
+    const major = Number(YARN_RELEASE_PATTERN.exec(release ?? "")?.[1]);
+
+    return Number.isNaN(major) || major < FIRST_PINNED_YARN_MAJOR;
+};
+
+/**
+ * Whether `yarn` in the project or workspace at `root` is Yarn 1, judged by the release it runs there, and Yarn 1
+ * when no release can be determined.
+ */
+const isClassicYarn = (root: string): boolean => isClassicYarnRelease(yarnRelease(root));
+
 /**
  * Whether the Yarn installing the project at `root` reads `npmPreapprovedPackages`. Yarn 4.10 added it next to
  * its release-age gate, and older releases refuse to run with a setting they do not know.
@@ -208,6 +220,10 @@ const writeNpmAllowance = (root: string): void => {
 };
 
 const writeYarnAllowance = (root: string): void => {
+    if (isClassicYarn(root)) {
+        return;
+    }
+
     const isPreapproving = readsPreapprovedPackages(root);
 
     updateYamlFile(join(root, YARN_CONFIG_FILE), (document) => {
@@ -225,7 +241,8 @@ const writeYarnAllowance = (root: string): void => {
 /**
  * Configures the package manager to run the build scripts of the scaffold's native dependencies and to exempt
  * GTKX's own packages from its release-age gate, so a project created on the day of a GTKX release installs it.
- * Adds to an existing `pnpm-workspace.yaml`, `.yarnrc.yml` or `.npmrc` instead of replacing it.
+ * Adds to an existing `pnpm-workspace.yaml`, `.yarnrc.yml` or `.npmrc` instead of replacing it. Yarn 1 has no such
+ * settings, so a project it installs gets none.
  */
 const writePackageManagerSettings = (root: string, packageManager: PackageManager): void => {
     if (packageManager === "pnpm") {
@@ -445,6 +462,10 @@ const yarnWorkspaceAt = (file: string, project: string): Workspace | null => {
         return null;
     }
 
+    if (isClassicYarn(dirname(file))) {
+        return { packageManager: "yarn", root: dirname(file), member: project, missingSettings: [] };
+    }
+
     const missing = missingBuilds(recordField(manifest, "dependenciesMeta"));
     const dependenciesMeta = Object.fromEntries(missing.map((name) => [name, { built: true }]));
     const configFile = join(dirname(file), YARN_CONFIG_FILE);
@@ -480,7 +501,8 @@ const MANIFEST_WORKSPACES: Record<
  * The pnpm, npm or Yarn workspace above `root` that includes it, with the settings its root configuration
  * still lacks for the app, or null when `root` is not part of an enclosing workspace. pnpm reads
  * `allowBuilds` and `minimumReleaseAgeExclude`, npm `allowScripts` and `min-release-age-exclude`, and Yarn
- * `nodeLinker`, `npmPreapprovedPackages` and `dependenciesMeta` only for the whole workspace, from its root.
+ * 2 or newer `nodeLinker`, `npmPreapprovedPackages` and `dependenciesMeta` only for the whole workspace, from its
+ * root.
  */
 const enclosingWorkspace = (root: string, packageManager: PackageManager): Workspace | null => {
     if (packageManager === "pnpm") {
@@ -501,18 +523,6 @@ const enclosingWorkspace = (root: string, packageManager: PackageManager): Works
 
     return null;
 };
-
-const isClassicYarnRelease = (release: string | null): boolean => {
-    const major = Number(YARN_RELEASE_PATTERN.exec(release ?? "")?.[1]);
-
-    return Number.isNaN(major) || major < FIRST_PINNED_YARN_MAJOR;
-};
-
-/**
- * Whether `yarn` in the workspace at `root` is Yarn 1, judged by the release it runs there, and Yarn 1 when no
- * release can be determined.
- */
-const isClassicYarn = (root: string): boolean => isClassicYarnRelease(yarnRelease(root));
 
 /**
  * Whether Yarn 1 installs a new project outside a workspace, judged by its {@link packageManagerPin}, which Yarn 1

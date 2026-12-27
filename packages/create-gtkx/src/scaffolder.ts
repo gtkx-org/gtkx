@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { addDependency, detectPackageManager as nypmDetectPackageManager } from "nypm";
+import { addDependency, detectPackageManager as nypmDetectPackageManager, installDependencies } from "nypm";
 import { maxSatisfying } from "semver";
 import { x } from "tinyexec";
 import packageManifest from "../package.json" with { type: "json" };
@@ -794,7 +794,7 @@ const hasMissingAllowances = (resolved: ResolvedOptions): boolean =>
     resolved.workspace?.packageManager === "pnpm" && resolved.workspace.missingSettings.length > 0;
 
 const installAllDependencies = async (resolved: ResolvedOptions, devDependencies: string[]): Promise<void> => {
-    const { root, packageManager } = resolved;
+    const { root, packageManager, workspace } = resolved;
     const env = hasMissingAllowances(resolved) ? LENIENT_PNPM_BUILDS_ENV : {};
 
     await runWithSpinner({
@@ -805,6 +805,14 @@ const installAllDependencies = async (resolved: ResolvedOptions, devDependencies
             try {
                 await withoutInheritedScriptPolicy(async () => {
                     const options = { cwd: root, packageManager, env, silent: true };
+
+                    // In a workspace, `yarn add -D` of Yarn 1 removes the packages that package.json already declares.
+                    if (packageManager === "yarn" && workspace !== null && isClassicYarn(workspace.root)) {
+                        await installDependencies(options);
+
+                        return;
+                    }
+
                     await addDependency(dependencyArguments(DEPENDENCIES), options);
                     await addDependency(dependencyArguments(devDependencies), { ...options, dev: true });
                 });
