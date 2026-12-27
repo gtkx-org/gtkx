@@ -1,6 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { getClassType, onSignal, registerClass } from "@gtkx/runtime";
+import { callParent, getClassType, onSignal, registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
+import { runFixture } from "./helpers/fixture-process.js";
 import {
     callProbe,
     createAndDropNatively,
@@ -78,6 +79,17 @@ GObject.signalOverrideClassClosure(
         overrideRuns.push(getId(emitter as LifetimeProbe));
     },
 );
+
+const finalizedTypes: (string | null)[] = [];
+
+class FinalizingProbe extends LifetimeProbe {
+    vfuncFinalize(): void {
+        finalizedTypes.push(GObject.typeNameFromInstance(this));
+        callParent(FinalizingProbe, "vfuncFinalize", this);
+    }
+}
+
+registerClass(FinalizingProbe, { typeName: `GtkxFinalizingProbe${String(process.pid)}` });
 
 const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
 
@@ -238,4 +250,27 @@ test("an emission hook does not run for an instance whose wrapper was collected 
     } finally {
         GObject.signalRemoveEmissionHook(signalId, hookId);
     }
+});
+
+test("a finalize override runs with an instance that JavaScript never held", async () => {
+    finalizedTypes.length = 0;
+    const id = createAndDropNatively(getClassType(FinalizingProbe));
+
+    expect(await isFinalized(id)).toBe(true);
+    expect(finalizedTypes).toEqual([`GtkxFinalizingProbe${String(process.pid)}`]);
+});
+
+test("a finalize override does not run for an instance whose wrapper was collected", async () => {
+    finalizedTypes.length = 0;
+    const id = getId(new FinalizingProbe());
+
+    expect(await isFinalized(id)).toBe(true);
+    expect(finalizedTypes).toEqual([]);
+});
+
+test("an instance whose dispose override defers its finalization is finalized while the application quits", async () => {
+    const run = await runFixture("deferred-finalization.ts", []);
+
+    expect(run.code).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual(["dispose", "finalize GtkxDeferring"]);
 });

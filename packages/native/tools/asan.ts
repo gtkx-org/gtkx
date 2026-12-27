@@ -71,6 +71,7 @@ run(
     ],
     {
         ...process.env,
+        CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true",
         CARGO_ENCODED_RUSTFLAGS: "-Zsanitizer=address",
         RUSTFLAGS: "-Zsanitizer=address",
         RUSTUP_TOOLCHAIN: nightly,

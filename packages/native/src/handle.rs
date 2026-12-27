@@ -263,6 +263,17 @@ impl ObjectLifetime {
     }
 }
 
+/// Whether `gobject` has no reference left, as while its finalize override runs. glib-rs asserts in a
+/// debug build that an object it borrows has one.
+///
+/// # Safety
+///
+/// `gobject` must point to an object whose memory is not freed yet.
+pub(crate) unsafe fn is_finalizing(gobject: *mut glib::gobject_ffi::GObject) -> bool {
+    // SAFETY: the caller passes an object that is still allocated.
+    unsafe { glib::ffi::g_atomic_int_get((&raw const (*gobject).ref_count).cast()) == 0 }
+}
+
 /// A flag that turns true once `object` is finalized, which stays readable after its memory is gone.
 pub(crate) fn finalization_flag(object: &glib::Object) -> Arc<AtomicBool> {
     ObjectLifetime::track(object).0
@@ -1242,8 +1253,7 @@ impl Handle {
                 // SAFETY: the wrapper's toggle reference, which only this thread gives up, or its
                 // reachable wrapper keeps the object alive.
                 unsafe {
-                    let ref_count = (&raw const (*gobject).ref_count).cast();
-                    if glib::ffi::g_atomic_int_get(ref_count) == 0 {
+                    if is_finalizing(gobject) {
                         return Ok(None);
                     }
                     Ok(Some(glib::translate::from_glib_full(

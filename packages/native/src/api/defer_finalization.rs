@@ -6,7 +6,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::api::native_result;
-use crate::handle::Handle;
+use crate::handle::{Handle, is_finalizing};
 use crate::host::panic_handler::guard_ffi_boundary;
 use crate::value::External;
 
@@ -37,15 +37,16 @@ unsafe extern "C" fn on_dispose(
     object: *mut glib::gobject_ffi::GObject,
 ) {
     guard_ffi_boundary("deferred finalization", || {
+        // SAFETY: GLib notifies a weak reference before it frees the object.
+        if unsafe { is_finalizing(object) } {
+            return;
+        }
+
         let object: Borrowed<glib::Object> = unsafe { from_glib_borrow(object) };
         let Some(dependents) = (unsafe { object.steal_qdata::<Dependents>(dependents_key()) })
         else {
             return;
         };
-
-        if object.ref_count() == 0 {
-            return;
-        }
 
         for dependent in dependents
             .0
