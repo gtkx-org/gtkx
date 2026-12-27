@@ -1,4 +1,5 @@
 import { McpError, ErrorCode as SdkErrorCode } from "@modelcontextprotocol/sdk/types.js";
+import type { AppTarget } from "./schemas.js";
 
 type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
@@ -29,8 +30,8 @@ function noAppConnectedError(): ProtocolError {
     );
 }
 
-function appNotFoundError(applicationId: string): ProtocolError {
-    return new ProtocolError(ErrorCode.APP_NOT_FOUND, `Application '${applicationId}' not found`, { applicationId });
+function appNotFoundError(target: AppTarget): ProtocolError {
+    return new ProtocolError(ErrorCode.APP_NOT_FOUND, `Application ${JSON.stringify(target)} not found`, target);
 }
 
 function connectionWriteFailedError(applicationId: string): ProtocolError {

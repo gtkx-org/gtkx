@@ -378,6 +378,55 @@ describe("MCP server", () => {
         }
     });
 
+    it("keeps every running copy of an app listed and reachable, and prefers the copy from the server's project", async () => {
+        await using session = await openServer();
+        writeFileSync(join(session.root, "gtkx.config.mjs"), "export default {};");
+        using other = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-other-"));
+        const copies = [
+            { applicationId: "org.gtkx.project", projectRoot: session.root, pid: 101 },
+            { applicationId: "org.gtkx.project", projectRoot: other.path, pid: 102 },
+            { applicationId: "org.gtkx.project", projectRoot: other.path, pid: 103 },
+        ];
+        const connections: ProtocolConnection[] = [];
+        const listedPids = async () =>
+            (JSON.parse(await textResult(session.client, "gtkx_list_apps")) as { pid: number; windows: unknown }[]).map(
+                ({ pid, windows }) => ({ pid, windows }),
+            );
+        const tree = (args: Record<string, unknown> = {}) => textResult(session.client, "gtkx_get_widget_tree", args);
+        try {
+            for (const copy of copies) {
+                const socket = createConnection(session.socketPath);
+                await once(socket, "connect");
+                const connection = ProtocolConnection.fromSocket(socket, {
+                    onClose: () => undefined,
+                    onError: () => undefined,
+                });
+                connection.fallbackRequestHandler = () =>
+                    Promise.resolve({ tree: String(copy.pid), windows: [{ id: String(copy.pid), title: null }] });
+                connections.push(connection);
+                await connection.send("app.register", copy);
+            }
+            expect(await listedPids()).toEqual(
+                copies.map(({ pid }) => ({ pid, windows: [{ id: String(pid), title: null }] })),
+            );
+            expect(await tree()).toBe("101");
+            expect(await tree({ applicationId: "org.gtkx.project" })).toBe("101");
+            expect(await tree({ pid: 102 })).toBe("102");
+            expect(await tree({ applicationId: "org.gtkx.project", pid: 103 })).toBe("103");
+            await connections[0]?.send("app.unregister");
+            expect((await listedPids()).map(({ pid }) => pid)).toEqual([102, 103]);
+            expect(await tree({ applicationId: "org.gtkx.project" })).toBe("103");
+            expect(
+                await session.client.callTool({
+                    name: "gtkx_get_widget_tree",
+                    arguments: { pid: 101, appTimeout: 0 },
+                }),
+            ).toMatchObject({ isError: true });
+        } finally {
+            await Promise.all(connections.map((connection) => connection.close()));
+        }
+    });
+
     it("enforces tool selection and reports requests without an application", async () => {
         await using session = await openServer({
             settings: { tools: ["gtkx_*", "!gtkx_take_screenshot"], isReadOnly: true },
