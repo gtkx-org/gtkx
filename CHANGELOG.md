@@ -1,3 +1,33 @@
+## 2.12.0 (2026-12-27)
+
+### Features
+
+- `mergeConfig` accepts configurations with `$development` and `$production` blocks in its types, which `@gtkx/config` exports as `ConfigInput`. A project that emits declarations can export what `defineConfig` returns. ([#3363](https://github.com/gtkx-org/gtkx/pull/3363))
+- `gtkx mcp` now lists and drives every running copy of an app, such as those of two Git worktrees, instead of only the copy that connected last. The widget tools take a `pid` to choose one, and otherwise prefer the copy of the server's own project. ([#3365](https://github.com/gtkx-org/gtkx/pull/3365))
+- Glitter is now an npm package, `@gtkx/glitter`, which `glitter: true` uses and `glitter: false` turns off; the download from GitHub is deprecated. `glitter.version` is removed: install the release that you want instead. ([#3370](https://github.com/gtkx-org/gtkx/pull/3370))
+
+### Fixes
+
+- `create-gtkx` now installs the development dependencies of an app that it adds to a Yarn 1 workspace, and it no longer writes or asks for settings that Yarn 1 does not read. ([#3357](https://github.com/gtkx-org/gtkx/pull/3357))
+- Typing in the middle of a text field keeps the characters in order when a handler formats the text, such as a card number in groups of four, or updates it late, such as inside `startTransition`. ([#3369](https://github.com/gtkx-org/gtkx/pull/3369))
+- Workers and forked children can read `import.meta.env` under `gtkx dev` and Vitest, as they can in the built app. ([#3364](https://github.com/gtkx-org/gtkx/pull/3364))
+- An error in a transition started with `startTransition` from `react` now ends the app like any other uncaught exception. It used to disappear without a message. ([#3374](https://github.com/gtkx-org/gtkx/pull/3374))
+- `userEvent.dragAndDrop` no longer rejects now and then, on a busy machine, because no drag began when it drags a tab of one `GtkNotebook` to another. ([#3358](https://github.com/gtkx-org/gtkx/pull/3358))
+- `gtkx deploy` encodes the path of a screenshot's `file` in its URL, so software centers can show a screenshot whose name holds a space, `#`, `?` or `%`. ([#3360](https://github.com/gtkx-org/gtkx/pull/3360))
+- An app that calls `relaunch()` before its first render, such as to apply a saved language, keeps `--gapplication-service` and no longer opens its windows at login. ([#3371](https://github.com/gtkx-org/gtkx/pull/3371))
+- The list of missing tools that `gtkx deploy` prints gives the command that installs `flatpak` and `msgcat`, and on Arch Linux the one that installs `libatomic.so.1`. ([#3366](https://github.com/gtkx-org/gtkx/pull/3366))
+- The file list of a removed file chooser and the thumbnails of a removed tab overview no longer follow what they showed when JavaScript still references them. ([#3353](https://github.com/gtkx-org/gtkx/pull/3353))
+- A package with a helper command now holds Glitter once: the helper loads the app's copy, which makes an installed deb or RPM about 44 MB smaller. ([#3373](https://github.com/gtkx-org/gtkx/pull/3373))
+- The editor help of props, settings functions and configuration options, and the help of `gtkx docs`, have their wording from 2.11.0 again. ([#3354](https://github.com/gtkx-org/gtkx/pull/3354))
+- `gtkx dev` now waits for an app that listens for `SIGINT`, `SIGTERM` or `SIGHUP` itself, as the built app does. Press Ctrl+C again to end it at once. ([#3372](https://github.com/gtkx-org/gtkx/pull/3372))
+- `gtkx dev` now names the missing file of a `?font` or `?url` import, as `gtkx build` does, and loads the module once that file is created. ([#3368](https://github.com/gtkx-org/gtkx/pull/3368))
+- `gtkx dev` now restarts the app when you replace a font that it imports with `?font`, also when only a page that is not open yet imports the font. ([#3362](https://github.com/gtkx-org/gtkx/pull/3362))
+- An image with a `%` in its file name, such as `100%.png`, now shows from a relative `url()` in an imported stylesheet. ([#3359](https://github.com/gtkx-org/gtkx/pull/3359))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.11.1 (2026-12-26)
 
 ### Fixes
