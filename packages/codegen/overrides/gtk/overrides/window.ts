@@ -29,6 +29,24 @@ function completeDefaultWidgetProperty(this: Window, propertyName: string): void
     }
 }
 
+/**
+ * Keeps the default widget of a window from the creation of the window's wrapper on. The `initializeWrapper` method of a
+ * class that derives from `Window` replaces this one, so it must call it.
+ *
+ * @internal
+ */
+function initializeWindow(this: Window): void {
+    retainCurrentDefault(this);
+    const receiver = new WeakRef(this);
+    this.on("notify::default-widget", () => {
+        const window = receiver.deref();
+
+        if (window !== undefined) {
+            retainCurrentDefault(window);
+        }
+    });
+}
+
 /* TODO: Keep the default widget alive until supported GTK clears its borrowed pointer before removal.
  * https://github.com/gtkx-org/gtkx/issues/728
  */
@@ -38,17 +56,7 @@ Window.prototype.setDefaultWidget = function (widget): void {
 };
 Object.defineProperties(Window.prototype, {
     [propertyWriteComplete]: { value: completeDefaultWidgetProperty },
-    [initializeWrapper]: {
-        value: function (this: Window): void {
-            retainCurrentDefault(this);
-            const receiver = new WeakRef(this);
-            this.on("notify::default-widget", () => {
-                const window = receiver.deref();
-
-                if (window !== undefined) {
-                    retainCurrentDefault(window);
-                }
-            });
-        },
-    },
+    [initializeWrapper]: { value: initializeWindow },
 });
+
+export { initializeWindow };

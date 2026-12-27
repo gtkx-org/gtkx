@@ -2,6 +2,7 @@ import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive 
 import { ConnectFlags } from "@gtkx/gi/gobject";
 import {
     ColumnView,
+    FileChooserDialog,
     FileChooserWidget,
     FilterListModel,
     MultiSelection,
@@ -9,6 +10,7 @@ import {
     SortListModel,
     type Widget,
 } from "../gtk.js";
+import { initializeWindow } from "./window.js";
 
 const findFileView = (widget: Widget): ColumnView | null => {
     for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
@@ -54,5 +56,15 @@ Object.defineProperty(FileChooserWidget.prototype, initializeWrapper, {
             },
             ConnectFlags.DEFAULT,
         );
+    },
+});
+
+/* The wrapper of a dialog creates the one of its chooser. JavaScript can reach the list of files in a dialog without
+ * passing the chooser, as through the focus, but not without the dialog.
+ */
+Object.defineProperty(FileChooserDialog.prototype, initializeWrapper, {
+    value: function (this: FileChooserDialog): void {
+        initializeWindow.call(this);
+        this.getContentArea().getFirstChild();
     },
 });
