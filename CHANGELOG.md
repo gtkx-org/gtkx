@@ -1,3 +1,14 @@
+## 2.12.1 (2026-12-27)
+
+### Fixes
+
+- Lower the CPU cost of every native call, such as those that draw a snapshot of thousands of color tiles. A method called on an object that only JavaScript references, such as a `Gtk.Snapshot`, gains the most. A `vfuncFinalize` override that uses its instance while the application quits no longer makes GLib log criticals. ([#3378](https://github.com/gtkx-org/gtkx/pull/3378))
+- The file list of a removed or closed file chooser dialog no longer follows its folder when the focus was in the list. The image of a tab thumbnail no longer follows its page after the page is gone when JavaScript still references the image. ([#3381](https://github.com/gtkx-org/gtkx/pull/3381))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.12.0 (2026-12-27)
 
 ### Features
