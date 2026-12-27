@@ -59,6 +59,7 @@ declare const opaqueRoot: unique symbol;
 const log: Logger = createLogger("react");
 const activeRoots: Set<OpaqueRoot> = new Set();
 const quitListeners: Set<() => void> = new Set();
+let hasRendered = false;
 
 const logCaughtRenderError = (error: unknown, errorInfo: ErrorInfo): void => {
     log.error("caught render error", error, getComponentTrace(errorInfo));
@@ -105,6 +106,7 @@ const mountContainer = (container: OpaqueRoot, element: ReactNode): void => {
         return;
     }
 
+    hasRendered = true;
     activeRoots.add(container);
     reconciler.updateContainer(element, container, null, null);
 };
@@ -174,12 +176,14 @@ const quit = (): typeof Gdk.EVENT_PROPAGATE | typeof Gdk.EVENT_STOP => {
  * running, such as a timer, delays the new start. Under `gtkx dev`, the development server starts the app again.
  *
  * The app starts with the arguments and the environment of this process, so a variable set in `process.env` before the
- * call reaches it. `--gapplication-service` is left out, so an app that D-Bus or autostart launched opens its window.
+ * call reaches it. Once a root has rendered, `--gapplication-service` is left out, so an app that D-Bus or autostart
+ * launched opens its window. Before the first render it is kept, so such an app still starts without its windows.
+ *
  * An app packaged as an AppImage starts from its image. A signal that ends the process, such as `SIGTERM`, cancels the
  * new start. In a test that imports `@gtkx/testing`, it only quits.
  */
 const relaunch = (): void => {
-    requestRelaunch();
+    requestRelaunch(hasRendered);
     quit();
 };
 

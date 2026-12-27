@@ -51,6 +51,12 @@ describe("relaunch", () => {
         expect(others).toEqual([]);
     });
 
+    it("starts a service again without a window before the first render", async () => {
+        const launches = parseLaunches(await runFixture({ GTKX_TEST_RELAUNCH_BEFORE_RENDER: "true" }));
+
+        expect(launches).toMatchObject([{ shown: "service", args: APPLICATION_ARGS }]);
+    });
+
     it("starts the image of an app that runs from an AppImage", async () => {
         const lines = await runFixture({ APPDIR: dirname(process.execPath), APPIMAGE: createAppImage() });
 
