@@ -7,6 +7,7 @@ use crate::ffi::codec::ArgumentTypeError;
 use crate::handle::{Handle, HandleClass};
 
 mod closure;
+mod external;
 pub(crate) mod roots;
 mod view;
 
@@ -15,6 +16,7 @@ pub mod text;
 pub mod wrapper;
 
 pub use closure::ClosureHandle;
+pub use external::External;
 pub use view::{TypedView, ViewKind};
 
 const MAX_JS_ARRAY_LENGTH: u32 = 134_217_728;
@@ -23,23 +25,9 @@ pub fn read_napi<T: FromNapiValue>(value: Unknown<'_>) -> Result<T> {
     T::from_unknown(value)
 }
 
-/// Borrows the payload of an `External<T>` without registering it with napi's borrow tracking,
-/// which rejects reference conversions outside generated argument conversion. Payloads are only
-/// ever shared, so no exclusive reference can alias the result.
+/// Borrows the value an external holds, refusing any other value and an external of another type.
 pub fn read_external<T: 'static>(value: Unknown<'_>) -> Result<&T> {
-    let mut payload = std::ptr::null_mut();
-    check_status!(
-        unsafe { sys::napi_get_value_external(value.value().env, value.raw(), &raw mut payload) },
-        "Failed to get external value"
-    )?;
-    // SAFETY: napi validates that the payload is a live `External<T>`, and this crate never
-    // creates a mutable reference to one.
-    unsafe { External::<T>::inner_from_raw(payload) }.ok_or_else(|| {
-        Error::new(
-            Status::InvalidArg,
-            format!("Expected an External<{}>", std::any::type_name::<T>()),
-        )
-    })
+    External::read(value).map(|external| &**external)
 }
 
 pub fn read_handle(value: Unknown<'_>) -> Result<&Handle> {
@@ -95,29 +83,28 @@ fn extract_handle_ptr(
     type_name: &str,
     check: impl FnOnce(&Handle) -> anyhow::Result<()>,
 ) -> anyhow::Result<*mut c_void> {
-    match value.get_type()? {
-        ValueType::External => {
-            let external = read_handle(value)?;
-            external.retain_lease()?;
-            anyhow::ensure!(
-                !external.is_invalidated(),
-                "The {type_name} handle refers to nothing: {}",
-                external.ended_reason()
-            );
-            check(external)?;
-            Ok(external.as_ptr())
-        }
-        ValueType::Null | ValueType::Undefined => Ok(std::ptr::null_mut()),
-        other => anyhow::bail!(ArgumentTypeError(format!(
-            "Expected a native handle for {type_name} type, got {}",
-            type_description(other)
-        ))),
-    }
+    let Some(handle) = External::<Handle>::find(value)? else {
+        return match value.get_type()? {
+            ValueType::Null | ValueType::Undefined => Ok(std::ptr::null_mut()),
+            other => anyhow::bail!(ArgumentTypeError(format!(
+                "Expected a native handle for {type_name} type, got {}",
+                type_description(other)
+            ))),
+        };
+    };
+    handle.retain_lease()?;
+    anyhow::ensure!(
+        !handle.is_invalidated(),
+        "The {type_name} handle refers to nothing: {}",
+        handle.ended_reason()
+    );
+    check(handle)?;
+    Ok(handle.as_ptr())
 }
 
 pub fn handle_to_unknown(env: &Env, handle: Handle) -> Result<Unknown<'_>> {
     let size_hint = handle.size_hint();
-    External::new_with_size_hint(handle, size_hint).into_unknown(env)
+    External::with_size_hint(handle, size_hint).into_unknown(env)
 }
 
 pub fn js_null(env: &Env) -> Result<Unknown<'_>> {

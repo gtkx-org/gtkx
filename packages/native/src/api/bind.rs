@@ -13,6 +13,7 @@ use crate::ffi::codec::{
     empty_array_arguments, validate_call_signature, validate_callback_signature,
 };
 use crate::ffi::match_info::MatchInfoPlan;
+use crate::value::External;
 
 #[derive(Clone)]
 pub struct FunctionSignature(Rc<FunctionPlan>);

@@ -5,6 +5,7 @@ use napi_derive::napi;
 
 use crate::ffi::codec::Codec;
 use crate::ffi::descriptor::Descriptor;
+use crate::value::External;
 
 #[derive(Clone, Debug)]
 pub struct CompiledDescriptor(Codec);

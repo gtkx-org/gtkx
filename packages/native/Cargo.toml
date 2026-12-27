@@ -17,10 +17,15 @@ libffi = "5.2.0"
 anyhow = "1.0.104"
 enum_dispatch = "0.3.13"
 libc = "0.2.189"
+rustc-hash = "2.1.3"
 smallvec = "1.16.1"
 
 [build-dependencies]
 napi-build = "2.4.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
 
 [lints.rust]
 elided_lifetimes_in_paths = "warn"

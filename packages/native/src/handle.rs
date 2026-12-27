@@ -19,9 +19,10 @@ pub(crate) use lease::{LeaseScope, RecordLease};
 use libloading::os::unix::Library;
 
 use crate::ffi::PendingTransfer;
+use crate::value::wrapper::WrapperLease;
 
-const GOBJECT_SIZE_HINT: usize = 512;
-const STRUCT_SIZE_HINT: usize = 256;
+const GOBJECT_SIZE_HINT: i64 = 512;
+const STRUCT_SIZE_HINT: i64 = 256;
 
 pub const LENT_INSTANCE: &str =
     "the instance a dispose or finalize override receives is valid only until the override returns";
@@ -388,12 +389,9 @@ impl From<HandleKind> for Handle {
 
 impl From<Boxed> for Handle {
     fn from(boxed: Boxed) -> Self {
-        let holds_references = boxed.type_().is_some_and(|type_| {
-            glib::translate::IntoGlib::into_glib(type_)
-                == unsafe { glib::gobject_ffi::g_value_get_type() }
-        });
+        let is_gvalue = boxed.is_gvalue();
         let handle = Self::from(HandleKind::Boxed(boxed)).with_access(Access::Writable);
-        if holds_references {
+        if is_gvalue {
             handle.track_reference_holder();
         }
         handle
@@ -1208,6 +1206,9 @@ impl Handle {
         }
     }
 
+    /// Takes a reference to the object for one operation, or returns `None` for an object that lives
+    /// that long without one: one a callback was lent, or one being finalized, which takes no
+    /// reference and outlives the override that reaches it.
     pub(crate) fn acquire_lease(&self) -> anyhow::Result<Option<glib::Object>> {
         anyhow::ensure!(!self.is_invalidated(), "{}", self.ended_reason());
         match &self.inner.kind {
@@ -1237,13 +1238,18 @@ impl Handle {
                     "{}",
                     self.ended_reason()
                 );
+                let gobject = ptr.get().cast::<glib::gobject_ffi::GObject>();
                 // SAFETY: the wrapper's toggle reference, which only this thread gives up, or its
                 // reachable wrapper keeps the object alive.
-                Ok(Some(unsafe {
-                    glib::translate::from_glib_full(glib::gobject_ffi::g_object_ref(
-                        ptr.get().cast::<glib::gobject_ffi::GObject>(),
-                    ))
-                }))
+                unsafe {
+                    let ref_count = (&raw const (*gobject).ref_count).cast();
+                    if glib::ffi::g_atomic_int_get(ref_count) == 0 {
+                        return Ok(None);
+                    }
+                    Ok(Some(glib::translate::from_glib_full(
+                        glib::gobject_ffi::g_object_ref(gobject),
+                    )))
+                }
             }
             HandleKind::Field { owner, .. }
             | HandleKind::Pointer { owner, .. }
@@ -1254,8 +1260,34 @@ impl Handle {
         }
     }
 
+    /// Leases the object through the toggle reference its wrapper holds, or returns `None` when no
+    /// wrapper holds one.
+    fn lease_wrapper(&self) -> Option<WrapperLease> {
+        match &self.inner.kind {
+            HandleKind::Object {
+                lent: false,
+                ptr,
+                wrapper,
+                ..
+            } => {
+                let wrapper = wrapper.borrow().upgrade()?;
+                // SAFETY: `track_wrapper` recorded the wrapper of the object at `ptr`.
+                unsafe { WrapperLease::take(wrapper, ptr.get().cast()) }
+            }
+            HandleKind::Field { owner, .. }
+            | HandleKind::Pointer { owner, .. }
+            | HandleKind::Function {
+                owner: Some(owner), ..
+            } => owner.lease_wrapper(),
+            _ => None,
+        }
+    }
+
     pub(crate) fn retain_lease(&self) -> anyhow::Result<()> {
-        if let Some(object) = self.acquire_lease()? {
+        anyhow::ensure!(!self.is_invalidated(), "{}", self.ended_reason());
+        if let Some(wrapper) = self.lease_wrapper() {
+            LeaseScope::retain_wrapper(wrapper)?;
+        } else if let Some(object) = self.acquire_lease()? {
             LeaseScope::retain(object)?;
         }
         if let Some(record) = self.acquire_record_lease()? {
@@ -1314,7 +1346,7 @@ impl Handle {
     }
 
     #[must_use]
-    pub fn size_hint(&self) -> usize {
+    pub fn size_hint(&self) -> i64 {
         match self.inner.kind {
             HandleKind::Object { .. } => GOBJECT_SIZE_HINT,
             HandleKind::Boxed(_) => Boxed::SIZE_HINT,
@@ -1333,7 +1365,12 @@ impl Handle {
 
 impl Drop for HandleInner {
     fn drop(&mut self) {
-        if matches!(self.kind, HandleKind::Object { .. } | HandleKind::Boxed(_)) {
+        let is_tracked = match &self.kind {
+            HandleKind::Object { .. } => true,
+            HandleKind::Boxed(boxed) => boxed.is_gvalue(),
+            _ => false,
+        };
+        if is_tracked {
             let key = std::ptr::from_ref(self) as usize;
             let _ = REFERENCE_HOLDERS.try_with(|holders| holders.borrow_mut().remove(&key));
         }

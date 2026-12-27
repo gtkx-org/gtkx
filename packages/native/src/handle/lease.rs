@@ -1,7 +1,10 @@
 use std::cell::RefCell;
 
+use crate::value::wrapper::WrapperLease;
+
 enum Lease {
     Object(glib::Object),
+    Wrapper(WrapperLease),
     Record(RecordLease),
 }
 
@@ -68,6 +71,10 @@ impl LeaseScope {
         Self::retain_lease(Lease::Object(object), "Object")
     }
 
+    pub(crate) fn retain_wrapper(wrapper: WrapperLease) -> anyhow::Result<()> {
+        Self::retain_lease(Lease::Wrapper(wrapper), "Object")
+    }
+
     pub(crate) fn retain_record(record: RecordLease) -> anyhow::Result<()> {
         Self::retain_lease(Lease::Record(record), "Record")
     }
@@ -85,6 +92,7 @@ impl Drop for LeaseScope {
         }) {
             match lease {
                 Lease::Object(object) => super::surface::release(object),
+                Lease::Wrapper(wrapper) => wrapper.release(),
                 Lease::Record(record) => drop(record),
             }
         }

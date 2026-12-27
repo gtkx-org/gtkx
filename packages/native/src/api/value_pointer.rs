@@ -15,7 +15,7 @@ use crate::ffi::closure::DecodedCallback;
 use crate::ffi::codec::{CallbackScope, Codec, Encoder as _};
 use crate::handle::{Handle, LeaseScope};
 use crate::host::callback_error::CallbackErrorScope;
-use crate::value::{roots, wrapper};
+use crate::value::{External, roots, wrapper};
 
 struct PointerStorage {
     encoded: Stash,

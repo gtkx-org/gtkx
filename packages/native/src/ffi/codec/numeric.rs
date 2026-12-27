@@ -224,13 +224,18 @@ macro_rules! impl_numeric_codecs {
 }
 
 fn coerce_number(value: Unknown<'_>, label: &str) -> anyhow::Result<f64> {
-    match value.get_type()? {
-        ValueType::Number => Ok(value::read_napi::<f64>(value)?),
-        other => bail!(
+    let mut number = 0.0;
+    // SAFETY: `number` is a valid slot for the value N-API reports.
+    let status =
+        unsafe { sys::napi_get_value_double(value.value().env, value.raw(), &raw mut number) };
+    if status == sys::Status::napi_number_expected {
+        bail!(
             "Expected a Number for {label}, got {}",
-            value::type_description(other)
-        ),
+            value::type_description(value.get_type()?)
+        );
     }
+    check_status!(status, "Failed to read a number")?;
+    Ok(number)
 }
 
 impl IntegerCodec {

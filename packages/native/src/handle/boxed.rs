@@ -46,7 +46,7 @@ impl Drop for Boxed {
 }
 
 impl Boxed {
-    pub(crate) const SIZE_HINT: usize = 256;
+    pub(crate) const SIZE_HINT: i64 = 256;
 
     pub fn from_glib_full(type_: glib::Type, ptr: *mut c_void) -> Self {
         Self {
@@ -133,5 +133,12 @@ impl Boxed {
     #[must_use]
     pub fn type_(&self) -> Option<glib::Type> {
         self.type_
+    }
+
+    /// Whether the value is a `GValue`, which can hold references to other instances.
+    pub(super) fn is_gvalue(&self) -> bool {
+        self.type_.is_some_and(|type_| {
+            type_.into_glib() == unsafe { glib::gobject_ffi::g_value_get_type() }
+        })
     }
 }

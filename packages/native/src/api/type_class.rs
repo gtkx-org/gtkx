@@ -6,6 +6,7 @@ use napi_derive::napi;
 use crate::api::vtable::query_type;
 use crate::api::{native_result, type_from_bigint};
 use crate::handle::Handle;
+use crate::value::External;
 
 pub(crate) fn validate_class_type(type_: glib::Type, label: &str) -> anyhow::Result<()> {
     let is_classed = unsafe {
@@ -114,5 +115,5 @@ pub fn get_type_class(
     )?;
     let size_hint = handle.size_hint();
 
-    Ok(External::new_with_size_hint(handle, size_hint))
+    Ok(External::with_size_hint(handle, size_hint))
 }

@@ -8,6 +8,7 @@ use napi_derive::napi;
 use crate::api::native_result;
 use crate::handle::Handle;
 use crate::host::panic_handler::guard_ffi_boundary;
+use crate::value::External;
 
 #[derive(Default)]
 struct Dependents(RefCell<Vec<glib::WeakRef<glib::Object>>>);

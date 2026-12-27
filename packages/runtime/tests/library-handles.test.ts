@@ -1,8 +1,10 @@
-import { t } from "@gtkx/runtime/internal";
+import type * as native from "@gtkx/native";
+import { alloc, isNativeHandleAlive, t } from "@gtkx/runtime/internal";
 import { execFile } from "node:child_process";
-import { mkdtempDisposableSync, symlinkSync } from "node:fs";
+import { copyFileSync, mkdtempDisposableSync, symlinkSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, test } from "vitest";
@@ -10,6 +12,18 @@ import { expect, test } from "vitest";
 const run = promisify(execFile);
 const fixture = fileURLToPath(new URL("./fixtures/library-handles.ts", import.meta.url));
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+
+test("a handle of another native addon is refused", () => {
+    const require = createRequire(import.meta.url);
+    using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-addon-"));
+    const copy = join(directory.path, "copy.node");
+    const packageDirectory = dirname(require.resolve("@gtkx/native/package.json"));
+    copyFileSync(join(packageDirectory, `native.linux-${process.arch}-gnu.node`), copy);
+    const addon = require(copy) as typeof native;
+
+    expect(isNativeHandleAlive(alloc(16))).toBe(true);
+    expect(() => isNativeHandleAlive(addon.alloc(16))).toThrow();
+});
 
 test("bound symbols use the first loadable candidate without searching later libraries", () => {
     const clock = t.bind("libgtkx-missing.so,libglib-2.0.so.0", "g_get_monotonic_time", [], t.bigint64);

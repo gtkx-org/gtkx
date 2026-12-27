@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::handle::Handle;
-use crate::value::wrapper;
+use crate::value::{External, wrapper};
 
 /// Records a signal handler connected through the handle's `GObject` wrapper, so the handler is
 /// disconnected once that wrapper is garbage collected, before the object is released.

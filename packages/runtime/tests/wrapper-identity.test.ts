@@ -1,6 +1,6 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
-import { getHandle, t } from "@gtkx/runtime/internal";
+import { getHandle, t, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 type LabeledObject = GObject.Object & { label?: string };
@@ -36,6 +36,36 @@ function createLabeledObjects(): Set<number> {
     return addresses;
 }
 
+const sortStore = t.bind(
+    "libgio-2.0.so.0",
+    "g_list_store_sort",
+    [t.object(), t.callback([t.object(), t.object(), t.buffer], t.int32, { hasUserData: true, userDataIndex: 2 })],
+    t.void,
+);
+
+const appendItem = t.bind("libgio-2.0.so.0", "g_list_store_append", [t.object(), t.object()], t.void);
+
+/** Creates a labeled list of three actions and returns its handle, which does not keep its wrapper. */
+function createListHandle() {
+    const list: LabeledObject & Gio.ListStore = Gio.ListStore.new(Gio.SimpleAction);
+    list.label = "created";
+
+    for (const name of ["first", "second", "third"]) {
+        list.append(Gio.SimpleAction.new(name, null));
+    }
+
+    return getHandle(list);
+}
+
+/** Labels the wrapper with which the object of `handle` comes back from a store that holds it only meanwhile. */
+function labelThroughStore(handle: ReturnType<typeof getHandle>): void {
+    const holder = Gio.ListStore.new(GObject.Object);
+    appendItem(getHandle(holder), handle);
+    const object = holder.getItem(0) as LabeledObject;
+    object.label = "labeled";
+    holder.removeAll();
+}
+
 async function createObjectAt(addresses: Set<number>): Promise<LabeledObject | undefined> {
     const created: LabeledObject[] = [];
 
@@ -67,6 +97,42 @@ test("an object created where a finalized one lived gets a new wrapper", async (
 
     expect(reused).toBeDefined();
     expect(reused?.label).toBeUndefined();
+});
+
+test("a wrapper JavaScript no longer references keeps its state until a call on its object returns", () => {
+    const handle = createListHandle();
+    const labels = new Set<string | undefined>();
+
+    sortStore(handle, () => {
+        globalThis.gc?.();
+        labels.add((wrapHandle(handle) as LabeledObject).label);
+
+        return 0;
+    });
+
+    expect([...labels]).toEqual(["created"]);
+});
+
+test("a wrapper created during a call on its object keeps its state until the call returns", async () => {
+    const handle = createListHandle();
+    await settle();
+    globalThis.gc?.();
+    const labels = new Set<string | undefined>();
+    let isLabeled = false;
+
+    sortStore(handle, () => {
+        if (isLabeled) {
+            globalThis.gc?.();
+            labels.add((wrapHandle(handle) as LabeledObject).label);
+        } else {
+            labelThroughStore(handle);
+            isLabeled = true;
+        }
+
+        return 0;
+    });
+
+    expect([...labels]).toEqual(["labeled"]);
 });
 
 test("the class of an object whose type no GIR describes is named after its GType", () => {

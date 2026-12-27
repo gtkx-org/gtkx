@@ -12,8 +12,8 @@ use glib::gobject_ffi;
 use glib::prelude::StaticType as _;
 use glib::translate::IntoGlib as _;
 use napi::bindgen_prelude::{
-    Either, External, Function, JsObjectValue, JsRangeError, JsTypeError, JsValue,
-    JsValuesTupleIntoVec, Null, Object, ToNapiValue as _, Unknown,
+    Either, Function, JsObjectValue, JsRangeError, JsTypeError, JsValue, JsValuesTupleIntoVec,
+    Null, Object, ToNapiValue as _, Unknown,
 };
 use napi::{Env, Property, PropertyAttributes, Status, ValueType};
 use napi_derive::napi;
@@ -32,7 +32,7 @@ use crate::host::error_reporter::ReportErr;
 use crate::host::node_env;
 use crate::host::panic_handler::guard_ffi_boundary;
 use crate::host::release_queue::{self, Owner};
-use crate::value::{self, ClosureHandle};
+use crate::value::{self, ClosureHandle, External};
 
 #[napi(object, object_from_js = false)]
 pub struct DecodedCallback {
