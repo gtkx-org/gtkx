@@ -194,7 +194,7 @@ export {
     type NativeHandle,
 } from "./native-lifetime.js";
 export { initializeWrapper } from "./wrapper-brand.js";
-export { onTerminationSignal } from "./exit-hook.js";
+export { getSignalHandlerCount, onTerminationSignal, TERMINATION_SIGNALS } from "./exit-hook.js";
 export { requestRelaunch, setRelaunchHandler } from "./relaunch.js";
 export { keepAlive } from "./keep-alive.js";
 export {

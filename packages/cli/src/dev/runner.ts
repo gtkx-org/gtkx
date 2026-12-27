@@ -70,7 +70,8 @@ type DevRunnerDeps = {
     /** When the runner began to read the project, in milliseconds since the epoch. */
     startedAt: number;
     hasStoreChanged(): boolean;
-    installShutdownHandlers(onSignal: () => void | Promise<void>): void;
+    installShutdownHandlers(onSignal: (signal: NodeJS.Signals) => void): void;
+    hasApplicationSignalHandler(signal: NodeJS.Signals): boolean;
     quitDefaultApplication(): void;
     performRefresh: () => void;
     isRefreshBoundary(module: Record<string, unknown>): boolean;
@@ -85,6 +86,7 @@ type DevRunnerDeps = {
     log(message: string): void;
     announceStarted(): void;
     announceRelaunch(args: string[]): void;
+    announceSignalHandled(): void;
     exit(code: number): never;
     exitWhenIdle(code: number): void;
     restart(): Promise<never>;
@@ -102,7 +104,7 @@ type ShutdownController = {
     isShuttingDown: () => boolean;
     isRestarting: () => boolean;
     beginRestart: () => void;
-    shutdown: (requestQuit: () => void | Promise<void>) => Promise<void>;
+    shutdown: (requestQuit: () => void) => Promise<void>;
 };
 
 type TrackedModules = {
@@ -687,6 +689,16 @@ const createShutdownController = (
 ): ShutdownController => {
     let isShuttingDown = false;
     let isRestarting = false;
+    let closing: Promise<void> | undefined;
+
+    const close = async (requestQuit: () => void): Promise<void> => {
+        logger.silenceErrors();
+        requestQuit();
+        deps.stopMcpClient();
+        deps.disconnectDevTools();
+        await loader.close();
+        await server.close();
+    };
 
     return {
         isShuttingDown: () => isShuttingDown,
@@ -695,18 +707,11 @@ const createShutdownController = (
             isRestarting = true;
             logger.silenceErrors();
         },
-        shutdown: async (requestQuit: () => void | Promise<void>): Promise<void> => {
-            if (isShuttingDown) {
-                return;
-            }
-
+        shutdown: (requestQuit) => {
             isShuttingDown = true;
-            logger.silenceErrors();
-            await requestQuit();
-            deps.stopMcpClient();
-            deps.disconnectDevTools();
-            await loader.close();
-            await server.close();
+            closing ??= close(requestQuit);
+
+            return closing;
         },
     };
 };
@@ -951,21 +956,9 @@ const reportMissedSaves = ({ server: { watcher }, deps: { startedAt } }: DevSess
     }
 };
 
-const onShutdownSignal =
-    (session: DevSession): (() => Promise<void>) =>
-    async () => {
-        if (session.controller.isShuttingDown()) {
-            return;
-        }
-
-        await session.controller.shutdown(() => {
-            session.deps.quitDefaultApplication();
-        });
-    };
-
-const closeSession = async (session: DevSession): Promise<boolean> => {
+const closeSession = async (session: DevSession, requestQuit = (): void => undefined): Promise<boolean> => {
     try {
-        await session.controller.shutdown((): void => undefined);
+        await session.controller.shutdown(requestQuit);
     } catch (error_) {
         error("Error closing server:", error_);
 
@@ -984,6 +977,31 @@ const stopWithApplicationStatus = async (session: DevSession): Promise<void> => 
 
     session.deps.exitWhenIdle(applicationExitCode());
 };
+
+const stopForSignal = async (session: DevSession): Promise<void> => {
+    const isClosed = await closeSession(session, () => {
+        session.deps.quitDefaultApplication();
+    });
+    session.deps.exit(isClosed ? 0 : 1);
+};
+
+/** Stops the runner. If the running application listens for the signal itself, waits until the application quits. */
+const onShutdownSignal =
+    (session: DevSession): ((signal: NodeJS.Signals) => void) =>
+    (signal) => {
+        const { deps } = session;
+
+        if (deps.getApplicationRegistrationState() !== "primary" || !deps.hasApplicationSignalHandler(signal)) {
+            void stopForSignal(session);
+
+            return;
+        }
+
+        deps.announceSignalHandled();
+        deps.watchApplicationShutdown(() => {
+            void stopWithApplicationStatus(session);
+        });
+    };
 
 const isSessionInactive = (session: DevSession): boolean => {
     if (session.controller.isShuttingDown() || session.controller.isRestarting()) {

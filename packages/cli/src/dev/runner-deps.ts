@@ -2,8 +2,8 @@ import type { ConfigLoader } from "@gtkx/config";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { onExit } from "@gtkx/runtime";
-import { setRelaunchHandler } from "@gtkx/runtime/internal";
-import { error, info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
+import { getSignalHandlerCount, setRelaunchHandler, TERMINATION_SIGNALS } from "@gtkx/runtime/internal";
+import { error, info, isRecord, warn } from "@gtkx/utils";
 import { watch } from "chokidar";
 import { openSync, readFileSync, statSync, watch as watchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -29,6 +29,7 @@ import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
 import {
     announceDevRunnerFailed,
     announceDevRunnerRelaunch,
+    announceDevRunnerSignalHandled,
     announceDevRunnerStarted,
     requestDevRunnerRestart,
 } from "./bootstrap.js";
@@ -362,8 +363,12 @@ const defaultDevRunnerDeps = (
     hasStoreChanged: options.hasStoreChanged,
     installShutdownHandlers: (onSignal) => {
         options.startupSignals[Symbol.dispose]();
-        installGracefulShutdown({ onSignal });
+
+        for (const signal of TERMINATION_SIGNALS) {
+            process.on(signal, onSignal);
+        }
     },
+    hasApplicationSignalHandler: (signal) => getSignalHandlerCount(signal) > 1,
     quitDefaultApplication: () => {
         const application = Gio.Application.getDefault();
 
@@ -384,6 +389,7 @@ const defaultDevRunnerDeps = (
     log: info,
     announceStarted: announceDevRunnerStarted,
     announceRelaunch: announceDevRunnerRelaunch,
+    announceSignalHandled: announceDevRunnerSignalHandled,
     exit: (code: number): never => process.exit(code),
     exitWhenIdle: createExitWhenIdle(),
     restart: requestDevRunnerRestart,

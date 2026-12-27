@@ -20,6 +20,7 @@ import {
     DEV_RUNNER_FAILED,
     DEV_RUNNER_READY,
     DEV_RUNNER_RESTART,
+    DEV_RUNNER_SIGNAL_HANDLED,
     DEV_RUNNER_STARTED,
     type DevRunnerBootstrap,
     isDevRunnerRelaunch,
@@ -532,10 +533,20 @@ const shutdownOnSignal = async (state: SupervisorState, signal: NodeJS.Signals):
     const child = state.child;
 
     if (child !== null) {
+        const forceKill = setTimeout(() => child.kill("SIGKILL"), FORCE_KILL_TIMEOUT_MS);
+        child.on("message", (message: unknown) => {
+            if (message === DEV_RUNNER_SIGNAL_HANDLED) {
+                clearTimeout(forceKill);
+                info(
+                    `Application handles ${signal} itself - waiting for it to quit. Press Ctrl+C again to end it now.`,
+                );
+            }
+        });
         await new Promise<void>((resolve) => {
             child.once("exit", resolve);
             child.kill(signal);
         });
+        clearTimeout(forceKill);
     }
 
     await closed;
@@ -549,7 +560,7 @@ const installShutdown = (state: SupervisorState): (() => void) => {
             return shutdownOnSignal(state, signal);
         },
         onForce: () => state.child?.kill("SIGKILL"),
-        forceKillAfterMs: FORCE_KILL_TIMEOUT_MS,
+        forceKillAfterMs: 0,
         exitCode: (signal, graceful) => state.capturedChildExit ?? (graceful ? 0 : exitCodeForSignal(signal)),
     });
 };
@@ -603,16 +614,9 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     };
 
     const stop = (): void => {
-        const timer = setTimeout(() => state.child?.kill("SIGKILL"), FORCE_KILL_TIMEOUT_MS);
         void shutdownOnSignal(state, "SIGTERM").then(
-            () => {
-                clearTimeout(timer);
-                completion.resolve(state.capturedChildExit ?? 0);
-            },
-            (error: unknown) => {
-                clearTimeout(timer);
-                completion.reject(error);
-            },
+            () => completion.resolve(state.capturedChildExit ?? 0),
+            completion.reject,
         );
     };
     options.signal?.throwIfAborted();

@@ -18,8 +18,9 @@ const getSignalExitListenerCount = (): number => {
     return emitters.reduce((total, emitter) => total + (emitter?.count ?? 0), 0);
 };
 
-const isSoleHandler = (signal: NodeJS.Signals): boolean =>
-    process.listenerCount(signal) === 1 + getSignalExitListenerCount();
+/** Returns how many listeners handle `signal` besides GTKX's own. Listeners of the `signal-exit` package do not count. */
+const getSignalHandlerCount = (signal: NodeJS.Signals): number =>
+    process.listenerCount(signal) - 1 - getSignalExitListenerCount();
 
 const endWithSignal = async (signal: NodeJS.Signals): Promise<void> => {
     await Promise.all(terminationCallbacks.map((callback) => callback()));
@@ -31,7 +32,7 @@ const endWithSignal = async (signal: NodeJS.Signals): Promise<void> => {
 };
 
 const quitOnSignal = (signal: NodeJS.Signals): void => {
-    if (isSoleHandler(signal)) {
+    if (getSignalHandlerCount(signal) === 0) {
         void endWithSignal(signal);
     }
 };
@@ -53,4 +54,4 @@ for (const signal of TERMINATION_SIGNALS) {
     process.on(signal, quitOnSignal);
 }
 
-export { onTerminationSignal };
+export { getSignalHandlerCount, onTerminationSignal, TERMINATION_SIGNALS };

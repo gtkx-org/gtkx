@@ -167,6 +167,53 @@ const crashingApplicationSource = (handle: string): string =>
         </AdwApplication>
     );`;
 
+/** An app that handles `signal` itself: its listener logs that it is done after `delayMs`, then runs `end`. */
+const signalHandlingApplicationSource = (
+    logPath: string,
+    { signal, delayMs = 200, end = "quit();" }: { signal: NodeJS.Signals; delayMs?: number; end?: string },
+): string =>
+    `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+    import { createRoot, quit } from "@gtkx/react";
+    import { appendFileSync } from "node:fs";
+    import { appendFile } from "node:fs/promises";
+    import { setTimeout } from "node:timers/promises";
+    import { useEffect } from "react";
+    const signal = ${JSON.stringify(signal)};
+    const handleSignal = async () => {
+        await setTimeout(${String(delayMs)});
+        appendFileSync(${JSON.stringify(logPath)}, "listener done\\n");
+        ${end}
+    };
+    process.on(signal, handleSignal);
+    const save = async () => {
+        await setTimeout(100);
+        await appendFile(${JSON.stringify(logPath)}, "saved\\n");
+    };
+    const Content = () => {
+        useEffect(() => {
+            appendFileSync(${JSON.stringify(logPath)}, "shown\\n");
+            return () => void save();
+        }, []);
+        return null;
+    };
+    createRoot().render(
+        <AdwApplication applicationId="org.gtkx.example">
+            <AdwApplicationWindow><Content /></AdwApplicationWindow>
+        </AdwApplication>
+    );`;
+
+const startSignalHandlingApplication = (
+    project: ReturnType<typeof createProject>,
+    options: Parameters<typeof signalHandlingApplicationSource>[1],
+) => {
+    const logPath = join(project.root, "signal.log");
+    linkWorkspaceBindings(project.root);
+    project.write("signal.log", "");
+    project.write("src/index.tsx", signalHandlingApplicationSource(logPath, options));
+
+    return { ...startCommand(project.root, "dev", "--headless"), logPath };
+};
+
 const loggedLines = (logPath: string): string[] =>
     readFileSync(logPath, "utf8")
         .split("\n")
@@ -232,6 +279,54 @@ describe("development process shutdown", () => {
             expect(running.child.kill(signal)).toBe(true);
             expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
             expect(loggedLines(logPath).filter((line) => line.endsWith("cleanup"))).toEqual(ALL_CLEANUPS);
+        } finally {
+            await running.stop(undefined);
+        }
+    });
+
+    it.each([
+        { signal: "SIGTERM", delayMs: 200 },
+        { signal: "SIGINT", delayMs: 5500 },
+    ] as const)(
+        "waits for the application's own $signal listener and the work that cleanups start",
+        async ({ signal, delayMs }) => {
+            using project = createProject();
+            const running = startSignalHandlingApplication(project, { signal, delayMs });
+            await running.waitForFile(running.logPath);
+            expect(running.child.kill(signal)).toBe(true);
+            expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+            expect(loggedLines(running.logPath)).toEqual(["shown", "listener done", "saved"]);
+        },
+    );
+
+    it("stops when the application removes its own listener and sends the signal again", async () => {
+        using project = createProject();
+        const running = startSignalHandlingApplication(project, {
+            signal: "SIGINT",
+            end: "process.off(signal, handleSignal); process.kill(process.pid, signal);",
+        });
+        await running.waitForFile(running.logPath);
+        expect(running.child.kill("SIGINT")).toBe(true);
+        expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+    });
+
+    it("ends at a second signal while the application's own listener does not quit", async () => {
+        using project = createProject();
+        const running = startSignalHandlingApplication(project, { signal: "SIGINT", delayMs: 600, end: "" });
+        await running.waitForFile(running.logPath);
+        expect(running.child.kill("SIGINT")).toBe(true);
+        await expect.poll(() => loggedLines(running.logPath)).toContain("listener done");
+        expect(running.child.kill("SIGINT")).toBe(true);
+        expect(await running.waitForExit()).toEqual({ code: 130, signal: null });
+    });
+
+    it("waits for the application's own SIGTERM listener before a restart", async () => {
+        using project = createProject();
+        const running = startSignalHandlingApplication(project, { signal: "SIGTERM" });
+        try {
+            await running.waitForFile(running.logPath);
+            project.write("gtkx.config.ts", `${readFileSync(join(project.root, "gtkx.config.ts"), "utf8")}\n`);
+            await expect.poll(() => loggedLines(running.logPath)).toEqual(["shown", "listener done", "saved", "shown"]);
         } finally {
             await running.stop(undefined);
         }
