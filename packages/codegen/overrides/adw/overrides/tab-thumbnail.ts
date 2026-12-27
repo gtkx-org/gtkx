@@ -1,12 +1,22 @@
 import { TYPE_INVALID, typeFromName } from "@gtkx/runtime";
-import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
-import { ConnectFlags } from "@gtkx/gi/gobject";
+import { deferFinalization, getHandle, getObjectProperty, initializeWrapper } from "@gtkx/runtime/internal";
 import { Picture } from "@gtkx/gi/gtk";
+import { TabPage } from "../adw.js";
 
-/* TODO: libadwaita 1.9 leaves the live image of a page on the picture of its tab thumbnail after the thumbnail is
- * destroyed, so a picture that JavaScript still references goes on following the page. Take the image off the picture
- * when the thumbnail is destroyed. Remove once a libadwaita release that GTKX requires stops the image with its page.
+/* TODO: libadwaita 1.9 leaves the live image of a page on its tab thumbnail following the page after the page is gone,
+ * when the container of the page's content goes and whenever the image is drawn. Keep the page as long as JavaScript
+ * keeps its container or its image. Remove once a libadwaita release that GTKX requires stops the image with its page.
  */
+Object.defineProperty(TabPage.prototype, initializeWrapper, {
+    value: function (this: TabPage): void {
+        const container = this.getChild().getParent();
+
+        if (container !== null) {
+            deferFinalization(getHandle(this), getHandle(container));
+        }
+    },
+});
+
 Object.defineProperty(Picture.prototype, initializeWrapper, {
     value: function (this: Picture): void {
         const type = typeFromName("AdwTabThumbnail");
@@ -16,15 +26,11 @@ Object.defineProperty(Picture.prototype, initializeWrapper, {
             return;
         }
 
-        connectNativeSignal(
-            thumbnail,
-            "destroy",
-            () => {
-                if (isNativeHandleAlive(getHandle(this))) {
-                    this.setPaintable(null);
-                }
-            },
-            ConnectFlags.DEFAULT,
-        );
+        const page = getObjectProperty(thumbnail, "page");
+        const image = this.getPaintable();
+
+        if (page instanceof TabPage && image !== null) {
+            deferFinalization(getHandle(page), getHandle(image));
+        }
     },
 });

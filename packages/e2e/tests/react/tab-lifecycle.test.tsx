@@ -5,7 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { AdwTabBar, AdwTabOverview, AdwTabPage, AdwTabView, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkApplication, GtkApplicationWindow, GtkBox, GtkEntry } from "@gtkx/jsx/gtk";
 import { createPortal, createRoot, rootElement, useSignal } from "@gtkx/react";
-import { isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
+import { getObjectProperty, isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -52,14 +52,27 @@ const collectUntilReleased = async (reference: WeakRef<object>): Promise<void> =
     await settle();
 };
 
-const thumbnailWitness = (picture: Gtk.Picture): NativeHandle => {
-    const thumbnail = picture.getAncestor(GObject.typeFromName("AdwTabThumbnail"));
+type ThumbnailPick = (picture: Gtk.Picture, page: Adw.TabPage) => object | null;
 
-    if (thumbnail === null) {
-        throw new Error("Expected the picture of a tab thumbnail");
-    }
+/** Holds what `pick` returns for the thumbnail of the page titled "Kept", and witnesses each page with a thumbnail. */
+const holdFromThumbnails = (pick: ThumbnailPick): { held: (object | null)[]; pages: NativeHandle[] } => {
+    const held: (object | null)[] = [];
+    const pages = screen.getAllByRole(Gtk.AccessibleRole.IMG, { hidden: true }).flatMap((picture) => {
+        const thumbnail = picture.getAncestor(GObject.typeFromName("AdwTabThumbnail"));
+        const page = thumbnail === null ? null : getObjectProperty(thumbnail, "page");
 
-    return finalizationWitness(thumbnail);
+        if (!(picture instanceof Gtk.Picture) || !(page instanceof Adw.TabPage)) {
+            return [];
+        }
+
+        if (page.getTitle() === "Kept") {
+            held.push(pick(picture, page));
+        }
+
+        return [finalizationWitness(page)];
+    });
+
+    return { held, pages };
 };
 
 const TitledPages = ({ titles }: { titles: string[] }) =>
@@ -380,34 +393,35 @@ describe("native tab lifecycle", () => {
         }
     });
 
-    it("clears the pictures of a removed tab overview that are still referenced", async () => {
-        const view = createRef<Adw.TabView>();
-        const App = ({ showOverview }: { showOverview: boolean }) => (
-            <GtkBox>
-                {showOverview && (
-                    <AdwTabOverview view={view.current} open>
-                        <GtkBox />
-                    </AdwTabOverview>
-                )}
-                <AdwTabView ref={view}>
-                    <TitledPages titles={["One", "Two"]} />
-                </AdwTabView>
-            </GtkBox>
-        );
-        const { rerender } = await render(<App showOverview={false} />);
-        await rerender(<App showOverview />);
-        const pictures = screen
-            .getAllByRole(Gtk.AccessibleRole.IMG, { hidden: true })
-            .filter((widget) => widget instanceof Gtk.Picture);
-        const thumbnails = pictures.map(thumbnailWitness);
-        expect(pictures).toHaveLength(2);
+    it.each<{ kept: string; pick: ThumbnailPick }>([
+        { kept: "image", pick: (picture) => picture.getPaintable() },
+        { kept: "picture", pick: (picture) => picture },
+        { kept: "container", pick: (_picture, page) => page.getChild().getParent() },
+    ])("keeps a page that left with its tab overview as long as its $kept", async ({ pick }) => {
+        const Documents = () => {
+            const [view, setView] = useState<Adw.TabView | null>(null);
 
-        await rerender(<App showOverview={false} />);
-        await gcUntil(() => !thumbnails.some(isNativeHandleAlive));
+            return (
+                <AdwTabOverview view={view} open={view !== null}>
+                    <AdwTabView ref={setView}>
+                        <TitledPages titles={["Kept", "Dropped"]} />
+                    </AdwTabView>
+                </AdwTabOverview>
+            );
+        };
+        const { rerender } = await render(<Documents />);
+        const { held, pages } = holdFromThumbnails(pick);
+        const countKept = (): number => pages.filter(isNativeHandleAlive).length;
+        expect(countKept()).toBe(2);
 
-        for (const picture of pictures) {
-            expect(picture.getPaintable()).toBeNull();
-        }
+        await rerender(<GtkBox />);
+        await gcUntil(() => countKept() < 2);
+        await gcUntil(() => countKept() === 0, 10);
+        expect(countKept()).toBe(1);
+
+        held.length = 0;
+        await gcUntil(() => countKept() === 0);
+        expect(countKept()).toBe(0);
     });
 
     it("reorders JSX tabs within pin groups while retaining a transferred tab's position", async () => {
