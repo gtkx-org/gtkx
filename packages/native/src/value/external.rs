@@ -1,6 +1,7 @@
 use std::any::{TypeId, type_name};
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::mem::MaybeUninit;
 use std::ops::Deref;
 
 use napi::bindgen_prelude::*;
@@ -36,15 +37,17 @@ impl<T: 'static> External<T> {
 
     /// Reads the external `value` holds, or `None` when it holds another kind of value.
     pub fn find(value: Unknown<'_>) -> Result<Option<&Self>> {
-        let mut payload = std::ptr::null_mut();
+        let mut payload = MaybeUninit::<*mut c_void>::uninit();
         // SAFETY: `payload` is a valid slot for the pointer N-API reports.
         let status = unsafe {
-            sys::napi_get_value_external(value.value().env, value.raw(), &raw mut payload)
+            sys::napi_get_value_external(value.value().env, value.raw(), payload.as_mut_ptr())
         };
         if status == sys::Status::napi_invalid_arg {
             return Ok(None);
         }
         check_status!(status, "Failed to get external value")?;
+        // SAFETY: N-API wrote the payload before it reported success.
+        let payload = unsafe { payload.assume_init() };
         if PAYLOADS.with_borrow(|payloads| payloads.get(&payload) != Some(&TypeId::of::<T>())) {
             return Err(Self::mismatch());
         }
