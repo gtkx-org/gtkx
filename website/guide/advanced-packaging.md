@@ -199,7 +199,7 @@ npx gtkx deploy
 ```
 
 With [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), the directory of a helper that loads GTKX holds a copy
-of it of its own, about 45 MB.
+of it. The packages leave that copy out, and the helper loads the app's.
 
 <span id="files-outside-the-prefix"></span>List the whole directory in
 [`extraFiles`](/reference/@gtkx/config/index/type-aliases/DeployOptions#extrafiles), so a helper build that adds or

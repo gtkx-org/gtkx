@@ -287,10 +287,14 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
 };
 
 /**
- * Deploys an app with a helper command that `gtkx build --out` wrote, so that each carries a copy of Glitter. The RPM
- * package also holds the helper outside its prefix, and the helper brings a library of its own.
+ * Deploys an app with a helper command that `gtkx build --out` wrote, so that each is built with a copy of Glitter. The
+ * RPM package also holds the helper outside its prefix, and the helper brings a library of its own.
+ *
+ * @param glitterLibraries - The libraries that only the helper's copy of Glitter has.
  */
-const deployHelperCommand = async (): Promise<{ root: string; build: string; output: string }> => {
+const deployHelperCommand = async (
+    glitterLibraries: string[] = [],
+): Promise<{ root: string; build: string; output: string }> => {
     const project = createHelperProject(
         { libraries: ["GtkSource-5"], glitter: true },
         {
@@ -300,8 +304,18 @@ const deployHelperCommand = async (): Promise<{ root: string; build: string; out
         },
     );
     linkWorkspaceBindings(project.root);
+    project.write(
+        "src/report.ts",
+        `import { readFileSync } from "node:fs";
+        import * as GLib from "@gtkx/gi/glib";
+        GLib.getMonotonicTime();
+        process.stdout.write(readFileSync("/proc/self/maps", "utf8"));`,
+    );
     await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
     compileLinked(join(project.root, "dist-report"), "libstudio-report.so.1", ["libstudio-usb.so.1"]);
+    for (const library of glitterLibraries) {
+        compileLinked(join(project.root, "dist-report/glitter/lib"), library, []);
+    }
     const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
 
     return { root: project.root, build: join(project.root, "build", process.arch), output };
@@ -339,7 +353,7 @@ const deployHelpers = async (
             .toSorted()
             .flatMap((path) => {
                 const file = join(packaged, path);
-                const info = statSync(file).isFile() ? readOptionalElfInfo(file) : null;
+                const info = existsSync(file) && statSync(file).isFile() ? readOptionalElfInfo(file) : null;
 
                 return info === null ? [] : [[path, info.machine]];
             });
@@ -1330,8 +1344,51 @@ describe("gtkx deploy", () => {
         expect(requests).toHaveLength(2);
     });
 
+    it("holds Glitter once for an app and its helper command, which loads the app's copy", async () => {
+        const { build } = await deployHelperCommand();
+        const { contents } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as {
+            contents: { src?: string; dst: string; type?: string }[];
+        };
+        const { stdout } = await promisify(execFile)(join(build, "stage/lib/cli-example/node"), [
+            join(build, "stage/lib/cli-example-report/bundle.mjs"),
+        ]);
+        const loaded = stdout.match(/\/.*\/libgtk-4\.so\.1$/m)?.[0];
+
+        expect(loaded).toBe(realpathSync(join(build, "stage/lib/cli-example/glitter/lib/libgtk-4.so.1")));
+        expect(
+            contents.filter(({ dst, type }) => type !== "dir" && /\/cli-example-(?:audit|report)\/glitter\//.test(dst)),
+        ).toEqual([
+            {
+                src: "../../cli-example/glitter/glitter.node",
+                dst: "/usr/lib/cli-example-report/glitter/glitter.node",
+                type: "symlink",
+            },
+            {
+                src: "../../../usr/lib/cli-example/glitter/glitter.node",
+                dst: "/opt/cli-example-audit/glitter/glitter.node",
+                type: "symlink",
+            },
+        ]);
+    });
+
+    it("keeps the app's own copy of Glitter where a helper command's is installed over it", async () => {
+        const project = createHelperProject(
+            { glitter: true },
+            {
+                node: { source: "host", shouldStrip: false },
+                extraFiles: { "lib/cli-example/glitter": "dist-report/glitter" },
+            },
+        );
+        linkWorkspaceBindings(project.root);
+        await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
+        const loader = join(project.root, "build", process.arch, "stage/lib/cli-example/glitter/glitter.node");
+
+        expect(statSync(loader).isFile()).toBe(true);
+    });
+
     it("requires nothing more for a helper command's own copy of Glitter", async () => {
-        const { build, output } = await deployHelperCommand();
+        const { build, output } = await deployHelperCommand(["libshumate-1.0.so.1"]);
         const { depends } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as { depends: string[] };
 
         expect(existsSync(join(build, "stage/lib/cli-example-report/glitter/lib/libgtk-4.so.1"))).toBe(true);
@@ -1340,25 +1397,30 @@ describe("gtkx deploy", () => {
         expect(output).not.toContain("lib/cli-example-report/glitter");
     });
 
-    it("names in each package's notices every copy of Glitter that it holds", async () => {
-        const { build } = await deployHelperCommand();
+    it.each([
+        { holder: "the app", glitterLibraries: [], reports: [], audits: [] },
+        {
+            holder: "the app and a helper command",
+            glitterLibraries: ["libshumate-1.0.so.1"],
+            reports: ["lib/cli-example-report/glitter/*"],
+            audits: ["/opt/cli-example-audit/glitter/*"],
+        },
+    ])("names the Glitter of $holder in each package's notices", async ({ glitterLibraries, reports, audits }) => {
+        const { build } = await deployHelperCommand(glitterLibraries);
         const copies = (notices: string) =>
             (readFileSync(join(build, "overlay", notices), "utf8").match(/^Files: .*\/glitter\/\*$/gm) ?? [])
                 .flatMap((line) => line.slice("Files: ".length).split(", "))
                 .toSorted();
-        const everywhere = ["lib/cli-example-report/glitter/*", "lib/cli-example/glitter/*"];
+        const everywhere = [...reports, "lib/cli-example/glitter/*"];
 
         expect(copies("deb/share/doc/cli-example/copyright")).toEqual(everywhere);
-        expect(copies("rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual([
-            "/opt/cli-example-audit/glitter/*",
-            ...everywhere,
-        ]);
+        expect(copies("rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual([...audits, ...everywhere]);
         expect(copies("appimage/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual(everywhere);
         expect(copies("flatpak/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual(everywhere);
     });
 
     it("leaves the GIR files and typelibs of Glitter out of a helper command's copy as out of the app's", async () => {
-        const { root, build } = await deployHelperCommand();
+        const { root, build } = await deployHelperCommand(["libshumate-1.0.so.1"]);
         const filesIn = (directory: string) => readdirSync(directory, { recursive: true, encoding: "utf8" });
         const introspection = (paths: string[]) => paths.filter((path) => /\.(?:gir|typelib)$/.test(path));
         const { contents } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as {
@@ -1367,7 +1429,7 @@ describe("gtkx deploy", () => {
 
         expect(introspection(filesIn(join(root, "dist-report")))).not.toEqual([]);
         expect(filesIn(join(build, "stage/lib/cli-example-report/glitter")).toSorted()).toEqual(
-            filesIn(join(build, "stage/lib/cli-example/glitter")).toSorted(),
+            [...filesIn(join(build, "stage/lib/cli-example/glitter")), "lib/libshumate-1.0.so.1"].toSorted(),
         );
         expect(introspection(contents.map((content) => content.dst))).toEqual([]);
     });
@@ -1380,7 +1442,7 @@ describe("gtkx deploy", () => {
         expect(binariesIn("overlay/deb/opt/cli-example-report")).toEqual(addon);
     });
 
-    it("packages a helper command's Glitter for the architecture of the package, but its own library as it is", async () => {
+    it("packages Glitter for the architecture of the package, but a helper command's own library as it is", async () => {
         const binariesIn = await deployHelpers({ v3UseGlitter: true }, (helpers) => {
             compileLinked(join(helpers, "report"), "libstudio-report.so.1", []);
             mkdirSync(join(helpers, "audit"));
@@ -1389,15 +1451,17 @@ describe("gtkx deploy", () => {
         });
 
         const app = binariesIn("stage/lib/cli-example").filter(([path]) => path !== "node");
-        const report = [...app, ["libstudio-report.so.1", readElfInfo(process.execPath).machine]];
+        const loader = ["glitter/glitter.node", ELF_MACHINES[FOREIGN_ARCH]];
+        const addon = ["gtkx.node", ELF_MACHINES[FOREIGN_ARCH]];
+        const library = ["libstudio-report.so.1", readElfInfo(process.execPath).machine];
 
         expect(app.map(([path]) => path)).toEqual(
             expect.arrayContaining(["glitter/glitter.node", "glitter/lib/libgtk-4.so.1", "gtkx.node"]),
         );
         expect(app.filter(([, machine]) => machine !== ELF_MACHINES[FOREIGN_ARCH])).toEqual([]);
-        expect(binariesIn("stage/lib/cli-example-helpers/audit")).toEqual(app);
-        expect(binariesIn("stage/lib/cli-example-helpers/report")).toEqual(report);
-        expect(binariesIn("overlay/deb/opt/cli-example-report")).toEqual(report);
+        expect(binariesIn("stage/lib/cli-example-helpers/audit")).toEqual([loader, addon]);
+        expect(binariesIn("stage/lib/cli-example-helpers/report")).toEqual([loader, addon, library]);
+        expect(binariesIn("overlay/deb/opt/cli-example-report")).toEqual([addon, library]);
     });
 
     it.each([

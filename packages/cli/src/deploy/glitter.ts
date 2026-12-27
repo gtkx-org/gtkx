@@ -1,11 +1,17 @@
 import type { Config } from "@gtkx/config";
-import { resolveGlitterDirs, resolveGlitterLibraries, resolveGlitterPackage } from "@gtkx/config/internal";
+import {
+    GLITTER_LOADER_FILENAME,
+    resolveGlitterDirs,
+    resolveGlitterLibraries,
+    resolveGlitterPackage,
+} from "@gtkx/config/internal";
 import { GLITTER_SOURCES_URL, type GlitterPackage, isPathWithin, sortStrings } from "@gtkx/utils";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import type { DeployArchName } from "./types.js";
-import { GLITTER_LOADER_PATH } from "../vite-plugins/native.js";
+import type { DeployArchName, DeployExtraFile, DeploySettings } from "./types.js";
+import { listFilesRecursive } from "../internal/list-files.js";
+import { GLITTER_DIRNAME, GLITTER_LOADER_PATH } from "../vite-plugins/native.js";
 import { downloadPlatformPackage } from "./platform-package.js";
 import { isHostArch } from "./settings/arch.js";
 
@@ -20,6 +26,7 @@ type GlitterRelease = {
     flatpakDir: string | null;
 };
 
+const PREFIX = "/usr";
 const INTROSPECTION_DIRS = ["share/gir-1.0", "lib/girepository-1.0"];
 
 const relationsSchema = z.object({ depends: z.array(z.string()), recommends: z.array(z.string()) });
@@ -78,4 +85,41 @@ const glitterCopies = (glitter: GlitterRelease[], paths: string[]): string[] =>
 const isGlitterIntrospection = (copies: string[], path: string): boolean =>
     copies.some((copy) => INTROSPECTION_DIRS.some((dir) => isPathWithin(join(copy, dir), path)));
 
-export { findGlitterCopies, type GlitterRelease, glitterCopies, isGlitterIntrospection, resolveGlitterReleases };
+/**
+ * Replaces the copy of Glitter of each helper command among `files` with a link to the loader of the app's copy, which
+ * opens the libraries beside the file that the link leads to. A copy stays when it has a file that the app's lacks, such
+ * as a library that only the helper uses.
+ */
+const shareGlitter = ({ binaryName, glitter }: DeploySettings, files: DeployExtraFile[]): DeployExtraFile[] => {
+    const appCopy = resolve(PREFIX, "lib", binaryName, GLITTER_DIRNAME);
+    const appFiles = new Set(glitter.flatMap(({ dir }) => listFilesRecursive(dir)).map(({ rel }) => rel));
+    const copies = glitterCopies(
+        glitter,
+        files.map((file) => file.destination),
+    ).filter((copy) =>
+        files.every(({ destination }) => !isPathWithin(copy, destination) || appFiles.has(relative(copy, destination))),
+    );
+
+    return files.flatMap((file) => {
+        const copy = copies.find((candidate) => isPathWithin(candidate, file.destination));
+
+        if (copy === undefined) {
+            return [file];
+        }
+
+        const installed = resolve(PREFIX, copy);
+
+        return installed !== appCopy && file.destination === join(copy, GLITTER_LOADER_FILENAME)
+            ? [{ ...file, linkTarget: join(relative(installed, appCopy), GLITTER_LOADER_FILENAME) }]
+            : [];
+    });
+};
+
+export {
+    findGlitterCopies,
+    type GlitterRelease,
+    glitterCopies,
+    isGlitterIntrospection,
+    resolveGlitterReleases,
+    shareGlitter,
+};
