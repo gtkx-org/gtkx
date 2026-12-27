@@ -214,6 +214,29 @@ const startSignalHandlingApplication = (
     return { ...startCommand(project.root, "dev", "--headless"), logPath };
 };
 
+const failingTransitionSource = (action: string): string =>
+    `import { startTransition, useEffect } from "react";
+    import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+    import { createRoot, quit } from "@gtkx/react";
+    const Content = () => {
+        useEffect(() => {
+            startTransition(${action});
+            const timer = setTimeout(quit, 1000);
+            return () => clearTimeout(timer);
+        }, []);
+        return null;
+    };
+    createRoot().render(
+        <AdwApplication applicationId="org.gtkx.example">
+            <AdwApplicationWindow><Content /></AdwApplicationWindow>
+        </AdwApplication>
+    );`;
+
+const FAILING_TRANSITIONS = [
+    ["throws", '() => { throw new Error("Saving failed"); }'],
+    ["rejects", 'async () => { throw new Error("Saving failed"); }'],
+] as const;
+
 const loggedLines = (logPath: string): string[] =>
     readFileSync(logPath, "utf8")
         .split("\n")
@@ -565,6 +588,14 @@ describe("development process shutdown", () => {
         await running.waitForFile(readyPath);
     });
 
+    it.each(FAILING_TRANSITIONS)("stops the application when a transition %s", async (_how, action) => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("src/index.tsx", failingTransitionSource(action));
+        const running = startCommand(project.root, "dev", "--headless");
+        await expect.poll(running.output).toContain("Waiting for a change");
+    });
+
     it("ends with the application's status when it quits after handling an uncaught error", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
@@ -839,6 +870,18 @@ describe("built application shutdown", () => {
         const failing = await start("error");
         expect(await failing.waitForExit()).toEqual({ code: 1, signal: null });
         expect(cleanups()).toEqual(["root cleanup", "content cleanup"]);
+    });
+
+    it.each(FAILING_TRANSITIONS)("fails when a transition %s", async (_how, action) => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("src/index.tsx", failingTransitionSource(action));
+        await invoke(["build", "--cwd", project.root]);
+        await startDisplay();
+        const running = observeChild(
+            spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { stdio: "pipe" }),
+        );
+        expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
     });
 });
 

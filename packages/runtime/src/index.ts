@@ -1,4 +1,5 @@
 import "./exit-hook.js";
+import "./report-error.js";
 import type { AnyClass } from "@gtkx/utils";
 import { installMixins as installMixinsImpl, type Mixin } from "./mixin.js";
 import { type FinishResult, type TrimmedFinish, trimFinish as trimFinishImpl } from "./promisify.js";
