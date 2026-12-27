@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { errorCode } from "@gtkx/utils";
 import { lookup } from "mrmime";
+import { ENV_MODULE, readWorkerEnv, renderEnvModule, withProcessEnv } from "./internal/worker-env.js";
 import { workerConfigPath, type WorkerSource, workerSourcesPath } from "./internal/worker-files.js";
-import { importProxyHooks, prepareImports } from "./internal/worker-imports.js";
+import { importProxyHooks, prepareModule } from "./internal/worker-imports.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
 import { stripQuery } from "./vite-plugins/strip-query.js";
 
@@ -114,7 +115,7 @@ if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
 
     registerHooks({
         resolve(specifier, context, nextResolve) {
-            if (specifier === CONFIG_MODULE) {
+            if (specifier === CONFIG_MODULE || specifier === ENV_MODULE) {
                 return { url: specifier, shortCircuit: true };
             }
 
@@ -130,6 +131,13 @@ if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
         load(url, context, nextLoad) {
             if (url === CONFIG_MODULE) {
                 return { format: "module", source: readFileSync(workerConfigPath(workerDir)), shortCircuit: true };
+            }
+
+            if (url === ENV_MODULE) {
+                const env = readWorkerEnv(workerDir);
+                const source = renderEnvModule(sources === undefined ? withProcessEnv(env) : env);
+
+                return { format: "module", source, shortCircuit: true };
             }
 
             if (!url.startsWith(FILE_PROTOCOL)) {
@@ -152,7 +160,7 @@ if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
 
             const loaded = nextLoad(url, context);
 
-            return isProjectFile ? prepareImports(url, loaded) : loaded;
+            return isProjectFile ? prepareModule(url, loaded) : loaded;
         },
     });
     registerHooks(importProxyHooks);

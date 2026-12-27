@@ -3,6 +3,7 @@ import { createRequire, type LoadFnOutput, type RegisterHooksOptions } from "nod
 import { fileURLToPath } from "node:url";
 import { type EcmaScriptModule, type ExportImportName, type ImportName, parseSync } from "oxc-parser";
 import { COMMONJS_EXPORTS, withCommonJsExports } from "./commonjs-exports.js";
+import { defineEnv } from "./worker-env.js";
 
 type ModuleImport = {
     source: string;
@@ -65,8 +66,8 @@ const namesBySource = (module: EcmaScriptModule): Map<string, Set<string>> => {
 const namespaceRequest = (source: string): string => JSON.stringify(NAMESPACE_SCHEME + source);
 
 /** Makes a module import every namespace as an export of an {@link ImportProxy}, except where it sets attributes. */
-const importNamespacesByName = (code: string, module: EcmaScriptModule): string => {
-    const edited = new MagicString(code);
+const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): void => {
+    const code = edited.original;
 
     for (const { start, end, moduleRequest, entries } of module.staticImports) {
         const hasNamespace = entries.some(({ importName, isType }) => !isType && nameFor(importName) === NAMESPACE);
@@ -105,15 +106,13 @@ const importNamespacesByName = (code: string, module: EcmaScriptModule): string 
             edited.appendLeft(end, '.then((module) => module["*"])');
         }
     }
-
-    return edited.toString();
 };
 
 /**
- * Prepares a module of the project for {@link importProxyHooks}: records the names it imports, and makes it import
- * namespaces through a proxy.
+ * Prepares a module of the project to run in a worker: records the names it imports and makes it import namespaces
+ * through a proxy, both for {@link importProxyHooks}, and defines the `import.meta.env` that it reads.
  */
-const prepareImports = (url: string, loaded: LoadFnOutput): LoadFnOutput => {
+const prepareModule = (url: string, loaded: LoadFnOutput): LoadFnOutput => {
     const { format, source } = loaded;
 
     if (source == null || (format !== "module" && format !== "module-typescript")) {
@@ -124,7 +123,11 @@ const prepareImports = (url: string, loaded: LoadFnOutput): LoadFnOutput => {
     const { module } = parseSync(url, code, { lang: format === "module" ? "js" : "ts" });
     importedNames.set(url, namesBySource(module));
 
-    return { ...loaded, source: importNamespacesByName(code, module) };
+    const edited = new MagicString(code);
+    importNamespacesByName(edited, module);
+    defineEnv(edited, module);
+
+    return { ...loaded, source: edited.toString() };
 };
 
 const reexportStatement = (name: string, source: string): string => {
@@ -218,4 +221,4 @@ const importProxyHooks: RegisterHooksOptions = {
     },
 };
 
-export { importProxyHooks, prepareImports };
+export { importProxyHooks, prepareModule };

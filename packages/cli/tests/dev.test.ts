@@ -1322,7 +1322,7 @@ describe("gtkx dev", () => {
         expect(result()).toEqual(expected);
     });
 
-    it("gives workers and forked children the main thread's configuration, translations and file imports in development, tests and production", async () => {
+    it("gives workers and forked children the main thread's configuration, environment, translations and file imports in development, tests and production", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "replies.json");
@@ -1331,6 +1331,7 @@ describe("gtkx dev", () => {
             captions: "captions of a package",
             notes: "notes",
             notesData: "data:text/plain;base64,bm90ZXM=",
+            reportUrl: "https://example.com",
         };
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
@@ -1343,6 +1344,7 @@ describe("gtkx dev", () => {
         );
         project.write("node_modules/captions/files/first.txt", files.captions);
         project.write("data/notes.txt", files.notes);
+        project.write(".env", `VITE_REPORT_URL=${files.reportUrl}\n`);
         project.write(
             "src/contents.ts",
             `import captions from "captions/first.txt?raw";
@@ -1350,7 +1352,10 @@ describe("gtkx dev", () => {
             import * as config from "virtual:gtkx-config";
             import notesData from "../data/notes.txt?inline";
             import notes from "../data/notes.txt?raw";
-            export const contents = { config: { ...config }, captions, captionsPath, notes, notesData };`,
+            const { MODE: mode, DEV: isDev, SSR: isSsr, VITE_REPORT_URL: reportUrl } = import.meta.env;
+            export const contents = {
+                config: { ...config }, captions, captionsPath, notes, notesData, mode, isDev, isSsr, reportUrl,
+            };`,
         );
         project.write(
             "src/translated.ts",
@@ -1362,13 +1367,16 @@ describe("gtkx dev", () => {
             "src/worker.ts",
             'import { parentPort } from "node:worker_threads";\nimport { contents } from "./contents.js";\nparentPort?.postMessage(contents);',
         );
-        project.write("src/child.ts", 'import { translated } from "./translated.js";\nprocess.send?.(translated);');
+        project.write(
+            "src/child.ts",
+            '#!/usr/bin/env node\nimport { translated } from "./translated.js";\nprocess.send?.({ ...translated, mode: import.meta.env.MODE });',
+        );
         project.write(
             "src/replies.ts",
             `import { type ChildProcess, fork } from "node:child_process";
             import { Worker } from "node:worker_threads";
             import { translated } from "./translated.ts";
-            const reply = (source: ChildProcess | Worker) =>
+            export const reply = (source: ChildProcess | Worker) =>
                 new Promise<unknown>((resolve, reject) => {
                     source.once("message", resolve);
                     source.once("error", reject);
@@ -1391,8 +1399,20 @@ describe("gtkx dev", () => {
         );
         project.write(
             "tests/replies.test.ts",
-            `import { expect, test } from "vitest";
-            import { replies } from "../src/replies.ts";
+            `import { Worker } from "node:worker_threads";
+            import { expect, test, vi } from "vitest";
+            import { replies, reply } from "../src/replies.ts";
+            const workerUrl = new URL("../src/worker.ts", import.meta.url);
+            test("gives a worker the variables that a test stubs", async () => {
+                vi.stubEnv("VITE_REPORT_URL", "http://localhost");
+                vi.stubEnv("DEV", false);
+                expect(await reply(new Worker(workerUrl))).toMatchObject({ reportUrl: "http://localhost", isDev: false });
+                vi.unstubAllEnvs();
+            });
+            test("gives a worker with an environment of its own the project's variables", async () => {
+                const contents = await reply(new Worker(workerUrl, { env: {} }));
+                expect(contents).toMatchObject({ mode: "test", isDev: true, reportUrl: "${files.reportUrl}" });
+            });
             test("gives workers and forked children the main thread's modules", async () => {
                 const { app, worker, child } = await replies();
                 expect(app).toMatchObject(${JSON.stringify(files)});
