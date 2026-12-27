@@ -32,6 +32,8 @@
         "./dist/native.js",
         "./src/exit-hook.ts",
         "./dist/exit-hook.js",
+        "./src/report-error.ts",
+        "./dist/report-error.js",
         "./src/index.ts",
         "./dist/index.js"
     ],
