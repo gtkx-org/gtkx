@@ -24,7 +24,10 @@ type WaylandClient = {
     bind: (interfaceName: string, version: number) => number;
     /** Allocates the ID of an object that a request creates. */
     newId: () => number;
-    /** Sends a request to an object. */
+    /**
+     * Sends a request to an object. Requests made in the same turn reach the compositor together, so that it passes an
+     * input event on with the `frame` that completes it.
+     */
     request: (objectId: number, opcode: number, args: WaylandArgument[]) => void;
     /** Calls the listener with each event the compositor sends to an object from now on. */
     listen: (objectId: number, listener: WaylandListener) => void;
@@ -74,7 +77,11 @@ const sendRequest = (state: WireState, objectId: number, opcode: number, args: W
     const header = Buffer.alloc(HEADER_SIZE);
     header.writeUInt32LE(objectId, 0);
     header.writeUInt32LE(((body.length + HEADER_SIZE) << 16) | opcode, WORD_SIZE);
+    state.socket.cork();
     state.socket.write(Buffer.concat([header, body]));
+    process.nextTick(() => {
+        state.socket.uncork();
+    });
 };
 
 /** Reads the string argument of an event that starts at the offset. */
