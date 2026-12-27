@@ -19,7 +19,7 @@ import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { renderCopyright } from "../freedesktop/copyright.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
-import { findGlitterCopies, glitterCopies, isGlitterIntrospection } from "../glitter.js";
+import { findGlitterCopies, isGlitterIntrospection, shareGlitter } from "../glitter.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { renderNotices } from "../notices/render.js";
 import { elfMachineFor } from "../settings/arch.js";
@@ -112,40 +112,24 @@ const stageExtraFile = (settings: DeploySettings, root: string, file: DeployExtr
     return copyInto(root, file.destination, source, file.mode ?? executableModeFor(source));
 };
 
-/** Lists the files of the Glitter for the architecture of the package, as the copy at `copy` holds them. */
-const glitterFiles = (settings: DeploySettings, copy: string, mode: number | null): DeployExtraFile[] =>
-    settings.glitter
-        .flatMap(({ dir }) => listFilesRecursive(dir))
-        .map(({ rel, absPath }) => ({ destination: join(copy, rel), source: absPath, mode, linkTarget: null }))
-        .filter(({ destination }) => !isGlitterIntrospection([copy], destination));
+const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] => {
+    const copy = join(libDirFor(settings), GLITTER_DIRNAME);
 
-const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] =>
-    glitterFiles(settings, join(libDirFor(settings), GLITTER_DIRNAME), null).map((file) =>
-        stageExtraFile(settings, root, file),
-    );
+    return settings.glitter
+        .flatMap(({ dir }) => listFilesRecursive(dir))
+        .map(({ rel, absPath }) => ({ rel: join(copy, rel), absPath }))
+        .filter(({ rel }) => !isGlitterIntrospection([copy], rel))
+        .map(({ rel, absPath }) => copyInto(root, rel, absPath, executableModeFor(absPath)));
+};
 
 /**
- * Replaces what `gtkx build` wrote for its own machine into the helper commands among `files` with the same for the
- * architecture of the package: `addon`, unless it is null, and Glitter. A link stays, since it leads to one of `files`.
+ * Replaces the addon that `gtkx build` wrote for its own machine into the helper commands among `files` with `addon`,
+ * the one for the architecture of the package. A link stays, since it leads to one of `files`.
  */
-const retargetHelpers = (
-    settings: DeploySettings,
-    addon: string | null,
-    files: DeployExtraFile[],
-): DeployExtraFile[] => {
-    const glitter = files
-        .filter((file) => file.linkTarget === null)
-        .flatMap(({ destination, mode }) =>
-            glitterCopies(settings.glitter, [destination]).flatMap((copy) => glitterFiles(settings, copy, mode)),
-        );
-    const latest = new Map([...files, ...glitter].map((file) => [file.destination, file]));
-
-    return [...latest.values()].map((file) =>
-        addon !== null && file.linkTarget === null && basename(file.destination) === BINDING_FILENAME
-            ? { ...file, source: addon }
-            : file,
+const retargetAddons = (addon: string, files: DeployExtraFile[]): DeployExtraFile[] =>
+    files.map((file) =>
+        file.linkTarget === null && basename(file.destination) === BINDING_FILENAME ? { ...file, source: addon } : file,
     );
-};
 
 const architectureMismatch = (settings: DeploySettings, file: StagedFile): Error =>
     new Error(
@@ -159,8 +143,9 @@ const assertStagedArchitecture = (settings: DeploySettings, staged: StagedFile[]
     const node = join(libDirFor(settings), NODE_FILENAME);
     const copies = findGlitterCopies(staged.map((file) => file.rel));
     const binaries = staged.filter(
-        ({ rel }) =>
-            rel === node || basename(rel) === BINDING_FILENAME || copies.some((copy) => isPathWithin(copy, rel)),
+        ({ rel, linkTarget }) =>
+            linkTarget === null &&
+            (rel === node || basename(rel) === BINDING_FILENAME || copies.some((copy) => isPathWithin(copy, rel))),
     );
 
     for (const file of binaries) {
@@ -237,7 +222,13 @@ const stageExtraFiles = (
     root: string,
     addon: string | null,
     files: DeployExtraFile[],
-): StagedFile[] => retargetHelpers(settings, addon, files).map((file) => stageExtraFile(settings, root, file));
+): StagedFile[] => {
+    const packaged = shareGlitter(settings, files);
+
+    return (addon === null ? packaged : retargetAddons(addon, packaged)).map((file) =>
+        stageExtraFile(settings, root, file),
+    );
+};
 
 const byRelativePath = (files: StagedFile[]): StagedFile[] => {
     const latest: Map<string, StagedFile> = new Map();

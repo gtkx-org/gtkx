@@ -8,6 +8,7 @@ import type {
     StagedFile,
 } from "../types.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
+import { shareGlitter } from "../glitter.js";
 import { BINDING_FILENAME } from "../native-addon.js";
 import { bundledNotices } from "./bundled.js";
 import { builtGlitterNotices, glitterNotices } from "./glitter.js";
@@ -34,8 +35,10 @@ const collectNotices = ({
         ...(node === null ? [] : [nodeNotices(settings, node)]),
         ...bundledNotices(`${lib}/${BUNDLE_FILENAME}`, `${lib}/${BINDING_FILENAME}`, packages),
         ...glitterNotices(settings, [
-            ...stage.map((file) => file.rel),
-            ...packageFiles.map((file) => file.destination),
+            ...stage.filter((file) => file.linkTarget === null).map((file) => file.rel),
+            ...shareGlitter(settings, packageFiles)
+                .filter((file) => file.linkTarget === null)
+                .map((file) => file.destination),
         ]),
         ...libraries,
     ];
