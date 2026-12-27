@@ -22,6 +22,8 @@ const trimLeadingSlash = (value: string): string => {
     return withoutDot.startsWith(TRAILING_SLASH) ? withoutDot.slice(1) : withoutDot;
 };
 
+const encodePath = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
+
 const readDefaultBranch = (root: string): string => {
     const head = runGit(root, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
 
@@ -41,7 +43,7 @@ const baseForRemote = (root: string, remote: string): string | null => {
         return null;
     }
 
-    const base = repository.file(readRepositoryPrefix(root), { committish: readDefaultBranch(root) });
+    const base = repository.file(encodePath(readRepositoryPrefix(root)), { committish: readDefaultBranch(root) });
 
     return base === null ? null : trimTrailingSlash(base);
 };
@@ -64,7 +66,7 @@ const urlForScreenshot = (file: string, baseUrl: string | null): string => {
         );
     }
 
-    return `${baseUrl}/${trimLeadingSlash(file)}`;
+    return `${baseUrl}/${encodePath(trimLeadingSlash(file))}`;
 };
 
 const resolveScreenshots = (request: ScreenshotRequest): DeployScreenshot[] => {
