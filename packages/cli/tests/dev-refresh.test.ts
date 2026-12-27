@@ -683,6 +683,37 @@ describe("gtkx dev refreshes", () => {
         await session.stop();
     });
 
+    it("starts the application once the font that it imports is created", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        project.write("src/home.tsx", label("Home", "family", `import family from "../data/probe.ttf?font";`));
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("Waiting for a change");
+        expect(existsSync(app.path)).toBe(false);
+        project.write("data/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+        await expect.poll(() => existsSync(app.path) && app.value("Home")()).toBe("GTKX Probe");
+        await session.stop();
+    });
+
+    it("names the missing file that a saved module imports with ?url, and loads the module once it is created", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+        project.write("src/home.tsx", label("Home", `"home"`));
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(app.path)).toBe(true);
+        await expect.poll(session.output).toContain("HMR enabled");
+        for (const [source, path] of [
+            ["./logo.png?url", "src/logo.png"],
+            ["/data/template.txt?url", "data/template.txt"],
+        ] as const) {
+            project.write("src/home.tsx", label("Home", "path", `import path from ${JSON.stringify(source)};`));
+            await expect.poll(session.output).toContain(source);
+            project.write(path, "");
+            await expect.poll(app.value("Home")).toBe(join(project.root, path));
+        }
+        await session.stop();
+    });
+
     it("restarts for a saved module that the application uses or loads while its entry is still loading", async () => {
         using project = createProject();
         const app = writeProbedApp(

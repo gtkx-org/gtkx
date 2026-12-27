@@ -9,7 +9,14 @@ import { runCliTool } from "../internal/run-cli-tool.js";
 import { sourceLanguage } from "../internal/source-imports.js";
 import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { ASSET_RE } from "./asset-extensions.js";
-import { isBareRelativeAsset, parseIconSpecifier, parseResourceSpecifier, WORKER_URL_RE } from "./asset-specifier.js";
+import {
+    isBareRelativeAsset,
+    isUrlSpecifier,
+    parseFontSpecifier,
+    parseIconSpecifier,
+    parseResourceSpecifier,
+    WORKER_URL_RE,
+} from "./asset-specifier.js";
 import { stylesheetTargets } from "./css.js";
 import { renderInitModule } from "./resource-init-module.js";
 import {
@@ -48,12 +55,10 @@ type PluginState = {
     iconOwners: Map<string, ResourceEntry>;
 };
 
+type ResolvedModuleId = { id: string; external?: boolean | "absolute" | "relative" };
+
 type ResolveContext = {
-    resolve: (
-        source: string,
-        importer?: string,
-        options?: Record<string, unknown>,
-    ) => Promise<{ id: string; external?: boolean | string } | null>;
+    resolve: (source: string, importer?: string, options?: Record<string, unknown>) => Promise<ResolvedModuleId | null>;
 };
 
 type PackageOwner = {
@@ -85,7 +90,7 @@ type RetainedIconModuleId = {
     moduleSideEffects: true;
 };
 
-type ResourceModuleId = string | RetainedIconModuleId;
+type ResourceModuleId = string | RetainedIconModuleId | ResolvedModuleId;
 
 type DerivedIconEntry = {
     iconIdentity: string;
@@ -442,6 +447,12 @@ const resolveCustomOptions = (options: Record<string, unknown> | undefined): Rec
     return isRecord(custom) ? custom : {};
 };
 
+const unresolvedImportError = (source: string): Error =>
+    Object.assign(new Error(`${JSON.stringify(source)} could not be resolved to a file`), {
+        code: "GTKX_UNRESOLVED_IMPORT",
+        specifier: source,
+    });
+
 const resolveAssetSource = async (
     ctx: ResolveContext,
     request: { assetSource: string; importer: string | undefined; options: Record<string, unknown> | undefined },
@@ -453,13 +464,7 @@ const resolveAssetSource = async (
     });
 
     if (!resolved || resolved.external) {
-        throw Object.assign(
-            new Error(`${JSON.stringify(request.assetSource)} could not be resolved to a bundled asset`),
-            {
-                code: "GTKX_UNRESOLVED_IMPORT",
-                specifier: request.assetSource,
-            },
-        );
+        throw unresolvedImportError(request.assetSource);
     }
 
     const sourcePath = stripQuery(resolved.id);
@@ -742,6 +747,17 @@ const resolveIconResourceId = async (
     return { id: virtualIconId(resolved), moduleSideEffects: true };
 };
 
+/** Resolves a `?font` or `?url` import in development, where Vite loads even one that names a missing file. */
+const resolveServedFileId = async (ctx: ResolveContext, request: ResolveRequest): Promise<ResolvedModuleId> => {
+    const resolved = await ctx.resolve(request.source, request.importer, { ...request.options, skipSelf: true });
+
+    if (resolved === null) {
+        throw unresolvedImportError(request.source);
+    }
+
+    return resolved;
+};
+
 const resolveBundledResourceId = async (
     ctx: ResolveContext,
     state: PluginState,
@@ -767,6 +783,12 @@ const resolveBundledResourceId = async (
     }
 
     rejectInvalidSpecifier(request.source);
+
+    if (!state.isBuild && (parseFontSpecifier(request.source) !== null || isUrlSpecifier(request.source))) {
+        const resolved = await resolveServedFileId(ctx, request);
+
+        return resolved;
+    }
 
     return undefined;
 };
