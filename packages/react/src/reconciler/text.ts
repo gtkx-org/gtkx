@@ -24,6 +24,12 @@ type CharRange = { start: number; end: number };
 /** A write that replaced the characters of a text from `start` to `end` with `length` others. */
 type TextChange = CharRange & { length: number };
 
+/** A change of a text that `removed` characters from it and `inserted` others in their place. */
+type TextEdit = TextChange & { removed: string; inserted: string };
+
+/** A cursor `offset` characters into `text`. */
+type CursorPlace = { text: string; offset: number };
+
 /**
  * Content a buffer holds from `start` to `end` and up to `anchor`, an anchor already in the buffer that stays where it
  * is, or up to its end when `anchor` is null.
@@ -70,7 +76,7 @@ type Span = CharRange & {
 };
 
 /** Replaces the characters of a span with its content, `length` characters. */
-type ContentEdit = Span & TextChange;
+type ContentEdit = Span & TextEdit;
 
 /** A line that a span holds in both texts, linked to the line kept before it. */
 type SharedLine = Pick<Span, "heldFrom" | "heldTo" | "from" | "to"> & { link: SharedLine | null };
@@ -96,11 +102,19 @@ const writtenContents: WeakMap<Gtk.TextBuffer, WrittenContent> = new WeakMap();
  * reports every change to a buffer's text with `changed`.
  */
 const heldTexts: WeakMap<Gtk.TextBuffer, string | null> = new WeakMap();
+/**
+ * Where the cursor of an editable or an edited buffer `stood` before the writes that took the text around it, such as
+ * one that restores the text the user edited, and where the last of them `left` it.
+ */
+const lostPlaces: WeakMap<GObject.Object, { stood: CursorPlace; left: CursorPlace }> = new WeakMap();
+/** The buffers that the user edited since GTKX last wrote to them. */
+const editedBuffers: WeakSet<Gtk.TextBuffer> = new WeakSet();
 /** The buffers whose last user action GTKX keeps open until React commits what the handlers of that edit rendered. */
 const openActions: Set<Gtk.TextBuffer> = new Set();
 /** The buffers whose text an undo or a redo changed in the event that React has yet to commit. */
 const undoneBuffers: Set<Gtk.TextBuffer> = new Set();
 const TEXT_CONTENT_KINDS: Set<ContentKind> = new Set(["label", "buffer", "tag"]);
+const LETTER_OR_DIGIT = /[\p{L}\p{M}\p{N}]/u;
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
 const EDITABLE_CURSOR_PROPS = ["cursor-position", "selection-bound"];
@@ -189,21 +203,32 @@ const heldText = (buffer: Gtk.TextBuffer, rendered: unknown): string => {
     return holdText(buffer, held !== rendered && bufferText(buffer, true) === rendered ? rendered : held);
 };
 
-/** How many characters `held` and `next` share at their start. */
-const sharedStart = (held: readonly string[], next: readonly string[]): number => {
-    const mismatch = held.findIndex((char, index) => char !== next[index]);
+/** The edit that turns `before` into `after`: the characters between those both start with and those both end with. */
+const textEdit = (before: string, after: string): TextEdit => {
+    const limit = Math.min(before.length, after.length);
+    let head = 0;
+    let tail = 0;
 
-    return mismatch === -1 ? held.length : mismatch;
-};
+    while (head < limit && before.charCodeAt(head) === after.charCodeAt(head)) {
+        head += 1;
+    }
 
-/** The change that turns `before` into `after`: the characters between those both start with and those both end with. */
-const textChange = (before: string, after: string): TextChange => {
-    const held = [...before];
-    const next = [...after];
-    const start = sharedStart(held, next);
-    const end = sharedStart(held.slice(start).reverse(), next.slice(start).reverse());
+    head -= isHighSurrogate(before.charCodeAt(head - 1)) ? 1 : 0;
 
-    return { start, end: held.length - end, length: next.length - start - end };
+    while (
+        tail < limit - head &&
+        before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)
+    ) {
+        tail += 1;
+    }
+
+    tail -= isLowSurrogate(before.charCodeAt(before.length - tail)) ? 1 : 0;
+
+    const start = charsIn(before, 0, head);
+    const removed = before.slice(head, before.length - tail);
+    const inserted = after.slice(head, after.length - tail);
+
+    return { start, end: start + charLength(removed), length: charLength(inserted), removed, inserted };
 };
 
 /**
@@ -216,6 +241,92 @@ const movedOffset = (offset: number, { start, end, length }: TextChange): number
     }
 
     return offset >= end ? offset - end + start + length : Math.min(offset, start + length);
+};
+
+const isLetterOrDigit = (char: string): boolean => LETTER_OR_DIGIT.test(char);
+
+/** The offset in `chars` after the letters and digits of `followed`, in either case, or null unless it starts with them. */
+const offsetAfterLetters = (followed: readonly string[], chars: readonly string[]): number | null => {
+    let offset = 0;
+
+    for (const letter of followed.filter(isLetterOrDigit)) {
+        while (offset < chars.length && !isLetterOrDigit(chars[offset] ?? "")) {
+            offset += 1;
+        }
+
+        if (chars[offset]?.toLowerCase() !== letter.toLowerCase()) {
+            return null;
+        }
+
+        offset += 1;
+    }
+
+    return offset;
+};
+
+/**
+ * Where a cursor at `offset` goes once `edit` is made. A handler that formats a text adds, removes and moves the
+ * separators between its letters and digits, so a cursor inside the replaced characters stays after those it followed,
+ * and after the separators it followed when the new text has them there too, or else before those that followed it.
+ */
+const movedCursor = (offset: number, edit: TextEdit): number => {
+    const { start, end } = edit;
+
+    if (offset <= start || offset >= end) {
+        return movedOffset(offset, edit);
+    }
+
+    const removed = [...edit.removed];
+    const inserted = [...edit.inserted];
+    const before = removed.slice(0, offset - start);
+    const fromStart = offsetAfterLetters(before, inserted);
+
+    if (fromStart !== null) {
+        const separators = before.slice(before.findLastIndex(isLetterOrDigit) + 1);
+        const mismatch = separators.findIndex((char, index) => char !== inserted[fromStart + index]);
+
+        return start + fromStart + (mismatch === -1 ? separators.length : mismatch);
+    }
+
+    const fromEnd = offsetAfterLetters(removed.slice(offset - start).reverse(), inserted.toReversed());
+
+    return fromEnd === null ? movedOffset(offset, edit) : start + inserted.length - fromEnd;
+};
+
+/** Whether undoing `edit` would leave a cursor that it moves from `offset` at another one. */
+const losesCursor = (offset: number, edit: TextEdit): boolean =>
+    movedCursor(movedCursor(offset, edit), {
+        start: edit.start,
+        end: edit.start + edit.length,
+        length: edit.end - edit.start,
+        removed: edit.inserted,
+        inserted: edit.removed,
+    }) !== offset;
+
+/**
+ * Returns where the cursor of `object`, at `place`, goes once `edits` have made its text `after`. Until something other
+ * than GTKX moves the cursor or changes the text, writes that take the text around the cursor and bring it back leave
+ * the cursor where it stood before them, as when a handler renders what the user typed after GTKX restored the old text.
+ */
+const followCursor = (
+    object: GObject.Object,
+    place: CursorPlace,
+    after: string,
+    edits: readonly TextEdit[],
+): number => {
+    const lost = lostPlaces.get(object);
+    const isLost = lost?.left.text === place.text && lost.left.offset === place.offset;
+    const stood = isLost ? lost.stood : place;
+    const changes = isLost ? [textEdit(stood.text, after)] : edits;
+    const offset = changes.reduceRight(movedCursor, stood.offset);
+
+    if (changes.some((edit) => losesCursor(stood.offset, edit))) {
+        lostPlaces.set(object, { stood, left: { text: after, offset } });
+    } else {
+        lostPlaces.delete(object);
+    }
+
+    return offset;
 };
 
 /**
@@ -255,7 +366,7 @@ const cursorHolder = (editable: Gtk.Editable): Gtk.Editable => {
 
 /**
  * Runs `write`, which replaces the text `editable` shows, keeping its cursor and selection on the characters around
- * them, as {@link movedOffset} places them. The cursor's handlers hear only where it ends.
+ * them, as {@link followCursor} and {@link movedCursor} place them. The cursor's handlers hear only where it ends.
  */
 const keepingEditableSelection = (editable: Gtk.Editable, write: () => void): void => {
     const holder = cursorHolder(editable);
@@ -265,8 +376,14 @@ const keepingEditableSelection = (editable: Gtk.Editable, write: () => void): vo
 
     movingCursor(editable, EDITABLE_CURSOR_PROPS, () => {
         write();
-        const change = textChange(before, editable.text);
-        holder.selectRegion(movedOffset(bound, change), movedOffset(cursor, change));
+        const after = editable.text;
+        const edit = textEdit(before, after);
+
+        if (cursor === bound) {
+            holder.setPosition(followCursor(editable, { text: before, offset: cursor }, after, [edit]));
+        } else {
+            holder.selectRegion(movedCursor(bound, edit), movedCursor(cursor, edit));
+        }
     });
 };
 
@@ -277,24 +394,32 @@ const writeEditableText = (editable: Gtk.Editable, text: string): void => {
     });
 };
 
+const bufferSlice = (buffer: Gtk.TextBuffer): string =>
+    buffer.getSlice(buffer.getStartIter(), buffer.getEndIter(), true);
+
 /**
- * Runs `write`, which replaces text of `buffer` and returns those changes in the order they appear in it, keeping its
- * cursor and selection on the characters around them, as {@link movedOffset} places them through each change from the
- * last. The cursor's handlers hear only where it ends.
+ * Runs `write`, which makes `edits`, in the order they appear in `buffer`, keeping its cursor and selection on the
+ * characters around them, as {@link followCursor} and {@link movedCursor} place them through each edit from the last.
+ * The cursor's handlers hear only where it ends.
  */
-const keepingBufferSelection = (buffer: Gtk.TextBuffer, write: () => TextChange[]): void => {
+const keepingBufferSelection = (buffer: Gtk.TextBuffer, edits: readonly TextEdit[], write: () => void): void => {
     const cursor = buffer.cursorPosition;
     const bound = buffer.getIterAtMark(buffer.getSelectionBound()).getOffset();
+    const isCollapsed = cursor === bound;
+    const isEdited = editedBuffers.delete(buffer) && edits.some((edit) => losesCursor(cursor, edit));
+    const before = isCollapsed && (isEdited || lostPlaces.has(buffer)) ? bufferSlice(buffer) : null;
 
     movingCursor(buffer, BUFFER_CURSOR_PROPS, () => {
-        const changes = write();
+        write();
+        const moved =
+            before === null
+                ? edits.reduceRight(movedCursor, cursor)
+                : followCursor(buffer, { text: before, offset: cursor }, bufferSlice(buffer), edits);
 
-        if (changes.length > 0) {
-            buffer.selectRange(
-                buffer.getIterAtOffset(changes.reduceRight(movedOffset, cursor)),
-                buffer.getIterAtOffset(changes.reduceRight(movedOffset, bound)),
-            );
-        }
+        buffer.selectRange(
+            buffer.getIterAtOffset(moved),
+            buffer.getIterAtOffset(isCollapsed ? moved : edits.reduceRight(movedCursor, bound)),
+        );
     });
 };
 
@@ -818,7 +943,16 @@ const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, written
     return stretches.flatMap((stretch) => {
         const edit = trimSpan(buffer, stretch);
 
-        return edit === null ? [] : [{ ...edit, length: charsIn(content.text, edit.from, edit.to) }];
+        return edit === null
+            ? []
+            : [
+                  {
+                      ...edit,
+                      length: charsIn(content.text, edit.from, edit.to),
+                      removed: held.slice(edit.heldFrom, edit.heldTo),
+                      inserted: content.text.slice(edit.from, edit.to),
+                  },
+              ];
     });
 };
 
@@ -870,6 +1004,7 @@ const watchHistory = (node: ElementNode): void => {
         "end-user-action",
         () => {
             if (rendersText(node.props)) {
+                editedBuffers.add(buffer);
                 keepUserAction(buffer);
             }
         },
@@ -952,8 +1087,8 @@ const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: Co
 };
 
 /** Whether `edit` adds or removes an object, which GTK's undo history does not record. */
-const editsObject = ({ held, heldFrom, heldTo, content, from, to }: ContentEdit): boolean =>
-    held.slice(heldFrom, heldTo).includes(OBJECT_CHAR) || content.text.slice(from, to).includes(OBJECT_CHAR);
+const editsObject = ({ removed, inserted }: ContentEdit): boolean =>
+    removed.includes(OBJECT_CHAR) || inserted.includes(OBJECT_CHAR);
 
 /**
  * Whether `buffer` stays as an undo or a redo left it, without the `edits` that would make it hold what the handlers
@@ -1008,34 +1143,37 @@ const writeEdits = (node: ElementNode, buffer: Gtk.TextBuffer, edits: ContentEdi
         return;
     }
 
+    const write = (): void => {
+        applyEdits(buffer, edits);
+    };
     const isEmpty = buffer.getCharCount() === 0;
 
     applyPlacement(node, () => {
         applyWrite(TEXT_PROP, () => {
-            keepingBufferSelection(buffer, () => {
-                applyEdits(buffer, edits);
-
-                return isEmpty ? [] : edits;
-            });
+            if (isEmpty) {
+                movingCursor(buffer, BUFFER_CURSOR_PROPS, write);
+            } else {
+                keepingBufferSelection(buffer, edits, write);
+            }
         });
     });
 };
 
 /**
- * Writes `text` to `buffer`, changing only the characters that differ from what it holds, and returns those changes in
- * the order they appear in it: none when the buffer already holds `text`, or keeps what an undo or a redo left there.
+ * Writes `text` to `buffer`, changing only the characters that differ from what it holds and keeping its cursor and
+ * selection on the characters around them, unless the buffer keeps what an undo or a redo left there.
  */
-const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): TextChange[] => {
+const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     const edits = diffContent(buffer, 0, buffer.getCharCount(), { text, objects: new Map() });
 
     if (leavesUndoneText(buffer, edits)) {
-        return [];
+        return;
     }
 
-    applyEdits(buffer, edits);
+    keepingBufferSelection(buffer, edits, () => {
+        applyEdits(buffer, edits);
+    });
     holdText(buffer, text);
-
-    return edits;
 };
 
 const attachAnchoredWidget = (view: Gtk.TextView | null, node: ElementNode): void => {
@@ -1438,7 +1576,6 @@ export {
     textRestrictionError,
     heldText,
     hasSameText,
-    keepingBufferSelection,
     watchHistory,
     hasUnsettledHistory,
     settleHistory,

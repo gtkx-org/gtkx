@@ -99,7 +99,6 @@ import {
     hasSameText,
     heldText,
     isContentPaintableProp,
-    keepingBufferSelection,
     keepingEditableSelection,
     deferTagProps,
     flushTextHosts,
@@ -734,7 +733,7 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     }
 
     applyWrite(TEXT_PROP, () => {
-        keepingBufferSelection(buffer, () => replaceBufferText(buffer, text));
+        replaceBufferText(buffer, text);
     });
 };
 
