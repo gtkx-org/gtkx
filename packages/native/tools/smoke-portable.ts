@@ -1,6 +1,7 @@
-import { GLITTER_VERSION, resolveExecutable, resolveGlitter } from "@gtkx/utils";
+import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
+import { GLITTER_LIB_DIR } from "./glitter.ts";
 
 const IMAGE = "docker.io/library/almalinux:8";
 const PORTABLE = join(import.meta.dirname, "..", "build", "portable");
@@ -13,11 +14,9 @@ dnf -q -y install libatomic
 LD_LIBRARY_PATH=/opt/glib "/opt/${NODE}" -e 'require("/opt/${ADDON}")'
 `;
 
-const glitter = await resolveGlitter(GLITTER_VERSION, process.arch);
-
 const files = execFileSync(
     resolveExecutable("tar"),
-    ["-c", "-C", dirname(process.execPath), NODE, "-C", PORTABLE, ADDON, "-C", join(glitter, "lib"), "glib"],
+    ["-c", "-C", dirname(process.execPath), NODE, "-C", PORTABLE, ADDON, "-C", GLITTER_LIB_DIR, "glib"],
     { maxBuffer: Number.POSITIVE_INFINITY },
 );
 

@@ -21,6 +21,8 @@ Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you updat
 
 The command rewrites every GTKX package version in the project, or in each package of its workspace, including pnpm and Yarn catalog entries, and keeps their range operators. It then installs and deduplicates with the project's package manager.
 
+A package that [uses Glitter](/guide/configuration-and-codegen#gtk-from-glitter) without `@gtkx/glitter` gets it as a development dependency. `@gtkx/glitter` has versions of its own, which the command leaves alone. Update it with your package manager.
+
 <span id="release-days"></span>If the upgrade fails, the command restores each `package.json`, the lockfile and the package manager's settings, so the project stays on its previous release.
 
 To go back to an earlier release, restore `package.json` and the lockfile from version control.
@@ -50,6 +52,14 @@ These releases corrected types that did not match the library, so code that comp
 | A ready handler of `Gio.File.copyAsync` or `moveAsync` whose source is a `GObject.Object`                                                                                     | Type the handler as `Gio.AsyncReadyCallback`, whose source can be `null`, or leave it out and await the promise that 2.3 added. | 2.2.2 |
 | Binding a setting with `useBindSetting` to a property of another type, such as a string key to `active`                                                                       | Bind a property that takes the type of the key.                                                                                 | 2.2   |
 | A value that can be `undefined` for a required argument, such as the `prefix` of `GLib.prefixErrorLiteral`                                                                    | Pass a value.                                                                                                                   | 2.1   |
+
+## Removed in 2.12
+
+GTKX 2.12 removed this option of `gtkx.config.ts`. [Glitter](/guide/configuration-and-codegen#gtk-from-glitter) is an npm package now, whose version is the release of Glitter:
+
+| Option                                           | What to change                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `glitter.version`, and its type `GlitterOptions` | Install the release that you want as a development dependency, such as `@gtkx/glitter@50.38.0` for Glitter 50.38, and set `glitter: true`. |
 
 ## Changed in 2.11
 

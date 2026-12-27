@@ -1,6 +1,6 @@
 import type { Plugin, Rollup } from "vite";
 import { GLITTER_LOADER_FILENAME } from "@gtkx/config/internal";
-import { isPathWithin, warn } from "@gtkx/utils";
+import { GLITTER_PACKAGE, isPathWithin, warn } from "@gtkx/utils";
 import { cpSync, readFileSync, realpathSync } from "node:fs";
 import { arch, platform } from "node:os";
 import { basename, dirname, join, posix, relative, resolve } from "node:path";
@@ -157,7 +157,7 @@ const hasModule = (bundle: Rollup.OutputBundle, path: string): boolean =>
         (output) => output.type === "chunk" && output.moduleIds.some((id) => stripQuery(id) === path),
     );
 
-function gtkxNative(root: string, glitterDirs: string[], usesGlitter: boolean): Plugin {
+function gtkxNative(root: string, glitterDirs: string[], isGlitterUndecided: boolean): Plugin {
     let cachedLoaderPath: string | undefined;
     let addons: AddonReferences | null = null;
 
@@ -227,10 +227,11 @@ function gtkxNative(root: string, glitterDirs: string[], usesGlitter: boolean): 
             if (!hasModule(bundle, loaderPath())) {
                 delete bundle[BINDING_FILENAME];
                 delete bundle[GLITTER_LOADER_PATH];
-            } else if (!usesGlitter) {
+            } else if (isGlitterUndecided) {
                 warn(
                     "The built app loads the system's GTK and libadwaita. GTKX 3 will build it with its own copies of " +
-                        "them; set future.v3UseGlitter to do so now.",
+                        `them; install ${GLITTER_PACKAGE} and set \`glitter: true\` to do so now, or keep the ` +
+                        "system's with `glitter: false`.",
                 );
             }
         },

@@ -1,6 +1,6 @@
-import type { FutureOptions, GlitterOptions } from "@gtkx/config";
+import type { FutureOptions } from "@gtkx/config";
 import type { ControlledProp, ElementPropsExport } from "@gtkx/config/elements";
-import { resolveGlitterGirPath } from "@gtkx/config/internal";
+import { resolveFuture, resolveGlitterGirPath } from "@gtkx/config/internal";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
@@ -77,12 +77,12 @@ type CodegenRunnerOptions = {
      */
     future?: FutureOptions | undefined;
     /**
-     * The project's `glitter` options. With `future.v3UseGlitter` on, the GIR files of this release of Glitter are
-     * searched before `girPath`.
+     * The project's `glitter` option. With Glitter, the GIR files of its installed release are searched before
+     * `girPath`.
      *
-     * Since 2.11.
+     * Since 2.12.
      */
-    glitter?: GlitterOptions | undefined;
+    glitter?: boolean | undefined;
     /** Regenerates both stores even when their fingerprints are fresh. */
     isForced?: boolean;
     /**
@@ -152,7 +152,7 @@ const runCodegen = async (options: CodegenRunnerOptions): Promise<CodegenRunnerR
     const release = await acquireStoreLocks(stores, options.lockTimeoutMs);
 
     try {
-        const store = await emitStores(options);
+        const store = await emitStores({ ...options, future: resolveFuture(options) });
 
         return {
             isRegenerated: store.isRegenerated,
@@ -247,7 +247,6 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
     configFile: options.configFile,
     libraries: options.libraries,
     girPath: options.girPath,
-    glitterVersion: options.glitter?.version ?? null,
     future: resolveBindingFlags(options.future),
     jsx:
         options.jsx === undefined
@@ -272,7 +271,8 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
             ? null
             : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
     const libraries = shared?.libraries ?? input.libraries;
-    const girPath = [...(await resolveGlitterGirPath(input, libraries, input.girPath)), ...input.girPath];
+    const glitterGirPath = await resolveGlitterGirPath(input, owner ?? process.cwd(), libraries, input.girPath);
+    const girPath = [...glitterGirPath, ...input.girPath];
 
     if (girPath.length === 0) {
         throw new Error("codegen needs at least one GIR search path; pass the result of resolveGirPath");

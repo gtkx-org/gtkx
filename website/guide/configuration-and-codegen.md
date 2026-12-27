@@ -53,16 +53,22 @@ A project runs either on Glitter or on the GTK and libadwaita of the system.
 
 ### GTK from Glitter
 
-[Glitter](https://github.com/gtkx-org/glitter) is GTKX's own build of GTK 4.22 and libadwaita 1.9, with fixes that their releases do not have yet. The [`v3UseGlitter`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3useglitter) flag, which a new project turns on, makes a project use it instead of the system's copies:
+[Glitter](https://github.com/gtkx-org/glitter) is GTKX's own build of GTK 4.22 and libadwaita 1.9, with fixes that their releases do not have yet. A new project uses it instead of the system's copies. In another project, install the `@gtkx/glitter` package, about 23 MB, and turn on [`glitter`](/reference/@gtkx/config/index/type-aliases/Config#glitter):
+
+```bash
+npm install -D @gtkx/glitter
+```
 
 ```ts
 export default defineConfig({
     applicationId: "com.example.Tasks",
-    future: { v3UseGlitter: true },
+    glitter: true,
 });
 ```
 
-GTKX downloads Glitter from GitHub, about 13 MB, when a command first needs it. In CI, [cache the download](/guide/testing#continuous-integration). [Deploying](/guide/deploying#runtime-and-library-requirements) covers what packages include.
+The version of the package is the release of Glitter that the project uses, so update the package to get a later one. [Deploying](/guide/deploying#runtime-and-library-requirements) covers what your app's packages include.
+
+GTKX 3.0 will turn Glitter on by default. With `glitter: false`, the project stays on the system's GTK and libadwaita, and the app meets the defects that Glitter corrects.
 
 Glitter needs [some libraries of the system](/guide/getting-started#system-packages), and a library in `libraries` that it does not have still comes from there.
 
@@ -97,7 +103,7 @@ pkg-config --modversion gtk4 libadwaita-1 glib-2.0
 Other distributions need equivalent development packages; [GTK's Linux installation guide](https://www.gtk.org/docs/installations/linux) lists their names.
 
 ::: tip Older distributions
-Debian 13 and Ubuntu 24.04 ship GTK and libadwaita releases older than the minimums. Turn on `v3UseGlitter`, or run the Fedora command inside a [Toolbx](https://containertoolbx.org/) or [Distrobox](https://distrobox.it/) container, which shares your desktop session with the app.
+Debian 13 and Ubuntu 24.04 ship GTK and libadwaita releases older than the minimums. Use [Glitter](#gtk-from-glitter), or run the Fedora command inside a [Toolbx](https://containertoolbx.org/) or [Distrobox](https://distrobox.it/) container, which shares your desktop session with the app.
 :::
 
 ## Modes and shared configuration

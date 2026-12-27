@@ -1,11 +1,13 @@
 import type { Config } from "@gtkx/config";
-import { resolveGlitterDirs, resolveGlitterLibraries } from "@gtkx/config/internal";
-import { isPathWithin, sortStrings } from "@gtkx/utils";
+import { resolveGlitterDirs, resolveGlitterLibraries, resolveGlitterPackage } from "@gtkx/config/internal";
+import { GLITTER_SOURCES_URL, type GlitterPackage, isPathWithin, sortStrings } from "@gtkx/utils";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { DeployArchName } from "./types.js";
 import { GLITTER_LOADER_PATH } from "../vite-plugins/native.js";
+import { downloadPlatformPackage } from "./platform-package.js";
+import { isHostArch } from "./settings/arch.js";
 
 type GlitterRelease = {
     dir: string;
@@ -13,12 +15,16 @@ type GlitterRelease = {
     libraries: string[];
     relations: z.infer<typeof packageRelationsSchema>[];
     notices: string[];
+    sourcesUrl: string;
+    /** The folder of the modules that build the release in a Flatpak, or null when they are to be downloaded. */
+    flatpakDir: string | null;
 };
 
 const INTROSPECTION_DIRS = ["share/gir-1.0", "lib/girepository-1.0"];
 
 const relationsSchema = z.object({ depends: z.array(z.string()), recommends: z.array(z.string()) });
 const packageRelationsSchema = z.object({ deb: relationsSchema, rpm: relationsSchema });
+const sourcesSchema = z.object({ url: z.string() });
 
 /**
  * Reads the files that a release has for GTK and again for each library in an archive of its own, such as `depends.json`
@@ -29,22 +35,32 @@ const readParts = (dir: string, name: string): string[] =>
         readFileSync(join(dir, file), "utf8"),
     );
 
-const readRelease = (dir: string, libraries: string[]): GlitterRelease => ({
+const readSourcesUrl = (glitter: GlitterPackage): string =>
+    sourcesSchema.parse(JSON.parse(readFileSync(join(glitter.dir, "sources.json"), "utf8"))).url;
+
+const readRelease = (dir: string, libraries: string[], glitter: GlitterPackage | null): GlitterRelease => ({
     dir,
     version: readFileSync(join(dir, "VERSION"), "utf8").trim(),
     libraries,
     relations: readParts(dir, "depends").map((relations) => packageRelationsSchema.parse(JSON.parse(relations))),
     notices: readParts(dir, "NOTICE"),
+    sourcesUrl: glitter === null ? GLITTER_SOURCES_URL : readSourcesUrl(glitter),
+    flatpakDir: glitter === null ? null : join(glitter.dir, "flatpak"),
 });
+
+const downloadPlatform = (name: string, version: string): Promise<string> =>
+    downloadPlatformPackage({ name, version, cache: "glitter" });
 
 const resolveGlitterReleases = async (
     config: Config,
     root: string,
     arch: DeployArchName,
 ): Promise<GlitterRelease[]> => {
-    const dirs = await resolveGlitterDirs(config, root, arch);
+    const dirs = await resolveGlitterDirs(config, root, arch, isHostArch(arch) ? undefined : downloadPlatform);
 
-    return dirs.map((dir) => readRelease(dir, resolveGlitterLibraries(config, root)));
+    return dirs.map((dir) =>
+        readRelease(dir, resolveGlitterLibraries(config, root), resolveGlitterPackage(config, root)),
+    );
 };
 
 /** Lists the directories in which the files at `paths` hold a copy of Glitter, whether the app uses Glitter or not. */

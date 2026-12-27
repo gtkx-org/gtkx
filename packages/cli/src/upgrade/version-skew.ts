@@ -1,15 +1,9 @@
-import { warn } from "@gtkx/utils";
+import { installedDirectory, isGtkxPackage, warn } from "@gtkx/utils";
 import type { ArgsDef, CommandDef } from "citty";
 import { existsSync, realpathSync } from "node:fs";
 import { resolveCwd } from "../internal/entry-arg.js";
-import {
-    ALL_FIELDS,
-    installedDirectory,
-    isLinkedSource,
-    PACKAGE_FIELDS,
-    PROJECT_FIELDS,
-} from "../internal/linked-packages.js";
-import { dependencyNames, isGtkxPackage, manifestPath, readManifest } from "./manifest.js";
+import { ALL_FIELDS, isLinkedSource, PACKAGE_FIELDS, PROJECT_FIELDS } from "../internal/linked-packages.js";
+import { dependencyNames, manifestPath, readManifest } from "./manifest.js";
 
 type InstalledPackage = { name: string; version: string };
 

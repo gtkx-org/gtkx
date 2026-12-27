@@ -26,7 +26,7 @@ cd dist
 bun compile ./bundle.mjs --outfile my-app
 ```
 
-With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), put `dist/glitter` beside the executable, which loads GTK and libadwaita from it.
+With [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), put `dist/glitter` beside the executable, which loads GTK and libadwaita from it.
 
 On a system without a GPU driver, the executable [crashes at startup](/guide/troubleshooting#an-executable-from-bun-compile-crashes-at-startup) unless GTK draws with Cairo.
 
@@ -198,8 +198,8 @@ npx gtkx build src/report.ts --out dist-report
 npx gtkx deploy
 ```
 
-With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter), the directory of a helper that loads GTKX holds a copy
-of Glitter of its own, about 45 MB.
+With [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), the directory of a helper that loads GTKX holds a copy
+of it of its own, about 45 MB.
 
 <span id="files-outside-the-prefix"></span>List the whole directory in
 [`extraFiles`](/reference/@gtkx/config/index/type-aliases/DeployOptions#extrafiles), so a helper build that adds or

@@ -96,13 +96,13 @@ npx gtkx deploy --skip-build
 
 For prebuilt deployments, GTKX bundles Node.js with the application. See [DeployNodeOptions](/reference/@gtkx/config/index/type-aliases/DeployNodeOptions).
 
-With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, every package also includes Glitter in
+With [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), every package also includes its libraries in
 `lib/<binaryName>/glitter`, or in `lib` in a [source Flatpak](#publishing-on-flathub), and the app always runs on that
 GTK and libadwaita. Glitter adds about 45 MB to the installed application and between 15 and 20 MB to a Debian package,
-an RPM or an AppImage. Without the flag, GTK and libadwaita come from the host system or the Flatpak runtime.
+an RPM or an AppImage. Without it, GTK and libadwaita come from the host system or the Flatpak runtime.
 
-An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update GTKX or set
-[`glitter.version`](/reference/@gtkx/config/index/type-aliases/GlitterOptions#version), then publish new packages.
+An installed app keeps the Glitter it was built with. To ship a security release of Glitter, update
+`@gtkx/glitter`, then publish new packages.
 
 Libraries that Glitter does not have, such as WebKitGTK, come from the host system or the Flatpak runtime either way. How
 a package gets them depends on its format:
@@ -191,7 +191,7 @@ npx gtkx deploy --target flatpak --print-manifests
 
 Both files are in `build/<arch>/targets/flatpak/`. With Glitter, the manifest builds its libraries from source, with the
 patches in the `glitter` folder beside it. Keep all of them together, and regenerate them after dependency changes, such
-as an update of GTKX, or after a change to `glitter.version`.
+as an update of GTKX or `@gtkx/glitter`.
 
 Native npm dependencies still use their packaged binaries, so review them against
 [Flathub's source-build requirements](https://docs.flathub.org/docs/for-app-authors/requirements#building-from-source)

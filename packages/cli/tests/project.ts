@@ -106,11 +106,12 @@ const installPackages = (root: string) => {
  * them, so they and the dev runner of its own CLI import the bindings it generates. A project that does not generate,
  * with `codegen: false`, the default, links the workspace packages and, through `linkWorkspaceBindings`, shares the
  * workspace's store with the runner. Generate only when the test is about generation or needs the project's own store.
+ * A project with `glitter: true` links the workspace's `@gtkx/glitter`.
  */
 const createProject = (config: Record<string, unknown> = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-test-"));
     const root = directory.path;
-    const settings = {
+    const settings: Record<string, unknown> = {
         applicationId: "org.gtkx.example",
         codegen: false,
         agents: { reference: false, rules: false },
@@ -132,7 +133,8 @@ const createProject = (config: Record<string, unknown> = {}) => {
             link(virtualPath(root, `@gtkx/${name}`), join(root, "node_modules/@gtkx", name));
         }
     }
-    for (const name of ["@types", "react", "csstype", "tsx", "vitest"]) {
+    const glitter = settings.glitter === true ? ["@gtkx/glitter"] : [];
+    for (const name of ["@types", "react", "csstype", "tsx", "vitest", ...glitter]) {
         symlinkSync(join(workspace, "node_modules", name), join(root, "node_modules", name), "dir");
     }
     write(

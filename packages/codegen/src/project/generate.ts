@@ -1,5 +1,6 @@
 import type { Config } from "@gtkx/config";
 import {
+    isGlitterEnabled,
     resolveControlledProps,
     resolveElementComponents,
     resolveElementProps,
@@ -51,7 +52,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
 
     const result = await runCodegen({
         libraries,
-        girPath: resolveGirDirs(config.girPath, options.cwd, config.future),
+        girPath: resolveGirDirs(config.girPath, options.cwd, isGlitterEnabled(config)),
         gi: {
             storeDir: store.giStoreDir,
             linkDir: store.giLinkDir,

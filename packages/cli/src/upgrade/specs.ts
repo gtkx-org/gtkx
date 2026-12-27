@@ -1,4 +1,4 @@
-import { getIndent } from "@gtkx/utils";
+import { getIndent, GLITTER_PACKAGE, GLITTER_RANGE, isGtkxPackage } from "@gtkx/utils";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { maxSatisfying, satisfies, valid, validRange } from "semver";
@@ -8,7 +8,6 @@ import { ALL_FIELDS, PROJECT_FIELDS } from "../internal/linked-packages.js";
 import {
     type DependencyField,
     dependencyNames,
-    isGtkxPackage,
     type Manifest,
     manifestPath,
     parseManifest,
@@ -18,19 +17,23 @@ import type { Installer } from "./package-manager.js";
 import type { Workspace } from "./workspace.js";
 
 /**
- * A spec that an upgrade writes: in place of `from`, or as a new dependency when `from` is null.
+ * A spec that an upgrade writes: in place of another, or as a new dependency that the project needs for `reason`.
  */
-type SpecChange = { file: string; location: string; name: string; from: string | null; to: string };
+type SpecChange = { file: string; location: string; name: string; to: string } & (
+    | { from: string }
+    | { reason: string }
+);
 type KeptSpec = { file: string; name: string; spec: string };
 
 /**
- * The release an upgrade moves to, the versions the registry holds, and the peer dependencies that each GTKX
- * package needs the project to list.
+ * The release an upgrade moves to, the versions the registry holds, the peer dependencies that each GTKX package needs
+ * the project to list, and the packages of the workspace that need Glitter installed.
  */
 type UpgradeTarget = {
     version: string;
     publishedVersions: string[];
     peers: Map<string, Record<string, string>>;
+    withoutGlitter: string[];
 };
 
 type CatalogSpec = { location: string; name: string; spec: string; value: Scalar };
@@ -157,7 +160,18 @@ const planManifest = (directory: string, target: UpgradeTarget): UpgradePlan => 
     for (const { field, name, range } of missingPeers(manifest, target.peers)) {
         manifest[field] = withDependency(manifest[field] ?? {}, name, range);
         document[field] = manifest[field];
-        changes.push({ file, location: field, name, from: null, to: range });
+        changes.push({ file, location: field, name, to: range, reason: "a peer dependency of a GTKX package" });
+    }
+
+    if (target.withoutGlitter.includes(directory)) {
+        document.devDependencies = withDependency(manifest.devDependencies ?? {}, GLITTER_PACKAGE, GLITTER_RANGE);
+        changes.push({
+            file,
+            location: "devDependencies",
+            name: GLITTER_PACKAGE,
+            to: GLITTER_RANGE,
+            reason: "which the project's configuration turns on",
+        });
     }
 
     return {

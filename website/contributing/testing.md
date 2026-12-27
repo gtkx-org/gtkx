@@ -54,7 +54,7 @@ Nx and Vitest run with their default concurrency.
 
 ### On Glitter
 
-The `glitter` configuration of the `typecheck`, `test` and `e2e` targets turns on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) in `gtkx.config.base.ts`, so the bindings come from Glitter's GIR files and the tests run on its GTK and libadwaita:
+The `glitter` configuration of the `typecheck`, `test` and `e2e` targets turns on [`glitter`](/guide/configuration-and-codegen#gtk-from-glitter) in `gtkx.config.base.ts`, so the bindings come from Glitter's GIR files and the tests run on its GTK and libadwaita:
 
 ```bash
 pnpm exec nx run @gtkx/components:typecheck:glitter
@@ -138,7 +138,7 @@ The CLI suite creates temporary projects and exercises development, builds, and 
 
 ### Portable addon
 
-The published native addon must load wherever Node.js does, on glibc 2.28 or later. `@gtkx/native:build-portable` builds it with napi-rs's cross toolchain and links it against the GLib of [Glitter](https://github.com/gtkx-org/glitter), GTKX's own build of GTK, which it downloads into `~/.cache/gtkx/glitter`. The `smoke-portable` target loads the result in an AlmaLinux 8 container and needs Docker or Podman's `docker` command:
+The published native addon must load wherever Node.js does, on glibc 2.28 or later. `@gtkx/native:build-portable` builds it with napi-rs's cross toolchain and links it against the GLib of [Glitter](https://github.com/gtkx-org/glitter), GTKX's own build of GTK, which the installed `@gtkx/glitter` has. The `smoke-portable` target loads the result in an AlmaLinux 8 container and needs Docker or Podman's `docker` command:
 
 ```bash
 pnpm exec nx run @gtkx/native:smoke-portable
@@ -148,7 +148,7 @@ The publication build also refuses an addon that needs a newer glibc.
 
 ### Packages on Glitter
 
-Two targets package `examples/hello-world` with `gtkx.packages.config.ts`, which turns on `future.v3UseGlitter`, and start the result. The app must open its window, and its process must have mapped only the GTK and libadwaita that the package includes.
+Two targets package `examples/hello-world` with `gtkx.packages.config.ts`, which turns on `glitter`, and start the result. The app must open its window, and its process must have mapped only the GTK and libadwaita that the package includes.
 
 - `smoke-packages` installs the deb on Debian 13 and the rpm on Fedora 44, in clean containers that must still have no GTK 4 or libadwaita afterwards. It then removes the deb and libatomic, which the AppImage includes, and starts the AppImage on the other libraries that the deb depended on. It needs Docker or Podman's `docker` command.
 - `smoke-flatpak` installs the prebuilt Flatpak for the current user, starts it in a private headless display and uninstalls it. It needs `flatpak` and `flatpak-builder`, and downloads the GNOME runtime and SDK if they are missing.
@@ -164,7 +164,7 @@ CI runs these targets only when the example, their scripts, `packages/cli/src/de
 
 ### Bun and Deno
 
-The `hello-world:smoke-bun-deno` target builds the example and runs [`scripts/smoke-bun-deno.ts`](https://github.com/gtkx-org/gtkx/blob/main/scripts/smoke-bun-deno.ts) in a private headless display, once with Bun and once with Deno. On each runtime a GLib check must dispatch two idle sources, running the microtasks the first queues before the second, and a timeout source, then an idle that a JavaScript timer attaches while GLib waits. It must then run an idle source while a timeout above idle priority calls JavaScript and a JavaScript task keeps the event loop busy, dispatch that timeout on most turns of the busy task once the idle source is gone, and exit on its own with status 0. The built app must open its window, exit with status 0 once the compositor closes it, and end on `SIGTERM`; the same app built with `gtkx.untouched-environment.config.ts`, which turns on `future.v3UntouchedEnvironment`, must open its window too, and so must the one built with `gtkx.glitter.config.ts`, which turns on `future.v3UseGlitter`, on the GTK and libadwaita in its output. `src/asset-check.tsx`, built on its own with and without that config, must report that GTK finds the example's application icon and a font it imports with `?font`. `src/fork-check.ts`, built on its own, must print the reply of a child process it forks, which the build bundled and which imports GTKX itself. `src/relaunch-check.tsx`, built on its own, must open its window again after it calls `relaunch`. On Deno, the runtime suite's `last-holder.ts` fixture, built on its own, must see the connections that nothing holds close while it is idle. CI runs it in its own job with the Bun and Deno versions pinned in the CI image. No other target needs Bun or Deno; to run the smoke locally, put both on `PATH`:
+The `hello-world:smoke-bun-deno` target builds the example and runs [`scripts/smoke-bun-deno.ts`](https://github.com/gtkx-org/gtkx/blob/main/scripts/smoke-bun-deno.ts) in a private headless display, once with Bun and once with Deno. On each runtime a GLib check must dispatch two idle sources, running the microtasks the first queues before the second, and a timeout source, then an idle that a JavaScript timer attaches while GLib waits. It must then run an idle source while a timeout above idle priority calls JavaScript and a JavaScript task keeps the event loop busy, dispatch that timeout on most turns of the busy task once the idle source is gone, and exit on its own with status 0. The built app must open its window, exit with status 0 once the compositor closes it, and end on `SIGTERM`; the same app built with `gtkx.untouched-environment.config.ts`, which turns on `future.v3UntouchedEnvironment`, must open its window too, and so must the one built with `gtkx.glitter.config.ts`, which turns on `glitter`, on the GTK and libadwaita in its output. `src/asset-check.tsx`, built on its own with and without that config, must report that GTK finds the example's application icon and a font it imports with `?font`. `src/fork-check.ts`, built on its own, must print the reply of a child process it forks, which the build bundled and which imports GTKX itself. `src/relaunch-check.tsx`, built on its own, must open its window again after it calls `relaunch`. On Deno, the runtime suite's `last-holder.ts` fixture, built on its own, must see the connections that nothing holds close while it is idle. CI runs it in its own job with the Bun and Deno versions pinned in the CI image. No other target needs Bun or Deno; to run the smoke locally, put both on `PATH`:
 
 ```bash
 pnpm exec nx run hello-world:smoke-bun-deno

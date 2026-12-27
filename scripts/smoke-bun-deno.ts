@@ -45,7 +45,6 @@ const UNTOUCHED_CONFIG = "gtkx.untouched-environment.config.ts";
 const UNTOUCHED_FLAG = "future.v3UntouchedEnvironment";
 const untouchedDir = "untouched-environment/dist";
 const GLITTER_CONFIG = "gtkx.glitter.config.ts";
-const GLITTER_FLAG = "future.v3UseGlitter";
 const glitterDir = "glitter/dist";
 const glitterLibraries = ["libgtk-4.so.1", "libadwaita-1.so.0"].map((library) =>
     resolve(glitterDir, "glitter/lib", library),
@@ -163,7 +162,7 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     process.stdout.write(`${untouchedApp}: it opened its window and exited with status 0 once it closed\n`);
 
     const glitter = start(runtime, resolve(glitterDir, "bundle.mjs"));
-    const glitterApp = `${runtime.name} app built with ${GLITTER_FLAG}`;
+    const glitterApp = `${runtime.name} app built with Glitter`;
     const glitterPid = await waitForWindow(glitter, glitterApp);
     const maps = readFileSync(`/proc/${String(glitterPid)}/maps`, "utf8");
     onWindow(glitterPid, "kill");

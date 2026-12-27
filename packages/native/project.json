@@ -55,8 +55,10 @@
             "inputs": [
                 "crate",
                 "{projectRoot}/tools/build.ts",
-                "{workspaceRoot}/packages/utils/src/download.ts",
-                "{workspaceRoot}/packages/utils/src/glitter.ts"
+                "{projectRoot}/tools/glitter.ts",
+                {
+                    "externalDependencies": ["@gtkx/glitter"]
+                }
             ],
             "outputs": ["{projectRoot}/build/portable"],
             "command": "pnpm run build --portable",
@@ -69,7 +71,10 @@
             "cache": true,
             "inputs": [
                 "{projectRoot}/tools/smoke-portable.ts",
-                "{workspaceRoot}/packages/utils/src/glitter.ts",
+                "{projectRoot}/tools/glitter.ts",
+                {
+                    "externalDependencies": ["@gtkx/glitter"]
+                },
                 {
                     "dependentTasksOutputFiles": "**/*.node"
                 }

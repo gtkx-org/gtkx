@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+    chmodSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { basename, join } from "node:path";
 import { cacheRoot } from "./cache-root.ts";
 import { errorMessage } from "./error/index.ts";
 import { info, warn } from "./log/index.ts";
@@ -97,6 +106,29 @@ const writeAtomically = (dest: string, contents: Buffer | string, mode?: number)
 };
 
 /**
+ * Creates the folder `dest` with what `fill` writes into the empty folder it receives. Other processes see `dest` either
+ * whole or not at all, and one that creates it at the same time does no harm.
+ */
+const fillAtomically = (dest: string, fill: (folder: string) => void): void => {
+    const staging = mkdtempSync(`${dest}-`);
+    const folder = join(staging, basename(dest));
+
+    try {
+        mkdirSync(folder);
+        fill(folder);
+        renameSync(folder, dest);
+    } catch (error) {
+        const didAnotherProcessFill = existsSync(dest);
+
+        if (!didAnotherProcessFill) {
+            throw error;
+        }
+    } finally {
+        rmSync(staging, { recursive: true, force: true });
+    }
+};
+
+/**
  * Downloads the digest that a release publishes for one of its files, and keeps it in `dest`.
  *
  * @throws If the list of checksums cannot be downloaded or holds no digest for the file.
@@ -171,4 +203,13 @@ const digestFromChecksums = (checksums: string, assetName: string, subject: stri
     return digest;
 };
 
-export { cacheDir, cachedDigest, type DigestRequest, downloadFile, publishedDigest, readCachedDigest, writeAtomically };
+export {
+    cacheDir,
+    cachedDigest,
+    type DigestRequest,
+    downloadFile,
+    fillAtomically,
+    publishedDigest,
+    readCachedDigest,
+    writeAtomically,
+};

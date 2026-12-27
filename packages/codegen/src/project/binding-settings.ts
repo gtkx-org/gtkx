@@ -1,5 +1,5 @@
 import type { Config } from "@gtkx/config";
-import { resolveGlitterVersion } from "@gtkx/config/internal";
+import { resolveFuture } from "@gtkx/config/internal";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveLibraries } from "../gir/libraries.js";
@@ -11,9 +11,11 @@ const bindingSettings = (config: Config, root: string): Record<string, unknown> 
     girPath: config.girPath?.map((path) => resolve(root, path)),
     elements: userElementOptions(config, root),
     ...Object.fromEntries(
-        Object.entries(resolveBindingFlags(config.future)).map(([flag, isOn]) => [`future.${flag}`, isOn]),
+        Object.entries(resolveBindingFlags(resolveFuture(config))).map(([flag, isOn]) => [
+            flag === "v3UseGlitter" ? "glitter" : `future.${flag}`,
+            isOn,
+        ]),
     ),
-    "glitter.version": resolveGlitterVersion(config),
 });
 
 /**

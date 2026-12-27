@@ -9,6 +9,7 @@ import {
     resolveAcceptedChildTypes,
     resolveControlledProps,
     resolveElementProps,
+    resolveFuture,
     resolveLazyElements,
     resolveOmittedProps,
 } from "@gtkx/config/internal";
@@ -109,7 +110,7 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
         lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
         controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
         acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
-        future: config.future,
+        future: resolveFuture(config),
     });
 
     const watched = [

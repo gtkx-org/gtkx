@@ -1,4 +1,4 @@
-import { GLITTER_VERSION, resolveGlitter } from "@gtkx/utils";
+import { downloadGlitter } from "@gtkx/utils";
 import {
     existsSync,
     mkdirSync,
@@ -237,7 +237,7 @@ describe("gtkx dev restarts", () => {
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.json");
         const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
-        const glitter = realpathSync(await resolveGlitter(GLITTER_VERSION, process.arch));
+        const glitter = realpathSync(await downloadGlitter(process.arch));
         const glitterLibraries = [join(glitter, "lib/libadwaita-1.so.0"), join(glitter, "lib/libgtk-4.so.1")];
         project.write(
             "src/libraries.ts",

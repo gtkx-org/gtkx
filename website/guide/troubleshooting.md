@@ -40,7 +40,7 @@ pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
 
 ### Missing GIR file
 
-<span id="codegen-stops-on-a-linked-gtkx-package"></span>Codegen reports that a GIR file, such as `WebKit-6.0.gir`, was not found on `girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file). For `Adw-1.gir`, turn on [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) or install [GTK's and libadwaita's development packages](/guide/configuration-and-codegen#gtk-from-the-system).
+<span id="codegen-stops-on-a-linked-gtkx-package"></span>Codegen reports that a GIR file, such as `WebKit-6.0.gir`, was not found on `girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file). For `Adw-1.gir`, use [Glitter](/guide/configuration-and-codegen#gtk-from-glitter) or install [GTK's and libadwaita's development packages](/guide/configuration-and-codegen#gtk-from-the-system).
 
 ### A class is missing from Gio or GLib
 
@@ -48,7 +48,7 @@ pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
 
 ### Native versions are too old
 
-A call fails with `Failed to find symbol '…'`, or the generated bindings lack a widget, property or method that the docs use. With [`future.v3UseGlitter`](/guide/configuration-and-codegen#gtk-from-glitter) on, the bindings offer the API of GTK 4.22, libadwaita 1.9 and GLib 2.84, whatever the system has. Without it, compare `pkg-config --modversion gtk4 libadwaita-1` with the [minimum versions](/guide/configuration-and-codegen#gtk-from-the-system), and turn the flag on or use a distribution or development container that meets them. Installing newer npm packages does not upgrade the system's GTK or libadwaita.
+A call fails with `Failed to find symbol '…'`, or the generated bindings lack a widget, property or method that the docs use. With [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), the bindings offer the API of GTK 4.22, libadwaita 1.9 and GLib 2.84, whatever the system has. Without it, compare `pkg-config --modversion gtk4 libadwaita-1` with the [minimum versions](/guide/configuration-and-codegen#gtk-from-the-system), and use Glitter, or a distribution or development container that meets them. Installing newer npm packages does not upgrade the system's GTK or libadwaita.
 
 ### A build stops with `invalid nplurals value`
 

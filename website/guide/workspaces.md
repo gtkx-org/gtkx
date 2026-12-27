@@ -32,7 +32,7 @@ The app gets its own `.mcp.json`. Unless the workspace root already has a GTKX s
 
 ### Shared bindings
 
-The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that changes the bindings: the versions of GTKX and React, `girPath`, `glitter.version`, `elements.config` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
+The apps and component libraries of a workspace usually share one set of bindings, in the root `node_modules`, generated for the union of their `libraries`. They must agree on everything else that changes the bindings: the versions of GTKX, React and `@gtkx/glitter`, `girPath`, `glitter`, `elements.config` and the [`future` flags that change the bindings](/guide/upgrading-to-3#turn-on-the-future-flags). Keep these aligned across the workspace, for example with a [pnpm catalog](https://pnpm.io/catalogs).
 
 <span id="namespaces-per-app"></span>Each app still imports only the libraries it declares and their dependencies, and `gtkx deploy` packages the app for those alone.
 
@@ -103,7 +103,7 @@ export default defineConfig({
 
 List `@gtkx/react` and `react` as peer dependencies in the library's `package.json`, with any other GTKX package its components import at runtime, such as `@gtkx/css` or `@gtkx/cairo`, so that it uses the app's copies. Do not make it depend on `@gtkx/gi` or `@gtkx/jsx`: each app generates those for the libraries it declares, so an app that uses the package must list in `libraries` every GIR library the package imports beyond Adwaita and GTK. A library that builds on another library with [registered classes](/guide/subclassing) lists that library as a peer dependency too.
 
-For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@gtkx/config`, `@gtkx/runtime`, `@gtkx/testing`, `@types/node`, `@types/react`, `typescript` and `vitest` as development dependencies. The package exports its built files:
+For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@gtkx/config`, `@gtkx/glitter`, `@gtkx/runtime`, `@gtkx/testing`, `@types/node`, `@types/react`, `typescript` and `vitest` as development dependencies. The package exports its built files:
 
 ```json [package.json]
 {

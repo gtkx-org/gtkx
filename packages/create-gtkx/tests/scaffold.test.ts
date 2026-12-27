@@ -1,4 +1,5 @@
 import { FUTURE_FLAGS } from "@gtkx/config/internal";
+import { GLITTER_RANGE } from "@gtkx/utils";
 import { runCommand } from "citty";
 import {
     existsSync,
@@ -111,6 +112,10 @@ describe("scaffold command", () => {
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(["dependencies", "@gtkx/react"]);
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(["devDependencies", "@types/react"]);
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(["devDependencies", "@gtkx/testing"]);
+        expect(JSON.parse(read(target, "package.json"))).toHaveProperty(
+            ["devDependencies", "@gtkx/glitter"],
+            GLITTER_RANGE,
+        );
         expect(existsSync(join(target, "tsconfig.json"))).toBe(hasTypes);
         expect(existsSync(join(target, "vitest.config.ts"))).toBe(hasTests);
         expect(read(target, hasTypes ? "gtkx.config.ts" : "gtkx.config.js")).toContain("org.gtkx.example");

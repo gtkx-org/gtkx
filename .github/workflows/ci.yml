@@ -257,7 +257,7 @@ jobs:
         run: |
           [[ -f build/loaded-gtk.txt ]] || exit 0
           sort build/loaded-gtk.txt | uniq -c
-          if grep -v '/gtkx/glitter/' build/loaded-gtk.txt; then
+          if grep -v 'gtkx/glitter' build/loaded-gtk.txt; then
             echo '::error::A test file loaded GTK or libadwaita from outside Glitter.'
             exit 1
           fi

@@ -7,6 +7,7 @@ import {
     resolveAcceptedChildTypes,
     resolveControlledProps,
     resolveElementProps,
+    resolveFuture,
     resolveLazyElements,
     resolveOmittedProps,
 } from "@gtkx/config/internal";
@@ -80,7 +81,7 @@ const docs = defineCommand({
             omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
             lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
             controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
-            future: config.future,
+            future: resolveFuture(config),
             isForced: args.force,
         });
 

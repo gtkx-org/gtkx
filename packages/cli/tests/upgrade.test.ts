@@ -17,6 +17,7 @@ import { setTimeout } from "node:timers/promises";
 import { stdout, stderr } from "test-console";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inc, prerelease } from "semver";
+import { GLITTER_RANGE } from "@gtkx/utils";
 import { parse } from "yaml";
 import { createCommand } from "../dist/command.js";
 import { startDevSession, writeWidgetApp } from "./invoke.js";
@@ -485,6 +486,49 @@ describe("gtkx upgrade", () => {
             });
         },
     );
+
+    it("adds @gtkx/glitter where Glitter is on without it, and leaves its version alone elsewhere", async () => {
+        const app = (options: object, devDependencies: Record<string, string> = {}) => ({
+            manifest: manifest({ "@gtkx/react": `^${CLI_VERSION}` }, devDependencies),
+            config: JSON.stringify({ applicationId: "org.gtkx.example", codegen: false, ...options }),
+        });
+        const apps = {
+            flag: app({ future: { v3UseGlitter: true } }),
+            option: app({ glitter: true }),
+            system: app({ glitter: false, future: { v3UseGlitter: true } }),
+            listed: app({ glitter: true }, { "@gtkx/glitter": "~50.30.0" }),
+            broken: app({ glitter: "50.38" }),
+        };
+        using project = createTemporaryProject({
+            "package.json": JSON.stringify({ name: "studio", private: true }),
+            "pnpm-workspace.yaml": "packages:\n  - apps/*\n",
+            ...Object.fromEntries(
+                Object.entries(apps).flatMap(([name, { manifest, config }]) => [
+                    [`apps/${name}/package.json`, manifest],
+                    [`apps/${name}/gtkx.config.json`, config],
+                ]),
+            ),
+        });
+
+        const output = await invoke(["upgrade", "--cwd", project.root]);
+
+        const glitterRanges = Object.keys(apps).map((name) => {
+            const { devDependencies } = JSON.parse(project.read(`apps/${name}/package.json`)) as {
+                devDependencies: Record<string, string>;
+            };
+
+            return [name, devDependencies["@gtkx/glitter"]];
+        });
+        expect(Object.fromEntries(glitterRanges)).toEqual({
+            flag: GLITTER_RANGE,
+            option: GLITTER_RANGE,
+            system: undefined,
+            listed: "~50.30.0",
+            broken: undefined,
+        });
+        expect(output).toContain(join(project.root, "apps/broken"));
+        expect(installs(project.commands())[0]).toEqual({ name: "pnpm", cwd: project.root, args: ["install"] });
+    });
 
     it("upgrades the catalogs of a Yarn workspace", async () => {
         using project = createTemporaryProject(

@@ -7,12 +7,14 @@ export {
     FUTURE_FLAGS,
     isAgentReferenceEnabled,
     isAgentRulesEnabled,
+    isGlitterEnabled,
     isValidApplicationId,
     LIBRARY_APPLICATION_ID,
     resolveAcceptedChildTypes,
     resolveControlledProps,
     resolveElementComponents,
     resolveElementProps,
+    resolveFuture,
     resolveLazyElements,
     resolveMcpSettings,
     resolveOmittedProps,
@@ -24,7 +26,7 @@ export {
     resolveGlitterDirs,
     resolveGlitterGirPath,
     resolveGlitterLibraries,
-    resolveGlitterVersion,
+    resolveGlitterPackage,
 } from "./glitter.ts";
 export { createConfigLoader } from "./loader.ts";
 export { assertSupportedNodeVersion, DEFAULT_NODE_VERSION, MINIMUM_NODE_VERSION } from "./node-version.ts";

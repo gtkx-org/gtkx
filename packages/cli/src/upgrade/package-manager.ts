@@ -5,6 +5,7 @@ import {
     readReleases,
     type RegistryClient,
 } from "create-gtkx";
+import { isGtkxPackage } from "@gtkx/utils";
 import { dedupeDependencies, detectPackageManager, installDependencies, type PackageManager } from "nypm";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,7 +13,6 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { gt, lt, prerelease, rsort, valid } from "semver";
 import { z } from "zod";
-import { isGtkxPackage } from "./manifest.js";
 
 type SupportedName = RegistryClient["name"];
 

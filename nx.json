@@ -27,6 +27,9 @@
             },
             "{workspaceRoot}/.github/actions/setup-ci/**/*",
             {
+                "externalDependencies": ["@gtkx/glitter"]
+            },
+            {
                 "runtime": "tsc --version"
             }
         ],

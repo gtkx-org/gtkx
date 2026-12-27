@@ -1,4 +1,3 @@
-import { GLITTER_VERSION } from "@gtkx/utils";
 import { createServer } from "vite";
 import { spawnSync } from "node:child_process";
 import { mkdtempDisposableSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -42,7 +41,6 @@ import {
     type ElementPropsExport,
     type ElementsOptions,
     type FutureOptions,
-    type GlitterOptions,
     loadConfig,
     type McpOptions,
     mergeConfig,
@@ -426,24 +424,33 @@ describe("project configuration", () => {
         });
     });
 
-    it("accepts only releases of the Glitter major version that GTKX pins", async () => {
-        const major = Number.parseInt(GLITTER_VERSION, 10);
-        const loadVersion = async (version: unknown) => {
+    it("takes glitter as a boolean and serves it through Vite in place of future.v3UseGlitter", async () => {
+        const load = async (options: object) => {
             using directory = project();
             writeFileSync(
                 join(directory.path, "gtkx.config.json"),
-                JSON.stringify({ applicationId: "org.gtkx.test", codegen: false, glitter: { version } }),
+                JSON.stringify({ applicationId: "org.gtkx.test", codegen: false, ...options }),
             );
-
-            return await loadConfig(directory.path);
+            const server = await createServer({
+                configFile: false,
+                root: directory.path,
+                plugins: [createConfigPlugin({ name: "config-integration" })],
+                server: { middlewareMode: true },
+                appType: "custom",
+            });
+            try {
+                return await server.ssrLoadModule("virtual:gtkx-config");
+            } finally {
+                await server.close();
+            }
         };
+        const future = { v3UseGlitter: true };
 
-        await expect(loadVersion(`${major}.99`)).resolves.toMatchObject({
-            config: { glitter: { version: `${major}.99` } },
-        });
-        for (const version of [`${major + 1}.0`, `${major}`, `${major}.0-gir`, Number(GLITTER_VERSION)]) {
-            await expect(loadVersion(version)).rejects.toThrow();
-        }
+        await expect(load({})).resolves.toMatchObject({ future: { v3UseGlitter: false } });
+        await expect(load({ future })).resolves.toMatchObject({ future });
+        await expect(load({ glitter: true })).resolves.toMatchObject({ future });
+        await expect(load({ glitter: false, future })).resolves.toMatchObject({ future: { v3UseGlitter: false } });
+        await expect(load({ glitter: { version: "50.37" } })).rejects.toThrow();
     });
 
     it("takes Vite plugins and no other Vite option", async () => {
@@ -600,7 +607,6 @@ describe("project configuration", () => {
         expectTypeOf<DeprecationsOptions>().toEqualTypeOf<NonNullable<Validated["deprecations"]>>();
         expectTypeOf<FutureOptions>().toEqualTypeOf<NonNullable<Validated["future"]>>();
         expectTypeOf<ViteOptions>().toEqualTypeOf<NonNullable<Validated["vite"]>>();
-        expectTypeOf<GlitterOptions>().toEqualTypeOf<NonNullable<Validated["glitter"]>>();
         expectTypeOf<DeployOptions>().toEqualTypeOf<Deploy>();
         expectTypeOf<DeployPackageRelationOptions>().toEqualTypeOf<NonNullable<Deploy["depends"]>>();
         expectTypeOf<DeployDebPackageRelationOptions>().toEqualTypeOf<NonNullable<Relations["breaks"]>>();

@@ -7,6 +7,7 @@ export {
     cacheDir,
     type DigestRequest,
     downloadFile,
+    fillAtomically,
     publishedDigest,
     readCachedDigest,
     writeAtomically,
@@ -22,14 +23,23 @@ export {
 export { isFastRefreshing, setFastRefreshing } from "./fast-refresh.ts";
 export { type ElfInfo, glibcMinimumForFiles, readElfInfo, readOptionalElfInfo } from "./elf.ts";
 export {
+    combineGlitter,
+    downloadGlitter,
+    downloadGlitterFlatpak,
+    downloadGlitterGir,
+    findGlitterPackage,
+    findGlitterPlatform,
     GLITTER_LIBRARIES,
+    GLITTER_PACKAGE,
+    GLITTER_RANGE,
+    GLITTER_SOURCES_URL,
     GLITTER_VERSION,
-    glitterSourcesUrl,
+    type GlitterPackage,
+    glitterPlatformPackage,
     libraryArchivesFor,
-    resolveGlitter,
-    resolveGlitterFlatpak,
-    resolveGlitterGir,
 } from "./glitter.ts";
+export { isGtkxPackage } from "./gtkx-package.ts";
+export { installedDirectory } from "./installed-directory.ts";
 export { getIndent, indentOf } from "./json/index.ts";
 export { createLogger, error, formatCauses, info, logger, Logger, warn } from "./log/index.ts";
 export { type AllUnionFields, type DistributedOmit, omit, pickBy } from "./object/index.ts";

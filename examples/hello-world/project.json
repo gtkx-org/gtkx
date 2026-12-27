@@ -94,8 +94,7 @@
                 "default",
                 "{workspaceRoot}/scripts/deploy-hello-world.ts",
                 "{workspaceRoot}/scripts/smoke-packages.ts",
-                "{workspaceRoot}/packages/cli/src/deploy/**/*",
-                "{workspaceRoot}/packages/utils/src/glitter.ts"
+                "{workspaceRoot}/packages/cli/src/deploy/**/*"
             ],
             "command": "node ../../scripts/smoke-packages.ts",
             "options": {
@@ -110,8 +109,7 @@
                 "{workspaceRoot}/scripts/deploy-hello-world.ts",
                 "{workspaceRoot}/scripts/smoke-flatpak.ts",
                 "{workspaceRoot}/scripts/connect-swaymsg.ts",
-                "{workspaceRoot}/packages/cli/src/deploy/**/*",
-                "{workspaceRoot}/packages/utils/src/glitter.ts"
+                "{workspaceRoot}/packages/cli/src/deploy/**/*"
             ],
             "command": "node ../../scripts/smoke-flatpak.ts",
             "options": {

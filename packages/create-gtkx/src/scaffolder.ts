@@ -1,6 +1,15 @@
 import * as p from "@clack/prompts";
 import { APPLICATION_ID_MAX_LENGTH, isValidApplicationId } from "@gtkx/config/internal";
-import { errorMessage, HEADLESS_DISPLAY_TOOLS, missingToolLines, tryResolveExecutable, upperFirst } from "@gtkx/utils";
+import {
+    errorMessage,
+    GLITTER_PACKAGE,
+    GLITTER_RANGE,
+    HEADLESS_DISPLAY_TOOLS,
+    isGtkxPackage,
+    missingToolLines,
+    tryResolveExecutable,
+    upperFirst,
+} from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import {
     lstatSync,
@@ -100,11 +109,20 @@ const DEPENDENCY_RANGES: Record<string, string | undefined> = {
         string,
         string
     >),
+    [GLITTER_PACKAGE]: GLITTER_RANGE,
     typescript: TYPESCRIPT_VERSION,
 };
 
 const DEPENDENCIES = ["@gtkx/cairo", "@gtkx/css", "@gtkx/runtime", "@gtkx/react", "react"];
-const DEV_DEPENDENCIES = ["@gtkx/cli", "@gtkx/config", "@gtkx/mcp", "@gtkx/testing", "@types/react", "vite"];
+const DEV_DEPENDENCIES = [
+    "@gtkx/cli",
+    "@gtkx/config",
+    GLITTER_PACKAGE,
+    "@gtkx/mcp",
+    "@gtkx/testing",
+    "@types/react",
+    "vite",
+];
 const TYPESCRIPT_DEV_DEPENDENCIES = ["@types/node", "typescript"];
 const TESTING_DEV_DEPENDENCIES = ["vitest"];
 
@@ -702,8 +720,6 @@ const withoutInheritedScriptPolicy = async (run: () => Promise<void>): Promise<v
         }
     }
 };
-
-const isGtkxPackage = (name: string): boolean => name.startsWith("@gtkx/");
 
 const dependencyVersions = (names: string[]): Record<string, string> =>
     Object.fromEntries(

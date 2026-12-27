@@ -235,7 +235,7 @@ const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | un
 };
 
 const locateRecordedTypelibs = (recorded: string[], girFiles: string[], future: BindingFlags): string[] | undefined => {
-    const typelibPath = recorded.length === 0 ? [] : resolveTypelibPath(future);
+    const typelibPath = recorded.length === 0 ? [] : resolveTypelibPath(future.v3UseGlitter);
     const located = recorded.map((file) => {
         const identifier = basename(file, ".typelib");
         const girFile = girFiles.find((gir) => basename(gir, ".gir") === identifier);

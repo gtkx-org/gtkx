@@ -1,4 +1,3 @@
-import { glitterSourcesUrl } from "@gtkx/utils";
 import type { DeploySettings, NoticeSection } from "../types.js";
 import { glitterCopies } from "../glitter.js";
 import { builtLibraries } from "../targets/flatpak-glitter.js";
@@ -24,7 +23,7 @@ const glitterNotices = (settings: DeploySettings, paths: string[]): NoticeSectio
         return [];
     }
 
-    return settings.glitter.map(({ version, notices }) => ({
+    return settings.glitter.map(({ version, notices, sourcesUrl }) => ({
         title: TITLE,
         files,
         summary: SUMMARY,
@@ -32,7 +31,7 @@ const glitterNotices = (settings: DeploySettings, paths: string[]): NoticeSectio
             {
                 subject: `Glitter ${version}`,
                 license: LICENSE_NAME,
-                source: glitterSourcesUrl(version),
+                source: sourcesUrl,
                 copyright: [COPYRIGHT],
                 text: notices.join("\n").trimEnd(),
             },
@@ -42,7 +41,7 @@ const glitterNotices = (settings: DeploySettings, paths: string[]): NoticeSectio
 
 /** The notices of a Flatpak whose manifest builds Glitter from source. */
 const builtGlitterNotices = (settings: DeploySettings): NoticeSection[] =>
-    settings.glitter.map(({ version }) => ({
+    settings.glitter.map(({ version, sourcesUrl }) => ({
         title: TITLE,
         files: [
             ...BUILT_FILES,
@@ -59,7 +58,7 @@ const builtGlitterNotices = (settings: DeploySettings): NoticeSection[] =>
             {
                 subject: `Glitter ${version}`,
                 license: LICENSE_NAME,
-                source: glitterSourcesUrl(version),
+                source: sourcesUrl,
                 copyright: [],
                 text: null,
             },

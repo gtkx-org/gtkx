@@ -1,9 +1,9 @@
+import { installedDirectory, isGtkxPackage } from "@gtkx/utils";
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { sep } from "node:path";
 import {
     type DependencyField,
     dependencyNames,
-    isGtkxPackage,
     type Manifest,
     manifestPath,
     readManifest,
@@ -13,24 +13,6 @@ const PROJECT_FIELDS: readonly DependencyField[] = ["dependencies", "devDependen
 const PACKAGE_FIELDS: readonly DependencyField[] = ["dependencies", "optionalDependencies", "peerDependencies"];
 const ALL_FIELDS: readonly DependencyField[] = [...PROJECT_FIELDS, "peerDependencies"];
 const APPLICATION_SOURCE_DEPENDENCIES: readonly string[] = ["@gtkx/i18n", "@gtkx/react"];
-
-/**
- * Resolves the directory Node loads the package `name` from when it is imported from `from`, following symbolic
- * links, or `null` when no `node_modules` directory above `from` holds it.
- */
-const installedDirectory = (from: string, name: string): string | null => {
-    for (let directory = from; ; directory = dirname(directory)) {
-        const candidate = join(directory, "node_modules", name);
-
-        if (existsSync(manifestPath(candidate))) {
-            return realpathSync(candidate);
-        }
-
-        if (dirname(directory) === directory) {
-            return null;
-        }
-    }
-};
 
 /**
  * Whether the resolved `directory` of a dependency lies outside any `node_modules`, so that the package manager
@@ -120,7 +102,6 @@ const libraryPackages = (root: string): string[] => {
 export {
     ALL_FIELDS,
     applicationSourcePackages,
-    installedDirectory,
     isLinkedSource,
     libraryPackages,
     linkedSourcePackages,

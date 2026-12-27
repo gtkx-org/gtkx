@@ -1,8 +1,11 @@
-import { GLITTER_VERSION, readElfInfo, readOptionalElfInfo, resolveGlitter } from "@gtkx/utils";
-import { execFile } from "node:child_process";
+import { cacheDir, downloadGlitter, GLITTER_VERSION, readElfInfo, readOptionalElfInfo } from "@gtkx/utils";
+import { execFile, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
     chmodSync,
     copyFileSync,
+    cpSync,
     existsSync,
     globSync,
     mkdirSync,
@@ -16,6 +19,8 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,6 +115,54 @@ const installAddons = (root: string, addons: Record<string, string>): void => {
     for (const [arch, addon] of Object.entries(addons)) {
         copyFileSync(addon, join(native, `native.linux-${arch}-gnu.node`));
     }
+};
+
+/**
+ * Serves one package as the npm registry that the CLI downloads from.
+ *
+ * @returns The paths that the registry is asked for.
+ */
+const serveRegistry = async (name: string, version: string, tarball: Buffer): Promise<string[]> => {
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+        const path = decodeURIComponent(request.url ?? "");
+        requests.push(path);
+
+        if (path === `/${name}/${version}`) {
+            const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
+            response.end(JSON.stringify({ dist: { tarball: `${registry}/package.tgz`, integrity } }));
+        } else {
+            response.writeHead(path === "/package.tgz" ? 200 : 404).end(tarball);
+        }
+    }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const registry = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    vi.stubEnv("npm_config_registry", registry);
+    onTestFinished(() => {
+        vi.unstubAllEnvs();
+        server.closeAllConnections();
+        server.close();
+    });
+
+    return requests;
+};
+
+/** Packs the libraries of an installed Glitter as the package for {@link FOREIGN_ARCH}, with dependencies of its own. */
+const packForeignGlitter = (installed: string, directory: string): Buffer => {
+    const base = join(directory, "package/base");
+    mkdirSync(base, { recursive: true });
+    for (const file of ["glitter.node", "lib", "NOTICE", "VERSION"]) {
+        cpSync(join(installed, file), join(base, file), { recursive: true });
+    }
+    for (const path of globSync("**/*", { cwd: base }).map((file) => join(base, file))) {
+        if (statSync(path).isFile() && readOptionalElfInfo(path) !== null) {
+            retarget(path);
+        }
+    }
+    const relations = { depends: ["libforeign1"], recommends: [] };
+    writeFileSync(join(base, "depends.json"), JSON.stringify({ deb: relations, rpm: relations }));
+
+    return execFileSync("tar", ["-c", "-I", "gzip -1", "-C", directory, "package"], { maxBuffer: Infinity });
 };
 
 const createCompileCacheProject = (node: Record<string, unknown> = {}) => {
@@ -239,7 +292,7 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
  */
 const deployHelperCommand = async (): Promise<{ root: string; build: string; output: string }> => {
     const project = createHelperProject(
-        { libraries: ["GtkSource-5"], future: { v3UseGlitter: true } },
+        { libraries: ["GtkSource-5"], glitter: true },
         {
             node: { source: "host", shouldStrip: false },
             extraFiles: { "lib/cli-example-report": "dist-report" },
@@ -1139,7 +1192,7 @@ describe("gtkx deploy", () => {
         expect(covered).not.toContain("GtkSource-5 >= 5.14");
     });
 
-    it("packages the Glitter of each architecture and depends on what its release lists under future.v3UseGlitter", async () => {
+    it("packages the downloaded Glitter of each architecture and depends on what its release lists", async () => {
         const libraries = ["GtkSource-5", "Shumate-1.0", "Vte-3.91"];
         using project = createProject({
             codegen: true,
@@ -1163,8 +1216,8 @@ describe("gtkx deploy", () => {
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         const releases = {
-            arm64: await resolveGlitter(GLITTER_VERSION, "arm64", libraries),
-            x64: await resolveGlitter(GLITTER_VERSION, "x64", libraries),
+            arm64: await downloadGlitter("arm64", libraries),
+            x64: await downloadGlitter("x64", libraries),
         };
         installAddons(project.root, {
             arm64: join(releases.arm64, "glitter.node"),
@@ -1242,7 +1295,42 @@ describe("gtkx deploy", () => {
         }
     });
 
-    it("requires nothing more for a helper command's own copy of Glitter under future.v3UseGlitter", async () => {
+    it("packages the installed release of Glitter for another architecture from the npm registry", async () => {
+        using cache = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-cache-"));
+        using packed = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-packed-"));
+        const project = createHelperProject({ codegen: true, glitter: true }, {});
+        const own = compileLinked(project.root, "own.node", []);
+        const foreign = compileLinked(project.root, "foreign.node", []);
+        retarget(foreign);
+        installAddons(project.root, { [process.arch]: own, [FOREIGN_ARCH]: foreign });
+        const glitter = realpathSync(join(project.root, "node_modules/@gtkx/glitter"));
+        const { version } = JSON.parse(readFileSync(join(glitter, "package.json"), "utf8")) as { version: string };
+        const requests = await serveRegistry(
+            `@gtkx/glitter-linux-${FOREIGN_ARCH}-gnu`,
+            version,
+            packForeignGlitter(join(glitter, `../glitter-linux-${process.arch}-gnu/base`), packed.path),
+        );
+        await invoke(["codegen", "--cwd", project.root]);
+        mkdirSync(join(cache.path, "gtkx"));
+        symlinkSync(cacheDir(["node"]), join(cache.path, "gtkx/node"), "dir");
+        vi.stubEnv("XDG_CACHE_HOME", cache.path);
+        const deploy = () =>
+            invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb", "--arch", FOREIGN_ARCH]);
+
+        await deploy();
+        const build = join(project.root, "build", FOREIGN_ARCH);
+        const { depends } = parse(readFileSync(join(build, "targets/deb/nfpm.yaml"), "utf8")) as { depends: string[] };
+        expect(depends).toContain("libforeign1");
+        expect(readElfInfo(join(build, "stage/lib/cli-example/glitter/lib/libgtk-4.so.1")).machine).toBe(
+            ELF_MACHINES[FOREIGN_ARCH],
+        );
+        expect(requests).toHaveLength(2);
+
+        await deploy();
+        expect(requests).toHaveLength(2);
+    });
+
+    it("requires nothing more for a helper command's own copy of Glitter", async () => {
         const { build, output } = await deployHelperCommand();
         const { depends } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as { depends: string[] };
 
@@ -1585,7 +1673,10 @@ export const cards = (count: number) =>
         }
     });
 
-    it("renders a source Flatpak that builds Glitter from the patches beside it under future.v3UseGlitter", async () => {
+    it.each([
+        ["the installed Glitter", { glitter: true }],
+        ["the downloaded Glitter", { future: { v3UseGlitter: true } }],
+    ])("renders a source Flatpak that builds %s from the patches beside it", async (_, options) => {
         using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
         onTestFinished(() => {
@@ -1598,7 +1689,7 @@ export const cards = (count: number) =>
             libraries: ["Speller-1.0"],
             girPath: ["gir"],
             agents: { reference: false, rules: false },
-            future: { v3UseGlitter: true },
+            ...options,
             deploy: {
                 name: "CLI Example",
                 summary: "Exercises the source Flatpak manifest",

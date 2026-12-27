@@ -1,7 +1,7 @@
 import type { Plugin, UserConfig } from "vite";
 import { viteProjectRoot } from "@gtkx/config/internal";
+import { isGtkxPackage } from "@gtkx/utils";
 import { crawlFrameworkPkgs } from "vitefu";
-import { isGtkxPackage } from "../upgrade/manifest.js";
 
 const dependsOnGtkx = (manifest: Record<string, Record<string, string> | undefined>): boolean =>
     [manifest["dependencies"], manifest["peerDependencies"]].some(

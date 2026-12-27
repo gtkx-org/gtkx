@@ -167,7 +167,7 @@ class Library {
             identifier,
             header.girFile,
             header.sharedLibrary,
-            () => (this.typelibPath ??= resolveTypelibPath(this.futureValue)),
+            () => (this.typelibPath ??= resolveTypelibPath(this.futureValue.v3UseGlitter)),
         );
 
         if (typelibFile !== undefined) {

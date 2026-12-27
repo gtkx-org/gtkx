@@ -19,6 +19,7 @@
     "devDependencies": {
         "@gtkx/cli": "workspace:*",
         "@gtkx/config": "workspace:*",
+        "@gtkx/glitter": "catalog:",
         "vite": "catalog:"
     },
     "author": "GTKX <hello@gtkx.dev>"
