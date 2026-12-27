@@ -552,7 +552,7 @@ const typeIntoEntry = async (
     return mounted(entryRef);
 };
 
-const withoutCursor = (marked: string): string => marked.replace("|", "");
+const withoutCursor = (marked: string): string => marked.replaceAll("|", "");
 
 /** The text of `field`, with `|` where its cursor stands. */
 const markedText = ({ read, cursor }: TypedField): string => {
