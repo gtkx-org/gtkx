@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/cairo",
-    "version": "2.11.1",
+    "version": "2.12.0",
     "description": "Cairo drawing for GTK apps built with GTKX.",
     "keywords": [
         "gtkx",
