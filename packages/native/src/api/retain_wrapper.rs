@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::handle::Handle;
-use crate::value::wrapper;
+use crate::value::{External, wrapper};
 
 /// Keeps the JavaScript wrapper of the handle's `GObject` alive for as long as native code
 /// references the object, as a wrapper JavaScript state is stored on must be. Does nothing once the

@@ -3,7 +3,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::handle::Handle;
-use crate::value::wrapper;
+use crate::value::{External, wrapper};
 
 /// Returns the JavaScript wrapper object previously attached to the handle's `GObject`,
 /// or null when no wrapper is set.

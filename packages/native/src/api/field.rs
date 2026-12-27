@@ -10,7 +10,7 @@ use crate::api::write::write_field_at;
 use crate::api::{byte_count_from_f64, handle_memory_range, native_result};
 use crate::ffi::codec::Codec;
 use crate::handle::{Handle, LeaseScope};
-use crate::value;
+use crate::value::{self, External};
 
 /// Reads and decodes the field described by `descriptor`, sitting `offset` bytes
 /// into the handle's memory, and rejects a handle that points at nothing rather than reading at

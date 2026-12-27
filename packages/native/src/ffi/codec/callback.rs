@@ -8,7 +8,7 @@ use crate::api::bind::{FunctionPlan, FunctionSignature};
 use crate::ffi::closure::ClosureState;
 use crate::ffi::codec::Codec;
 use crate::ffi::lifecycle::FunctionResolver;
-use crate::value::ClosureHandle;
+use crate::value::{ClosureHandle, External};
 
 /// Lifetime of a marshalled callback closure: `call` lasts only for the duration of the call,
 /// `notified` is freed by a destroy notify, `async` spans a single async use, `forever` is never freed.

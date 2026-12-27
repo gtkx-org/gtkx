@@ -96,7 +96,7 @@ fn rejected_argument<'e>(
 }
 
 /// The arguments of a call, encoded in order.
-type Stashes = SmallVec<[ffi::Stash; 4]>;
+type Stashes = SmallVec<[ffi::Stash; 8]>;
 
 /// The number of elements each array argument of a call was encoded with, in argument order.
 type Extents = SmallVec<[Option<usize>; 8]>;
@@ -258,16 +258,17 @@ fn execute_call_inner<'e>(
         ffi_args.len()
     );
 
-    let ordered_args: SmallVec<[libffi::Arg<'_>; 8]> = signature
-        .arg_order
-        .iter()
-        .map(|&index| ffi_args[index].clone())
-        .collect();
-    drop(ffi_args);
+    if !signature.arg_order.is_sorted() {
+        ffi_args = signature
+            .arg_order
+            .iter()
+            .map(|&index| ffi_args[index].clone())
+            .collect();
+    }
 
     let symbol = libffi::CodePtr(target.begin_function_call()?);
-    let called = return_codec.call_cif(&signature.cif, symbol, &ordered_args);
-    drop(ordered_args);
+    let called = return_codec.call_cif(&signature.cif, symbol, &ffi_args);
+    drop(ffi_args);
 
     let result = called.with_context(|| format!("calling {label}"))?;
     let restored = views.as_ref().map_or(Ok(()), |views| views.restore(*env));

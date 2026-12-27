@@ -5,7 +5,7 @@ use napi_derive::napi;
 use crate::api::write::write_fields;
 use crate::api::{bigint_u64, byte_count_from_f64, type_from_js, type_from_u64};
 use crate::handle::{Boxed, DeclaredType, Handle, TypeName};
-use crate::value;
+use crate::value::{self, External};
 
 fn boxed_type_from_js(gtype: Option<Unknown<'_>>) -> Result<Option<glib::Type>> {
     let Some(gtype) = gtype else {
@@ -83,7 +83,7 @@ fn alloc_declared(
 
 fn into_external(handle: Handle) -> External<Handle> {
     let size_hint = handle.size_hint();
-    External::new_with_size_hint(handle, size_hint)
+    External::with_size_hint(handle, size_hint)
 }
 
 /// Allocates a zero-filled native memory block of `size` bytes and returns an opaque handle to it,

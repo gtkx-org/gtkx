@@ -6,6 +6,7 @@ use napi_derive::napi;
 use crate::api::native_result;
 use crate::ffi::library_cache::LibraryHandle;
 use crate::handle::Handle;
+use crate::value::External;
 
 /// Opens exactly one library candidate with the process-wide loader flags and lifetime.
 #[allow(clippy::needless_pass_by_value)]

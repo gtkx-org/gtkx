@@ -3,7 +3,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::handle::Handle;
-use crate::value::{roots, wrapper};
+use crate::value::{External, roots, wrapper};
 
 fn wrapper_identity<'env>(
     env: &'env Env,

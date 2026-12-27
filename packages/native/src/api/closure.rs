@@ -15,6 +15,7 @@ use crate::ffi::codec::{
 };
 use crate::handle::{Boxed, Handle};
 use crate::host::callback_error::CallbackErrorScope;
+use crate::value::External;
 
 type MarshalFn = unsafe extern "C" fn(
     *mut gobject_ffi::GClosure,

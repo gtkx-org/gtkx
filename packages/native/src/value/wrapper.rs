@@ -29,6 +29,58 @@ pub struct WrapperHandle {
     holds_toggle: Cell<bool>,
     notification_id: usize,
     handlers: RefCell<Vec<std::ffi::c_ulong>>,
+    leases: Cell<usize>,
+    /// The reference the open leases share once the toggle reference is given up.
+    leased_object: Cell<Option<glib::Object>>,
+}
+
+/// Keeps an object alive for one operation through the toggle reference its wrapper holds. A
+/// reference of its own would notify the toggle reference when it is taken and when it is dropped.
+pub(crate) struct WrapperLease {
+    wrapper: Rc<WrapperHandle>,
+    gobject: *mut glib::gobject_ffi::GObject,
+}
+
+impl WrapperLease {
+    /// Returns `None` when the wrapper holds no toggle reference.
+    ///
+    /// # Safety
+    ///
+    /// `wrapper` must be the wrapper of `gobject`, on the thread `install` ran on.
+    pub(crate) unsafe fn take(
+        wrapper: Rc<WrapperHandle>,
+        gobject: *mut glib::gobject_ffi::GObject,
+    ) -> Option<Self> {
+        if !wrapper.holds_toggle.get() {
+            return None;
+        }
+        if wrapper.leases.get() == 0 {
+            // Reading the wrapper keeps it from being collected until the handle scope of the
+            // operation closes, even when the operation drops the object's other references.
+            reference_value(node_env::env().raw(), wrapper.napi_ref.get());
+        }
+        wrapper.leases.set(wrapper.leases.get() + 1);
+
+        Some(Self { wrapper, gobject })
+    }
+
+    pub(crate) fn release(self) {
+        let leases = self.wrapper.leases.get() - 1;
+        self.wrapper.leases.set(leases);
+        if leases > 0 {
+            return;
+        }
+        if let Some(object) = self.wrapper.leased_object.take() {
+            surface::release(object);
+            return;
+        }
+        // SAFETY: the toggle reference, which `settle_leases` replaces before it is given up, still
+        // holds the object.
+        if unsafe { borrow_object(self.gobject) }.ref_count() == 1 {
+            apply_wrapper_level(&self.wrapper, self.wrapper.napi_ref.get(), false);
+            collection::request();
+        }
+    }
 }
 
 struct WrapperBorrow {
@@ -425,6 +477,8 @@ pub unsafe fn install(
         holds_toggle: Cell::new(true),
         notification_id: register_toggle_owner(),
         handlers: RefCell::new(Vec::new()),
+        leases: Cell::new(0),
+        leased_object: Cell::new(None),
     });
     unsafe {
         borrow_object(gobject).set_qdata::<Rc<WrapperHandle>>(quark(), Rc::clone(&handle));
@@ -483,6 +537,8 @@ pub unsafe fn schedule_cleanup(
         if handle.generation.get() != generation {
             return;
         }
+        // SAFETY: the toggle reference this cleanup gives up still holds the object.
+        unsafe { settle_leases(gobject, &handle) };
         handle.generation.set(0);
         handle.holds_toggle.set(false);
         TOGGLE_OWNERS
@@ -510,6 +566,20 @@ pub unsafe fn schedule_cleanup(
             surface::release(object);
         }
     });
+}
+
+/// Gives the open leases on `gobject` a reference of their own, so its toggle reference can be given
+/// up.
+///
+/// # Safety
+///
+/// `gobject` must be live and described by `handle`, on the thread `install` ran on.
+unsafe fn settle_leases(gobject: *mut glib::gobject_ffi::GObject, handle: &WrapperHandle) {
+    if handle.leases.get() > 0 {
+        // SAFETY: the caller passes a live object.
+        let object = unsafe { borrow_object(gobject) }.clone();
+        handle.leased_object.set(Some(object));
+    }
 }
 
 /// Removes `handle` from the object it describes, unless a newer wrapper replaced it meanwhile.
@@ -734,6 +804,7 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
     LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
         live.remove(&(gobject as usize));
     });
+    handle.holds_toggle.set(false);
     unsafe {
         glib::gobject_ffi::g_object_remove_toggle_ref(
             gobject,
@@ -741,11 +812,8 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
             toggle_data(&handle),
         );
     }
-    handle.holds_toggle.set(false);
     if !finalized.load(Ordering::Acquire) {
-        unsafe {
-            drop(borrow_object(gobject).steal_qdata::<Rc<WrapperHandle>>(quark()));
-        }
+        unsafe { forget_handle(gobject, &handle) };
     }
     let napi_ref = handle.napi_ref.replace(std::ptr::null_mut());
     handle.bound_ref.set(std::ptr::null_mut());
@@ -774,6 +842,17 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
 pub(crate) fn release_unowned(
     find_field_objects: &dyn Fn(Object<'_>) -> Result<Vec<glib::Object>>,
 ) -> Result<()> {
+    LIVE_TOGGLE_REFS.with_borrow(|live| {
+        for &gobject in live.keys() {
+            let gobject = gobject as *mut glib::gobject_ffi::GObject;
+            // SAFETY: a toggle reference holds every listed object, whose qdata describes it.
+            unsafe {
+                if let Some(handle) = handle_qdata(gobject) {
+                    settle_leases(gobject, handle.as_ref());
+                }
+            }
+        }
+    });
     let mut visited = HashSet::new();
     let mut field_owners = FieldOwners {
         find_field_objects,
@@ -843,6 +922,7 @@ unsafe fn apply_toggle(gobject: *mut glib::gobject_ffi::GObject, strong: bool) {
     };
     let handle = unsafe { nn.as_ref() };
     let napi_ref = handle.napi_ref.get();
+    let strong = strong || handle.leases.get() > 0;
     apply_wrapper_level(handle, napi_ref, strong && handle.is_retained.get());
     if !strong {
         collection::request();

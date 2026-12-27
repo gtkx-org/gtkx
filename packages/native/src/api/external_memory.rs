@@ -2,6 +2,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::handle::Handle;
+use crate::value::External;
 
 /// Counts `bytes` of native memory that the handle's instance keeps alive, such as an image
 /// surface's pixels, toward the garbage collector's external memory until the handle is released.

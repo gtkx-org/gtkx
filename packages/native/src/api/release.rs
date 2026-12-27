@@ -3,6 +3,7 @@ use napi_derive::napi;
 
 use crate::api::native_result;
 use crate::handle::{Handle, Release};
+use crate::value::External;
 
 /// Ends a handle now instead of when it is collected: an owned boxed value is freed through its free
 /// function, a plain struct or a borrowed value ends, and every later use of the handle or its

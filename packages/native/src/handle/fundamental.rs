@@ -97,7 +97,7 @@ pub struct Fundamental {
 }
 
 impl Fundamental {
-    pub(crate) const SIZE_HINT: usize = 128;
+    pub(crate) const SIZE_HINT: i64 = 128;
 
     /// # Safety
     ///

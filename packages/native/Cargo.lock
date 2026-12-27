@@ -377,6 +377,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "rustc-hash",
  "smallvec",
 ]
 
