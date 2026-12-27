@@ -54,6 +54,7 @@ const PACKAGE_FOR_TOOL: Record<string, FamilyPackages> = {
         suse: "desktop-file-utils",
     },
     file: { arch: "file", debian: "file", fedora: "file", suse: "file" },
+    flatpak: { arch: "flatpak", debian: "flatpak", fedora: "flatpak", suse: "flatpak" },
     "flatpak-builder": {
         arch: "flatpak-builder",
         debian: "flatpak-builder",
@@ -61,7 +62,8 @@ const PACKAGE_FOR_TOOL: Record<string, FamilyPackages> = {
         suse: "flatpak-builder",
     },
     grim: { arch: "grim", debian: "grim", fedora: "grim", suse: "grim" },
-    "libatomic.so.1": { debian: "libatomic1", fedora: "libatomic", suse: "libatomic1" },
+    "libatomic.so.1": { arch: "libatomic", debian: "libatomic1", fedora: "libatomic", suse: "libatomic1" },
+    msgcat: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msgfmt: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msginit: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msggrep: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
