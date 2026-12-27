@@ -23,7 +23,7 @@ The navigator comes from `@gtkx/navigation` and renders inside a [`NavigationCon
 
 In a split view, `navigate` selects a content route: it updates that route and removes pages above it. Use `push` to keep multiple copies of a content page.
 
-A content route that is not open yet is pushed above the current one, as in a stack. When each sidebar row has a screen of its own, as in a settings app, `navigate("Proxy")` from Wi-Fi therefore leaves a Back button to Wi-Fi. Reset the content instead, and keep the sidebar's own route so that the sidebar stays mounted:
+A content route that is not open yet is pushed above the current one, as in a stack. When each sidebar row has a screen of its own, as in a settings app, `navigate("Proxy")` from Wi-Fi therefore leaves a Back button to Wi-Fi. To switch from one section to another, reset the content instead, and keep the sidebar's own route so that the sidebar stays mounted:
 
 ```tsx
 import { GtkLabel, GtkListBox, GtkListBoxRow } from "@gtkx/jsx/gtk";
@@ -48,11 +48,19 @@ const Sections = ({
         cssClasses={["navigation-sidebar"]}
         onRowActivated={(row) => {
             const section = sections[row.getIndex()];
-            if (section)
+            if (!section) return;
+            const { name } = section;
+            const isOtherOpen = navigation
+                .getState()
+                .routes.some(
+                    (open) => open.name !== route.name && open.name !== name,
+                );
+            if (isOtherOpen)
                 navigation.reset({
                     index: 1,
-                    routes: [route, { key: section.name, name: section.name }],
+                    routes: [route, { key: name, name }],
                 });
+            else navigation.navigate(name);
         }}
     >
         {sections.map((section) => (

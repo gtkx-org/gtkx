@@ -145,7 +145,7 @@ export default defineConfig({
 });
 ```
 
-Turn on the other [`future` flags](/guide/upgrading-to-3#turn-on-the-future-flags) too, as a new project does. In `tsconfig.json`, set the module system and the JSX transform:
+Turn on the other [`future` flags](/guide/upgrading-to-3#turn-on-the-future-flags) too, as a new project does. In `tsconfig.json`, set the module system and the JSX transform, and list `node_modules/.gtkx/env.d.ts`, where `gtkx dev`, `gtkx build` and `gtkx codegen` write the types of the project's own assets and translations:
 
 ```json [tsconfig.json]
 {
@@ -156,8 +156,15 @@ Turn on the other [`future` flags](/guide/upgrading-to-3#turn-on-the-future-flag
         "skipLibCheck": true,
         "noEmit": true
     },
+    "files": ["node_modules/.gtkx/env.d.ts"],
     "include": ["src", "gtkx.config.ts"]
 }
+```
+
+Create `src/gtkx-env.d.ts`, which types `import.meta.env` and the imports of stylesheets and [assets](/guide/assets):
+
+```ts [src/gtkx-env.d.ts]
+/// <reference types="@gtkx/cli/env" />
 ```
 
 Write `src/index.tsx` and `src/app.tsx` as [Application Lifecycle](/guide/application-lifecycle#the-application-element) shows, then start the app:

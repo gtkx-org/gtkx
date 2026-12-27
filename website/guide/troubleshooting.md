@@ -126,6 +126,7 @@ const print = async (
         const pageSetup = setup.getPageSetup();
         if (settings !== null) operation.setPrintSettings(settings);
         if (pageSetup !== null) operation.setPageSetup(pageSetup);
+        operation.connect("failed", console.error);
         operation.print();
     } catch (error) {
         if (!Gtk.DialogError.isDismissal(error)) console.error(error);

@@ -105,7 +105,7 @@ pkill -USR1 -f gtkx-dev-runner
 `NODE_OPTIONS=--inspect` does not work here: it gives the port to `npx` or `npm`, which does not run the app. For tests, let Vitest open the inspector and wait for the debugger:
 
 ```bash
-npx vitest run --inspect-brk --no-file-parallelism
+npx vitest run --inspect-brk --no-file-parallelism --test-timeout=0
 ```
 
 ## `gtkx build`

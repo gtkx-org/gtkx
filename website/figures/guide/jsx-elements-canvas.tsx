@@ -36,11 +36,12 @@ export function Canvas() {
                         }
                     />
                     <GtkEventControllerScroll
-                        flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                        flags={
+                            Gtk.EventControllerScrollFlags.VERTICAL |
+                            Gtk.EventControllerScrollFlags.DISCRETE
+                        }
                         onScroll={(_dx, dy) => {
-                            setZoom(
-                                (current) => current * (dy < 0 ? 1.25 : 0.8),
-                            );
+                            setZoom((current) => current * 1.1 ** -dy);
                             return true;
                         }}
                     />

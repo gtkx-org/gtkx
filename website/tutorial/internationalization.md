@@ -41,7 +41,7 @@ msgstr ""
 Fill in each `msgstr` in `po/fr.po`, and replace the generated header comments and `Last-Translator` with your own. Placeholders such as <span v-pre>`{{name}}`</span> stay as they are:
 
 ```po [po/fr.po]
-#: src/components/window-actions.tsx:43
+#: src/components/window-actions.tsx:44
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 ```

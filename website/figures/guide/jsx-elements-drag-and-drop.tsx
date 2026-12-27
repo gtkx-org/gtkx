@@ -29,9 +29,7 @@ type MoveTask = (id: string, targetId: string, after: boolean) => void;
 const TaskRow = ({ task, onMove }: { task: Task; onMove: MoveTask }) => (
     <GtkLabel
         xalign={0}
-        marginStart={12}
-        marginTop={12}
-        marginBottom={12}
+        style={{ padding: "12px" }}
         controllers={
             <>
                 <GtkDragSource
