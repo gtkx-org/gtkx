@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { Deadline } from "./guide/animations-deadline.js";
+import { TaskList } from "./guide/animations-reorder.js";
 import { Slide } from "./guide/animations-slide.js";
 import { type ClipSize, fillDisplay, fitDisplay, recordClip, watchOutput } from "./recorder.js";
 import { seedNotes } from "./tutorial/notes.js";
@@ -157,6 +158,9 @@ const playFastRefresh: Clip["play"] = async ({ preference }, take) => {
 };
 
 const sampleSize = { width: 360, height: 160 };
+const listSize = { width: 360, height: 240 };
+const titles = ["Write the draft", "Check the samples", "Record the clips", "Build the site"];
+const reorderedTitles = ["Build the site", "Write the draft", "Check the samples", "Record the clips"];
 
 const clips: Clip[] = [
     {
@@ -173,6 +177,11 @@ const clips: Clip[] = [
         name: "guide-animations-slide",
         size: sampleSize,
         play: playSample(sampleSize, (isOpen) => <Slide isOpen={isOpen} />),
+    },
+    {
+        name: "guide-animations-reorder",
+        size: listSize,
+        play: playSample(listSize, (isReordered) => <TaskList titles={isReordered ? reorderedTitles : titles} />),
     },
 ];
 
