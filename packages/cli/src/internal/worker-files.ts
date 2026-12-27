@@ -7,6 +7,8 @@ type WorkerSource = {
 
 const workerConfigPath = (workerDir: string): string => join(workerDir, "config.js");
 
+const workerEnvPath = (workerDir: string): string => join(workerDir, "env.json");
+
 const workerSourcesPath = (workerDir: string): string => join(workerDir, "sources.jsonl");
 
-export { workerConfigPath, type WorkerSource, workerSourcesPath };
+export { workerConfigPath, workerEnvPath, type WorkerSource, workerSourcesPath };

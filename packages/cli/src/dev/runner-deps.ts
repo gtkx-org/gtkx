@@ -7,9 +7,10 @@ import { error, info, installGracefulShutdown, isRecord, warn } from "@gtkx/util
 import { watch } from "chokidar";
 import { openSync, readFileSync, statSync, watch as watchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { createServer } from "vite";
+import { createServer, type Plugin } from "vite";
 import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
+import { writeWorkerEnv } from "../internal/worker-env.js";
 import { type WorkerSource, workerSourcesPath } from "../internal/worker-files.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
@@ -241,6 +242,14 @@ const watchUncaughtErrors = (onUncaughtError: (cause: unknown) => void, isShutti
     });
 };
 
+const gtkxWorkerEnv = (workerDir: string): Plugin => ({
+    name: "gtkx:worker-env",
+
+    configResolved({ env }) {
+        writeWorkerEnv(workerDir, env);
+    },
+});
+
 const devPlugins =
     (configFile: string, options: DevRunnerDepsOptions): DevRunnerDeps["plugins"] =>
     (entryPath) => [
@@ -258,6 +267,7 @@ const devPlugins =
         }),
         ...gtkxFastRefresh(),
         gtkxReactDomPrebundle(),
+        gtkxWorkerEnv(options.workerDir),
     ];
 
 const withoutResources = (resources: readonly string[], excluded: readonly string[]): string[] => {

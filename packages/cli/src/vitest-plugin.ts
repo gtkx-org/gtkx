@@ -35,8 +35,8 @@ const TEST_APPLICATION_ID = "org.gtkx.Test";
  * the dependencies built on GTKX packages, the plugins the app is built with, including those in
  * `vite.plugins` of its `gtkx.config.ts`, the project's compiled GSettings schemas and its configured
  * application icon exposed to every test worker, a headless display per worker, and, in the Node workers
- * and forked child processes that tests start, `virtual:gtkx-config`, the `?url`, `?raw` and `?inline`
- * imports, and the `.js` names of TypeScript sources.
+ * and forked child processes that tests start, `import.meta.env`, `virtual:gtkx-config`, the `?url`,
+ * `?raw` and `?inline` imports, and the `.js` names of TypeScript sources.
  *
  * A package that is not an application, such as a component library, needs no `gtkx.config.ts`: without
  * one, or without an `applicationId` in it, the tests run as the application `org.gtkx.Test`.
