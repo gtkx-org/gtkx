@@ -28,6 +28,7 @@ import {
 } from "@gtkx/config/elements";
 import { getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIsA } from "@gtkx/runtime";
 import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
+import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import { placeLayoutManager } from "./reconciler/apply-props.js";
@@ -116,6 +117,8 @@ type PackingBar = Gtk.HeaderBar | Gtk.ActionBar | Adw.HeaderBar;
 const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
 const SLOT_SUFFIX = "Slot";
+const log: Logger = createLogger("react");
+const bufferChildDeprecation = { hasWarned: false };
 const childSetter = childSetterSlot<AdwChildSetter>();
 const contentSetter = contentSetterSlot<AdwContentSetter>(Gtk.Widget);
 
@@ -986,6 +989,30 @@ const keepShownPage = (carousel: Adw.Carousel): void => {
         }
     });
 };
+
+const warnBufferChild = (): void => {
+    if (process.env.NODE_ENV === "production" || bufferChildDeprecation.hasWarned) {
+        return;
+    }
+
+    bufferChildDeprecation.hasWarned = true;
+    log.warn(
+        "A <GtkTextBuffer> child of a <GtkTextView> is deprecated and will be removed in GTKX 3. Pass it as the " +
+            "view's buffer instead: buffer={<GtkTextBuffer />}.",
+    );
+};
+
+const textViewBufferChild: ElementBehavior = holdingOneChild(
+    slot<Gtk.TextView, Gtk.TextBuffer>("children", Gtk.TextBuffer, {
+        attach: (view, buffer) => {
+            warnBufferChild();
+            view.setBuffer(buffer);
+        },
+        detach: (view, _buffer, info) => {
+            view.setBuffer(info.remaining.at(-1) ?? null);
+        },
+    }),
+);
 
 const textViewAnchorChildren: ElementBehavior<Gtk.TextView> = {
     attach: (view, child, info) => {
@@ -1964,7 +1991,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkTextView: {
         behaviors: [
-            setterSlot<Gtk.TextView, Gtk.TextBuffer>("children", Gtk.TextBuffer, "setBuffer"),
+            textViewBufferChild,
             textViewOverlay,
             textViewAnchorChildren,
             {

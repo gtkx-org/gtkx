@@ -231,11 +231,14 @@ const BUFFER_CHILDREN: ControlledCase<boolean | number | string> = {
     ...BUFFER_TEXT,
     name: "GtkTextBuffer children",
     field: ({ value, onUserChange }) => (
-        <GtkTextView ref={textViewRef}>
-            <GtkTextBuffer onChanged={(buffer) => onUserChange(buffer.text)}>
-                <GtkTextTag weight={Pango.Weight.BOLD}>{value}</GtkTextTag>
-            </GtkTextBuffer>
-        </GtkTextView>
+        <GtkTextView
+            ref={textViewRef}
+            buffer={
+                <GtkTextBuffer onChanged={(buffer) => onUserChange(buffer.text)}>
+                    <GtkTextTag weight={Pango.Weight.BOLD}>{value}</GtkTextTag>
+                </GtkTextBuffer>
+            }
+        />
     ),
 };
 const SOURCE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
@@ -965,11 +968,14 @@ describe("controlled props", () => {
                 const [text, setText] = useState("");
 
                 return (
-                    <GtkTextView ref={textViewRef}>
-                        <GtkTextBuffer onChanged={(buffer) => setText(buffer.text)}>
-                            {text.endsWith(":x:") ? <GtkTextChildAnchor paintable={icon} /> : text}
-                        </GtkTextBuffer>
-                    </GtkTextView>
+                    <GtkTextView
+                        ref={textViewRef}
+                        buffer={
+                            <GtkTextBuffer onChanged={(buffer) => setText(buffer.text)}>
+                                {text.endsWith(":x:") ? <GtkTextChildAnchor paintable={icon} /> : text}
+                            </GtkTextBuffer>
+                        }
+                    />
                 );
             };
             await render(<Editor />);

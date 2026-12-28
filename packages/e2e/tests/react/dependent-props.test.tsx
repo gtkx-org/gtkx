@@ -101,9 +101,7 @@ const SharedText = (): ReactNode => {
 
     return (
         <GtkBox>
-            <GtkTextView>
-                <GtkTextBuffer ref={setBuffer} defaultText="Shared" />
-            </GtkTextView>
+            <GtkTextView buffer={<GtkTextBuffer ref={setBuffer} defaultText="Shared" />} />
             <GtkTextView name="second" buffer={buffer} />
         </GtkBox>
     );
@@ -114,9 +112,7 @@ const MappedSource = (): ReactNode => {
 
     return (
         <GtkBox>
-            <GtkSourceView ref={setView}>
-                <GtkSourceBuffer defaultText="Mapped" />
-            </GtkSourceView>
+            <GtkSourceView ref={setView} buffer={<GtkSourceBuffer defaultText="Mapped" />} />
             <GtkSourceMap name="map" view={view} buffer={null} />
         </GtkBox>
     );
@@ -438,11 +434,7 @@ describe("the text a text view mounts with", () => {
     it("leaves the cursor after it and reports no change", async () => {
         const buffer = createRef<Gtk.TextBuffer>();
         const onNotify = vi.fn();
-        await render(
-            <GtkTextView>
-                <GtkTextBuffer ref={buffer} text="Transcript" onNotify={onNotify} />
-            </GtkTextView>,
-        );
+        await render(<GtkTextView buffer={<GtkTextBuffer ref={buffer} text="Transcript" onNotify={onNotify} />} />);
         expect(buffer.current?.cursorPosition).toBe("Transcript".length);
         expect(onNotify).not.toHaveBeenCalled();
     });

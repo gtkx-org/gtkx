@@ -27,7 +27,7 @@ import {
     setButton,
 } from "@gtkx/testing/internal";
 import { Component, createRef, Fragment, useImperativeHandle, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.js";
 import { expectNoBufferChangedOnReconcile } from "../helpers/text-buffer-view-render.js";
@@ -792,12 +792,14 @@ describe("render - TextView", () => {
         it("rejects an element child a buffer cannot hold", async () => {
             await expect(
                 render(
-                    <GtkTextView>
-                        <GtkTextBuffer>
-                            Hello
-                            <GtkButton label="Run" />
-                        </GtkTextBuffer>
-                    </GtkTextView>,
+                    <GtkTextView
+                        buffer={
+                            <GtkTextBuffer>
+                                Hello
+                                <GtkButton label="Run" />
+                            </GtkTextBuffer>
+                        }
+                    />,
                 ),
             ).rejects.toThrow();
         });
@@ -843,6 +845,34 @@ describe("render - TextView", () => {
             expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON)).toBeNull();
             expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toHaveDisplayValue("StartEnd");
         });
+    });
+});
+
+describe("render - TextView - deprecated buffer child", () => {
+    it("does not warn about a buffer prop beside an anchored child", async () => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        await render(<ChangingAnchorView useSecondAnchor={false} />);
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("shows the text of the child and warns once", async () => {
+        const stderr = vi.spyOn(process.stderr, "write");
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        const viewRef = createRef<Gtk.TextView>();
+        const view = (text: string) => (
+            <GtkTextView ref={viewRef}>
+                <GtkTextBuffer key={text}>{text}</GtkTextBuffer>
+            </GtkTextView>
+        );
+        const { rerender } = await render(view("First"));
+        await rerender(view("Second"));
+        expect(getBufferText(getTextBuffer(viewRef))).toBe("Second");
+        expect(stderr).toHaveBeenCalledOnce();
     });
 });
 
@@ -1565,17 +1595,20 @@ const TaggedLinesEditor = ({ initial }: { initial: string }) => {
     const [text, setText] = useState(initial);
 
     return (
-        <GtkTextView accessibleLabel="Editor">
-            <GtkTextBuffer onChanged={readBufferInto(setText)}>
-                {text.split("\n").map((line, index) => (
-                    <Fragment key={String(index)}>
-                        {index > 0 && "\n"}
-                        <GtkTextTag weight={Pango.Weight.BOLD}>{line.slice(0, TAGGED_LENGTH)}</GtkTextTag>
-                        {line.slice(TAGGED_LENGTH)}
-                    </Fragment>
-                ))}
-            </GtkTextBuffer>
-        </GtkTextView>
+        <GtkTextView
+            accessibleLabel="Editor"
+            buffer={
+                <GtkTextBuffer onChanged={readBufferInto(setText)}>
+                    {text.split("\n").map((line, index) => (
+                        <Fragment key={String(index)}>
+                            {index > 0 && "\n"}
+                            <GtkTextTag weight={Pango.Weight.BOLD}>{line.slice(0, TAGGED_LENGTH)}</GtkTextTag>
+                            {line.slice(TAGGED_LENGTH)}
+                        </Fragment>
+                    ))}
+                </GtkTextBuffer>
+            }
+        />
     );
 };
 
@@ -1886,11 +1919,14 @@ describe("render - TextBuffer tags with the same name", () => {
         const buildViews = (isTagged: boolean[]) => (
             <GtkBox>
                 {refs.map((ref, index) => (
-                    <GtkTextView key={String(index)}>
-                        <GtkTextBuffer ref={ref} tagTable={table}>
-                            {isTagged[index] === true ? <GtkTextTag name="a">text</GtkTextTag> : "text"}
-                        </GtkTextBuffer>
-                    </GtkTextView>
+                    <GtkTextView
+                        key={String(index)}
+                        buffer={
+                            <GtkTextBuffer ref={ref} tagTable={table}>
+                                {isTagged[index] === true ? <GtkTextTag name="a">text</GtkTextTag> : "text"}
+                            </GtkTextBuffer>
+                        }
+                    />
                 ))}
             </GtkBox>
         );
@@ -1928,9 +1964,8 @@ const buildNote =
                         <GtkButton label={mark} />
                     </GtkTextViewOverlayChild>
                 ))}
-            >
-                <GtkTextBuffer>{lines.join("\n")}</GtkTextBuffer>
-            </GtkTextView>
+                buffer={<GtkTextBuffer>{lines.join("\n")}</GtkTextBuffer>}
+            />
         </GtkScrolledWindow>
     );
 
@@ -1995,9 +2030,8 @@ describe("render - TextView overlay", () => {
                             <GtkButton label="end" />
                         </GtkTextViewOverlayChild>
                     }
-                >
-                    <GtkTextBuffer defaultText={wrapped} />
-                </GtkTextView>
+                    buffer={<GtkTextBuffer defaultText={wrapped} />}
+                />
             </GtkBox>
         );
         const { rerender } = await render(buildEditor(200));
@@ -2048,11 +2082,7 @@ describe("render - TextView overlay", () => {
     });
 
     it("shows a widget without a position at the start of the text", async () => {
-        await render(
-            <GtkTextView overlay={<GtkButton label="over" />}>
-                <GtkTextBuffer>text</GtkTextBuffer>
-            </GtkTextView>,
-        );
+        await render(<GtkTextView overlay={<GtkButton label="over" />} buffer={<GtkTextBuffer>text</GtkTextBuffer>} />);
         await waitFor(() => {
             expect(getMarks().map((button) => originIn(getNoteView(), button))).toEqual([[0, 0]]);
         });
@@ -2079,9 +2109,10 @@ describe("render - TextView overlay", () => {
     it("clicks a widget over the text", async () => {
         const onClicked = vi.fn();
         await render(
-            <GtkTextView overlay={<GtkButton label="over" onClicked={onClicked} />}>
-                <GtkTextBuffer>text</GtkTextBuffer>
-            </GtkTextView>,
+            <GtkTextView
+                overlay={<GtkButton label="over" onClicked={onClicked} />}
+                buffer={<GtkTextBuffer>text</GtkTextBuffer>}
+            />,
         );
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "over" }));
         expect(onClicked).toHaveBeenCalledTimes(1);

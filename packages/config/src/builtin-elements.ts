@@ -617,7 +617,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         },
     },
     GtkTextView: {
-        acceptedChildTypes: ["GtkTextBuffer", "GtkWidget"],
+        acceptedChildTypes: ["GtkWidget"],
         props: internal("GtkTextViewProps"),
     },
     GActionMap: {

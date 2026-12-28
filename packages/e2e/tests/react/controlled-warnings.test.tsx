@@ -278,13 +278,9 @@ describe("a controlled prop without a change handler", () => {
         expectWarned(stderr);
     });
 
-    it("warns on a text buffer given as its view's child", async () => {
+    it("warns on a source buffer in a view the user can edit", async () => {
         const stderr = observeStderr();
-        await render(
-            <GtkSourceView>
-                <GtkSourceBuffer text="Draft" />
-            </GtkSourceView>,
-        );
+        await render(<GtkSourceView buffer={<GtkSourceBuffer text="Draft" />} />);
         expectWarned(stderr);
     });
 

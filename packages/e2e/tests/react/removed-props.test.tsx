@@ -263,13 +263,15 @@ describe("removing a prop", () => {
     ])("keeps the tabs of a GtkTextTag when they are $change, without applying them", async ({ tabs }) => {
         const tag = createRef<Gtk.TextTag>();
         const tree = (props: object): ReactNode => (
-            <GtkTextView>
-                <GtkTextBuffer>
-                    <GtkTextTag ref={tag} {...props}>
-                        Name
-                    </GtkTextTag>
-                </GtkTextBuffer>
-            </GtkTextView>
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer>
+                        <GtkTextTag ref={tag} {...props}>
+                            Name
+                        </GtkTextTag>
+                    </GtkTextBuffer>
+                }
+            />
         );
         const { rerender } = await render(tree({ tabs: Pango.TabArray.new(2, true) }));
         expect(tag.current?.tabsSet).toBe(true);
