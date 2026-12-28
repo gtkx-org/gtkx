@@ -12,7 +12,31 @@ export type { Descriptor } from "./descriptor-types.js";
 export { opaquePointerT, preserveArrayNull } from "./descriptors.js";
 export { registerGeneratedClasses } from "./dropped-classes.js";
 export { registerGeneratedBindings } from "./generated-bindings.js";
-export * from "./public-bindings.js";
+export {
+    type BindingTransform,
+    type Camelized,
+    type Dashed,
+    type DescriptorFreePropertySpec,
+    getPropertyByName,
+    type ReadableProperties,
+    type ReadablePropertyValue,
+    type RegisteredPropertyName,
+    type RegisteredSignalName,
+    setPropertyByName,
+    type SignalEmitArguments,
+    type SignalEmitName,
+    type SignalEmitResult,
+    signalConnect,
+    signalEmit,
+    type SignalHandlerId,
+    type SignalMethodReceiver,
+    type SignalName,
+    type TypedSignalHandler,
+    undeclared,
+    type UndeclaredName,
+    type WritableProperties,
+    type WritablePropertyValue,
+} from "./public-bindings.js";
 export { registerElementMetadata } from "./element-metadata.js";
 export {
     type ElementPropertyEntry,
