@@ -3,9 +3,6 @@ import { BUNDLE_FILENAME } from "./esm-extension.js";
 
 const LOADER_ID = "\0gtkx-bundle-loader";
 
-// Node compiles every module of a static import graph before it runs the first, and parses only the source maps of
-// modules loaded after their support is enabled, so both are enabled before the app is imported. Deno's node:module
-// has neither function, and Bun's lacks setSourceMapsSupport.
 const loaderModule = (entryPath: string, shouldApplySourceMaps: boolean): string =>
     [
         'import * as nodeModule from "node:module";',

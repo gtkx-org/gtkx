@@ -7,7 +7,6 @@ import type { NativeGesture, Point } from "./pointer-sequence.js";
 const UTF8 = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
 
-/** The character offset in a label's text at a point in its coordinates, as GTK finds where a press lands. */
 const labelOffsetAt = (label: Gtk.Label, x: number, y: number): number => {
     const [layoutX, layoutY] = label.getLayoutOffsets();
     const [, index, trailing] = label
@@ -17,7 +16,6 @@ const labelOffsetAt = (label: Gtk.Label, x: number, y: number): number => {
     return [...UTF8_DECODER.decode(UTF8.encode(label.getText()).slice(0, index))].length + trailing;
 };
 
-/** Moves GTK's own motion controller of the label to a point, which makes the link there the label's active one. */
 const hoverLabel = (label: Gtk.Label, x: number, y: number): void => {
     for (const controller of queryAllControllers(label, Gtk.EventControllerMotion)) {
         if (!hasSignalListener(controller)) {
@@ -26,16 +24,11 @@ const hoverLabel = (label: Gtk.Label, x: number, y: number): void => {
     }
 };
 
-/** Places the cursor of a selectable label at a point, which drops its selection. */
 const placeLabelCursor = (label: Gtk.Label, x: number, y: number): void => {
     const offset = labelOffsetAt(label, x, y);
     label.selectRegion(offset, offset);
 };
 
-/**
- * Focuses a selectable label and places its cursor at a point, as a press does, unless the point is inside its
- * selection, and returns whether it is.
- */
 const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): boolean => {
     const [hasSelection, start, end] = label.getSelectionBounds();
     const offset = labelOffsetAt(label, x, y);
@@ -54,15 +47,12 @@ const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): boolean =
     return isInSelection;
 };
 
-/** Whether a pointer that moved between the points drags what it pressed, by GTK's drag threshold. */
 const isDragged = (label: Gtk.Label, from: Point, to: Point): boolean =>
     label.dragCheckThreshold(Math.trunc(from.x), Math.trunc(from.y), Math.trunc(to.x), Math.trunc(to.y));
 
-/** Whether a pointer pressed at the cursor of a selectable label and now at the point has selected text on the way. */
 const hasDraggedOverText = (label: Gtk.Label, x: number, y: number): boolean =>
     label.getSelectable() && labelOffsetAt(label, x, y) !== label.getSelectionBounds()[1];
 
-/** Selects the word at a point of a selectable label, from the word start before it to the word end after it. */
 const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
     const offset = labelOffsetAt(label, x, y);
     const attrs = label.getLayout().getLogAttrsReadonly();
@@ -71,14 +61,6 @@ const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
     label.selectRegion(Math.max(start, 0), end);
 };
 
-/**
- * GTK's own click gesture of a label with links or selectable text. A press claims the sequence, and one elsewhere
- * than on a link of a label that cannot be selected denies it; a single click on a link activates the link at the
- * release, unless the pointer has left it or was dragged over selectable text, or the label had selected text. A press
- * on a selectable label focuses it and places the cursor at the pressed point, or keeps the selection it lands in until
- * a release near it, as moving away drags the selected text. A second press selects the word there and a third the
- * whole text.
- */
 const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeGesture => {
     let pressedLink: string | null = null;
     let selectionPress: Point | null = null;

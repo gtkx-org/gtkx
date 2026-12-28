@@ -8,10 +8,6 @@ type ObjectValueCache<T extends object, V> = {
     isStale: boolean;
 };
 
-/**
- * Returns what `read` reads off `object`, reading it again when the object emits `signal` or when `key` changes, which
- * identifies the value among those the signal reports.
- */
 function useObjectValue<T extends object, V>(
     object: T | null | undefined,
     signal: string,

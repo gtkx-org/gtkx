@@ -30,10 +30,6 @@ const sourceStats = (root: string, file: DeployExtraFile): Stats => {
     return stats;
 };
 
-/**
- * Returns what the link that a package holds for the file at `rel` in `directory` points to, or null when the package
- * holds the file itself: `rel` passes through no symbolic link, or leads out of `directory`.
- */
 const getLinkTarget = (directory: string, rel: string): string | null => {
     const path = join(directory, rel);
     const target = realpathSync(path);
@@ -66,7 +62,6 @@ const resolveExtraFile = (destination: string, entry: ExtraFileEntry): DeployExt
     return { destination: normalizedDestination, source: entry.source, mode, linkTarget: null };
 };
 
-/** Lists the files that `extraFiles` installs, without the GIR files and typelibs of a helper command's Glitter. */
 const resolveExtraFiles = (root: string, glitter: GlitterRelease[], extraFiles: ExtraFiles = {}): DeployExtraFile[] => {
     const files = Object.entries(extraFiles).flatMap(([destination, entry]) =>
         expandExtraFile(root, resolveExtraFile(destination, entry)),

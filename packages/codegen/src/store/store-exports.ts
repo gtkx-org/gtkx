@@ -28,7 +28,6 @@ const implementationFile = (target: string): string | undefined => {
     return join(directory, `${basename(directory)}${extension}`);
 };
 
-/** Whether the store at `storeDir` holds a generated package with every file its manifest exports. */
 const hasExportedFiles = (storeDir: string): boolean => {
     const manifest = readJsonFile(join(storeDir, "package.json")) as StoreManifest | undefined;
     const files = Object.values(manifest?.exports ?? {})

@@ -127,20 +127,10 @@ function createClosure(
     });
 }
 
-/**
- * Builds a closure that receives its parameters from their `GValue`s. A floating one is what
- * `g_cclosure_new()` returns: C that takes ownership of it sinks it, as it sinks a closure a C
- * implementation returns.
- */
 function newClosure(callback: ClosureCallback, isFloating = false): ExternalObject<Handle> {
     return createClosure(callback, "callback", [], undefined, isFloating);
 }
 
-/**
- * Builds the closure of a signal handler that receives its parameters from their `GValue`s. `owner` identifies the handler
- * in the error for a result the signal cannot take, and `staticScopes` says, for each parameter after the emitter,
- * whether the signal passes it by reference.
- */
 function newSignalClosure(
     callback: ClosureCallback,
     owner: string,
@@ -149,11 +139,6 @@ function newSignalClosure(
     return createClosure(callback, "signal", staticScopes, owner);
 }
 
-/**
- * Wraps a function in a `GClosure` that calls it as the C callback `callback` describes. Every closure for one
- * descriptor shares its plan, so `owner`, which identifies the function in the error for a result its caller cannot take,
- * must be the same for all of them.
- */
 function newCCallbackClosure(callback: CallbackDescriptor, fn: unknown, owner?: string): ExternalObject<Handle> {
     const plan = callbackPlans.getOrInsertComputed(callback, () =>
         compileCallbackDescriptor(owner === undefined ? callback : { ...callback, name: owner }),
@@ -166,13 +151,6 @@ function newCCallbackClosure(callback: CallbackDescriptor, fn: unknown, owner?: 
     });
 }
 
-/**
- * Marshals a value passed where a `GObject.Closure` is expected into a closure handle: a function
- * becomes a new `GClosure` dispatching into it, and an existing closure yields its own handle.
- * @param value Function to wrap, or an already-built closure.
- * @param callback Signature the closure is invoked with. The function then receives its arguments
- * as a callback of that signature does. Without one, each argument is read from its `GValue`.
- */
 function toClosure(value: unknown, callback?: CallbackDescriptor): ExternalObject<Handle> {
     if (typeof value === "function") {
         return callback === undefined
@@ -183,7 +161,6 @@ function toClosure(value: unknown, callback?: CallbackDescriptor): ExternalObjec
     return getHandle(value as object);
 }
 
-/** Same as {@link toClosure}, but passes a null or undefined value through as no closure at all. */
 function tryToClosure(value: unknown, callback?: CallbackDescriptor): ExternalObject<Handle> | undefined {
     return value == null ? undefined : toClosure(value, callback);
 }

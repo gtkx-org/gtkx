@@ -85,7 +85,6 @@ const scrollTo = (view: View, position: number): void => {
     }
 };
 
-/** Runs `act` within a frame of the widget, and returns what `read` returns once that frame is painted. */
 const paintedAfter = <T,>(widget: Gtk.Widget, act: () => void, read: () => T): Promise<T> =>
     new Promise((resolve) => {
         widget.addTickCallback((_widget, clock) => {

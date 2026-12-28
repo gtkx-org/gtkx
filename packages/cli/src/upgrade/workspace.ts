@@ -72,20 +72,12 @@ const enclosingWorkspace = (project: string): Workspace | null => {
     }
 };
 
-/**
- * Finds the packages an upgrade covers: every member of the npm, pnpm or Yarn workspace that contains
- * the project, or the project alone.
- */
 const findWorkspace = (cwd: string): Workspace => {
     const project = projectRoot(cwd);
 
     return enclosingWorkspace(project) ?? { root: project, members: [project] };
 };
 
-/**
- * Finds the root of the npm, pnpm or Yarn workspace that lists the project as a member, or `null` when the
- * project is standalone or is that workspace's root.
- */
 const memberWorkspaceRoot = (project: string): string | null => {
     const root = enclosingWorkspace(project)?.root ?? project;
 

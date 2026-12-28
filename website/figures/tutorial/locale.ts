@@ -27,17 +27,6 @@ const selectMessages = (locale: string): void => {
     }
 };
 
-/**
- * Translates the figure run's messages with a PO catalog, as an app started
- * under that locale would be. Figures start in the C locale and gettext keeps
- * that choice for the process, so the catalog is compiled into a temporary
- * locale directory and the messages locale is switched in place until
- * {@link restoreMessages}.
- *
- * @param catalog The PO file to compile.
- * @param language The gettext language, such as `fr`.
- * @param locale An installed locale for that language, such as `fr_FR.UTF-8`.
- */
 export function translateMessages(
     catalog: string,
     language: string,
@@ -58,7 +47,6 @@ export function translateMessages(
     selectMessages(locale);
 }
 
-/** Returns the figure run's messages to the startup environment's locale. */
 export function restoreMessages(): void {
     if (startupLanguage === undefined) {
         delete process.env.LANGUAGE;

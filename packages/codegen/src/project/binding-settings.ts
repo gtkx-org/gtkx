@@ -18,11 +18,6 @@ const bindingSettings = (config: Config, root: string): Record<string, unknown> 
     ),
 });
 
-/**
- * Finds a setting that makes a configuration generate other bindings than the one it has to match.
- *
- * @returns The name of the first setting that differs, or undefined when both describe the same bindings.
- */
 const findBindingDifference = (root: string, config: Config, expected: Config): string | undefined => {
     const settings = bindingSettings(expected, root);
 

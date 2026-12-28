@@ -17,11 +17,6 @@ const isDirectoryOutside = (projectRoot: string, link: string): boolean => {
     }
 };
 
-/**
- * Creates the filter of the paths that a watcher of the project at `root` skips: its deploy output, its generated
- * reference, and every link to a directory outside it, such as `var/run` of a Flatpak build directory. It keeps such
- * links in the source directory, and a linked `po` directory.
- */
 const createWatchIgnore = (root: string, deployOutDir: string | undefined): WatchIgnore => {
     const projectRoot = resolve(root);
     const followed = [sourceDirFor(projectRoot), resolve(projectRoot, PO_DIRNAME)];

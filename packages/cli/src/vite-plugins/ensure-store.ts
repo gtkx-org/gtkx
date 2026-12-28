@@ -7,7 +7,6 @@ import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js"
 
 const TEST_MODE = "test";
 
-/** Identifies what a configuration does to a module. The code of its plugins stands for them. */
 const configKeyFor = (loaded: LoadedConfig): string => {
     const sources = configDependenciesFor(loaded).filter(existsSync);
 

@@ -74,7 +74,6 @@ type TranslationReferences = {
     entryLocations: Map<string, SourcePoint[]>;
     locations: Map<string, SourcePoint>;
     masks: SourceMask[];
-    /** Whether a message depends on declarations, which other files may hold. */
     readsDeclarations: boolean;
     writtenPluralLocations: Set<string>;
 };
@@ -87,11 +86,9 @@ type SourceFile = {
     source: string;
 };
 
-/** The messages of a project's sources, kept current one file at a time. */
 type SourceMessageScan = {
     files: Map<string, SourceFile>;
     imports: ImportScan;
-    /** Whether the catalog template holds the messages of `files`. */
     isCurrent: boolean;
     project: CatalogProject;
 };
@@ -1947,10 +1944,6 @@ const isProjectModule = (root: string, source: string): boolean => {
     return directory === null || isLinkedSource(directory);
 };
 
-/**
- * Returns a function that tells whether a module may import the one at `path`, directly or through others. An import
- * through a path alias or a workspace package may lead to any module.
- */
 const importTest = ({ imports, project }: SourceMessageScan, path: string): ((importer: string) => boolean) => {
     const importsByModule = Map.groupBy(imports.getImports(), ({ importer }) => modulePath(importer));
     const projectModules = new Map<string, boolean>();
@@ -1978,7 +1971,6 @@ const importTest = ({ imports, project }: SourceMessageScan, path: string): ((im
 const hasNoMessages = (file: SourceFile | undefined): boolean =>
     file?.error === null && file.references.locations.size === 0;
 
-/** Reads the file at `path` again after it was added, changed or removed, and returns whether its text changed. */
 const didUpdateSourceMessages = (scan: SourceMessageScan, path: string): boolean => {
     const { files, imports, project } = scan;
 
@@ -2019,10 +2011,6 @@ const stageSource = (dir: string, path: string, source: string): string => {
     return staged.replaceAll(GLOB_SYNTAX, String.raw`\$&`);
 };
 
-/**
- * Has i18next-cli extract the keys of `files`, resolving names that `inputs` declare. It reads copies, because the
- * positions it reports would not match the references of a file that was saved since.
- */
 const extractKeys = async (
     root: string,
     files: ReadonlyMap<string, SourceFile>,
@@ -2413,7 +2401,6 @@ const prepareSourceCatalog = async (scan: SourceMessageScan): Promise<SourceCata
     };
 };
 
-/** Writes the messages of `scan` to the catalog template, or to `output`, unless they are already there. */
 const extractSourceCatalog = async (
     scan: SourceMessageScan,
     options: { output?: string; shouldPreserveMetadataMessages?: boolean } = {},

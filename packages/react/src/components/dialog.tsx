@@ -72,10 +72,6 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
         "PresentedDialog",
     );
 
-    /**
-     * Creates the dialog again when it moves to another window, because Adwaita cannot present an open dialog over a
-     * second one. A dialog given a `parent` that is in no window yet waits until it is in one.
-     */
     const DialogOverWindow = ({ parent, ref, ...props }: DialogComponentProps): ReactNode => {
         const nearest = useParentWindow();
         const root = useProperty(parent, "root");
@@ -106,5 +102,4 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
 const createPreferencesDialogComponent = (Component: NamedComponent<Props>): NamedComponent<DialogComponentProps> =>
     createDialogComponent(withToastTarget(Component));
 
-/** @internal */
 export { createDialogComponent, createPreferencesDialogComponent };

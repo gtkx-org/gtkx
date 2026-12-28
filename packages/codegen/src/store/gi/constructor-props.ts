@@ -57,7 +57,6 @@ const collectConstructableProps = (context: ModuleContext, klass: GirClass): Gir
     );
 };
 
-/** Whether the constructor prop of `property` takes `null`: it is optional, and its construct-time write takes `null`. */
 const isNullableConstructorProp = (
     context: ModuleContext,
     klass: GirClass,
@@ -68,7 +67,6 @@ const isNullableConstructorProp = (
     (CONSTRUCT_NULLABILITY_OVERRIDES.get(`${context.namespace.name}.${klass.name}:${property.name}`) ??
         isNullablePropertyWrite(context, property));
 
-/** The properties each set of alternatives `klass` must be constructed with one of names, found on it or an ancestor. */
 const alternativeProps = (context: ModuleContext, klass: GirClass): GirProperty[][] => {
     const properties = [...ancestorChain(context.library, klass, context.namespace.name)].flatMap(
         ({ klass: ancestor }) => ancestor.properties,
@@ -84,10 +82,6 @@ const CONJUNCTION_FORMAT = new Intl.ListFormat("en", { type: "conjunction" });
 
 const codeName = (name: string): string => `\`${name}\``;
 
-/**
- * The JSDoc of a constructor that creates an instance and sets the properties or fields its `props` gives, and throws
- * when `props` lacks one of the `required` properties or every property of one set of `alternatives`.
- */
 const renderPropsConstructorDoc = (
     context: ModuleContext,
     className: string,
@@ -115,13 +109,11 @@ const renderPropsConstructorDoc = (
     );
 };
 
-/** The JSDoc of a constructor that throws an `Error` with `message` instead of creating an instance. */
 const renderRejectingConstructorDoc = (context: ModuleContext, className: string, message: string): string =>
     renderJsDoc(undefined, `\`new ${context.namespace.name}.${className}()\` throws an \`Error\`: ${message}`, {
         links: context.docLinks,
     });
 
-/** The JSDoc of the interface for what a constructor's `props` sets, `fields` for a record. */
 const renderConstructorPropsDoc = (
     context: ModuleContext,
     className: string,
@@ -185,7 +177,6 @@ const isSelfReturning = (context: ModuleContext, klass: GirClass, callable: GirF
     return name?.namespaceName === context.namespace.name && name.typeName === klass.name;
 };
 
-/** The call that creates an instance of the class: a function returning one, or a promise of one. */
 const constructionHint = (context: ModuleContext, klass: GirClass, callables: Callables): string | undefined => {
     const siblings = [...callables.constructors, ...callables.functions];
     const finishFunctionFor = new Map(
@@ -293,13 +284,11 @@ const SUBCLASS_ONLY_CLASSES: Set<string> = new Set([
 const isSubclassOnly = (klass: GirClass, namespaceName: string): boolean =>
     SUBCLASS_ONLY_CLASSES.has(`${namespaceName}.${klass.name}`);
 
-/** Whether only a factory function creates working instances of the class, so `new` on it and its subclasses throws. */
 const isFactoryInitialized = (context: ModuleContext, klass: GirClass, namespaceName: string): boolean =>
     ancestorChain(context.library, klass, namespaceName).some((ancestor) =>
         FACTORY_INITIALIZED_CLASSES.has(`${ancestor.namespaceName}.${ancestor.klass.name}`),
     );
 
-/** Whether the class's instances need the initialization of `Gio.Initable` or `Gio.AsyncInitable` after construction. */
 const isInitable = (context: ModuleContext, klass: GirClass, namespaceName: string): boolean =>
     ancestorChain(context.library, klass, namespaceName).some((ancestor) =>
         resolveInterfaces(context.library, ancestor.namespaceName, ancestor.klass.implements).some(
@@ -307,7 +296,6 @@ const isInitable = (context: ModuleContext, klass: GirClass, namespaceName: stri
         ),
     );
 
-/** Whether a factory function has to create the class's instances, so `new` on the class throws. */
 const requiresFactoryInitialization = (
     context: ModuleContext,
     klass: GirClass,
@@ -330,7 +318,6 @@ const INITABLE_SUBCLASS_NOTE =
     " An object of a subclass passed to `registerClass` needs a call to its `init` or `initAsync` method before you " +
     "use it. Until it succeeds, the library's methods and most reads of its properties throw an `Error`.";
 
-/** The message of the error `new` on the class throws, which gives the factory to call instead when it has one. */
 const constructionMessage = (context: ModuleContext, spec: ClassConstructorSpec, reason: string): string => {
     const qualified = `${context.namespace.name}.${spec.className}`;
     const hint = constructionHint(context, spec.klass, spec.callables);
@@ -348,16 +335,12 @@ const renderFactoryGuard = (context: ModuleContext, spec: ClassConstructorSpec):
         return `${doc}${renderBlock("constructor()", rejection)}`;
     }
 
-    // TypeScript requires a super call in a derived constructor, and rejects one after an unconditional throw as
-    // unreachable. new.target is always set in a constructor, so the guard still throws before the parent runs.
     return `${doc}${renderBlock("constructor()", `${renderBlock("if (new.target)", rejection)}\nsuper();`)}`;
 };
 
-/** Whether `new` throws for the class itself, while its subclasses can be constructed. */
 const rejectsOnlyItself = (context: ModuleContext, klass: GirClass): boolean =>
     isSubclassOnly(klass, context.namespace.name) || isInitable(context, klass, context.namespace.name);
 
-/** A constructor taking the class's `props` that throws for the class itself and constructs its subclasses. */
 const renderSubclassConstructor = (context: ModuleContext, spec: ClassConstructorSpec, header: string): string => {
     const { klass, className } = spec;
     const isConstructedByFactory = !klass.isAbstract && !isSubclassOnly(klass, context.namespace.name);
@@ -373,10 +356,6 @@ const renderSubclassConstructor = (context: ModuleContext, spec: ClassConstructo
     return `${doc}${renderBlock(header, `${guard}\nsuper(props);`)}`;
 };
 
-/**
- * The JSDoc of the construct signature a class's exported constant declares: the props constructor's, which a class
- * without constructable props inherits, or the shared instance a singleton's `new` returns. An abstract class has none.
- */
 const renderClassConstructorDoc = (context: ModuleContext, klass: GirClass, className: string): string | undefined => {
     if (isAbstractClass(context, klass)) {
         return undefined;
@@ -436,12 +415,6 @@ const renderRootConstructor = (context: ModuleContext, className: string): strin
     return `${doc}${renderBlock("constructor(props: object = {})", body)}`;
 };
 
-/**
- * The flags a construct binding ends with: whether a write of the property refuses `null`, whether its constructor prop
- * does, and, when the constructor requires the property or one of its `alternatives`, the canonical names of the
- * properties it requires one of. The runtime throws for such a `null`, or for all of those properties missing, before
- * the library sees it. A property that cannot hold `null` refuses none.
- */
 const renderBindingFlags = (
     context: ModuleContext,
     klass: GirClass,
@@ -465,7 +438,6 @@ const renderBindingFlags = (
     return flags.map((flag) => `, ${flag}`).join("");
 };
 
-/** The intersection that makes a constructor's `props` give one property of each set of `alternatives`, not `null`. */
 const renderAlternativesType = (context: ModuleContext, alternatives: GirProperty[][]): string =>
     alternatives
         .map((group) => {

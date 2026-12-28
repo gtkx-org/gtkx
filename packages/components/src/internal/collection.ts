@@ -41,9 +41,7 @@ type GroupSource = {
 };
 
 type CollectionState = {
-    /** The name of the component, for the development warning. */
     componentName: string;
-    /** The repeated ids the development warning has named. */
     warnedIds: Set<string>;
     store: Gio.ListStore;
     model: Gtk.FlattenListModel;
@@ -56,7 +54,6 @@ type CollectionState = {
     version: number;
     listeners: Set<() => void>;
     toggleListeners: Set<() => void>;
-    /** The ids last applied to the expansion, plus or minus the rows toggled since, whether their rows show or not. */
     keptIds: readonly string[];
     isSyncing: boolean;
     isApplying: boolean;
@@ -64,7 +61,6 @@ type CollectionState = {
     getVersion: () => number;
 };
 
-/** The state of a component's collection, and the data the component rendered with it. */
 type Collection = {
     state: CollectionState;
     source: CollectionSource;
@@ -116,7 +112,6 @@ function pairKeys(entries: readonly Identified[]): ItemKey[] {
     });
 }
 
-/** The key of an item or section: its id, paired with its occurrence when the id repeats among its siblings. */
 function keyFor(_entry: Identified, index: number, entries: readonly Identified[]): ItemKey {
     return pairedKeys.getOrInsertComputed(entries, pairKeys)[index] as ItemKey;
 }
@@ -127,10 +122,6 @@ const isExpandable = (item: ListItem): boolean =>
 const getChildren = (item: ListItem): readonly ListItem[] | null =>
     isExpandable(item) ? (item.children ?? NO_ITEMS) : null;
 
-/**
- * Whether an item renders the same as the item it replaces under its id: new `{ id, value }` wrappers around the same
- * value change nothing.
- */
 const isSameItem = (previous: ListItem, next: ListItem): boolean =>
     Object.is(previous.value, next.value) &&
     previous.shouldHideExpander === next.shouldHideExpander &&
@@ -178,14 +169,12 @@ function createGroup({ key, section, items }: GroupSource, isTree: boolean): Gro
     return arrangeRows({ section: object, root }, isTree);
 }
 
-/** Shows the items of a group as a flat list or as a tree, whose rows hold the same item objects. */
 function arrangeRows({ section, root }: Pick<Group, "section" | "root">, isTree: boolean): Group {
     root.shouldSplitMoves = isTree;
 
     return { section, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
 }
 
-/** Splices the latest items into a group. */
 function syncGroup(
     group: Group,
     { section, items }: GroupSource,
@@ -259,12 +248,6 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     notifyValues(renamed);
 }
 
-/**
- * Gives the collection new data, splicing each group by key. A change between items and sections replaces every group.
- * A change between a flat list and a tree replaces every row, whose item keeps its object, and with it the cells that
- * the listeners transfer to the new rows. Selection and expansion changes GTK makes meanwhile are not reported. GTK
- * creates a row that moves anew and collapsed, so the rows expand again when the focus was inside one.
- */
 function syncCollection(state: CollectionState, source: CollectionSource): void {
     const previous = state.source;
     const isTree = isTreeSource(source);
@@ -333,11 +316,6 @@ function createCollectionState(componentName: string): CollectionState {
     return state;
 }
 
-/**
- * Returns the collection that a component shows in the view.
- *
- * @param caller The public function that takes the view, for the error.
- */
 function getViewState(view: ItemView, caller: string): CollectionState {
     const selection = view.getModel();
     const model =
@@ -377,7 +355,6 @@ function childStore(group: Group, row: Gtk.TreeListRow): ListModelStore<ListItem
     return object === null ? null : (group.tree?.state.children.get(object) ?? null);
 }
 
-/** The rows of the tree that are expanded, in visible order. Rows GTK collapsed or removed are forgotten. */
 function expandedRows(state: CollectionState): ExpandedRow[] {
     const rows: ExpandedRow[] = [];
     let offset = 0;
@@ -420,10 +397,6 @@ function matchChildren(
     }
 }
 
-/**
- * The positions of the rows that show `ids`, in visible order. A tree row counts only while the rows it is nested in are
- * expanded.
- */
 function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
     const wanted = new Set(ids);
 
@@ -463,10 +436,6 @@ function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
     return { positions: matches.map(({ position }) => position), ids: matches.map(({ id }) => id) };
 }
 
-/**
- * Warns in development about each id that several items share among those {@link rowsFor} looks through: the items of
- * every section, and the children of every expanded row.
- */
 function warnRepeatedIds(state: CollectionState): void {
     if (process.env.NODE_ENV === "production") {
         return;
@@ -528,7 +497,6 @@ function idsAt(state: CollectionState, positions: number[]): string[] {
     return positions.flatMap((position) => itemAt(state, position)?.id ?? []);
 }
 
-/** The ids of as many items as `count`, from the one at the position on. */
 function idsFrom(state: CollectionState, position: number, count: number): string[] {
     const ids: string[] = [];
     const end = position + count;
@@ -555,10 +523,6 @@ function idsFrom(state: CollectionState, position: number, count: number): strin
     return ids;
 }
 
-/**
- * The position of a bound item in the collection. A cell's own position is the item's in every view but a drop-down
- * popup that filters its rows, which is never a tree.
- */
 function indexOf(state: CollectionState, object: ItemObject, position: number): number {
     if (state.isTree) {
         return position;
@@ -579,7 +543,6 @@ function indexOf(state: CollectionState, object: ItemObject, position: number): 
     return position;
 }
 
-/** Expands the rows of a group that show the wanted ids, each level from its first row to its last. */
 function expandWanted(
     group: Group,
     tree: Tree<ListItem>,
@@ -614,10 +577,6 @@ function expandWanted(
     }
 }
 
-/**
- * Expands the tree rows that show `ids` and collapses the others. A row expands only while its parent is expanded, and
- * rows collapse from the last one up. Rows close to each other are announced as one change, as spliced rows are.
- */
 function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     const wanted = new Set(ids);
     state.keptIds = ids;
@@ -666,10 +625,6 @@ function groupOfRow(state: CollectionState, row: Gtk.TreeListRow): Group | undef
     );
 }
 
-/**
- * Records a row the user or the app expanded or collapsed, and tells the toggle listeners. GTK also notifies the
- * expansion of the rows that a collapse removes, which can no longer expand.
- */
 function toggleRow(state: CollectionState, row: Gtk.TreeListRow): void {
     const item = row.isExpandable() ? getListItem(row.getItem()) : null;
 

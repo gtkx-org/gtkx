@@ -1,9 +1,5 @@
 import type { BundledLanguage } from "shiki";
 
-/**
- * A landing-page code sample. `[[id:text]]` in `code` marks `text` as a hotspot named `id`: the markers are stripped
- * from the highlighted and copied code, and `text` becomes a button with `data-spot="id"`.
- */
 type Snippet = { lang: BundledLanguage; code: string };
 
 const NOTES_SCREEN = `<GtkBox orientation={Gtk.Orientation.VERTICAL}>

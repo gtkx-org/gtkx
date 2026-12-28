@@ -49,11 +49,6 @@ const isOptionMissing = (config: ESTree.Expression): boolean => {
     return value.type !== "Literal" || value.value !== true;
 };
 
-/**
- * Warns once per tsconfig when the project at `root` has GSettings schemas but its `tsconfig.json` does not enable
- * `allowArbitraryExtensions`, without which TypeScript ignores the declarations generated beside each schema. A
- * tsconfig that inherits its compiler options through `extends`, or that cannot be read, is left alone.
- */
 const warnMissingSchemaTypesOption = (root: string): void => {
     const path = join(root, "tsconfig.json");
 

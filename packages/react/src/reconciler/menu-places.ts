@@ -8,21 +8,14 @@ import { focusWithin, regrabFocus } from "./focus.js";
 import { ELEMENT_KIND, elementNodes, type ParentNode } from "./node.js";
 import { applyWrite } from "./signals.js";
 
-/** An entry of a menu, and the model of the submenu it opens. */
 type MenuEntry = { label: unknown; submenu: Gio.MenuModel | null };
 
-/** A submenu the user is in, and the others that the menu around it opens. */
 type OpenSubmenu = MenuEntry & { others: (Gio.MenuModel | null)[] };
 
-/** An entry of a nested menu, with the menu it opens. */
 type NestedEntry = MenuEntry & { entry: Gtk.Widget; menu: Gtk.PopoverMenu };
 
 type OpenEntry = NestedEntry & OpenSubmenu;
 
-/**
- * Where the user is in a popover menu: the submenus that lead to the page it shows, that page, and the nested submenus
- * that are open, each from the outermost one.
- */
 type MenuPlace = {
     path: OpenSubmenu[];
     page: Gtk.Widget | null;
@@ -31,16 +24,10 @@ type MenuPlace = {
     hasFocus: boolean;
 };
 
-/** A menu that is open, and its entry whose nested menu is open. */
 type OpenMenu = { menu: Gtk.PopoverMenu; opened: OpenEntry | null };
 
-/** An entry of a sliding menu, and the page it opens. */
 type PageEntry = { entry: Gtk.Widget; page: Gtk.Widget };
 
-/**
- * A menu before its entries change, with the widget it is in. `models` are those it has the entries of, and `names`
- * counts its pages by their names, which only a sliding menu has.
- */
 type ShownMenu = {
     menu: Gtk.PopoverMenu;
     model: Gio.MenuModel | null;
@@ -50,7 +37,6 @@ type ShownMenu = {
     names: Map<unknown, number>;
 };
 
-/** The object that shows a rendered menu, and the models from that menu to the outermost one. */
 type MenuHost = { host: GObject.Object | null; models: Gio.MenuModel[] };
 
 const FIRST_PAGE = "main";
@@ -69,7 +55,6 @@ const itemRange = (position: number, count: number): number[] =>
 const linkedMenuModels = (model: Gio.MenuModel, index: number): Gio.MenuModel[] =>
     MENU_LINKS.flatMap((link) => model.getItemLink(index, link) ?? []);
 
-/** The models at any depth below the entry at `index` of `model`, each after those below it. */
 const nestedMenuModels = (model: Gio.MenuModel, index: number): Gio.MenuModel[] =>
     linkedMenuModels(model, index).flatMap((linked) => [
         ...itemRange(0, linked.getNItems()).flatMap((entry) => nestedMenuModels(linked, entry)),
@@ -82,7 +67,6 @@ const hasSubmenuEntry = (model: Gio.MenuModel): boolean =>
 const getItemLabel = (model: Gio.MenuModel, index: number): unknown =>
     model.getItemAttributeValue(index, Gio.MENU_ATTRIBUTE_LABEL, null)?.getString()[0] ?? null;
 
-/** The entries of `model` and of its sections, in their order. */
 const getMenuEntries = (model: Gio.MenuModel): MenuEntry[] =>
     itemRange(0, model.getNItems()).flatMap((index) => {
         const submenu = model.getItemLink(index, Gio.MENU_LINK_SUBMENU);
@@ -91,7 +75,6 @@ const getMenuEntries = (model: Gio.MenuModel): MenuEntry[] =>
         return section === null ? [{ label: getItemLabel(model, index), submenu }] : getMenuEntries(section);
     });
 
-/** Whether a menu that shows `model` has an entry that opens a submenu. */
 const opensSubmenus = (model: Gio.MenuModel): boolean =>
     itemRange(0, model.getNItems()).some((index) => {
         const section = model.getItemLink(index, Gio.MENU_LINK_SECTION);
@@ -99,10 +82,6 @@ const opensSubmenus = (model: Gio.MenuModel): boolean =>
         return model.getItemLink(index, Gio.MENU_LINK_SUBMENU) !== null || (section !== null && opensSubmenus(section));
     });
 
-/**
- * The names GTK looks up the pages of the submenus at any depth of the item at `index` of `model` by, which are their
- * labels. It finds the first page for a submenu without a label.
- */
 const getPageNames = (model: Gio.MenuModel, index: number): unknown[] => {
     const submenu = model.getItemLink(index, Gio.MENU_LINK_SUBMENU);
     const linked = submenu ?? model.getItemLink(index, Gio.MENU_LINK_SECTION);
@@ -118,12 +97,10 @@ const noteSubmenu = ({ label, submenu }: MenuEntry, entries: readonly MenuEntry[
     others: entries.map((entry) => entry.submenu).filter((other) => other !== submenu),
 });
 
-/** The entry of `entries` that opens the noted submenu, or a new one with its label. */
 const findReturnedEntry = <T extends MenuEntry>(entries: readonly T[], noted: OpenSubmenu): T | undefined =>
     entries.find(({ submenu }) => submenu === noted.submenu) ??
     entries.find(({ label, submenu }) => submenu !== null && label === noted.label && !noted.others.includes(submenu));
 
-/** The submenus that lead to each page `name` of a menu that shows `model`. */
 const getSubmenuPaths = (model: Gio.MenuModel, name: string): OpenSubmenu[][] => {
     const entries = getMenuEntries(model);
 
@@ -142,7 +119,6 @@ const getSubmenuPaths = (model: Gio.MenuModel, name: string): OpenSubmenu[][] =>
 const getEntryProperty = (widget: Gtk.Widget, name: string): unknown =>
     getTypeName(widget) === "GtkModelButton" ? getObjectProperty(widget, name) : null;
 
-/** The entries below `widget`, without those of its nested menus. */
 const getEntries = (widget: Gtk.Widget): Gtk.Widget[] => {
     const entries: Gtk.Widget[] = [];
 
@@ -175,11 +151,9 @@ const getNestedEntries = (menu: Gtk.PopoverMenu): NestedEntry[] => {
     });
 };
 
-/** The menus nested in `menu` at any depth. */
 const getNestedMenus = (menu: Gtk.PopoverMenu): Gtk.PopoverMenu[] =>
     getNestedEntries(menu).flatMap(({ menu: nested }) => [nested, ...getNestedMenus(nested)]);
 
-/** The popover menus that hold the entries of `object`: itself, or those that a menu bar or a button opens. */
 const getMenus = (object: GObject.Object | null): Gtk.PopoverMenu[] => {
     if (object instanceof Gtk.PopoverMenu) {
         return [object];
@@ -200,7 +174,6 @@ const getMenus = (object: GObject.Object | null): Gtk.PopoverMenu[] => {
     return menus;
 };
 
-/** The entries whose nested menus are open in `menu`, from the outermost one. */
 const getOpenEntries = (menu: Gtk.PopoverMenu): OpenEntry[] => {
     const entries = menu.getMapped() ? (nestedEntries.get(menu) ?? getNestedEntries(menu)) : [];
     const open = entries.find((entry) => entry.menu.getMapped());
@@ -208,13 +181,6 @@ const getOpenEntries = (menu: Gtk.PopoverMenu): OpenEntry[] => {
     return open === undefined ? [] : [{ ...open, ...noteSubmenu(open, entries) }, ...getOpenEntries(open.menu)];
 };
 
-/**
- * Closes the nested menus open in `menu`, and gives the focus back to the widget that had it.
- *
- * TODO: GTK 4.22 keeps a nested menu as the open one of `menu` when it is hidden or its entry is removed, until the
- * Left key or another entry closes it, and a `popdown` closes the menus around it too. This therefore hides the nested
- * menus and moves the focus as that key does. Remove once a GTK release keeps no such menu and GTKX requires it.
- */
 const closeSubmenus = (menu: Gtk.PopoverMenu): void => {
     if (!menu.getMapped()) {
         return;
@@ -242,7 +208,6 @@ const closeSubmenus = (menu: Gtk.PopoverMenu): void => {
     }
 };
 
-/** The menus open in `menu`, from `menu` itself. */
 const getOpenMenus = (menu: Gtk.PopoverMenu): OpenMenu[] => {
     const open = getOpenEntries(menu);
 
@@ -252,7 +217,6 @@ const getOpenMenus = (menu: Gtk.PopoverMenu): OpenMenu[] => {
     }));
 };
 
-/** Closes the nested menu open in `menu`, at any depth, that is one of `emptied` or whose entry goes away with `models`. */
 const closeChangedSubmenus = (
     menu: Gtk.PopoverMenu,
     models: readonly Gio.MenuModel[],
@@ -283,7 +247,6 @@ const findPages = (menu: Gtk.PopoverMenu): Gtk.Stack | null => {
     return child;
 };
 
-/** Whether `page` shows the entries of `model`. GTK does not tell, so this adds an entry to `model` for the moment. */
 const isPageOf = (page: Gtk.Widget, model: Gio.MenuModel | null): boolean => {
     if (!(model instanceof Gio.Menu) || !model.isMutable()) {
         return false;
@@ -297,7 +260,6 @@ const isPageOf = (page: Gtk.Widget, model: Gio.MenuModel | null): boolean => {
     return isShown;
 };
 
-/** The submenus that lead to the page that `menu` shows, or none for its first page and one it cannot tell apart. */
 const getPagePath = (menu: Gtk.PopoverMenu, pages: Gtk.Stack): OpenSubmenu[] => {
     const page = pages.getVisibleChild();
     const model = menu.getMenuModel();
@@ -324,7 +286,6 @@ const getPlace = (menu: Gtk.PopoverMenu): MenuPlace => {
     };
 };
 
-/** The pages of the submenus with `label`, without the first page of the menu. */
 const getSubmenuPages = (pages: Gtk.Stack, label: unknown): Gtk.Widget[] => {
     const named: Gtk.Widget[] = [];
 
@@ -337,7 +298,6 @@ const getSubmenuPages = (pages: Gtk.Stack, label: unknown): Gtk.Widget[] => {
     return named;
 };
 
-/** The entries and pages that lead along `path`, as far as `menu` still has them. */
 const getPageEntries = (menu: Gtk.PopoverMenu, pages: Gtk.Stack, path: readonly OpenSubmenu[]): PageEntry[] => {
     const found: PageEntry[] = [];
     let model = menu.getMenuModel();
@@ -370,12 +330,6 @@ const getPageEntries = (menu: Gtk.PopoverMenu, pages: Gtk.Stack, path: readonly 
     return found;
 };
 
-/**
- * Opens `page` from `entry`, as the user does, which tells the page the entry it goes back to.
- *
- * TODO: GTK 4.22 opens the first page with the name that the entry has. The pages before `page` with the same name
- * therefore have none for the moment. Remove once a GTK release opens the page of the entry and GTKX requires it.
- */
 const openPage = (pages: Gtk.Stack, { entry, page }: PageEntry): void => {
     const name = pages.getPage(page).getName() ?? "";
     const earlier: Gtk.StackPage[] = [];
@@ -395,7 +349,6 @@ const openPage = (pages: Gtk.Stack, { entry, page }: PageEntry): void => {
     }
 };
 
-/** Shows the last page of the path of `place` that `menu` still has, unless it shows the noted page already. */
 const goBackToPage = (menu: Gtk.PopoverMenu, { path, page, hasFocus }: MenuPlace): void => {
     const pages = findPages(menu);
 
@@ -454,10 +407,6 @@ const getTopmost = (widget: Gtk.Widget): Gtk.Widget => {
     return topmost;
 };
 
-/**
- * Has `menus` and the menus nested in them show no entries. One that goes away stays alive until JavaScript lets go of it,
- * and would follow the changes of its model until then.
- */
 const emptyMenus = (menus: readonly Gtk.PopoverMenu[]): void => {
     const empty = new Gio.Menu();
 
@@ -466,7 +415,6 @@ const emptyMenus = (menus: readonly Gtk.PopoverMenu[]): void => {
     }
 };
 
-/** Runs `rebuild`, which makes the pages of `menus` anew, and goes back to where the user was in each. */
 const keepingPlaces = (menus: readonly Gtk.PopoverMenu[], rebuild: () => void): void => {
     const places = menus.map((menu) => ({ menu, place: getPlace(menu) }));
 
@@ -484,10 +432,6 @@ const keepingPlaces = (menus: readonly Gtk.PopoverMenu[], rebuild: () => void): 
     }
 };
 
-/**
- * Runs `write`, which sets the prop `name` of `object`. It keeps the place of the user in a menu that this rebuilds, and
- * empties the menus that others replace. A `visibleSubmenu` prop is the place of the user from then on.
- */
 const keepingMenuPlace = (object: GObject.Object, name: string, write: () => void): void => {
     if (name === "visibleSubmenu" && object instanceof Gtk.PopoverMenu) {
         notedPlaces.delete(object);
@@ -523,7 +467,6 @@ const getWindows = (): Gtk.Window[] => {
     });
 };
 
-/** The outermost popover menu that `widget` is in, or is itself. */
 const findOutermostMenu = (widget: Gtk.Widget | null): Gtk.PopoverMenu | null => {
     let menu: Gtk.PopoverMenu | null = null;
 
@@ -534,7 +477,6 @@ const findOutermostMenu = (widget: Gtk.Widget | null): Gtk.PopoverMenu | null =>
     return menu;
 };
 
-/** Finds the element that shows the rendered `model` as its menu, at any depth. */
 const findMenuHost = (model: Gio.MenuModel): MenuHost => {
     const models: Gio.MenuModel[] = [];
     let node: ParentNode | null = elementNodes.get(model) ?? null;
@@ -553,7 +495,6 @@ const findMenuHost = (model: Gio.MenuModel): MenuHost => {
     return { host: node?.object ?? null, models };
 };
 
-/** The menus in `widget`, without those nested in them. */
 const findMenus = (widget: Gtk.Widget): Gtk.PopoverMenu[] => {
     const menus = getMenus(widget);
 
@@ -574,7 +515,6 @@ const countPages = ({ isNested, names }: ShownMenu, added: readonly unknown[], s
     }
 };
 
-/** Adds the item at `index` of `model`, one of the models of `shown`, to its models and to the names of its pages. */
 const addShownItem = (shown: ShownMenu, model: Gio.MenuModel, index: number): void => {
     const submenu = model.getItemLink(index, Gio.MENU_LINK_SUBMENU);
     const linked = submenu ?? model.getItemLink(index, Gio.MENU_LINK_SECTION);
@@ -616,7 +556,6 @@ const getShownMenu = (menu: Gtk.PopoverMenu): ShownMenu => {
     return shown;
 };
 
-/** `menu` and the menus nested in it that open from a submenu for which `isLeading` holds, without the empty ones. */
 const getLeadingMenus = (
     menu: Gtk.PopoverMenu,
     isLeading: (submenu: Gio.MenuModel | null) => boolean,
@@ -633,14 +572,9 @@ const getLeadingMenus = (
     return [menu, ...nested];
 };
 
-/** Whether GTK finds another page than its own for a submenu that leaves `shown`, one of whose pages has `name`. */
 const isSharedName = ({ isNested, names }: ShownMenu, name: unknown): boolean =>
     name === FIRST_PAGE || (!isNested && (names.get(name) ?? 0) > 1);
 
-/**
- * The menus that show an entry which leaves `menu` with `models`: those of the host. Without a widget as the host, and
- * for a model that the application made, any window may have such a menu. A commit searches each widget once.
- */
 const findShownMenus = (menu: MenuHost, models: readonly Gio.MenuModel[]): ShownMenu[] => {
     const hosts = menu.host instanceof Gtk.Widget ? [menu.host] : [];
     const isShownElsewhere = hosts.length === 0 || models.some((model) => !elementNodes.has(model));
@@ -652,7 +586,6 @@ const findShownMenus = (menu: MenuHost, models: readonly Gio.MenuModel[]): Shown
         .map((shown) => shownMenus.getOrInsertComputed(shown, getShownMenu));
 };
 
-/** Empties the menu of `shown` until {@link flushMenus}, so that it hears no further change of its entries. */
 const emptyShownMenu = (shown: ShownMenu): void => {
     if (!emptiedMenus.has(shown.menu)) {
         closeSubmenus(shown.menu);
@@ -663,7 +596,6 @@ const emptyShownMenu = (shown: ShownMenu): void => {
     }
 };
 
-/** Inserts `item` at `index` of the rendered `model`. */
 const insertMenuEntry = (model: Gio.Menu, index: number, item: Gio.MenuItem): void => {
     model.insertItem(index, item);
 
@@ -678,21 +610,6 @@ const insertMenuEntry = (model: Gio.Menu, index: number, item: Gio.MenuItem): vo
     }
 };
 
-/**
- * Notes where the user is in the open menus, and removes the entry at `index` of `model`, which `menuHost` shows. The
- * nested menus that go with the entry close first.
- *
- * TODO: GTK 4.22 removes the page of a submenu only together with its own entry, so the pages below a removed section,
- * or below the entry of an outer submenu, stay in the menu. Each model below the entry therefore announces that its
- * entries are gone, from the innermost one, and announces them again for any other menu that shows it. Remove once a
- * GTK release removes those pages and GTKX requires it.
- *
- * TODO: GTK 4.22 looks up the page of a removed submenu by its label, and removes the first page with that name. That is
- * another page, or the one that holds the entry, when two submenus have the same label or one has the name of the first
- * page. A nested menu that left with its entry does so too, until JavaScript lets go of it, and a menu that loses a
- * `custom` entry cannot show that entry again. Such a menu therefore has no entries until the commit ends. Remove once a
- * GTK release does neither and GTKX requires it.
- */
 const removeMenuEntry = (model: Gio.Menu, index: number, menuHost: MenuHost, hasCustomItem: boolean): void => {
     const removed = [...new Set(nestedMenuModels(model, index))];
     const announced = removed.filter(hasSubmenuEntry);
@@ -742,7 +659,6 @@ const removeMenuEntry = (model: Gio.Menu, index: number, menuHost: MenuHost, has
     }
 };
 
-/** Queues `work` for when the menus of `object` have their entries again, and returns `false` if none is empty. */
 const didQueueRefill = (object: GObject.Object, work: () => void): boolean => {
     if (!getMenus(object).some((menu) => emptiedMenus.has(menu))) {
         return false;
@@ -753,7 +669,6 @@ const didQueueRefill = (object: GObject.Object, work: () => void): boolean => {
     return true;
 };
 
-/** Takes the entries out of the menus of `object`, which React removes. */
 const releaseMenus = (object: GObject.Object): void => {
     const menus = getMenus(object);
 
@@ -774,11 +689,6 @@ const findNotedPage = (menu: Gtk.PopoverMenu, { path }: MenuPlace): Gtk.Widget |
     return getPageEntries(menu, pages, path)[path.length - 1]?.page ?? null;
 };
 
-/**
- * Gives the menus that the commit emptied their entries again, unless they went away, and goes back to the noted places,
- * or as near to them as the entries that the menus have now lead. It runs at the end of the commit, and before the
- * commit writes a prop of a menu.
- */
 const flushMenus = (): void => {
     const emptied = [...emptiedMenus.values()];
     const work = [...refillWork.values()];

@@ -28,10 +28,6 @@ const collectLibraries = (path: string, inherited: string[], found: Map<string, 
     }
 };
 
-/**
- * Lists the shared libraries that the dynamic linker finds for the native addon at `addon` by a path relative to it,
- * and those that they load the same way. Each is spelled as the linker looks it up, through any symbolic link.
- */
 const addonLibraries = (addon: string): string[] => {
     const found: Map<string, string> = new Map();
     collectLibraries(addon, [], found);

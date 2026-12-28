@@ -1884,10 +1884,6 @@ const SEQUENCES: Sequence[] = [
     },
 ];
 
-/**
- * What the row shows after rendering `steps` from `column` had no `Activity` hidden it: a given prop shows its value,
- * a removed one is left as it is when GTKX controls it and reset otherwise, and a default only counts at mount.
- */
 const shownAfter = (row: ActivityRow, column: Column, steps: Step[]): boolean =>
     steps.reduce(
         ({ shown, previous }, { column: next }) => ({

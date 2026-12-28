@@ -15,7 +15,6 @@ const rootMismatchError = (root: string, projectRoot: string): Error =>
             "Pass the project's directory to the GTKX plugin in its Vitest configuration: gtkx({ root: import.meta.dirname }).",
     );
 
-/** Vite collects its plugins before it resolves the project's root, so the project's own are read from `root` instead. */
 const gtkxProjectPlugins = (
     loadConfig: ConfigLoader,
     { root = process.cwd(), configFile }: ProjectPluginsOptions,

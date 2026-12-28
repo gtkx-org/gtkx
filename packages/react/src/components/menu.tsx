@@ -15,10 +15,6 @@ const customChildId = (slot: string): string | null =>
 
 const isMenuModel = (link: unknown): link is NativeInstance<Gio.MenuModel> => link instanceof Gio.MenuModel;
 
-/**
- * The model in a link, or the type and key of each element, also in a fragment, by which React keeps the menu that the
- * element renders.
- */
 const getLinkIdentity = (link: MenuItemProps["submenu"]): unknown[] =>
     isMenuModel(link)
         ? [link]

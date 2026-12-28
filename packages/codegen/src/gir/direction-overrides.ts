@@ -1,33 +1,16 @@
 import type { GirParameter } from "./parameter.js";
 
-/** A direction that replaces the one GIR declares, with whether the caller provides the storage the callee fills. */
 type DirectionOverride = GirParameter["direction"] | "out caller-allocates" | "in caller-allocates";
 
-/**
- * Directions that replace the ones GIR declares, keyed by `<C identifier>:<parameter>` or, for a virtual method,
- * `<class struct C type>.<virtual method>:<parameter>`. `out caller-allocates` marks a record the callee fills in
- * storage the caller provides, as the GIR annotation of the same name does, and `in caller-allocates` marks an array
- * the caller passes in whose records are that storage, which the callee fills in place.
- */
 const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
-    /* The caller initializes this GValue to select the requested type, but Gdk metadata describes it as a
-     * fresh output.
-     */
     ["gdk_content_provider_get_value:value", "inout"],
-    /* GStreamer metadata describes these records as fresh outputs, but the callee adds to a record the caller has
-     * initialized.
-     */
     ["gst_sdp_media_add_media_from_structure:media", "inout"],
     ["gst_sdp_media_set_media_from_caps:media", "inout"],
-    /* GIR leaves these records without a direction. The callee fills the record the caller provides. */
     ["gnome_bg_get_rgba:primary", "out caller-allocates"],
     ["gnome_bg_get_rgba:secondary", "out caller-allocates"],
     ["gst_rtcp_buffer_add_packet:packet", "out caller-allocates"],
     ["gst_rtcp_buffer_get_first_packet:packet", "out caller-allocates"],
     ["gst_rtcp_buffer_map:rtcp", "out caller-allocates"],
-    /* GIR leaves these arrays without a direction, or as a value the callee returns. The callee fills the array the
-     * caller provides, as many elements as its length says.
-     */
     ["ch_device_write_command:buffer_out", "out caller-allocates"],
     ["g_object_getv:values", "out caller-allocates"],
     ["gst_av1_bit_writer_frame_header_obu:data", "out caller-allocates"],
@@ -75,12 +58,8 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["hb_ot_var_normalize_variations:coords", "out caller-allocates"],
     ["nm_utils_base64secret_decode:out_key", "out caller-allocates"],
     ["ostree_checksum_inplace_to_bytes:buf", "out caller-allocates"],
-    /* Some versions of GLib's GIR say that the callee allocates this array. It appends to the one the caller provides. */
     ["g_dtls_connection_get_channel_binding_data:data", "out caller-allocates"],
     ["g_tls_connection_get_channel_binding_data:data", "out caller-allocates"],
-    /* GIR marks these sizes as outputs, as it marks the length of an output array, but the caller passes them: the
-     * size of the array it provides, or the number of bytes it asks for.
-     */
     ["gst_adapter_map:size", "in"],
     ["gst_adapter_take:nbytes", "in"],
     ["gst_type_find_peek:size", "in"],
@@ -91,7 +70,6 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["hb_font_get_glyph_name:size", "in"],
     ["hb_font_glyph_to_string:size", "in"],
     ["hb_ot_var_normalize_variations:coords_length", "in"],
-    /* GIR leaves these pointers to one value without a direction. The callee only writes through them. */
     ["cd_spectrum_get_wavelength_cal:c1", "out"],
     ["cd_spectrum_get_wavelength_cal:c2", "out"],
     ["cd_spectrum_get_wavelength_cal:c3", "out"],
@@ -193,21 +171,17 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["GstTagDemuxClass.parse_tag:tags", "out"],
     ["GtkWidgetClass.compute_expand:hexpand_p", "out"],
     ["GtkWidgetClass.compute_expand:vexpand_p", "out"],
-    /* GIR leaves these records without a direction. The implementation fills the record the caller provides. */
     ["GstVideoAggregatorClass.find_best_format:best_info", "out caller-allocates"],
     ["GstVideoAggregatorConvertPadClass.create_conversion_info:conversion_info", "out caller-allocates"],
     ["GtkAccessibleTextInterface.get_extents:extents", "out caller-allocates"],
     ["GtkRangeClass.get_range_border:border_", "out caller-allocates"],
-    /* GIR leaves this pointer without a direction. The callee reads the handler id and clears it. */
     ["g_clear_signal_handler:handler_id_ptr", "inout"],
-    /* GIR leaves these pointers to one value without a direction. The callee reads the value and may replace it. */
     ["atk_editable_text_insert_text:position", "inout"],
     ["gst_nonstream_audio_decoder_get_downstream_info:format", "inout"],
     ["gst_nonstream_audio_decoder_get_downstream_info:num_channels", "inout"],
     ["gst_nonstream_audio_decoder_get_downstream_info:sample_rate", "inout"],
     ["pseudo_tcp_socket_get_next_clock:timeout", "inout"],
     ["GstTagDemuxClass.parse_tag:tag_size", "inout"],
-    /* GIR leaves these records without a direction. The implementation reads the record and updates it in place. */
     ["GstAudioRingBufferClass.acquire:spec", "inout"],
     ["GstAudioSinkClass.prepare:spec", "inout"],
     ["GstAudioSrcClass.prepare:spec", "inout"],
@@ -217,16 +191,11 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["GstBaseSrcClass.prepare_seek_segment:segment", "inout"],
     ["GtkTreeModelIface.iter_next:iter", "inout"],
     ["GtkTreeModelIface.iter_previous:iter", "inout"],
-    /* GIR leaves these arrays without a direction. The implementation sets the received or sent byte count, and the
-     * flags of a received message, in each record.
-     */
     ["GDatagramBasedInterface.receive_messages:messages", "in caller-allocates"],
     ["GDatagramBasedInterface.send_messages:messages", "in caller-allocates"],
 ]);
 
-/** Directions keyed as in {@link PARAMETER_DIRECTION_OVERRIDES} that apply only under `future.v3ExactOutputTypes`. */
 const V3_PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
-    /* GIR leaves this array without a direction. The callee fills it with the two descriptors of the pipe. */
     ["g_unix_open_pipe:fds", "out caller-allocates"],
 ]);
 

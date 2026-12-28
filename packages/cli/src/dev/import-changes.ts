@@ -33,12 +33,6 @@ const isBundledFile = (id: string): boolean =>
     STYLESHEET_RE.test(id) ||
     id.endsWith(SCHEMA_SUFFIX);
 
-/**
- * Tells whether an edit that changes what a module imports needs a new process. One that adds or drops an import needs
- * it if the import reaches a file that the application bundles, whether or not other modules lie between; so does one
- * that drops an import made only for its effects, which nothing undoes. Any other import loads in place, and a module
- * that the application already runs brings in nothing new. In a stylesheet, each change to the imports needs it.
- */
 const needsRestartForImports = async (
     environment: DevEnvironment,
     imports: SourceImport[],

@@ -79,17 +79,8 @@ const isStringProperty = (library: Library, property: GirProperty): boolean => {
     return resolved?.kind === "primitive" && resolved.category === "string";
 };
 
-/**
- * Object properties, keyed `GLibTypeName:property`, that a class fills with an object of its own although GIR annotates
- * their getter nullable, because not every class fills them: a widget class can declare a layout manager type its
- * instances build, and a combo box builds a cell view as its child.
- */
 const CLASS_FILLED_PROPERTIES: ReadonlySet<string> = new Set(["GtkWidget:layout-manager", "GtkComboBox:child"]);
 
-/**
- * Whether `klass` fills `property` with an object of its own: an object property whose getter never returns null, or
- * one listed in {@link CLASS_FILLED_PROPERTIES}.
- */
 const isFilledByClass = (library: Library, klass: GirClass, property: GirProperty): boolean => {
     const kind = propertyType(library, property)?.kind;
     const getter = klass.methods.find((method) => method.name === property.getter);
@@ -100,7 +91,6 @@ const isFilledByClass = (library: Library, klass: GirClass, property: GirPropert
     );
 };
 
-/** Whether `property` never holds null: its type holds null but its write refuses it, or its class fills it. */
 const isNeverNull = (library: Library, klass: GirClass, property: GirProperty): boolean => {
     const context = { library };
     const refusesNull =
@@ -110,11 +100,6 @@ const isNeverNull = (library: Library, klass: GirClass, property: GirProperty): 
     return property.writable && !property.constructOnly && (refusesNull || isFilledByClass(library, klass, property));
 };
 
-/**
- * Whether an element keeps the value of `property` when its prop is removed, because the property never holds its `null`
- * default. GIR leaves out the default of an object or boxed property, which is always `null`, and that of a string
- * property whose default is empty.
- */
 const isKeptWhenRemoved = (library: Library, klass: GirClass, property: GirProperty): boolean =>
     (property.defaultValue === "NULL" ||
         (property.defaultValue === undefined && !isStringProperty(library, property))) &&

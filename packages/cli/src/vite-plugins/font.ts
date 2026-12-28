@@ -79,10 +79,6 @@ const emitFont = (ctx: LoadContext, state: PluginState, filePath: string, conten
     return referenceId;
 };
 
-/**
- * Renders the module a `?font` import loads in a production build: it adds the emitted font `referenceId` to Pango's
- * default font map, where GTK finds it whatever `XDG_DATA_DIRS` holds, and exports the font's `family`.
- */
 const renderBuildFontModule = (family: string, referenceId: string): string =>
     [
         'import { fileURLToPath } from "node:url";',

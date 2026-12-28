@@ -104,7 +104,6 @@ const findFirstLabel = (widget: Gtk.Widget): string | null => {
     return null;
 };
 
-/** The text of the row of a list view that holds the window's focus. */
 const getFocusedText = (view: View): string | null => {
     let row = view.getRoot()?.getFocus() ?? null;
 
@@ -141,11 +140,6 @@ const getAdjustment = (view: View): Gtk.Adjustment => {
     return adjustment;
 };
 
-/**
- * Renders the view, focuses the row at the position with `scrollTo` and `grabFocus`, which the entry above it would
- * otherwise keep, and scrolls the view a little further so that the row sits inside the viewport rather than at its
- * edge.
- */
 const renderFocused = async (draw: ViewDraw, position: number, props: SelectionPropsUnderTest) => {
     const shown: { view: View | null } = { view: null };
     const setView = (view: View | null): void => {

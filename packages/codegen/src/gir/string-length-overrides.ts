@@ -1,27 +1,10 @@
-/** How an integer parameter measures the string parameter it belongs to. */
 type StringLength = {
-    /** The string parameter the integer measures. */
     string: string;
-    /** What the integer counts: characters, or bytes when absent. */
     unit?: "characters";
-    /**
-     * The negative values the callee reads as the whole string instead of as a length: any negative value, or `-1`
-     * alone. Without it, a negative value is refused.
-     */
     wholeString?: "negative" | "minusOne";
-    /** The parameter holding the offset in the string, in the same unit, that the integer counts from. */
     offset?: string;
 };
 
-/**
- * Integer parameters that hold the length of a string parameter of the same callable, which GIR leaves untied to it.
- * Keys are `<C identifier>:<integer parameter>`, `<class struct C type>.<virtual method>:<integer parameter>` or
- * `<C type>::<signal>:<integer parameter>`. A call passes the string as a copy of its own bytes, so it refuses a
- * length that runs past the end of that copy; an emission does the same. A handler or virtual method override
- * receives the string C passes only as far as the integer reaches. Each entry was checked against the callee's
- * documentation or source: the callee may read as many bytes or characters as the integer says. An integer the callee
- * reads only as a maximum, stopping at the end of the string, is not listed.
- */
 const PARAMETER_STRING_LENGTH_OVERRIDES: Map<string, StringLength> = new Map([
     ["as_metadata_parse_data:data_len", { string: "data", wholeString: "minusOne" }],
     ["as_metadata_parse_desktop_data:data_len", { string: "data", wholeString: "minusOne" }],

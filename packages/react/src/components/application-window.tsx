@@ -24,5 +24,4 @@ const createApplicationWindowComponent = (
 ): NamedComponent<PresentedProps<Gtk.Window>> =>
     createPortaledComponent(createPresentedWindowComponent(Component), useWindowApplication);
 
-/** @internal */
 export { createApplicationWindowComponent };

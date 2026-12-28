@@ -9,7 +9,6 @@ import { type Announce, spliceNow } from "./internal/announcer.js";
 import { boundedSplices, keyedSplices, SEARCH_LIMIT, spliceRuns } from "./internal/keyed-splice.js";
 import { keepingListFocus } from "./internal/list-focus.js";
 
-/** Returns the key of an item from the item, its index and the whole array, as `Array.prototype.map` passes them. */
 type KeyGetter<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
 
 type ItemArray<T> = {
@@ -140,7 +139,6 @@ function assignValue<T>(object: ItemObject<T>, value: T): void {
     target.value = value;
 }
 
-/** Gives an object its item's latest value, and counts it as changed unless the model finds both values the same. */
 function refreshValue<T>(
     model: KeyedListModel<T>,
     object: ItemObject<T>,
@@ -174,10 +172,6 @@ function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
     return changed;
 }
 
-/**
- * Splices the array into the model by key. `announce` runs each group of splices close to each other, for a model whose
- * rows are part of another model's.
- */
 function applyItems<T>(
     model: KeyedListModel<T>,
     items: readonly T[],
@@ -229,12 +223,10 @@ function notifyValues(changed: ReadonlySet<GObject.Object>): void {
     }
 }
 
-/** The section object of an item of a section from {@link useFlattenListModel}, and `null` for any other object. */
 function sectionFor(object: GObject.Object): ItemObject | null {
     return sections.get(object) ?? null;
 }
 
-/** Calls `listener` with the item objects whose value a model changed, after each change that changed any. */
 function subscribeItemValues(listener: ValuesListener): () => void {
     valuesListeners.add(listener);
 

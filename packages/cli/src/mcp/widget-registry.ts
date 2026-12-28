@@ -1,6 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 
-/** An accessible object that is not a widget, and the widget that exposes it. */
 type ExposedObject = { object: Gtk.Accessible; widget: Gtk.Widget };
 
 class WidgetRegistry {
@@ -40,7 +39,6 @@ class WidgetRegistry {
         }
     }
 
-    /** Keeps an accessible object that is not a widget under its ID for as long as the widget that exposes it is mounted. */
     registerExposed(exposed: ExposedObject): void {
         this.exposedById.set(this.getOrCreateId(exposed.object), exposed);
     }

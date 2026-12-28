@@ -2,10 +2,6 @@ import * as Gio from "@gtkx/gi/gio";
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 import { reconciler } from "../reconciler/host-config.js";
 
-/**
- * Commits the state that a method or a property's setter sets before the client gets the reply. GDBus can deliver
- * several calls in one main-loop iteration, and React would otherwise commit only after the last of them.
- */
 const commitCalls = <T extends object>(implementation: T): T =>
     new Proxy(Object.create(implementation) as T, {
         get: (_target, name) => {

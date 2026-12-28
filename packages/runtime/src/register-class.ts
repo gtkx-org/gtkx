@@ -302,15 +302,13 @@ type RegisteredInstanceMembers<TInstance, TProperties, TSignals, TInterfaces ext
  * `TClass`, whose own construct signatures, with their documentation and every overload, create instances that also
  * have `TMembers`.
  */
-type ClassWithMembers<TClass extends AnyClass, TMembers> =
-    // A mixin constructor, which TypeScript recognizes only by a single `any[]` rest parameter, adds `TMembers` to the
-    // class's signatures. It comes first and creates the very type those signatures then create, so that `InstanceType`
-    // of the class compares no member types, and a field typed with the class resolves (#1448).
-    (abstract new (...args: any[]) => InstanceType<TClass> & TMembers) &
-        TClass & {
-            /** Object the class's instances inherit from. */
-            prototype: TMembers;
-        };
+type ClassWithMembers<TClass extends AnyClass, TMembers> = (abstract new (
+    ...args: any[]
+) => InstanceType<TClass> & TMembers) &
+    TClass & {
+        /** Object the class's instances inherit from. */
+        prototype: TMembers;
+    };
 
 /** A registered class's construct signature and prototype. */
 type RegisteredConstructor<TClass, TArgs extends unknown[], TInstance> = {
@@ -1308,10 +1306,6 @@ function toNativeOptions(
     };
 }
 
-/**
- * Returns the class shared under `key` in this process, running `register` and sharing `klass` the first time, so a
- * module evaluated twice in one process, or two copies of a package, register its GType once.
- */
 function getSharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
     const cached: unknown = Reflect.get(globalThis, key);
 

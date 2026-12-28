@@ -27,8 +27,6 @@ const UNSHOWN_FILES = new Set([
     "tsconfig.json",
 ]);
 
-// The capture imports every chapter's app into one process, where a GObject type registers only
-// once, so later chapters import these modules from the chapter that introduces them.
 const SHARED_MODULES = new Map([["src/editor/note-link-provider.ts", "note-links"]]);
 
 const tutorialChapters = (): string[] => {

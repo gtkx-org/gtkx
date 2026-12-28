@@ -12,7 +12,6 @@ type InterfaceRegistration = {
     makerName: string;
     gtypeExpr?: string | undefined;
     layout?: string | undefined;
-    /** The classes and interfaces an object must have to implement the interface. */
     prerequisites: string[];
 };
 

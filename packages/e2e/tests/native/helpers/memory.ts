@@ -32,11 +32,6 @@ const didSettle = async (isSatisfied: () => boolean | Promise<boolean>, rounds =
 const track = async (produce: () => Iterable<object> | PromiseLike<Iterable<object>>): Promise<WeakRef<object>[]> =>
     Array.from(await produce(), (value) => new WeakRef(value));
 
-/**
- * Fails the test unless garbage collection releases every value `produce` returns. `produce` must keep no other
- * reference to them, so that a value that outlives it is one native code keeps alive, such as a GObject an extra
- * reference holds through its toggle reference.
- */
 const expectReleased = async (produce: () => Iterable<object> | PromiseLike<Iterable<object>>): Promise<void> => {
     const references = await track(produce);
 

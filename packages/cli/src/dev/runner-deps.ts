@@ -156,7 +156,6 @@ const parseWorkerSource = (report: string): WorkerSource => {
     return { path: source.path, modifiedAt: source.modifiedAt };
 };
 
-/** Whether a worker or child loaded an earlier version of a file. A file that it wrote or removed itself is unedited. */
 const isWorkerSourceEdited = ({ path, modifiedAt }: WorkerSource): boolean => {
     const stats = statSync(path, { throwIfNoEntry: false });
 

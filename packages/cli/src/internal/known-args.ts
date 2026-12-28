@@ -179,10 +179,6 @@ const assertKnownArgs = async (
     }
 };
 
-/**
- * Makes a `gtkx` command reject arguments that neither it nor the subcommand it runs takes, and options placed
- * before that subcommand's name, before anything runs. Arguments after `--` are left to the application.
- */
 const withKnownArgs = <T extends ArgsDef>(
     name: string,
     command: CommandDef<T>,

@@ -215,13 +215,10 @@ type VariantConstructor = VariantStatics & {
     new <S extends string>(typeString: S, value: PackedInput<S>): Variant<S>;
 };
 
-/** A format string of GLib's variadic functions, and the C arguments that stand for one value of its type. */
 type VariantFormat = { format: string; types: Descriptor[] };
-/** The formats that pack and unpack a value of a type as part of the value that holds it. */
 type NodeFormats = { packed: VariantFormat; unpacked: VariantFormat };
 type BasicNode = NodeFormats & { kind: "basic"; code: BasicCode };
 type MaybeNode = NodeFormats & { kind: "maybe"; elementType: VariantType; element: VariantTypeNode };
-/** A tuple or a dictionary entry, whose items one call packs or unpacks. */
 type TupleNode = NodeFormats & {
     kind: "tuple";
     items: VariantTypeNode[];
@@ -240,7 +237,6 @@ type CallArg = { type: Descriptor; isRequired?: boolean };
 
 const LIBRARY = "libgobject-2.0.so.0,libglib-2.0.so.0";
 const STRING_CODES = "sog";
-/** Codes of the integers narrower than the `int` that C passes them as in a variadic call. */
 const NARROW_CODES = "ynq";
 
 const variantDescriptor = (ownership: "borrowed" | "full"): Descriptor =>
@@ -326,7 +322,6 @@ const packBasic: Record<BasicCode, (value: unknown) => Variant> = {
 const isBasicCode = (code: string): code is BasicCode => code in BASIC_TYPES;
 const invalidType = (source: string): Error => new Error(`Invalid GVariant type string "${source}"`);
 
-/** Binds a GLib function that takes the arguments `target`, a format string, and the values the format describes. */
 const bindPacker = (
     symbol: string,
     target: CallArg[],
@@ -342,7 +337,6 @@ const bindPacker = (
     return (values, ...inputs) => pack(...inputs, format, ...values);
 };
 
-/** Binds a GLib function that takes the arguments `target` and a format string, and writes the values it describes. */
 const bindUnpacker = (
     symbol: string,
     target: CallArg[],
@@ -367,7 +361,6 @@ const elementCalls = (typeString: string, { packed, unpacked }: VariantTypeNode)
     readElement: bindUnpacker("g_variant_get_child", [VARIANT_ARG, { type: t.uint64 }], unpacked),
 });
 
-/** The formats that pass a value inside a container as a variant of its own. */
 const variantFormats = (typeString: string): NodeFormats => ({
     packed: { format: `@${typeString}`, types: [BORROWED_VARIANT] },
     unpacked: { format: `@${typeString}`, types: [OWNED_VARIANT] },
@@ -515,7 +508,6 @@ const unpackElements = (node: ArrayNode | DictNode, variant: Variant, isRecursiv
 const unpackNested = (variant: Variant): unknown =>
     unpackNode(parseVariantType(variant.getTypeString()), variant, true);
 
-/** Builds the value of a type from the C arguments a format wrote, taking them off the front of `values`. */
 const fromArguments = (node: VariantTypeNode, values: unknown[], isRecursive: boolean): unknown => {
     if (node.kind === "tuple") {
         return node.items.map((item) => fromArguments(item, values, isRecursive));
@@ -669,7 +661,6 @@ const packByteArray = (node: ArrayNode, value: unknown): Variant => {
     return Variant.newFromBytes(node.type, Bytes.new(value));
 };
 
-/** Converts a value to the C arguments that stand for it where its type is part of a format string. */
 const toArguments = (node: VariantTypeNode, value: unknown): unknown[] => {
     if (node.kind === "tuple") {
         if (!Array.isArray(value) || value.length !== node.items.length) {

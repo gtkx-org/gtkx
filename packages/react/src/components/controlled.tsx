@@ -16,7 +16,6 @@ import { nameComponent, type NamedComponent } from "./named-component.js";
 type ControlOptions<P extends GObject.Object, V> = ControlledValue<P, V> & {
     parse?: (value: unknown) => V | undefined;
     adoptedChildType?: string;
-    /** The handler prop that reports the user's change; restoring a value the user dismissed then warns. */
     dismissedThrough?: string;
 };
 
@@ -71,7 +70,6 @@ const desiredIndex = (input: unknown): number | undefined => {
     return value;
 };
 
-/** Selects `child` and no other through `select`, or none for a negative `index`. */
 const writeSelection = <C extends Gtk.Widget>(
     box: Gtk.ListBox | Gtk.FlowBox,
     index: number,
@@ -151,11 +149,6 @@ const scrollAfterLayout = (carousel: Adw.Carousel, page: Gtk.Widget, isAnimated:
     });
 };
 
-/**
- * Scrolls `carousel` to the page at `index` once GTK has laid out its pages. The transition is left out when the
- * carousel opens, when the page it showed is gone, or when its pages changed around the index it shows, unless it
- * reveals the pages it adds: libadwaita follows a page that is being revealed only with a transition.
- */
 const scrollToPage = (carousel: Adw.Carousel, index: number): void => {
     const page = carousel.getNthPage(index);
     const isOnScreen = carousel.getMapped() && carousel.getWidth() > 0;
@@ -164,10 +157,6 @@ const scrollToPage = (carousel: Adw.Carousel, index: number): void => {
     scrollAfterLayout(carousel, page, isOnScreen && (isTurned || carousel.getRevealDuration() > 0));
 };
 
-/**
- * Follows the pages the user moves the carousel to. With `page` given, its handler does not hear the end of a scroll
- * that GTKX made, whether or not it was animated, and a scroll that ends before the page is fully revealed goes on.
- */
 const followShownPage = (props: Props): Props => ({
     ...props,
     onPageChanged: (index: number, carousel: Adw.Carousel): void => {

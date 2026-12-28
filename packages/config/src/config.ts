@@ -998,9 +998,7 @@ const APPLICATION_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-
 const APPLICATION_ID_MAX_LENGTH = 255;
 const LIBRARY_APPLICATION_ID = "org.gtkx.Library";
 const IMPLICIT_LIBRARIES: Set<string> = new Set(["Adw-1", "Gtk-4.0"]);
-/** Compilation modes `babel-plugin-react-compiler` accepts. */
 const COMPILATION_MODES = ["infer", "syntax", "annotation", "all"] as const;
-/** Panic thresholds `babel-plugin-react-compiler` accepts. */
 const PANIC_THRESHOLDS = ["none", "critical_errors", "all_errors"] as const;
 const REACT_COMPILER_TARGET = "19";
 
@@ -1157,7 +1155,6 @@ const futureSchema = z.strictObject({
     v3ProvidedObjectErrors: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
-/** The names of the flags `future` takes, in the order they were added. */
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -1178,7 +1175,6 @@ const deprecationsSchema = z.strictObject({
         .optional(),
 }) satisfies z.ZodType<DeprecationsOptions>;
 
-/** Schema every `gtkx.config.ts` is validated against. */
 const configSchema = z.strictObject({
     libraries: librariesSchema.optional(),
     girPath: z.array(z.string(), { error: "must be an array of strings if provided" }).optional(),
@@ -1317,11 +1313,9 @@ const isAgentRulesEnabled = (config: Config, isApplication: boolean): boolean =>
 const isAgentReferenceEnabled = (config: Config, isApplication: boolean): boolean =>
     config.agents?.reference ?? isApplication;
 
-/** Whether a project uses Glitter: what its `glitter` option says, or without one what `future.v3UseGlitter` does. */
 const isGlitterEnabled = ({ glitter, future }: Pick<Config, "future" | "glitter">): boolean =>
     glitter ?? future?.v3UseGlitter === true;
 
-/** The `future` flags of a project, with `v3UseGlitter` set to whether it uses Glitter. */
 const resolveFuture = (config: Pick<Config, "future" | "glitter">): FutureOptions => ({
     ...config.future,
     v3UseGlitter: isGlitterEnabled(config),

@@ -303,7 +303,6 @@ type ExpectExtend = {
     addEqualityTesters: (testers: EqualityTester[]) => void;
 };
 
-/** The room chai leaves for a value in an assertion message. */
 type InspectOptions = { truncate: number };
 
 type AttributeExpectation = {
@@ -492,7 +491,6 @@ const describeWidget = (widget: Gtk.Accessible): string => {
     return name === null ? `<${role}>` : `<${role} name=${JSON.stringify(name)}>`;
 };
 
-/** Shortens a description to fit a message: chai prints an object's keys in place of text that fills `length`. */
 const truncate = (description: string, length: number): string =>
     description.length < length ? description : `${description.slice(0, Math.max(0, length - 2))}…`;
 
@@ -645,7 +643,6 @@ const isAppearingBefore = (first: Gtk.Widget, second: Gtk.Widget): boolean => {
     return isSeparateWidget(first, second) && root === getTreeRoot(second) && isPrecedingWidget(root, first, second);
 };
 
-/** Leaves a native object and plain data to Vitest, whose `toMatchObject` compares the two by their properties. */
 const nativeEqualityTester: EqualityTester = (actual, expected) =>
     hasHandle(actual) && hasHandle(expected) ? isSameNativeValue(actual, expected) : undefined;
 
@@ -1168,7 +1165,6 @@ function toHaveObjectProperty(this: MatcherContext, received: unknown, ...args: 
     };
 }
 
-/** Names a widget in the messages of failed assertions, which chai builds, and leaves `console.log` as it is. */
 const registerWidgetDescription = (): void => {
     Object.defineProperty(Gtk.Widget.prototype, Symbol.for("chai/inspect"), {
         configurable: true,

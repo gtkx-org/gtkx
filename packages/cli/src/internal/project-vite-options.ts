@@ -18,7 +18,6 @@ const gtkxViteConfigWarning = (): Plugin => ({
     },
 });
 
-/** The Vite options a project controls: its plugins, and whether Vite looks for the project's own configuration file. */
 const projectViteOptions = ({ future, vite }: Config): ProjectViteOptions =>
     future?.v3IgnoredViteConfig === true
         ? { configFile: false, plugins: vite?.plugins ?? [] }

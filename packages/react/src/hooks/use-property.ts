@@ -29,7 +29,6 @@ type WritablePropertyName<T extends Pick<GObject.Object, "__properties__" | "__t
     string
 >;
 
-/** The object, when `name` is a D-Bus property of the interface it is a proxy for. */
 const findRemoteOwner = (object: object | null, name: string): Gio.DBusProxy | null =>
     object instanceof Gio.DBusProxy && object.getInterfaceInfo()?.lookupProperty(name) != null ? object : null;
 

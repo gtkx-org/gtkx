@@ -97,7 +97,6 @@ const readOwnedFile = (path: string, runtimeDir: string, userId: number, require
     if (dirname(path) !== runtimeDir) return undefined;
     let descriptor: number | undefined;
     try {
-        // CodeQL requires a private creation mode even for read-only opens.
         descriptor = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW, 0o600);
         const stat = fstatSync(descriptor);
         if (
@@ -264,7 +263,6 @@ const isCurrentOwner = (owner: ProcessIdentity): boolean =>
 
 const isOwnerFifoOpen = (runtimeDir: string): boolean => {
     try {
-        // CodeQL requires a private creation mode even for opens that create nothing.
         closeSync(openSync(join(runtimeDir, HEADLESS_OWNER_FIFO), constants.O_WRONLY | constants.O_NONBLOCK, 0o600));
 
         return true;

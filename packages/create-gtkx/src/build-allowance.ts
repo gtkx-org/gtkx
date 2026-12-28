@@ -48,10 +48,6 @@ const readSettings = (path: string, read: (source: string) => unknown): unknown 
     }
 };
 
-/**
- * Writes `contents` to a new file at `path` in place of a file or symlink there, keeping the permissions of a
- * replaced file, such as a private `.npmrc` that holds registry credentials.
- */
 const replaceFile = (path: string, contents: string): void => {
     const replaced = lstatSync(path, { throwIfNoEntry: false });
 
@@ -137,19 +133,9 @@ const reportedYarnRelease = (root: string): string | null => {
     }
 };
 
-/**
- * The Yarn release that installs a project without a pin at `root`: the Yarn running the scaffold, otherwise the
- * one `yarn --version` reports there through Corepack.
- */
 const installingYarnRelease = (root: string): string | null =>
     YARN_USER_AGENT_PATTERN.exec(process.env.npm_config_user_agent ?? "")?.[1] ?? reportedYarnRelease(root);
 
-/**
- * The Yarn release that `yarn` runs in the project or workspace at `root`: the one `yarn --version` reports
- * there when its `.yarnrc.yml` sets `yarnPath`, which overrides a pin, otherwise the release its
- * `packageManager` field pins, otherwise the Yarn running the scaffold, otherwise the one `yarn --version`
- * reports there through Corepack.
- */
 const yarnRelease = (root: string): string | null => {
     const settings = readSettings(join(root, YARN_CONFIG_FILE), parse);
 
@@ -173,16 +159,8 @@ const isClassicYarnRelease = (release: string | null): boolean => {
     return Number.isNaN(major) || major < FIRST_PINNED_YARN_MAJOR;
 };
 
-/**
- * Whether `yarn` in the project or workspace at `root` is Yarn 1, judged by the release it runs there, and Yarn 1
- * when no release can be determined.
- */
 const isClassicYarn = (root: string): boolean => isClassicYarnRelease(yarnRelease(root));
 
-/**
- * Whether the Yarn installing the project at `root` reads `npmPreapprovedPackages`. Yarn 4.10 added it next to
- * its release-age gate, and older releases refuse to run with a setting they do not know.
- */
 const readsPreapprovedPackages = (root: string): boolean => {
     const matched = YARN_RELEASE_PATTERN.exec(yarnRelease(root) ?? "");
     const major = Number(matched?.[1]);
@@ -238,12 +216,6 @@ const writeYarnAllowance = (root: string): void => {
     });
 };
 
-/**
- * Configures the package manager to run the build scripts of the scaffold's native dependencies and to exempt
- * GTKX's own packages from its release-age gate, so a project created on the day of a GTKX release installs it.
- * Adds to an existing `pnpm-workspace.yaml`, `.yarnrc.yml` or `.npmrc` instead of replacing it. Yarn 1 has no such
- * settings, so a project it installs gets none.
- */
 const writePackageManagerSettings = (root: string, packageManager: PackageManager): void => {
     if (packageManager === "pnpm") {
         writePnpmAllowance(root);
@@ -283,10 +255,6 @@ const PACKAGE_MANAGER_CONFIG_FILES: Record<PackageManager, string[]> = {
     npm: [NPM_CONFIG_FILE],
 };
 
-/**
- * The `packageManager` field of the project's existing `package.json` when it names `packageManager`, so
- * replacing the manifest keeps the version the project pins.
- */
 const pinnedPackageManager = (root: string, packageManager: PackageManager): string | null => {
     const path = join(root, PACKAGE_JSON_FILE);
 
@@ -307,11 +275,6 @@ const pinnedPackageManager = (root: string, packageManager: PackageManager): str
 const nearestDirectory = (path: string): string =>
     existsSync(path) || dirname(path) === path ? path : nearestDirectory(dirname(path));
 
-/**
- * The `packageManager` pin for the Yarn 2 or newer release that installs a new project at `root`, as
- * `yarn init -2` writes it, or null when that is Yarn 1. The project may not exist yet, so Corepack is asked in
- * its nearest existing directory, which resolves the same release for a project without a pin.
- */
 const installingYarnPin = (root: string): string | null => {
     const release = installingYarnRelease(nearestDirectory(root));
     const major = Number(YARN_RELEASE_PATTERN.exec(release ?? "")?.[1]);
@@ -319,19 +282,10 @@ const installingYarnPin = (root: string): string | null => {
     return release !== null && major >= FIRST_PINNED_YARN_MAJOR ? `${YARN_PIN_PREFIX}${release}` : null;
 };
 
-/**
- * The `packageManager` field for the new `package.json`: the existing project's pin when it names
- * `packageManager`, otherwise, outside an enclosing workspace whose root owns the pin, the Yarn 2 or newer
- * release that installs the project.
- */
 const packageManagerPin = (root: string, packageManager: PackageManager, isInWorkspace: boolean): string | null =>
     pinnedPackageManager(root, packageManager) ??
     (packageManager === "yarn" && !isInWorkspace ? installingYarnPin(root) : null);
 
-/**
- * The workspace globs of `field`, given as a list or, as npm and Yarn also accept, as an object with a
- * `packages` list.
- */
 const workspacePatterns = (settings: unknown, field: string): string[] => {
     const value = isRecord(settings) ? settings[field] : undefined;
     const patterns = isRecord(value) ? value.packages : value;
@@ -439,10 +393,6 @@ const npmWorkspaceAt = (file: string, project: string): Workspace | null => {
     };
 };
 
-/**
- * The `nodeLinker` Yarn applies in `directory`: Yarn merges the `.yarnrc.yml` files of a project and its
- * ancestors, and the closest one that sets a value wins.
- */
 const yarnNodeLinker = (directory: string): unknown => {
     for (const file of [join(directory, YARN_CONFIG_FILE), ...ancestorFiles(directory, YARN_CONFIG_FILE)]) {
         const settings: unknown = existsSync(file) ? parse(readFileSync(file, "utf8")) : undefined;
@@ -497,13 +447,6 @@ const MANIFEST_WORKSPACES: Record<
     yarn: yarnWorkspaceAt,
 };
 
-/**
- * The pnpm, npm or Yarn workspace above `root` that includes it, with the settings its root configuration
- * still lacks for the app, or null when `root` is not part of an enclosing workspace. pnpm reads
- * `allowBuilds` and `minimumReleaseAgeExclude`, npm `allowScripts` and `min-release-age-exclude`, and Yarn
- * 2 or newer `nodeLinker`, `npmPreapprovedPackages` and `dependenciesMeta` only for the whole workspace, from its
- * root.
- */
 const enclosingWorkspace = (root: string, packageManager: PackageManager): Workspace | null => {
     if (packageManager === "pnpm") {
         const [nearest] = ancestorFiles(root, PNPM_WORKSPACE_FILE);
@@ -524,10 +467,6 @@ const enclosingWorkspace = (root: string, packageManager: PackageManager): Works
     return null;
 };
 
-/**
- * Whether Yarn 1 installs a new project outside a workspace, judged by its {@link packageManagerPin}, which Yarn 1
- * goes without.
- */
 const isClassicYarnPin = (pin: string | null): boolean =>
     isClassicYarnRelease(pin === null ? null : pin.slice(YARN_PIN_PREFIX.length));
 

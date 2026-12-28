@@ -111,12 +111,6 @@ function removeActionEntries(this: ActionMap, entries: Iterable<Pick<ActionEntry
     }
 }
 
-/**
- * Adds `addActionEntries` and `removeActionEntries` to the `Gio.ActionMap` members that every
- * implementing class receives.
- *
- * @internal Called by the generated `Gio.ActionMap` mixin.
- */
 function extendActionMap<T extends AnyClass>(layer: T): T {
     Object.defineProperties(layer.prototype, {
         addActionEntries: { value: addActionEntries, writable: true, configurable: true },

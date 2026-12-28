@@ -258,11 +258,6 @@ const digestGeneration = (generation: string): string => {
     return hash.digest("hex").slice(0, GENERATION_DIGEST_LENGTH);
 };
 
-/**
- * Moves a staged generation to the directory named after its contents and returns that directory, so identical
- * bindings are always published at the same path. A generation already there with those contents is kept and
- * marked as the most recent one, which keeps the generations retained for running processes in publication order.
- */
 const adoptGeneration = (root: string, staged: string): string => {
     const digest = digestGeneration(staged);
     const generation = join(root, `${GENERATION_PREFIX}${digest}`);
@@ -309,11 +304,6 @@ const reclaimStoreArtifacts = (gi: StoreLink): void => {
     }
 };
 
-/**
- * Links a JSX store to the GI store of its generation, so the JSX bindings import the GI bindings they were generated
- * with rather than whichever generation is current. npm deletes this link when it prunes the project's link to the
- * JSX store, so it is restored with the other store links.
- */
 const pinGiStore = (jsxStoreDir: string): void => {
     const jsx = realpathOrNull(jsxStoreDir);
 
@@ -404,11 +394,6 @@ const isStoreLinked = (link: StoreLink): boolean => {
     }
 };
 
-/**
- * Links beside the store the packages its bindings import that Node would not resolve to the same directories from
- * the store's location, and removes the links it does not need: npm without a lockfile deletes the packages such
- * links lead to.
- */
 const linkStoreDependencies = (link: StoreLink): void => {
     const nodeModules = dirname(realpathSync(dirname(link.storeDir)));
 

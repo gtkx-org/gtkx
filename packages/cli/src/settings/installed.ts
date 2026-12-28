@@ -55,11 +55,6 @@ const parseDeclarations = (paths: string[], id: string): RawSchemaFile[] => {
     return [...files.values()];
 };
 
-/**
- * Reads the installed GSettings schema `id` from the first directory GLib searches that declares it, with the enums
- * and inherited keys the files beside it declare. Only the files that name the schema or one of its dependencies are
- * parsed.
- */
 const readInstalledSchema = (id: string): ParsedSchemaFile => {
     for (const dir of schemaDirs()) {
         const files = parseDeclarations(schemaFilesIn(dir), id);
@@ -73,7 +68,6 @@ const readInstalledSchema = (id: string): ParsedSchemaFile => {
     throw new Error(`No GSettings schema directory declares the schema ${id}; install the package that provides it`);
 };
 
-/** The specifier an installed schema is imported by: `gsettings:` followed by its id. */
 const installedSchemaSpecifier = (id: string): string => `${INSTALLED_SCHEMA_PREFIX}${id}`;
 
 export { INSTALLED_SCHEMA_PREFIX, installedSchemaSpecifier, readInstalledSchema };

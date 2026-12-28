@@ -37,11 +37,9 @@ const elementBasePropTypeFor = (glibName: string): ElementPropTypeRef | undefine
 const isSameExport = (left: ModuleExport, right: ModuleExport): boolean =>
     left.module === right.module && left.export === right.export;
 
-/** Whether the props type takes the element's own type as its type argument. */
 const isSelfTypedProps = (props: ElementPropsExport): boolean =>
     SELF_TYPED_PROPS.some((typed) => isSameExport(typed, props));
 
-/** Whether the props type of the element named `glibName` documents `jsName` in place of the library. */
 const isDocumentedProp = (glibName: string | undefined, jsName: string): boolean => {
     const declared = glibName === undefined ? undefined : elementPropTypeFor(glibName);
 

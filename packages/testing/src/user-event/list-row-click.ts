@@ -35,12 +35,6 @@ const selectRow = (row: Gtk.Widget, modifiers: Gdk.ModifierType): void => {
     );
 };
 
-/**
- * GTK's own click gesture of a list, grid or column view row, whose press handler needs no real event. A press focuses
- * the row, after a second press claimed the sequence and activated the row when the view does not activate rows on a
- * single click. A release selects the row and, after a single click, claims the sequence and activates the row when the
- * view does.
- */
 const listRowClickGesture = (row: Gtk.Widget, gesture: Gtk.GestureClick): NativeGesture => {
     const isActivatedBy = (isSingleClick: boolean): boolean =>
         row.hasCssClass(ACTIVATABLE_CLASS) && isViewSingleClickActivating(row) === isSingleClick;

@@ -185,11 +185,6 @@ const findStoreNodeModules = (projectRoot: string): string | null => {
     return storeNodeModules(runtime, resolvePackage(projectRoot, "@gtkx/react"));
 };
 
-/**
- * The directories where a project may find the `@gtkx/gi` store that it imports, which another project may have
- * generated: the package that its imports resolve to, then the store that its installed packages anchor, since a view
- * of a shared store holds only the bindings.
- */
 const getGiStoreDirs = (projectRoot: string): string[] => {
     const imported = resolvePackage(projectRoot, "@gtkx/gi");
     const nodeModules = findStoreNodeModules(projectRoot);
@@ -200,12 +195,6 @@ const getGiStoreDirs = (projectRoot: string): string[] => {
     ];
 };
 
-/**
- * Reads the GIR library inventory of the `@gtkx/gi` store that a project imports, whether or not the project generated
- * it.
- *
- * @returns The recorded libraries, or null when the project resolves no store with a usable inventory.
- */
 const readImportedLibraries = (projectRoot: string): GeneratedLibraries | null =>
     getGiStoreDirs(projectRoot)
         .map(readGeneratedLibraries)
@@ -219,7 +208,6 @@ const sharedDependencyMessage = (nodeModules: string, other: string, dependency:
     "such as the apps of a pnpm workspace, have to install the same versions of the @gtkx packages, react and " +
     "@types/react; align them, then run gtkx codegen again.";
 
-/** Whether the project's installed packages resolve the store written into `nodeModules`. */
 const resolvesStoreIn = (projectRoot: string, nodeModules: string): boolean => {
     const anchored = findStoreNodeModules(projectRoot);
 
@@ -254,12 +242,6 @@ const isStoreView = (path: string): boolean => {
     return entry?.isSymbolicLink() === true && readlinkSync(path) === join("..", STORE_DIR, basename(path));
 };
 
-/**
- * Stores and links in a project's own `node_modules` that would shadow the store its packages resolve from
- * another `node_modules`, such as one an earlier GTKX generated there.
- *
- * @param shouldKeepViews Leaves out the project's views of the shared store, which codegen keeps up to date.
- */
 const getShadowingStorePaths = (projectRoot: string, shouldKeepViews: boolean): string[] => {
     const root = resolve(projectRoot);
     const nodeModules = join(root, "node_modules");

@@ -38,7 +38,6 @@ function formatCause({ cause, message }: Error): string {
     return `\n[cause]: ${cause instanceof Error ? getStack(cause) : reason}`;
 }
 
-/** Formats the causes of `error` to print after its stack, except those whose message the error they caused repeats. */
 function formatCauses(error: Error): string {
     return getErrorChain(error).map(formatCause).join("");
 }

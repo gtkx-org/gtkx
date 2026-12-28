@@ -42,10 +42,6 @@ const errorMessage = (thrown: unknown): string => {
     return typeof thrown === "object" && thrown !== null ? objectMessage(thrown) : "JavaScript exception";
 };
 
-/**
- * Turns what the callback `name` threw into the failure its native caller receives as a `GError`. Outside production,
- * an exception that is not a `GLib.Error` is printed once the caller has the error, since the caller may ignore it.
- */
 const callbackFailure = (name: string, thrown: unknown): CallbackError => {
     const isWrapped = isError(thrown);
     let domain: number;

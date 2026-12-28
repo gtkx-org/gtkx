@@ -416,12 +416,6 @@ function queryAllByRole<T extends Gtk.Accessible = Gtk.Widget>(
         .toArray();
 }
 
-/**
- * Builds the test {@link queryAllByRole} applies to each widget that has the role it looks for, so a single walk can
- * match widgets of every role. Build one per walk: it remembers which widgets are excluded from the accessibility tree.
- * @param options The role query's options.
- * @returns Whether a widget or other accessible object matches the options.
- */
 function buildRoleMatcher<T extends Gtk.Accessible>(
     options?: ByRoleOptions<T>,
 ): (widget: Gtk.Accessible) => widget is T {

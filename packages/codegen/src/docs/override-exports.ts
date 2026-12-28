@@ -95,12 +95,6 @@ const moduleExports = (program: ts.Program, namespace: GirNamespace, fileName: s
     });
 };
 
-/**
- * Reads what each namespace's `@gtkx/gi` module exports from its overrides, compiling the module source the store
- * writes. The generated bindings it builds on stay unresolved, whether or not a project has generated them, so the
- * result holds the names the overrides declare or take from `@gtkx/runtime`, including the ones that replace a GIR
- * symbol.
- */
 const overrideExports = (namespaces: GirNamespace[]): DeclaredSymbolEntry[] => {
     const barrels = new Map(
         namespaces.map((namespace) => {

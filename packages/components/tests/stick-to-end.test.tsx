@@ -227,7 +227,6 @@ const renderChat = async (View: View, messages: Message[], initialHeight = 200, 
     };
 };
 
-/** Renders a chat whose `grow` sets its messages without waiting for a frame, so they arrive before the next one. */
 const renderGrowingChat = async (View: View, messages: Message[]) => {
     const scrolled = createRef<Gtk.ScrolledWindow>();
     const viewRef = createRef<Gtk.ListView>();
@@ -253,12 +252,10 @@ const scrollTo = (view: Gtk.Widget | null, position: number, flags: Gtk.ListScro
     }
 };
 
-/** Scrolls the view to the row at the position with `scrollTo`, moving the focus to it. */
 const moveFocus = (view: Gtk.Widget, position: number): void => {
     scrollTo(view, position, Gtk.ListScrollFlags.FOCUS);
 };
 
-/** Moves the focus to the row at the position and waits for the view to scroll to it. */
 const focusRow = async (window: Gtk.ScrolledWindow, view: Gtk.Widget, position: number): Promise<void> => {
     await act(() => {
         moveFocus(view, position);
@@ -266,7 +263,6 @@ const focusRow = async (window: Gtk.ScrolledWindow, view: Gtk.Widget, position: 
     await frames(window, 3);
 };
 
-/** Presses the keys as messages arrive, which React commits after GTK handles the keys and before the next layout. */
 const pressAsMessagesArrive = async (keys: string, grow: Grow, messages: Message[]): Promise<void> => {
     await act(async () => {
         const pressed = userEvent.keyboard(keys);

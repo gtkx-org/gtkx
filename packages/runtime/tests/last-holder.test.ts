@@ -8,7 +8,6 @@ const run = promisify(execFile);
 const fixture = fileURLToPath(new URL("./fixtures/last-holder.ts", import.meta.url));
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
-/** Runs the fixture without V8's memory reducer, which collects an idle program's garbage once after it starts. */
 const runIdle = async (mode: string, env: NodeJS.ProcessEnv): Promise<string> => {
     const { stdout } = await run(process.execPath, ["--no-memory-reducer", "--import", loader, fixture, mode], {
         env,

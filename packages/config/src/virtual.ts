@@ -7,10 +7,6 @@ const RESOLVED_GTKX_CONFIG_VIRTUAL_ID = `\0${GTKX_CONFIG_VIRTUAL_ID}`;
 const GTKX_ELEMENTS_VIRTUAL_ID = "virtual:gtkx-elements";
 const RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID = `\0${GTKX_ELEMENTS_VIRTUAL_ID}`;
 
-/**
- * The element configs the renderer registers for the app: each lazy type, and each type's construct-only props. A
- * built-in type keeps its own `props`, with the app's construct-only props joined to its own.
- */
 const appElements = (config: ResolvedConfig): Record<string, object> => {
     const elements: Record<string, object> = Object.fromEntries(
         config.lazyElements.map((type) => [type, { isLazy: true }]),

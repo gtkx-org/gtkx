@@ -5,7 +5,6 @@ import { readProjectLibraries } from "@gtkx/utils";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** Gives shared bindings the libraries of the project that Vite runs for, whose directory a process need not run in. */
 function gtkxProjectLibraries(): Plugin {
     const state = { root: "" };
 

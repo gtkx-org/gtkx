@@ -94,11 +94,6 @@ const focusEditable = (widget: EditableTarget): void => {
     }
 };
 
-/**
- * Commits text through the input method of the key controller a `GtkText` or `GtkTextView` adds when it is created,
- * its oldest, as an input method commits a typed key. GTK replaces the selection with the text as it does for that key,
- * and unsets the input method while the widget is not editable.
- */
 const commitText = (widget: TextWidget, text: string): void => {
     queryAllControllers(widget, Gtk.EventControllerKey).at(-1)?.getImContext()?.emit("commit", text);
 };
@@ -194,10 +189,6 @@ const typedSteps = function* (widget: Gtk.Widget, state: UserEventState, input: 
     }
 };
 
-/**
- * Types into an editable widget one character at a time, as an input method commits each typed key, pressing the keys
- * named in braces such as `{Enter}`; a doubled opening brace types a literal `{`.
- */
 const type = (state: UserEventState, widget: Gtk.Widget, text: string, options: TypeOptions = {}): Promise<void> => {
     const inputs = parseTypedInput(text);
 
@@ -292,7 +283,6 @@ const clearEditable = (editable: EditableTarget): void => {
     }
 };
 
-/** Deletes all text from an editable widget. */
 const clear = (widget: Gtk.Widget): Promise<void> => runEditableEvent(widget, "Cannot clear element", clearEditable);
 
 const getTextWidget = (editable: EditableTarget): TextWidget | null =>
@@ -318,13 +308,10 @@ const emitClipboardSignal = (widget: Gtk.Widget, signal: ClipboardSignal): Promi
         target.emit(signal);
     });
 
-/** Copies the selection, emitting `copy-clipboard` as Ctrl+C does. */
 const copy = (widget: Gtk.Widget): Promise<void> => emitClipboardSignal(widget, "copy-clipboard");
 
-/** Cuts the selection, emitting `cut-clipboard` as Ctrl+X does. */
 const cut = (widget: Gtk.Widget): Promise<void> => emitClipboardSignal(widget, "cut-clipboard");
 
-/** Emits `paste-clipboard` and returns whether GTK's default handler ran, which a handler stopping the emission skips. */
 const didRunDefaultPaste = (target: TextWidget): boolean => {
     let isDefaultRun = false;
 
@@ -343,10 +330,6 @@ const didRunDefaultPaste = (target: TextWidget): boolean => {
     return isDefaultRun;
 };
 
-/**
- * Resolves at the next emission of the signal on the instance. An emission hook runs before any handler can stop the
- * emission, as an input filter on `insert-text` does. `cancel` removes the hook when no emission will come.
- */
 const nextEmission = (instance: GObject.Object, signalId: number): { emitted: Promise<void>; cancel: () => void } => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
@@ -367,20 +350,11 @@ const nextEmission = (instance: GObject.Object, signalId: number): { emitted: Pr
     };
 };
 
-/**
- * Where GTK's default `paste-clipboard` handler pastes once its asynchronous read of the clipboard finds something to
- * paste: a text emits `insert-text` there, and a text view's buffer `paste-done`.
- */
 const pasteLanding = (target: TextWidget): [GObject.Object, number] =>
     target instanceof Gtk.TextView
         ? [target.getBuffer(), GObject.signalLookup("paste-done", Gtk.TextBuffer)]
         : [target, GObject.signalLookup("insert-text", Gtk.Text)];
 
-/**
- * Whether GTK's default handler finds something to paste. A text reads the clipboard as text while it is editable, and
- * a text view reads it as a text buffer and pastes that buffer's selection. A read of the same type finds what GTK's
- * read finds, and a read that fails, as for an image, finds nothing.
- */
 const findsPastedContent = async (target: TextWidget): Promise<boolean> => {
     const clipboard = target.getClipboard();
 
@@ -399,10 +373,6 @@ const findsPastedContent = async (target: TextWidget): Promise<boolean> => {
     }
 };
 
-/**
- * Pastes the clipboard, or the text after putting it on the clipboard, emitting `paste-clipboard` as Ctrl+V does, and
- * resolves once GTK has pasted. GTK leaves the text unchanged when the clipboard holds no text, such as an image.
- */
 const paste = (widget: Gtk.Widget, text?: string): Promise<void> =>
     runClipboardEvent(widget, "paste-clipboard", async (target) => {
         if (text !== undefined) {

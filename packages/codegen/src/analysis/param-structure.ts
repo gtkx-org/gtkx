@@ -31,7 +31,6 @@ type HandlerOutputOptions = {
     signal: GirCallable;
     shouldIncludeCallerAllocated: boolean;
     shouldExcludeOut?: (parameter: GirParameter) => boolean;
-    /** Whether the primary value only says that the call succeeded, so outputs leave it out. */
     isSuccessPrimary?: boolean;
 };
 
@@ -198,11 +197,6 @@ const handlerParameters = (
 ): GirParameter[] =>
     parameters.filter((parameter) => !parameter.isVarargs && !isOutParameter(parameter) && !shouldExclude(parameter));
 
-/**
- * A parameter's documentation, which for a GVariant type string also says that a call refuses an invalid one, for a
- * callback looked up by its address that it must be `null`, and for an ignored claim of trust, a function run in a
- * forked child or a hash table of pointers says so in its place.
- */
 const parameterDoc = (library: Library, parameter: GirParameter): string => {
     const doc = parameter.doc ?? "";
 
@@ -281,7 +275,6 @@ const renderHandlerParameters = (
             )}`,
     );
 
-/** The signal as its handlers see it: without the lengths of its arrays when the library unpacks signal arguments. */
 const signalHandlerCallable = (library: Library, signal: GirCallable): GirCallable => {
     if (!library.future.v3SignalHandlerArguments) {
         return signal;
@@ -303,10 +296,6 @@ const isUnpackedSignalValue = (library: Library, parameter: GirParameter): boole
     );
 };
 
-/**
- * Renders the parameters of a handler {@link signalHandlerCallable} describes, typing a `GValue` the library unpacks
- * as `unknown`.
- */
 const renderSignalHandlerParameters = (
     library: Library,
     handler: GirCallable,
@@ -352,7 +341,6 @@ const isHandlerOutParameter = (options: {
     return shouldIncludeCallerAllocated && isCallerAllocatedOut(parameter);
 };
 
-/** The parameters that a handler returns values for, after the value it returns itself. */
 const handlerOutputParameters = (options: HandlerOutputOptions): GirParameter[] => {
     const { library, signal, shouldIncludeCallerAllocated, shouldExcludeOut = () => false } = options;
 

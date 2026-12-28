@@ -103,7 +103,6 @@ const isHeldBy =
     (entry: PlacedChild): boolean =>
         entry.behavior === behavior;
 
-/** How many of the entries before position `index` `behavior` holds. */
 const countHeldBefore = (entries: readonly PlacedChild[], index: number, behavior: ElementBehavior | null): number => {
     let count = 0;
 
@@ -116,7 +115,6 @@ const countHeldBefore = (entries: readonly PlacedChild[], index: number, behavio
     return count;
 };
 
-/** The object of the nearest entry before position `index` that `behavior` holds. */
 const findPrecedingHeld = (
     entries: readonly PlacedChild[],
     index: number,
@@ -133,11 +131,6 @@ const findPrecedingHeld = (
     return null;
 };
 
-/**
- * What `behavior` sees placing `entry`, at position `index` of its slot: the positions, sibling and children count only
- * the children it holds there, because a slot such as a box's `children` also holds children another behavior places,
- * such as popovers.
- */
 const placeInfo = (
     parent: ElementNode,
     entry: PlacedChild,
@@ -170,10 +163,6 @@ const placeInfo = (
 const getLayoutChildType = (manager: Gtk.LayoutManager): bigint =>
     (peekTypeClass(getInstanceType(manager), Gtk.LayoutManager) as Gtk.LayoutManagerClass).layoutChildType;
 
-/**
- * Whether `manager` makes layout children, through the layout child type of its class, as the GTK inspector checks, or
- * through its own `vfuncCreateLayoutChild`.
- */
 const makesLayoutChildren = (manager: Gtk.LayoutManager): boolean =>
     typeName(getLayoutChildType(manager)) !== null ||
     Reflect.get(manager, "vfuncCreateLayoutChild") !==
@@ -185,10 +174,6 @@ const layoutChildError = (parent: ElementNode, node: LazyNode, reason: string): 
             `manager makes ${node.typeName} layout children.`,
     );
 
-/**
- * Throws `error`, which describes an element its library does not support where it is placed, under
- * `future.v3ChildPlacementErrors`, and logs it as a warning in development otherwise.
- */
 const reportUnsupportedPlacement = (error: Error): void => {
     if (future.v3ChildPlacementErrors) {
         throw error;
@@ -199,11 +184,6 @@ const reportUnsupportedPlacement = (error: Error): void => {
     }
 };
 
-/**
- * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
- * GtkBuilder's `<layout>` element finds it, or the error for `node`, the layout child element of `child` among the
- * children of `parent`, when that layout manager makes no layout child of its type.
- */
 const findLayoutChild = (parent: ElementNode, node: LazyNode, child: GObject.Object): Gtk.LayoutChild | Error => {
     const widget = child instanceof Gtk.Widget ? child : null;
     const manager = widget?.getParent()?.getLayoutManager() ?? null;
@@ -229,10 +209,6 @@ const findLayoutChild = (parent: ElementNode, node: LazyNode, child: GObject.Obj
     return layoutChild;
 };
 
-/**
- * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
- * GtkBuilder's `<layout>` element finds it, or `null` when that layout manager makes no layout children.
- */
 const getLayoutChild = (child: GObject.Object): Gtk.LayoutChild | null => {
     if (!(child instanceof Gtk.Widget)) {
         return null;
@@ -243,11 +219,6 @@ const getLayoutChild = (child: GObject.Object): Gtk.LayoutChild | null => {
     return manager !== null && makesLayoutChildren(manager) ? manager.getLayoutChild(child) : null;
 };
 
-/**
- * Sets the layout child of `entry` that the layout manager of its widget's parent keeps. When that manager makes no
- * layout child of the element's type, {@link flushLayoutChildren} looks again at the end of the commit, which may give
- * the parent a new layout manager, and `entry` keeps no layout child under `future.v3ChildPlacementErrors`.
- */
 const adoptLayoutChild = (parent: ElementNode, entry: PlacedChild, node: LazyNode): void => {
     const found = findLayoutChild(parent, node, entry.object);
 
@@ -336,7 +307,6 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
     }
 };
 
-/** The lazy node that adopted `object`, such as a page a container created, if one did. */
 const lazyNodeFor = (object: GObject.Object): LazyNode | undefined => adoptingNodes.get(object);
 
 const notifyAdoption = (node: LazyNode): void => {
@@ -345,10 +315,6 @@ const notifyAdoption = (node: LazyNode): void => {
     }
 };
 
-/**
- * Moves the layout child elements among the children of `parent` to the layout children that its layout manager keeps
- * now, after its layout manager changed.
- */
 const readoptLayoutChildren = (parent: ElementNode): void => {
     for (const entries of parent.placements.values()) {
         for (const entry of entries) {
@@ -368,10 +334,6 @@ const readoptLayoutChildren = (parent: ElementNode): void => {
     }
 };
 
-/**
- * Reports, at the end of the commit, each layout child element whose parent's layout manager still makes no layout
- * child of its type, as when the element was placed.
- */
 const flushLayoutChildren = (): void => {
     for (const [entry, parent] of pendingLayoutChildren) {
         pendingLayoutChildren.delete(entry);
@@ -434,7 +396,6 @@ const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly
     return wraps ? `${WRAP_ADVICE}, or pass the others through ${passAdvice}` : `Pass the others through ${passAdvice}`;
 };
 
-/** Warns when `node`, which holds only the last of `children` in `slot`, was given a visible one before it. */
 const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>(
     node: ElementNode | LazyNode,
     slot: string,
@@ -473,17 +434,12 @@ const checkLazyChildren = (node: LazyNode): void => {
     warnDroppedChildren(node, DEFAULT_SLOT, leaves, () => `${WRAP_ADVICE}, or give each its own <${node.typeName}>.`);
 };
 
-/**
- * Checks in development, at the end of the commit, whether `node` drops a visible child, unless React has yet to commit
- * `node`.
- */
 const queueSlotCheck = (node: ElementNode | LazyNode): void => {
     if (process.env.NODE_ENV !== "production" && !isUncommitted(node)) {
         pendingSlotChecks.add(node);
     }
 };
 
-/** Checks again, once an update shows `object`, the node that the last check found to drop it. */
 const queueDroppedCheck = (object: GObject.Object): void => {
     const node = droppingNodes.get(object)?.deref();
 
@@ -502,11 +458,6 @@ const flushSlotChecks = (): void => {
     });
 };
 
-/**
- * Applies the props and handlers of `node`, a lazy node React commits for the first time, to the object its parent
- * created for it, and places the children of its routed props on that object, so a render React abandons leaves the
- * object alone.
- */
 const commitLazy = (node: LazyNode): void => {
     markCommitted(node);
     queueSlotCheck(node);
@@ -556,12 +507,6 @@ const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | nu
     placeDependingProps(parent, write, returningProps(info, slot, value));
 };
 
-/**
- * Sets each object prop that the commit removed an element from, and placed no element in since, to the object of the
- * last element it still holds, or null. A prop whose element React replaces is thereby written once, with the new
- * object. A prop whose write refuses null, or that keeps its value when removed, keeps its object when no element is
- * left.
- */
 const flushSlotClears = (): void => {
     for (const [parent, slots] of pendingSlotClears) {
         pendingSlotClears.delete(parent);
@@ -581,10 +526,6 @@ const flushSlotClears = (): void => {
     }
 };
 
-/**
- * Records the objects of routed prop children that `parent` received at construction, keyed by
- * prop, so placing those children into their construct-only slots afterwards writes nothing.
- */
 const recordConstructedSlots = (parent: ElementNode, objects: Props): void => {
     if (Object.keys(objects).length > 0) {
         constructedSlots.set(parent, objects);
@@ -642,12 +583,6 @@ const parentTypesError = (parent: ElementNode, entry: PlacedChild, types: Set<st
         `its library supports it only as the child of a ${[...types].join(" or ")}, or of a widget that places it in one`,
     );
 
-/**
- * Whether the slot `entry` fills in `parent` takes any widget: a slot whose child type a widget satisfies, children that
- * no slot claims, or a prop whose property holds a `GtkWidget`. A slot of a narrower type, such as an application's
- * windows, a prop of a narrower or wider type, such as `transientFor` or `GObject.Object`, and a setter with no property
- * only refer to what they take.
- */
 const takesAnyWidget = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "object">): boolean => {
     const widgetType = getClassType(Gtk.Widget);
     const claiming = claimingSlot(typeInfoFor(parent.typeName).behaviors, entry.slot, parent.object, entry.object);
@@ -664,11 +599,6 @@ const takesAnyWidget = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "
     );
 };
 
-/**
- * Throws when `entry` holds a widget that its library shows only when it presents it, such as a window or a dialog,
- * and `parent` would place it in a slot that takes any widget: the library crashes the process or logs criticals when
- * the widget has a parent.
- */
 const refusePresentedChild = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "object" | "typeName">): void => {
     if (typeInfoFor(entry.typeName).isPresented && takesAnyWidget(parent, entry)) {
         const reason =
@@ -679,11 +609,6 @@ const refusePresentedChild = (parent: ElementNode, entry: Pick<PlacedChild, "slo
     }
 };
 
-/**
- * Throws when the widget of `entry`, which `parent` has placed, has a parent its library does not support it in.
- * Reports it when its library expects a parent of another type, and queues it for {@link flushAncestorChecks} when its
- * library expects an ancestor of a type: the widgets above it may not be placed yet.
- */
 const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void => {
     const { requiredParents, expectedParents, expectedAncestors } = typeInfoFor(entry.typeName);
     const getWidgetParent = () => (entry.object instanceof Gtk.Widget ? entry.object.getParent() : null);
@@ -701,7 +626,6 @@ const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void 
     }
 };
 
-/** Reports `entry` when it is a page element and `parent`, which has placed it, created no page of its type for it. */
 const refuseMissingPage = (parent: ElementNode, entry: PlacedChild): void => {
     const { node, adopted } = entry;
 
@@ -714,10 +638,6 @@ const refuseMissingPage = (parent: ElementNode, entry: PlacedChild): void => {
     }
 };
 
-/**
- * Reports, at the end of the commit, once the widgets above each placed widget exist, each one with no ancestor of a
- * type its library expects.
- */
 const flushAncestorChecks = (): void => {
     for (const [entry, parent] of pendingAncestorChecks) {
         pendingAncestorChecks.delete(entry);
@@ -758,10 +678,6 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     return true;
 };
 
-/**
- * The props of `parent` that show a widget and take `child`, leaving out those it omits, such as the one its
- * `children` fill.
- */
 const showingPropsAccepting = (parent: ElementNode, child: GObject.Object): string[] => {
     const info = typeInfoFor(parent.typeName);
     const parentType = getInstanceType(parent.object);
@@ -884,10 +800,6 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
     refuseUnsupportedParent(parent, entry);
 };
 
-/**
- * Attaches `entry`, and returns whether it did. An error attaching the element it holds is kept for that element as
- * {@link keepPlacementError} says, and one about a page element around that element propagates.
- */
 const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): boolean => {
     attachCount += 1;
     entry.attachOrder = attachCount;
@@ -921,10 +833,6 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): bo
     return true;
 };
 
-/**
- * Attaches the children placed in `parent` while React rendered it whose behavior attaches on commit, now that React
- * commits `parent` for the first time.
- */
 const commitAttaches = (parent: ElementNode): void => {
     const pending = uncommittedAttaches.get(parent);
     uncommittedAttaches.delete(parent);
@@ -1015,10 +923,6 @@ const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
 
 type HeldChild = [index: number, entry: PlacedChild];
 
-/**
- * Detaches the children of `held` from position `start` up to `end`, then attaches them again in order, while the
- * others stay attached. An error detaching or attaching one of them is an error placing `cause`.
- */
 const reattach = (
     parent: ElementNode,
     held: readonly HeldChild[],
@@ -1044,12 +948,6 @@ const reattach = (
     }
 };
 
-/**
- * Detaches and re-attaches in order the children of `entries` that `first`'s behavior holds, from `first` on: one at a
- * time when the behavior appends its children, so the parent is never without the others, and otherwise all at once.
- * The children other behaviors hold in the slot stay where they are. `cause` is the child whose placement needs the
- * re-attach.
- */
 const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], first: PlacedChild, cause: PlaceableNode): void => {
     const held = [...entries.entries()].filter(([, entry]) => entry.behavior === first.behavior);
     const start = held.findIndex(([, entry]) => entry === first);
@@ -1072,10 +970,6 @@ const isAttachedBeforePrevious = (entry: PlacedChild, index: number, entries: re
 const behaviorsWithoutReorder = (entries: readonly PlacedChild[]): Set<ElementBehavior> =>
     new Set(entries.flatMap(({ behavior }) => (behavior !== null && behavior.reorder === undefined ? [behavior] : [])));
 
-/**
- * Re-attaches, once per commit, the children of each slot that their behavior cannot reorder in place, from the first
- * one the commit left out of order among those that behavior holds, so the container holds them in React's order.
- */
 const flushReattaches = (): void => {
     for (const [parent, slots] of pendingReattaches) {
         pendingReattaches.delete(parent);
@@ -1094,7 +988,6 @@ const flushReattaches = (): void => {
     }
 };
 
-/** Queues the slot of `entry` for {@link flushReattaches}, which then places `entry` among its siblings. */
 const queueReattach = (parent: ElementNode, entry: PlacedChild): void => {
     pendingReattaches.getOrInsertComputed(parent, () => new Map()).getOrInsert(entry.slot, entry.node);
 };
@@ -1221,29 +1114,18 @@ const mountParentOwned = (node: LazyNode): void => {
     }
 };
 
-/** Queues `node`, a parent-owned node React commits, for {@link flushParentOwned}. */
 const commitParentOwned = (node: LazyNode): void => {
     committedParentOwned.add(node);
 };
 
-/**
- * Applies the props and handlers of the parent-owned nodes the commit inserted to the objects they adopted, and places
- * their children in those objects, after the commit's updates, so a render React abandons leaves the parent's object
- * untouched.
- */
 const flushParentOwned = (): void => {
     drain(committedParentOwned, (node) => {
         runCommitWork(node, mountParentOwned);
     });
 };
 
-/** Whether an element holds `node` in one of its slots. */
 const isPlaced = (node: PlaceableNode): boolean => placedEntries.has(node);
 
-/**
- * Whether a boundary that hides `node` keeps it out of `slot` of `parent`. An object that hides through its `visible` or
- * its children stays there, and one that `parent` only takes when it is created, or never gives back, stays as it is.
- */
 const isKeptOut = (parent: ElementNode, slot: string, node: PlaceableNode): boolean => {
     if (!isBoundaryHidden(node)) {
         return false;

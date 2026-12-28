@@ -20,15 +20,10 @@ type GirProperty = {
     getter: string | undefined;
     setter: string | undefined;
     defaultValue: string | undefined;
-    /** Whether a nullability override records that the property's setter refuses NULL, which a NULL write reaches. */
     refusesNull: boolean;
-    /** Whether the property's setter takes NULL, as GIR or a nullability override records; `undefined` without one. */
     isSetterNullable: boolean | undefined;
-    /** Whether the property's getter can return NULL, as GIR or a nullability override records; `undefined` without one. */
     isGetterNullable: boolean | undefined;
-    /** Whether a nullability override records that the property's getter never returns NULL. */
     neverReadsNull: boolean;
-    /** Whether GIR gives the property no type, so it has the type that its getter returns. */
     isTypedByGetter: boolean;
 };
 
@@ -51,7 +46,6 @@ const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: strin
 const isSetterNullable = (methods: GirFunction[], setterName: string | undefined): boolean | undefined =>
     methods.find((method) => method.name === setterName)?.parameters[0]?.nullable;
 
-/** The property's getter: the method it gives as its getter, or the one linked to it with `glib:get-property`. */
 const findGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefined => {
     const name = attr(node, "name");
     const getterName = attr(node, "getter");
@@ -61,10 +55,6 @@ const findGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefi
     );
 };
 
-/**
- * The getter whose type an untyped property takes. The scanner leaves out the `getter` of a property whose type it does
- * not know and keeps the attribute with the getter's C function.
- */
 const findTypingGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefined => {
     const typeNode = getChild(node, "type");
 

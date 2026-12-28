@@ -20,12 +20,10 @@ const sharedProjectSchema = z.object({
 
 const sharedProjectsSchema = z.object({ projects: z.record(z.string(), sharedProjectSchema) });
 
-/** What one project needs from a store it may share with other projects. */
 type SharedProject = z.infer<typeof sharedProjectSchema>;
 
 const PROJECTS_FILENAME = "projects.json";
 
-/** The file of a generated `@gtkx/gi` package that lists the shared libraries each project's processes open. */
 const PROJECT_LIBRARIES_FILENAME = "project-libraries.json";
 
 const sharedProjectsPath = (storeDir: string): string =>
@@ -34,7 +32,6 @@ const sharedProjectsPath = (storeDir: string): string =>
 const readSharedProjects = (storeDir: string): Record<string, SharedProject> =>
     sharedProjectsSchema.safeParse(readJsonFile(sharedProjectsPath(storeDir))).data?.projects ?? {};
 
-/** Whether the project at `root` resolves the store, rather than one beside its own runtime or renderer copy. */
 type ResolvesStore = (root: string) => boolean;
 
 const isPresent = (root: string, { configFile }: SharedProject): boolean =>
@@ -106,19 +103,8 @@ const describeDifference = (
     return conflictingLibrary(project, required);
 };
 
-/** The projects a store is shared by and the libraries it has to provide for all of them. */
 type SharedStore = { libraries: string[]; projects: [string, SharedProject][] };
 
-/**
- * Resolves what a store has to provide for the project and the others that share it: the union of their libraries. A
- * recorded project counts while it has a configuration file, or a `package.json` when it was recorded without one, and
- * while it still resolves the store.
- *
- * @param isForced Leaves out the other projects whose requirements conflict instead of failing.
- * @throws If another project that shares the store needs a different GIR search path, release of Glitter, `future` flag
- * that changes the bindings, element configuration or React support, or binds another version of a namespace, unless
- * `isForced` is set.
- */
 const shareStore = (
     storeDir: string,
     owner: string,
@@ -148,14 +134,12 @@ const sharedLibrariesFor = (project: SharedProject, sharedLibraries: Record<stri
         .map((library) => (sharedLibraries[library] ?? []).join(SHARED_LIBRARY_SEPARATOR))
         .filter((candidates) => candidates.length > 0);
 
-/** Records what each project needs from the store it shares. */
 const registerSharedProjects = (storeDir: string, projects: [string, SharedProject][]): void => {
     const path = sharedProjectsPath(storeDir);
     mkdirSync(dirname(path), { recursive: true });
     writeFileIfChanged(path, `${JSON.stringify({ projects: Object.fromEntries(projects) }, null, 2)}\n`);
 };
 
-/** Lists in a generated `@gtkx/gi` package the shared libraries that each project's processes open. */
 const writeProjectLibraries = (giDir: string, projects: [string, SharedProject][]): void => {
     const sharedLibraries = readGeneratedLibraries(giDir)?.sharedLibraries ?? {};
     const roots = new Map(projects.map(([root, project]) => [root, sharedLibrariesFor(project, sharedLibraries)]));
@@ -163,11 +147,9 @@ const writeProjectLibraries = (giDir: string, projects: [string, SharedProject][
     writeFileIfChanged(join(giDir, PROJECT_LIBRARIES_FILENAME), `${JSON.stringify(libraries, null, 2)}\n`);
 };
 
-/** Roots of the other live projects recorded as sharing the store at `storeDir` that still resolve it. */
 const sharedProjectRoots = (storeDir: string, owner: string, resolvesStore: ResolvesStore): string[] =>
     otherProjects(storeDir, owner, resolvesStore).map(([root]) => root);
 
-/** What the project at `owner` recorded it needs from the store at `storeDir`, or undefined before it generates. */
 const readSharedProject = (storeDir: string, owner: string): SharedProject | undefined =>
     readSharedProjects(storeDir)[owner];
 

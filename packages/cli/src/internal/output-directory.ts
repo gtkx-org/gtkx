@@ -115,7 +115,6 @@ const capturePreviousOutput = (root: string, path: string): PreviousOutput | nul
     return { path: previous, staging };
 };
 
-/** Removes the marker last, so that a later command still recognizes a directory that could not be removed. */
 const removeOutput = (path: string, marker: string): void => {
     const entries = existsSync(path) ? readdirSync(path) : [];
 

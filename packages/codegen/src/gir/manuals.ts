@@ -1,10 +1,6 @@
 import { basename } from "node:path";
 import type { GirNamespace } from "./namespace.js";
 
-/**
- * The manuals GIR libraries publish beside their API documentation, by `Name-Version` identifier. Relative links and
- * images in a library's documentation point to pages and images of its manual.
- */
 const LIBRARY_MANUALS: Map<string, string> = new Map([
     ["Adw-1", "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/"],
     ["GLib-2.0", "https://docs.gtk.org/glib/"],
@@ -26,7 +22,6 @@ const LIBRARY_MANUALS: Map<string, string> = new Map([
     ["Tsparql-3.0", "https://gnome.pages.gitlab.gnome.org/tinysparql/"],
 ]);
 
-/** The URL of the manual a namespace's documentation links into, when the library publishes one GTKX knows. */
 const manualFor = (namespace: Pick<GirNamespace, "girFile">): string | undefined =>
     LIBRARY_MANUALS.get(basename(namespace.girFile, ".gir"));
 

@@ -380,8 +380,6 @@ describe("render - Window", () => {
             const committedSizes: number[][] = [];
 
             function App({ width, height }: { width: number; height: number }) {
-                // GTK takes the default size from any later resize, including a compositor configure sent before
-                // it saw the new size (#1684), so read it as each commit leaves it.
                 useLayoutEffect(() => {
                     committedSizes.push(ref.current?.getDefaultSize() ?? []);
                 }, [width, height]);

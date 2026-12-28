@@ -36,7 +36,6 @@ const views: [string, View][] = [
     ["ColumnView", (props) => <ColumnView accessibleLabel="Rows" columns={columns} {...props} />],
 ];
 
-/** Rows whose menu names the row that it opened on, as the app's own state does. */
 const Table = ({ View, items = rows(5), onSetupRowMenu, onRename, ...props }: TableProps): ReactNode => {
     const [target, setTarget] = useState<string | null>(null);
 
@@ -64,7 +63,6 @@ const Table = ({ View, items = rows(5), onSetupRowMenu, onRename, ...props }: Ta
 
 const getView = (): Gtk.Widget => screen.getByLabelText("Rows");
 
-/** Finds the widget of the row that shows the text. */
 const findRow = async (text: string): Promise<Gtk.Widget> => {
     let row: Gtk.Widget = await screen.findByText(text);
 
@@ -95,7 +93,6 @@ const scroll = async (value: number): Promise<void> => {
 
 const getFocus = (): Gtk.Widget | null => getView().getRoot()?.getFocus() ?? null;
 
-/** Returns where the menu points, from the top of the view. */
 const getPointedArea = (): { top: number; bottom: number } => {
     const [, area] = getMenu()?.getPointingTo() ?? [];
 

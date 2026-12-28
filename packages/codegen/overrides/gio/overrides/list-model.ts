@@ -28,11 +28,6 @@ function* listItems(this: ListModel): Generator<GObject.Object, void, undefined>
     }
 }
 
-/**
- * Makes every `Gio.ListModel` iterable, including classes that `registerClass` makes implement it.
- *
- * @internal Called by the generated `Gio.ListModel` mixin.
- */
 function extendListModel<T extends AnyClass>(layer: T): T {
     Object.defineProperty(layer.prototype, Symbol.iterator, { value: listItems, writable: true, configurable: true });
 

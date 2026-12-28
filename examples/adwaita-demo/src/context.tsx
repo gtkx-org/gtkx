@@ -34,8 +34,6 @@ const DemoProvider = ({ children, ...state }: DemoProviderProps) => {
     };
 
     const dismissToasts = () => {
-        /* libadwaita 1.9.3 dismiss_all frees queued ToastInfo while its hide animation still
-         * references it (src/adw-toast-overlay.c). Individual dismissals defer that cleanup. */
         for (const toast of [...activeToasts.current]) toast.dismiss();
     };
 

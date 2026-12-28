@@ -35,7 +35,6 @@ const loadingApplication = (load: Promise<string>): ReactNode => (
     </GtkApplication>
 );
 
-/** Closes its splash window as soon as the window it opens over is on the display. */
 const SplashThenMain = ({ onSplash }: { onSplash: (window: Gtk.Window) => void }): ReactNode => {
     const [splash, setSplash] = useState<Gtk.Window | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -67,7 +66,6 @@ const SplashThenMain = ({ onSplash }: { onSplash: (window: Gtk.Window) => void }
     );
 };
 
-/** Opens its menu as it mounts, which never returns in a window the compositor does not show yet. */
 const OpenMenu = (): ReactNode => {
     const button = useRef<Gtk.MenuButton | null>(null);
 

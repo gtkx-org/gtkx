@@ -10,38 +10,24 @@ import { isRowOrHeader, type ItemView } from "./internal/item-view.js";
 import { findFocusedRow, isKeepingListFocus } from "./internal/list-focus.js";
 import { findRowPlace, isAtEnd, isNear, isOnScreen, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
 
-/** The edge of its items that a view keeps showing. */
 type Edge = "start" | "end";
 
-/** Where a view that shows its edge has the row at that edge. */
 type Place = RowPlace & {
-    /** The position of the row's item in the view's model. */
     position: number;
-    /** The height of the viewport. */
     pageSize: number;
-    /** Whether the view shows its other edge as well, as one whose rows all fit does. */
     isAtOtherEdge: boolean;
 };
 
-/**
- * The item that a view was last scrolled to, whose place GTK keeps: the item at its edge, that item before GTK had
- * measured the row, which GTK puts just below the viewport at the end, the item that was at its edge before others
- * arrived, or any other item.
- */
 type Anchor = "edge" | "unmeasured-edge" | "former-edge" | "other";
 
 type Follower = {
     view: ItemView | null;
     edge: Edge;
     surface: Gdk.Surface | null;
-    /** Whether the user left the view at its edge, so that it follows its items. */
     isFollowing: boolean;
     anchor: Anchor;
-    /** Whether items arrived or left since GTK last laid out the view. */
     hasNewItems: boolean;
-    /** Where the row at the edge was in the last layout, or `null` until GTK has laid out the row the view scrolls to. */
     place: Place | null;
-    /** The row that last held the focus in the view, which GTK focuses again without scrolling when it returns. */
     focusedRow: Gtk.Widget | null;
     onLayout: () => void;
 };
@@ -55,17 +41,12 @@ const isAtEdge = (edge: Edge, adjustment: Gtk.Adjustment): boolean =>
 const isAtOtherEdge = (edge: Edge, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean =>
     edge === "end" ? isAtStart(list, adjustment) : isAtEnd(adjustment);
 
-/** Returns the position of the item at the edge, or `-1` in an empty view. */
 function getEdgePosition(view: ItemView, edge: Edge): number {
     const last = (view.getModel()?.getNItems() ?? 0) - 1;
 
     return edge === "end" ? last : Math.min(0, last);
 }
 
-/**
- * Finds the row nearest to the edge among those that the list has widgets for. It is the row at the edge if it is on
- * screen, since GTK also keeps widgets for the rows next to those.
- */
 function findEdgeRow(list: Gtk.Widget, edge: Edge): Gtk.Widget | null {
     if (edge === "end") {
         let last = list.getLastChild();
@@ -82,17 +63,12 @@ function findEdgeRow(list: Gtk.Widget, edge: Edge): Gtk.Widget | null {
     return first !== null && isSectionHeader(first) ? first.getNextSibling() : first;
 }
 
-/** Whether the row is the one nearest to the edge in its list. */
 function isEdgeRow(row: Gtk.Widget, edge: Edge): boolean {
     const list = row.getParent();
 
     return list !== null && row === findEdgeRow(list, edge);
 }
 
-/**
- * Scrolls the view, and only vertically, so that the item at its edge is at that edge of the viewport, and anchors it
- * there. GTK 4.22 cannot anchor a view that it has not given a size yet, which starts at its first row until it has.
- */
 function scrollToEdgeItem(follower: Follower, view: ItemView): void {
     const position = getEdgePosition(view, follower.edge);
 
@@ -104,7 +80,6 @@ function scrollToEdgeItem(follower: Follower, view: ItemView): void {
     follower.anchor = follower.hasNewItems ? "unmeasured-edge" : "edge";
 }
 
-/** Whether a view whose edge had no place yet shows what GTK shows of one that has not been scrolled since. */
 function isEdgeReached({ edge, anchor }: Follower, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean {
     const place = findRowPlace(findEdgeRow(list, edge), list);
     const isShown = isOnScreen(place, adjustment);
@@ -121,11 +96,6 @@ function isEdgeReached({ edge, anchor }: Follower, list: Gtk.ListBase, adjustmen
     }
 }
 
-/**
- * Whether GTK alone moved the view off its edge as it laid out its rows. Whatever changes above or below the row it is
- * anchored at, GTK keeps the start or the end of that row in place, unless too few rows are left on its other side. A
- * scroll by the user or the app moves the row.
- */
 function hasKeptPlace(follower: Follower, view: ItemView, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean {
     const { edge, place } = follower;
 
@@ -155,10 +125,6 @@ function hasKeptPlace(follower: Follower, view: ItemView, list: Gtk.ListBase, ad
     );
 }
 
-/**
- * Moves the view to its edge. `scrollTo` shows the start of a row taller than the viewport and leaves out a section
- * header, so a row that is already on screen is brought to its place through the adjustment.
- */
 function moveToEdge(follower: Follower, view: ItemView, list: Gtk.ListBase, adjustment: Gtk.Adjustment): void {
     const { edge } = follower;
     const place = findRowPlace(findEdgeRow(list, edge), list);
@@ -185,11 +151,6 @@ function moveToEdge(follower: Follower, view: ItemView, list: Gtk.ListBase, adju
     };
 }
 
-/**
- * Records where the row at the edge is in a view that shows it, and anchors the view at it unless it is anchored there
- * already. GTK also stops at the end of a view whose anchor lies further on, such as a row it expected to be taller. A
- * row taller than the viewport is anchored where the view moved to it, and `scrollTo` would show its start.
- */
 function keepAtEdge(follower: Follower, view: ItemView, list: Gtk.ListBase, adjustment: Gtk.Adjustment): void {
     const { edge, place } = follower;
     const current = findRowPlace(findEdgeRow(list, edge), list);
@@ -214,7 +175,6 @@ function keepAtEdge(follower: Follower, view: ItemView, list: Gtk.ListBase, adju
     }
 }
 
-/** Decides whether the view still follows its edge once GTK has laid it out, and moves it back there if it does. */
 function settle(follower: Follower, view: ItemView): void {
     const list = view instanceof Gtk.ColumnView ? findList(view) : view;
     const adjustment = view.getVadjustment();
@@ -257,18 +217,12 @@ function createFollower(): Follower {
     return follower;
 }
 
-/** Scrolls the view to its edge before GTK lays it out again, and lets that layout say where the item's row is. */
 function follow(follower: Follower, view: ItemView): void {
     follower.isFollowing = true;
     follower.place = null;
     scrollToEdgeItem(follower, view);
 }
 
-/**
- * Keeps the place of the row at the edge as items arrive and leave. Once that row's item leaves, only its successor can
- * show whether the view follows on. A view that has no size yet opens at the row that was its first before items
- * arrived.
- */
 function observeItems(follower: Follower, view: ItemView, position: number, removed: number, added: number): void {
     const { place } = follower;
     const adjustment = view.getVadjustment();
@@ -291,25 +245,12 @@ function observeItems(follower: Follower, view: ItemView, position: number, remo
     }
 }
 
-/**
- * Whether GTK is moving the focus off the row, which has just left the view with its item, to the row that takes its
- * place. It does so while the model reports the change, before {@link observeItems} hears of it.
- */
 function isLosingRow(view: ItemView, row: Gtk.Widget | null): boolean {
     const model = view.getModel();
 
     return row?.getParent() === null && model !== null && GObject.signalGetInvocationHint(model) !== null;
 }
 
-/**
- * Follows the edge once the focus moves to the row at it, as the End key moves it. GTK scrolls to the focused row and
- * can stop short of the edge: items that arrive first lie past the row, and it places a row it has not shown by an
- * estimated height. GTK keeps widgets only for the focused row and the rows around the item it is anchored at, so a
- * focused row that has no other between it and the edge is checked again once the view is anchored at the item at its
- * edge. `scrollTo` with the focus flag moves the focus before it scrolls, so its own scroll replaces that anchor. Focus
- * that returns to the row that last held it leaves the view where it is, as GTK does, and so does focus that leaves a
- * removed row for the row that takes its place.
- */
 function observeFocus(follower: Follower, view: ItemView): void {
     const { edge, focusedRow } = follower;
     const row = findFocusedRow(view);
@@ -375,10 +316,6 @@ function attach(follower: Follower, view: ItemView | null, edge: Edge): void {
     surface.requestLayout();
 }
 
-/**
- * Keeps a view at an edge of its items as {@link useStickToEnd} does at their end, and returns the state that says
- * whether it follows.
- */
 function useFollower(view: ItemView | null, edge: Edge): Follower {
     const adjustment = useProperty(view, "vadjustment") ?? null;
     const model = useProperty(view, "model") ?? null;
@@ -411,7 +348,6 @@ function useFollower(view: ItemView | null, edge: Edge): Follower {
     return follower;
 }
 
-/** Keeps the view of a list component at the edge that its props name, at the end when they name both. */
 function useStickyEdge(
     view: ItemView | null,
     { shouldStickToEnd = false, shouldStickToStart = false }: StickToEndProps & StickToStartProps,

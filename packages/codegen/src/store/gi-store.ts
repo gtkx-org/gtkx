@@ -42,7 +42,6 @@ const overrideModule = (fileName: string, overridePath: string): SourceModule =>
     origin: overridePath,
 });
 
-/** Source of a namespace's `@gtkx/gi` module: its override index, or a plain barrel, and the override re-exports. */
 const barrelSource = (directory: string): string => {
     const overrideIndex = overrideIndexPath(directory);
     const index = existsSync(overrideIndex) ? readFileSync(overrideIndex, "utf8") : namespaceBarrel(directory).source;

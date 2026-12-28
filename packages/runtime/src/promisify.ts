@@ -50,15 +50,6 @@ const settle = <R extends object, T>(settlement: Settlement<R, T>, asyncResult: 
     }
 };
 
-/**
- * Wraps a finish function whose result leads with the success boolean of a throwing C call,
- * dropping that boolean: failure already throws, so the boolean is always
- * `true`. A single remaining value is returned bare, several stay a tuple. The finish result
- * must have at least one value beyond the boolean; a boolean-only finish needs no trimming.
- *
- * @param finish Extracts the boolean-led result from the async result passed to the completion callback.
- * @returns A finish function resolving to the result without its leading boolean.
- */
 const trimFinish =
     <R extends object, T extends readonly [boolean, unknown, ...unknown[]]>(
         finish: FinishResult<R, T>,
@@ -69,10 +60,6 @@ const trimFinish =
         return (rest.length === 1 ? rest[0] : rest) as TrimmedFinish<T>;
     };
 
-/**
- * A wrapper for a new `GCancellable` that the signal cancels when it aborts, and a function that stops listening to the
- * signal. The wrapper has no class: a call only takes its handle.
- */
 const cancellableFor = (signal: AbortSignal): { cancellable: object; detach: () => void } => {
     const handle = gCancellableNew() as ExternalObject<Handle>;
     const cancellable = {};

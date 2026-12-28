@@ -110,10 +110,6 @@ const disposeActiveRender = async (active: ActiveRender): Promise<void> => {
     }
 };
 
-/**
- * Closes the windows still open, such as the chooser of a `Gtk.FileDialog`, newest first and as a user would, so that a
- * request waiting on one ends. Destroys a window that refuses to close.
- */
 const closeOpenWindows = async (): Promise<void> => {
     await act(() => {
         for (const window of mappedToplevels()) {
@@ -164,10 +160,6 @@ const firstToplevelWidget = (baseElement: Container): Gtk.Widget => {
     throw new Error("render() produced no widgets: ensure the element renders visible content");
 };
 
-/**
- * Waits until a tree with no window yet shows its first one, as when it suspends on data or its application activates
- * late, or until it throws an error no boundary catches.
- */
 const waitForFirstWindow = async (active: ActiveRender, baseElement: Container): Promise<void> => {
     const timeout = getConfig().windowActivationTimeout;
 
@@ -220,7 +212,6 @@ const settleTarget = (resolved: ResolvedContainer, container: RenderOptions["con
 const settlePresentedWindow = (window: Gtk.Window): Promise<void> =>
     settleWindow(realizedWindow(window), findPresentedWindowFailure, "render");
 
-/** Waits for each window open over the harness window, including one that opens as another closes. */
 const settleTransients = async (harness: Gtk.Window): Promise<void> => {
     const settled: Set<Gtk.Window> = new Set();
     const findUnsettled = (): Gtk.Window | undefined => findTransients(harness).find((window) => !settled.has(window));
@@ -232,10 +223,6 @@ const settleTransients = async (harness: Gtk.Window): Promise<void> => {
     }
 };
 
-/**
- * Waits for the windows a tree opened over the harness window. GDK draws the first frames of windows presented together
- * newest first, and the compositor activates the one it maps last, so the newest of several is then shown again.
- */
 const settleOpenedWindows = async (harness: Gtk.Window): Promise<void> => {
     await settleTransients(harness);
     const transients = findTransients(harness);

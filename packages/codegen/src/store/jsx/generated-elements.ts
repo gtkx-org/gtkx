@@ -28,15 +28,10 @@ type GeneratedElement = {
 
 const ELEMENTS_FILENAME = "elements.json";
 
-/**
- * Whether the element can configure an object that its parent creates: a parent-owned prop holds one of its type, or the
- * app's configuration marks it `isLazy`.
- */
 const isAdoptingElement = (library: Library, { klass, namespace }: GlibNamedClass): boolean =>
     isParentOwnedClass(library, klass) ||
     ancestorChain(library, klass, namespace.name).some((ancestor) => isLazyElement(getGlibName(ancestor.klass)));
 
-/** Whether only its library creates working instances of the element's type, and the element cannot configure one. */
 const isProvidedElement = (library: Library, entry: GlibNamedClass): boolean =>
     PROVIDED_OBJECTS[entry.glibName] !== undefined ||
     (library.future.v3ProvidedObjectErrors &&

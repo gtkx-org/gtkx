@@ -8,17 +8,12 @@ const log: Logger = createLogger("react");
 const warned: Set<string> = new Set();
 const appHandlerNames: WeakMap<WeakKey, string> = new WeakMap();
 
-/**
- * Returns `handler` after recording `name`, the app's own prop it calls. A component that passes `handler` to an
- * element it renders uses this, so a warning about that element gives the prop the app has.
- */
 const withAppHandlerName = <T extends WeakKey>(name: string, handler: T): T => {
     appHandlerNames.set(handler, name);
 
     return handler;
 };
 
-/** The name {@link withAppHandlerName} recorded for `handler`, if any. */
 const appHandlerNameFor = (handler: unknown): string | undefined =>
     typeof handler === "function" ? appHandlerNames.get(handler) : undefined;
 
@@ -41,7 +36,6 @@ const describeElement = (object: GObject.Object, props: Props): string => {
         : `<${getTypeName(object)}>`;
 };
 
-/** Warns, once per name, that `prop` holds `value`, the name of a `child` that `object` does not have. */
 const warnMissingChild = (object: GObject.Object, props: Props, prop: string, value: unknown, child: string): void => {
     const name = String(value);
 
@@ -52,11 +46,6 @@ const warnMissingChild = (object: GObject.Object, props: Props, prop: string, va
     );
 };
 
-/**
- * Warns in development, once per key, when a native dismissal the toolkit reports through `signal` leaves the
- * app still rendering the element open. The check runs after the app's own handlers and the commit they cause;
- * it returns the warning, or `null` when the app answered. Dismissals GTKX itself performs are ignored.
- */
 const watchDismissal = (
     object: GObject.Object,
     signal: string,

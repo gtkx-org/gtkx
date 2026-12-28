@@ -10,10 +10,6 @@ type DevModuleLoader = ModuleLoader & {
     close: () => Promise<void>;
 };
 
-/**
- * Makes each transform of the environment return the code last saved. Vite returns the older code of a module that was
- * saved while it was transformed, and every import that waits for that transform would run it.
- */
 const transformSavedCode = (environment: DevEnvironment): void => {
     const { moduleGraph } = environment;
     const transformRequest = environment.transformRequest.bind(environment);
@@ -62,14 +58,8 @@ const createModuleEvaluator = (moduleGraph: EnvironmentModuleGraph): ModuleEvalu
     };
 };
 
-/**
- * Creates the loader of a dev session's modules. It loads them as Vite's `ssrLoadModule` does, except that every
- * property a CommonJS package exports can be imported by name, as in the build and in tests, that a module saved while
- * Vite transforms it runs with the saved code, and that stacks name positions in the sources.
- */
 const createModuleLoader = (environment: DevEnvironment): DevModuleLoader => {
     transformSavedCode(environment);
-    // Vite's own interceptor turns the source maps off when the runner closes, while the application may still run.
     setSourceMapsSupport(true, { nodeModules: true, generatedCode: true });
     const runner = createServerModuleRunner(environment, {
         hmr: false,

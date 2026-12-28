@@ -182,7 +182,6 @@ const copyReferencedDeclarations = (root: string, outDir: string): void => {
     }
 };
 
-/** Refuses a module in `modules` that loads, by a path relative to itself, a file of `src` that is not in `outDir`. */
 const checkLocatedFiles = (root: string, outDir: string, modules: string[]): void => {
     for (const module of modules) {
         const leftOut = [...new Set(locatedFiles(module, readFileSync(module, "utf8")))]
@@ -197,14 +196,6 @@ const checkLocatedFiles = (root: string, outDir: string, modules: string[]): voi
     }
 };
 
-/**
- * Builds the component library at `root` into `outDir`: the project's own `tsc` compiles each module under `src`,
- * except tests and stories, into a JavaScript file and a declaration file, and the files those modules import, and
- * the declaration files under `src` their declarations refer to, are copied to the same place relative to them.
- * Imports stay as written.
- *
- * @throws If a module loads a file in another way, such as `new URL("./file", import.meta.url)`, and nothing copies it.
- */
 const buildLibrary = async (root: string, outDir: string): Promise<void> => {
     await compileModules(root, await libraryModules(root), outDir);
     const modules = listFilesRecursive(outDir, (name) => MODULE_RE.test(name)).map(({ absPath }) => absPath);
@@ -213,11 +204,6 @@ const buildLibrary = async (root: string, outDir: string): Promise<void> => {
     checkLocatedFiles(root, outDir, modules);
 };
 
-/**
- * Tells whether the directory at `path` has the structure of a library build: at least one JavaScript module, each with
- * its declaration file beside it, and no TypeScript source other than declarations. A script that a module imports
- * with a query, such as `?raw`, is a copied file and counts as neither.
- */
 const isLibraryBuildDirectory = (path: string): boolean => {
     const files = new Set(listFilesRecursive(path).map(({ absPath }) => absPath));
     const queried = [...files]

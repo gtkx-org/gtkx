@@ -7,15 +7,6 @@ import { dirname, join } from "node:path";
 const workspace = join(import.meta.dirname, "..");
 const ADDON = `native.linux-${process.arch}-gnu.node`;
 
-/**
- * Installs a copy of `examples/hello-world` in a directory outside the workspace, with the GTKX packages as they are
- * published and the portable native addon, and packages it there with `gtkx.packages.config.ts`. The copy generates
- * its own bindings: those of the workspace open GtkSourceView and WebKit, which need the distribution's GTK.
- *
- * @param directory - Where to install the copy.
- * @param targets - The package formats, as `gtkx deploy --target` takes them.
- * @returns The directory that holds the packages.
- */
 const deployHelloWorld = (directory: string, targets: string): string => {
     execFileSync(
         resolveExecutable("pnpm"),

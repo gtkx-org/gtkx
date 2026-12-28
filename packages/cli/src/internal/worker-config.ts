@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 import { namespaceDomains, resolveCatalogProject } from "../i18n/catalogs.js";
 import { workerConfigPath } from "./worker-files.js";
 
-/** Writes the `virtual:gtkx-config` that the worker preload serves to the workers and forked children of a project. */
 const writeWorkerConfig = async (
     workerDir: string,
     root: string,

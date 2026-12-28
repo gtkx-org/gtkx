@@ -166,7 +166,6 @@ const SplitView = (props: SplitViewProps): ReactNode => {
     const collapsed = collapseCondition === undefined ? (props.collapsed ?? false) : undefined;
     useWidenedFocus(state, navigation, isCollapsed);
 
-    // AdwBreakpointBin warns without a size request; the window's size request sets the smallest supported size.
     return (
         <SplitViewCollapsedContext value={isCollapsed}>
             <AdwBreakpointBin widthRequest={1} heightRequest={1} breakpoints={collapseBreakpoint}>

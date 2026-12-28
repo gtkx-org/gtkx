@@ -45,7 +45,6 @@ const MAIN_THREAD_DECODE_NOTE =
     "image is decoded. To avoid that, load the image into a `Gdk.Texture` with a library that decodes it elsewhere, " +
     "and pass the texture as `paintable`.";
 
-/** What a change of a prop listed in `SETUP_PROPS` does once the object no longer takes it, keyed by GLib type name. */
 const SETUP_NOTES: Record<string, string> = {
     GApplication:
         "A running application keeps the value it has when the prop changes or is removed, until the application is " +
@@ -55,7 +54,6 @@ const SETUP_NOTES: Record<string, string> = {
         "element a `key` that changes with the prop.",
 };
 
-/** What a library's documentation of a property leaves out about its JSX prop, keyed by `GtkType:property-name`. */
 const PROP_NOTES: Map<string, string> = new Map([
     ["AdwBottomSheet:open", OPEN_STATE_NOTE],
     ["AdwNavigationSplitView:show-content", OPEN_STATE_NOTE],
@@ -105,7 +103,6 @@ const PROP_NOTES: Map<string, string> = new Map([
     ],
 ]);
 
-/** What a library's documentation of `property` leaves out about its JSX prop, which `isKept` when it is removed. */
 const propNoteFor = (glibName: string | undefined, property: GirProperty, isKept: boolean): string | undefined => {
     if (glibName === undefined) {
         return undefined;
@@ -133,10 +130,6 @@ const annotationSpec = (links: DocLinks, annotations: GirAnnotations): JsDocSpec
 const getDoc = (links: DocLinks, node: DocumentedNode): string =>
     renderJsDoc(node.doc, undefined, annotationSpec(links, node.annotations));
 
-/**
- * Documents a way to listen for `property`'s notification, such as its `onNotify…` prop, deprecated when the property
- * cannot be read, since GObject emits `notify` only for readable properties.
- */
 const notifySpec = (links: DocLinks, property: GirProperty): JsDocSpec => {
     const spec = annotationSpec(links, property.annotations);
 
@@ -149,7 +142,6 @@ const tupleBullet = (name: string, doc: string | undefined): string | undefined 
     return text.length === 0 ? undefined : `- \`${name}\`: ${text}`;
 };
 
-/** Documents what a call returns: its result, unless it has none, and then each of its outputs. */
 const returnsDoc = (primary: GirReturnValue | undefined, outputs: InputParameter[]): string | undefined => {
     const [single, ...rest] = outputs;
 

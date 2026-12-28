@@ -10,7 +10,6 @@ const runCleanups = (): void => {
     }
 };
 
-/** Returns a function that runs `cleanup` once. The process runs it on exit when nothing called it before. */
 const cleanUpByExit = (cleanup: () => void): (() => void) => {
     const run = (): void => {
         if (cleanups.delete(run)) {

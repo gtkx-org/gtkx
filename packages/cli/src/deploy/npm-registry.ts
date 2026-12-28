@@ -35,9 +35,6 @@ const fetchVersionDocument = async (url: string, subject: string, remedy: string
     return document as Record<string, unknown>;
 };
 
-/**
- * Reads the tarball URL and sha512 digest the registry publishes for one package version.
- */
 const publishedTarball = async ({ registry, name, version, remedy }: TarballRequest): Promise<Tarball> => {
     const subject = `${name}@${version}`;
     const document = await fetchVersionDocument(`${registry}/${encodeURIComponent(name)}/${version}`, subject, remedy);

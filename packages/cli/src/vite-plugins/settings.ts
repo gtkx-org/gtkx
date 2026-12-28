@@ -124,11 +124,9 @@ const applyResolvedConfig = async (
     syncSchemaEnv(state);
 };
 
-/** Finds a module that imports the schema at `filePath`. Vite resolves no import of a module it takes from a cache. */
 const schemaImporter = (state: PluginState, filePath: string): string | undefined =>
     state.schemaImporters.get(filePath) ?? importedSchemas(ensureSchemaEnv(state).scan.getImports()).get(filePath);
 
-/** Lists the schemas that the application's entry reaches, following its imports again only after one changed. */
 const getEntrySchemas = (state: PluginState, environment: Environment): Promise<string[]> =>
     (state.entrySchemas ??= entrySchemaFiles(
         environment,
@@ -142,10 +140,6 @@ const compileProjectSchemas = (state: PluginState, schemaFiles: string[], loaded
     process.env.GSETTINGS_SCHEMA_DIR = prependSchemaDir(dir, process.env.GSETTINGS_SCHEMA_DIR);
 };
 
-/**
- * Compiles the schemas that the application's entry reaches before the others, so that GLib finds them even when it
- * reads the compiled schemas before a module loads one.
- */
 const compileEntrySchemas = async (state: PluginState, environment: Environment): Promise<void> => {
     const entrySchemas = await getEntrySchemas(state, environment);
 
@@ -155,10 +149,6 @@ const compileEntrySchemas = async (state: PluginState, environment: Environment)
     }
 };
 
-/**
- * Compiles the schema that a module loads with those loaded before it. It replaces an unused schema that declares its
- * ID, except when only modules outside the source directories import it, such as tests, and the sources the other one.
- */
 const compileLoadedSchema = (state: PluginState, entrySchemas: string[], filePath: string): void => {
     const imports = ensureSchemaEnv(state).scan.getImports();
     const isSameName = (path: string): boolean => basename(path) === basename(filePath);

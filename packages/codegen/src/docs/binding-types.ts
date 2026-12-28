@@ -12,10 +12,8 @@ import type { ModuleContext } from "../writer/context.js";
 import type { Declaration } from "../writer/module.js";
 import { type DocComment, nodeDocComment } from "./doc-comment.js";
 
-/** A class, interface or record whose bindings declare types beside it. */
 type BindingTypeOwner = { kind: "class" | "interface"; klass: GirClass } | { kind: "record"; record: GirRecord };
 
-/** A type the bindings declare beside its owner, with its documentation and its declaration without comments. */
 type BindingType = DocComment & { name: string; declaration: string };
 
 const PRINTER = ts.createPrinter({ removeComments: true });
@@ -72,11 +70,6 @@ const ownerTypes = (context: ModuleContext, owner: BindingTypeOwner, className: 
     }
 };
 
-/**
- * The types the bindings declare beside a class, interface or record, each as the emitter renders it: the props its
- * constructor takes, the maps of its properties and signals, and the vtable slots a class fills to adopt an interface.
- * The declarations merged into the owner's own name are left out.
- */
 const bindingTypesFor = (context: ModuleContext, owner: BindingTypeOwner): BindingType[] => {
     const className = sanitizeTypeIdentifier(owner.kind === "record" ? owner.record.name : owner.klass.name);
 

@@ -33,36 +33,25 @@ type HeldDrag = {
     moveTo: (target: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
 };
 
-/** Runs while a drag rests on its target. */
 type WhileOver = (drag: HeldDrag) => unknown;
 
-/** A drag the headless display's pointer makes, from before the press until GTK has ended it. */
 type DisplayDrag = {
     pointer: DisplayPointer;
     display: Gdk.Display;
-    /** The widget the pointer presses to begin the drag. */
     source: Gtk.Widget;
-    /** Where the pointer rests on the display. */
     at: Point;
-    /** The drag sources that can begin the drag, none when the widget begins it itself. */
     dragSources: Gtk.DragSource[];
-    /** The controllers that see a drag over the windows and popovers it can cross, by the widget they are on. */
     watchers: Map<Gtk.Widget, Gtk.DropControllerMotion>;
     drag: Gdk.Drag | null;
-    /** Whether a drop target took the drop, once the drag has ended. */
     isTaken: boolean | null;
-    /** Ends the wait for `whileOver`, while it runs. */
     abandon: (() => void) | null;
 };
 
 const POLL_MS = 1;
-// Every GtkWindow has this drop target, which takes only X11 root-window drops and no app content.
 const ROOT_WINDOW_DROP = "gtk-window-rootwindow-drop";
 
-/** What ends each drag in progress, and settles once the drag has ended. */
 const activeDrags: Set<() => Promise<void>> = new Set();
 
-/** Ends the drags still in progress, such as one whose `whileOver` never settles, without a drop. */
 const endActiveDrags = async (): Promise<void> => {
     await Promise.all([...activeDrags].map((end) => end()));
 };
@@ -74,10 +63,6 @@ const hasDropTarget = (widget: Gtk.Widget): boolean =>
         ),
     );
 
-/**
- * Rejects unless a drop target of the widget under the pointer or of an ancestor runs for a drop there, and the drop
- * can reach it: Sway closes a popover when a drag ends, before the drop.
- */
 const requireDropTarget = (display: Gdk.Display): void => {
     const widget = pickUnderPointer(display);
 
@@ -90,7 +75,6 @@ const requireDropTarget = (display: Gdk.Display): void => {
     }
 };
 
-/** Waits until GTK has done something, polling it, and rejects when it has not within `asyncUtilTimeout`. */
 const waitUntil = async (isDone: () => boolean, failure: string): Promise<void> => {
     const deadline = now() + getConfig().asyncUtilTimeout;
 
@@ -103,7 +87,6 @@ const waitUntil = async (isDone: () => boolean, failure: string): Promise<void> 
     }
 };
 
-/** Watches the window or popover a widget is in for a drag that enters it. */
 const watchDrag = ({ watchers }: DisplayDrag, widget: Gtk.Widget): void => {
     const native = widget.getNative();
 
@@ -114,7 +97,6 @@ const watchDrag = ({ watchers }: DisplayDrag, widget: Gtk.Widget): void => {
     }
 };
 
-/** Follows a drag that has begun until GDK ends it, which emits `cancel` after `dnd-finished` too. */
 const followDrag = (dragging: DisplayDrag, drag: Gdk.Drag): void => {
     dragging.drag = drag;
     drag.connect("dnd-finished", () => {
@@ -125,10 +107,6 @@ const followDrag = (dragging: DisplayDrag, drag: Gdk.Drag): void => {
     });
 };
 
-/**
- * Follows the drag from when a drag source has begun it, or GTK sees it over a watched window, and returns whether it
- * has begun.
- */
 const followBegunDrag = (dragging: DisplayDrag): boolean => {
     if (dragging.drag === null) {
         const drags = [
@@ -145,20 +123,10 @@ const followBegunDrag = (dragging: DisplayDrag): boolean => {
     return dragging.drag !== null;
 };
 
-/** Whether GDK has ended the drag, or none has begun. */
 const hasEnded = ({ drag, isTaken }: DisplayDrag): boolean => drag === null || isTaken !== null;
 
-/**
- * More moves than it takes until a widget has begun its drag, the compositor has started it and GTK has received where
- * it is.
- */
 const PULL_MOVES = 5;
 
-/**
- * Moves the pressed pointer toward a point of the display until the widget it pressed begins a drag, as a tab does once
- * the pointer is far enough from its tab bar. Rejects when none has begun after `asyncUtilTimeout` and at least
- * `PULL_MOVES` moves, as each move waits for a frame, which takes long on a slow machine.
- */
 const pullDrag = async (dragging: DisplayDrag, toward: Point): Promise<void> => {
     const deadline = now() + getConfig().asyncUtilTimeout;
 
@@ -173,10 +141,6 @@ const pullDrag = async (dragging: DisplayDrag, toward: Point): Promise<void> => 
     }
 };
 
-/**
- * Moves the drag onto a point of the target, or its center, where that was before the drag could move the target, as a
- * tab bar makes room for a tab over it.
- */
 const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?: PointerOptions): Promise<void> => {
     const { widget, at } = await locateTarget(target, options);
 
@@ -193,10 +157,6 @@ const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?:
     });
 };
 
-/**
- * Runs `whileOver`, and rejects before it settles when the drag has to end first. Then the pointer moves in place, so
- * that GTK finds a widget that has taken the place of the one under it.
- */
 const holdDrag = async (dragging: DisplayDrag, whileOver: WhileOver): Promise<void> => {
     const abandoned = Promise.withResolvers<never>();
     dragging.abandon = () => {
@@ -213,10 +173,6 @@ const holdDrag = async (dragging: DisplayDrag, whileOver: WhileOver): Promise<vo
     await runInAct(() => moveTo(dragging.pointer, dragging.display, dragging.at));
 };
 
-/**
- * Moves the drag onto a point of the target, runs `whileOver` while it rests there and releases the button where the
- * drag is by then. Returns whether a drop target took the drop, or GTK reordered the dragged tab or column.
- */
 const dropDrag = async (
     dragging: DisplayDrag,
     target: Gtk.Widget,
@@ -243,7 +199,6 @@ const dropDrag = async (
     return dragging.isTaken ?? isReordered;
 };
 
-/** Ends a drag that is still in progress without a drop, and removes the pointer from the display. */
 const endDrag = async (dragging: DisplayDrag): Promise<void> => {
     followBegunDrag(dragging);
     await closeDisplayPointer(dragging.pointer, dragging.display);
@@ -255,7 +210,6 @@ const endDrag = async (dragging: DisplayDrag): Promise<void> => {
     await waitUntil(() => hasEnded(dragging), "The drag did not end");
 };
 
-/** Adds a pointer to the headless display for a drag from the source, and removes it once `run` has settled. */
 const withDisplayDrag = async <T>(source: Gtk.Widget, run: (dragging: DisplayDrag) => Promise<T>): Promise<T> => {
     const dragging: DisplayDrag = {
         pointer: await openDisplayPointer(),

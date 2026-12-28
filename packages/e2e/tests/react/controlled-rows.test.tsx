@@ -298,8 +298,6 @@ const SwitchRow = ({ active }: { active?: boolean }): ReactNode => (
 
 type PanedWindowProps = { width: number; position: number; resizeStartChild?: boolean };
 
-// GDK gives a resizable window the size of every configure the compositor sends, including one that answers an earlier
-// resize, so the window is not resizable and keeps the size its defaultWidth asks for.
 const PanedWindow = ({ width, position, resizeStartChild = true }: PanedWindowProps): ReactNode => (
     <GtkWindow defaultWidth={width} defaultHeight={200} resizable={false}>
         <GtkPaned

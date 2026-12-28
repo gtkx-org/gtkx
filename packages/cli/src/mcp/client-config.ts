@@ -172,12 +172,6 @@ const isBlankOrComment = (line: string): boolean => /^\s*(#.*)?$/.test(line);
 const opensMultilineString = (line: string): string | undefined =>
     [`"""`, `'''`].find((delimiter) => line.split(delimiter).length % 2 === 0);
 
-/**
- * Locates the `gtkx` server in the lines of a Codex TOML file without a TOML parser: `"absent"` when nothing
- * declares it, the line range of its `[mcp_servers.gtkx]` table when that table holds only single-line keys,
- * and `"unsafe"` for every other form (inline or dotted declarations, sub-tables, multi-line values) that a
- * line edit could break.
- */
 const findCodexServer = (lines: string[]): "absent" | "unsafe" | { start: number; end: number } => {
     let table = "";
     let fence: string | undefined;

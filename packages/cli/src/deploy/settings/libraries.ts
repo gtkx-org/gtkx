@@ -11,10 +11,6 @@ type ResolvedLibraries = {
     minimumLibraryVersions: Record<string, string>;
 };
 
-/**
- * Stops a deployment whose bindings have no record of the libraries they load, since the package would then not
- * require those libraries.
- */
 const assertRecordedLibraries = (root: string): void => {
     if (readImportedLibraries(root) === null) {
         throw new Error(
@@ -34,10 +30,6 @@ const openedSharedLibraries = (generated: GeneratedLibraries | null): Record<str
 const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
     new Set(glitter.flatMap(({ dir }) => listFilesRecursive(join(dir, "lib")).map((file) => basename(file.rel))));
 
-/**
- * Lists the libraries that an app loads from the system, and the shared library that the bindings of each GIR library
- * open: the first that its GIR names. A GIR library whose shared library the app's Glitter includes is left out.
- */
 const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[]): ResolvedLibraries => {
     const generated = readImportedLibraries(root);
     const sharedLibraries = openedSharedLibraries(generated);

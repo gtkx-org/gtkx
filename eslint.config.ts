@@ -3,8 +3,27 @@ import { defineConfig, includeIgnoreFile } from "eslint/config";
 import functional from "eslint-plugin-functional";
 import reactHooks from "eslint-plugin-react-hooks";
 import vue from "eslint-plugin-vue";
-import { join } from "node:path";
+import { globSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import tseslint from "typescript-eslint";
+import { noComments } from "./scripts/eslint/no-comments.ts";
+
+type Manifest = { exports?: Record<string, string | { types: string }> };
+
+const manifestEntrypoints = (path: string): string[] => {
+    const { exports = {} } = JSON.parse(readFileSync(path, "utf8")) as Manifest;
+
+    return Object.entries(exports)
+        .filter(([subpath]) => subpath !== "./internal")
+        .map(([, target]) => (typeof target === "string" ? target : target.types))
+        .map((target) => join(dirname(path), target.replace(/^\.\/dist\/(.*)\.d\.ts$/, "src/$1.ts")));
+};
+
+const publicEntrypoints = [
+    ...globSync(join(import.meta.dirname, "packages/!(native|utils)/package.json")).flatMap(manifestEntrypoints),
+    ...globSync(join(import.meta.dirname, "packages/codegen/overrides/*/{index,overrides/*}.ts")),
+    join(import.meta.dirname, "packages/react/src/prop-types.ts"),
+];
 
 export default defineConfig(
     includeIgnoreFile(
@@ -13,7 +32,12 @@ export default defineConfig(
         ),
         { gitignoreResolution: true },
     ),
-    { ignores: [".codescythe-*/**", "**/*.{js,jsx,mjs}"] },
+    { ignores: [".codescythe-*/**"] },
+    {
+        files: ["**/*.{ts,tsx,js,mjs,vue}"],
+        plugins: { gtkx: { rules: { "no-comments": noComments } } },
+        rules: { "gtkx/no-comments": ["error", { entrypoints: publicEntrypoints }] },
+    },
     {
         files: ["**/*.{ts,tsx}"],
         languageOptions: {

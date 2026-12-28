@@ -16,14 +16,12 @@ const STYLE_PROP = "style";
 const isText = (value: unknown): value is string | number | bigint =>
     typeof value === "string" || typeof value === "number" || typeof value === "bigint";
 
-/** The texts that React creates text instances for in `children`, or `null` when they hold anything but text. */
 const getTexts = (children: unknown): string[] | null => {
     const shown = [children].flat(Infinity).filter((child) => !isEmptyNode(child));
 
     return shown.every(isText) ? shown.map(String) : null;
 };
 
-/** Gives `node` the texts of `next` when its content is exactly the texts of `held`, and returns whether it did. */
 const didApplyTexts = (node: ElementNode | LazyNode, held: unknown, next: unknown): boolean => {
     if (node.kind === LAZY_KIND) {
         return false;
@@ -47,11 +45,6 @@ const didApplyTexts = (node: ElementNode | LazyNode, held: unknown, next: unknow
     return true;
 };
 
-/**
- * Whether an animation can write the prop `name` of `node`, for which the component around the element has the value
- * `held`: the element holds that value too or, when the component does not pass the prop on, has a property to write.
- * Accessible props are left to React, because {@link useAccessibleMap} applies those it rendered last again.
- */
 const isAnimatable = (
     { props }: ElementNode | LazyNode,
     object: GObject.Object,
@@ -71,13 +64,6 @@ const applyAnimatedLazyProps = (node: LazyNode, object: GObject.Object, values: 
     applyAdoptedProps(node, object, prev, node.props);
 };
 
-/**
- * Writes `next`, the values that an animation gives props of the element whose ref is `object`, as an update of React
- * does, and keeps them as its props, so no later commit returns the element to what React rendered before. `held` holds
- * the values of the same props that the component around the element had until now. Returns `false` when that component
- * has to render some of the props instead, because it computes them or the element has none of the name. Call
- * {@link flushAnimatedProps} after the writes of a frame.
- */
 const didApplyAnimatedProps = (object: object, held: Props, next: Props): boolean => {
     if (!(object instanceof GObject.Object)) {
         return false;

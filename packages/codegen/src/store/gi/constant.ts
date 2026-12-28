@@ -11,10 +11,6 @@ import { getDoc } from "./doc-spec.js";
 const TRUE_VALUES: Set<string> = new Set(["true", "1"]);
 const BIGINT_CATEGORIES: Set<PrimitiveCategory> = new Set(["bigint64", "biguint64", "gtype"]);
 
-/**
- * Whether a constant is bound. One typed with a pointer alias, such as `GstAnalytics.MtdType`, is bound only when it is
- * 0, as `null`: any other value would be an address.
- */
 const isEmittableConstant = (library: Library, constant: GirConstant): boolean =>
     isEmittableEntity(constant) &&
     (isOpaquePointerAlias(library, constant.type)

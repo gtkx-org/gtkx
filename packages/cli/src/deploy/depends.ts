@@ -30,7 +30,6 @@ const BASE_DEPENDS: Relations = {
     rpm: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
 };
 
-/** The shared libraries that `libgtk-4-1` links on both Debian and Ubuntu, so depending on that package brings them. */
 const GTK_SHARED_LIBRARIES = [
     "libX11.so.6",
     "libXcursor.so.1",
@@ -125,12 +124,6 @@ const glitterRelations = (
     relation: "depends" | "recommends",
 ): string[] => settings.glitter.flatMap((release) => release.relations.flatMap((listed) => listed[packager][relation]));
 
-/**
- * Lists the app's `libraries` and the binaries in `staged`, each with the shared libraries that the package must find
- * on the system: neither the package contains them, nor do the packages that every app depends on bring them. The
- * binaries of Glitter are left out, in the app's copy and in that of a helper command, since its release lists what they
- * need.
- */
 const resolveSystemLibraries = (settings: DeploySettings, staged: StagedFile[]): LibraryUser[] => {
     const copies = glitterCopies(
         settings.glitter,

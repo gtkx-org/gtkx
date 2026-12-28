@@ -4,7 +4,6 @@ import { basename, join } from "node:path";
 import { runCliTool } from "../internal/run-cli-tool.js";
 import { DEFAULT_REGISTRY, publishedTarball, type Tarball } from "./npm-registry.js";
 
-/** A package that npm installs only on the architecture it is for, and the folder of the cache that keeps it. */
 type PlatformPackage = { name: string; version: string; cache: string };
 
 const withoutTrailingSlash = (value: string): string => {
@@ -43,13 +42,6 @@ const tarballFor = async ({ name, version }: PlatformPackage, archive: string): 
     return published;
 };
 
-/**
- * Downloads a package for another architecture than this machine's, which the package manager does not install, from the
- * npm registry into the cache.
- *
- * @returns The folder that holds the files of the package.
- * @throws If the registry does not have the package, or its tarball has another digest than the registry publishes.
- */
 const downloadPlatformPackage = async (request: PlatformPackage): Promise<string> => {
     const { name, version, cache } = request;
     const dir = join(cacheDir([cache]), `${basename(name)}-${version}`);

@@ -47,7 +47,6 @@ const relay = t.fn(library, "gtkx_text_relay", {
 
 const append = t.bind(library, "gtkx_text_append", [t.string(), t.ref(t.string("full"), true)], t.void);
 
-/** Passes and receives strings longer than any a test passes around them, so an overlap would show. */
 const exchangeStrings = (): string[] => [
     GLib.strdup("x".repeat(300)),
     ...GLib.strsplit("first,second,third", ",", -1),

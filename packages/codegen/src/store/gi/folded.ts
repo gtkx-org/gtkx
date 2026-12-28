@@ -10,15 +10,7 @@ type FoldedClassOptions = {
     localDeclaration: string;
     registrations: string[];
     hasInstanceInterface: boolean;
-    /**
-     * JSDoc of the class's constructor, for the exported constant's construct signature to repeat. An abstract class
-     * has none: a type literal cannot declare an abstract construct signature.
-     */
     constructorDoc?: string | undefined;
-    /**
-     * Parameters of the class's constructor, for the construct signature to declare by name when `constructorDoc`
-     * documents them. Without them it takes the constructor's parameter tuple.
-     */
     constructorParameters?: string | undefined;
 };
 

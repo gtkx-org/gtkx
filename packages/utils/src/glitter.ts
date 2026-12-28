@@ -6,10 +6,8 @@ import { cacheDir, downloadFile, fillAtomically } from "./download.ts";
 import { installedDirectory } from "./installed-directory.ts";
 import { type ExternalTool, missingToolLines, resolveExecutable, tryResolveExecutable } from "./process/index.ts";
 
-/** An installed `@gtkx/glitter`: its folder and its version. */
 type GlitterPackage = { dir: string; version: string };
 
-/** The release of Glitter that GTKX downloads, the oldest that it supports. */
 const GLITTER_VERSION = "50.37";
 
 const GLITTER_DIGESTS: Record<string, string> = {
@@ -26,25 +24,20 @@ const GLITTER_DIGESTS: Record<string, string> = {
     "linux-x64-vte": "9c8155b5701d316af82b891c690d2db0f05467ef445f770adf1f4f927b590b30",
 };
 
-/** The npm package of Glitter. It has versions of its own, and depends on a package for each architecture. */
 const GLITTER_PACKAGE = "@gtkx/glitter";
 
-/** The versions of {@link GLITTER_PACKAGE} that GTKX supports. */
 const GLITTER_RANGE: string = "^50.38.0";
 
-/** The GIR libraries that a release has in archives of their own, each with the name at the end of its archive's. */
 const LIBRARY_ARCHIVES: Record<string, string> = {
     "GtkSource-5": "gtksourceview",
     "Shumate-1.0": "libshumate",
     "Vte-3.91": "vte",
 };
 
-/** The GIR libraries that Glitter has besides those of GTK and libadwaita, for a project that uses them. */
 const GLITTER_LIBRARIES: string[] = Object.keys(LIBRARY_ARCHIVES);
 
 const RELEASE_URL = `https://github.com/gtkx-org/glitter/releases/download/${GLITTER_VERSION}`;
 
-/** The address of the sources of {@link GLITTER_VERSION}, with its patches and the scripts that build it. */
 const GLITTER_SOURCES_URL: string = `${RELEASE_URL}/glitter-${GLITTER_VERSION}-sources.tar`;
 
 const UNPACK_TOOLS: ExternalTool[] = [
@@ -62,10 +55,6 @@ const pinnedDigestFor = (platform: string): string => {
     return digest;
 };
 
-/**
- * Lists the archives of their own that a release has for `libraries`, each by the end of its name, such as `vte` for
- * `Vte-3.91`. In a source Flatpak, the file of the same name builds the library.
- */
 const libraryArchivesFor = (libraries: string[]): string[] =>
     sortStrings(new Set(libraries.flatMap((library) => LIBRARY_ARCHIVES[library] ?? [])));
 
@@ -111,76 +100,35 @@ const resolveArchives = async (platforms: string[], dest: string): Promise<strin
     return dest;
 };
 
-/**
- * Finds {@link GLITTER_VERSION} of Glitter, GTKX's own build of GTK and libadwaita, for one architecture. The first
- * call downloads it into the cache, and later ones need no network. The download is checked against the digest that GTKX
- * pins.
- *
- * Processes load every library that the folder holds, so each set of libraries has a folder of its own.
- *
- * @param arch - The architecture as Node.js names it, `x64` or `arm64`.
- * @param libraries - The GIR libraries that a project uses. The folder also holds those that {@link GLITTER_LIBRARIES}
- * names, with their GIR files in `share/gir-1.0`.
- * @returns The folder that holds `glitter.node`, `depends.json` and the libraries in `lib`.
- * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
- * `xz` is not installed.
- */
 const downloadGlitter = (arch: string, libraries: string[] = []): Promise<string> =>
     resolveArchives(
         [`linux-${arch}`, ...libraryArchivesFor(libraries).map((archive) => `linux-${arch}-${archive}`)],
         releaseDir(GLITTER_VERSION, arch, libraries),
     );
 
-/**
- * Finds the GIR files of GTK, libadwaita and the libraries they need for the architecture of this machine, as
- * {@link downloadGlitter} finds the libraries.
- *
- * @returns The folder that holds the GIR files.
- * @throws If the release cannot be downloaded, has another digest, or has no build for the architecture, or if `tar` or
- * `xz` is not installed.
- */
 const downloadGlitterGir = (): Promise<string> => {
     const platform = `linux-${process.arch}-gir`;
 
     return resolveArchives([platform], unpackedPath(GLITTER_VERSION, platform));
 };
 
-/**
- * Finds the modules of a Flatpak manifest that build Glitter from source, as {@link downloadGlitter} finds its
- * libraries.
- *
- * @returns The folder that holds the patches and the files a manifest includes: `glitter.json`, which builds GTK,
- * libadwaita and Pango, `gtksourceview.json`, `vte.json`, `libshumate.json`, and `gir.json`, which builds the GIR files
- * of GLib that codegen reads and the installed app does not need.
- * @throws If the release cannot be downloaded or has another digest, or if `tar` or `xz` is not installed.
- */
 const downloadGlitterFlatpak = (): Promise<string> =>
     resolveArchives(["flatpak"], unpackedPath(GLITTER_VERSION, "flatpak"));
 
 const readJson = (path: string): Record<string, unknown> =>
     JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 
-/** Finds the {@link GLITTER_PACKAGE} that the project at `root` has installed. */
 const findGlitterPackage = (root: string): GlitterPackage | null => {
     const dir = installedDirectory(root, GLITTER_PACKAGE);
 
     return dir === null ? null : { dir, version: String(readJson(join(dir, "package.json")).version) };
 };
 
-/** The name of the package that has the libraries of Glitter for `arch`, `x64` or `arm64`. */
 const glitterPlatformPackage = (arch: string): string => `${GLITTER_PACKAGE}-linux-${arch}-gnu`;
 
-/** Finds the folder of the {@link glitterPlatformPackage} that is installed with `glitter`. */
 const findGlitterPlatform = (glitter: GlitterPackage, arch: string): string | null =>
     installedDirectory(glitter.dir, glitterPlatformPackage(arch));
 
-/**
- * Finds the libraries of an installed release, as {@link downloadGlitter} finds those of {@link GLITTER_VERSION}. The
- * package keeps each archive of the release apart, so the libraries besides GTK and libadwaita are first copied into
- * the cache together with them.
- *
- * @param platform - The folder of the {@link glitterPlatformPackage} for `arch`.
- */
 const combineGlitter = (platform: string, version: string, arch: string, libraries: string[]): string => {
     const base = join(platform, "base");
     const archives = libraryArchivesFor(libraries).map((archive) => join(platform, archive));

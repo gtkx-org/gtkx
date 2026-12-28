@@ -69,7 +69,6 @@ describe.each([
         expect(sidebar.current?.grabFocus()).toBe(true);
     };
 
-    /** Opens the menu of an item as the Menu key does. Only a sidebar that has a menu of its own handles the key. */
     const expectMenu = async (index: number, label: string): Promise<void> => {
         await act(() => {
             sidebar.current?.setSelected(index);

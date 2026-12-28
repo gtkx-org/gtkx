@@ -23,11 +23,6 @@ const warnMissing = (runtime: string, provided: Set<string>, users: LibraryUser[
     }
 };
 
-/**
- * Warns about each shared library that the app's `libraries` or its packaged binaries load and that neither the
- * installed runtime nor the package provides. It checks nothing while the runtime is not installed, or when a base
- * application or the app's own modules may provide what the runtime lacks.
- */
 const warnMissingLibraries = (payload: DeployPayload): void => {
     const { settings, stage } = payload;
     const { base, modules = [] } = settings.deploy.flatpak ?? {};

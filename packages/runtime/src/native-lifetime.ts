@@ -31,7 +31,6 @@ const connectSignal = bind(
 
 const isNativeHandleAlive: (handle: NativeHandle) => boolean = isHandleAlive;
 
-/** Finds a native signal handler that `mask` selects, matching its user-data pointer to `data` when the mask asks. */
 function findNativeSignalHandler(
     instance: NativeHandle,
     mask: number,
@@ -42,7 +41,6 @@ function findNativeSignalHandler(
     return findHandler(instance, mask, signal, detail, null, null, data) as SignalHandlerId;
 }
 
-/** Disconnects surviving native handlers without creating or retaining their emitter's wrapper. */
 function disconnectNativeSignalHandlers(handle: NativeHandle, ids: Iterable<SignalHandlerId>): void {
     if (!isNativeHandleAlive(handle)) {
         return;
@@ -55,7 +53,6 @@ function disconnectNativeSignalHandlers(handle: NativeHandle, ids: Iterable<Sign
     }
 }
 
-/** Connects a zero-argument native signal whose callback must outlive the emitter's wrapper. */
 function connectNativeSignal(instance: object, signal: string, handler: () => void, flags: number): void {
     connectSignal(getHandle(instance), signal, handler, flags);
 }

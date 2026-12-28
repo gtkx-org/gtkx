@@ -30,11 +30,6 @@ import { checkBindingSettings, type CodegenContext, resolveCodegenContext } from
 
 type I18nOptions = {
     shouldUpdateCatalogs?: boolean | undefined;
-    /**
-     * Whether a signal during the message extraction removes its staging folders before it ends the process. Set it in
-     * a command that does not handle signals yet. It does not cover the generation of bindings, which blocks the thread
-     * and would delay the handler.
-     */
     shouldExitOnSignal?: boolean | undefined;
 };
 

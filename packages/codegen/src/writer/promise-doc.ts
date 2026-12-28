@@ -4,12 +4,10 @@ const CODE_BLOCK: [string, string] = ["|[", "]|"];
 const FENCED_BLOCK: [string, string] = ["```", "```"];
 const PARAGRAPH_BREAKS = /(\n\s*\n)/;
 const SENTENCE_BREAKS = /(?<=[.!?])(?=\s)/;
-/** A whole run of white space: a search that could also start inside the run would take quadratic time on it. */
 const SPACES = String.raw`(?<!\s)\s+`;
 const CALLBACK = String.raw`(?:the\s+(?:given\s+)?)?@?\bcallback(?:_ready|\s+function)?\b`;
 const FINISH_CALL = String.raw`(?:\[\w+@[\w.]+_finish\]|#?\b[a-z]\w*_finish\(\))`;
 
-/** What a library says of its callback or finish function, with the same said of the promise. */
 const PROMISE_WORDINGS: [RegExp, string][] = [
     [
         new RegExp(
@@ -58,10 +56,6 @@ const textForPromise = (text: string): string =>
 const replaceOutside = (doc: string, bounds: [string, string], replace: (text: string) => string): string =>
     replaceDelimited(doc, bounds, (body) => bounds.join(body), replace);
 
-/**
- * Rewrites a library's documentation of an asynchronous function for the promise its binding returns: without the
- * callback that the library reports to and the function that it has the callback call for the result.
- */
 const promiseDoc = (doc: string): string =>
     replaceOutside(doc, CODE_BLOCK, (text) => replaceOutside(text, FENCED_BLOCK, textForPromise));
 

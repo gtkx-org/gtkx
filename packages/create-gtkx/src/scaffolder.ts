@@ -822,7 +822,6 @@ const installAllDependencies = async (resolved: ResolvedOptions, devDependencies
                 await withoutInheritedScriptPolicy(async () => {
                     const options = { cwd: root, packageManager, env, silent: true };
 
-                    // In a workspace, `yarn add -D` of Yarn 1 removes the packages that package.json already declares.
                     if (packageManager === "yarn" && workspace !== null && isClassicYarn(workspace.root)) {
                         await installDependencies(options);
 
@@ -931,11 +930,6 @@ const assertInstallableRelease = async (client: RegistryClient, names: string[])
     assertCompleteRelease(releases, maxSatisfying(published, GTKX_RANGE) ?? selfVersion);
 };
 
-/**
- * Checks that the registry holds every GTKX package of the release the project will install, reading the registry
- * settings that apply where the project goes. Yarn 2 and newer answer only inside a project, so outside a workspace
- * they are asked from a temporary one there.
- */
 const checkRelease = async (
     { packageManager, root, workspace }: ResolvedOptions,
     pin: string | null,

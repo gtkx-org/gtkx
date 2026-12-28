@@ -81,7 +81,6 @@ const Starting = ({ value }: { value: SpringValue<number> }): ReactNode => {
     return null;
 };
 
-/** Shows `status` beside `content`, which a render with another status leaves alone. */
 const Status = ({ status, content }: StatusProps): ReactNode => (
     <GtkBox>
         <GtkLabel label={status} />
@@ -117,7 +116,6 @@ const readMoving = (): number[] => [
     Number(screen.getByName("label", { as: Gtk.Label }).getLabel()),
 ];
 
-/** Collects every value that the widgets of {@link Moving} report from now on, with the class of the label as a number. */
 const recordMoving = (): Record<"positions" | "values" | "texts" | "classes", number[]> => {
     const paned = screen.getByName("paned", { as: Gtk.Paned });
     const spin = screen.getByName("spin", { as: Gtk.SpinButton });

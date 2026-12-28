@@ -77,7 +77,6 @@ const matchWithSubject =
         return boundFn(regex, input.data, input.length, startPosition, matchOptions) as [boolean, MatchInfo];
     };
 
-/** Binds regex operations while retaining the generated MatchInfo wrapper and each searched subject. */
 function createRegexBindings<MatchInfo extends object>(cls: AnyClass<MatchInfo>): RegexBindings<MatchInfo> {
     const fallbackClass = (): AnyClass<MatchInfo> => cls;
     const matchArgs: Arg[] = [

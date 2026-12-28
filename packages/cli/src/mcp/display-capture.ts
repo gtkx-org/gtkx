@@ -4,7 +4,6 @@ import { promisify } from "node:util";
 
 const GRIM: ExternalTool = { command: "grim", purpose: "captures the headless display" };
 
-/** Captures every output of the Wayland display this process draws on, as its compositor composed them, as a PNG. */
 const captureDisplay = async (): Promise<Buffer> => {
     const grim = tryResolveExecutable(GRIM.command);
 

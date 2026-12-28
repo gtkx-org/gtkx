@@ -22,10 +22,6 @@ const readIncludes = (library: string, girPath: string[]): string[] => {
     return data?.repository.include.map((include) => `${include["@_name"]}-${include["@_version"]}`) ?? [];
 };
 
-/**
- * Finds the libraries that a set of GIR libraries needs: itself, and what the GIR files on `girPath` include, at any
- * depth. A library that has no GIR file there adds only itself.
- */
 const resolveIncludedLibraries = (libraries: string[], girPath: string[]): Set<string> => {
     const included = new Set(libraries);
 

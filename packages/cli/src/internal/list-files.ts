@@ -12,7 +12,6 @@ const leadsToFile = (entry: Dirent): boolean => {
     return entry.isFile() || (entry.isSymbolicLink() && existsSync(path) && statSync(path).isFile());
 };
 
-/** Lists the files below `dir`, including those that its symbolic links lead to. */
 const listFilesRecursive = (dir: string, shouldInclude?: (name: string) => boolean): ListedFile[] => {
     if (!existsSync(dir)) {
         return [];

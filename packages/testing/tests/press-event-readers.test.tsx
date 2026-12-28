@@ -26,7 +26,6 @@ const pressAndRelease = async (target: Gtk.Widget): Promise<void> => {
     await userEvent.pointer(target, "[/MouseLeft]");
 };
 
-/** The header of a notebook with its tabs, which GTK does not expose as an accessible object. */
 const getHeader = (notebook: Gtk.Widget): Gtk.Widget => {
     const header = notebook.getFirstChild();
 

@@ -30,7 +30,6 @@ type FoldedRecordOptions = {
     recordConstructor: RecordConstructor | undefined;
 };
 
-/** The getter that names a `GLib.Error` in messages and stack traces, as `name` does for other JavaScript errors. */
 const ERROR_NAME_GETTER =
     '/** Always `"GLib.Error"`, the name that messages and stack traces give the error. */\n' +
     'get name(): string {\n    return "GLib.Error";\n}';
@@ -48,10 +47,6 @@ const recordHeritage = (context: ModuleContext, isErrorSubclass: boolean): strin
     return ` extends ${base}`;
 };
 
-/**
- * The descriptor a boxed record's class registers, so a value converted from a `GValue` has the record's size, and
- * a signal handler borrows the record where a callback would.
- */
 const registeredDescriptor = (context: ModuleContext, record: GirRecord): string | undefined => {
     if (!isBoxedRecord(record) || recordInlineSize(context, record) === undefined) {
         return undefined;

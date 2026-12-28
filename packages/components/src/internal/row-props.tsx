@@ -15,7 +15,6 @@ type ResolvedRowProps = {
     isSelectable: boolean;
 };
 
-/** Resolves the props of the row a record holds. */
 type RowPropsResolver<H extends RowHost> = (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps;
 
 type Resolution<H extends RowHost> = {
@@ -29,11 +28,6 @@ type RowPropsProps<H extends RowHost> = {
     resolve: RowPropsResolver<H>;
 };
 
-/**
- * The props of a row: what `props` sets, and the row's default for the rest. A column view cell is not focusable by
- * default, as in GTK, and neither is a row that draws a tree expander, so that the keyboard focus lands on the
- * expander, whose keys expand and collapse the row.
- */
 function resolveRowProps(host: RowHost, props: ListRowProps, hasExpander: boolean): ResolvedRowProps {
     return {
         accessibleLabel: props.accessibleLabel ?? null,
@@ -93,11 +87,6 @@ function rowPropsFor<H extends RowHost>(
     return props;
 }
 
-/**
- * Applies the props of the bound rows of a store, resolving a row again when it renders again: when it is bound, when
- * its item's value changes, when `resolve` changes, and when a position or an expansion that the resolver read
- * changes. Rows start with each prop's default, and go back to it when this unmounts.
- */
 function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): ReactNode {
     const records = useCellRecords(store);
     const [resolutions] = useState(() => new WeakMap<CellRecord<H>, Resolution<H>>());

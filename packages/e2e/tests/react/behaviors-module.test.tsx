@@ -1,4 +1,3 @@
-// The behaviors module imports these modules too, so they come first (#1447).
 import "../fixtures/flow-box-selection.js";
 import { Crate, CrateElement, createdLids, OpenCrateElement } from "../fixtures/crate.js";
 import { BookElement, CornerShelfElement, type Leaf, LeafElement, TaggedElement } from "../fixtures/declared-props.js";

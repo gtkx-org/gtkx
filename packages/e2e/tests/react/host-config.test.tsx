@@ -120,7 +120,6 @@ type SheetPageProps = {
     mode?: ActivityProps["mode"];
 };
 
-/** A page with a closed bottom sheet, which takes the focus while it is hidden. */
 function SheetPage({ hasDelete = true, hasAdd = false, isVisible = true, mode = "visible" }: SheetPageProps) {
     return (
         <AdwBottomSheet sheet={<GtkLabel>Sheet</GtkLabel>}>

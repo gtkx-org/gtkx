@@ -64,7 +64,6 @@ import {
 /** Function invoked when a connected GObject signal is emitted. */
 type SignalHandler = (...args: unknown[]) => unknown;
 type SignalHandlerId = bigint;
-/** What a connection's closure holds: enough to find the connection, without keeping its emitter or handler alive. */
 type SignalHandlerReference = { id: SignalHandlerId; receiver: WeakRef<object> };
 type TrackedSignalConnection = {
     signal: string;
@@ -73,7 +72,6 @@ type TrackedSignalConnection = {
     listener?: SignalHandler;
 };
 
-/** Members every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
 type SignalEmission = { args: unknown[]; result: unknown };
 /**
  * Maps are read by indexed access rather than conditional types, so they resolve against the
@@ -87,14 +85,12 @@ type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? 
 type TypedSignalHandler<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
-/** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */
 type RegisteredSignalName<T> = keyof NonNullable<
     (T & { [declaredSignalMember]?: unknown })[typeof declaredSignalMember]
 > &
     string;
 type SignalEmitMap<T> = NonNullable<(T & { __signalEmit__?: unknown })["__signalEmit__"]>;
 type DeclaredSignalEmitName<T> = keyof SignalEmitMap<T> & string;
-/** A signal `T` declares an emission for, or one marked with `undeclared`. */
 type SignalEmitName<T> = DeclaredSignalEmitName<T> | UndeclaredName;
 type TypedSignalEmission<T, K extends string> = K extends UndeclaredName
     ? SignalEmission
@@ -135,21 +131,10 @@ type SignalTypes = {
     returnType: bigint;
 };
 
-/** The marshalling and handler that make up a single signal connection. */
 type SignalConnectSpec = {
-    /**
-     * Marshalling for the emission, whose `argDescriptors` lead with the emitter and include the
-     * closure's user data slot.
-     */
     callback: CallbackDescriptor;
-    /** Called on each emission with the signal's own arguments, without the leading emitter. */
     handler: SignalHandler;
-    /** When true, run the handler after the class's default handler instead of before it. */
     isAfter: boolean;
-    /**
-     * When true, the handler receives an array without the argument that holds its length, and the value a
-     * `GObject.Value` argument holds instead of the value object, as `future.v3SignalHandlerArguments` asks.
-     */
     hasUnpackedArguments?: boolean;
 };
 
@@ -158,13 +143,7 @@ type EmitValues = {
     reads: (() => unknown)[];
 };
 
-/** One argument of a signal emission: how to marshal it, plus the value to marshal. */
 type EmitArg = Arg & {
-    /**
-     * The value to pass for an input or inout argument, or the caller-allocated storage to fill for
-     * a caller-allocated output argument; omitted for a plain output argument and for the length of
-     * a sized input array, which takes the number of elements the array was encoded with.
-     */
     value?: unknown;
 };
 
@@ -346,10 +325,6 @@ function hasSignalListener(instance: object, signals?: string[]): boolean {
     return false;
 }
 
-/**
- * The id of the signal that `signal`, with or without a `::detail` suffix, names on `type`, or 0 when GLib's parser
- * rejects it there, as it does an invalid name, an empty detail, or a detail on a signal that takes none.
- */
 const signalIdFor = (type: bigint, signal: string): number => {
     const signalId = { value: 0 };
     gSignalParseName(signal, type, signalId, { value: 0 }, true);
@@ -389,22 +364,12 @@ const buildSignalNames = (type: bigint): string[] => {
     return [...names];
 };
 
-/** The names of the signals that a GType has, those of its ancestors and interfaces included. */
 const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertComputed(type, buildSignalNames);
 
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
 
-/** Names the handler of `signal` in the error for a result the signal cannot take. */
 const handlerLabel = (signal: string): string => `The handler for signal '${canonicalSignalName(signal)}'`;
 
-/**
- * Connects a handler to a GObject signal on an instance and returns the handler id. The handler is disconnected once
- * the instance's JavaScript object is garbage-collected.
- * @param instance Emitter to connect to.
- * @param signal Signal name, optionally including a `::detail` suffix.
- * @param spec Callback descriptor, handler function, whether to run after the default handler, and whether the handler
- * receives unpacked arguments.
- */
 function connectSignal(instance: object, signal: string, spec: SignalConnectSpec): SignalHandlerId {
     const { callback, handler, isAfter, hasUnpackedArguments } = spec;
     const reference: SignalHandlerReference = { id: 0n, receiver: new WeakRef(instance) };
@@ -420,7 +385,6 @@ function connectSignal(instance: object, signal: string, spec: SignalConnectSpec
     return handlerId;
 }
 
-/** Whether a default handler of a signal borrows an emitter that has no wrapper, as that of a disposal signal does. */
 const borrowsEmitter = (signalId: number): boolean => {
     const signal = gSignalName(signalId) as string;
     const emitter = signalDispatchForId(signalId, signal)?.callback?.(signal).argDescriptors[0];
@@ -428,12 +392,6 @@ const borrowsEmitter = (signalId: number): boolean => {
     return emitter?.kind === "object" && emitter.isCallScoped === true;
 };
 
-/**
- * Makes a function the default handler of a signal for the instances of `type`.
- * @param type Type or class to override the handler for.
- * @param signalId Id of the signal.
- * @param handler Function that receives the emitter as `this` and the signal's arguments.
- */
 function overrideSignalClassClosure(
     type: bigint | AnyClass<TypedClass> | TypedEnum,
     signalId: number,
@@ -484,7 +442,6 @@ function connectClosureSignal(
     return handlerId;
 }
 
-/** Refuses the argument of an emission for an enum of type `type` that a call taking the enum refuses. */
 const toEmitted = (type: bigint, value: unknown): unknown =>
     typeFundamental(type) === TYPE_ENUM ? encodeEnum(type, value) : value;
 
@@ -558,10 +515,6 @@ const encoder = new TextEncoder();
 
 const integerValue = (value: unknown): number => (typeof value === "number" ? value : Number.NaN);
 
-/**
- * Refuses an emission that passes a string together with a length that runs past the end of it, as a call to a
- * function taking the same arguments does.
- */
 const assertStringLengths = (args: EmitArg[], rejectArgument: ArgumentRejection): void => {
     for (const { type, value } of args) {
         const text = typeof value === "string" ? value : "";
@@ -586,7 +539,6 @@ const assertStringLengths = (args: EmitArg[], rejectArgument: ArgumentRejection)
     }
 };
 
-/** Refuses an emission that leaves out an argument the signal requires, as a call to a function taking it does. */
 const assertRequiredArgs = (args: EmitArg[], rejectArgument: ArgumentRejection): void => {
     for (const [index, arg] of args.entries()) {
         if (isMissingArg(arg, arg.value)) {
@@ -595,7 +547,6 @@ const assertRequiredArgs = (args: EmitArg[], rejectArgument: ArgumentRejection):
     }
 };
 
-/** Identifies the emission of `signal` in the error for an argument it rejects, as a function call does its symbol. */
 const emitRejection = (
     signal: string,
     args: readonly Arg[],
@@ -683,18 +634,6 @@ const collectEmitValues = (
 
 const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read) => read());
 
-/**
- * Emits a signal on an instance with the given arguments and returns its result
- * combined with any output-argument values. A boxed argument whose parameter type has
- * `G_SIGNAL_TYPE_STATIC_SCOPE` goes to the handlers by reference, so their changes reach the caller's
- * record; other boxed arguments go as copies, as `g_signal_emit` passes them. A required argument that is `null` or
- * `undefined` throws a `TypeError`, as it does in a function call, and the error for an argument the emission rejects
- * identifies the signal and the argument.
- * @param instance Emitter to emit the signal on.
- * @param signal Signal name, optionally including a `::detail` suffix.
- * @param args Arguments to pass, including output and inout arguments.
- * @param returns Descriptor for the signal's return value, omitted when it returns void.
- */
 function emitSignal(instance: object, signal: string, args: EmitArg[], returns?: Descriptor): unknown {
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
@@ -776,7 +715,6 @@ const resolvePendingSignalDispatch = (signalId: number, name: string): SignalDis
 const signalDispatchForId = (signalId: number, name: string): SignalDispatch | undefined =>
     signalDispatchTable.get(signalId) ?? resolvePendingSignalDispatch(signalId, name);
 
-/** Whether the handlers of `signal` on `instance` return a value to the code that emits it. */
 const signalReturnsValue = (instance: object, signal: string): boolean =>
     signalTypes(getSignalId(instance, signal)).returnType !== TYPE_NONE;
 
@@ -786,11 +724,6 @@ const queriedSignalTypes = (instance: object, signal: string): DeclaredSignalTyp
     return returnType === TYPE_NONE ? { paramTypes, staticScopes } : { paramTypes, staticScopes, returnType };
 };
 
-/**
- * Connects and emits a signal no generated class or registered subclass describes, such as one a GStreamer plugin
- * registers at run time, through the types `g_signal_query` reports: a handler receives each argument as
- * `GObject.Value` reads it, and an emission takes one value for each of the signal's parameters.
- */
 const undeclaredSignalDispatch: SignalDispatch = {
     connect: (instance, signal, handler, isAfter) => connectClosureSignal(instance, signal, handler, isAfter ?? false),
     emit: (instance, signal, args) => emitDeclaredSignal(instance, signal, queriedSignalTypes(instance, signal), args),

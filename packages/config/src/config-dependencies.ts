@@ -131,10 +131,6 @@ const findConfigModulePosition = (report: string | undefined): string | undefine
     return url === undefined || position === undefined ? undefined : `${fileURLToPath(url)}:${position}`;
 };
 
-/**
- * Loads a module that does not compile in a process of its own, where Node prints the position that it leaves out
- * of the stack of a syntax error thrown by V8.
- */
 const reportSyntaxError = (url: string): string =>
     spawnSync(process.execPath, ["--import", url], { encoding: "utf8" }).stderr;
 

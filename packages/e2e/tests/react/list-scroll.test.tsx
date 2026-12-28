@@ -62,7 +62,6 @@ const scrollToRow = (view: ScrollableView): void => {
     }
 };
 
-/** Runs `action` in the given layout pass from now on, all of them within one frame. */
 const inLayoutPass = (view: ScrollableView, pass: number, action: () => void): void => {
     if (pass === 0) {
         action();

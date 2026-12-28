@@ -67,10 +67,8 @@ const sourceBuffer = new GtkSource.Buffer({ text: "Draft" });
 const compositor = (props: HostProps): ReactNode =>
     atRoot(<GtkSourcePrintCompositor buffer={sourceBuffer} {...props} />);
 
-/** Keeps a renderer for the whole run, because GTK 4.22 cannot dispose of one that has a language. */
 const keepRenderer = t.bind("libgobject-2.0.so.0", "g_object_ref", [t.object()], t.void);
 
-/** Props that GTK cannot unset. */
 const KEPT: { name: string; prop: string; value: unknown; host: (props: HostProps) => ReactNode }[] = [
     {
         name: "an AdwAboutWindow",

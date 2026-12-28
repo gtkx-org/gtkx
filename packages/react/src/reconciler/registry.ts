@@ -160,10 +160,8 @@ type AppComponent = {
     isInherited: boolean;
 };
 
-/** Every registered element config, keyed by GLib type name. */
 const ELEMENTS: Record<string, ElementConfig> = {};
 
-/** The app's own components, keyed by GLib type name, each of which replaces the type's built-in one. */
 const APP_COMPONENTS: Record<string, AppComponent> = {};
 
 const mergeBehaviors = (base: ElementConfig, added: ElementBehavior[], isPrepended: boolean): ElementBehavior[] => {

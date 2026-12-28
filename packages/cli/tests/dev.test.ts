@@ -67,8 +67,6 @@ const startDevToolsFrontend = async () => {
             });
         });
     });
-    // Like the standalone frontend, listen on every address: bound to localhost, the server can take only ::1 while
-    // the app resolves localhost to 127.0.0.1 on hosts without a routable IPv6 address.
     server.listen(0);
     await once(server, "listening");
     return {
@@ -101,10 +99,6 @@ const startDevToolsFrontend = async () => {
     };
 };
 
-/**
- * An app whose `Legend` component, in `src/legend.tsx`, runs `header` and renders a `legend` box of empty boxes, each with
- * the classes of one of the `swatches` expressions. `widths` measures the swatches; the entry writes them to `readyPath`.
- */
 const writeLegendApp = (
     project: ReturnType<typeof createProject>,
     readyPath: string,
@@ -169,10 +163,6 @@ const expectLegendWidths = async (root: string, readyPath: string, expected: num
     }
 };
 
-/**
- * Gives a project plugins in `gtkx.config.ts`: one that takes a `.scss` import, which GTKX refuses, to the `.css` file
- * of the same name, and one, which refers to itself, that loads a `.note` file as its text.
- */
 const writePluginConfig = (project: ReturnType<typeof createProject>) => {
     project.write(
         "gtkx.config.ts",
@@ -200,7 +190,6 @@ const writePluginConfig = (project: ReturnType<typeof createProject>) => {
     );
 };
 
-/** An app that renders a `cli-sheet` label in a module that starts with `header`. Returns a reader of its process and size. */
 const writeSheetApp = (project: ReturnType<typeof createProject>, header: string) => {
     const probePath = join(project.root, "probe.json");
     writeWidgetApp(

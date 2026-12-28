@@ -6,17 +6,12 @@ import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { ToastContext, useToastHost } from "../hooks/use-toast-host.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 
-/** The overlay that `addToast` of `host` shows toasts in, which `host` has as its content. */
 const findToastOverlay = (host: PreferencesHost | null): Adw.ToastOverlay | null => {
     const content = host instanceof Adw.PreferencesDialog ? host.getChild() : host?.getContent();
 
     return content instanceof Adw.ToastOverlay ? content : null;
 };
 
-/**
- * Makes the toasts raised inside a preferences dialog or window appear in it. Those raised once it has closed go where
- * they would without it.
- */
 const withToastTarget = (Component: NamedComponent<Props>): NamedComponent<Props> => {
     const ToastHost = ({ ref, children, ...props }: Props): ReactNode => {
         const hostRef = useRef<PreferencesHost | null>(null);

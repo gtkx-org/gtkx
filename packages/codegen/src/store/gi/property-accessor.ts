@@ -32,7 +32,6 @@ type ResolvedAccessor = {
     isWritable: boolean;
     hasInheritedTypes: boolean;
     supportsDescriptorFreeAccess: boolean;
-    /** Whether its class registers the descriptor that reads it by name, a readable container property. */
     registersReadDescriptor: boolean;
 };
 
@@ -44,11 +43,6 @@ type PropertyAccessorArgs = {
     inheritedNames?: Set<string> | undefined;
 };
 
-/**
- * The generated class an accessor belongs to: the local name its prototype is reached through, its
- * GIR methods by name, the member names its body has already emitted, and those among them that
- * shadow an ancestor's member of another signature.
- */
 type AccessorOwner = {
     name: string;
     methodByName: Map<string, GirFunction>;
@@ -82,10 +76,6 @@ const isNullablePropertyType = (context: LibraryContext, type: TypeId | undefine
 const isNullableProperty = (context: LibraryContext, property: GirProperty): boolean =>
     property.defaultValue === "NULL" || isNullablePropertyType(context, property.type);
 
-/**
- * The property whose getter `method` is, as GIR declares it with `glib:get-property` on the method or `getter` on the
- * property, when the method returns a string or another value that C can leave NULL, and does not throw.
- */
 const findGetterProperty = (context: LibraryContext, method: GirFunction): GirProperty | undefined => {
     const { type } = method.returnValue;
     const owner = method.instance?.type === undefined ? undefined : context.library.typeFor(method.instance.type);
@@ -101,21 +91,12 @@ const findGetterProperty = (context: LibraryContext, method: GirFunction): GirPr
     );
 };
 
-/**
- * Whether `property` takes `null` when written: no override records that its setter refuses `NULL`, and its type holds
- * `null`, or it holds a string that it has no setter for or whose setter GIR marks nullable.
- */
 const isNullablePropertyWrite = (context: LibraryContext, property: GirProperty): boolean =>
     !property.refusesNull &&
     (isNullableProperty(context, property) ||
         (property.isSetterNullable !== false &&
             primitiveCategoryThroughAliases(context.library, property.type) === "string"));
 
-/**
- * Whether reading `property` can give `null`: GIR marks its getter's return nullable, or its type holds `null` and, under
- * `future.v3NullableGetters`, no override records that its getter never returns NULL. A property that takes its getter's
- * type reads what the getter returns.
- */
 const isNullablePropertyRead = (context: LibraryContext, property: GirProperty): boolean => {
     if (property.isTypedByGetter) {
         return property.isGetterNullable === true && !isEmptyWhenNull(getUnderlyingType(context, property));
@@ -185,7 +166,6 @@ const isContainerType = (context: LibraryContext, ref: TypeId | undefined): bool
     return type !== undefined && CONTAINER_KINDS.has(type.kind);
 };
 
-/** Whether `GObject.getProperty` and `useProperty` read the property by name alone. */
 const isDescriptorFreeRead = (accessor: ResolvedAccessor): boolean =>
     accessor.hasGetter && (accessor.supportsDescriptorFreeAccess || accessor.registersReadDescriptor);
 

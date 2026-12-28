@@ -46,7 +46,6 @@ const collectIndices = (spec: FoldedLengthSpec, lengthIndices: (number | undefin
     return indices;
 };
 
-/** Arguments that hold the length of any array the signature passes or returns. */
 const foldedLengthArgIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
     collectIndices(spec, [
         sizedArrayLengthIndex(spec.returnDescriptor),
@@ -56,11 +55,9 @@ const foldedLengthArgIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
         ]),
     ]);
 
-/** Arguments that hold the length of an input or inout array, which a call takes from the array itself. */
 const foldedInputLengthIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
     collectIndices(spec, spec.argDescriptors.map(inputArgLengthIndex));
 
-/** Output arguments that hold the length of an array a callback returns or writes back, which native code writes. */
 const foldedOutputLengthIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
     collectIndices(spec, [sizedArrayLengthIndex(spec.returnDescriptor), ...spec.argDescriptors.map(outArgLengthIndex)]);
 

@@ -7,14 +7,12 @@ import { afterLayout, whenMapped } from "./internal/layout.js";
 import { findRowPlace, isCountedFromRight, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
 import { findRowPosition } from "./item-factory.js";
 
-/** The alignments in a horizontal view that runs from right to left, whose rows GTK places from the left. */
 const MIRRORED: Record<ScrollAlignment, ScrollAlignment> = {
     start: "end",
     center: "center",
     end: "start",
     nearest: "nearest",
 };
-/** Stops aligning the row that each view is scrolling to in this frame. */
 const alignments: WeakMap<ItemView, () => void> = new WeakMap();
 
 function findRow(list: Gtk.ListBase, position: number): Gtk.Widget | null {
@@ -27,10 +25,6 @@ function findRow(list: Gtk.ListBase, position: number): Gtk.Widget | null {
     return null;
 }
 
-/**
- * Returns where the row starts in the viewport once it is aligned. The nearest place is the one GTK gave the row, unless
- * the row turned out taller than GTK expected and is cut off there.
- */
 function getAlignedStart({ start, end }: RowPlace, pageSize: number, align: ScrollAlignment): number {
     const room = pageSize - (end - start);
 
@@ -46,11 +40,6 @@ function getAlignedStart({ start, end }: RowPlace, pageSize: number, align: Scro
     }
 }
 
-/**
- * Scrolls to the item, and moves its row to its place once GTK has laid it out, within the same frame. The row takes its
- * height, and the rows around it theirs, as the frame renders their cells, so each layout of the frame aligns it again.
- * Another `scrollTo` then anchors the view at the row itself, so that it keeps its place as those rows change height.
- */
 function scrollToAligned(view: ItemView, position: number, align: ScrollAlignment): void {
     const list = view instanceof Gtk.ColumnView ? findList(view) : view;
     const orientation = list?.getOrientation() ?? Gtk.Orientation.VERTICAL;

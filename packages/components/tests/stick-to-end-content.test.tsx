@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { frames, settle } from "./helpers/frames.js";
 import { recordPaints } from "./helpers/paints.js";
 
-/** What a text view, which measures its lines a few at a time, can be short of its end by for a frame. */
 const TALLEST_LINE = 150;
 
 type ContentProps = { lines: string[] };
@@ -74,7 +73,6 @@ const Scrolled = ({ Content, lines, width = 400, height = 300, follows = true }:
 const getDistance = (adjustment: Gtk.Adjustment): number =>
     Math.round(adjustment.getUpper() - adjustment.getPageSize() - adjustment.getValue());
 
-/** Waits until a text view has measured its lines, which it does outside frames and a few at a time. */
 const settleHeight = async (window: Gtk.ScrolledWindow): Promise<void> => {
     await settle(window, () => window.getVadjustment().getUpper());
 };

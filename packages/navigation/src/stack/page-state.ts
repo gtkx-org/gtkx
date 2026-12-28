@@ -14,7 +14,6 @@ type Presentations = {
 
 const isModal = (descriptor: StackDescriptor | undefined): boolean => descriptor?.options.presentation === "modal";
 
-/** Returns the routes shown as pages: the ones below the first modal screen that covers another. */
 const getPageRoutes = (routes: Routes, descriptors: StackDescriptorMap): Routes => {
     const index = routes.findIndex((route, position) => position > 0 && isModal(descriptors[route.key]));
 
@@ -47,7 +46,6 @@ const getPresentations = (state: StackState, descriptors: StackDescriptorMap, de
     };
 };
 
-/** Splits `state` into the state its navigation view shows and the screens presented as dialogs, preloaded ones last. */
 const usePresentations = (state: StackState, descriptors: StackDescriptorMap, describe: Describe): Presentations =>
     useMemo(() => getPresentations(state, descriptors, describe), [state, descriptors, describe]);
 

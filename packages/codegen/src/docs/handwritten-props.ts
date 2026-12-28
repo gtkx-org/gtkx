@@ -22,7 +22,6 @@ type HandwrittenProp = DocComment & {
     shapes: PropTypeShape[];
 };
 
-/** The props type of an element, with the comment of the type itself. */
 type HandwrittenProps = DocComment & {
     props: HandwrittenProp[];
 };
@@ -90,10 +89,6 @@ const isDerivedType = (checker: ts.TypeChecker, node: ts.Node): boolean =>
         ((checker.getSymbolAtLocation(node.typeName)?.flags ?? 0) & ts.SymbolFlags.TypeParameter) !== 0) ||
     ts.forEachChild(node, (child) => isDerivedType(checker, child) || undefined) === true;
 
-/**
- * `node` with each type that follows a `future` flag spelled as what every project can pass, whatever its flags: an
- * `ArrayProp<T>` as `T[]`, and a `SlotNode` as an element or an array of them.
- */
 const spellOutFlaggedTypes = (node: ts.Node): ts.Node => {
     const visited = ts.visitEachChild(node, spellOutFlaggedTypes, undefined);
 

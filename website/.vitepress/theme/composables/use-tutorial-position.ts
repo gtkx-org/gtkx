@@ -48,10 +48,6 @@ const tutorialLink = (links: DefaultTheme.SidebarItem[], index: number): Tutoria
     return { label: index === 0 ? "Tutorial" : `Chapter ${index}`, text: item.text, link: item.link };
 };
 
-/**
- * Locates the current page in a numbered tutorial, or returns `undefined` outside one. Chapters are numbered by
- * their sidebar order after the unnumbered introduction; tutorials before 2.0 stay unnumbered.
- */
 const useTutorialPosition = (): ComputedRef<TutorialPosition | undefined> => {
     const { theme, page } = useData<DefaultTheme.Config>();
     const { version } = useDocumentationVersion();

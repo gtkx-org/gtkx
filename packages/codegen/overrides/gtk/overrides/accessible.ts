@@ -199,14 +199,6 @@ const encodeValues = <A extends number>(
         return ENCODERS[attributeType(attribute)](value);
     });
 
-/**
- * Makes `announce` do nothing under GTK's test accessibility backend, the one `GTK_A11Y=test` selects
- * and GTKX's test environment uses, and announce as usual under every other backend. Makes
- * `updateProperty`, `updateRelation` and `updateState` store each plain value as the type GTK reads
- * for its attribute.
- *
- * @internal Called by the generated `Gtk.Accessible` mixin.
- */
 function extendAccessible<T extends AnyClass<AccessibleLayer>>(layer: T): T {
     const { announce, updateProperty, updateRelation, updateState } = layer.prototype;
 

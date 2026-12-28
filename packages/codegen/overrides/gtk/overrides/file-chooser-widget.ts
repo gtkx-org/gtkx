@@ -59,9 +59,6 @@ Object.defineProperty(FileChooserWidget.prototype, initializeWrapper, {
     },
 });
 
-/* The wrapper of a dialog creates the one of its chooser. JavaScript can reach the list of files in a dialog without
- * passing the chooser, as through the focus, but not without the dialog.
- */
 Object.defineProperty(FileChooserDialog.prototype, initializeWrapper, {
     value: function (this: FileChooserDialog): void {
         initializeWindow.call(this);

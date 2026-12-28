@@ -52,7 +52,6 @@ const gTaskReturnErrorIfCancelled = bind(GIO, "g_task_return_error_if_cancelled"
 const gCancellableIsCancelled = bind(GIO, "g_cancellable_is_cancelled", [OBJECT_T], booleanT);
 const memcpy = bind(LIB, "memcpy", [biguint64T, sizedArrayT(uint8T, 2), uint64T], voidT);
 
-/** A signal that aborts when `cancellable` is cancelled, at once if it already is, and a function that stops that. */
 const abortableFor = (cancellable: object | null): Abortable => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -70,10 +69,6 @@ const abortableFor = (cancellable: object | null): Abortable => {
     return { signal, detach: () => disconnectSignal(cancellable, handlerId) };
 };
 
-/**
- * A new `GTask` that calls `ready` once it completes. The wrapper that `ready` takes has no class: a call only takes its
- * handle.
- */
 const taskFor = (instance: object, cancellable: object | null, ready: ReadyCallback | null): Task => {
     const result = {};
     const callback = ready === null ? null : () => ready(instance, result);
@@ -87,7 +82,6 @@ const taskFor = (instance: object, cancellable: object | null, ready: ReadyCallb
     return task;
 };
 
-/** Copies `bytes` to the address of a buffer that its caller keeps until the operation completes. */
 const fillBuffer = (buffer: bigint, size: number, bytes: Uint8Array): number => {
     if (bytes.length > size) {
         throw new RangeError(`resolved with ${String(bytes.length)} bytes for a buffer of ${String(size)}`);
@@ -98,7 +92,6 @@ const fillBuffer = (buffer: bigint, size: number, bytes: Uint8Array): number => 
     return bytes.length;
 };
 
-/** The arguments of the method: those of the slot, with the signal for the cancellable, less the callback and buffer. */
 const methodArguments = (pair: AsyncVfuncDescriptor, inputs: unknown[], signal: AbortSignal): unknown[] => {
     const { bufferIndex, callbackIndex, cancellableIndex } = pair;
 
@@ -113,7 +106,6 @@ const returnTaskValue = (task: Task, result: unknown): void => {
     gTaskReturnValue(task, value);
 };
 
-/** What the task completed with, throwing the error it completed with or that of a cancelled operation. */
 const takeTaskValue = (task: unknown): unknown => {
     const value = newValueForType(getJsObjectType());
     const wrapper = {};
@@ -133,10 +125,6 @@ const returnTaskError = (task: Task, name: string, thrown: unknown): void => {
     onStored?.();
 };
 
-/**
- * Implements a slot that starts an asynchronous operation by calling `method`, whose promise completes a `GTask`. A
- * rejection becomes the task's error, and the method's signal aborts when the caller cancels the operation.
- */
 const asyncVfuncStart = (method: VfuncMethod, methodName: string, pair: AsyncVfuncDescriptor): VfuncMethod => {
     const { bufferIndex, callbackIndex, cancellableIndex } = pair;
 
@@ -162,13 +150,11 @@ const asyncVfuncStart = (method: VfuncMethod, methodName: string, pair: AsyncVfu
     };
 };
 
-/** How many outputs follow the boolean that says whether the operation succeeded, which the method leaves out. */
 const outputsAfterSuccess = (finish: VfuncDescriptor): number =>
     finish.canThrow === true && finish.returnDescriptor.kind === "boolean"
         ? vfuncArgs(finish).filter((arg) => arg.direction !== undefined && arg.isConsumed !== true).length
         : 0;
 
-/** Implements the slot that finishes an operation {@link asyncVfuncStart} started. */
 const asyncVfuncFinish = (finish: VfuncDescriptor): VfuncMethod => {
     const outputs = outputsAfterSuccess(finish);
 
@@ -187,7 +173,6 @@ const asyncVfuncFinish = (finish: VfuncDescriptor): VfuncMethod => {
     };
 };
 
-/** Calls an inherited pair of slots as the one method that returns a promise, as {@link asyncVfuncStart} takes it. */
 const asyncVfuncInvoker = (
     start: VfuncInvoker,
     finish: VfuncInvoker,

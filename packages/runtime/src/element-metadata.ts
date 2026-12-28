@@ -1,7 +1,3 @@
-/**
- * A property an element can set: its GObject name, its `GParamFlags` access bits, and whether it never holds null,
- * because its setter refuses null or its class fills it with an object of its own.
- */
 type ElementPropertyEntry = [name: string, flags: number, isNeverNull?: true];
 
 const registeredElementSignals: Record<string, Record<string, string>> = {};

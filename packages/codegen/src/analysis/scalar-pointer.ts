@@ -17,17 +17,9 @@ import {
 const isOpaquePointer = (library: Library, type: TypeId | undefined): boolean =>
     primitiveCategoryThroughAliases(library, type) === "pointer";
 
-/**
- * Whether a pointer type is one a library names with an alias of its own, such as `Gst.ClockID`.
- * Only such a pointer is bound, as an opaque handle that the library returns and takes back.
- */
 const isOpaquePointerAlias = (library: Library, type: TypeId | undefined): boolean =>
     type !== undefined && library.typeFor(type)?.kind === "alias" && isOpaquePointer(library, type);
 
-/**
- * Whether an alias declares a pointer type of its own, such as `Gst.ClockID`, rather than renaming another alias. The
- * bindings brand such a pointer with the alias's name, and calls check that name.
- */
 const declaresPointerType = (library: Library, alias: GirAlias): boolean => {
     const target = alias.target === undefined ? undefined : library.typeFor(alias.target);
 
@@ -40,10 +32,6 @@ const hasUnsupportedOpaquePointer = (
     transfer: ParameterTransfer,
 ): boolean => (isOpaquePointerAlias(library, type) ? transfer !== "none" : hasPrimitivePointer(library, type));
 
-/**
- * Whether a function JavaScript calls cannot take or return a pointer. Unlike a callback's, a function's
- * named handle may also change ownership in full: JavaScript then holds it until it passes it back to the library.
- */
 const hasUnsupportedFunctionPointer = (
     library: Library,
     type: TypeId | undefined,
@@ -53,11 +41,6 @@ const hasUnsupportedFunctionPointer = (
         ? transfer !== "none" && transfer !== "full"
         : hasPrimitivePointer(library, type);
 
-/**
- * Whether a position typed with a pointer alias, such as `CudaGst.context`, has a C type behind more pointers than the
- * alias, such as a `CUcontext *`. GIR gives that pointer no length, so C can read or write any number of handles
- * through it. A position whose C type is the untyped pointer itself, such as `gpointer`, is the handle.
- */
 const isOpaquePointerBehindPointers = (
     library: Library,
     type: TypeId | undefined,
@@ -73,7 +56,6 @@ const isOpaquePointerBehindPointers = (
     );
 };
 
-/** Whether a return value is a scalar behind a pointer, or a handle behind more pointers than its alias. */
 const hasUnsupportedReturnPointer = (library: Library, type: TypeId | undefined, cType: string | undefined): boolean =>
     isOpaquePointer(library, type)
         ? isOpaquePointerBehindPointers(library, type, cType)
@@ -85,11 +67,6 @@ const isPointerValueParameter = (library: Library, parameter: GirParameter): boo
     isScalarRef(library, parameter.type) &&
     /^(?:gpointer|gconstpointer)$/u.test(parameter.cType ?? "");
 
-/**
- * Whether a parameter is unbindable as a scalar. This includes a scalar behind more pointers than its direction
- * accounts for, such as a `const guchar *` input or a `gint **` output, and a handle behind more pointers than its
- * alias: GIR gives that pointer no length, so C can read or write any number of elements through it.
- */
 const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter): boolean => {
     if (isOpaquePointer(library, parameter.type)) {
         return parameter.direction !== "in" || isOpaquePointerBehindPointers(library, parameter.type, parameter.cType);
@@ -105,10 +82,6 @@ const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter
     return pointers !== expected;
 };
 
-/**
- * Whether a value that the bindings pass as one pointer, a string, record, object or list, has a C type behind more
- * pointers, such as a `const gchar **` or a `GstStructure **`, while GIR declares the value itself.
- */
 const isHandleBehindPointers = (library: Library, type: TypeId | undefined, cType: string | undefined): boolean => {
     if (cTypePointerDepth(cType) < 2) return false;
     const resolved = underlyingType(library, type);
@@ -119,7 +92,6 @@ const isHandleBehindPointers = (library: Library, type: TypeId | undefined, cTyp
     );
 };
 
-/** Whether an input parameter is a value the bindings pass as one pointer behind more pointers in C. */
 const hasUnsupportedInputIndirection = (library: Library, parameter: GirParameter): boolean =>
     parameter.direction === "in" && isHandleBehindPointers(library, parameter.type, parameter.cType);
 

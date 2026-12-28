@@ -165,13 +165,11 @@ const dedupeCallables = (callables: GirFunction[]): GirFunction[] =>
         (callable) => callable.cIdentifier,
     );
 
-/** The C identifier of a callable of the module's own namespace that the module binds, and so declares and calls. */
 const getEmittableCIdentifier = (context: ModuleContext, callable: GirFunction): string | undefined =>
     isEmittableCallable(context, callable) && getSharedLibrary(context.namespace) !== undefined
         ? callable.cIdentifier
         : undefined;
 
-/** Appends the bindings of the callables, whose methods become promises when `scope` pairs them with their finish. */
 const generateBindings = (context: ModuleContext, callables: Callables, scope?: InstanceScope): void => {
     const constructors = new Set(callables.constructors);
     const statics = [...callables.constructors, ...callables.functions];
@@ -465,7 +463,6 @@ const indexMethodsByName = (methods: GirFunction[]): Map<string, GirFunction> =>
     return map;
 };
 
-/** Whether GTKX can call a callable, whatever the records and handles it takes. */
 const isBindableCallable = (context: ModuleContext, callable: GirFunction): boolean =>
     callable.introspectable &&
     callable.shadowedBy === undefined &&

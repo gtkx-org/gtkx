@@ -4,7 +4,6 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 
 type PresentedDialogs = Map<string, Adw.Dialog>;
 
-/** Records a dialog that opened above the others, and returns a function that forgets it. */
 type TrackDialog = (key: string, dialog: Adw.Dialog) => () => void;
 
 const raiseDialogs = (presented: PresentedDialogs, keys: readonly string[]): void => {
@@ -27,10 +26,6 @@ const raiseDialogs = (presented: PresentedDialogs, keys: readonly string[]): voi
     }
 };
 
-/**
- * Keeps the open dialogs stacked in the order of `keys`, since a dialog always opens above the others while a screen can
- * also be inserted beneath an open one or move to the top.
- */
 const useDialogOrder = (keys: readonly string[]): TrackDialog => {
     const presentedRef = useRef<PresentedDialogs>(new Map());
     const keysRef = useLatestRef(keys);

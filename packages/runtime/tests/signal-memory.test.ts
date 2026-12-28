@@ -2,7 +2,6 @@ import * as Gio from "@gtkx/gi/gio";
 import { expect, test } from "vitest";
 
 const CONNECTIONS = 2000;
-/** Collections in a row that must free nothing before the heap counts as settled. */
 const IDLE_ROUNDS = 5;
 
 const measureHeap = async (): Promise<number> => {

@@ -1,12 +1,5 @@
 const loadedLocations = new Map<string, string>();
 
-/**
- * Records where the namespaces of the generated bindings were loaded from. Each GType has one wrapper class, so a
- * second copy of a namespace would replace the classes of the first; it fails here instead, before it registers any.
- * @param meta The `import.meta` of the generated bindings' bootstrap module.
- * @param namespaces Subpaths of `@gtkx/gi` that the bindings hold, such as `gobject`.
- * @throws If another copy of one of the namespaces was already loaded in this process.
- */
 function registerGeneratedBindings(meta: ImportMeta, namespaces: readonly string[]): void {
     for (const namespace of namespaces) {
         const loaded = loadedLocations.get(namespace);

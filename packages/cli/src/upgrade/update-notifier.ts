@@ -11,9 +11,6 @@ import packageManifest from "../../package.json" with { type: "json" };
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CHECK_STAMP = "update-check";
 
-/**
- * Records a registry query for today, or returns `false` when one was made within the last day.
- */
 const claimDailyCheck = (): boolean => {
     const directory = stateRoot();
     mkdirSync(directory, { recursive: true });
@@ -46,11 +43,6 @@ const findNewerRelease = async (root: string, signal: AbortSignal): Promise<stri
     return gt(version, packageManifest.version) ? version : null;
 };
 
-/**
- * Names the release `gtkx upgrade` would move the project at `root` to when it is newer than this CLI. The registry
- * is asked through the project's package manager at most once a day. Nothing is printed in CI, without an
- * interactive terminal, or when the query fails or `signal` aborts it first.
- */
 const notifyNewerRelease = async (root: string, signal: AbortSignal): Promise<void> => {
     const version = await findNewerRelease(root, signal).catch(() => null);
 

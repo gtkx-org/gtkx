@@ -128,20 +128,12 @@ import {
     validateContentMix,
 } from "./text.js";
 
-/** A container React passes to the host config: that of a portal, or a render root. */
 type HostContainer = Container | RenderRoot;
 
-/** Whether the parent of an instance configures an object it owns with it, and whether that parent refuses text. */
 type HostContext = { isParentOwned: boolean; refusesText: boolean };
 
-/**
- * The translation between host instances and the objects they create, which the renderer gives React DevTools as
- * `rendererConfig` in development so a development tool can highlight and pick widgets.
- */
 type InspectionConfig = {
-    /** The widget a host instance created, or the nearest widgets below it when it created none. */
     getWidgetsForInstance: (instance: AnyNode) => Gtk.Widget[];
-    /** The host instance the renderer keeps for an object, or `null` when it keeps none. */
     getInstanceForObject: (object: GObject.Object) => AnyNode | null;
 };
 
@@ -432,10 +424,6 @@ function createPriorityTracker(): PriorityTracker {
     };
 }
 
-/**
- * Commits an update inside a `<ViewTransition>` at once, as React DOM does in a browser without view transitions, and
- * returns `null` to say that no transition is running.
- */
 function commitWithoutAnimating(
     _suspendedState: unknown,
     _container: HostContainer,
@@ -464,16 +452,8 @@ const restoreAfterEvent = (): void => {
     settleHistory();
 };
 
-/**
- * Whether React is mutating the tree for a commit. A ref that an insertion effect writes, such as one from
- * `useLatestRef`, can still hold the previous render's value then, while an effect event already runs the new one.
- */
 const isMutatingTree = (): boolean => treeMutation.isRunning;
 
-/**
- * Runs `fn`, which calls an application's handler, as an event: React commits the updates it schedules in a microtask
- * rather than in a later scheduler task.
- */
 const dispatchEvent: Dispatch = (fn) => {
     const result = priority.withDiscrete(fn);
 
@@ -488,7 +468,6 @@ const dispatchEvent: Dispatch = (fn) => {
 const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
 const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
 
-/** The signals that a removed element still makes its objects emit while a dialog around it closes. */
 const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
     "drag-cancel",
     "drag-end",
@@ -498,7 +477,6 @@ const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
     "unrealize",
 ]);
 
-/** The signals that end the work `object` is doing: a running application's shutdown, or the end of a drag. */
 const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
     if (object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote()) {
         return SHUTDOWN_SIGNALS;
@@ -541,7 +519,6 @@ const detachSubtree = (instance: AnyNode): void => {
     }
 };
 
-/** `node` and the nodes React removes with it. */
 const removedNodes = (node: AnyNode): AnyNode[] => [
     node,
     ...(node.kind === ELEMENT_KIND ? removedChildren(node) : childNodes(node)).flatMap(removedNodes),
@@ -549,7 +526,6 @@ const removedNodes = (node: AnyNode): AnyNode[] => [
 
 const isElement = (node: AnyNode): node is ElementNode => node.kind === ELEMENT_KIND;
 
-/** The signal target of `node`, if it has one. */
 const signalTargets = (node: AnyNode): SignalTarget[] => {
     if (node.kind === ELEMENT_KIND) {
         return [node];
@@ -558,16 +534,6 @@ const signalTargets = (node: AnyNode): SignalTarget[] => {
     return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted)] : [];
 };
 
-/**
- * Takes the model from `object` if it is a widget that shows a list model. Such a widget follows its model until it is
- * finalized, and garbage collection can end the widget the model belongs to, such as the stack whose pages it lists,
- * first.
- *
- * TODO: libadwaita 1.9 announces the removal of each page of a tab view, navigation view or toggle group it disposes
- * while the model still counts the pages, and GTK 4.22 does so for a notebook, which crashes a list of them. Remove
- * once releases of both that GTKX requires drop the pages first, as `GtkStack` does.
- * https://github.com/gtkx-org/gtkx/issues/2658
- */
 const releaseListModel = (object: GObject.Object): void => {
     if (
         object instanceof Gtk.ListView ||
@@ -580,14 +546,6 @@ const releaseListModel = (object: GObject.Object): void => {
     }
 };
 
-/**
- * Takes the factory from `object` if it is a column of a column view, and forgets its element, whose props hold the
- * factory too. The factory holds what its cells render, such as the items of the list.
- *
- * TODO: GTK 4.22 never frees the column that gets the focus when the focused one is removed. Remove once a GTK release
- * frees it and GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/2750
- */
 const releaseColumn = (object: GObject.Object): void => {
     if (object instanceof Gtk.ColumnViewColumn) {
         object.setFactory(null);
@@ -595,35 +553,15 @@ const releaseColumn = (object: GObject.Object): void => {
     }
 };
 
-/**
- * Takes the stack from `object` if it is an inline view switcher, which then drops its tabs. A switcher that keeps its
- * stack builds its tabs again whenever a page of the stack goes.
- *
- * TODO: libadwaita 1.9 never frees the child of a toggle, which is the label and icon of a tab of the switcher, so a
- * behavior of the switcher takes it from the tabs that go. Remove once a libadwaita release frees it and GTKX requires
- * it.
- * https://github.com/gtkx-org/gtkx/issues/2771
- */
 const releaseTabs = (object: GObject.Object): void => {
     if (object instanceof Adw.InlineViewSwitcher) {
         object.setStack(null);
     }
 };
 
-/**
- * The signal targets that go away with `node`: those of the elements React removes and of the objects these own. An
- * object that belongs to an element which stays is left out, as it stays too.
- */
 const discardedTargets = (node: AnyNode): SignalTarget[] =>
     node.kind === ELEMENT_KIND ? removedNodes(node).flatMap(signalTargets) : childNodes(node).flatMap(discardedTargets);
 
-/**
- * Takes `child` apart and out of its parent with `detach`. The handlers of `nodes`, the nodes it removes, do not hear
- * GTKX take the tabs of view switchers, and stay connected while GTK unparents their widgets, so `onUnmap` and
- * `onUnrealize` run, and so do the `onUnbind` and `onTeardown` of the rows of lists. The lists among them then lose
- * their models and the columns their factories, which only the item factories of rows that are still there hear, the
- * menus their entries, and the handlers are disconnected, or for a window once it is destroyed.
- */
 const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void): void => {
     const removed = nodes.flatMap(signalTargets);
     const discarded = discardedTargets(child);
@@ -664,11 +602,6 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
     }
 };
 
-/**
- * Removes `child` as {@link takeOut} says, once the focus has left it, which its handlers do not hear. A dialog that
- * fades out and the elements removed with it stay in place until it has closed, and their handlers then hear only the
- * signals of the removal.
- */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const nodes = removedNodes(child);
     const removed = nodes.flatMap(signalTargets);
@@ -693,12 +626,6 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
     }
 };
 
-/**
- * Commits the instances React commits for the first time by inserting `node`, children first: each element, lazy
- * node and parent-owned node queues the work the end of the commit does for it, and each element has its slots checked
- * in development. An element React committed before, and the instances below it, are left alone. Returns the elements
- * it commits.
- */
 const commitInserted = (node: AnyNode): ElementNode[] => {
     if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
         return [];
@@ -724,11 +651,6 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
     return inserted;
 };
 
-/**
- * Commits the instances React inserts with `child`, then places it with `attach`, holding the signals of the inserted
- * widgets as {@link whileInserting} says, and keeping an error for the instance it is about as
- * {@link keepPlacementError} says.
- */
 const insertSubtree = (child: AnyNode, attach: () => void): void => {
     const place = isMounting(child)
         ? () => {
@@ -777,7 +699,6 @@ const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Pro
     }
 };
 
-/** The object React renders into through `container`, or `null` at the top level. */
 const getContainerObject = (container: HostContainer): GObject.Object | null => {
     const target = container instanceof RenderRoot ? container.container : container;
 
@@ -833,7 +754,6 @@ const adoptContainer = (container: GObject.Object): ElementNode => {
 const getOrCreateContainerNode = (container: GObject.Object): ElementNode =>
     elementNodes.getOrInsertComputed(container, adoptContainer);
 
-/** Whether a boundary hides the child of `object` that is given `name`, which `object` may not hold meanwhile. */
 const hidesChildNamed = (object: GObject.Object, name: unknown): boolean =>
     elementNodes
         .get(object)
@@ -846,7 +766,6 @@ const routedObject = (node: PropNode | undefined): GObject.Object | null => {
     return child === undefined ? null : nodeObject(child);
 };
 
-/** The names of the props whose value is not an empty node, the props routed to children included. */
 const givenPropNames = (props: Props): string[] => [
     ...Object.keys(props).filter((name) => !isEmptyNode(props[name])),
     ...routedPropElements(props).map((element) => element.props.propName),
@@ -870,7 +789,6 @@ const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
     return objects;
 };
 
-/** Whether an element of `type`, whose surroundings `context` describes, takes text children. */
 const takesText = (context: HostContext, type: string): boolean =>
     type !== Prop && !context.isParentOwned && canAcceptText(typeInfoFor(type).contentKind);
 

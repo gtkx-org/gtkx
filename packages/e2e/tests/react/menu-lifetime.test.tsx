@@ -204,7 +204,6 @@ const openEntries = async (names: string[]): Promise<void> => {
     }
 };
 
-/** Runs `change`, which takes the menu entry or submenu of `find` out of its menu, and waits until it is released. */
 const changeMenu = async (find: () => Gtk.Widget, change: () => Promise<void>): Promise<void> => {
     const witness = finalizationWitness(find());
     await change();
@@ -224,7 +223,6 @@ const requireColumnsMenu = (): Gtk.Widget => {
     return menu;
 };
 
-/** Points at "Plan" and moves on to the entry after it with the keyboard. */
 const moveToDone = async (): Promise<void> => {
     await userEvent.hover(requireEntry("Plan"));
     await waitFor(() => {
@@ -385,7 +383,6 @@ describe("a menu whose submenus share a label", () => {
     const MAIN: Items[number] = { label: "main", submenu: [{ label: "Backlog" }] };
     const HOME: Items[number] = { label: "Home", section: [{ label: "Columns", submenu: [{ label: "Kitchen" }] }] };
 
-    /** Runs `run` and returns what it logs, without the warning GTK logs whenever it builds such a menu. */
     const collectOtherCriticals = async (run: () => Promise<void>): Promise<string[]> => {
         const criticals = await collectCriticals(run);
 

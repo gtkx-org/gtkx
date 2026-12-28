@@ -137,11 +137,6 @@ const createRoot = (container: Container = rootElement, options: RootOptions = {
     };
 };
 
-/**
- * Registers a listener that {@link quit} calls before it unmounts the render roots.
- *
- * @returns A function that removes the listener.
- */
 const onQuit = (listener: () => void): (() => void) => {
     quitListeners.add(listener);
 
@@ -232,10 +227,6 @@ const flushSync = <R>(fn: () => R): R => {
     }
 };
 
-/**
- * Runs `fn`, then commits the updates it scheduled before returning, as {@link flushSync} does, but leaves the handlers
- * the commit holds to the microtask that runs those of every other commit, where an error one throws stays uncaught.
- */
 const commitSync = (fn: () => void): void => {
     reconciler.flushSyncFromReconciler(fn);
 };

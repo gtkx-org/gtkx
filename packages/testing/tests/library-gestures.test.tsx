@@ -74,7 +74,6 @@ const TabbedPages = ({ onClosePage, onSetupMenu }: TabbedPagesProps) => {
     );
 };
 
-/** The icon inside an entry, which GTK does not expose as an accessible object. */
 const getIcon = (entry: Gtk.Widget): Gtk.Widget => {
     const icon = entry.getLastChild();
 

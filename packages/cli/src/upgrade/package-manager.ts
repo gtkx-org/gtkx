@@ -41,9 +41,6 @@ const majorVersion = async (packageManager: PackageManager, root: string): Promi
         ? (await execFileAsync("yarn", ["--version"], { cwd: root, encoding: "utf8" })).stdout.trim().split(".")[0]
         : undefined);
 
-/**
- * Detects the package manager that installs the workspace at `root` from its `packageManager` field or lockfile.
- */
 const detectInstaller = async (root: string): Promise<Installer> => {
     const detected = await detectPackageManager(root, { ignoreArgv: true });
 
@@ -70,10 +67,6 @@ const detectInstaller = async (root: string): Promise<Installer> => {
     };
 };
 
-/**
- * Reads the releases of the GTKX packages in `names`, and of the CLI, whose releases a project follows, from the
- * registry. Aborting `signal` stops the queries.
- */
 const readGtkxReleases = async (
     installer: Installer,
     names: string[],
@@ -90,11 +83,6 @@ const readRequiredPeers = async (installer: Installer, spec: string): Promise<Re
     );
 };
 
-/**
- * Reads the peer dependencies that the project must list itself for `version` of the GTKX packages in `names`, and of
- * the GTKX packages those require in turn, keyed by the package that requires them. npm and pnpm install peers on
- * their own, so only Yarn has any.
- */
 const readUninstalledPeers = async (
     installer: Installer,
     names: string[],
@@ -120,9 +108,6 @@ const readUninstalledPeers = async (
     return peers;
 };
 
-/**
- * The npm dist-tag a GTKX release is published under: its prerelease identifier, such as `beta`, or `latest`.
- */
 const getDistTag = (version: string): string => {
     const identifier = prerelease(version)?.[0];
 
@@ -133,17 +118,9 @@ const getDistTag = (version: string): string => {
     return typeof identifier === "string" ? identifier : "next";
 };
 
-/**
- * The newest release that the dist-tag selects for any of the packages, which move to it one at a time while it is
- * being published.
- */
 const findTaggedRelease = (releases: PackageReleases[], tag: string): string | undefined =>
     rsort(releases.flatMap(({ distTags }) => distTags[tag] ?? []))[0];
 
-/**
- * The newest release a project on `currentVersion` follows: the newest on its own dist-tag, or the `latest`
- * release once that one is newer, so that a prerelease moves on to the stable release superseding it.
- */
 const newestFollowedRelease = (releases: PackageReleases[], currentVersion: string): string => {
     const tag = getDistTag(currentVersion);
     const newest = findTaggedRelease(releases, tag);
@@ -180,11 +157,6 @@ const requestedRelease = (releases: PackageReleases[], requested: string): strin
     return tagged;
 };
 
-/**
- * Resolves the release an upgrade moves to: `requested` when it is a published version or a dist-tag,
- * otherwise the newest release that `currentVersion` follows. Throws when the registry lacks that release of one of
- * the packages.
- */
 const resolveTargetVersion = (
     releases: PackageReleases[],
     requested: string | undefined,
@@ -203,11 +175,6 @@ const isGtkxLockEntry = (path: string): boolean =>
     path.includes(NODE_MODULES_SEGMENT) &&
     isGtkxPackage(path.slice(path.lastIndexOf(NODE_MODULES_SEGMENT) + NODE_MODULES_SEGMENT.length));
 
-/**
- * Drops the GTKX packages from npm's lockfile so that npm resolves them afresh and keeps every other locked
- * dependency. GTKX packages depend on the exact release of each other, so npm would otherwise fail with
- * ERESOLVE, checking the new releases against the locked ones.
- */
 const releaseNpmLocks = (root: string): void => {
     const file = join(root, NPM_LOCKFILE);
 
@@ -231,16 +198,10 @@ const commandOptions = (installer: Installer) => ({
     corepack: false,
 });
 
-/**
- * Installs the versions that the workspace's lockfile selects.
- */
 const installLockedWorkspace = async (installer: Installer): Promise<void> => {
     await installDependencies(commandOptions(installer));
 };
 
-/**
- * Installs the workspace with its package manager after its GTKX versions changed.
- */
 const installWorkspace = async (installer: Installer): Promise<void> => {
     if (installer.name === "npm") {
         releaseNpmLocks(installer.root);
@@ -249,10 +210,6 @@ const installWorkspace = async (installer: Installer): Promise<void> => {
     await installLockedWorkspace(installer);
 };
 
-/**
- * Deduplicates the installed workspace where the package manager has a separate step for it; Yarn 1
- * deduplicates during install.
- */
 const dedupeWorkspace = async (installer: Installer): Promise<void> => {
     if (!installer.isYarnClassic) {
         await dedupeDependencies(commandOptions(installer));

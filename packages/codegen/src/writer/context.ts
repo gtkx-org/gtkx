@@ -12,7 +12,6 @@ type GeneratedClass = {
     glibTypeName: string;
 };
 
-/** What analysis of the library's types needs of a module's context. */
 type LibraryContext = Pick<ModuleContext, "library">;
 
 type BootstrapCallOptions = {
@@ -49,7 +48,6 @@ class ModuleContext {
         this.library = library;
     }
 
-    /** How the documentation of the module's namespace renders the links it holds. */
     get docLinks(): DocLinks {
         return docLinksFor(this.library, this.namespace);
     }

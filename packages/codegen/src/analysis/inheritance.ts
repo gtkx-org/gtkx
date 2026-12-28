@@ -355,7 +355,6 @@ const recordInheritedPropertyType = (
     });
 };
 
-/** A subclass's property without a getter of its own is read by the getter of the property it redeclares. */
 const redeclaredReadType = (
     jsName: string,
     inherited: DeclaredReadType | undefined,
@@ -482,7 +481,6 @@ const collectInheritedMethods = (context: ModuleContext, klass: GirClass): Inher
     return accumulator;
 };
 
-/** Whether an interface method may replace a method of the same name a class inherits, as GJS lets it. */
 const canTakeInheritedName = (method: GirFunction): boolean =>
     method.cIdentifier === undefined || !IMPLEMENTER_METHOD_OVERRIDES.has(method.cIdentifier);
 

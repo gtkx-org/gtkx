@@ -10,7 +10,6 @@ import { now } from "../timers.js";
 import { usageError } from "../usage-error.js";
 import type { Point } from "./pointer-sequence.js";
 
-/** A mouse added to the compositor GTK draws on, whose input reaches the app as a user's does, and its pressed button. */
 type DisplayPointer = { client: WaylandClient; seat: number; device: number; pressed: number | null };
 
 const POINTER_MANAGER_INTERFACE = "zwlr_virtual_pointer_manager_v1";
@@ -29,15 +28,12 @@ const SUBPIXELS = 256;
 const VERTICAL_AXIS = 0;
 const HORIZONTAL_AXIS = 1;
 const WHEEL_SOURCE = 0;
-/** The length of a wheel notch in the compositor's scroll units, as libinput reports it. */
 const NOTCH_LENGTH = 15;
-/** The Linux input codes of the first mouse buttons, by GDK's number of the button. */
 const BUTTON_CODES: Record<number, number> = {
     [Gdk.BUTTON_PRIMARY]: 0x110,
     [Gdk.BUTTON_SECONDARY]: 0x111,
     [Gdk.BUTTON_MIDDLE]: 0x112,
 };
-/** What GDK takes from the code of each further button, such as the back button, to number it from 8 on. */
 const FURTHER_BUTTONS = 0x10b;
 const NO_HEADLESS_DISPLAY =
     "userEvent.drop and userEvent.dragAndDrop move a real pointer, which needs the headless display that " +
@@ -60,10 +56,8 @@ const compositorSocketPath = (): string => {
     return isAbsolute(name) ? name : join(process.env.XDG_RUNTIME_DIR ?? "", name);
 };
 
-/** Whether GTK draws on a compositor that has no input devices of its own, so that a pointer added to it is no user's. */
 const isHeadlessDisplay = (): boolean => process.env.WLR_BACKENDS === "headless";
 
-/** Adds a pointer to the headless display for one helper, which removes it with `closeDisplayPointer`. */
 const openDisplayPointer = async (): Promise<DisplayPointer> => {
     const client = await connectWayland(compositorSocketPath(), () => Promise.resolve(noHeadlessDisplay()));
 
@@ -91,7 +85,6 @@ const getPointerDevice = (display: Gdk.Display): Gdk.Device => {
     return device;
 };
 
-/** The area of the display that absolute pointer positions span: the bounds of its monitors. */
 const getLayout = (display: Gdk.Display): Gdk.Rectangle => {
     const monitors = display.getMonitors();
     let layout = new Gdk.Rectangle();
@@ -113,7 +106,6 @@ const isOnDisplay = (display: Gdk.Display, { x, y }: Point): boolean => {
     return x >= layout.x && y >= layout.y && x < layout.x + layout.width && y < layout.y + layout.height;
 };
 
-/** The point of the display nearest to one that may be off it. */
 const clampToDisplay = (display: Gdk.Display, { x, y }: Point): Point => {
     const layout = getLayout(display);
 
@@ -123,10 +115,6 @@ const clampToDisplay = (display: Gdk.Display, { x, y }: Point): Point => {
     };
 };
 
-/**
- * Waits until GTK has handled the input sent so far, and the compositor the requests GTK sent in reply, such as a
- * drop target's status.
- */
 const settle = async (pointer: DisplayPointer, display: Gdk.Display): Promise<void> => {
     await pointer.client.roundtrip();
     display.sync();
@@ -136,7 +124,6 @@ const settle = async (pointer: DisplayPointer, display: Gdk.Display): Promise<vo
 
 const timestamp = (): number => Math.trunc(now());
 
-/** Moves the pointer to a point of the display, which GTK receives in Wayland's precision of 1/256 pixel. */
 const moveTo = async (pointer: DisplayPointer, display: Gdk.Display, at: Point): Promise<void> => {
     if (!isOnDisplay(display, at)) {
         throw usageError(new Error(UNREACHABLE));
@@ -164,7 +151,6 @@ const sendButton = (pointer: DisplayPointer, button: number, isPressed: boolean)
     pointer.client.request(pointer.device, FRAME, []);
 };
 
-/** Presses or releases a button, the primary one by default, where the pointer is. */
 const setButton = async (
     pointer: DisplayPointer,
     display: Gdk.Display,
@@ -175,10 +161,6 @@ const setButton = async (
     await settle(pointer, display);
 };
 
-/**
- * Clicks a button where the pointer is, as often as given. The presses are sent at once, so GTK counts them as one
- * multiple click however slowly the machine runs.
- */
 const clickButton = async (
     pointer: DisplayPointer,
     display: Gdk.Display,
@@ -193,10 +175,8 @@ const clickButton = async (
     await settle(pointer, display);
 };
 
-/** The unsigned word with the bits of a signed integer, as a request encodes it. */
 const toWireInteger = (value: number): number => value >>> 0;
 
-/** Turns the wheel by whole notches where the pointer is. */
 const turnWheel = async (pointer: DisplayPointer, display: Gdk.Display, notches: Point): Promise<void> => {
     pointer.client.request(pointer.device, AXIS_SOURCE, [WHEEL_SOURCE]);
 
@@ -224,17 +204,12 @@ const nativeWidgetFor = (surface: Gdk.Surface): (Gtk.Native & Gtk.Widget) | null
     return native instanceof Gtk.Widget ? native : null;
 };
 
-/** The area of the monitor a surface is on. */
 const getMonitorArea = (surface: Gdk.Surface): Gdk.Rectangle => {
     const display = surface.getDisplay();
 
     return display.getMonitorAtSurface(surface)?.getGeometry() ?? getLayout(display);
 };
 
-/**
- * Where the top-left corner of a toplevel probably is on the display: where Sway places a floating window, its
- * geometry, no larger than the display, centered on its monitor.
- */
 const estimateOrigin = (toplevel: Gdk.Surface): Point => {
     const monitor = getMonitorArea(toplevel);
     const layout = getLayout(toplevel.getDisplay());
@@ -251,7 +226,6 @@ const estimateOrigin = (toplevel: Gdk.Surface): Point => {
 
 type SurfacePoint = { surface: Gdk.Surface; point: Point };
 
-/** A point of a surface in the coordinates of its toplevel, by where GDK placed each popup in its parent. */
 const toToplevelPoint = ({ surface, point }: SurfacePoint): SurfacePoint => {
     const parent = surface instanceof Gdk.Popup ? surface.getParent() : null;
 
@@ -267,7 +241,6 @@ const toToplevelPoint = ({ surface, point }: SurfacePoint): SurfacePoint => {
 
 const toSubpixel = (value: number): number => Math.round(value * SUBPIXELS) / SUBPIXELS;
 
-/** The surface a widget draws on, and a point of the widget in that surface's coordinates. */
 const toSurfacePoint = (widget: Gtk.Widget, point: Point): SurfacePoint => {
     const native = widget.getNative();
     const surface = native?.getSurface() ?? null;
@@ -282,7 +255,6 @@ const toSurfacePoint = (widget: Gtk.Widget, point: Point): SurfacePoint => {
     return { surface, point: { x: inNative.x + shadowX, y: inNative.y + shadowY } };
 };
 
-/** Whether GTK picks the widget, or a widget inside it, at the point: nothing of its window covers it. */
 const isPointerTarget = (widget: Gtk.Widget, point: Point): boolean => {
     const native = widget.getNative();
 
@@ -296,7 +268,6 @@ const isPointerTarget = (widget: Gtk.Widget, point: Point): boolean => {
     return picked !== null && (picked === widget || picked.isAncestor(widget));
 };
 
-/** The widget GTK picks under the display's pointer, or null when the pointer is over no window of the app. */
 const pickUnderPointer = (display: Gdk.Display): Gtk.Widget | null => {
     const [surface, x, y] = getPointerDevice(display).getSurfaceAtPosition();
     const native = surface === null ? null : nativeWidgetFor(surface);
@@ -305,7 +276,6 @@ const pickUnderPointer = (display: Gdk.Display): Gtk.Widget | null => {
     return native?.pick(x - shadowX, y - shadowY, Gtk.PickFlags.DEFAULT) ?? null;
 };
 
-/** The compositor's handles for the windows on the display, by title. */
 const listWindowHandles = async ({ client }: DisplayPointer): Promise<Map<string, number>> => {
     const handles: Map<string, number> = new Map();
 
@@ -328,10 +298,6 @@ const listWindowHandles = async ({ client }: DisplayPointer): Promise<Map<string
     return handles;
 };
 
-/**
- * Raises a window over the others and activates it, as a task bar does. The compositor tells windows apart only by
- * title, so the window's surface has a unique one while its handle is looked up.
- */
 const raise = async (pointer: DisplayPointer, toplevel: Gdk.Toplevel): Promise<void> => {
     const { title } = toplevel;
     const uniqueTitle = randomUUID();
@@ -347,7 +313,6 @@ const raise = async (pointer: DisplayPointer, toplevel: Gdk.Toplevel): Promise<v
 
 const isOnPoint = (reported: number, expected: number): boolean => Math.abs(reported - expected) < 0.5 / SUBPIXELS;
 
-/** Where a point of a widget probably is on the display, before the pointer has gone there. */
 const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
     const target = toToplevelPoint(toSurfacePoint(widget, point));
     const origin = estimateOrigin(target.surface);
@@ -355,14 +320,11 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
     return { x: origin.x + target.point.x, y: origin.y + target.point.y };
 };
 
-/** Whether the pointer can go to a point of the widget: GTK picks the widget there, and it is on the display. */
 const isReachable = (widget: Gtk.Widget, point: Point): boolean =>
     isPointerTarget(widget, point) && isOnDisplay(widget.getDisplay(), estimateDisplayPoint(widget, point));
 
-/** Where a point of a widget is: on its surface, in the nearest point Wayland can express, and probably on the display. */
 type Aim = SurfacePoint & { estimate: Point };
 
-/** Aims at a point of a widget where it is now. Rejects when a pointer there would land on another widget. */
 const getAim = (widget: Gtk.Widget, point: Point): Aim => {
     if (!isPointerTarget(widget, point)) {
         throw usageError(new Error(NOT_POINTER_TARGET));
@@ -377,10 +339,6 @@ const getAim = (widget: Gtk.Widget, point: Point): Aim => {
     };
 };
 
-/**
- * Where the aim is on the display while the pointer rests at a point of it: as far from the pointer as GDK reports, or
- * null when the pointer is not over the aim's window. A pressed pointer stays over the window that took the press.
- */
 const locateAim = (display: Gdk.Display, at: Point, aim: Aim): Point | null => {
     const [surface, x, y] = getPointerDevice(display).getSurfaceAtPosition();
     const landed = surface === null ? null : toToplevelPoint({ surface, point: { x, y } });
@@ -391,24 +349,8 @@ const locateAim = (display: Gdk.Display, at: Point, aim: Aim): Point | null => {
         : null;
 };
 
-/**
- * The most moves it takes to reach a point of a window that grew behind another one: to where the point probably is and
- * to the middle of the monitor, to both again once the window is raised, and to where GDK's report puts the point.
- */
 const REACH_MOVES = 5;
 
-/**
- * Moves the pointer onto a point of a widget and returns where that is on the display. The pointer lands on the
- * nearest point of the widget's surface that Wayland's 1/256 pixel can express: GTK receives the point exactly when
- * Wayland can express it and within 1/512 pixel otherwise, before its single-precision transforms round it into the
- * widget's coordinates. It goes where the point probably is, and then where GDK's report of the surface and point it
- * landed on puts it, which any surface of the widget's window does, as its popovers and the window share a toplevel.
- * While it misses the window, as when the window grew after Sway placed it, it goes in turn to the middle of the
- * monitor, which a window that grew still covers, and to where the point probably is. When it lands on another window
- * of the app, it raises the widget's window. While a drag is in progress, GDK reports where the drag is. Rejects when
- * the pointer has not landed on the point after `actionabilityTimeout` and at least `REACH_MOVES` moves, as each move
- * waits for a frame, which takes long on a slow machine.
- */
 const reach = async (pointer: DisplayPointer, aim: Aim): Promise<Point> => {
     const { surface: goalSurface, point: goal, estimate } = aim;
     const display = goalSurface.getDisplay();
@@ -441,7 +383,6 @@ const reach = async (pointer: DisplayPointer, aim: Aim): Promise<Point> => {
     }
 };
 
-/** The corners of the display, where the pointer leaves the app when no window covers one. */
 const getCorners = (display: Gdk.Display): Point[] => {
     const { x, y, width, height } = getLayout(display);
 
@@ -453,11 +394,6 @@ const getCorners = (display: Gdk.Display): Point[] => {
     ];
 };
 
-/**
- * Moves the pointer off the app's windows, to the first corner of the display no window covers, releases the button
- * there if it is still pressed, which ends a drag without a drop, and removes the pointer from the display, so that no
- * window that opens later finds it resting there.
- */
 const closeDisplayPointer = async (pointer: DisplayPointer, display: Gdk.Display): Promise<void> => {
     const device = getPointerDevice(display);
 

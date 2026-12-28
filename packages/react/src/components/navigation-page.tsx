@@ -44,5 +44,4 @@ const createNavigationPageComponent = (
         useNativeProps: process.env.NODE_ENV === "production" ? usePoppedHandler : usePoppedWarnings,
     });
 
-/** @internal */
 export { createNavigationPageComponent };

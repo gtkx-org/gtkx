@@ -181,7 +181,6 @@ const STYLUS_AXES: [StylusAxis, Gdk.AxisUse, Gdk.AxisFlags][] = [
     ["wheel", Gdk.AxisUse.WHEEL, Gdk.AxisFlags.WHEEL],
 ];
 
-/** A two-finger gesture, which a single pointer never begins. */
 type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
 const SWIPE_SECONDS = 0.1;
@@ -197,7 +196,6 @@ const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: numbe
     return isComputed ? { x: translated.x, y: translated.y } : { x, y };
 };
 
-/** Moves the pointer onto a point of the widget, or its center, then shows the tooltip there. */
 const hover = async (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<void> => {
     const { widget, at } = await locateTarget(target, options);
 
@@ -212,7 +210,6 @@ const hover = async (state: UserEventState, target: Gtk.Accessible, options: Poi
     );
 };
 
-/** Moves the pointer off the widget. */
 const unhover = async (state: UserEventState, target: Gtk.Accessible): Promise<void> => {
     const { widget, at } = await locateTarget(target);
 
@@ -221,11 +218,6 @@ const unhover = async (state: UserEventState, target: Gtk.Accessible): Promise<v
     });
 };
 
-/**
- * Runs `begin`, `update` with the change, then `end` on the two-finger gestures of the widget or its nearest ancestor
- * that has one, each in its own act scope. The gestures report a point of the target, or its center, as their bounding
- * box center.
- */
 const touch = async <T extends TouchGesture>(
     target: Gtk.Accessible,
     type: ControllerConstructor<T>,
@@ -267,7 +259,6 @@ const touch = async <T extends TouchGesture>(
     );
 };
 
-/** Rotates a widget's gestures. */
 const rotate = (
     target: Gtk.Accessible,
     angle: number,
@@ -283,7 +274,6 @@ const rotate = (
         options,
     );
 
-/** Zooms a widget's gestures. */
 const zoom = (target: Gtk.Accessible, scale: number, options?: PointerOptions): Promise<void> =>
     touch(
         target,
@@ -294,12 +284,6 @@ const zoom = (target: Gtk.Accessible, scale: number, options?: PointerOptions): 
         options,
     );
 
-/**
- * Presses the pointer on the widget, then runs `steps`, releases it and leaves it until the double-click time runs
- * out, once a gesture of the given type on the widget or an ancestor, or GTK's own handling of the widget as
- * `isHandledBy` tells, can receive it. GTK lays out what the handlers of the press and of each step changed before the
- * next step runs.
- */
 const runPointerSequence = (
     widget: Gtk.Widget,
     type: ControllerConstructor<Gtk.GestureSingle>,
@@ -334,7 +318,6 @@ const runPointerSequence = (
     );
 };
 
-/** Swipes a widget's gestures. */
 const swipe = async (
     state: UserEventState,
     target: Gtk.Accessible,
@@ -354,7 +337,6 @@ const swipe = async (
     ]);
 };
 
-/** Long-presses a widget. */
 const longPress = async (state: UserEventState, target: Gtk.Accessible, x?: number, y?: number): Promise<void> => {
     const { widget, at } = await locateTarget(target, { x, y });
     const sequence = createHeldSequence(state, widget, { point: { x: at.x ?? 0, y: at.y ?? 0 } });
@@ -387,7 +369,6 @@ const resolveDragUpdates = (dx: number, dy: number, options: DragOptions): DragO
     return updates;
 };
 
-/** Moves the pointer onto the point it was released at, or off the window when that is outside it. */
 const restAt = (state: UserEventState, native: Gtk.Native | null, point: DragOffset): void => {
     if (native instanceof Gtk.Widget && native.contains(point.x, point.y)) {
         approachPointer(state, native, point);
@@ -396,7 +377,6 @@ const restAt = (state: UserEventState, native: Gtk.Native | null, point: DragOff
     }
 };
 
-/** Whether a point of a pane is on its handle, which also takes the presses just beside it. */
 const isOnHandle = (paned: Gtk.Paned, point: DragOffset): boolean =>
     [...children(paned)].some((child) => {
         const { x, y } = pointInWidget(paned, point, child);
@@ -404,16 +384,11 @@ const isOnHandle = (paned: Gtk.Paned, point: DragOffset): boolean =>
         return getWidgetTypeName(child) === PANED_HANDLE_TYPE_NAME && child.contains(x, y);
     });
 
-/** Whether GTK's own drag gesture of the widget leaves a drag from the point alone, as GTK denies it at the press. */
 const isDraggedThrough = (widget: Gtk.Widget, point: DragOffset): boolean =>
     (widget instanceof Gtk.Label && !widget.getSelectable()) ||
     (widget instanceof Gtk.FlowBox && widget.getSelectionMode() !== Gtk.SelectionMode.MULTIPLE) ||
     (widget instanceof Gtk.Paned && !isOnHandle(widget, point));
 
-/**
- * Whether a press at the point of a widget reaches a drag gesture of a widget library that takes the drag from there,
- * such as one that selects text or moves a pane's handle. Its handlers read the event, so only a real one runs them.
- */
 const reachesLibraryDrag = (widget: Gtk.Widget, from: DragOffset, button: number): boolean => {
     const target = pressTargetFor(widget, from);
 
@@ -430,10 +405,6 @@ const reachesLibraryDrag = (widget: Gtk.Widget, from: DragOffset, button: number
     );
 };
 
-/**
- * Drags a widget with the headless display's pointer, whose events the drag gestures of a widget library can read, and
- * waits for the end of a drag and drop those begin, as a drag from selected text does.
- */
 const dragOnDisplay = async (
     state: UserEventState,
     widget: Gtk.Widget,
@@ -483,7 +454,6 @@ const dragOnDisplay = async (
     );
 };
 
-/** Drags a widget by an offset. */
 const drag = async (
     state: UserEventState,
     target: Gtk.Accessible,
@@ -527,7 +497,6 @@ const drag = async (
     );
 };
 
-/** The tool drawing a stroke, which has the axes some sample of the stroke gives. */
 const createStrokeTool = (samples: StylusSample[], options: StylusOptions): Gdk.DeviceTool => {
     let axes = 0;
 
@@ -540,7 +509,6 @@ const createStrokeTool = (samples: StylusSample[], options: StylusOptions): Gdk.
     return new Gdk.DeviceTool({ toolType: options.toolType ?? Gdk.DeviceToolType.PEN, axes });
 };
 
-/** Moves the tool's axes to a sample, as a tablet does: an axis the sample omits keeps its value. */
 const reportAxes = (sequence: PointerSequence, sample: StylusSample): void => {
     for (const [name, axis] of STYLUS_AXES) {
         const value = sample[name];
@@ -551,7 +519,6 @@ const reportAxes = (sequence: PointerSequence, sample: StylusSample): void => {
     }
 };
 
-/** Draws a stroke on a widget with a stylus. */
 const stylus = async (
     state: UserEventState,
     target: Gtk.Accessible,
@@ -624,11 +591,6 @@ const hasOwnContent = (source: Gtk.DragSource): boolean =>
     source.getContent() !== null ||
     GObject.signalHasHandlerPending(source, GObject.signalLookup("prepare", Gtk.DragSource), 0, false);
 
-/**
- * Offers the content from drag sources that provide none of their own, and returns what takes it back. Rejects when
- * the drag sources would have no content, when they provide their own, which a drag has instead, or when content
- * is given for a widget that has none.
- */
 const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefined): (() => void) => {
     const isProvided = sources.some(hasOwnContent);
 
@@ -663,16 +625,8 @@ const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefine
     };
 };
 
-/** How long GTK's drag sources ignore motion after the press, its `MIN_TIME_TO_DND`. */
 const DRAG_SOURCE_DELAY_MS = 100;
 
-/**
- * Holds the pressed pointer still until drag sources take a motion, which any other drag gesture would claim before
- * that, as the rubber band of a list does. Then moves it toward a point until it is just past GTK's drag threshold on
- * one axis, as GTK measures it, and back and forth by a pixel on each frame until one of the drag sources begins a
- * drag, or none of them holds the press because another gesture claimed it, such as that of a tab, which begins a drag
- * further on the way. Gives up after `asyncUtilTimeout`.
- */
 const beginDrag = async (dragging: DisplayDrag, toward: DragOffset): Promise<void> => {
     const { pointer, display, dragSources, at: from } = dragging;
     const threshold = Gtk.Settings.getForDisplay(display).gtkDndDragThreshold;
@@ -689,11 +643,6 @@ const beginDrag = async (dragging: DisplayDrag, toward: DragOffset): Promise<voi
     } while (!followBegunDrag(dragging) && dragSources.some((source) => source.isActive()) && now() < deadline);
 };
 
-/**
- * Drops content on a widget: the pointer presses at the drop point on the widget's surface, a press no widget
- * receives, a drag of the content begins there and the button is released at the same point, or where `whileOver`
- * moved the drag.
- */
 const drop = async (
     state: UserEventState,
     target: Gtk.Accessible,
@@ -748,10 +697,6 @@ const drop = async (
     });
 };
 
-/**
- * Drags content from one widget and drops it on another, and returns whether a drop target took the drop, as GDK
- * reports when the drop finishes, rather than refusing it.
- */
 const dragAndDrop = async (
     state: UserEventState,
     dragged: Gtk.Accessible,

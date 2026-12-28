@@ -16,19 +16,9 @@ const log: Logger = createLogger("react");
 
 const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "visible"]);
 
-/**
- * Whether a widget given `value` claims it: a widget has one parent, a layout manager lays out one widget, and an
- * application runs for as long as it has a window.
- */
 const isClaimedByWidget = (value: unknown): boolean =>
     value instanceof Gtk.Widget || value instanceof Gtk.LayoutManager || value instanceof Gtk.Application;
 
-/**
- * The props an object of `info`'s type is constructed with. A widget, layout manager or application waits for the
- * element's commit unless only construction takes it, so a render React abandons leaves it free for the render React
- * tries next. So does the `active` of a button with a `group`: GTK deselects the others of a group when a button becomes
- * active, not when an active one joins.
- */
 const constructInput = (info: TypeInfo, props: Props): Props =>
     pickBy(
         props,

@@ -17,7 +17,6 @@ const TextBackend = registerClass(
             const text = isDefault ? undefined : this.stored.get(key);
             const value = text === undefined ? null : GLib.Variant.parse(type, text);
 
-            // The result includes null only under future.v3NullableReturns or future.v3UseGlitter.
             return value as GLib.Variant;
         }
 

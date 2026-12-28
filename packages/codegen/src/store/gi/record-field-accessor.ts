@@ -56,50 +56,26 @@ type AdmittedField = {
 type AccessibleField = AdmittedField & {
     isSettable: boolean;
     isNullable: boolean;
-    /**
-     * The getter returns a read-only view: a record the field points to, which GTKX reads in place, in memory its
-     * library keeps. A record embedded by value is as writable as its owner.
-     */
     isReadonly: boolean;
-    /** The tag values under which the getter reads a union's member; under any other, it throws. */
     tagSelection: TagSelection | undefined;
 };
 
-/** The values of a union's tag that select one of its members. */
 type TagSelection = {
     tagName: string;
     tagType: TypeId;
     values: readonly string[];
 };
 
-/**
- * When a union's member that holds a pointer holds what its library put there: whichever member the union holds, or
- * only while the union's tag selects it.
- */
 type MemberSelection = "always" | TagSelection;
 
-/** The record or fundamental instance a field belongs to. */
 type FieldOwner = {
     fields: GirField[];
-    /** Whether every holder of an instance, and the library, shares it through a reference count. */
     isRefCounted: boolean;
-    /** The fields of a reference-counted owner that its library documents as the caller's to set. */
     writableFields: readonly string[];
-    /** The pointer fields the owner's JavaScript base class declares never `null`, such as an `Error`'s `message`. */
     nonNullFields: readonly string[];
-    /** Whether a call releases the owner, or fills it only when it succeeds, as a mapping is unmapped. */
     isCallState: boolean;
-    /**
-     * Whether the owner is the class struct of a class, whose fields a subclass sets in its `classInit`, as C sets
-     * `GstTagDemuxClass.min_start_size` in `class_init`, though GIR marks none writable.
-     */
     isClassStruct: boolean;
-    /** The field that tells which member of a union the owner is or belongs to. */
     tagField: string | undefined;
-    /**
-     * For a union, the members that hold a pointer and stay readable, by name, with when each is; `undefined` for any
-     * other owner. A union's member that holds a pointer and is not listed has no getter.
-     */
     readableMembers: ReadonlyMap<string, MemberSelection> | undefined;
 };
 
@@ -109,7 +85,6 @@ type RecordFieldEntry = {
     isWritable: boolean;
     doc: string | undefined;
     annotations: GirAnnotations;
-    /** When the getter throws: for a union's member that reads only while the tag selects it. */
     throws: string | undefined;
 };
 
@@ -219,11 +194,6 @@ const embeddedRecordType = (
 const isViewableRecord = (record: GirRecord): boolean =>
     !record.isVtable && !record.opaque && !record.disguised && record.fields.length > 0;
 
-/**
- * Whether a field embeds by value a record or union that holds pointers. Like GJS (`gi/boxed.cpp`), GTKX reads
- * such a field as a view into the parent's memory that keeps the parent alive. The field itself cannot be
- * assigned: copying the bytes would alias pointers the parent already owns.
- */
 const isEmbeddedPointerRecordField = (context: ModuleContext, field: GirField): boolean => {
     const type = embeddedRecordType(context, field);
 
@@ -256,18 +226,12 @@ const isPublicField = (context: ModuleContext, field: GirField): field is GirFie
 const isEmittableField = (context: ModuleContext, field: GirField): field is GirField & { type: TypeId } =>
     isPublicField(context, field) && isMarshalableField(context, field);
 
-/**
- * The runtime's internal field reader. Generated accessors take their offsets and descriptors from the GIR, so they
- * reach every field through it, including those of records whose layout holds pointers, which the public `read`
- * refuses.
- */
 const fieldReader = (context: ModuleContext): string => {
     context.addRuntimeInternalImport("readPointerField");
 
     return "readPointerField";
 };
 
-/** The runtime's internal field writer, the counterpart of {@link fieldReader}. */
 const fieldWriter = (context: ModuleContext): string => {
     context.addRuntimeInternalImport("writePointerField");
 
@@ -334,11 +298,6 @@ const isNullTerminatedArrayField = (context: ModuleContext, ref: TypeId): boolea
 const isAccessibleFieldType = (context: ModuleContext, ref: TypeId): boolean =>
     isAccessorEligibleType(context, ref) || isNullTerminatedArrayField(context, ref);
 
-/**
- * Whether a value holds an address: a pointer to a record, or to an object, interface or fundamental instance. GIR
- * does not say whether a record owns what such a field points to, nor whether its library releases or replaces it, so
- * no write through or into the field can keep ownership balanced, and GJS refuses such writes too.
- */
 const holdsAddress = (context: ModuleContext, ref: TypeId, isPointer: boolean): boolean => {
     const type = underlyingType(context.library, ref);
 
@@ -424,13 +383,11 @@ const collectCallStateRecords = (library: Library): ReadonlySet<GirRecord> => {
     return records;
 };
 
-/** The records a call releases, or fills only when it succeeds, as `Gst.Buffer.unmap` releases a `Gst.MapInfo`. */
 const callStateRecordsFor = (library: Library): ReadonlySet<GirRecord> =>
     callStateRecordsByLibrary.getOrInsertComputed(library, collectCallStateRecords);
 
 const unionTagsByNamespace: WeakMap<GirNamespace, ReadonlyMap<GirRecord, string>> = new WeakMap();
 
-/** The enum field a union starts with, when every member of the union starts with a field of the same enum. */
 const findUnionTag = (context: ModuleContext, union: GirRecord): GirField | undefined => {
     const [tag, ...members] = union.fields;
     const tagType = tag?.type === undefined ? undefined : context.library.typeFor(tag.type);
@@ -474,14 +431,12 @@ const collectUnionTags = (context: ModuleContext): ReadonlyMap<GirRecord, string
     return tags;
 };
 
-/** The field that tells which member of a union a record is, or belongs to as one of the union's members. */
 const unionTagFieldFor = (context: ModuleContext, record: GirRecord): string | undefined =>
     unionTagsByNamespace.getOrInsertComputed(context.namespace, () => collectUnionTags(context)).get(record);
 
 const embeddedFieldsFor = (context: ModuleContext, member: GirField): GirField[] =>
     embeddedRecordType(context, member)?.value.fields ?? [];
 
-/** Whether every member of a union begins with the fields of this one, which then holds whatever the union holds. */
 const isLeadingMember = (context: ModuleContext, member: GirField, members: GirField[]): boolean => {
     const leading = embeddedFieldsFor(context, member);
 
@@ -510,10 +465,6 @@ const tagValuesFor = (tagEnum: GirEnum, names: readonly string[]): string[] =>
         return member.value;
     });
 
-/**
- * The members of a tagged union that hold a pointer and stay readable: those every member begins with, and those
- * {@link unionMemberTags} ties to the tag values that select them. A union without a tag has none.
- */
 const readableMembersFor = (context: ModuleContext, union: GirRecord): ReadonlyMap<string, MemberSelection> => {
     const tag = findUnionTag(context, union);
     const tagType = tag?.type;
@@ -552,23 +503,11 @@ const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner
     readableMembers: record.isUnion ? readableMembersFor(context, record) : undefined,
 });
 
-/**
- * When a read of a field follows only what its library put there: always for a record's field, and for a union's
- * member that holds only values, which any bit pattern represents; for a union's member that holds a pointer, only as
- * {@link FieldOwner.readableMembers} lists, and never when it does not.
- */
 const memberSelectionFor = (context: ModuleContext, owner: FieldOwner, field: GirField): MemberSelection | undefined =>
     owner.readableMembers === undefined || holdsOnlyValues(context, field)
         ? "always"
         : owner.readableMembers.get(field.name);
 
-/**
- * Whether a field holds bookkeeping that the library relies on and a write could break: every field of a record a
- * call releases or fills only when it succeeds, such as a mapping, which that call reads back; the tag of a union and
- * of each of its members, which the union's free function trusts; every field of a reference-counted instance, which
- * all its holders share and whose count GIR does not locate among its fields, save those its library documents as the
- * caller's to set; and the count of an array or list the owner points to, such as `GstElementClass.numpadtemplates`.
- */
 const isBookkeepingField = (context: ModuleContext, owner: FieldOwner, field: GirField): boolean =>
     owner.isCallState ||
     field.name === owner.tagField ||
@@ -693,10 +632,6 @@ const renderRecordFieldAccessor = (
     return `${doc}${blocks.join("\n\n")}`;
 };
 
-/**
- * The name of a field's accessor when it reads a record the owner embeds by value, or an array of them, as views of
- * the owner's memory, which are read-only whenever the owner is.
- */
 const findEmbeddedRecordName = (
     context: ModuleContext,
     slot: RecordFieldSlot,
@@ -750,10 +685,6 @@ const isAccessorEligibleType = (context: ModuleContext, ref: TypeId): boolean =>
 const isInlineField = (context: ModuleContext, field: GirField): boolean =>
     field.type !== undefined && resolveInlineStructFields(context, field.type, field.cType) !== undefined;
 
-/**
- * Whether a field can hold `NULL`, which its accessors read and write as `null`. GIR records no nullability for fields,
- * so every field that holds a pointer can, save those the owner's JavaScript base class declares never `null`.
- */
 const isNullableField = (context: ModuleContext, owner: FieldOwner, field: GirField & { type: TypeId }): boolean =>
     !isScalarRef(context.library, field.type) &&
     !isInlineField(context, field) &&
@@ -1109,7 +1040,6 @@ const COUNT_CATEGORIES: Set<PrimitiveCategory | undefined> = new Set<PrimitiveCa
     "uint32",
 ]);
 
-/** The byte offset of the 32-bit field a record stores an array's element count in. */
 const arrayLengthOffset = (
     context: ModuleContext,
     arrayRef: Extract<GirType, { kind: "carray" }>,
@@ -1176,10 +1106,6 @@ const resolveStructArray = (context: ModuleContext, target: StructArrayTarget): 
     };
 };
 
-/**
- * An array of values that the record points to, with the element count another of its fields stores, such as a
- * `GObject.SignalQuery`'s `param_types`. It is only read, since the array may be memory its library keeps.
- */
 const resolveCountedArray = (context: ModuleContext, target: StructArrayTarget): CountedArrayResolution | undefined => {
     const { field, slot, siblingFields } = target;
     const type =
@@ -1362,7 +1288,6 @@ const renderCountedArrayAccessor = (context: ModuleContext, target: StructArrayT
     return renderBlock(`get ${jsName}(): ${readType}`, body);
 };
 
-/** Throws unless the union's tag, which lies at offset 0 as every member of a union does, selects the member. */
 const tagCheckStatement = (context: ModuleContext, jsName: string, selection: TagSelection): string => {
     const tagName = toCamelIdentifier(selection.tagName);
     const descriptor = context.hoistDescriptor(

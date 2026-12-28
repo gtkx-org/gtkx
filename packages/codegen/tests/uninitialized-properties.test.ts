@@ -12,7 +12,6 @@ const girPath = resolveGirPath(undefined);
 const isInstalled = (library: string): boolean =>
     girPath.some((directory) => existsSync(join(directory, `${library}.gir`)));
 
-/** The part of VTE's GIR that declares `Vte.Pty`, whose bindings load without GTK and so without a display. */
 const VTE_GIR = `<?xml version="1.0"?>
     <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
       xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">

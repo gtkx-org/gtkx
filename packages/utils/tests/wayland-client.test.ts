@@ -11,10 +11,6 @@ const MOTION = 1;
 const FRAME = 4;
 const INPUT_EVENTS = 500;
 
-/**
- * A compositor on a thread of its own, which reads what a client sends while the client is still sending. It answers
- * `wl_display.sync`, and counts the reads that end with a motion, before the frame that completes it.
- */
 const COMPOSITOR = `
 const { createServer } = require("node:net");
 const { parentPort, workerData } = require("node:worker_threads");

@@ -1,7 +1,6 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 import { onTestFinished } from "vitest";
 
-/** Records what `read` returns each time the widget's window is painted, until the test ends. */
 const recordPaints = <T>(widget: Gtk.Widget, read: () => T): T[] => {
     const paints: T[] = [];
     const clock = widget.getFrameClock();

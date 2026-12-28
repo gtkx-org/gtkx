@@ -25,7 +25,6 @@ const toSections = (entries: Entry[], toItem: (entry: Entry) => ListItem<string>
         data: members.map(toItem),
     }));
 
-/** Lists of 300 rows in 40 sections. Each replaces about 40 % of the rows before it, which also moves sections. */
 const createEntryLists = (count: number): Entry[][] => {
     const lists: Entry[][] = [];
     let seed = 2;

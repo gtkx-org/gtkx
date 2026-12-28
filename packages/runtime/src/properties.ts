@@ -82,10 +82,6 @@ type PropertyAccessor = DeclaredAccessor | InterfaceAccessor;
 /** A `GObject.ParamSpec` wrapper describing one property's name, type, flags and default. */
 type PropertySpec = object;
 
-/**
- * Returns the object whose same-named properties back an interface's properties on `instance`, or
- * `null` when it has none.
- */
 type PropertyTargetResolver = (instance: object) => object | null;
 
 type InterfacePropertyTarget = {
@@ -101,7 +97,6 @@ type PropertyDispatch = {
     elementProperties: Record<string, ElementPropertyEntry>;
 };
 
-/** A registered class's `get_property` or `set_property`, given the arguments GObject passes it. */
 type PropertyVfunc = (
     instance: ExternalObject<Handle>,
     propertyId: number,
@@ -256,17 +251,6 @@ const findSourceSpec = (source: bigint | AnyClass, name: string): ExternalObject
     return pspec;
 };
 
-/**
- * Creates the handle of a `GParamSpec` that redirects to the property `source` declares under
- * `name`, the equivalent of `g_param_spec_override`, which introspection does not expose.
- *
- * Throws when `source` is neither a GType nor a registered class or interface, and when it
- * declares no property under `name`.
- *
- * @param name Canonical name of the property to override.
- * @param source The GType, wrapper class or interface declaring the property.
- * @returns Handle of the override spec.
- */
 const newParamSpecOverride = (name: string, source: bigint | AnyClass): ExternalObject<Handle> => {
     const canonicalName = canonicalCase(name);
 
@@ -276,10 +260,8 @@ const newParamSpecOverride = (name: string, source: bigint | AnyClass): External
 const describePropertyValue = (value: unknown): string =>
     isUnregisteredClass(value) ? unregisteredLabel(value) : describeValue(value);
 
-/** The name of an object's GType, or of its JavaScript class while no native instance is bound, as during construction. */
 const ownerLabel = (instance: object): string => typeName(getInstanceType(instance)) ?? instanceClassName(instance);
 
-/** Names the object and the property or prop that an error about them starts with. */
 const propertyLabel = (instance: object, name: string): string => `${ownerLabel(instance)}.${name}`;
 
 function propertyMessage(instance: object, check: PropertyCheck, tail: string): string {
@@ -290,12 +272,10 @@ function refusalTail(check: PropertyCheck, value: unknown, reason: string): stri
     return `cannot set property '${check.propertyName}' to ${describePropertyValue(value)}; ${reason}`;
 }
 
-/** The error for `null` given to the property named `name` of `instance`, which a write of the property refuses. */
 function nullRefusal(instance: object, name: string): TypeError {
     return new TypeError(`${propertyLabel(instance, name)}: cannot set property '${name}' to null; ${NULL_REASON}`);
 }
 
-/** The frames of `error`, which show where it was thrown, or an empty string for a value without any. */
 function stackFrames(error: unknown): string {
     const stack = error instanceof Error ? (error.stack ?? "") : "";
     const start = stack.indexOf("\n    at ");
@@ -303,11 +283,6 @@ function stackFrames(error: unknown): string {
     return start === -1 ? "" : stack.slice(start);
 }
 
-/**
- * The error that reports `error`, raised setting the property or prop named `name` of `instance` to `value`. It names
- * both, keeps the frames of `error` and has it as its cause, unless `error` is a refusal of the property, which names
- * them itself. It is a `TypeError` or a `RangeError` when `error` is one.
- */
 function propertyWriteError(instance: object, name: string, value: unknown, error: unknown): Error {
     const label = `${propertyLabel(instance, name)}: `;
 
@@ -323,7 +298,6 @@ function propertyWriteError(instance: object, name: string, value: unknown, erro
     return report;
 }
 
-/** The error for constructing `instance` without any of the properties named `names`, which its library needs one of. */
 function missingRefusal(instance: object, names: string[]): TypeError {
     const list = names.map((name) => `'${name}'`).join(" or ");
 
@@ -341,10 +315,6 @@ function holdingRefusal(instance: object, check: PropertyCheck, value: unknown, 
     return isUnfitNumber ? new RangeError(message, options) : new TypeError(message, options);
 }
 
-/**
- * Whether the property can hold `value`, which `tail` describes in the error for a value that can no longer be used,
- * such as a record kept past the signal handler that received it.
- */
 function canHoldValue(instance: object, check: PropertyCheck, value: unknown, tail = refusalTail): boolean {
     try {
         return check.canHoldValue(value);
@@ -369,7 +339,6 @@ function assertValueServes(instance: object, check: PropertyCheck, value: unknow
     throw new TypeError(propertyMessage(instance, check, serveTail(check, value, holdsReason(check))));
 }
 
-/** The error for `value`, which the property's ParamSpec replaced in `gValue` with the value it accepts. */
 function paramSpecRefusal(
     instance: object,
     check: PropertyCheck,
@@ -492,10 +461,6 @@ function propertyCheckFor(gtype: bigint, name: string): PropertyCheck | null {
     return checks.getOrInsertComputed(name, () => lookupPropertyCheck(gtype, name));
 }
 
-/**
- * Runs a descriptor conversion of a property value, reporting a value the property cannot hold by
- * the object and property it was meant for rather than by the conversion that rejected it.
- */
 function convertPropertyValue<T>(instance: object, gtype: bigint, name: string, value: unknown, convert: () => T): T {
     try {
         return convert();
@@ -532,12 +497,6 @@ function fittedNumberValue(check: PropertyCheck, value: unknown): ExternalObject
     return gValue;
 }
 
-/**
- * Builds the value of a construct property declared with a descriptor. When fitting, a finite number the property can
- * hold is fitted to it in the value passed to the constructor; any other value is converted through the descriptor and
- * rejected when the property's ParamSpec would replace it, so construction never runs without a property the type
- * relies on.
- */
 function constructValueForDescriptor(
     wrapper: object,
     gtype: bigint,
@@ -587,10 +546,6 @@ const holdsUndescribedElements = (valueType: bigint): boolean =>
     UNDESCRIBED_CONTAINERS.has(typeLabel(valueType)) ||
     (typeFundamental(valueType) === TYPE_POINTER && valueType !== TYPE_GTYPE);
 
-/**
- * Throws when a property holds a `GPtrArray`, `GArray`, `GHashTable` or `gpointer`, whose elements GObject does not
- * record the type of, so only a descriptor that gives them can read it.
- */
 function assertReadableWithoutDescriptor(instance: object, name: string): void {
     const check = objectPropertyCheckFor(instance, name);
 
@@ -635,12 +590,6 @@ function writableObjectPropertyFor(
     return { name: check.propertyName, value: toValueForType(descriptor, check.narrowValue(value), check.valueType) };
 }
 
-/**
- * Writes a property value built from `value`, refusing it when the property's ParamSpec would replace it, where
- * GObject would log a critical and leave the property unchanged.
- *
- * @throws {RangeError} When the property's ParamSpec rejects the value.
- */
 function writePropertyValue(instance: object, name: string, value: unknown, gValue: ExternalObject<Handle>): void {
     if (!setObjectProperty(getHandle(instance), name, gValue)) {
         throw paramSpecRefusal(instance, objectPropertyCheckFor(instance, name), value, gValue);
@@ -707,14 +656,6 @@ function coerceProperty(obj: object, propertyName: string, value: unknown): unkn
     return gtype === TYPE_INVALID ? value : coercePropertyValue(gtype, propertyName, value);
 }
 
-/**
- * Reads the default value a native property's `GObject.ParamSpec` declares.
- *
- * @param obj Object whose class declares the property.
- * @param propertyName Dashed or camelCased property name.
- * @returns The default value converted to JavaScript.
- * @throws {TypeError} When the object has no GObject property of that name.
- */
 function getObjectPropertyDefault(obj: object, propertyName: string): unknown {
     return fromValue(defaultValueFor(objectPropertyCheckFor(obj, propertyName).handle));
 }
@@ -1171,17 +1112,6 @@ function interfaceTargetsFor(source: PropertyDispatchSource): Map<string, Proper
     return targets;
 }
 
-/**
- * Forwards the properties an interface declares to another object, for each class that adopts the
- * interface through `registerClass` and defines `method`: reads and writes of those properties go to
- * the same-named properties of the object `resolve` returns for the instance, as GTK's
- * `gtk_editable_delegate_get_property` and `gtk_editable_delegate_set_property` do for a
- * `Gtk.Editable` that returns a delegate from `get_delegate`.
- *
- * @param iface The interface's generated class.
- * @param method The instance method that opts a class in, such as `vfuncGetDelegate`.
- * @param resolve Returns the object backing the properties, or `null` while there is none.
- */
 function registerInterfacePropertyTarget<T extends object>(
     iface: AnyClass & { [Symbol.hasInstance](value: unknown): value is T },
     method: string,

@@ -89,23 +89,15 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isInline?: boolean;
     isConst?: boolean;
     isWritableWhenUnique?: boolean;
-    /** The descriptors that replace those of a callback's arguments, by index. */
     argOverrides?: Map<number, string> | undefined;
 };
 
-/**
- * What GTKX lends a value to for the duration of a call: a callback or signal handler, or a virtual method, which also
- * borrows a GStreamer mini object rather than taking a reference to it, so that its caller can still write to it. A
- * callback or signal handler borrows a `Gst.Query` too, so that it can answer it.
- */
 type Borrower = "callback" | "vfunc";
 
 type ParamDescriptorOptions = Partial<ArgIndexOptions> & {
-    /** What the parameter belongs to, when GTKX lends it for the duration of the call. */
     borrower?: Borrower;
 };
 
-/** What a callback's parameter is lent as: a callback's, or a virtual method's when its caller writes to it meanwhile. */
 const callbackBorrower = (parameter: GirParameter): Borrower => (parameter.isBorrowed ? "vfunc" : "callback");
 
 type RecordPlacement = {
@@ -124,7 +116,6 @@ type RecordLayout = {
     isWritableWhenUnique: boolean;
 };
 
-/** A value JavaScript receives, with the C type and the transfer its library declares it with. */
 type ReceivedValue = {
     type?: TypeId | undefined;
     cType: string | undefined;
@@ -332,10 +323,6 @@ const resolveCallbackType = (context: ModuleContext, ref: TypeId | undefined): G
 const isCellInout = (library: Library, parameter: GirParameter): boolean =>
     isInoutParameter(parameter) && inoutHandleIndirection(library, parameter) !== 1;
 
-/**
- * Adds to a record parameter's descriptor how a call takes the record: by taking over the reference its wrapper holds, or
- * by value, with the layout of its fields.
- */
 const withRecordPassing = (context: ModuleContext, parameter: GirParameter, descriptor: string): string => {
     if (parameter.isHandedOver) {
         return `{ ...${descriptor}, isHandedOver: true }`;
@@ -366,10 +353,6 @@ const isTerminatedArray = (type: GirType | undefined): boolean =>
     type.lengthParameterIndex === undefined &&
     type.fixedSize === undefined;
 
-/**
- * Whether a null pointer of the container stands for an empty one, so the bindings read it as an array and
- * never return `null`: a `GList`, a `GSList` or a C array with a length or a fixed size.
- */
 const isEmptyWhenNull = (type: GirType | undefined): boolean =>
     (type?.kind === "carray" && !isTerminatedArray(type)) ||
     (type?.kind === "list" && NULL_EMPTY_FLAVORS.has(type.flavor));
@@ -378,12 +361,6 @@ const isNullDistinctArray = (library: Library, type: GirType | undefined): boole
     isTerminatedArray(type) ||
     (library.future.v3NullArrayReturns && type?.kind === "list" && NULL_DISTINCT_FLAVORS.has(type.flavor));
 
-/**
- * Keeps `null` from a zero-terminated array that GIR marks nullable, as GJS does, so a caller can
- * tell a missing array, such as the end of `Gio.DataInputStream.readLine`, from an empty one, and
- * under `future.v3NullArrayReturns` from a nullable `GPtrArray`, `GArray` or `GByteArray`.
- * Other arrays still read a null pointer as empty.
- */
 const preserveNullableArray = (
     context: ModuleContext,
     source: { type?: TypeId | undefined; nullable: boolean },
@@ -398,9 +375,6 @@ const preserveNullableArray = (
     return `preserveArrayNull(${descriptor})`;
 };
 
-/**
- * Adds to a string parameter's descriptor the arguments that hold its length, which a call checks the string against.
- */
 const withStringLengths = (
     parameter: GirParameter,
     descriptor: string,
@@ -511,18 +485,12 @@ const callbackOptionsArg = (
     return options;
 };
 
-/** The `name` option of a callback whose GIR type `ref` names, which identifies the callback in errors for its results. */
 const callbackNameOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const name = ref === undefined ? undefined : context.library.nameFor(ref);
 
     return name === undefined ? [] : [`name: ${sourceStringLiteral(`${name.namespaceName}.${name.typeName}`)}`];
 };
 
-/**
- * The `sharedLibrary` and `fallbackFnName` options of a callback of type `ref` whose skipped calls run a C function,
- * the `fallbackArgIndex` option of one whose skipped calls return an argument, or the `emissionValuesIndex` and
- * `fallbackReturn` options of an emission hook, which stays installed when a call is skipped.
- */
 const skippedCallOptions = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const type = underlyingType(context.library, ref);
 
@@ -552,7 +520,6 @@ const skippedCallOptions = (context: ModuleContext, ref: TypeId | undefined): st
           ];
 };
 
-/** The `fallbackReturn` option of a callback returning `ref`, when its fallback is not zero. */
 const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const type = ref === undefined ? undefined : context.library.typeFor(ref);
     const value = type?.kind === "enum" ? fallbackReturnValue(type.value) : undefined;
@@ -562,11 +529,6 @@ const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): 
 
 const SIGNED_INTEGER_CATEGORIES: Set<PrimitiveCategory> = new Set(["int8", "int16", "int32", "int64", "bigint64"]);
 
-/**
- * The `errorReturn` option of a callback that can throw, when the value its C convention reports failure with is not
- * zero: -1 for a signed integer, as for a count, and an overridden member for an enumeration whose zero member reports
- * success.
- */
 const errorReturnOption = (context: ModuleContext, callback: GirCallback): string[] => {
     const type = callback.throws ? underlyingType(context.library, callback.returnValue.type) : undefined;
 
@@ -864,11 +826,6 @@ const fundamentalRecordExpression = (options: FundamentalRecordOptions): string 
     });
 };
 
-/**
- * Whether a record is a GStreamer mini object, which is writable only while a single reference to it exists: one that
- * embeds `Gst.MiniObject`, or another mini object, as its first field, or one listed in
- * {@link OPAQUE_MINI_OBJECT_RECORDS}.
- */
 const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { kind: "record" }>): boolean => {
     const record = resolved.value;
 
@@ -885,11 +842,6 @@ const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { ki
     return type?.kind === "record" && isMiniObjectRecord(library, type);
 };
 
-/**
- * Whether `borrower` borrows a value of `type` as a GStreamer mini object, writable while it holds the only reference:
- * a virtual method does, or a callback whose caller writes to it meanwhile, and any callback or signal handler a
- * `Gst.Query`, which it answers in place; and only for a mini object whose GIR declares a `ref` method.
- */
 const isBorrowedMiniObject = (
     context: LibraryContext,
     type: GirType | undefined,
@@ -901,11 +853,6 @@ const isBorrowedMiniObject = (
     isMiniObjectRecord(context.library, type) &&
     (borrower === "vfunc" || (type.namespace.name === "Gst" && type.value.name === "Query"));
 
-/**
- * Whether a method lends its result for as long as a callback is lent the instance it is called on, rather than taking
- * a reference to it: a `Gst.Query` it returns without transferring it, such as the one `Gst.PadProbeInfo.getQuery`
- * reads, which the callback borrows as it would an argument, so that it can answer it.
- */
 const isLentResult = (context: ModuleContext, fn: GirFunction): boolean =>
     fn.instance !== undefined &&
     transferOwnership(fn.returnValue.transferOwnership) === "borrowed" &&
@@ -980,10 +927,6 @@ const isUnownableStruct = (context: ModuleContext, resolved: Extract<EntityType,
     return !(isValueMarshalable(context, resolved.namespace.name, record) && size > 0);
 };
 
-/**
- * Whether GTKX can copy a plain struct its library keeps: through the struct's copy and free functions, through a
- * copy operation of its own, or byte for byte when the layout holds no pointer.
- */
 const isCopyableStruct = (context: LibraryContext, resolved: Extract<EntityType, { kind: "record" }>): boolean => {
     const record = resolved.value;
     const hasCopyFunctions =
@@ -998,13 +941,6 @@ const isCopyableStruct = (context: LibraryContext, resolved: Extract<EntityType,
     );
 };
 
-/**
- * Whether GTKX reads a record its library keeps in place rather than copying it. A callback is lent each plain struct,
- * and each boxed value that is neither reference counted nor a `GError`, in place, and a virtual method each GStreamer
- * mini object as well, as is a callback whose caller writes to the mini object meanwhile, and every callback a
- * `Gst.Query`. Anywhere else GTKX copies a boxed value, unless its GType is a pointer type, and a plain struct it can
- * copy.
- */
 const isReadInPlace = (
     context: LibraryContext,
     resolved: Extract<EntityType, { kind: "record" }>,
@@ -1029,16 +965,9 @@ const isReadInPlaceRecord = (
 ): type is Extract<EntityType, { kind: "record" }> =>
     type?.kind === "record" && !isFundamentalRecord(type) && isReadInPlace(context, type, borrower);
 
-/** Whether a C type points to `const` memory, spelled with `const` or as `gconstpointer`. */
 const isConstCType = (cType: string | undefined): boolean =>
     cType?.startsWith("const ") === true || cType?.trim() === "gconstpointer";
 
-/**
- * Whether JavaScript receives a value as a read-only view, or an array of them: a record GTKX reads in place, in
- * memory its library keeps, so the view refuses every field write. A callback still writes storage its caller provides
- * for it to fill, and a GStreamer mini object with a `ref` method that its library lends without `const` to a borrower
- * that holds the only reference to it, as {@link isBorrowedMiniObject} says.
- */
 const isReadonlyView = (context: LibraryContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
 
@@ -1056,13 +985,8 @@ const isReadonlyView = (context: LibraryContext, value: ReceivedValue, borrower?
     return !isBorrowedMiniObject(context, type, borrower) || isConstCType(value.cType);
 };
 
-/** Whether JavaScript receives a returned value, an output parameter or a field as a read-only view. */
 const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean => isReadonlyView(context, value);
 
-/**
- * Whether a callback or virtual method receives an argument, or the record an inout pointer holds, as a read-only view,
- * rather than as storage to fill.
- */
 const isReadonlyArgument = (
     context: LibraryContext,
     parameter: GirParameter,
@@ -1072,13 +996,6 @@ const isReadonlyArgument = (
     !parameter.callerAllocates &&
     isReadonlyView(context, parameter, borrower);
 
-/**
- * Whether a record descriptor says that the library declares the record `const` where it is used. A view read through
- * the descriptor then refuses every call that takes the record without `const`, and a parameter that declares it
- * accepts such a view. A reference-counted record is left out, since its library guards writes to a shared instance
- * itself, save a GStreamer mini object a virtual method or callback borrows, which GTKX lends writable only without
- * `const`.
- */
 const isConstRecordPosition = (context: ModuleContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
 
@@ -1219,10 +1136,6 @@ const elementExpression = (
         hasCallerAllocatedElements: false,
     });
 
-/**
- * Whether the descriptor must state that an array ends at a zero element, because what is passed may not hold one: a
- * counted array, or an array of numbers, which a typed array can supply.
- */
 const statesTerminator = (context: ModuleContext, ref: CArrayType): boolean =>
     ref.isZeroTerminated &&
     (ref.lengthParameterIndex !== undefined ||

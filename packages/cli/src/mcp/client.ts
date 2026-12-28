@@ -166,10 +166,6 @@ class McpClient {
         );
     }
 
-    /**
-     * Loads GTK here and not with this module. GLib decides once, at its first message, whether the process translates,
-     * and GTK can cause that message as it loads, which must not come before the application sets its text domain.
-     */
     private async handleRequest(request: JSONRPCRequest): Promise<Result> {
         const [{ Application, Window }, { dispatch }] = await Promise.all([
             import("@gtkx/gi/gtk"),

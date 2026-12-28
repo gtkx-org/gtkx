@@ -1,7 +1,3 @@
-/**
- * Names the fields of a generated record class that embed another record by value, sharing the record's memory, for
- * {@link ReadonlyView} to follow. No instance has the property at run time.
- */
 const embeddedRecords: unique symbol = Symbol("gtkx.embeddedRecords");
 
 type ReadonlyMember<T> = T extends (infer Element)[] ? ReadonlyView<Element>[] : ReadonlyView<T>;

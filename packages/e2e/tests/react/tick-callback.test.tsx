@@ -38,7 +38,6 @@ const WindowTicker = ({ isTicking = true, onTick }: { isTicking?: boolean; onTic
     return <GtkLabel label="ticking" />;
 };
 
-/** Waits until `count` has grown by at least `frames` from its current value. */
 const waitForFrames = async (count: () => number, frames: number): Promise<void> => {
     const start = count();
 

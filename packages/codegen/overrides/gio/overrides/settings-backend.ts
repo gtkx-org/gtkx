@@ -39,7 +39,6 @@ const foreachEntry = t.fn(LIBRARY, "g_tree_foreach", () => ({
 
 const { flattenTree } = GeneratedSettingsBackend;
 
-/* GIR declares the values terminated by NULL, but a key that is reset holds NULL among them. */
 const flattenChanges = (tree: Tree): [path: string, keys: string[], values: (Variant | null)[]] => {
     const [path, keys] = flattenTree(tree);
     const values: (Variant | null)[] = [];

@@ -256,10 +256,6 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
     return `${doc}${renderBracedOrEmpty(`export interface ${className}${suffix}${extendsClause}`, entries.join("\n"))}`;
 };
 
-/**
- * Whether the signal maps declare every detail `signal` can have, as they do for the properties that GObject's `notify`
- * names, so that no other detail is a signal name under `future.v3ExactPropTypes`.
- */
 const hasDeclaredDetails = (context: ModuleContext, klass: GirClass, signal: GirSignal): boolean =>
     context.library.future.v3ExactPropTypes && isObjectClass(context, klass) && signal.name === "notify";
 
@@ -520,7 +516,6 @@ const receivedSignalParameter = (context: LibraryContext, parameter: GirParamete
     return isProduced ? parameter : { ...parameter, transferOwnership: "none" };
 };
 
-/** Whether a signal handler receives an argument as a read-only view, rather than as storage to fill. */
 const isReadonlySignalArgument = (context: LibraryContext, parameter: GirParameter): boolean =>
     isReadonlyArgument(context, receivedSignalParameter(context, parameter), "callback");
 

@@ -6,7 +6,6 @@ type ClassOptionHandler = (klass: AnyClass, value: unknown) => ClassInitializer;
 
 const classOptionHandlers: Map<string, ClassOptionHandler> = new Map();
 
-/** Registers generated binding support for an option applied during native class initialization. */
 function registerClassOption(name: string, handler: ClassOptionHandler): void {
     classOptionHandlers.set(name, handler);
 }

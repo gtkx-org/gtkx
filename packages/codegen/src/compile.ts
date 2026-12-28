@@ -43,7 +43,6 @@ type FailedProjectInput = {
     error: unknown;
 };
 
-/** The compiler options codegen compiles generated modules with. */
 const BASE_COMPILER_OPTIONS = {
     module: "esnext",
     moduleResolution: "bundler",

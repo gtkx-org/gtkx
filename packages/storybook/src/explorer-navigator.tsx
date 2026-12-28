@@ -45,10 +45,6 @@ const compareIndexPaths = (left: number[], right: number[]): number => {
     return left.length - right.length;
 };
 
-/**
- * Groups stories by title, keeping titles that share a path prefix together as Storybook's sidebar nests
- * them: the first title under each prefix decides where the prefix appears.
- */
 const groupStoriesByTitle = (stories: StoryEntry[]): Group[] => {
     const firstOccurrence: Map<string, number> = new Map();
     const groups = [...Map.groupBy(stories, (entry) => entry.title)].map(([title, entries], order) => ({

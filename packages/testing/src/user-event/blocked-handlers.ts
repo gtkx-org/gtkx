@@ -1,7 +1,6 @@
 import * as GObject from "@gtkx/gi/gobject";
 import { t } from "@gtkx/runtime/internal";
 
-/** Acts on every handler of a signal of an instance, GTK's own included. */
 type HandlerAction = (instance: GObject.Object, signalId: number) => void;
 
 const bindHandlerMatch = (symbol: string): HandlerAction => {

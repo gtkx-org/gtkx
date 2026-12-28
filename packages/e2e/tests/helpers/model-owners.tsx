@@ -33,7 +33,6 @@ const PagesList = ({ listRef, model }: { listRef?: Ref<Gtk.ListView> | undefined
     />
 );
 
-/** A component that shows the model `readModel` reads from `element`'s widget in a list on each side of the widget. */
 const listedOwner = <T extends Gtk.Widget>(
     element: (ref: (owner: T | null) => void) => ReactNode,
     readModel: (owner: T) => Gio.ListModel,
@@ -65,7 +64,6 @@ const createTabView = (): Adw.TabView => {
     return view;
 };
 
-/** A tab view that the application creates and fills, as `createTabViewNavigator` does, beside a list of its pages. */
 function SharedTabView({ listRef, ownerRef }: ModelOwnerProps): ReactNode {
     const [view] = useState(createTabView);
     const host = useRef<Adw.Bin>(null);
@@ -96,7 +94,6 @@ function SharedTabView({ listRef, ownerRef }: ModelOwnerProps): ReactNode {
     );
 }
 
-/** The elements that return a list model of their children, each beside lists of that model. */
 const MODEL_OWNERS: Record<string, ComponentType<ModelOwnerProps>> = {
     AdwNavigationView: listedOwner<Adw.NavigationView>(
         (ref) => (

@@ -13,7 +13,6 @@ const CHAPTERS = [
 
 const createRange = (upper: number): Gtk.Adjustment => new Gtk.Adjustment({ upper });
 
-/** A scale under test above one that has had the range `0` to `10` from the start. */
 const Scales = (props: GtkScaleProps) => (
     <GtkBox orientation={Gtk.Orientation.VERTICAL} widthRequest={400}>
         <GtkScale accessibleLabel="Changed" marks={CHAPTERS} {...props} />

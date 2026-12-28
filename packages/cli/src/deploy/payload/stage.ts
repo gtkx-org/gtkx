@@ -122,10 +122,6 @@ const stageGlitter = (settings: DeploySettings, root: string): StagedFile[] => {
         .map(({ rel, absPath }) => copyInto(root, rel, absPath, executableModeFor(absPath)));
 };
 
-/**
- * Replaces the addon that `gtkx build` wrote for its own machine into the helper commands among `files` with `addon`,
- * the one for the architecture of the package. A link stays, since it leads to one of `files`.
- */
 const retargetAddons = (addon: string, files: DeployExtraFile[]): DeployExtraFile[] =>
     files.map((file) =>
         file.linkTarget === null && basename(file.destination) === BINDING_FILENAME ? { ...file, source: addon } : file,
@@ -137,7 +133,6 @@ const architectureMismatch = (settings: DeploySettings, file: StagedFile): Error
             "Run the `gtkx build` that wrote it again. Dropping --skip-build does so for the app itself.",
     );
 
-/** Stops a deployment that would package Node.js, or a binary that `gtkx build` writes, for another architecture. */
 const assertStagedArchitecture = (settings: DeploySettings, staged: StagedFile[]): void => {
     const expected = elfMachineFor(settings.arch.node);
     const node = join(libDirFor(settings), NODE_FILENAME);

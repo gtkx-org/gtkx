@@ -57,7 +57,6 @@ execFileSync(meson, ["compile", "-C", buildDir], {
     stdio: "inherit",
 });
 
-/** The scanner can record the preloaded sanitizer ahead of the actual API library. */
 for (const filename of readdirSync(buildDir).filter((name) => name.endsWith(".gir"))) {
     const path = join(buildDir, filename);
     const source = readFileSync(path, "utf8");

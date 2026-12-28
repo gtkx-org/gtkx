@@ -10,10 +10,6 @@ import { hasPropertyAccessor } from "./property-admission.js";
 
 const hiddenMethodsByLibrary: WeakMap<Library, ReadonlySet<GirFunction>> = new WeakMap();
 
-/**
- * The names of the properties a class inherits from its ancestors and from the interfaces it and they implement,
- * without those an older ancestor's method already has.
- */
 const inheritedPropertyNames = (library: Library, klass: GirClass, namespaceName: string): Set<string> => {
     const methods: Set<string> = new Set();
     const properties: Set<string> = new Set();
@@ -64,7 +60,6 @@ const collectHiddenMethods = (library: Library): ReadonlySet<GirFunction> =>
         ),
     );
 
-/** Whether a method has the name of a property its class inherits, which keeps the name as it does in GJS. */
 const isHiddenByInheritedProperty = (library: Library, method: GirFunction): boolean =>
     hiddenMethodsByLibrary.getOrInsertComputed(library, collectHiddenMethods).has(method);
 

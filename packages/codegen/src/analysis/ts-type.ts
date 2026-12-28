@@ -324,7 +324,6 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
         canAcceptTypedArrayViews: false,
     });
 
-/** The type of a read-only view of a record, or of an array of them, given how to render what the views wrap. */
 const renderReadonlyView = (
     library: Library,
     ref: TypeId | undefined,
@@ -338,10 +337,6 @@ const renderReadonlyView = (
         : `${view}<${renderType(ref)}>`;
 };
 
-/**
- * The type of a value JavaScript receives, a `ReadonlyView` for a read-only view of a record, or for each element of an
- * array of them, none of whose fields JavaScript can assign.
- */
 const renderReceivedTsType = (
     context: ModuleContext,
     ref: TypeId | undefined,

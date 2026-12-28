@@ -131,11 +131,6 @@ const pnpmSources = async (pin: PnpmPin, moduleDir: string): Promise<FlatpakModu
         : [nodeLauncherSource(moduleDir)]),
 ];
 
-/**
- * pnpm 12's own `pnpm` file is a placeholder that its install script replaces with the native binary, which then
- * finds the node-gyp it ships in the `dist` directory beside it. The offline build runs no install scripts, so this
- * puts the vendored binary in its place.
- */
 const pnpmSetupCommands = (pin: PnpmPin): string[] =>
     hasNativeBinary(pin) ? [`install -m755 ${NATIVE_PNPM_DIR}/${PNPM_COMMAND} ${PNPM_DIR}/${PNPM_COMMAND}`] : [];
 

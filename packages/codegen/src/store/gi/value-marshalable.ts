@@ -87,7 +87,6 @@ function isValueSafeRecord(scope: Scope, namespaceName: string, record: GirRecor
 const isValueMarshalable = (context: ValueMarshalContext, namespaceName: string, record: GirRecord): boolean =>
     isValueSafeRecord({ context, seen: new Set<string>(), requiresWritableFields: false }, namespaceName, record);
 
-/** Whether every bit pattern of a field is a value of its type, so that reading the field follows no pointer. */
 const holdsOnlyValues = (context: ValueMarshalContext, field: GirField): boolean =>
     isValueSafeField({ context, seen: new Set<string>(), requiresWritableFields: false }, field);
 
@@ -125,12 +124,6 @@ const defaultRecordConstructor = (
 const isRefCountedRecord = (record: GirRecord): boolean =>
     [...record.methods, ...record.functions].some((callable) => callable.name === "ref");
 
-/**
- * Whether `new` can allocate the record zero-filled, as GJS (`gi/boxed.cpp`) allocates a struct, not a union, that has
- * no constructor, when the struct holds no pointer: a zero-filled struct then has no `NULL` pointer for a method to
- * follow and nothing in which to keep memory that JavaScript owns. A record with its own copy semantics or a reference
- * count has its memory managed by its library.
- */
 const isZeroFillable = (context: ValueMarshalContext, namespaceName: string, record: GirRecord): boolean =>
     !record.isUnion &&
     !hasOwnCopySemantics(record) &&

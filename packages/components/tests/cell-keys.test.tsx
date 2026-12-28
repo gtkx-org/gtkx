@@ -69,7 +69,6 @@ const getFocusedText = (): string | null => {
     return null;
 };
 
-/** Focuses the first row of the list, then presses the keys. */
 const press = async (keys: string): Promise<void> => {
     const view = screen.getByLabelText("Folders");
     view.grabFocus();

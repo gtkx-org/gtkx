@@ -8,7 +8,6 @@ const CLOCK_STALL_FALLBACK_MS = 500;
 
 const hasFrameClock = (widget: Gtk.Widget | null): widget is Gtk.Widget => widget?.getFrameClock() != null;
 
-/** Calls back once a frame finds the widget ready, the widget is hidden or destroyed, or the timeout elapses. */
 const runUntilReady = (widget: Gtk.Widget, isReady: () => boolean, timeout: number, finish: () => void): void => {
     const stop = (): void => {
         cancelTimeout(fallback);
@@ -30,11 +29,6 @@ const runUntilReady = (widget: Gtk.Widget, isReady: () => boolean, timeout: numb
     widget.on("unmap", stop);
 };
 
-/**
- * Resolves after the next frame of the widget's window, in which GTK lays out what changed before it. GDK holds a motion
- * of the pointer back until it flushes its events, and drops the motion when another one comes before that. A frame
- * that was due already can come before the flush, so this waits for the one after it.
- */
 const scheduleNextFrame = (widget: Gtk.Widget): Promise<void> =>
     new Promise((resolve) => {
         const clock = widget.getFrameClock();
@@ -61,10 +55,6 @@ const scheduleNextFrame = (widget: Gtk.Widget): Promise<void> =>
         );
     });
 
-/**
- * Resolves after the next frame of every mapped window, in which GTK lays out what changed before it, such as the
- * rows a list view binds after its model changed.
- */
 const scheduleNextFrames = async (): Promise<void> => {
     await Promise.all(
         Gtk.Window.listToplevels()

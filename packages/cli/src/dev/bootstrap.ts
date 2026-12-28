@@ -10,7 +10,6 @@ type DevRunnerBootstrap = {
     devtools?: boolean | undefined;
 };
 
-/** Asks the supervisor to start the runner again with these arguments and variables once it exits. */
 type DevRunnerRelaunch = {
     type: typeof DEV_RUNNER_RELAUNCH;
     args: string[];

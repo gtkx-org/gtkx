@@ -33,9 +33,6 @@ test("annotated pointer list properties copy their input and preserve aliases", 
     expect(object.listOld).toBeNull();
 });
 
-// RegressTestObj's getter takes a reference to the table before g_value_set_boxed, for bindings that consume the
-// one its (transfer container) annotation describes. A property read leaves the table to the GValue, so reading a set
-// table would leak that reference.
 test("hash table property aliases read no table until one is set, and take writes", () => {
     const object = new Regress.TestObj({});
     expect(object.hashTable).toBeNull();

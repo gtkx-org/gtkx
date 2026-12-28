@@ -32,7 +32,6 @@ const MENU_KEYS = "Menu|<Shift>F10";
 
 const getList = (view: ItemView): Gtk.ListBase | null => (view instanceof Gtk.ColumnView ? findList(view) : view);
 
-/** Finds the row or the section header at a point of the view. */
 function findRowAt(view: ItemView, x: number, y: number): Gtk.Widget | null {
     const list = getList(view);
     let widget = view.pick(x, y, Gtk.PickFlags.DEFAULT);
@@ -44,7 +43,6 @@ function findRowAt(view: ItemView, x: number, y: number): Gtk.Widget | null {
     return widget;
 }
 
-/** Returns the part of the row that the view shows. */
 function getShownArea(view: ItemView, row: Gtk.Widget): Gdk.Rectangle {
     const [, bounds] = row.computeBounds(view);
     const area = new Gdk.Rectangle({
@@ -58,7 +56,6 @@ function getShownArea(view: ItemView, row: Gtk.Widget): Gdk.Rectangle {
     return shown;
 }
 
-/** Renders the controllers that open the menu, and the popover that shows it, which is a child of the view. */
 function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): ReactNode {
     const [place, setPlace] = useState<Gdk.Rectangle | null>(null);
 
@@ -129,7 +126,6 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
     );
 }
 
-/** Renders the context menu of a view's rows among the view's `controllers`, and nothing for a view without one. */
 function RowMenu({ view, rowMenu, ...menu }: ViewRowMenuProps): ReactNode {
     return view === null || rowMenu == null ? null : <MenuOpener {...menu} view={view} rowMenu={rowMenu} />;
 }

@@ -34,7 +34,6 @@ type Outline = {
     priority: number;
 };
 
-/** The outlined widgets, each with the function that removes its outline. */
 type OutlinedWidgets = Map<Gtk.Widget, () => void>;
 
 const RENDERER_PACKAGE_NAME = "@gtkx/react";
@@ -61,7 +60,6 @@ const inspectionConfig = (hook: DevToolsHook): InspectionConfig => {
     return config;
 };
 
-/** The outline of a widget that rendered, in the color that React DevTools picks by how often it did. */
 const updateOutline = (color: string): Outline => ({
     cssClass: `gtkx-devtools-update-${color.slice(1)}`,
     color,

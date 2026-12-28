@@ -201,7 +201,6 @@ const runSelectionEvent = (
         byRole(widget, valueArray);
     });
 
-/** Selects positions without activating them. */
 const selectOptions = (widget: Gtk.Accessible, values: number | number[]): Promise<void> =>
     runSelectionEvent(requireWidget(widget), values, selectInListView, selectByRole);
 
@@ -223,7 +222,6 @@ const deselectByRole = (widget: Gtk.Widget, valueArray: number[]): void => {
     applyIndexedChildren(widget, valueArray, "deselect", unselectChildRow);
 };
 
-/** Unselects positions without activating them. */
 const deselectOptions = (widget: Gtk.Accessible, values: number | number[]): Promise<void> =>
     runSelectionEvent(requireWidget(widget), values, deselectInListView, deselectByRole);
 

@@ -2,18 +2,12 @@ import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { accessibleChildren } from "./traversal.js";
 
-/** A box in a widget's coordinates, in pixels. */
 type Bounds = { x: number; y: number; width: number; height: number };
 
-/** The label a link is in, and the offsets of the link's characters in the label's text. */
 type LabelLink = { label: Gtk.Label; offsets: number[] };
 
 const UTF8 = new TextEncoder();
 
-/**
- * Finds the text of a label's link by asking the label which link each of its characters is in, as GTK does not tell
- * the range of a link. A link the label no longer has gets no characters.
- */
 const findLabelLink = (accessible: Gtk.Accessible): LabelLink | null => {
     const label = accessible instanceof Gtk.Widget ? null : accessible.getAccessibleParent();
 
@@ -27,7 +21,6 @@ const findLabelLink = (accessible: Gtk.Accessible): LabelLink | null => {
     return { label, offsets: [...offsets] };
 };
 
-/** The text of a label's link, or null when the object is not one. */
 const getLinkText = (accessible: Gtk.Accessible): string | null => {
     const link = findLabelLink(accessible);
 
@@ -40,17 +33,12 @@ const getLinkText = (accessible: Gtk.Accessible): string | null => {
     return link.offsets.map((offset) => characters[offset]).join("");
 };
 
-/** The box of a character in a layout, whose width Pango gives as negative in right-to-left text. */
 const getCharacterBounds = (layout: Pango.Layout, precedingText: string): Bounds => {
     const { x, y, width, height } = layout.indexToPos(UTF8.encode(precedingText).length);
 
     return { x: Math.min(x, x + width), y, width: Math.abs(width), height };
 };
 
-/**
- * The bounds of a label's link in the label, or null when the object is not a link or none of its text is shown. A link
- * that wraps has those of its first line, since the middle of all its lines can be outside it.
- */
 const getLinkBounds = (accessible: Gtk.Accessible): Bounds | null => {
     const link = findLabelLink(accessible);
 

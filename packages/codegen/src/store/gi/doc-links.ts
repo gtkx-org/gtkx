@@ -23,7 +23,6 @@ import { vfuncMemberKey } from "./vtable.js";
 
 type OwnerType = Extract<EntityType, { kind: "class" | "interface" | "record" | "enum" }>;
 
-/** Finds the name the bindings generate for one declaration of a C symbol, when they declare it. */
 type NameFinder = () => string | undefined;
 
 type LibraryScope = {
@@ -33,11 +32,9 @@ type LibraryScope = {
 
 type LinkScope = LibraryScope & {
     namespace: GirNamespace;
-    /** The declarations of each C symbol: GIR can declare a function both in its namespace and on a type. */
     symbols: Map<string, NameFinder[]>;
 };
 
-/** The functions GTKX omits, by C symbol, with the C symbol of the one that replaces them in the bindings. */
 const REPLACEMENTS: Map<string, string> = new Map([["gdk_texture_download", "gdk_texture_downloader_download_bytes"]]);
 
 const scopeByLibrary: WeakMap<Library, Omit<LinkScope, "namespace">> = new WeakMap();
@@ -58,14 +55,12 @@ const contextFor = (scope: LibraryScope, namespace: GirNamespace): ModuleContext
 const GET_TYPE_SUFFIX = /_get_type$/;
 const LOWERCASE_LETTER = /[a-z]/;
 
-/** The C symbol a link gives after the symbol prefix of its owner, which spells a macro in capitals. */
 const cSymbol = (prefix: string | undefined, member: string): string => {
     const symbol = prefix === undefined ? member : `${prefix}_${member}`;
 
     return LOWERCASE_LETTER.test(member) ? symbol : symbol.toUpperCase();
 };
 
-/** The shortest symbol prefix of a namespace, which GIR lists last, such as `g` for GLib. */
 const namespacePrefix = (namespace: GirNamespace): string | undefined => namespace.cSymbolPrefixes.at(-1);
 
 const ownerPrefix = (owner: OwnerType): string =>
@@ -78,10 +73,6 @@ const qualifiedOwnerName = (owner: OwnerType): string =>
 const isOwnerType = (type: GirType | undefined): type is OwnerType =>
     type?.kind === "class" || type?.kind === "interface" || type?.kind === "record" || type?.kind === "enum";
 
-/**
- * The type a link refers to: in the namespace the link gives or the documentation belongs to, and otherwise in any
- * namespace, since documentation can mention a type of a namespace it includes without giving that namespace.
- */
 const resolveOwner = (scope: LinkScope, namespace: GirNamespace, name: string): OwnerType | undefined => {
     for (const candidate of [namespace, ...scope.library.namespaces.values()]) {
         const type = scope.library.resolveType(candidate.name, `${candidate.name}.${name}`);
@@ -125,7 +116,6 @@ const memberName = (scope: LibraryScope, owner: OwnerType, callable: GirFunction
     return `${qualifiedOwnerName(owner)}.${name}`;
 };
 
-/** The function GIR moves onto an enumeration or error domain, which GTKX binds as one of its statics too. */
 const movedFunctionName = (scope: LinkScope, owner: OwnerType, member: string): string | undefined => {
     const fn = owner.namespace.functions.find((candidate) => candidate.movedTo === `${owner.value.name}.${member}`);
 
@@ -138,10 +128,6 @@ const movedFunctionName = (scope: LinkScope, owner: OwnerType, member: string): 
         : `${qualifiedOwnerName(owner)}.${toCamelIdentifier(member)}`;
 };
 
-/**
- * The callable a link names: by its GIR name, preferring the callable that shadows another under that name, which
- * GTKX binds, and otherwise by the C symbol the link spells, which a shadowing callable keeps.
- */
 const findCallable = (callables: GirFunction[], name: string, cName: string): GirFunction | undefined => {
     const named = callables.filter((candidate) => candidate.name === name);
 
@@ -170,7 +156,6 @@ const ownerMemberName = (scope: LinkScope, owner: OwnerType, kind: string, membe
     return callable === undefined ? undefined : (memberName(scope, owner, callable) ?? callable.cIdentifier);
 };
 
-/** The `vfunc` member that overrides a virtual method, or the C type struct field that holds it. */
 const vfuncName = (
     scope: LinkScope,
     owner: Extract<OwnerType, { kind: "class" | "interface" }>,
@@ -234,7 +219,6 @@ const callableLink = (scope: LinkScope, kind: string, target: string): string =>
         : memberLink(scope, namespace, kind, [head, member]);
 };
 
-/** The callable the bindings generate in place of one it shadows, or the callable itself. */
 const boundCallable = (callables: GirFunction[], callable: GirFunction): GirFunction =>
     callable.shadowedBy === undefined
         ? callable
@@ -309,7 +293,6 @@ const indexSymbols = (scope: LibraryScope): Map<string, NameFinder[]> => {
     return symbols;
 };
 
-/** The name the bindings generate for a C symbol, or for the function that replaces it, when they declare either. */
 const findSymbolName = (scope: LinkScope, cName: string): string | undefined => {
     for (const findName of scope.symbols.get(REPLACEMENTS.get(cName) ?? cName) ?? []) {
         const name = findName();
@@ -336,7 +319,6 @@ const libraryScopeFor = (library: Library): Omit<LinkScope, "namespace"> => {
     return scope;
 };
 
-/** The prop that handles a signal of a type, such as `Adw.Sidebar.onSetupMenu`, when elements have one. */
 const findSignalProp = (scope: LinkScope, owner: string, signal: string): string | undefined => {
     const [namespaceName, name] = splitOptionalNamespace(owner);
     const named = namespaceName === undefined ? undefined : scope.library.namespaces.get(namespaceName);
@@ -351,11 +333,6 @@ const findSignalProp = (scope: LinkScope, owner: string, signal: string): string
         : undefined;
 };
 
-/**
- * How the documentation of a namespace's bindings renders its links: a symbol by the name the bindings give it when
- * they generate it and otherwise by its C name, a signal by the name `connect` takes, after its type and `::`, and a
- * relative link or image by the page or image of the library's manual it points to.
- */
 const docLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     const scope: LinkScope = { ...libraryScopeFor(library), namespace };
 
@@ -371,7 +348,6 @@ const docLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     };
 };
 
-/** How the documentation of a namespace's elements renders its links: a signal by its handler prop, the rest alike. */
 const elementDocLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     const scope: LinkScope = { ...libraryScopeFor(library), namespace };
     const links = docLinksFor(library, namespace);

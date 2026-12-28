@@ -1,6 +1,5 @@
 import type { ItemKey } from "../types.js";
 
-/** Rows removed and added at `start`, a position in the rows as the splices before it left them. */
 type Splice = {
     start: number;
     removed: number;
@@ -11,7 +10,6 @@ type KeyedSplice = Splice & {
     previousStart: number;
 };
 
-/** The splices that one emission announces, and the one splice that spans them. */
 type SpliceRun = {
     span: KeyedSplice;
     splices: KeyedSplice[];
@@ -26,10 +24,6 @@ type AnchorLink = Anchor & {
     link: AnchorLink | null;
 };
 
-/**
- * The most rows one emission adds while it removes rows. When an emission removes the focused, selected or first
- * visible row, GTK reads every row it adds to find that row again, through a call into JavaScript per row.
- */
 const SEARCH_LIMIT = 4096;
 
 const positionFor = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
@@ -41,10 +35,6 @@ function pushSplice(splices: KeyedSplice[], start: number, previousStart: number
     }
 }
 
-/**
- * The keys between `start` and the ends that stay where they are, so that every key that moves is removed and added in
- * one splice: a key stays only at a cut where every key on its left is matched on its left in both arrays.
- */
 function spanningAnchors(
     previous: readonly ItemKey[],
     next: readonly ItemKey[],
@@ -95,7 +85,6 @@ function spanningAnchors(
     return anchors;
 }
 
-/** The longest run of keys between `start` and `end` that kept their relative order, which therefore stay in place. */
 function orderedAnchors(
     next: readonly ItemKey[],
     previousPositions: ReadonlyMap<ItemKey, number>,
@@ -136,17 +125,6 @@ function orderedAnchors(
     return anchors.reverse();
 }
 
-/**
- * The `items-changed` emissions that turn `previous` into `next`, left to right: one for each stretch between the keys
- * that stay where they are. A splice's `start` is its position once the splices before it are applied, which is its
- * position in `next`.
- *
- * GTK finds a removed row among the rows added in the same emission, and keeps its widget, focus and selection, so by
- * default every key that moves is removed and added in one splice, which spans the rows the key crosses. With
- * `shouldSplitMoves`, the longest run of keys that kept their order stays, and a key that moves is removed in one
- * splice and added in another, so the rows it crosses are not spliced: a `Gtk.TreeListModel` creates a new row for
- * every item a splice adds, so a spanning splice would keep nothing there and collapse the rows it crosses.
- */
 function keyedSplices(
     previous: readonly ItemKey[],
     next: readonly ItemKey[],
@@ -187,7 +165,6 @@ function keyedSplices(
     return splices;
 }
 
-/** The one splice that does what `last` does and then `splice`, and that adds the rows between them again. */
 function spanSplices(last: Splice, splice: Splice): Splice {
     const start = Math.min(last.start, splice.start);
     const rows = Math.max(last.start + last.added, splice.start + splice.removed) - start;
@@ -195,19 +172,12 @@ function spanSplices(last: Splice, splice: Splice): Splice {
     return { start, removed: rows - last.added + last.removed, added: rows - splice.removed + splice.added };
 }
 
-/**
- * Whether one emission should announce `splice` with `last`: when the rows kept between them are no more than the rows
- * `splice` changes, up to {@link SEARCH_LIMIT} added rows. GTK fills the view with rows after every emission, so
- * splices close to each other would bind rows that the next one takes away again. The kept rows are removed and added
- * in one emission, as moved rows are, and keep their list item, focus and selection.
- */
 function isNear(last: Splice, splice: Splice): boolean {
     const { added } = spanSplices(last, splice);
 
     return added - last.added - splice.added <= splice.removed + splice.added && added <= SEARCH_LIMIT;
 }
 
-/** Groups the splices, left to right, that {@link isNear} finds close to each other. */
 function spliceRuns(splices: KeyedSplice[]): SpliceRun[] {
     const runs: SpliceRun[] = [];
 
@@ -225,16 +195,6 @@ function spliceRuns(splices: KeyedSplice[]): SpliceRun[] {
     return runs;
 }
 
-/**
- * Splits each splice that removes entries and adds more than {@link SEARCH_LIMIT} rows into blocks of `blockSize`
- * entries, each removed and added in one emission, so GTK reads the rows of at most the blocks that held a row it
- * tracks. A moved row keeps its list item, focus and selection only when it stays in its block; otherwise the focus
- * stays at its position, and so does the view.
- *
- * @param addedRows The rows a splice adds: its `added` when each entry is a row, and the rows of its sections when each
- * entry is a section.
- * @param blockSize The entries of a block: {@link SEARCH_LIMIT} rows, or one section.
- */
 function boundedSplices(
     splices: KeyedSplice[],
     addedRows: (splice: KeyedSplice) => number,

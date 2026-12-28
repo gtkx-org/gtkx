@@ -166,11 +166,6 @@ const protectedVfuncNames = (options: InterfaceConflictOptions): string[] => {
     return vfuncMemberNames(context, ifaceNamespace, iface).filter((key) => protectedKeys.has(key));
 };
 
-/**
- * The interface's own methods that replace a method of the same name the class inherits, under
- * `future.v3InterfaceMethodPrecedence`: those the class does not define itself, no interface it adopts earlier
- * claims and `IMPLEMENTER_METHOD_OVERRIDES` does not keep for implementers.
- */
 const precedentInterfaceMethods = (options: InterfaceConflictOptions, claimed: ClaimedMembers): GirFunction[] => {
     const { context, klass, iface } = options;
 

@@ -30,10 +30,6 @@ const BERRY_LOCKFILE_METADATA = /^__metadata:/m;
 
 const YARN_PIN_FIELD = /^yarn@(?<version>(?<major>\d+)\.\d+\.\d+(?:-[\w.]+)?)(?:\+sha512\.(?<sha512>[\da-f]{128}))?$/;
 
-/**
- * Whether the lockfile was written by Yarn 2 or later, which records a `__metadata` entry that Yarn 1's
- * format lacks. flatpak-node-generator tells the two formats apart the same way.
- */
 const isBerryLockfile = (lockfile: string): boolean =>
     existsSync(lockfile) && BERRY_LOCKFILE_METADATA.test(readFileSync(lockfile, "utf8"));
 
@@ -78,11 +74,6 @@ const resolveYarnPin = (settings: DeploySettings): YarnPin => {
 
 const yarnPathFor = (moduleDir: string): string => `${moduleDir}/${YARN_DIR}`;
 
-/**
- * A pin with a digest fetches the exact file Corepack verifies against it, saved as CommonJS because the
- * project's `"type": "module"` would otherwise apply to it; a bare version falls back to the
- * `@yarnpkg/cli-dist` tarball, which includes the same file under the checksum the npm registry publishes.
- */
 const yarnRelease = async (pin: YarnPin): Promise<YarnRelease> => {
     if (pin.sha512 !== null) {
         return {
@@ -124,11 +115,6 @@ const yarnSources = async (pin: YarnPin, moduleDir: string): Promise<FlatpakModu
     ];
 };
 
-/**
- * flatpak-node-generator's offline recipe for Yarn 2 or later: its sources fill the global folder's cache with
- * registry tarballs, and its plugin's `convertToZip` turns them into the zip archives the lockfile checksums.
- * The command takes the Yarn 1 that packs Yarn 1 Git dependencies, which the SDK extension ships.
- */
 const yarnSetupCommands = (moduleDir: string, nodeExtensionPath: string): string[] => [
     `${YARN_COMMAND} plugin import ${moduleDir}/${BERRY_PLUGIN}`,
     `${YARN_COMMAND} convertToZip ${nodeExtensionPath}/bin/${YARN_COMMAND}`,

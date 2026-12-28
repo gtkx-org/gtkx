@@ -24,7 +24,6 @@ const writeManifest = (directory: string, name: string, version: string): void =
     writeFileSync(join(directory, "package.json"), JSON.stringify({ name, version }));
 };
 
-/** Installs `@gtkx/glitter` as pnpm does: only the package itself is in the project's `node_modules`. */
 const installGlitter = (version = "50.99.0"): string => {
     const scope = join(state.store, "node_modules/@gtkx");
     const platform = join(scope, `glitter-linux-${process.arch}-gnu`);

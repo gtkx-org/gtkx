@@ -11,7 +11,6 @@ type ControlledSyncOptions<T> = {
 };
 
 type ControlledSync = {
-    /** Another object each time the value is applied, for a sync that depends on the outcome to take as its source. */
     applied: object;
     markDrift: () => void;
 };
@@ -20,7 +19,6 @@ type HeldIdsOptions = {
     value: readonly string[] | null | undefined;
     defaultValue: readonly string[] | undefined;
     onChange: ((ids: string[]) => void) | null | undefined;
-    /** The names of the value, default and handler props, for the development warning. */
     names: [value: string, defaultValue: string, onChange: string];
 };
 
@@ -42,12 +40,6 @@ function warnDiscardedChanges([value, defaultValue, onChange]: HeldIdsOptions["n
     );
 }
 
-/**
- * Returns the ids a collection view applies and the handler it reports changes to. A given `value` is controlled.
- * Leaving it out keeps the view at no ids, unless a `defaultValue` was given at mount or `future.v3ControlledRestore`
- * is set: the view then holds the ids it was last given or last reported, starting from `defaultValue`. Ids compare
- * as sets, since selection and expansion apply them by position and ignore their order.
- */
 function useHeldIds(options: HeldIdsOptions): HeldIds {
     const { value, defaultValue, onChange } = options;
     const [held, setHeld] = useState(value ?? defaultValue);

@@ -64,7 +64,6 @@ const collectPropChildren = (typeName: string, record: Props): ReactNode[] | nul
 const isRoutedPropElement = (value: unknown): value is ReactElement<RoutedPropProps> =>
     isValidElement(value) && value.type === Prop;
 
-/** The routed prop children that an element built by {@link createElementComponent} gives its host. */
 const routedPropElements = (props: Props): ReactElement<RoutedPropProps>[] =>
     Array.isArray(props.children) ? props.children.filter(isRoutedPropElement) : [];
 
@@ -159,11 +158,6 @@ const isSameRecord = (prev: Props, next: Props): boolean =>
         (name) => (isCallback(prev[name]) && isCallback(next[name])) || isSameBuildValue(prev[name], next[name]),
     );
 
-/**
- * Whether a value builds the same object as before: a native value counts by content, as the reconciler compares it, a
- * plain object by its values other than callbacks, a fragment by its key and children, and any other element by its
- * type, key and props other than callbacks, refs and children.
- */
 const isSameBuildValue = (prev: unknown, next: unknown): boolean => {
     if (isValidElement<Props>(prev) && isValidElement<Props>(next)) {
         return (
@@ -185,7 +179,6 @@ const isSameBuildValue = (prev: unknown, next: unknown): boolean => {
 const constructOnlyValues = (typeName: string, record: Props): unknown[] =>
     [...typeInfoFor(typeName).constructOnly].map((name) => record[name]);
 
-/** Returns a key that changes when `values` build another object than before, so that React builds a new element. */
 const useBuildKey = (values: unknown[]): number => {
     const [build, setBuild] = useState<Build>(() => ({ values, key: 0 }));
 
@@ -202,12 +195,6 @@ const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props 
     return <Fragment key={key}>{buildElement(typeName, record)}</Fragment>;
 };
 
-/**
- * Returns a key that changes when a Fast Refresh gives the element a construct-only prop that differs from the one it
- * was built with, so that React builds a new element for the edit. Fast Refresh also runs each `useMemo` of an edited
- * component again, so such a prop can differ without a change to its dependencies. An element given to such a prop
- * is left to the reconciler, and a type that {@link RebuiltElement} builds anew needs no key.
- */
 const useRefreshKey = (typeName: string, record: Props): number => {
     const [build, setBuild] = useState({ record, key: 0 });
 
@@ -239,11 +226,6 @@ const renderElement = (typeName: string, record: Props, key: number | undefined)
     );
 };
 
-/**
- * Creates the component of one GType, which routes element-valued props into named child slots. It adds none of the
- * lifecycle or controlled props that the type's `component` in the element config adds; generated JSX wraps it in
- * that `component`.
- */
 const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => (props: P) => ReactNode = (
     typeName,
 ) => {

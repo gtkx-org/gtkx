@@ -68,10 +68,6 @@ function onceSignal(instance: object, signal: string, handler: SignalHandler, is
     trackSignalListener(instance, handlerId, handler);
 }
 
-/**
- * The handler {@link once} connects to the awaited signal: it accepts the first emission `filter` passes and fails with
- * what `filter` throws. Made outside `once`, it keeps a filter that holds the instance out of the abort listener's reach.
- */
 const acceptingHandler =
     <TArgs extends unknown[]>(
         filter: ((...args: TArgs) => boolean) | undefined,

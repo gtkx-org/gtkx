@@ -120,10 +120,6 @@ type GiSymbolEntry =
           constant: GirConstant;
       });
 
-/**
- * A name a namespace declares in TypeScript rather than in GIR, with its declaration: a name its overrides export, or a
- * type its bindings declare beside a class, interface or record.
- */
 type DeclaredSymbolEntry = GiSymbolBase & DocComment & { kind: "alias" | "constant" | "function"; declaration: string };
 
 type ClassSymbol = GiSymbolBase & { klass: GirClass };
@@ -131,7 +127,6 @@ type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
 type RecordPageSymbol = GiSymbolBase & { kind: "record"; record: GirRecord };
 type EnumPageSymbol = GiSymbolBase & { kind: "enum"; enumeration: GirEnum };
 
-/** One kind of member on a class, interface, record or enum page, with its heading, intro and rendered members. */
 type MemberSection = PageSection & { kind: ApiMemberKind };
 
 type SymbolPageOptions = {
@@ -202,7 +197,6 @@ const entryAnnotations = (entry: GiSymbolEntry): GirAnnotations => {
     }
 };
 
-/** The names the bindings give the parameters a function's or callback's documentation refers to. */
 const entryIdentifiers = (entry: GiSymbolEntry): Map<string, string> | undefined => {
     switch (entry.kind) {
         case "function": {
@@ -517,10 +511,6 @@ type StaticSectionsOptions = {
     functions: GirFunction[];
 };
 
-/**
- * Names the constructors a page lists: `constructor` behind `new` unless it only throws, and `new` or another static
- * constructor.
- */
 const constructorsIntro = (qualified: string, members: SectionMember[], isNewRejected: boolean): string => {
     const names = members.map((member) => member.name);
     const statics = names.filter((name) => name !== "constructor");
@@ -606,11 +596,6 @@ const sectionKindFor = (sections: MemberSection[], member: PageMember): ApiMembe
             section.members.some((own) => own.name === member.name),
     )?.kind ?? member.kind;
 
-/**
- * Places members in the sections of a page: a member replaces the member of the same name on its side of the class,
- * static or instance, and joins the section of its own kind otherwise. A member whose section the page lacks is left
- * out.
- */
 const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSection[] =>
     sections.map((section) => {
         const replacements = signatureMembers(
@@ -669,16 +654,11 @@ const generatedMemberSections = (entry: GiSymbolEntry, library: Library): Member
     }
 };
 
-/** Whether `new` on the entry's own class throws: only a factory or a subclass constructs its instances. */
 const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean =>
     entry.kind === "class" &&
     (isSubclassOnly(entry.klass, entry.namespace.name) ||
         requiresFactoryInitialization(docsSignatureContext(entry.namespace, library), entry.klass));
 
-/**
- * The member sections of a class, interface, record or enum page in page order, with the members the overrides declare
- * on it, and empty for any other kind.
- */
 const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] => {
     const overrides = overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name);
     const isNewRejected =
@@ -705,7 +685,6 @@ const ownerKindLabel = (entry: GiSymbolEntry): string => {
     }
 };
 
-/** Which member of which page to render on its own, and the subclass it was requested through, if any. */
 type MemberPageOptions = {
     owner: GiSymbolEntry;
     section: MemberSection;
@@ -713,7 +692,6 @@ type MemberPageOptions = {
     requestedOwner: string | undefined;
 };
 
-/** Renders one member's section of its owner's page, with the heading and import line it needs on its own. */
 const renderMemberPage = ({ owner, section, member, requestedOwner }: MemberPageOptions): string => {
     const ownerName = qualifiedName(owner);
 
@@ -926,7 +904,6 @@ const enumUsage = (entry: EnumPageSymbol): string => {
     return `${usage}${gtype}`;
 };
 
-/** The members of an enum, which its page shows as a table and lookups and the member index read one at a time. */
 const enumValueSection = (entry: EnumPageSymbol, library: Library): MemberSection => {
     const links = docLinksFor(library, entry.namespace);
 
@@ -1058,10 +1035,6 @@ const constantPage = (entry: GiSymbolBase & { kind: "constant"; constant: GirCon
     ]);
 };
 
-/**
- * Renders the page of a name a namespace declares in TypeScript rather than in GIR: a name its overrides export, or a
- * type its bindings declare beside a class, interface or record.
- */
 const renderDeclarationPage = (entry: DeclaredSymbolEntry, library: Library): string =>
     joinSections([
         frontmatter(entry, entry.kind, docLinksFor(library, entry.namespace)),

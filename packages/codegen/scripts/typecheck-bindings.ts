@@ -46,8 +46,6 @@ const girIncludes = (identifier: string): string[] => {
         .toArray();
 };
 
-// Codegen refuses a library that depends on another version of a namespace than the one installed beside it,
-// such as a GTK 3 library next to GTK 4, so the check binds only the libraries that can share one store.
 const isBindable = (identifier: string): boolean => {
     const known = bindable.get(identifier);
 
@@ -72,13 +70,9 @@ await runCodegen({
     isForced: true,
 });
 
-// TypeScript keeps a symlinked root file's path but resolves imports to real paths, so including the store
-// through its link would load every imported module twice.
 const storeFiles = (storeDir: string, pattern: string): string =>
     `./${relative(outputDir, realpathSync(storeDir))}/${pattern}`;
 
-// @gtkx/react resolves @gtkx/gi from its own package directory, which reaches the workspace's store rather than
-// this one, so its types would describe different classes than the bindings being checked.
 const giPaths = (extension: string): Record<string, string[]> => ({
     "@gtkx/gi/*": [storeFiles(gi.storeDir, `*/index${extension}`)],
 });

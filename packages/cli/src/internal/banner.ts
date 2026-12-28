@@ -31,7 +31,6 @@ const outputRootUrlExpression = (chunk: Rollup.RenderedChunk): string => {
     return `decodeURIComponent(new URL(${JSON.stringify(specifier)}, import.meta.url).pathname)`;
 };
 
-/** Renders the code that puts the output root first in the search path variable `name`, unless the path holds it. */
 const searchPathBanner = (chunk: Rollup.RenderedChunk, name: string, defaultPath: string): string =>
     [
         `globalThis.process.env.${name} = (() => {`,

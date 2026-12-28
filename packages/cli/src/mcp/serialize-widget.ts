@@ -52,7 +52,6 @@ const readTextViewText = (view: Gtk.TextView): string => {
 const readWidgetText = (widget: Gtk.Accessible, testing: WidgetFormatting): string | null =>
     widget instanceof Gtk.TextView ? readTextViewText(widget) : testing.getWidgetText(widget);
 
-/** Summarizes any accessible object by what it has in common with a widget. */
 const serializeObject = (
     object: Gtk.Accessible,
     resolveId: IdResolver,
