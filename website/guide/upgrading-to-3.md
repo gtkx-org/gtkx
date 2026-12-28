@@ -76,7 +76,7 @@ npx oxlint --type-aware -A all -D typescript/no-deprecated src
 
 The last command fails while it finds a deprecated use. It also reports what the libraries themselves deprecate, such as `GtkComboBoxText`; the messages about GTKX's own APIs name 3.0. typescript-eslint has the same rule, [`@typescript-eslint/no-deprecated`](https://typescript-eslint.io/rules/no-deprecated/), for a project whose TypeScript version it supports.
 
-The rule does not report some uses in this table, so search for them: the `trusted` arguments, a missing `itemClass`, the `notify::` names and the `children` of a dialog.
+The rule does not report some uses in this table, so search for them: the `trusted` arguments, a missing `itemClass`, the `notify::` names, the `children` of a dialog and the buffer child of a text view.
 
 | Deprecated                                                                                                       | Use instead                                                                                                                 | Package            | Since |
 | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------ | ----- |
@@ -105,3 +105,4 @@ The rule does not report some uses in this table, so search for them: the `trust
 | `Atspi.DeviceListener.removeCallback` and `Atspi.EventListener.deregisterFromCallback`                           | Remove the call, which never finds the callback, and have the callback ignore what you no longer need                       | `@gtkx/gi`         | 2.10  |
 | A function passed to `Gst.debugRemoveLogFunction`                                                                | Pass `null`, which removes the default log function; the call never finds a function that you added                         | `@gtkx/gi`         | 2.10  |
 | The download of Glitter for `future.v3UseGlitter` in a project without the `@gtkx/glitter` package               | Install `@gtkx/glitter` as a development dependency, which `gtkx upgrade` does                                              | `@gtkx/cli`        | 2.12  |
+| A `GtkTextBuffer` child of a `GtkTextView`, or a `GtkSourceBuffer` child of a `GtkSourceView`                    | Pass the buffer element as the `buffer` prop of the view                                                                    | `@gtkx/jsx`        | 2.13  |

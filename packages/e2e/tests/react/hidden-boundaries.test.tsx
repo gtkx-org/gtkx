@@ -164,9 +164,7 @@ const KINDS: Kind[] = [
     {
         name: "text in a text buffer",
         build: (wrap) => (
-            <GtkTextView>
-                <GtkTextBuffer ref={buffer}>Total{wrap(" (3 overdue)")}.</GtkTextBuffer>
-            </GtkTextView>
+            <GtkTextView buffer={<GtkTextBuffer ref={buffer}>Total{wrap(" (3 overdue)")}.</GtkTextBuffer>} />
         ),
         read: () => bufferText(mounted(buffer)),
         shown: "Total (3 overdue).",
@@ -175,19 +173,21 @@ const KINDS: Kind[] = [
     {
         name: "a text tag",
         build: (wrap) => (
-            <GtkTextView>
-                <GtkTextBuffer ref={buffer}>
-                    Total
-                    {wrap(
-                        <GtkTextTag name="late">
-                            {" ("}
-                            <GtkTextTag name="count">3</GtkTextTag>
-                            {" overdue)"}
-                        </GtkTextTag>,
-                    )}
-                    .
-                </GtkTextBuffer>
-            </GtkTextView>
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer ref={buffer}>
+                        Total
+                        {wrap(
+                            <GtkTextTag name="late">
+                                {" ("}
+                                <GtkTextTag name="count">3</GtkTextTag>
+                                {" overdue)"}
+                            </GtkTextTag>,
+                        )}
+                        .
+                    </GtkTextBuffer>
+                }
+            />
         ),
         read: () => bufferText(mounted(buffer)),
         shown: "Total (3 overdue).",
@@ -196,16 +196,18 @@ const KINDS: Kind[] = [
     {
         name: "a widget at a text anchor",
         build: (wrap) => (
-            <GtkTextView>
-                <GtkTextBuffer>
-                    Total
-                    {wrap(
-                        <GtkTextChildAnchor>
-                            <GtkLabel label="Details" />
-                        </GtkTextChildAnchor>,
-                    )}
-                </GtkTextBuffer>
-            </GtkTextView>
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer>
+                        Total
+                        {wrap(
+                            <GtkTextChildAnchor>
+                                <GtkLabel label="Details" />
+                            </GtkTextChildAnchor>,
+                        )}
+                    </GtkTextBuffer>
+                }
+            />
         ),
         read: isMapped("Details"),
         shown: true,
@@ -214,18 +216,20 @@ const KINDS: Kind[] = [
     {
         name: "a widget at an anchor in a text tag",
         build: (wrap) => (
-            <GtkTextView>
-                <GtkTextBuffer>
-                    Total
-                    {wrap(
-                        <GtkTextTag name="late">
-                            <GtkTextChildAnchor>
-                                <GtkLabel label="Details" />
-                            </GtkTextChildAnchor>
-                        </GtkTextTag>,
-                    )}
-                </GtkTextBuffer>
-            </GtkTextView>
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer>
+                        Total
+                        {wrap(
+                            <GtkTextTag name="late">
+                                <GtkTextChildAnchor>
+                                    <GtkLabel label="Details" />
+                                </GtkTextChildAnchor>
+                            </GtkTextTag>,
+                        )}
+                    </GtkTextBuffer>
+                }
+            />
         ),
         read: isMapped("Details"),
         shown: true,
@@ -234,9 +238,11 @@ const KINDS: Kind[] = [
     {
         name: "a text mark",
         build: (wrap) => (
-            <GtkTextView>
-                <GtkTextBuffer ref={buffer}>Total{wrap(<GtkTextMark name="here" ref={mark} />)}.</GtkTextBuffer>
-            </GtkTextView>
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer ref={buffer}>Total{wrap(<GtkTextMark name="here" ref={mark} />)}.</GtkTextBuffer>
+                }
+            />
         ),
         read: () => {
             const held = mounted(buffer).getMark("here");

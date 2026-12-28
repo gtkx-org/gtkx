@@ -9,14 +9,15 @@ export function ShoppingList() {
             leftMargin={12}
             rightMargin={12}
             topMargin={12}
-        >
-            <GtkTextBuffer>
-                {"Call Ada\n"}
-                <GtkTextTag strikethrough>{"Buy brushes\n"}</GtkTextTag>
-                <GtkTextTag weight={Pango.Weight.BOLD}>
-                    {"Buy paint"}
-                </GtkTextTag>
-            </GtkTextBuffer>
-        </GtkTextView>
+            buffer={
+                <GtkTextBuffer>
+                    {"Call Ada\n"}
+                    <GtkTextTag strikethrough>{"Buy brushes\n"}</GtkTextTag>
+                    <GtkTextTag weight={Pango.Weight.BOLD}>
+                        {"Buy paint"}
+                    </GtkTextTag>
+                </GtkTextBuffer>
+            }
+        />
     );
 }

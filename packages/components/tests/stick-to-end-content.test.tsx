@@ -32,9 +32,11 @@ const Labels: Content = ({ lines }) => (
 const Answer: Content = ({ lines }) => <GtkLabel label={lines.join("\n")} wrap xalign={0} />;
 
 const Log: Content = ({ lines }) => (
-    <GtkTextView editable={false} wrapMode={Gtk.WrapMode.WORD}>
-        <GtkTextBuffer>{lines.map((line) => `${line}\n`)}</GtkTextBuffer>
-    </GtkTextView>
+    <GtkTextView
+        editable={false}
+        wrapMode={Gtk.WrapMode.WORD}
+        buffer={<GtkTextBuffer>{lines.map((line) => `${line}\n`)}</GtkTextBuffer>}
+    />
 );
 
 const Rows: Content = ({ lines }) => (

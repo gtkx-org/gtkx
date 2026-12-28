@@ -639,14 +639,22 @@ type GtkOverlayLayoutChildProps = {
     position?: ((area: OverlaySize, natural: OverlaySize) => OverlayChildPosition) | null | undefined;
 };
 
-/** Props of a `Gtk.TextView` element, whose `children` is its `GtkTextBuffer`. */
+/** Props of a `Gtk.TextView` element. */
 type GtkTextViewProps = {
+    /**
+     * Popovers of the view, and widgets shown in its text, each at the anchor given as its `textChildAnchor`. Anchor
+     * widgets this way in a view that shares the buffer of another one, because a `GtkTextChildAnchor` element shows
+     * its child in only one view.
+     *
+     * A `GtkTextBuffer` child is deprecated since 2.13. Pass it as `buffer`. It will be removed in 3.0.
+     */
+    children?: ReactNode;
     /**
      * Widgets shown over the text, which scroll with it. Each is at the place that the `GtkTextViewOverlayChild` around
      * it gives, or at the start of the text without one.
      */
     overlay?: SlotNode | null | undefined;
-} & ChildrenProps;
+};
 
 /** A place in a text view, in buffer coordinates, as `Gtk.TextView.getIterLocation` returns it. */
 type TextViewOverlayPosition = { x: number; y: number };
