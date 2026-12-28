@@ -23,6 +23,8 @@ const publicEntrypoints = [
     ...globSync(join(import.meta.dirname, "packages/!(native|utils)/package.json")).flatMap(manifestEntrypoints),
     ...globSync(join(import.meta.dirname, "packages/codegen/overrides/*/{index,overrides/*}.ts")),
     join(import.meta.dirname, "packages/react/src/prop-types.ts"),
+    join(import.meta.dirname, "packages/runtime/src/public-bindings.ts"),
+    join(import.meta.dirname, "packages/utils/src/class/any-class.ts"),
 ];
 
 export default defineConfig(

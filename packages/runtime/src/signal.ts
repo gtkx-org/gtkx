@@ -72,6 +72,7 @@ type TrackedSignalConnection = {
     listener?: SignalHandler;
 };
 
+/** Members every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
 type SignalEmission = { args: unknown[]; result: unknown };
 /**
  * Maps are read by indexed access rather than conditional types, so they resolve against the
@@ -85,12 +86,14 @@ type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? 
 type TypedSignalHandler<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
+/** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */
 type RegisteredSignalName<T> = keyof NonNullable<
     (T & { [declaredSignalMember]?: unknown })[typeof declaredSignalMember]
 > &
     string;
 type SignalEmitMap<T> = NonNullable<(T & { __signalEmit__?: unknown })["__signalEmit__"]>;
 type DeclaredSignalEmitName<T> = keyof SignalEmitMap<T> & string;
+/** A signal `T` declares an emission for, or one marked with `undeclared`. */
 type SignalEmitName<T> = DeclaredSignalEmitName<T> | UndeclaredName;
 type TypedSignalEmission<T, K extends string> = K extends UndeclaredName
     ? SignalEmission
