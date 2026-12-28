@@ -279,6 +279,7 @@ msgstr ""
                 't("files", { count, defaultValue_one: "{{count}} file", defaultValue_other: "{{count}} files" });',
                 't("%s files");',
                 't("options", { interpolation() {} });',
+                't("satisfied" satisfies string);',
             ].join("\n"),
         );
 
@@ -298,6 +299,7 @@ msgstr ""
             ["", "{{count}} file", "{{count}} files", "src/messages.tsx:5", ""],
             ["", "%s files", "", "src/messages.tsx:6", "javascript-format"],
             ["", "options", "", "src/messages.tsx:7", ""],
+            ["", "satisfied", "", "src/messages.tsx:8", ""],
             ["button", "Open", "", "src/messages.tsx:4", ""],
         ]);
         expect(po.parse(readFileSync(join(project.root, "po/org.gtkx.example.pot"))).headers).toMatchObject({
@@ -689,7 +691,6 @@ function Local(t, Trans) {
             `${TRANS_IMPORT}\nexport const Label = ({ text }: { text: "a" | "b" }) => <Trans i18nKey={text}>Default</Trans>;`,
         ],
         ["a parenthesized key", `${T_IMPORT}\nt(("key"));`],
-        ["a satisfies wrapper", `${T_IMPORT}\nt("key" satisfies string);`],
         ["a non-null wrapper", `${T_IMPORT}\nt("key"!);`],
         ["dynamic options", `${T_IMPORT}\nt("key", options);`],
         ["wrapped options", `${T_IMPORT}\nt("key", { defaultValue: "Hello" } as const);`],
