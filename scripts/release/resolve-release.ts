@@ -76,4 +76,5 @@ if (changesVersion !== mergesReleasePullRequest) {
 }
 
 const state = changesVersion ? releaseState(sha, version, readPages<Release>(releases)) : "unprepared";
+
 console.log(`version=${version}\nstate=${state}`);

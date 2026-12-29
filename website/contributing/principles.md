@@ -124,6 +124,8 @@ Name a function for what it does with its argument: `get<Noun>` reads a value of
 
 GTKX is GLib-first: omit the `G` prefix from our identifiers, as in `useObjectValue`. Use GTK prefixes where they clarify a name, and preserve upstream names when referencing native APIs.
 
+Lay out a module as imports, types, constants, functions, classes, side effects and one closing export list. A constant that calls a function of its module follows that function. Put a blank line around every statement that spans several lines and before each `return`, and keep single-line statements together. `pnpm eslint --fix <paths>` applies both; the tutorial and the website's figure samples are exempt.
+
 Reserve comments for public API documentation and TODO/FIXME notes. ESLint rejects every other comment, and JSDoc on a declaration that no public package entrypoint exposes. Describe contracts and reasons, without narrating implementation. A workaround that an upstream fix will replace needs a nearby `TODO:` that says why it exists, when it can be removed, and links its GTKX tracking issue. A tracking issue has the [`upstream` label](https://github.com/gtkx-org/gtkx/issues?q=is%3Aissue+label%3Aupstream) and is closed as not planned once it is filed, so a closed one does not mean its workaround can go: check its removal condition.
 
 Public API documentation describes the current API. Discuss earlier implementations only when documenting a deprecation and its transition.

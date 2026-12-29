@@ -205,8 +205,9 @@ const getAttachedRange = (sourceCode: SourceCode, statement: Statement): AST.Ran
 
     for (const comment of sourceCode.getCommentsBefore(statement).toReversed()) {
         const [commentStart, commentEnd] = sourceCode.getRange(comment);
+        const gap = sourceCode.text.slice(commentEnd, start);
 
-        if (/\S|\n[^\S\n]*\n/.test(sourceCode.text.slice(commentEnd, start))) {
+        if (/\S|\n[^\S\n]*\n/.test(gap) || sourceCode.text.startsWith("#!", commentStart)) {
             break;
         }
 
