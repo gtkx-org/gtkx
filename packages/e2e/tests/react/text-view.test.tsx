@@ -13,6 +13,7 @@ import {
     GtkTextChildAnchor,
     GtkTextMark,
     GtkTextTag,
+    GtkTextTagTable,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { GtkTextViewOverlayChild } from "@gtkx/react";
@@ -2038,6 +2039,86 @@ describe("render - TextBuffer tags with the same name", () => {
         await rerender(buildViews([false, false]));
         expect(tagged()).toEqual(["....", "...."]);
         expect(table.getSize()).toBe(0);
+    });
+});
+
+describe("render - TextTagTable", () => {
+    const buildTaggedBuffer = (tags: Omit<Token, "text">[]) => (
+        <GtkTextView
+            buffer={
+                <GtkTextBuffer
+                    defaultText="one two"
+                    tagTable={
+                        <GtkTextTagTable>
+                            {tags.map((props) => (
+                                <GtkTextTag key={props.name} {...props} />
+                            ))}
+                        </GtkTextTagTable>
+                    }
+                />
+            }
+        />
+    );
+
+    const applyToFirstWord = (buffer: Gtk.TextBuffer, name: string): void => {
+        buffer.applyTagByName(name, buffer.getStartIter(), buffer.getIterAtOffset(3));
+    };
+
+    it("keeps tags on the text while their props change and others come and go", async () => {
+        const { rerender } = await render(
+            buildTaggedBuffer([{ name: "strong", weight: Pango.Weight.BOLD }, { name: "link" }]),
+        );
+
+        const buffer = getNoteView().getBuffer();
+        applyToFirstWord(buffer, "strong");
+        applyToFirstWord(buffer, "link");
+        await rerender(buildTaggedBuffer([{ name: "code" }, { name: "strong", weight: Pango.Weight.HEAVY }]));
+        expect(getNoteView().getBuffer()).toBe(buffer);
+        expect(tagNamesByPriority(buffer)).toEqual(["code", "strong"]);
+        expect(lookupTag(buffer, "strong").weight).toBe(Pango.Weight.HEAVY);
+        expect(textTagged(buffer, "strong")).toBe("one....");
+    });
+
+    it("ranks tags in the order of their elements, below the ones the app adds", async () => {
+        const { rerender } = await render(buildTaggedBuffer([{ name: "a" }, { name: "b" }, { name: "c" }]));
+        const buffer = getNoteView().getBuffer();
+        applyToFirstWord(buffer, "a");
+        buffer.getTagTable().add(new Gtk.TextTag({ name: "search" }));
+        await rerender(buildTaggedBuffer([{ name: "c" }, { name: "d" }, { name: "a" }, { name: "b" }]));
+        expect(tagNamesByPriority(buffer)).toEqual(["c", "d", "a", "b", "search"]);
+        await rerender(buildTaggedBuffer([{ name: "b" }, { name: "c" }, { name: "a" }]));
+        expect(tagNamesByPriority(buffer)).toEqual(["b", "c", "a", "search"]);
+        expect(textTagged(buffer, "a")).toBe("one....");
+    });
+
+    it.each<[string, ReactElement]>([
+        [
+            "two tags of the table",
+            <GtkTextBuffer
+                key="table"
+                tagTable={
+                    <GtkTextTagTable>
+                        <GtkTextTag name="a" />
+                        <GtkTextTag name="a" />
+                    </GtkTextTagTable>
+                }
+            />,
+        ],
+        [
+            "a tag of the table and one around text",
+            <GtkTextBuffer
+                key="text"
+                tagTable={
+                    <GtkTextTagTable>
+                        <GtkTextTag name="a" />
+                    </GtkTextTagTable>
+                }
+            >
+                <GtkTextTag name="a">one</GtkTextTag>
+            </GtkTextBuffer>,
+        ],
+    ])("rejects %s with the same name", async (_case, buffer) => {
+        await expect(render(<GtkTextView buffer={buffer} />)).rejects.toThrow();
     });
 });
 
