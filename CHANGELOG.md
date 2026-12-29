@@ -1,3 +1,18 @@
+## 2.13.0 (2026-12-29)
+
+### Features
+
+- Deprecate a `GtkTextBuffer` child of a `GtkTextView`, which will be removed in 3.0. Pass it as the view's `buffer` prop instead. ([#3389](https://github.com/gtkx-org/gtkx/pull/3389))
+
+### Fixes
+
+- The published types have documentation comments only on public API. ([#3390](https://github.com/gtkx-org/gtkx/pull/3390))
+- `?font` imports no longer fail in Vitest runs after the first. ([#3392](https://github.com/gtkx-org/gtkx/pull/3392))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.12.1 (2026-12-27)
 
 ### Fixes
