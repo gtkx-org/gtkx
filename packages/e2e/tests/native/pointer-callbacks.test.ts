@@ -55,6 +55,23 @@ const floatingClosureSources: [string, () => GObject.Closure][] = [
 
 const boxListIndices = [0, 1, 2];
 
+const connectors = {
+    generic: (source: CallbackObject, signal: string, handler: () => CallbackObject) =>
+        GObject.signalConnectClosure(source, signal, handler, false),
+    typed: (source: CallbackObject, signal: string, handler: () => CallbackObject) =>
+        connectSignal(source, signal, {
+            callback: t.callback([t.object(), t.void], t.object(), {
+                scope: "notified",
+                hasUserData: true,
+                userDataIndex: 1,
+                hasDestroy: true,
+                destroyKind: "closureNotify",
+            }),
+            handler,
+            isAfter: false,
+        }),
+};
+
 const closureDescriptor = (ownership: "borrowed" | "full") =>
     t.boxed("GClosure", {
         ownership,
@@ -487,21 +504,9 @@ test.each([
             const targets = [new CallbackObject(), new CallbackObject()];
 
             const handlers = targets.map((target, index) => {
-                const handler = (): CallbackObject => target;
+                const connect = index === 0 ? connectors[first] : connectors[last];
 
-                return (index === 0 ? first : last) === "generic"
-                    ? GObject.signalConnectClosure(source, signal, handler, false)
-                    : connectSignal(source, signal, {
-                          callback: t.callback([t.object(), t.void], t.object(), {
-                              scope: "notified",
-                              hasUserData: true,
-                              userDataIndex: 1,
-                              hasDestroy: true,
-                              destroyKind: "closureNotify",
-                          }),
-                          handler,
-                          isAfter: false,
-                      });
+                return connect(source, signal, () => target);
             });
 
             try {
@@ -511,10 +516,7 @@ test.each([
                     );
 
                     await drainGC();
-
-                    for (const target of targets) {
-                        expect(wasFinalized(target.id)).toBe(false);
-                    }
+                    expect(targets.map((target) => wasFinalized(target.id))).toEqual([false, false]);
                 }
             } finally {
                 for (const handler of handlers) {

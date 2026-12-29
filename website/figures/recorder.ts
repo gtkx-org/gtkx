@@ -1,4 +1,5 @@
-import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
+import type { Writable } from "node:stream";
+import { type ChildProcess, type ChildProcessByStdio, execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,11 +71,8 @@ const encode = async (raw: string, { video, poster }: ClipFiles, workDir: string
     await run("ffmpeg", ["-loglevel", "error", "-y", "-sseof", "-1", "-i", raw, "-update", "1", poster]);
 };
 
-const recordClip = async (files: ClipFiles, performance: () => Promise<void>): Promise<void> => {
-    const workDir = mkdtempSync(join(tmpdir(), "gtkx-clip-"));
-    const raw = join(workDir, "raw.mkv");
-
-    const encoder = spawn(
+const spawnFrameEncoder = (raw: string): ChildProcessByStdio<Writable, null, null> =>
+    spawn(
         "ffmpeg",
         [
             "-loglevel",
@@ -99,6 +97,10 @@ const recordClip = async (files: ClipFiles, performance: () => Promise<void>): P
         { stdio: ["pipe", "ignore", "inherit"] },
     );
 
+const recordClip = async (files: ClipFiles, performance: () => Promise<void>): Promise<void> => {
+    const workDir = mkdtempSync(join(tmpdir(), "gtkx-clip-"));
+    const raw = join(workDir, "raw.mkv");
+    const encoder = spawnFrameEncoder(raw);
     const encoded = finished(encoder, "The frame encoder");
     let isRecording = true;
     let hasEncoderClosed = false;

@@ -372,24 +372,18 @@ const getCallables = (namespace: GirNamespace): GirFunction[] => [
 ];
 
 const collectCallStateRecords = (library: Library): ReadonlySet<GirRecord> => {
-    const records: Set<GirRecord> = new Set();
+    const released = library.namespaces
+        .values()
+        .flatMap(getCallables)
+        .flatMap(({ instance, parameters }) => (instance === undefined ? parameters : [instance, ...parameters]))
+        .filter((parameter) => parameter.isReleased === true || parameter.isReleasedOnFailure === true);
 
-    for (const namespace of library.namespaces.values()) {
-        for (const callable of getCallables(namespace)) {
-            for (const parameter of [callable.instance, ...callable.parameters]) {
-                const type = parameter === undefined ? undefined : underlyingType(library, parameter.type);
-
-                if (
-                    type?.kind === "record" &&
-                    (parameter?.isReleased === true || parameter?.isReleasedOnFailure === true)
-                ) {
-                    records.add(type.value);
-                }
-            }
-        }
-    }
-
-    return records;
+    return new Set(
+        released
+            .map((parameter) => underlyingType(library, parameter.type))
+            .filter((type) => type?.kind === "record")
+            .map((type) => type.value),
+    );
 };
 
 const callStateRecordsFor = (library: Library): ReadonlySet<GirRecord> =>
@@ -528,13 +522,18 @@ const admitAccessibleField = (
     owner: FieldOwner,
 ): AccessibleField | undefined => {
     const admitted = admitField(context, slot, claimedNames);
-    const selection = admitted === undefined ? undefined : memberSelectionFor(context, owner, admitted.field);
 
-    if (admitted === undefined || selection === undefined) {
+    if (admitted === undefined) {
         return undefined;
     }
 
     const { field, jsName } = admitted;
+    const selection = memberSelectionFor(context, owner, field);
+
+    if (selection === undefined) {
+        return undefined;
+    }
+
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const hasArray = hasArrayAccessor(context, target);
     const hasAccessor = hasArray || isAccessibleFieldType(context, field.type);
@@ -580,6 +579,41 @@ const resolveRecordFieldEntry = (
     };
 };
 
+const renderValueAccessor = (context: ModuleContext, slot: FieldSlot, admitted: AccessibleField): string => {
+    const { field, jsName, isSettable, isNullable, isReadonly, tagSelection } = admitted;
+    const isConst = isConstRecordPosition(context, { ...field, transferOwnership: "none" });
+
+    const descriptor = context.hoistDescriptor(
+        renderDescriptor(context, field.type, "none", {
+            isInline: isInlineField(context, field),
+            isReceived: true,
+            isConst,
+        }),
+    );
+
+    const accessorOptions: AccessorOptions = {
+        context,
+        jsName,
+        readType: renderReceivedTsType(context, field.type, admitted),
+        writeType: renderParameterTsType(context, field.type, { isNullable, isValueWidened: false }),
+        descriptor,
+        slot,
+        fieldType: field.type,
+        isNullable,
+        isReadonly,
+        isConst,
+        tagSelection,
+    };
+
+    const blocks: string[] = [getterBlock(accessorOptions)];
+
+    if (isSettable) {
+        blocks.push(setterBlock(accessorOptions));
+    }
+
+    return blocks.join("\n\n");
+};
+
 const renderRecordFieldAccessor = (
     context: ModuleContext,
     slot: RecordFieldSlot,
@@ -592,7 +626,7 @@ const renderRecordFieldAccessor = (
         return undefined;
     }
 
-    const { field, jsName, isSettable, isNullable, isReadonly, tagSelection } = admitted;
+    const { field, jsName, isSettable, tagSelection } = admitted;
 
     const doc = renderJsDoc(field.doc, undefined, {
         ...annotationSpec(context.docLinks, field.annotations),
@@ -601,49 +635,13 @@ const renderRecordFieldAccessor = (
 
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
 
-    const arrayAccessor =
+    const accessor =
         renderInlineArrayAccessor(context, target, isSettable) ??
         renderStructArrayAccessor(context, target, isSettable) ??
-        renderCountedArrayAccessor(context, target);
+        renderCountedArrayAccessor(context, target) ??
+        renderValueAccessor(context, slot.slot, admitted);
 
-    if (arrayAccessor !== undefined) {
-        return `${doc}${arrayAccessor}`;
-    }
-
-    const isConst = isConstRecordPosition(context, { ...field, transferOwnership: "none" });
-
-    const descriptor = context.hoistDescriptor(
-        renderDescriptor(context, field.type, "none", {
-            isInline: isInlineField(context, field),
-            isReceived: true,
-            isConst,
-        }),
-    );
-
-    const readType = renderReceivedTsType(context, field.type, admitted);
-    const writeType = renderParameterTsType(context, field.type, { isNullable, isValueWidened: false });
-
-    const accessorOptions: AccessorOptions = {
-        context,
-        jsName,
-        readType,
-        writeType,
-        descriptor,
-        slot: slot.slot,
-        fieldType: field.type,
-        isNullable,
-        isReadonly,
-        isConst,
-        tagSelection,
-    };
-
-    const blocks: string[] = [getterBlock(accessorOptions)];
-
-    if (admitted.isSettable) {
-        blocks.push(setterBlock(accessorOptions));
-    }
-
-    return `${doc}${blocks.join("\n\n")}`;
+    return `${doc}${accessor}`;
 };
 
 const findEmbeddedRecordName = (

@@ -98,6 +98,11 @@ type ServerLifecycle = {
     shutdown: Promise<void> | null;
 };
 
+type ServerParts = Pick<
+    ServerLifecycle,
+    "transport" | "socketServer" | "mcpServer" | "appRouter" | "referenceProvider" | "socketPath"
+>;
+
 type AppWindow = { id: string; title: string | null };
 type AppWithWindows = AppInfo & { windows?: AppWindow[]; error?: string };
 type ClickResult = { isHandled?: boolean };
@@ -496,7 +501,7 @@ const screenshotTool = (appRouter: AppRouter): Tool =>
                 { applicationId, pid },
                 "widget.screenshot",
                 params,
-                appTimeout,
+                { appTimeout },
             );
 
             return screenshotResult(result, returnImage !== false);
@@ -522,7 +527,57 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
             "values that cannot be converted include a `note`.",
         inputSchema: widgetPropsShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-            const result = await appRouter.sendToApp({ applicationId, pid }, "widget.getProps", params, appTimeout);
+            const result = await appRouter.sendToApp({ applicationId, pid }, "widget.getProps", params, { appTimeout });
+
+            return textContent(JSON.stringify(result, null, 2));
+        },
+    });
+
+const widgetTreeTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_get_widget_tree",
+        title: "Widget tree",
+        kind: "readOnly",
+        description:
+            "Get the widget hierarchy for a connected GTKX app. Returns a tree of widgets with their IDs, " +
+            "types, roles, and properties. For large apps, pass `maxDepth` for a shallow overview and/or " +
+            "`rootId` to render just one subtree instead of the whole (possibly truncated) tree.",
+        inputSchema: treeShape,
+        handler: async ({ applicationId, pid, appTimeout, rootId, maxDepth }) => {
+            const result = await appRouter.sendToApp<{ tree: string }>(
+                { applicationId, pid },
+                "widget.getTree",
+                {
+                    rootId,
+                    maxDepth,
+                },
+                { appTimeout },
+            );
+
+            return textContent(result.tree);
+        },
+    });
+
+const queryWidgetsTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_query_widgets",
+        title: "Query widgets",
+        kind: "readOnly",
+        description:
+            "Find widgets by role, text, name, or label; `options` narrows a role by accessible name and by " +
+            "state, such as the selected rows of a list. Returns each match with its ID and the same " +
+            "fixed summary `gtkx_get_widget_props` returns, with no descendants: a match that has " +
+            "children has `hiddenChildren`, the count of its direct children left out. Read a " +
+            "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`. With " +
+            "`options.nonWidgets`, a role also finds accessible objects that are not widgets, such as a label's " +
+            "links or the items a canvas draws, which the widget tree leaves out; " +
+            "`gtkx_get_widget_props` and the pointer tools, such as `gtkx_click`, take their IDs.",
+        inputSchema: queryWidgetsShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp({ applicationId, pid }, "widget.query", params, {
+                appTimeout,
+                requestedWait: params.options?.timeout,
+            });
 
             return textContent(JSON.stringify(result, null, 2));
         },
@@ -531,55 +586,8 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
 function buildInspectionTools(appRouter: AppRouter): Tool[] {
     return [
         listAppsTool(appRouter),
-        defineTool({
-            name: "gtkx_get_widget_tree",
-            title: "Widget tree",
-            kind: "readOnly",
-            description:
-                "Get the widget hierarchy for a connected GTKX app. Returns a tree of widgets with their IDs, " +
-                "types, roles, and properties. For large apps, pass `maxDepth` for a shallow overview and/or " +
-                "`rootId` to render just one subtree instead of the whole (possibly truncated) tree.",
-            inputSchema: treeShape,
-            handler: async ({ applicationId, pid, appTimeout, rootId, maxDepth }) => {
-                const result = await appRouter.sendToApp<{ tree: string }>(
-                    { applicationId, pid },
-                    "widget.getTree",
-                    {
-                        rootId,
-                        maxDepth,
-                    },
-                    appTimeout,
-                );
-
-                return textContent(result.tree);
-            },
-        }),
-        defineTool({
-            name: "gtkx_query_widgets",
-            title: "Query widgets",
-            kind: "readOnly",
-            description:
-                "Find widgets by role, text, name, or label; `options` narrows a role by accessible name and by " +
-                "state, such as the selected rows of a list. Returns each match with its ID and the same " +
-                "fixed summary `gtkx_get_widget_props` returns, with no descendants: a match that has " +
-                "children has `hiddenChildren`, the count of its direct children left out. Read a " +
-                "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`. With " +
-                "`options.nonWidgets`, a role also finds accessible objects that are not widgets, such as a label's " +
-                "links or the items a canvas draws, which the widget tree leaves out; " +
-                "`gtkx_get_widget_props` and the pointer tools, such as `gtkx_click`, take their IDs.",
-            inputSchema: queryWidgetsShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp(
-                    { applicationId, pid },
-                    "widget.query",
-                    params,
-                    appTimeout,
-                    params.options?.timeout,
-                );
-
-                return textContent(JSON.stringify(result, null, 2));
-            },
-        }),
+        widgetTreeTool(appRouter),
+        queryWidgetsTool(appRouter),
         widgetPropsTool(appRouter),
         screenshotTool(appRouter),
     ];
@@ -644,254 +652,275 @@ const pressKeysText = (result: PressKeysResult): string => {
     return `${summary}${summary.endsWith(".") ? "" : "."} ${notes.join(" ")}`;
 };
 
+const clickTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_click",
+        title: "Click widget",
+        kind: "action",
+        description:
+            "Click a widget through userEvent.click, at `x` and `y` in it or at its center. Works with " +
+            "buttons, checkboxes, switches, list and grid rows, tree expanders, and column headers: a " +
+            "row is selected, an expander toggles its row's expansion, and a header sorts its column. A " +
+            "`GtkExpander` toggles only from its title, and a click outside an open menu or popover only closes " +
+            "it. A widget a pointer cannot reach, such as one behind an open dialog, is refused with an error " +
+            "saying what blocks it. A widget inside one that cannot receive pointer input, such as a tab " +
+            "overview title, is refused with the widget ID of the ancestor a pointer lands on instead; click " +
+            "that ID. The result says when nothing on the widget or its ancestors handled the click. Outside a " +
+            "session started with --headless, that includes widgets that handle clicks themselves, such as a " +
+            "color chooser's swatches; press {Space} or {Enter} on them with `gtkx_press_keys` instead.",
+        inputSchema: widgetPointShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp<ClickResult>({ applicationId, pid }, "widget.click", params, {
+                appTimeout,
+            });
+
+            return textContent(result.isHandled === false ? UNHANDLED_CLICK : "Clicked");
+        },
+    });
+
+const hoverTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_hover",
+        title: "Hover widget",
+        kind: "action",
+        description:
+            "Move the pointer onto a widget through userEvent.hover, at `x` and `y` in it or at its center, with " +
+            "no button pressed, or, when the app sets `future.v3PointerCrossings`, with the one that " +
+            "`gtkx_pointer` holds, as to move a drag. The motion controllers of the widget under that point and " +
+            "of its ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
+            "what it shows under a user's pointer there. The widget's tooltip, if it has one, shows at once and " +
+            "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
+            "an open dialog is refused with an error identifying the dialog.",
+        inputSchema: widgetPointShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.hover", params, { appTimeout });
+
+            return textContent("Hovered");
+        },
+    });
+
+const typeTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_type",
+        title: "Type text",
+        kind: "action",
+        description:
+            "Type text into an editable widget like Entry or TextView. A newline is typed as text and does " +
+            "not submit; use `gtkx_press_keys` with {Enter} to activate an entry. Typing replaces text that " +
+            "is already selected, as it does for a user: GTK selects an entry's whole text when focus moves " +
+            "into it, such as when a dialog opens on it. Pass `clear` with the full text to set a value. A " +
+            "widget behind an open dialog is refused with an error identifying the dialog, and typing while " +
+            "`gtkx_press_keys` holds a modifier is refused with an error listing it.",
+        inputSchema: typeShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.type", params, { appTimeout });
+
+            return textContent("Typed text");
+        },
+    });
+
+const pressKeysTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_press_keys",
+        title: "Press keys",
+        kind: "action",
+        description:
+            "Press keys through userEvent.keyboard, as a user would on the keyboard: {Enter} activates an " +
+            "entry and the dialog's default response, {Escape} closes a dialog or popover, and shortcuts " +
+            "such as `{Control>}s{/Control}` run the actions bound to them. Keys reach the widget's own key " +
+            "bindings first, such as arrows in a list or slider; otherwise {Tab}, `{Shift>}{Tab}{/Shift}` and " +
+            "arrows move focus between widgets. {Space} or {Enter} also selects or activates GTK's own " +
+            "widgets, such as a color chooser's swatches. The result lists the keys that nothing on the " +
+            "widget or its ancestors handled. A modifier pressed with `{Control>}` stays held across calls " +
+            "until released with `{/Control}`, and the result lists the modifiers left held. Use `gtkx_type` " +
+            "to enter text in an editable widget. A terminal, a web view or another widget that reads key events " +
+            "itself receives keys only when the app sets `future.v3RealKeyEvents` in gtkx.config.ts.",
+        inputSchema: pressKeysShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp<PressKeysResult>(
+                { applicationId, pid },
+                "widget.pressKeys",
+                params,
+                { appTimeout },
+            );
+
+            return textContent(pressKeysText(result));
+        },
+    });
+
+const pointerTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_pointer",
+        title: "Press pointer button",
+        kind: "action",
+        description:
+            "Press a mouse button on a widget through userEvent.pointer, with one pointer token in `input`. " +
+            "`[MouseRight]` right-clicks: it reaches the click gestures on the " +
+            "widget and its ancestors that listen for the secondary button, such as a `GtkGestureClick` with " +
+            "`button={Gdk.BUTTON_SECONDARY}` that opens a context menu. `[MouseMiddle]` does the same for the " +
+            "middle button, and `[MouseLeft]` clicks like `gtkx_click`. In a session started with --headless, a " +
+            "click also opens the menus of text fields, terminals and other widgets that handle it themselves. Hold a button with `[MouseRight>]` " +
+            "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
+            "its center. A widget behind an open dialog is refused with an error identifying the dialog.",
+        inputSchema: pointerShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.pointer", params, { appTimeout });
+
+            return textContent(`Applied ${params.input}`);
+        },
+    });
+
+const dragTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_drag",
+        title: "Drag on widget",
+        kind: "action",
+        description:
+            "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view " +
+            "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
+            "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
+            "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each " +
+            "move and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that " +
+            "starts on an entry reaches no gesture around it. In a session started with --headless, a drag also " +
+            "does what GTK's own widgets do with it: it selects text, moves the handle of a `GtkPaned`, selects " +
+            "under a rubber band, swipes a carousel, and on the title of a `GtkColumnView`'s column resizes the " +
+            "column at its edge and reorders it elsewhere. " +
+            "It fails when neither the widget nor an ancestor has a drag gesture, and on a slider such as a " +
+            "`GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
+            "`gtkx_drag_and_drop`.",
+        inputSchema: dragShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.drag", params, { appTimeout });
+
+            return textContent("Dragged");
+        },
+    });
+
+const scrollTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_scroll",
+        title: "Scroll widget",
+        kind: "action",
+        description:
+            "Turn the mouse wheel over a widget through userEvent.scroll, at `atX` and `atY` in it or at its " +
+            "center, to zoom a map or canvas, change a spin button or scroll a list. The scroll handlers of the " +
+            "widget and its ancestors receive `x` and `y` as wheel notches, with the modifiers held by " +
+            "`gtkx_press_keys`, so holding {Control} first zooms where an app zooms on Ctrl+wheel. An app that " +
+            "zooms about the pointer may read it from where `gtkx_hover` last put it, so hover the same point " +
+            "first. A scrolled window that no handler stopped, such as the one around a list, moves by `x` and " +
+            "`y` pixels, where a real notch moves it by its page size to the power 2/3. In a session started with " +
+            "--headless, a carousel, a terminal or another widget that handles scrolls itself receives whole " +
+            "notches, not pixels. It fails when nothing on " +
+            "the widget or its ancestors receives scrolls, and the result says when nothing handled the scroll, " +
+            "as at the end of a list.",
+        inputSchema: scrollShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp<ScrollResult>({ applicationId, pid }, "widget.scroll", params, {
+                appTimeout,
+            });
+
+            return textContent(result.isHandled === false ? UNHANDLED_SCROLL : "Scrolled");
+        },
+    });
+
+const slideTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_slide",
+        title: "Slide slider",
+        kind: "action",
+        description:
+            "Move a slider such as a `GtkScale` or `GtkScrollbar` to `value` through userEvent.slide, as " +
+            "dragging its knob there does: the range emits `change-value`, then `value-changed` once its value " +
+            "moves. It fails when the widget is not a `GtkRange`, when `value` is outside the range, or when the " +
+            "widget is insensitive, and the result says the value the range ended at when it is not `value`, as " +
+            "when the range rounds it or the app keeps a value of its own.",
+        inputSchema: slideShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp<SlideResult>({ applicationId, pid }, "widget.slide", params, {
+                appTimeout,
+            });
+
+            return textContent(slideText(params.value, result.value));
+        },
+    });
+
+const zoomTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_zoom",
+        title: "Zoom widget",
+        kind: "action",
+        description:
+            "Pinch to zoom through userEvent.zoom, with the fingers around `x` and `y` in the widget or its " +
+            "center: the zoom gestures of the widget, or of its nearest ancestor that has one, emit `begin`, " +
+            "then `update` and `scale-changed` with `scale`, then `end`. It fails when neither the widget nor an " +
+            "ancestor has a zoom gesture.",
+        inputSchema: zoomShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.zoom", params, { appTimeout });
+
+            return textContent("Zoomed");
+        },
+    });
+
+const dragAndDropTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_drag_and_drop",
+        title: "Drag and drop",
+        kind: "action",
+        description:
+            "Drag one widget onto another through userEvent.dragAndDrop, as a user moves a file from a list " +
+            "onto a folder: the headless display's pointer presses on the source widget, drags and releases " +
+            "at `x` and `y` in the target widget, or its center, and GTK runs the drag and the drop as it does " +
+            "for a user. The drag sources of the source widget, or of its nearest ancestor that has one, " +
+            "provide the content. Without one, the widget must drag itself, as the tabs of an `AdwTabBar` or a " +
+            "`GtkNotebook`, the titles of a reorderable `GtkColumnView` and selected text do. To drop on a widget that shows only under a drag, such as the " +
+            "page a sidebar item opens, call it with `hold` on the item, find the widget and call it again " +
+            "without `sourceWidgetId`. It needs a session started with --headless, and fails when no drag " +
+            "begins, neither the target nor an ancestor has a drop target, or the pointer cannot reach the " +
+            "target, as when it is scrolled out of view or in a popover, which also ends a held drag. The " +
+            "result says when no drop target took the drop.",
+        inputSchema: dragAndDropShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp<DragAndDropResult>(
+                { applicationId, pid },
+                "widget.dragAndDrop",
+                params,
+                { appTimeout },
+            );
+
+            return textContent(dragAndDropText(result));
+        },
+    });
+
+const fireEventTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_fire_event",
+        title: "Fire event",
+        kind: "action",
+        description: "Emit a GObject signal on a widget. Use this for custom interactions.",
+        inputSchema: fireEventShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            const result = await appRouter.sendToApp({ applicationId, pid }, "widget.fireEvent", params, {
+                appTimeout,
+            });
+
+            return textContent(JSON.stringify(result, null, 2));
+        },
+    });
+
 function buildInteractionTools(appRouter: AppRouter): Tool[] {
     return [
-        defineTool({
-            name: "gtkx_click",
-            title: "Click widget",
-            kind: "action",
-            description:
-                "Click a widget through userEvent.click, at `x` and `y` in it or at its center. Works with " +
-                "buttons, checkboxes, switches, list and grid rows, tree expanders, and column headers: a " +
-                "row is selected, an expander toggles its row's expansion, and a header sorts its column. A " +
-                "`GtkExpander` toggles only from its title, and a click outside an open menu or popover only closes " +
-                "it. A widget a pointer cannot reach, such as one behind an open dialog, is refused with an error " +
-                "saying what blocks it. A widget inside one that cannot receive pointer input, such as a tab " +
-                "overview title, is refused with the widget ID of the ancestor a pointer lands on instead; click " +
-                "that ID. The result says when nothing on the widget or its ancestors handled the click. Outside a " +
-                "session started with --headless, that includes widgets that handle clicks themselves, such as a " +
-                "color chooser's swatches; press {Space} or {Enter} on them with `gtkx_press_keys` instead.",
-            inputSchema: widgetPointShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp<ClickResult>(
-                    { applicationId, pid },
-                    "widget.click",
-                    params,
-                    appTimeout,
-                );
-
-                return textContent(result.isHandled === false ? UNHANDLED_CLICK : "Clicked");
-            },
-        }),
-        defineTool({
-            name: "gtkx_hover",
-            title: "Hover widget",
-            kind: "action",
-            description:
-                "Move the pointer onto a widget through userEvent.hover, at `x` and `y` in it or at its center, with " +
-                "no button pressed, or, when the app sets `future.v3PointerCrossings`, with the one that " +
-                "`gtkx_pointer` holds, as to move a drag. The motion controllers of the widget under that point and " +
-                "of its ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
-                "what it shows under a user's pointer there. The widget's tooltip, if it has one, shows at once and " +
-                "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
-                "an open dialog is refused with an error identifying the dialog.",
-            inputSchema: widgetPointShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                await appRouter.sendToApp({ applicationId, pid }, "widget.hover", params, appTimeout);
-
-                return textContent("Hovered");
-            },
-        }),
-        defineTool({
-            name: "gtkx_type",
-            title: "Type text",
-            kind: "action",
-            description:
-                "Type text into an editable widget like Entry or TextView. A newline is typed as text and does " +
-                "not submit; use `gtkx_press_keys` with {Enter} to activate an entry. Typing replaces text that " +
-                "is already selected, as it does for a user: GTK selects an entry's whole text when focus moves " +
-                "into it, such as when a dialog opens on it. Pass `clear` with the full text to set a value. A " +
-                "widget behind an open dialog is refused with an error identifying the dialog, and typing while " +
-                "`gtkx_press_keys` holds a modifier is refused with an error listing it.",
-            inputSchema: typeShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                await appRouter.sendToApp({ applicationId, pid }, "widget.type", params, appTimeout);
-
-                return textContent("Typed text");
-            },
-        }),
-        defineTool({
-            name: "gtkx_press_keys",
-            title: "Press keys",
-            kind: "action",
-            description:
-                "Press keys through userEvent.keyboard, as a user would on the keyboard: {Enter} activates an " +
-                "entry and the dialog's default response, {Escape} closes a dialog or popover, and shortcuts " +
-                "such as `{Control>}s{/Control}` run the actions bound to them. Keys reach the widget's own key " +
-                "bindings first, such as arrows in a list or slider; otherwise {Tab}, `{Shift>}{Tab}{/Shift}` and " +
-                "arrows move focus between widgets. {Space} or {Enter} also selects or activates GTK's own " +
-                "widgets, such as a color chooser's swatches. The result lists the keys that nothing on the " +
-                "widget or its ancestors handled. A modifier pressed with `{Control>}` stays held across calls " +
-                "until released with `{/Control}`, and the result lists the modifiers left held. Use `gtkx_type` " +
-                "to enter text in an editable widget. A terminal, a web view or another widget that reads key events " +
-                "itself receives keys only when the app sets `future.v3RealKeyEvents` in gtkx.config.ts.",
-            inputSchema: pressKeysShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp<PressKeysResult>(
-                    { applicationId, pid },
-                    "widget.pressKeys",
-                    params,
-                    appTimeout,
-                );
-
-                return textContent(pressKeysText(result));
-            },
-        }),
-        defineTool({
-            name: "gtkx_pointer",
-            title: "Press pointer button",
-            kind: "action",
-            description:
-                "Press a mouse button on a widget through userEvent.pointer, with one pointer token in `input`. " +
-                "`[MouseRight]` right-clicks: it reaches the click gestures on the " +
-                "widget and its ancestors that listen for the secondary button, such as a `GtkGestureClick` with " +
-                "`button={Gdk.BUTTON_SECONDARY}` that opens a context menu. `[MouseMiddle]` does the same for the " +
-                "middle button, and `[MouseLeft]` clicks like `gtkx_click`. In a session started with --headless, a " +
-                "click also opens the menus of text fields, terminals and other widgets that handle it themselves. Hold a button with `[MouseRight>]` " +
-                "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
-                "its center. A widget behind an open dialog is refused with an error identifying the dialog.",
-            inputSchema: pointerShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                await appRouter.sendToApp({ applicationId, pid }, "widget.pointer", params, appTimeout);
-
-                return textContent(`Applied ${params.input}`);
-            },
-        }),
-        defineTool({
-            name: "gtkx_drag",
-            title: "Drag on widget",
-            kind: "action",
-            description:
-                "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view " +
-                "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
-                "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
-                "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each " +
-                "move and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that " +
-                "starts on an entry reaches no gesture around it. In a session started with --headless, a drag also " +
-                "does what GTK's own widgets do with it: it selects text, moves the handle of a `GtkPaned`, selects " +
-                "under a rubber band, swipes a carousel, and on the title of a `GtkColumnView`'s column resizes the " +
-                "column at its edge and reorders it elsewhere. " +
-                "It fails when neither the widget nor an ancestor has a drag gesture, and on a slider such as a " +
-                "`GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
-                "`gtkx_drag_and_drop`.",
-            inputSchema: dragShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                await appRouter.sendToApp({ applicationId, pid }, "widget.drag", params, appTimeout);
-
-                return textContent("Dragged");
-            },
-        }),
-        defineTool({
-            name: "gtkx_scroll",
-            title: "Scroll widget",
-            kind: "action",
-            description:
-                "Turn the mouse wheel over a widget through userEvent.scroll, at `atX` and `atY` in it or at its " +
-                "center, to zoom a map or canvas, change a spin button or scroll a list. The scroll handlers of the " +
-                "widget and its ancestors receive `x` and `y` as wheel notches, with the modifiers held by " +
-                "`gtkx_press_keys`, so holding {Control} first zooms where an app zooms on Ctrl+wheel. An app that " +
-                "zooms about the pointer may read it from where `gtkx_hover` last put it, so hover the same point " +
-                "first. A scrolled window that no handler stopped, such as the one around a list, moves by `x` and " +
-                "`y` pixels, where a real notch moves it by its page size to the power 2/3. In a session started with " +
-                "--headless, a carousel, a terminal or another widget that handles scrolls itself receives whole " +
-                "notches, not pixels. It fails when nothing on " +
-                "the widget or its ancestors receives scrolls, and the result says when nothing handled the scroll, " +
-                "as at the end of a list.",
-            inputSchema: scrollShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp<ScrollResult>(
-                    { applicationId, pid },
-                    "widget.scroll",
-                    params,
-                    appTimeout,
-                );
-
-                return textContent(result.isHandled === false ? UNHANDLED_SCROLL : "Scrolled");
-            },
-        }),
-        defineTool({
-            name: "gtkx_slide",
-            title: "Slide slider",
-            kind: "action",
-            description:
-                "Move a slider such as a `GtkScale` or `GtkScrollbar` to `value` through userEvent.slide, as " +
-                "dragging its knob there does: the range emits `change-value`, then `value-changed` once its value " +
-                "moves. It fails when the widget is not a `GtkRange`, when `value` is outside the range, or when the " +
-                "widget is insensitive, and the result says the value the range ended at when it is not `value`, as " +
-                "when the range rounds it or the app keeps a value of its own.",
-            inputSchema: slideShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp<SlideResult>(
-                    { applicationId, pid },
-                    "widget.slide",
-                    params,
-                    appTimeout,
-                );
-
-                return textContent(slideText(params.value, result.value));
-            },
-        }),
-        defineTool({
-            name: "gtkx_zoom",
-            title: "Zoom widget",
-            kind: "action",
-            description:
-                "Pinch to zoom through userEvent.zoom, with the fingers around `x` and `y` in the widget or its " +
-                "center: the zoom gestures of the widget, or of its nearest ancestor that has one, emit `begin`, " +
-                "then `update` and `scale-changed` with `scale`, then `end`. It fails when neither the widget nor an " +
-                "ancestor has a zoom gesture.",
-            inputSchema: zoomShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                await appRouter.sendToApp({ applicationId, pid }, "widget.zoom", params, appTimeout);
-
-                return textContent("Zoomed");
-            },
-        }),
-        defineTool({
-            name: "gtkx_drag_and_drop",
-            title: "Drag and drop",
-            kind: "action",
-            description:
-                "Drag one widget onto another through userEvent.dragAndDrop, as a user moves a file from a list " +
-                "onto a folder: the headless display's pointer presses on the source widget, drags and releases " +
-                "at `x` and `y` in the target widget, or its center, and GTK runs the drag and the drop as it does " +
-                "for a user. The drag sources of the source widget, or of its nearest ancestor that has one, " +
-                "provide the content. Without one, the widget must drag itself, as the tabs of an `AdwTabBar` or a " +
-                "`GtkNotebook`, the titles of a reorderable `GtkColumnView` and selected text do. To drop on a widget that shows only under a drag, such as the " +
-                "page a sidebar item opens, call it with `hold` on the item, find the widget and call it again " +
-                "without `sourceWidgetId`. It needs a session started with --headless, and fails when no drag " +
-                "begins, neither the target nor an ancestor has a drop target, or the pointer cannot reach the " +
-                "target, as when it is scrolled out of view or in a popover, which also ends a held drag. The " +
-                "result says when no drop target took the drop.",
-            inputSchema: dragAndDropShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp<DragAndDropResult>(
-                    { applicationId, pid },
-                    "widget.dragAndDrop",
-                    params,
-                    appTimeout,
-                );
-
-                return textContent(dragAndDropText(result));
-            },
-        }),
-        defineTool({
-            name: "gtkx_fire_event",
-            title: "Fire event",
-            kind: "action",
-            description: "Emit a GObject signal on a widget. Use this for custom interactions.",
-            inputSchema: fireEventShape,
-            handler: async ({ applicationId, pid, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp(
-                    { applicationId, pid },
-                    "widget.fireEvent",
-                    params,
-                    appTimeout,
-                );
-
-                return textContent(JSON.stringify(result, null, 2));
-            },
-        }),
+        clickTool(appRouter),
+        hoverTool(appRouter),
+        typeTool(appRouter),
+        pressKeysTool(appRouter),
+        pointerTool(appRouter),
+        dragTool(appRouter),
+        scrollTool(appRouter),
+        slideTool(appRouter),
+        zoomTool(appRouter),
+        dragAndDropTool(appRouter),
+        fireEventTool(appRouter),
     ];
 }
 
@@ -986,22 +1015,10 @@ function startServer(state: ServerLifecycle): Promise<void> {
     return startup;
 }
 
-const createServerHandle = (
-    socketServer: SocketServer,
-    mcpServer: McpServer,
-    appRouter: AppRouter,
-    referenceProvider: ReferenceProvider,
-    socketPath: string,
-    transport: Transport | undefined,
-): McpServerHandle => {
+const createServerHandle = (server: ServerParts): McpServerHandle => {
     const state: ServerLifecycle = {
-        transport,
+        ...server,
         disconnectStdio: undefined,
-        socketServer,
-        mcpServer,
-        appRouter,
-        referenceProvider,
-        socketPath,
         isStopRequested: false,
         startup: null,
         shutdown: null,
@@ -1052,7 +1069,14 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     registerTools(mcpServer, appRouter, referenceProvider, options.settings ?? DEFAULT_SETTINGS);
     registerReferenceResources(mcpServer, referenceProvider);
 
-    return createServerHandle(socketServer, mcpServer, appRouter, referenceProvider, socketPath, options.transport);
+    return createServerHandle({
+        transport: options.transport,
+        socketServer,
+        mcpServer,
+        appRouter,
+        referenceProvider,
+        socketPath,
+    });
 };
 
 const configuredSettings = async (cwd: string): Promise<McpSettings> => {

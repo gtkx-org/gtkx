@@ -614,6 +614,18 @@ const insertMenuEntry = (model: Gio.Menu, index: number, item: Gio.MenuItem): vo
     }
 };
 
+const removeAnnouncing = (model: Gio.Menu, index: number, nestedModels: readonly Gio.MenuModel[]): void => {
+    for (const nested of nestedModels) {
+        nested.itemsChanged(0, nested.getNItems(), 0);
+    }
+
+    model.remove(index);
+
+    for (const nested of nestedModels) {
+        nested.itemsChanged(0, 0, nested.getNItems());
+    }
+};
+
 const removeMenuEntry = (model: Gio.Menu, index: number, menuHost: MenuHost, hasCustomItem: boolean): void => {
     const removed = [...new Set(nestedMenuModels(model, index))];
     const announced = removed.filter(hasSubmenuEntry);
@@ -651,15 +663,7 @@ const removeMenuEntry = (model: Gio.Menu, index: number, menuHost: MenuHost, has
         emptyShownMenu(menu);
     }
 
-    for (const nested of announced) {
-        nested.itemsChanged(0, nested.getNItems(), 0);
-    }
-
-    model.remove(index);
-
-    for (const nested of announced) {
-        nested.itemsChanged(0, 0, nested.getNItems());
-    }
+    removeAnnouncing(model, index, announced);
 
     for (const menu of shown.filter(({ models }) => models.has(model))) {
         countPages(menu, names, -1);

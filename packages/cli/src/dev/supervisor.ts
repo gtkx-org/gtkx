@@ -284,6 +284,55 @@ const resolveInputsOrPrevious = (watch: DevWatch): string[] => {
     }
 };
 
+const closeStaleWatchers = ({ watchers }: SupervisorState, targets: Set<string>): Promise<void>[] => {
+    const closing: Promise<void>[] = [];
+
+    for (const [path, watcher] of watchers) {
+        if (!targets.has(path)) {
+            watchers.delete(path);
+            closing.push(watcher.close());
+        }
+    }
+
+    return closing;
+};
+
+const isConfigPath = (watch: DevWatch, changed: string): boolean =>
+    [...watch.paths, ...watch.inputs].some((target) => target === changed || target.startsWith(changed + sep));
+
+const watchConfigDirectory = (state: SupervisorState, watch: DevWatch, path: string): Promise<void> => {
+    const watcher = watchFs(path, { depth: 0, ignoreInitial: true });
+    state.watchers.set(path, watcher);
+
+    watcher.on("all", (event, changed) => {
+        if (state.isShuttingDown || state.watchers.get(path) !== watcher || !isConfigPath(watch, changed)) {
+            return;
+        }
+
+        if (event === "unlinkDir" && changed === path) {
+            state.watchers.delete(path);
+            void watcher.close();
+        }
+
+        scheduleRestart(state, [changed]);
+    });
+
+    watcher.on("error", (cause) => {
+        error(`Configuration watch failed for ${path}`, cause);
+    });
+
+    return new Promise<void>((resolve) => {
+        watcher
+            .once("ready", resolve)
+            .once("error", () => resolve())
+            .on("unlinkDir", (removed) => {
+                if (removed === path) {
+                    resolve();
+                }
+            });
+    });
+};
+
 const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], since = Date.now()): Promise<void> => {
     const watch = state.watch;
 
@@ -295,59 +344,9 @@ const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], 
     watch.inputs = resolveInputsOrPrevious(watch);
     const files = [...paths, ...watch.inputs];
     const targets = new Set(files.map(configWatchDirectory));
-    const pending: Promise<void>[] = [];
-
-    for (const [path, watcher] of state.watchers) {
-        if (!targets.has(path)) {
-            state.watchers.delete(path);
-            pending.push(watcher.close());
-        }
-    }
-
-    for (const path of targets) {
-        if (state.watchers.has(path)) {
-            continue;
-        }
-
-        const watcher = watchFs(path, { depth: 0, ignoreInitial: true });
-        state.watchers.set(path, watcher);
-
-        watcher.on("all", (event, changed) => {
-            if (
-                !state.isShuttingDown &&
-                state.watchers.get(path) === watcher &&
-                [...watch.paths, ...watch.inputs].some(
-                    (target) => target === changed || target.startsWith(changed + sep),
-                )
-            ) {
-                if (event === "unlinkDir" && changed === path) {
-                    state.watchers.delete(path);
-                    void watcher.close();
-                }
-
-                scheduleRestart(state, [changed]);
-            }
-        });
-
-        watcher.on("error", (cause) => {
-            error(`Configuration watch failed for ${path}`, cause);
-        });
-
-        pending.push(
-            new Promise<void>((resolve) => {
-                watcher
-                    .once("ready", resolve)
-                    .once("error", () => resolve())
-                    .on("unlinkDir", (removed) => {
-                        if (removed === path) {
-                            resolve();
-                        }
-                    });
-            }),
-        );
-    }
-
-    await Promise.all(pending);
+    const closing = closeStaleWatchers(state, targets);
+    const unwatched = [...targets].filter((path) => !state.watchers.has(path));
+    await Promise.all([...closing, ...unwatched.map((path) => watchConfigDirectory(state, watch, path))]);
     const changed = files.filter((path) => hasChangedSince(path, since));
 
     if (changed.length > 0 && !state.isRestartPending && !state.isShuttingDown) {
@@ -574,55 +573,44 @@ const installShutdown = (state: SupervisorState): (() => void) => {
     });
 };
 
+const createSupervisorState = (
+    options: DevSupervisorOptions,
+    workerDir: string,
+    completion: PromiseWithResolvers<number>,
+): SupervisorState => ({
+    finish: completion.resolve,
+    fail: completion.reject,
+    runnerPath: fileURLToPath(DEV_RUNNER_URL),
+    entryPath: options.entryPath,
+    configFile: options.configFile,
+    workerDir,
+    storybookConfig: options.storybookConfig,
+    mcpSocketPath: options.mcpSocketPath,
+    headless: options.headless,
+    devtools: options.devtools,
+    onStarted: options.onStarted,
+    cwd: options.cwd,
+    projectCli: installedDirectory(options.cwd, "@gtkx/cli"),
+    execArgv: options.execArgv,
+    deployOutDir: options.deployOutDir,
+    args: options.args ?? [],
+    env: process.env,
+    watch: options.watch,
+    watchers: new Map(),
+    sourceWatcher: null,
+    changedPaths: new Set(),
+    restartTimer: { handle: null },
+    child: null,
+    isShuttingDown: false,
+    isRestarting: true,
+    isRestartPending: false,
+    capturedChildExit: undefined,
+});
+
 const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> => {
     const completion = Promise.withResolvers<number>();
-
-    const {
-        entryPath,
-        configFile,
-        storybookConfig,
-        mcpSocketPath,
-        headless,
-        devtools,
-        onStarted,
-        cwd,
-        execArgv,
-        deployOutDir,
-        args = [],
-        watch,
-    } = options;
-
     const workerStaging = createRetainedStagingDir("workers");
-
-    const state: SupervisorState = {
-        finish: completion.resolve,
-        fail: completion.reject,
-        runnerPath: fileURLToPath(DEV_RUNNER_URL),
-        entryPath,
-        configFile,
-        workerDir: workerStaging.retain(),
-        storybookConfig,
-        mcpSocketPath,
-        headless,
-        devtools,
-        onStarted,
-        cwd,
-        projectCli: installedDirectory(cwd, "@gtkx/cli"),
-        execArgv,
-        deployOutDir,
-        args,
-        env: process.env,
-        watch,
-        watchers: new Map(),
-        sourceWatcher: null,
-        changedPaths: new Set(),
-        restartTimer: { handle: null },
-        child: null,
-        isShuttingDown: false,
-        isRestarting: true,
-        isRestartPending: false,
-        capturedChildExit: undefined,
-    };
+    const state = createSupervisorState(options, workerStaging.retain(), completion);
 
     const stop = (): void => {
         void shutdownOnSignal(state, "SIGTERM").then(
@@ -636,7 +624,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     options.signal?.addEventListener("abort", stop, { once: true });
 
     try {
-        await Promise.race([reconcileConfigWatchers(state, watch?.paths ?? []), completion.promise]);
+        await Promise.race([reconcileConfigWatchers(state, options.watch?.paths ?? []), completion.promise]);
 
         if (!state.isShuttingDown) {
             launch(state);

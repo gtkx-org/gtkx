@@ -375,31 +375,33 @@ const assertAvailablePrefixes = (entries: readonly DocumentationVersion[]): void
     }
 };
 
+const toVersion = (version: (typeof manifest.versions)[number]): DocumentationVersion => {
+    const reference = toReference(version.reference);
+    const isWorktree = reference.source === "worktree";
+
+    if (isWorktree && (version.id !== "" || version.label !== "")) {
+        throw new Error(
+            "versions.json must leave the working-tree version's id and label empty: both derive from the create-gtkx version.",
+        );
+    }
+
+    return {
+        id: isWorktree ? versionId(packageVersion) : version.id,
+        label: isWorktree ? versionLabel(packageVersion) : version.label,
+        prefix: toPrefix(version.prefix),
+        aliases: toAliases("aliases" in version ? version.aliases : undefined),
+        status: toStatus(version.status),
+        examplesRef: version.examplesRef,
+        reference,
+    };
+};
+
 const readVersions = (): readonly DocumentationVersion[] => {
     if (packageVersion === "") {
         throw new Error("create-gtkx must declare the package version the working-tree id and label derive from.");
     }
 
-    const parsed = manifest.versions.map((version) => {
-        const reference = toReference(version.reference);
-        const isWorktree = reference.source === "worktree";
-
-        if (isWorktree && (version.id !== "" || version.label !== "")) {
-            throw new Error(
-                "versions.json must leave the working-tree version's id and label empty: both derive from the create-gtkx version.",
-            );
-        }
-
-        return {
-            id: isWorktree ? versionId(packageVersion) : version.id,
-            label: isWorktree ? versionLabel(packageVersion) : version.label,
-            prefix: toPrefix(version.prefix),
-            aliases: toAliases("aliases" in version ? version.aliases : undefined),
-            status: toStatus(version.status),
-            examplesRef: version.examplesRef,
-            reference,
-        };
-    });
+    const parsed = manifest.versions.map(toVersion);
 
     assertUnique(
         parsed.map((version) => version.id),

@@ -145,6 +145,13 @@ type ContextState = {
     targets: Map<number, TargetBinding>;
 };
 
+type BufferStore = {
+    size: number;
+    data: ArrayBufferView | null;
+    isImmutable: boolean;
+    isDynamic: boolean;
+};
+
 type AttributeClass = "float" | "integer" | "long";
 type Requirement = { gl: number; gles?: number };
 type Commit = () => void;
@@ -584,31 +591,23 @@ const markChanged = (buffer: BufferState): void => {
     buffer.ranges.clear();
 };
 
-const attributeBytes = (
-    state: ContextState,
-    attributeClass: AttributeClass,
-    size: number,
-    type: number,
-    normalized: boolean,
-): number => {
-    if (attributeClass === "long") {
-        return type === DOUBLE && size >= 1 && size <= 4 ? 8 * size : refuse("Unsupported vertex attribute format");
+const refuseFormat = (): never => refuse("Unsupported vertex attribute format");
+
+const vectorBytes = (size: number, componentBytes: number | undefined): number =>
+    componentBytes !== undefined && size >= 1 && size <= 4 ? componentBytes * size : refuseFormat();
+
+const floatComponentBytes = (state: ContextState, type: number): number | undefined => {
+    if (type === FIXED && supports(state, { gl: 41, gles: 30 })) {
+        return 4;
     }
 
-    if (attributeClass === "integer") {
-        const bytes = INTEGER_COMPONENT_BYTES.get(type);
+    return type === DOUBLE && state.api === "gl" ? 8 : FLOAT_COMPONENT_BYTES.get(type);
+};
 
-        return bytes !== undefined && size >= 1 && size <= 4
-            ? bytes * size
-            : refuse("Unsupported vertex attribute format");
-    }
+const bgraAttributeBytes = (state: ContextState, type: number, normalized: boolean): number =>
+    state.api === "gl" && normalized && (type === UNSIGNED_BYTE || PACKED_TYPES.has(type)) ? 4 : refuseFormat();
 
-    if (size === BGRA) {
-        return state.api === "gl" && normalized && (type === UNSIGNED_BYTE || PACKED_TYPES.has(type))
-            ? 4
-            : refuse("Unsupported vertex attribute format");
-    }
-
+const floatAttributeBytes = (state: ContextState, size: number, type: number): number => {
     if (size < 1 || size > 4) {
         return refuse("Vertex attribute sizes are 1 to 4");
     }
@@ -618,14 +617,27 @@ const attributeBytes = (
     }
 
     if (type === UNSIGNED_INT_10F_11F_11F_REV) {
-        return size === 3 && supports(state, { gl: 44 }) ? 4 : refuse("Unsupported vertex attribute format");
+        return size === 3 && supports(state, { gl: 44 }) ? 4 : refuseFormat();
     }
 
-    const fixed = type === FIXED && supports(state, { gl: 41, gles: 30 }) ? 4 : undefined;
-    const double = type === DOUBLE && state.api === "gl" ? 8 : undefined;
-    const bytes = FLOAT_COMPONENT_BYTES.get(type) ?? fixed ?? double;
+    const bytes = floatComponentBytes(state, type);
 
     return bytes === undefined ? refuse(`Unsupported vertex attribute type 0x${type.toString(16)}`) : bytes * size;
+};
+
+const attributeBytes = (
+    state: ContextState,
+    attributeClass: AttributeClass,
+    { size, type, normalized }: { size: number; type: number; normalized: boolean },
+): number => {
+    switch (attributeClass) {
+        case "long":
+            return vectorBytes(size, type === DOUBLE ? 8 : undefined);
+        case "integer":
+            return vectorBytes(size, INTEGER_COMPONENT_BYTES.get(type));
+        case "float":
+            return size === BGRA ? bgraAttributeBytes(state, type, normalized) : floatAttributeBytes(state, size, type);
+    }
 };
 
 const requireAttributeIndex = (state: ContextState, index: number): void => {
@@ -779,21 +791,12 @@ const scanIndices = (values: ArrayLike<number>, restart: number): IndexRange => 
 
     for (let index = 0; index < values.length; index++) {
         const value = values[index] ?? 0;
+        min = Math.min(min, value);
+        max = Math.max(max, value);
 
-        if (value < min) {
-            min = value;
-        }
-
-        if (value > max) {
-            max = value;
-        }
-
-        if (value !== restart && value < restartMin) {
-            restartMin = value;
-        }
-
-        if (value !== restart && value > restartMax) {
-            restartMax = value;
+        if (value !== restart) {
+            restartMin = Math.min(restartMin, value);
+            restartMax = Math.max(restartMax, value);
         }
     }
 
@@ -1247,12 +1250,28 @@ const zeroFill = (target: number | null, buffer: BufferState): void => {
     }
 };
 
-const storeData = (
-    state: ContextState,
-    target: number | null,
-    buffer: BufferState,
-    store: { size: number; data: ArrayBufferView | null; isImmutable: boolean; isDynamic: boolean },
-): Commit => {
+const clearStore = (buffer: BufferState, size: number): void => {
+    if (buffer.kind === "other") {
+        buffer.size = Math.max(size, 0);
+        buffer.shadow = null;
+    } else {
+        buffer.size = 0;
+        buffer.shadow = new Uint8Array(0);
+    }
+};
+
+const shadowStore = (target: number | null, buffer: BufferState, store: BufferStore): void => {
+    if (store.data !== null) {
+        buffer.shadow = copyBytes(store.data, buffer.size);
+    } else if (store.isDynamic) {
+        buffer.shadow = new Uint8Array(buffer.size);
+        zeroFill(target, buffer);
+    } else {
+        setKind(buffer, "other");
+    }
+};
+
+const storeData = (state: ContextState, target: number | null, buffer: BufferState, store: BufferStore): Commit => {
     if (buffer.isImmutable) {
         refuse(`Buffer ${String(buffer.name)} has immutable storage`);
     }
@@ -1274,8 +1293,7 @@ const storeData = (
         markChanged(buffer);
 
         if (!isApplied) {
-            buffer.size = buffer.kind === "other" ? Math.max(size, 0) : 0;
-            buffer.shadow = buffer.kind === "other" ? null : new Uint8Array(0);
+            clearStore(buffer, size);
 
             return;
         }
@@ -1284,17 +1302,8 @@ const storeData = (
         buffer.isImmutable = store.isImmutable;
         buffer.isDynamic = store.isDynamic;
 
-        if (buffer.kind === "other") {
-            return;
-        }
-
-        if (store.data !== null) {
-            buffer.shadow = copyBytes(store.data, size);
-        } else if (store.isDynamic) {
-            buffer.shadow = new Uint8Array(size);
-            zeroFill(target, buffer);
-        } else {
-            setKind(buffer, "other");
+        if (buffer.kind !== "other") {
+            shadowStore(target, buffer, store);
         }
     };
 };
@@ -1561,7 +1570,7 @@ const setPointer = (
     pointer: { index: number; size: number; type: number; normalized: boolean; stride: number; offset: number },
 ): Commit => {
     requireAttributeIndex(state, pointer.index);
-    const bytes = attributeBytes(state, attributeClass, pointer.size, pointer.type, pointer.normalized);
+    const bytes = attributeBytes(state, attributeClass, pointer);
     requireStride(state, pointer.stride);
     requireOffset(pointer.offset, "A vertex attribute offset");
     const array = requireArrayEdit(state);
@@ -1663,7 +1672,7 @@ const setFormat = (
     format: { index: number; size: number; type: number; normalized: boolean; relativeOffset: number },
 ): Commit => {
     requireAttributeIndex(state, format.index);
-    const bytes = attributeBytes(state, attributeClass, format.size, format.type, format.normalized);
+    const bytes = attributeBytes(state, attributeClass, format);
 
     if (!(format.relativeOffset >= 0 && format.relativeOffset <= state.maxRelativeOffset)) {
         refuse("A relative offset is outside 0 to MAX_VERTEX_ATTRIB_RELATIVE_OFFSET");

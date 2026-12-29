@@ -13,7 +13,13 @@ import { Library, resolveBindingFlags } from "./gir/library.js";
 import { generateGlModules, type GlGenerationReport } from "./khronos/pipeline.js";
 import { acquireStoreLocks, sweepStagingDirs } from "./staging.js";
 import { checkConsumers, resolvesStoreIn } from "./store/resolve-store.js";
-import { registerSharedProjects, shareStore, type SharedProject, writeProjectLibraries } from "./store/shared-store.js";
+import {
+    registerSharedProjects,
+    shareStore,
+    type SharedProject,
+    type SharedStore,
+    writeProjectLibraries,
+} from "./store/shared-store.js";
 import { hasExportedFiles } from "./store/store-exports.js";
 import {
     discardPreparedStore,
@@ -118,6 +124,8 @@ type StoreResult = {
 };
 
 type GiStoreResult = { isRegenerated: boolean; namespaces: number; store: PreparedStore | undefined };
+type JsxStoreResult = { intrinsicElementCount: number; store?: PreparedStore };
+type PreparedStores = { gi: PreparedStore | undefined; jsx: PreparedStore | undefined };
 
 /**
  * Generates and links a project's GI and JSX stores from GObject Introspection libraries.
@@ -222,6 +230,26 @@ const jsxUserOptions = (options: CodegenRunnerOptions) => ({
     userControlledProps: options.userControlledProps ?? {},
 });
 
+const emitJsxStore = async (
+    options: CodegenRunnerOptions,
+    loadLibrary: () => Library,
+    isGiRegenerated: boolean,
+): Promise<JsxStoreResult> => {
+    if (options.jsx === undefined) {
+        return { intrinsicElementCount: 0 };
+    }
+
+    const { runJsxCodegen } = await import("./jsx.js");
+
+    return runJsxCodegen({
+        getLibrary: loadLibrary,
+        jsx: options.jsx,
+        ...jsxUserOptions(options),
+        isGiRegenerated,
+        isForced: options.isForced === true,
+    });
+};
+
 const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibrary: () => Library): GiStoreResult => {
     const { gi, libraries, girPath } = options;
 
@@ -263,28 +291,31 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
               }),
 });
 
-const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => {
-    const { gi, jsx } = input;
-    const { owner } = gi;
-    const project = sharedProject(input);
-    const resolvesStore = (root: string): boolean => resolvesStoreIn(root, dirname(dirname(gi.storeDir)));
+const shareGiStore = (options: CodegenRunnerOptions): SharedStore | null => {
+    const { owner, storeDir } = options.gi;
 
-    const shared =
-        owner === undefined
-            ? null
-            : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
+    if (owner === undefined) {
+        return null;
+    }
 
-    const libraries = shared?.libraries ?? input.libraries;
-    const glitterGirPath = await resolveGlitterGirPath(input, owner ?? process.cwd(), libraries, input.girPath);
-    const girPath = [...glitterGirPath, ...input.girPath];
+    const resolvesStore = (root: string): boolean => resolvesStoreIn(root, dirname(dirname(storeDir)));
+
+    return shareStore(storeDir, [owner, sharedProject(options)], resolvesStore, options.isSharingForced === true);
+};
+
+const resolveSearchPath = async (options: CodegenRunnerOptions, libraries: string[]): Promise<string[]> => {
+    const projectRoot = options.gi.owner ?? process.cwd();
+    const glitterGirPath = await resolveGlitterGirPath(options, projectRoot, libraries, options.girPath);
+    const girPath = [...glitterGirPath, ...options.girPath];
 
     if (girPath.length === 0) {
         throw new Error("codegen needs at least one GIR search path; pass the result of resolveGirPath");
     }
 
-    const isMissing = [gi, jsx].some((store) => store !== undefined && !hasExportedFiles(store.storeDir));
-    const isForced = input.isForced === true || isMissing || !hasStoreLayout(gi, jsx);
-    const options = { ...input, libraries, girPath, isForced };
+    return girPath;
+};
+
+const repairStores = (gi: StoreOptions, jsx: StoreOptions | undefined): void => {
     reclaimStoreArtifacts(gi);
 
     for (const store of [gi, jsx]) {
@@ -298,50 +329,54 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
     if (jsx !== undefined) {
         pinGiStore(jsx.storeDir);
     }
+};
 
+const publishPreparedStores = (
+    { gi, jsx }: CodegenRunnerOptions,
+    prepared: PreparedStores,
+    shared: SharedStore | null,
+): void => {
+    if (shared !== null) {
+        writeProjectLibraries(prepared.gi?.dir ?? gi.storeDir, shared.projects);
+    }
+
+    if (prepared.gi !== undefined || prepared.jsx !== undefined) {
+        publishStores({ gi: prepared.gi, giLink: gi, jsx: prepared.jsx, jsxLink: jsx });
+    }
+
+    if (shared !== null) {
+        registerSharedProjects(gi.storeDir, shared.projects);
+        writeSharedStoreViews(gi, jsx ?? null, shared.projects);
+    }
+};
+
+const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => {
+    const { gi, jsx } = input;
+    const shared = shareGiStore(input);
+    const libraries = shared?.libraries ?? input.libraries;
+    const girPath = await resolveSearchPath(input, libraries);
+    const isMissing = [gi, jsx].some((store) => store !== undefined && !hasExportedFiles(store.storeDir));
+    const isForced = input.isForced === true || isMissing || !hasStoreLayout(gi, jsx);
+    const options = { ...input, libraries, girPath, isForced };
+    repairStores(gi, jsx);
     let library: Library | undefined;
     const loadLibrary = (): Library => (library ??= Library.load(libraries, girPath, options.future));
-    const giResult = emitGiStore(options, isMissing, loadLibrary);
-    let jsxStore: PreparedStore | undefined;
-    let intrinsicElements = 0;
+    const { store, isRegenerated, namespaces } = emitGiStore(options, isMissing, loadLibrary);
+    const prepared: PreparedStores = { gi: store, jsx: undefined };
 
     try {
-        if (jsx !== undefined) {
-            const { runJsxCodegen } = await import("./jsx.js");
-
-            const result = await runJsxCodegen({
-                getLibrary: loadLibrary,
-                jsx,
-                ...jsxUserOptions(options),
-                isGiRegenerated: giResult.isRegenerated,
-                isForced,
-            });
-
-            jsxStore = result.store;
-            intrinsicElements = result.intrinsicElementCount;
-        }
-
-        if (shared !== null) {
-            writeProjectLibraries(giResult.store?.dir ?? gi.storeDir, shared.projects);
-        }
-
-        if (giResult.store !== undefined || jsxStore !== undefined) {
-            publishStores({ gi: giResult.store, giLink: gi, jsx: jsxStore, jsxLink: jsx });
-        }
-
-        if (shared !== null) {
-            registerSharedProjects(gi.storeDir, shared.projects);
-            writeSharedStoreViews(gi, jsx ?? null, shared.projects);
-        }
+        const jsxResult = await emitJsxStore(options, loadLibrary, isRegenerated);
+        prepared.jsx = jsxResult.store;
+        publishPreparedStores(options, prepared, shared);
 
         return {
-            isRegenerated: giResult.isRegenerated || jsxStore !== undefined,
-            namespaces: giResult.namespaces,
-            intrinsicElements,
+            isRegenerated: isRegenerated || prepared.jsx !== undefined,
+            namespaces,
+            intrinsicElements: jsxResult.intrinsicElementCount,
         };
     } catch (error) {
-        discardPreparedStore(giResult.store);
-        discardPreparedStore(jsxStore);
+        discardPreparedStore(prepared.gi);
+        discardPreparedStore(prepared.jsx);
         throw error;
     }
 };

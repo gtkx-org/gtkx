@@ -30,7 +30,7 @@ const placeLabelCursor = (label: Gtk.Label, x: number, y: number): void => {
     label.selectRegion(offset, offset);
 };
 
-const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): boolean => {
+const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): Point | null => {
     const [hasSelection, start, end] = label.getSelectionBounds();
     const offset = labelOffsetAt(label, x, y);
     const isInSelection = hasSelection && Math.min(start, end) <= offset && offset <= Math.max(start, end);
@@ -45,7 +45,17 @@ const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): boolean =
         placeLabelCursor(label, x, y);
     }
 
-    return isInSelection;
+    return isInSelection ? { x, y } : null;
+};
+
+const pressPlainLabel = (label: Gtk.Label, gesture: Gtk.GestureClick): string | null => {
+    const link = label.getCurrentUri();
+
+    if (link === null) {
+        gesture.setState(Gtk.EventSequenceState.DENIED);
+    }
+
+    return link;
 };
 
 const isDragged = (label: Gtk.Label, from: Point, to: Point): boolean =>
@@ -73,14 +83,10 @@ const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeG
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
 
             if (!label.getSelectable()) {
-                pressedLink = label.getCurrentUri();
-
-                if (pressedLink === null) {
-                    gesture.setState(Gtk.EventSequenceState.DENIED);
-                }
+                pressedLink = pressPlainLabel(label, gesture);
             } else if (nPress === 1) {
                 const [hadSelection] = label.getSelectionBounds();
-                selectionPress = pressSelectableLabel(label, x, y) ? { x, y } : null;
+                selectionPress = pressSelectableLabel(label, x, y);
                 pressedLink = hadSelection ? null : label.getCurrentUri();
             } else if (nPress === 2) {
                 selectLabelWord(label, x, y);

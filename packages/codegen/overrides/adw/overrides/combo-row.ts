@@ -29,7 +29,7 @@ const retainLiveHandles = <T>(handles: Map<NativeHandle, T>): void => {
 const trackRootHandler = (widget: object, state: State, owner: NativeHandle): void => {
     const handle = getHandle(widget);
     const mask = SignalMatchType.DATA | SignalMatchType.ID | SignalMatchType.DETAIL;
-    const id = findNativeSignalHandler(handle, mask, rootSignal.id, rootSignal.detail, owner);
+    const id = findNativeSignalHandler(handle, mask, rootSignal, owner);
 
     if (id !== 0n) {
         state.boxes.set(handle, id);
@@ -76,7 +76,7 @@ const trackFactory = (row: ComboRow, state: State): void => {
     const mask = SignalMatchType.DATA | SignalMatchType.ID;
 
     const ids = ["setup", "bind", "unbind"].map((signal) =>
-        findNativeSignalHandler(handle, mask, signalLookup(signal, getInstanceType(factory)), 0, owner),
+        findNativeSignalHandler(handle, mask, { id: signalLookup(signal, getInstanceType(factory)), detail: 0 }, owner),
     );
 
     if (!state.factories.has(handle) && factory instanceof SignalListItemFactory && ids.every((id) => id !== 0n)) {

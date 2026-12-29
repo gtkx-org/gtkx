@@ -4,7 +4,7 @@ import { STYLE_PROVIDER_PRIORITY_APPLICATION } from "@gtkx/gi/gtk";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
 import type { Props } from "./registry.js";
 import { isUncommitted, type SignalTarget } from "./node.js";
-import { applyWrite, connectHandler, disconnectHandler } from "./signals.js";
+import { applyWrite, connectInternalHandler, disconnectHandler } from "./signals.js";
 
 type StyleState = SignalTarget & { ownedClasses: Set<string> };
 type StyleSheet = { load: ((rules: string[]) => void) | null; slots: StyleSlot[] };
@@ -184,20 +184,14 @@ const holdDeclaredCssClasses = (widget: Gtk.Widget, state: StyleState, declared:
         return;
     }
 
-    connectHandler(
-        state,
-        DECLARED_CLASSES_HANDLER,
-        "notify::css-classes",
-        (classes: unknown) => {
-            applyWrite(CSS_CLASSES_PROP, () => {
-                for (const name of declared.difference(cssClassNames(classes))) {
-                    widget.addCssClass(name);
-                    state.ownedClasses.add(name);
-                }
-            });
-        },
-        false,
-    );
+    connectInternalHandler(state, DECLARED_CLASSES_HANDLER, "notify::css-classes", (classes: unknown) => {
+        applyWrite(CSS_CLASSES_PROP, () => {
+            for (const name of declared.difference(cssClassNames(classes))) {
+                widget.addCssClass(name);
+                state.ownedClasses.add(name);
+            }
+        });
+    });
 };
 
 const reconcileCssClasses = (widget: Gtk.Widget, state: StyleState, prev: unknown, next: unknown): void => {

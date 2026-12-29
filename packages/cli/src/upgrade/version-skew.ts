@@ -3,7 +3,7 @@ import { installedDirectory, isGtkxPackage, warn } from "@gtkx/utils";
 import { existsSync, realpathSync } from "node:fs";
 import { resolveCwd } from "../internal/entry-arg.js";
 import { ALL_FIELDS, isLinkedSource, PACKAGE_FIELDS, PROJECT_FIELDS } from "../internal/linked-packages.js";
-import { dependencyNames, manifestPath, readManifest } from "./manifest.js";
+import { dependencyNames, type Manifest, manifestPath, readManifest } from "./manifest.js";
 
 type InstalledPackage = { name: string; version: string };
 
@@ -15,6 +15,16 @@ const listedGtkxPackages = (root: string): InstalledPackage[] =>
 
             return directory === null ? [] : [{ name, version: readManifest(directory).version ?? "" }];
         });
+
+const followedDependencies = (name: string, directory: string, manifest: Manifest): string[] => {
+    const dependencies = dependencyNames(manifest, PACKAGE_FIELDS);
+
+    if (isGtkxPackage(name)) {
+        return dependencies.filter(isGtkxPackage);
+    }
+
+    return dependencies.some(isGtkxPackage) || isLinkedSource(directory) ? dependencies : [];
+};
 
 const installedGtkxPackages = (root: string): InstalledPackage[] => {
     const installed: InstalledPackage[] = [];
@@ -30,14 +40,12 @@ const installedGtkxPackages = (root: string): InstalledPackage[] => {
 
             visited.add(directory);
             const manifest = readManifest(directory);
-            const dependencies = dependencyNames(manifest, PACKAGE_FIELDS);
 
             if (isGtkxPackage(name)) {
                 installed.push({ name, version: manifest.version ?? "" });
-                visit(directory, dependencies.filter(isGtkxPackage));
-            } else if (dependencies.some(isGtkxPackage) || isLinkedSource(directory)) {
-                visit(directory, dependencies);
             }
+
+            visit(directory, followedDependencies(name, directory, manifest));
         }
     };
 

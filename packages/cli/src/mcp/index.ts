@@ -1,15 +1,8 @@
 import { errorMessage } from "@gtkx/utils";
-import type { TestingModuleLoader } from "./testing-loader.js";
-import { McpClient } from "./client.js";
+import { McpClient, type McpClientOptions } from "./client.js";
 
 type McpClientController = {
-    start: (
-        applicationId: string,
-        loadTesting: TestingModuleLoader,
-        reportUncaughtError: (cause: unknown) => void,
-        isHeadless: boolean,
-        socketPath?: string,
-    ) => Promise<McpClient>;
+    start: (options: Omit<McpClientOptions, "lastApplicationError">) => Promise<McpClient>;
     stop: () => void;
     reportApplicationError: (cause: unknown) => void;
 };
@@ -35,26 +28,12 @@ function createMcpClientController(): McpClientController {
     let applicationError: string | null = null;
 
     return {
-        start: async (
-            applicationId: string,
-            loadTesting: TestingModuleLoader,
-            reportUncaughtError: (cause: unknown) => void,
-            isHeadless: boolean,
-            socketPath?: string,
-        ): Promise<McpClient> => {
+        start: async (options): Promise<McpClient> => {
             if (current) {
                 return current;
             }
 
-            const client = new McpClient({
-                applicationId,
-                lastApplicationError: () => applicationError,
-                loadTesting,
-                reportUncaughtError,
-                isHeadless,
-                ...(socketPath !== undefined && { socketPath }),
-            });
-
+            const client = new McpClient({ ...options, lastApplicationError: () => applicationError });
             current = client;
             await connectQuietly(client);
 

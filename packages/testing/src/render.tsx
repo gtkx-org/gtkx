@@ -261,6 +261,60 @@ const applyDisplaySettings = (areAnimationsEnabled: boolean): void => {
     }
 };
 
+const queueRenderCleanups = (): void => {
+    addToCleanupQueue(endActiveDrags);
+    addToCleanupQueue(disposeAllActiveRenders);
+    addToCleanupQueue(closeOpenWindows);
+    addToCleanupQueue(clearScreen);
+    addToCleanupQueue(resetClipboard);
+    addToCleanupQueue(resetUserEventState);
+    addToCleanupQueue(dismissNotifications);
+};
+
+const createTreeWrapper =
+    (window: Gtk.Window | null, Wrapper: RenderOptions["wrapper"], isReactStrictMode: boolean) =>
+    (node: ReactNode): ReactNode => {
+        const wrapped = Wrapper ? <Wrapper>{node}</Wrapper> : node;
+
+        const hosted =
+            window === null ? (
+                wrapped
+            ) : (
+                <>
+                    <ParentWindowContext.Provider value={window}>{wrapped}</ParentWindowContext.Provider>
+                    <InitialFocus window={window} />
+                </>
+            );
+
+        return isReactStrictMode ? <StrictMode>{hosted}</StrictMode> : hosted;
+    };
+
+const mountTree = async (
+    active: ActiveRender,
+    { containerInfo, window }: ResolvedContainer,
+    baseElement: Container,
+    tree: ReactNode,
+): Promise<void> => {
+    const previousApplication = Gio.Application.getDefault();
+
+    await runWithActEnvironment(false, () => {
+        presentHarnessWindow(window);
+    });
+
+    try {
+        await flushRender(active, () => {
+            active.root.render(tree);
+        });
+
+        if (isRootElement(containerInfo) && findFirstToplevel(baseElement) === undefined) {
+            await waitForFirstWindow(active, baseElement);
+        }
+    } finally {
+        const application = Gio.Application.getDefault();
+        active.application = application === previousApplication ? null : application;
+    }
+};
+
 /**
  * Renders React into native widgets and returns queries, debug helpers, and lifecycle controls.
  *
@@ -302,55 +356,15 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 ): Promise<RenderResult<Q>> => {
     applyDisplaySettings(options?.areAnimationsEnabled === true);
     const baseElement: Container = options?.baseElement ?? TOPLEVELS;
-    const Wrapper = options?.wrapper;
     const resolved = resolveContainer(options?.container);
     const errors: RenderErrorState = { lastError: null };
     const root = createRoot(resolved.containerInfo, renderErrorHandlers(errors, options));
     const active: ActiveRender = { root, window: resolved.window, errors, application: null };
     activeRenders.add(active);
-    addToCleanupQueue(endActiveDrags);
-    addToCleanupQueue(disposeAllActiveRenders);
-    addToCleanupQueue(closeOpenWindows);
-    addToCleanupQueue(clearScreen);
-    addToCleanupQueue(resetClipboard);
-    addToCleanupQueue(resetUserEventState);
-    addToCleanupQueue(dismissNotifications);
+    queueRenderCleanups();
     const isReactStrictMode = options?.isReactStrictMode ?? getConfig().isReactStrictMode;
-
-    const wrap = (node: ReactNode): ReactNode => {
-        const wrapped = Wrapper ? <Wrapper>{node}</Wrapper> : node;
-
-        const hosted =
-            resolved.window === null ? (
-                wrapped
-            ) : (
-                <>
-                    <ParentWindowContext.Provider value={resolved.window}>{wrapped}</ParentWindowContext.Provider>
-                    <InitialFocus window={resolved.window} />
-                </>
-            );
-
-        return isReactStrictMode ? <StrictMode>{hosted}</StrictMode> : hosted;
-    };
-
-    const previousApplication = Gio.Application.getDefault();
-
-    await runWithActEnvironment(false, () => {
-        presentHarnessWindow(resolved.window);
-    });
-
-    try {
-        await flushRender(active, () => {
-            root.render(wrap(element));
-        });
-
-        if (isRootElement(resolved.containerInfo) && findFirstToplevel(baseElement) === undefined) {
-            await waitForFirstWindow(active, baseElement);
-        }
-    } finally {
-        const application = Gio.Application.getDefault();
-        active.application = application === previousApplication ? null : application;
-    }
+    const wrap = createTreeWrapper(resolved.window, options?.wrapper, isReactStrictMode);
+    await mountTree(active, resolved, baseElement, wrap(element));
 
     if (resolved.window === null) {
         await settleRender(resolved, options?.container, "render");

@@ -134,6 +134,8 @@ type DevSession = TrackedModules & {
     storybook: StorybookSession | undefined;
 };
 
+type SessionOptions = Pick<DevSession, "entryPath" | "deps" | "keepsApplicationOnError">;
+
 type RefreshPlan = {
     invalidated: Set<EnvironmentModuleNode>;
     boundaries: Set<EnvironmentModuleNode>;
@@ -476,7 +478,7 @@ const refreshChangedModules = async (
     changed: readonly EnvironmentModuleNode[],
 ): Promise<void> => {
     const previous = new Map(changed.map((module) => [module, module.ssrModule]));
-    const rejected: Set<EnvironmentModuleNode> = new Set();
+    const rejected: EnvironmentModuleNode[] = [];
     let plan = planChange(session, changed);
 
     while (plan !== null) {
@@ -506,11 +508,8 @@ const refreshChangedModules = async (
             return;
         }
 
-        for (const module of rejectedNow) {
-            rejected.add(module);
-        }
-
-        plan = planPropagation(session, rejectedNow, rejected);
+        rejected.push(...rejectedNow);
+        plan = planPropagation(session, rejectedNow, new Set(rejected));
     }
 
     await requestRestart(session);
@@ -1139,10 +1138,15 @@ const loadEntry = async (
         const entry = await loadModuleExclusively(session.loader, entryPath);
 
         if (storybookConfig !== undefined) {
-            session.storybook = createStorybookSession(session.server, session.loader, entry, storybookConfig, {
-                log: (message) => session.deps.log(message),
-                isRefreshBoundary: (module) => session.deps.isRefreshBoundary(module),
-                restartForRegistration: (module, cause) => restartForRegistration(session, module, cause),
+            session.storybook = createStorybookSession(entry, {
+                server: session.server,
+                loader: session.loader,
+                configured: storybookConfig,
+                hooks: {
+                    log: (message) => session.deps.log(message),
+                    isRefreshBoundary: (module) => session.deps.isRefreshBoundary(module),
+                    restartForRegistration: (module, cause) => restartForRegistration(session, module, cause),
+                },
             });
 
             await session.storybook.initialize();
@@ -1177,6 +1181,14 @@ const announceReady = (session: DevSession): void => {
     session.deps.log("HMR enabled - watching for changes...");
     session.deps.announceStarted();
 };
+
+const createTrackedModules = (root: string): TrackedModules => ({
+    imports: new Map(),
+    registrations: new Set(),
+    requested: new Set(),
+    stylesheets: new Set(),
+    importScan: scanProjectImports(root),
+});
 
 const trackModuleImports = ({ imports, importScan, requested }: TrackedModules): Plugin => ({
     name: "gtkx:dev-imports",
@@ -1225,11 +1237,9 @@ const trackRefreshRegistrations = ({ registrations }: TrackedModules): Plugin =>
 
 const createSession = (
     server: ViteDevServer,
-    entryPath: string,
     logger: DevLogger,
-    deps: DevRunnerDeps,
     tracked: TrackedModules,
-    keepsApplicationOnError: boolean,
+    { entryPath, deps, keepsApplicationOnError }: SessionOptions,
 ): DevSession => {
     const refreshTracker = createRefreshTracker(deps.performRefresh);
     const loader = createModuleLoader(server.environments.ssr);
@@ -1261,20 +1271,12 @@ const createSession = (
 
 const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): DevRunner => ({
     async run(entryPath: string): Promise<void> {
-        const tracked: TrackedModules = {
-            imports: new Map(),
-            registrations: new Set(),
-            requested: new Set(),
-            stylesheets: new Set(),
-            importScan: scanProjectImports(process.cwd()),
-        };
-
+        const tracked = createTrackedModules(process.cwd());
         const logger = createDevLogger();
         const watching = Promise.withResolvers<void>();
 
         const server = await deps.createServer(
             createDevServerConfig(
-                process.cwd(),
                 deps.projectViteOptions,
                 [
                     trackModuleImports(tracked),
@@ -1289,7 +1291,13 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
 
         keepServer(server);
         keepLoadedModules(server, tracked.requested);
-        const session = createSession(server, entryPath, logger, deps, tracked, options.storybookConfig !== undefined);
+
+        const session = createSession(server, logger, tracked, {
+            entryPath,
+            deps,
+            keepsApplicationOnError: options.storybookConfig !== undefined,
+        });
+
         deps.installShutdownHandlers(onShutdownSignal(session));
 
         deps.watchUncaughtErrors((cause) => {
@@ -1321,4 +1329,4 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
     },
 });
 
-export { type ApplicationState, createDevRunner, type DevRunnerDeps, STOPPED_FAILURE };
+export { type ApplicationState, createDevRunner, type DevRunnerDeps, type LoadAppModule, STOPPED_FAILURE };

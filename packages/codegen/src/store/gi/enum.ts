@@ -10,6 +10,7 @@ import { type EnumStaticFunction, enumStaticFunctions } from "./function.js";
 import { renderSourceGtype } from "./gtype-binding.js";
 
 type KeyedMember = EnumMember & { key: string };
+type ErrorDomainEnum = GirEnum & { errorDomain: string };
 
 type EnumCompanion = {
     statics: EnumStaticFunction[];
@@ -18,6 +19,8 @@ type EnumCompanion = {
 
 const isFlagsWithoutZero = (enumeration: GirEnum, members: KeyedMember[]): boolean =>
     enumeration.kind === "bitfield" && !members.some((member) => Number(member.value) === 0);
+
+const isErrorDomain = (enumeration: GirEnum): enumeration is ErrorDomainEnum => enumeration.errorDomain !== undefined;
 
 const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
     if (!isEmittableEntity(enumeration)) {
@@ -31,15 +34,13 @@ const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
         (member) => member.key,
     );
 
-    const errorDomain = enumeration.errorDomain;
-
     const companion: EnumCompanion = {
         statics: enumStaticFunctions(context, enumeration.name),
         gtype: renderSourceGtype(context, enumeration),
     };
 
-    if (errorDomain !== undefined) {
-        appendErrorDomain(context, enumeration, members, errorDomain, companion);
+    if (isErrorDomain(enumeration)) {
+        appendErrorDomain(context, enumeration, members, companion);
 
         return;
     }
@@ -96,16 +97,15 @@ const companionValue = (context: ModuleContext, target: string, { statics, gtype
 
 const appendErrorDomain = (
     context: ModuleContext,
-    enumeration: GirEnum,
+    enumeration: ErrorDomainEnum,
     members: KeyedMember[],
-    errorDomain: string,
     companion: EnumCompanion,
 ): void => {
     const memberEntries = members.map((member) => `${member.key}: ${member.value}`);
     const typeFields = members.map((member) => `${getDoc(context.docLinks, member)}${member.key}: number;`);
     context.addRuntimeImport("createErrorDomain");
     context.addRuntimeImport("ErrorDomain");
-    const quarkExpression = renderQuarkExpression(context, errorDomain);
+    const quarkExpression = renderQuarkExpression(context, enumeration.errorDomain);
     const doc = getDoc(context.docLinks, enumeration);
     const shape = typeFields.length === 0 ? "{}" : `{\n${indent(typeFields.join("\n"), 1)}\n}`;
     const name = sanitizeTypeIdentifier(enumeration.name);

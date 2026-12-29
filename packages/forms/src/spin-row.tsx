@@ -9,6 +9,14 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
 
 type ValueHandlers = Pick<AdwSpinRowProps, "onChanged" | "onNotifyValue" | "onOutput">;
 
+const commitText = (row: Adw.SpinRow, shownValue: number): void => {
+    if (row.getUpdatePolicy() === Gtk.SpinButtonUpdatePolicy.IF_VALID) {
+        row.setValue(shownValue);
+    }
+
+    row.update();
+};
+
 const useValueHandlers = (
     { onChanged, onNotifyValue, onOutput }: ValueHandlers,
     report: (value: number) => void,
@@ -25,14 +33,6 @@ const useValueHandlers = (
             isSyncing.current = false;
         }
     }, []);
-
-    const commitText = (row: Adw.SpinRow): void => {
-        if (row.getUpdatePolicy() === Gtk.SpinButtonUpdatePolicy.IF_VALID) {
-            row.setValue(shownValue.current);
-        }
-
-        row.update();
-    };
 
     return {
         onOutput: useCallback(
@@ -58,7 +58,7 @@ const useValueHandlers = (
                 const previousValue = row.getValue();
 
                 sync(() => {
-                    commitText(row);
+                    commitText(row, shownValue.current);
                 });
 
                 const value = row.getValue();

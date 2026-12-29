@@ -487,10 +487,28 @@ describe("ImageSurface pixel memory", () => {
 
 describe("PdfSurface, PsSurface and SvgSurface", () => {
     const VECTOR_SURFACES = [
-        ["PdfSurface", PdfSurface, SurfaceType.PDF, "drawing.pdf", /^%PDF-1\.7\n[^]*%%EOF\n$/],
-        ["PsSurface", PsSurface, SurfaceType.PS, "drawing.ps", /^%!PS-Adobe-3\.0\n[^]*%%EOF\n$/],
-        ["SvgSurface", SvgSurface, SurfaceType.SVG, "drawing.svg", /^<\?xml [^>]*>\s*<svg [^]*<\/svg>\n$/],
-    ] as const;
+        {
+            name: "PdfSurface",
+            cls: PdfSurface,
+            type: SurfaceType.PDF,
+            file: "drawing.pdf",
+            document: /^%PDF-1\.7\n[^]*%%EOF\n$/,
+        },
+        {
+            name: "PsSurface",
+            cls: PsSurface,
+            type: SurfaceType.PS,
+            file: "drawing.ps",
+            document: /^%!PS-Adobe-3\.0\n[^]*%%EOF\n$/,
+        },
+        {
+            name: "SvgSurface",
+            cls: SvgSurface,
+            type: SurfaceType.SVG,
+            file: "drawing.svg",
+            document: /^<\?xml [^>]*>\s*<svg [^]*<\/svg>\n$/,
+        },
+    ];
 
     const drawing = (cr: Context): void => {
         cr.setSourceRgb(0.9, 0.3, 0.2);
@@ -501,8 +519,8 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
     const readText = (path: string): string => readFileSync(path, "latin1");
 
     it.each(VECTOR_SURFACES)(
-        "%s writes what one drawing routine draws to a file",
-        (_name, cls, type, file, document) => {
+        "$name writes what one drawing routine draws to a file",
+        ({ cls, type, file, document }) => {
             const path = join(outputDir, file);
             const surface = new cls(path, 200, 100);
             const cr = Context.create(surface);
@@ -514,17 +532,17 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
         },
     );
 
-    it.each(VECTOR_SURFACES)("%s creates the same surface through its static", (_name, cls, type, file) => {
+    it.each(VECTOR_SURFACES)("$name creates the same surface through its static", ({ cls, type, file }) => {
         const surface = cls.create(join(outputDir, `static-${file}`), 10, 10);
         expect(surface).toBeInstanceOf(cls);
         expect(surface.getType()).toBe(type);
     });
 
-    it.each(VECTOR_SURFACES)("%s throws when its file cannot be created", (_name, cls, _type, file) => {
+    it.each(VECTOR_SURFACES)("$name throws when its file cannot be created", ({ cls, file }) => {
         expect(() => new cls(join(outputDir, "missing", file), 10, 10)).toThrow();
     });
 
-    it.each(VECTOR_SURFACES)("%s throws from finish when its file cannot be written", (_name, cls) => {
+    it.each(VECTOR_SURFACES)("$name throws from finish when its file cannot be written", ({ cls }) => {
         const surface = new cls("/dev/full", 10, 10);
         drawing(Context.create(surface));
 
@@ -535,20 +553,17 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
         expect(surface.status()).toBe(Status.WRITE_ERROR);
     });
 
-    it.each(VECTOR_SURFACES)(
-        "%s passes a stream what it would write to a file",
-        (_name, cls, type, _file, document) => {
-            const chunks: Uint8Array[] = [];
-            const surface = cls.createForStream((chunk) => chunks.push(chunk), 200, 100);
-            expect(surface).toBeInstanceOf(cls);
-            expect(surface.getType()).toBe(type);
-            drawing(Context.create(surface));
-            surface.finish();
-            expect(Buffer.concat(chunks).toString("latin1")).toMatch(document);
-        },
-    );
+    it.each(VECTOR_SURFACES)("$name passes a stream what it would write to a file", ({ cls, type, document }) => {
+        const chunks: Uint8Array[] = [];
+        const surface = cls.createForStream((chunk) => chunks.push(chunk), 200, 100);
+        expect(surface).toBeInstanceOf(cls);
+        expect(surface.getType()).toBe(type);
+        drawing(Context.create(surface));
+        surface.finish();
+        expect(Buffer.concat(chunks).toString("latin1")).toMatch(document);
+    });
 
-    it.each(VECTOR_SURFACES)("%s throws the error of its write function from finish", (_name, cls) => {
+    it.each(VECTOR_SURFACES)("$name throws the error of its write function from finish", ({ cls }) => {
         let calls = 0;
 
         const surface = cls.createForStream(

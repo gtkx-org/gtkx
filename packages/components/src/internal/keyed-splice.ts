@@ -15,12 +15,17 @@ type SpliceRun = {
     splices: KeyedSplice[];
 };
 
-type Anchor = {
+type KeyedRows = {
+    keys: readonly ItemKey[];
+    positions: ReadonlyMap<ItemKey, number>;
+};
+
+type Cursors = {
     cursor: number;
     previousCursor: number;
 };
 
-type AnchorLink = Anchor & {
+type AnchorLink = Cursors & {
     link: AnchorLink | null;
 };
 
@@ -29,95 +34,95 @@ const SEARCH_LIMIT = 4096;
 const positionFor = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
     key === undefined ? -1 : (positions.get(key) ?? -1);
 
-function pushSplice(splices: KeyedSplice[], start: number, previousStart: number, end: number, previousEnd: number) {
-    if (end > start || previousEnd > previousStart) {
-        splices.push({ start, previousStart, removed: previousEnd - previousStart, added: end - start });
+function pushSplice(splices: KeyedSplice[], start: Cursors, end: Cursors) {
+    const removed = end.previousCursor - start.previousCursor;
+    const added = end.cursor - start.cursor;
+
+    if (added > 0 || removed > 0) {
+        splices.push({ start: start.cursor, previousStart: start.previousCursor, removed, added });
     }
 }
 
-function spanningAnchors(
-    previous: readonly ItemKey[],
-    next: readonly ItemKey[],
-    previousPositions: ReadonlyMap<ItemKey, number>,
-    positions: ReadonlyMap<ItemKey, number>,
-    start: number,
-    end: number,
-    previousEnd: number,
-): Anchor[] {
-    const anchors: Anchor[] = [];
-    let cursor = start;
-    let previousCursor = start;
-    let need = start;
-    let previousNeed = start;
+function getNextCursors({ cursor, previousCursor }: Cursors): Cursors {
+    return { cursor: cursor + 1, previousCursor: previousCursor + 1 };
+}
 
-    while (cursor < end || previousCursor < previousEnd) {
-        if (cursor === need && previousCursor === previousNeed) {
-            if (cursor < end && previousCursor < previousEnd && next[cursor] === previous[previousCursor]) {
-                anchors.push({ cursor, previousCursor });
-                cursor += 1;
-                previousCursor += 1;
-                need = cursor;
-                previousNeed = previousCursor;
-                continue;
-            }
+function findStretchEnd(previous: KeyedRows, next: KeyedRows, start: Cursors, end: Cursors): Cursors {
+    let { cursor, previousCursor } = start;
+    let need = cursor;
+    let previousNeed = previousCursor;
+    const isAdded = cursor < end.cursor && positionFor(previous.positions, next.keys[cursor]) === -1;
 
-            if (cursor < end && positionFor(previousPositions, next[cursor]) === -1) {
-                need += 1;
-            } else if (previousCursor < previousEnd) {
-                previousNeed += 1;
-            } else {
-                need += 1;
-            }
-        }
+    if (isAdded || previousCursor === end.previousCursor) {
+        need += 1;
+    } else {
+        previousNeed += 1;
+    }
 
+    while (cursor < need || previousCursor < previousNeed) {
         if (previousCursor < previousNeed) {
-            need = Math.max(need, Math.min(positionFor(positions, previous[previousCursor]) + 1, end));
+            const position = positionFor(next.positions, previous.keys[previousCursor]);
+            need = Math.max(need, Math.min(position + 1, end.cursor));
             previousCursor += 1;
         } else {
-            previousNeed = Math.max(
-                previousNeed,
-                Math.min(positionFor(previousPositions, next[cursor]) + 1, previousEnd),
-            );
-
+            const previousPosition = positionFor(previous.positions, next.keys[cursor]);
+            previousNeed = Math.max(previousNeed, Math.min(previousPosition + 1, end.previousCursor));
             cursor += 1;
+        }
+    }
+
+    return { cursor, previousCursor };
+}
+
+function spanningAnchors(previous: KeyedRows, next: KeyedRows, start: Cursors, end: Cursors): Cursors[] {
+    const anchors: Cursors[] = [];
+    let current = start;
+
+    while (current.cursor < end.cursor || current.previousCursor < end.previousCursor) {
+        const { cursor, previousCursor } = current;
+        const isWithinBoth = cursor < end.cursor && previousCursor < end.previousCursor;
+
+        if (isWithinBoth && next.keys[cursor] === previous.keys[previousCursor]) {
+            anchors.push(current);
+            current = getNextCursors(current);
+        } else {
+            current = findStretchEnd(previous, next, current, end);
         }
     }
 
     return anchors;
 }
 
-function orderedAnchors(
-    next: readonly ItemKey[],
-    previousPositions: ReadonlyMap<ItemKey, number>,
-    start: number,
-    end: number,
-): Anchor[] {
-    const tails: AnchorLink[] = [];
+function findTailPosition(tails: readonly AnchorLink[], previousCursor: number): number {
+    let low = 0;
+    let high = tails.length;
 
-    for (let cursor = start; cursor < end; cursor++) {
-        const previousCursor = positionFor(previousPositions, next[cursor]);
+    while (low < high) {
+        const middle = (low + high) >>> 1;
 
-        if (previousCursor === -1) {
-            continue;
+        if ((tails[middle]?.previousCursor ?? previousCursor) < previousCursor) {
+            low = middle + 1;
+        } else {
+            high = middle;
         }
-
-        let low = 0;
-        let high = tails.length;
-
-        while (low < high) {
-            const middle = (low + high) >>> 1;
-
-            if ((tails[middle]?.previousCursor ?? previousCursor) < previousCursor) {
-                low = middle + 1;
-            } else {
-                high = middle;
-            }
-        }
-
-        tails[low] = { cursor, previousCursor, link: tails[low - 1] ?? null };
     }
 
-    const anchors: Anchor[] = [];
+    return low;
+}
+
+function orderedAnchors(previous: KeyedRows, next: KeyedRows, start: Cursors, end: Cursors): Cursors[] {
+    const tails: AnchorLink[] = [];
+
+    for (let { cursor } = start; cursor < end.cursor; cursor++) {
+        const previousCursor = positionFor(previous.positions, next.keys[cursor]);
+
+        if (previousCursor !== -1) {
+            const position = findTailPosition(tails, previousCursor);
+            tails[position] = { cursor, previousCursor, link: tails[position - 1] ?? null };
+        }
+    }
+
+    const anchors: Cursors[] = [];
 
     for (let anchor = tails.at(-1) ?? null; anchor !== null; anchor = anchor.link) {
         anchors.push(anchor);
@@ -126,44 +131,33 @@ function orderedAnchors(
     return anchors.reverse();
 }
 
-function keyedSplices(
-    previous: readonly ItemKey[],
-    next: readonly ItemKey[],
-    previousPositions: ReadonlyMap<ItemKey, number>,
-    positions: ReadonlyMap<ItemKey, number>,
-    shouldSplitMoves: boolean,
-): KeyedSplice[] {
-    const overlap = Math.min(previous.length, next.length);
-    let start = 0;
+function keyedSplices(previous: KeyedRows, next: KeyedRows, shouldSplitMoves: boolean): KeyedSplice[] {
+    const { length } = next.keys;
+    const { length: previousLength } = previous.keys;
+    const overlap = Math.min(previousLength, length);
+    let first = 0;
 
-    while (start < overlap && previous[start] === next[start]) {
-        start += 1;
+    while (first < overlap && previous.keys[first] === next.keys[first]) {
+        first += 1;
     }
 
     let shared = 0;
 
-    while (shared < overlap - start && previous[previous.length - 1 - shared] === next[next.length - 1 - shared]) {
+    while (shared < overlap - first && previous.keys[previousLength - 1 - shared] === next.keys[length - 1 - shared]) {
         shared += 1;
     }
 
-    const end = next.length - shared;
-    const previousEnd = previous.length - shared;
-
-    const anchors = shouldSplitMoves
-        ? orderedAnchors(next, previousPositions, start, end)
-        : spanningAnchors(previous, next, previousPositions, positions, start, end, previousEnd);
-
+    let start: Cursors = { cursor: first, previousCursor: first };
+    const end: Cursors = { cursor: length - shared, previousCursor: previousLength - shared };
+    const findAnchors = shouldSplitMoves ? orderedAnchors : spanningAnchors;
     const splices: KeyedSplice[] = [];
-    let spliceStart = start;
-    let splicePreviousStart = start;
 
-    for (const { cursor, previousCursor } of anchors) {
-        pushSplice(splices, spliceStart, splicePreviousStart, cursor, previousCursor);
-        spliceStart = cursor + 1;
-        splicePreviousStart = previousCursor + 1;
+    for (const anchor of findAnchors(previous, next, start, end)) {
+        pushSplice(splices, start, anchor);
+        start = getNextCursors(anchor);
     }
 
-    pushSplice(splices, spliceStart, splicePreviousStart, end, previousEnd);
+    pushSplice(splices, start, end);
 
     return splices;
 }
@@ -222,4 +216,14 @@ function blocks({ start, previousStart, removed, added }: KeyedSplice, size: num
     });
 }
 
-export { boundedSplices, isNear, keyedSplices, SEARCH_LIMIT, spanSplices, spliceRuns, type KeyedSplice, type Splice };
+export {
+    boundedSplices,
+    isNear,
+    type KeyedRows,
+    keyedSplices,
+    SEARCH_LIMIT,
+    spanSplices,
+    spliceRuns,
+    type KeyedSplice,
+    type Splice,
+};

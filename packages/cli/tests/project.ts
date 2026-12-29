@@ -66,6 +66,30 @@ const PUBLISHED_PACKAGES: Map<string, string> = new Map(
 const virtualPath = (root: string, name: string) =>
     join(root, "node_modules/.pnpm", `${name.replace("/", "+")}@0.0.0`, "node_modules", name);
 
+const copyPublishedFiles = (source: string, target: string) => {
+    mkdirSync(target, { recursive: true });
+    cpSync(join(source, "package.json"), join(target, "package.json"));
+
+    for (const entry of readManifest(source).files ?? []) {
+        if (!entry.startsWith("!") && existsSync(join(source, entry))) {
+            cpSync(join(source, entry), join(target, entry), { recursive: true });
+        }
+    }
+};
+
+const linkDependencies = (root: string, name: string, source: string) => {
+    const modules = join(source, "node_modules");
+
+    for (const dependency of installedEntries(modules).filter((entry) => !GENERATED_PACKAGES.has(entry))) {
+        const sibling = join(dirname(virtualPath(root, name)), relative(dirname(name), dependency));
+        const internal = PUBLISHED_PACKAGES.has(dependency) ? virtualPath(root, dependency) : null;
+
+        if (lstatSync(sibling, { throwIfNoEntry: false }) === undefined) {
+            link(internal ?? realpathSync(join(modules, dependency)), sibling);
+        }
+    }
+};
+
 const installPackages = (root: string) => {
     for (const [name, source] of PUBLISHED_PACKAGES) {
         const target = virtualPath(root, name);
@@ -75,27 +99,8 @@ const installPackages = (root: string) => {
             continue;
         }
 
-        mkdirSync(target, { recursive: true });
-        cpSync(join(source, "package.json"), join(target, "package.json"));
-
-        for (const entry of readManifest(source).files ?? []) {
-            if (!entry.startsWith("!") && existsSync(join(source, entry))) {
-                cpSync(join(source, entry), join(target, entry), { recursive: true });
-            }
-        }
-
-        for (const dependency of installedEntries(join(source, "node_modules"))) {
-            if (GENERATED_PACKAGES.has(dependency)) {
-                continue;
-            }
-
-            const sibling = join(dirname(target), relative(dirname(name), dependency));
-            const internal = PUBLISHED_PACKAGES.has(dependency) ? virtualPath(root, dependency) : null;
-
-            if (lstatSync(sibling, { throwIfNoEntry: false }) === undefined) {
-                link(internal ?? realpathSync(join(source, "node_modules", dependency)), sibling);
-            }
-        }
+        copyPublishedFiles(source, target);
+        linkDependencies(root, name, source);
     }
 };
 

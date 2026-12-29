@@ -16,6 +16,7 @@ type Module = {
 };
 
 const ORDER: Section[] = ["imports", "types", "constants", "functions", "classes", "side effects", "exports"];
+const MOVABLE_SECTIONS = new Set<Section>(["constants", "classes", "side effects"]);
 
 const SECTIONS = new Map<string, Section>([
     ["ClassDeclaration", "classes"],
@@ -169,6 +170,9 @@ const collectNeeds = ({ body, references, declarations, calls }: Module, root: n
     return { statements, bindings };
 };
 
+const getLaterSection = (left: Section, right: Section): Section =>
+    ORDER.indexOf(left) > ORDER.indexOf(right) ? left : right;
+
 const resolveSections = (module: Module): Section[] => {
     const { body, runs } = module;
     const sections = body.map(getOwnSection);
@@ -176,24 +180,27 @@ const resolveSections = (module: Module): Section[] => {
     let lastRun: Section = "imports";
 
     for (const [index, section] of sections.entries()) {
-        if (section !== "constants" && section !== "classes" && section !== "side effects") {
+        if (!MOVABLE_SECTIONS.has(section)) {
             continue;
         }
 
         const { statements, bindings } = collectNeeds(module, index);
-        const isRun = section === "side effects" || runs.has(index);
 
-        const candidates: Section[] = [...statements]
+        let resolved = [...statements]
             .filter((statement) => body[statement]?.type !== "FunctionDeclaration")
             .map((statement) => sections[statement] ?? section)
-            .concat(isRun ? lastRun : [], changedBindings.isDisjointFrom(bindings) ? [] : "side effects");
+            .reduce(getLaterSection, section);
 
-        const resolved: Section = ORDER.findLast((candidate) => candidates.includes(candidate)) ?? section;
-        sections[index] = resolved;
+        if (!changedBindings.isDisjointFrom(bindings)) {
+            resolved = getLaterSection(resolved, "side effects");
+        }
 
-        if (isRun) {
+        if (section === "side effects" || runs.has(index)) {
+            resolved = getLaterSection(resolved, lastRun);
             lastRun = resolved;
         }
+
+        sections[index] = resolved;
 
         if (section === "side effects") {
             bindings.forEach((binding) => changedBindings.add(binding));

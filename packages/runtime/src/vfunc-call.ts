@@ -1,12 +1,11 @@
 import type { AnyClass } from "@gtkx/utils";
-import type { Descriptor } from "./descriptor-types.js";
-import { type Arg, argumentRejection, requiresInputArg } from "./arg.js";
+import { type Arg, requiresInputArg } from "./arg.js";
 import { asyncVfuncInvoker } from "./async-vfunc.js";
 import { callLayout } from "./call-layout.js";
-import { type CallPlan, compileCallPlan } from "./call.js";
-import { buildNativeArgTypes, fromNativeCallable, nullReturnRejection } from "./fn.js";
+import { callSignature, compileCallPlan } from "./call.js";
+import { buildNativeArgTypes, callRejections, fromNativeCallable } from "./fn.js";
 import { foldedInputLengthIndices } from "./folded-lengths.js";
-import { bindVfunc, type BindVfuncOptions } from "./native.js";
+import { bindVfunc, type BindVfuncOptions, type CallSignature } from "./native.js";
 import {
     getClassType,
     getInterfaceVfuncRegistry,
@@ -54,20 +53,11 @@ function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): Arg[] {
 function bindOptionsFor(
     slot: ResolvedSlot,
     vtable: VtableOwner,
-    argDescriptors: Descriptor[],
-    plans: CallPlan,
     label: string,
+    signature: CallSignature,
 ): BindVfuncOptions {
     const { descriptor } = slot;
-
-    const options: BindVfuncOptions = {
-        ...vtable,
-        byteOffset: descriptor.byteOffset,
-        label,
-        argDescriptors: plans.args.map((argument) => argument.compiled),
-        returnDescriptor: plans.returns.compiled,
-        layout: callLayout(argDescriptors, undefined, descriptor.canThrow),
-    };
+    const options: BindVfuncOptions = { ...vtable, ...signature, byteOffset: descriptor.byteOffset, label };
 
     if (descriptor.vtableSize !== undefined) {
         options.vtableSize = descriptor.vtableSize;
@@ -96,6 +86,7 @@ function buildSlotInvoker(slot: ResolvedSlot, vtable: VtableOwner, caller: strin
     const canThrow = descriptor.canThrow === true;
     const argDescriptors = buildNativeArgTypes(args, canThrow);
     const plans = compileCallPlan(argDescriptors, descriptor.returnDescriptor);
+    const signature = callSignature(plans, callLayout(argDescriptors, undefined, descriptor.canThrow));
     const label = `${descriptor.className}.${descriptor.vfuncName}`;
     const inputCount = vfuncInputs(args, descriptor).length;
     let pendingSeeds: RefSeeds | undefined;
@@ -108,16 +99,14 @@ function buildSlotInvoker(slot: ResolvedSlot, vtable: VtableOwner, caller: strin
     };
 
     const shaped = fromNativeCallable(
-        bindVfunc(bindOptionsFor(slot, vtable, argDescriptors, plans, label)),
+        { descriptor: bindVfunc(bindOptionsFor(slot, vtable, label, signature)), plans },
         {
             args,
             returns: descriptor.returnDescriptor,
             canThrow,
         },
-        plans,
+        callRejections(label, args, invoke),
         takeRefSeeds,
-        argumentRejection(label, args, invoke),
-        nullReturnRejection(label, invoke),
     );
 
     function invoke(instance: object, inputs: unknown[]): unknown {

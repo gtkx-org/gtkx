@@ -12,7 +12,7 @@ import {
     requiresInputArg,
 } from "./arg.js";
 import { callLayout } from "./call-layout.js";
-import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall } from "./call.js";
+import { type ArgumentRejection, type CallPlan, callSignature, compileCallPlan, createCall } from "./call.js";
 import { wrapCallbackValue } from "./callback.js";
 import { toClosure, tryToClosure } from "./closure.js";
 import { toHashTableEntries } from "./collections.js";
@@ -53,6 +53,10 @@ type ArgSpec = {
 
 type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
 type ConvertedArgSpec = ArgSpec & { convertInput: (input: unknown) => unknown };
+type ReturnReader = (nativeResult: unknown) => unknown;
+type ReturnPlan = { readReturn: ReturnReader; hasPrimary: boolean };
+type PlannedCall = { descriptor: BoundCall; plans: CallPlan };
+type CallRejections = { argument: ArgumentRejection; nullReturn: () => Error };
 type SizedArrayPlan = ArgSpec & { arg: { type: Extract<Descriptor, { kind: "array" }> } };
 
 const NO_OUT_PARAMS: unknown[] = [];
@@ -223,12 +227,11 @@ const isSizedArrayReference = (plan: ArgSpec): plan is SizedArrayPlan => {
 
 const buildNativeValues = (
     plans: ArgSpec[],
-    sizedArrays: SizedArrayPlan[],
     inputs: unknown[],
     seeds: RefSeeds | undefined,
     rejectArgument: ArgumentRejection,
-): unknown[] => {
-    const values = plans.map((plan) => {
+): unknown[] =>
+    plans.map((plan) => {
         try {
             return buildNativeValue(plan, inputs, seeds);
         } catch (error) {
@@ -236,6 +239,7 @@ const buildNativeValues = (
         }
     });
 
+const fillCapacities = (plans: ArgSpec[], sizedArrays: SizedArrayPlan[], values: unknown[]): void => {
     for (const { arg, index } of sizedArrays) {
         const length = arg.type.sizeParamIndex;
 
@@ -251,8 +255,6 @@ const buildNativeValues = (
 
         (values[index] as Ref).value = capacity;
     }
-
-    return values;
 };
 
 const readCallerAllocated = (plan: ArgSpec, inputs: unknown[]): unknown => {
@@ -316,16 +318,17 @@ const resizeInputs = (inputs: unknown[], argCount: number): unknown[] => {
     return inputs;
 };
 
-const nullReturnRejection =
-    (label: string, entry: (...inputs: never[]) => unknown): (() => Error) =>
-    () => {
+const callRejections = (label: string, args: Arg[], entry: (...inputs: never[]) => unknown): CallRejections => ({
+    argument: argumentRejection(label, args, entry),
+    nullReturn: () => {
         const rejection = new Error(`${label} returned NULL`);
         Error.captureStackTrace(rejection, entry);
 
         return rejection;
-    };
+    },
+});
 
-const returnReader = (spec: FnSpec, rejectNullReturn: () => Error): ((nativeResult: unknown) => unknown) => {
+const returnReader = (spec: FnSpec, rejectNullReturn: () => Error): ReturnReader => {
     const read =
         spec.isReturnUnpacked === true
             ? (nativeResult: unknown) => unpackValueHandle((nativeResult ?? null) as ExternalObject<Handle> | null)
@@ -364,8 +367,7 @@ const convertInputs = (
 
 const directCallable = (
     invoke: ReturnType<typeof createCall>,
-    readReturn: (nativeResult: unknown) => unknown,
-    hasPrimary: boolean,
+    { readReturn, hasPrimary }: ReturnPlan,
     plans: ArgSpec[],
     rejectArgument: ArgumentRejection,
 ): ((...inputs: unknown[]) => unknown) => {
@@ -392,12 +394,10 @@ const directCallable = (
 };
 
 function fromNativeCallable(
-    descriptor: BoundCall,
+    { descriptor, plans: callPlan }: PlannedCall,
     spec: FnSpec,
-    callPlan: CallPlan,
-    getRefSeeds: (() => RefSeeds | undefined) | undefined,
-    rejectArgument: ArgumentRejection,
-    rejectNullReturn: () => Error,
+    { argument: rejectArgument, nullReturn: rejectNullReturn }: CallRejections,
+    getRefSeeds?: () => RefSeeds | undefined,
 ): (...inputs: unknown[]) => unknown {
     const { args, returns: returnDescriptor, canThrow = false } = spec;
     const hasPrimary = hasSurfacedPrimary(returnDescriptor, spec.isReturnSkipped);
@@ -408,7 +408,7 @@ function fromNativeCallable(
     const invoke = createCall(descriptor, callPlan, rejectArgument);
 
     if (!canThrow && arePassThrough) {
-        return directCallable(invoke, readReturn, hasPrimary, plans, rejectArgument);
+        return directCallable(invoke, { readReturn, hasPrimary }, plans, rejectArgument);
     }
 
     const wrapped = wrappedInputs(plans);
@@ -426,11 +426,18 @@ function fromNativeCallable(
         return packTupleResult(readOutParams(outPlans, inputs, nativeValues), readReturn(nativeResult), hasPrimary);
     };
 
+    const marshal = (inputs: unknown[]): unknown[] => {
+        wrapInputs(wrapped, inputs, rejectArgument);
+        assertRequiredInputs(required, inputs, rejectArgument);
+        const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
+        fillCapacities(plans, sizedArrays, nativeValues);
+
+        return nativeValues;
+    };
+
     if (canThrow) {
         return (...inputs) => {
-            wrapInputs(wrapped, inputs, rejectArgument);
-            assertRequiredInputs(required, inputs, rejectArgument);
-            const nativeValues = buildNativeValues(plans, sizedArrays, inputs, getRefSeeds?.(), rejectArgument);
+            const nativeValues = marshal(inputs);
             const errorRef: Ref = { value: null };
             nativeValues.push(errorRef);
             const nativeResult = invoke(nativeValues);
@@ -441,9 +448,7 @@ function fromNativeCallable(
     }
 
     return (...inputs) => {
-        wrapInputs(wrapped, inputs, rejectArgument);
-        assertRequiredInputs(required, inputs, rejectArgument);
-        const nativeValues = buildNativeValues(plans, sizedArrays, inputs, getRefSeeds?.(), rejectArgument);
+        const nativeValues = marshal(inputs);
 
         return shape(inputs, nativeValues, invoke(nativeValues));
     };
@@ -511,21 +516,14 @@ const bindNativeCallable = (
 
     const nativeArgTypes = buildNativeArgTypes(spec.args, spec.canThrow ?? false);
     const plans = compileCallPlan(nativeArgTypes, spec.returns);
-
-    const descriptor = nativeBind(
-        sharedLibrary,
-        symbol,
-        plans.args.map((argument) => argument.compiled),
-        plans.returns.compiled,
-        callLayout(nativeArgTypes, spec.fixedArgCount, spec.canThrow),
-    );
-
-    const rejectArgument = argumentRejection(symbol, spec.args, entry);
+    const layout = callLayout(nativeArgTypes, spec.fixedArgCount, spec.canThrow);
+    const descriptor = nativeBind(sharedLibrary, symbol, callSignature(plans, layout));
+    const rejections = callRejections(symbol, spec.args, entry);
 
     return releasingCallable(
-        fromNativeCallable(descriptor, spec, plans, undefined, rejectArgument, nullReturnRejection(symbol, entry)),
+        fromNativeCallable({ descriptor, plans }, spec, rejections),
         buildArgSpecs(spec.args, plans.countIndices),
-        rejectArgument,
+        rejections.argument,
     );
 };
 
@@ -601,4 +599,4 @@ function fn(sharedLibrary: string, symbol: string, spec: FnSpec | (() => FnSpec)
     return callable;
 }
 
-export { buildNativeArgTypes, fn, fromNativeCallable, nullReturnRejection };
+export { buildNativeArgTypes, callRejections, fn, fromNativeCallable };

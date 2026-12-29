@@ -488,11 +488,14 @@ const isPressedThrough = (widget: Gtk.Widget, target: Gtk.Widget): boolean =>
     (widget instanceof Gtk.Notebook &&
         ancestors(target).some((ancestor) => ancestor.getParent() === widget && ancestor instanceof Gtk.Stack));
 
+const isClickedThrough = (widget: Gtk.Widget, target: Gtk.Widget, button: number): boolean =>
+    isPressedThrough(widget, target) || (button === Gdk.BUTTON_PRIMARY && isClickTransparent(widget));
+
 const reachesLibraryGesture = (target: Gtk.Widget, clicked: Gtk.Widget, button: number): boolean => {
     const isPrimary = button === Gdk.BUTTON_PRIMARY;
 
     for (const owner of mappedPath(target)) {
-        if (isPressedThrough(owner, target) || (isPrimary && isClickTransparent(owner))) {
+        if (isClickedThrough(owner, target, button)) {
             continue;
         }
 

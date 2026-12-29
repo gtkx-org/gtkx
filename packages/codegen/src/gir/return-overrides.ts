@@ -1,4 +1,6 @@
+import type { GirCallback } from "./callback.js";
 import type { GirEnum } from "./enum.js";
+import type { GirFunction } from "./function.js";
 import type { GirNamespace } from "./namespace.js";
 import type { GirParameter } from "./parameter.js";
 
@@ -61,6 +63,21 @@ const takesSameArgument = (
     (parameter.nullable || !expected.nullable) &&
     passesSameValue(parameter, expected);
 
+const canStandInFor = (fallback: GirFunction, callback: GirCallback): boolean => {
+    const parameters =
+        fallback.instance === undefined ? fallback.parameters : [fallback.instance, ...fallback.parameters];
+
+    const ignoresUserData = USER_DATA_IGNORED.has(fallback.cIdentifier ?? "");
+
+    return (
+        parameters.length === callback.parameters.length &&
+        parameters.every((parameter, index) =>
+            takesSameArgument(parameter, callback.parameters[index], ignoresUserData),
+        ) &&
+        passesSameValue(fallback.returnValue, callback.returnValue)
+    );
+};
+
 const checkFallbackFunctions = (namespace: GirNamespace): void => {
     const functions = [
         ...namespace.functions,
@@ -75,20 +92,7 @@ const checkFallbackFunctions = (namespace: GirNamespace): void => {
         const callback = namespace.callbacks.find((candidate) => `${namespace.name}.${candidate.name}` === name);
         const fallback = functions.find((candidate) => candidate.cIdentifier === cIdentifier);
 
-        const parameters =
-            fallback === undefined
-                ? []
-                : [...(fallback.instance === undefined ? [] : [fallback.instance]), ...fallback.parameters];
-
-        if (
-            callback === undefined ||
-            fallback === undefined ||
-            parameters.length !== callback.parameters.length ||
-            !parameters.every((parameter, index) =>
-                takesSameArgument(parameter, callback.parameters[index], USER_DATA_IGNORED.has(cIdentifier)),
-            ) ||
-            !passesSameValue(fallback.returnValue, callback.returnValue)
-        ) {
+        if (callback === undefined || fallback === undefined || !canStandInFor(fallback, callback)) {
             throw new Error(
                 `${name} has no fallback function ${cIdentifier} that takes its arguments and returns its result`,
             );

@@ -129,6 +129,49 @@ const sourceDiagnostics = (giStoreDir: string, directory = "") => {
         );
 };
 
+const getReferencedName = (node: ts.Node): ts.Node | undefined => {
+    if (ts.isTypeReferenceNode(node)) {
+        return node.typeName;
+    }
+
+    if (ts.isExpressionWithTypeArguments(node)) {
+        return node.expression;
+    }
+
+    return ts.isTypeQueryNode(node) ? node.exprName : undefined;
+};
+
+const isTypeOnlyExport = (symbol: ts.Symbol) =>
+    (symbol.declarations ?? []).some(
+        (declaration) =>
+            ts.isExportSpecifier(declaration) && (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly),
+    );
+
+const isDeclaredByOwner = (member: ts.Symbol, directory: string, owners: Set<string>) =>
+    (member.declarations ?? []).some(
+        (declaration) =>
+            declaration.getSourceFile().fileName.startsWith(`${directory}/`) &&
+            !(ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Private) &&
+            (ts.isClassDeclaration(declaration.parent) || ts.isInterfaceDeclaration(declaration.parent)) &&
+            owners.has(declaration.parent.name?.text ?? ""),
+    );
+
+const isDocumentableMember = ({ name }: ts.Symbol) =>
+    name !== "prototype" && !name.startsWith("__@") && !TYPE_ONLY_MEMBERS.has(name);
+
+const getObjectMembers = (value: ts.Type) => {
+    const isPrimitive =
+        value.flags &
+        (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike);
+
+    return isPrimitive || value.getCallSignatures().length > 0 ? [] : value.getProperties();
+};
+
+const declaresConstructor = (value: ts.Type, storeDir: string) =>
+    (value.aliasTypeArguments?.[0] ?? value)
+        .getConstructSignatures()
+        .some((signature) => signature.declaration?.getSourceFile().fileName.startsWith(storeDir) === true);
+
 const unresolvedBindingNames = (
     giStoreDir: string,
     reference: ReturnType<typeof loadApiReference>,
@@ -172,14 +215,7 @@ const unresolvedBindingNames = (
     const names = new Set<string>();
 
     const addTypeNames = (node: ts.Node): void => {
-        const typeName = ts.isTypeReferenceNode(node)
-            ? node.typeName
-            : ts.isExpressionWithTypeArguments(node)
-              ? node.expression
-              : ts.isTypeQueryNode(node)
-                ? node.exprName
-                : undefined;
-
+        const typeName = getReferencedName(node);
         const symbol = typeName === undefined ? undefined : checker.getSymbolAtLocation(typeName);
         const name = symbol === undefined ? undefined : exportedNames.get(target(symbol));
 
@@ -198,6 +234,27 @@ const unresolvedBindingNames = (
         }
     };
 
+    const addValueNames = (directory: string, qualified: string, exported: ts.Symbol): void => {
+        const symbol = target(exported);
+        const value = checker.getTypeOfSymbol(symbol);
+        const isClass = value.getConstructSignatures().length > 0;
+        const owners = new Set([exported.name, `$${exported.name}`, `_${exported.name}`]);
+
+        const members = isClass
+            ? [...value.getProperties(), ...checker.getDeclaredTypeOfSymbol(symbol).getProperties()].filter((member) =>
+                  isDeclaredByOwner(member, directory, owners),
+              )
+            : getObjectMembers(value);
+
+        for (const member of members.filter(isDocumentableMember)) {
+            names.add(`${qualified}.${member.name}`);
+        }
+
+        if (isClass && declaresConstructor(value, storeDir)) {
+            names.add(`${qualified}.constructor`);
+        }
+    };
+
     for (const namespace of namespaces) {
         const directoryName = directories.get(namespace) ?? namespace;
         const directory = join(storeDir, directoryName);
@@ -208,67 +265,13 @@ const unresolvedBindingNames = (
 
         for (const exported of moduleExports(directoryName)) {
             const qualified = `${namespace}.${exported.name}`;
-            const symbol = target(exported);
-
-            const isTypeOnly = (exported.declarations ?? []).some(
-                (declaration) =>
-                    ts.isExportSpecifier(declaration) &&
-                    (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly),
-            );
 
             if (
-                !(symbol.flags & ts.SymbolFlags.Value) ||
-                isTypeOnly ||
-                reference.lookup(qualified).outcome !== "page"
+                target(exported).flags & ts.SymbolFlags.Value &&
+                !isTypeOnlyExport(exported) &&
+                reference.lookup(qualified).outcome === "page"
             ) {
-                continue;
-            }
-
-            const owners = new Set([exported.name, `$${exported.name}`, `_${exported.name}`]);
-
-            const isOwn = (member: ts.Symbol) =>
-                (member.declarations ?? []).some(
-                    (declaration) =>
-                        declaration.getSourceFile().fileName.startsWith(`${directory}/`) &&
-                        !(ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Private) &&
-                        (ts.isClassDeclaration(declaration.parent) || ts.isInterfaceDeclaration(declaration.parent)) &&
-                        owners.has(declaration.parent.name?.text ?? ""),
-                );
-
-            const value = checker.getTypeOfSymbol(symbol);
-            const isClass = value.getConstructSignatures().length > 0;
-
-            const isPrimitive =
-                value.flags &
-                (ts.TypeFlags.NumberLike |
-                    ts.TypeFlags.StringLike |
-                    ts.TypeFlags.BooleanLike |
-                    ts.TypeFlags.BigIntLike);
-
-            const members = isClass
-                ? [...value.getProperties(), ...checker.getDeclaredTypeOfSymbol(symbol).getProperties()].filter(isOwn)
-                : isPrimitive || value.getCallSignatures().length > 0
-                  ? []
-                  : value.getProperties();
-
-            for (const member of members) {
-                if (
-                    member.name !== "prototype" &&
-                    !member.name.startsWith("__@") &&
-                    !TYPE_ONLY_MEMBERS.has(member.name)
-                ) {
-                    names.add(`${qualified}.${member.name}`);
-                }
-            }
-
-            const declaresConstructor =
-                isClass &&
-                (value.aliasTypeArguments?.[0] ?? value)
-                    .getConstructSignatures()
-                    .some((signature) => signature.declaration?.getSourceFile().fileName.startsWith(storeDir) === true);
-
-            if (declaresConstructor) {
-                names.add(`${qualified}.constructor`);
+                addValueNames(directory, qualified, exported);
             }
         }
     }
@@ -515,36 +518,30 @@ const lengthPassingSymbols = (giStoreDir: string): string[] =>
         return passing;
     });
 
+const getEmittedArguments = (clause: ts.CaseClause): ts.Expression | undefined =>
+    clause.statements
+        .flatMap((statement) => (ts.isBlock(statement) ? [...statement.statements] : [statement]))
+        .filter(ts.isReturnStatement)
+        .map((statement) => statement.expression)
+        .filter((expression) => expression !== undefined)
+        .filter(ts.isCallExpression)
+        .find((call) => call.expression.getText() === "emitSignal")?.arguments[2];
+
+const hasValue = (element: ts.Expression): boolean =>
+    !ts.isObjectLiteralExpression(element) ||
+    element.properties.some((property) => property.name?.getText() === "value");
+
 const valuelessEmissionArguments = (giStoreDir: string): string[] =>
     ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
         const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
         const valueless: string[] = [];
 
         const visit = (node: ts.Node): void => {
-            const emission = ts.isCaseClause(node)
-                ? node.statements
-                      .flatMap((statement) => (ts.isBlock(statement) ? [...statement.statements] : [statement]))
-                      .flatMap((statement) =>
-                          ts.isReturnStatement(statement) &&
-                          statement.expression !== undefined &&
-                          ts.isCallExpression(statement.expression) &&
-                          statement.expression.expression.getText() === "emitSignal"
-                              ? [statement.expression]
-                              : [],
-                      )[0]
-                : undefined;
-
-            const args = emission?.arguments[2];
+            const args = ts.isCaseClause(node) ? getEmittedArguments(node) : undefined;
 
             if (ts.isCaseClause(node) && args !== undefined && ts.isArrayLiteralExpression(args)) {
-                for (const [index, element] of args.elements.entries()) {
-                    if (
-                        ts.isObjectLiteralExpression(element) &&
-                        !element.properties.some((property) => property.name?.getText() === "value")
-                    ) {
-                        valueless.push(`${node.expression.getText()}:${String(index)}`);
-                    }
-                }
+                const indices = args.elements.flatMap((element, index) => (hasValue(element) ? [] : [index]));
+                valueless.push(...indices.map((index) => `${node.expression.getText()}:${String(index)}`));
             }
 
             ts.forEachChild(node, visit);
@@ -6065,11 +6062,13 @@ describe("generated bindings", () => {
                  </repository>`,
             );
 
-        const free = (name: string, identifier: string, parameter: string, type: string, cType: string) => `
+        const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+
+        const free = (name: string, identifier: string, parameter: string, parameterType: string) => `
             <function name="${name}" c:identifier="${identifier}">
               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
               <parameters>
-                <parameter name="${parameter}" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></parameter>
+                <parameter name="${parameter}" transfer-ownership="none">${parameterType}</parameter>
               </parameters>
             </function>`;
 
@@ -6091,8 +6090,8 @@ describe("generated bindings", () => {
             `name="GstCodecParsers" version="1.0" shared-library="libgstcodecparsers-1.0.so.0"
                c:identifier-prefixes="Gst" c:symbol-prefixes="gst"`,
             `${record("VC1BitPlanes", "GstVC1BitPlanes")}
-             ${free("vc1_bitplanes_free", "gst_vc1_bitplanes_free", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}
-             ${free("vc1_bitplanes_free_1", "gst_vc1_bitplanes_free_1", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}`,
+             ${free("vc1_bitplanes_free", "gst_vc1_bitplanes_free", "bitplanes", type("VC1BitPlanes", "GstVC1BitPlanes*"))}
+             ${free("vc1_bitplanes_free_1", "gst_vc1_bitplanes_free_1", "bitplanes", type("VC1BitPlanes", "GstVC1BitPlanes*"))}`,
         );
 
         repository(
@@ -6117,8 +6116,7 @@ describe("generated bindings", () => {
                      "parse_audio_preselection_free",
                      "gst_mpegts_descriptor_parse_audio_preselection_free",
                      "source",
-                     "AudioPreselectionDescriptor",
-                     "GstMpegtsAudioPreselectionDescriptor*",
+                     type("AudioPreselectionDescriptor", "GstMpegtsAudioPreselectionDescriptor*"),
                  ),
              )}`,
         );
@@ -6182,8 +6180,8 @@ describe("generated bindings", () => {
             "ICal-3.0",
             `name="ICal" version="3.0" shared-library="libical.so.3" c:identifier-prefixes="ical" c:symbol-prefixes="ical"`,
             `${record("array", "icalarray")}
-             ${free("icalarray_free", "icalarray_free", "array", "array", "icalarray*")}
-             ${free("icaltimezone_array_free", "icaltimezone_array_free", "timezones", "array", "icalarray*")}`,
+             ${free("icalarray_free", "icalarray_free", "array", type("array", "icalarray*"))}
+             ${free("icaltimezone_array_free", "icaltimezone_array_free", "timezones", type("array", "icalarray*"))}`,
         );
 
         const { gi } = resolveStore(directory.path);
@@ -6510,14 +6508,17 @@ describe("generated bindings", () => {
         const self = (name: string, cType: string) =>
             `<instance-parameter name="self" transfer-ownership="none">${type(name, cType)}</instance-parameter>`;
 
-        const callable = (tag: string, name: string, identifier: string, result: string, ...parameters: string[]) =>
-            `<${tag} name="${name}" c:identifier="${identifier}">${returns(result)}<parameters>${parameters.join("")}</parameters></${tag}>`;
+        const signature = (result: string, ...parameters: string[]) =>
+            `${returns(result)}<parameters>${parameters.join("")}</parameters>`;
+
+        const callable = (tag: string, name: string, identifier: string, body: string) =>
+            `<${tag} name="${name}" c:identifier="${identifier}">${body}</${tag}>`;
 
         const none = type("none", "void");
         const kind = type("Kind", "KindsKind");
 
         const virtual = (name: string, ...parameters: string[]) =>
-            `<virtual-method name="${name}">${returns(none)}<parameters>${self("Element", "KindsElement*")}${parameters.join("")}</parameters></virtual-method>`;
+            `<virtual-method name="${name}">${signature(none, self("Element", "KindsElement*"), ...parameters)}</virtual-method>`;
 
         writeFileSync(
             join(directory.path, "Kinds-1.0.gir"),
@@ -6531,36 +6532,36 @@ describe("generated bindings", () => {
                  <alias name="KindAlias" c:type="KindsKindAlias">${kind}</alias>
                  <class name="Kind" c:symbol-prefix="kind" glib:type-name="KindsKind"
                    glib:get-type="kinds_kind_get_type" glib:fundamental="1">
-                   ${callable("method", "name", "kinds_kind_name", type("utf8", "const gchar*"), self("Kind", "KindsKind"))}
-                   ${callable("function", "from_name", "kinds_kind_from_name", kind, takes("name", type("utf8", "const gchar*")))}
+                   ${callable("method", "name", "kinds_kind_name", signature(type("utf8", "const gchar*"), self("Kind", "KindsKind")))}
+                   ${callable("function", "from_name", "kinds_kind_from_name", signature(kind, takes("name", type("utf8", "const gchar*"))))}
                  </class>
                  <class name="List" c:type="KindsList" c:symbol-prefix="list" glib:type-name="KindsList"
                    glib:get-type="kinds_list_get_type" glib:fundamental="1">
-                   ${callable("function", "get_size", "kinds_list_get_size", type("guint", "guint"), takes("value", type("GObject.Value", "const GValue*")))}
+                   ${callable("function", "get_size", "kinds_list_get_size", signature(type("guint", "guint"), takes("value", type("GObject.Value", "const GValue*"))))}
                  </class>
                  <class name="FlagList" c:symbol-prefix="flag_list" parent="List" glib:type-name="KindsFlagList"
                    glib:get-type="kinds_flag_list_get_type" glib:fundamental="1"/>
                  <class name="Node" c:type="KindsNode" c:symbol-prefix="node" glib:type-name="KindsNode"
                    glib:get-type="kinds_node_get_type" glib:fundamental="1" glib:ref-func="kinds_node_ref"
                    glib:unref-func="kinds_node_unref">
-                   ${callable("method", "get_depth", "kinds_node_get_depth", type("gint", "gint"), self("Node", "KindsNode*"))}
-                   ${callable("method", "get_kind", "kinds_node_get_kind", kind, self("Node", "KindsNode*"))}
+                   ${callable("method", "get_depth", "kinds_node_get_depth", signature(type("gint", "gint"), self("Node", "KindsNode*")))}
+                   ${callable("method", "get_kind", "kinds_node_get_kind", signature(kind, self("Node", "KindsNode*")))}
                  </class>
                  <class name="Leaf" c:type="KindsLeaf" c:symbol-prefix="leaf" parent="Node" glib:type-name="KindsLeaf"
                    glib:get-type="kinds_leaf_get_type" glib:fundamental="1">
-                   ${callable("method", "get_weight", "kinds_leaf_get_weight", type("gint", "gint"), self("Leaf", "KindsLeaf*"))}
+                   ${callable("method", "get_weight", "kinds_leaf_get_weight", signature(type("gint", "gint"), self("Leaf", "KindsLeaf*")))}
                  </class>
                  <class name="Info" c:symbol-prefix="info" glib:type-name="KindsInfo"
                    glib:get-type="kinds_info_get_type" glib:fundamental="1">
-                   ${callable("method", "ref", "kinds_info_ref", type("Info", "KindsInfo*"), self("Info", "KindsInfo*"))}
-                   ${callable("method", "unref", "kinds_info_unref", none, self("Info", "KindsInfo*"))}
-                   ${callable("method", "get_name", "kinds_info_get_name", type("utf8", "const gchar*"), self("Info", "KindsInfo*"))}
+                   ${callable("method", "ref", "kinds_info_ref", signature(type("Info", "KindsInfo*"), self("Info", "KindsInfo*")))}
+                   ${callable("method", "unref", "kinds_info_unref", signature(none, self("Info", "KindsInfo*")))}
+                   ${callable("method", "get_name", "kinds_info_get_name", signature(type("utf8", "const gchar*"), self("Info", "KindsInfo*")))}
                  </class>
                  <class name="Element" c:symbol-prefix="element" parent="GObject.Object" glib:type-name="KindsElement"
                    glib:get-type="kinds_element_get_type" glib:type-struct="ElementClass">
                    ${virtual("refresh")}${virtual("convert", takes("kind", kind))}
-                   ${callable("method", "get_label", "kinds_element_get_label", type("utf8", "const gchar*"), self("Element", "KindsElement*"))}
-                   ${callable("method", "set_kind", "kinds_element_set_kind", none, self("Element", "KindsElement*"), takes("kind", kind))}
+                   ${callable("method", "get_label", "kinds_element_get_label", signature(type("utf8", "const gchar*"), self("Element", "KindsElement*")))}
+                   ${callable("method", "set_kind", "kinds_element_set_kind", signature(none, self("Element", "KindsElement*"), takes("kind", kind)))}
                    <property name="label" writable="1" transfer-ownership="none">${type("utf8", "gchar*")}</property>
                    <property name="kind" writable="1" transfer-ownership="none">${type("Kind", "")}</property>
                    <property name="items" writable="1" transfer-ownership="none">${type("List", "")}</property>
@@ -6577,9 +6578,9 @@ describe("generated bindings", () => {
                    <field name="count" writable="1">${type("gint", "gint")}</field>
                    <field name="kind" writable="1">${kind}</field>
                  </record>
-                 ${callable("function", "each_kind", "kinds_each_kind", none, takes("func", type("KindFunc", "KindsKindFunc")))}
-                 ${callable("function", "kind_parent", "kinds_kind_parent", kind, takes("kind", kind))}
-                 ${callable("function", "first_element", "kinds_first_element", type("ElementRef", "KindsElementRef"))}
+                 ${callable("function", "each_kind", "kinds_each_kind", signature(none, takes("func", type("KindFunc", "KindsKindFunc"))))}
+                 ${callable("function", "kind_parent", "kinds_kind_parent", signature(kind, takes("kind", kind)))}
+                 ${callable("function", "first_element", "kinds_first_element", signature(type("ElementRef", "KindsElementRef")))}
                </namespace>
              </repository>`,
         );
@@ -11735,11 +11736,9 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 }
 
                 if (member !== undefined && ts.isClassDeclaration(node) && node.name?.text === `$${owner}`) {
-                    for (const element of node.members) {
-                        if ((element.name?.getText(source) ?? "constructor") === member) {
-                            collect(element);
-                        }
-                    }
+                    node.members
+                        .filter((element) => (element.name?.getText(source) ?? "constructor") === member)
+                        .forEach(collect);
                 }
 
                 ts.forEachChild(node, visit);

@@ -40,6 +40,8 @@ type StorybookState = {
     hooks: StorybookHooks;
 };
 
+type StorybookSessionOptions = Pick<StorybookState, "server" | "loader" | "configured" | "hooks">;
+
 const explorerHandle = (module: Record<string, unknown>): StorybookHandle => {
     if (typeof module.updateStories !== "function" || typeof module.reportStorybookError !== "function") {
         throw new TypeError("Storybook entry did not expose its development interface");
@@ -238,11 +240,8 @@ const shouldReload = (state: StorybookState, change: WatchedChange): boolean => 
 };
 
 const createStorybookSession = (
-    server: ViteDevServer,
-    loader: ModuleLoader,
     entry: Record<string, unknown>,
-    configured: string,
-    hooks: StorybookHooks,
+    { server, loader, configured, hooks }: StorybookSessionOptions,
 ): StorybookSession => {
     const state: StorybookState = {
         server,

@@ -95,6 +95,13 @@ type PropCollectorState = {
     requiredProps: Set<string>;
 };
 
+type ControlledElement = {
+    glibName: string;
+    properties: GirProperty[];
+    members: GirClass[];
+    editing: GirClass[];
+};
+
 type InterfacePropsOptions = {
     library: Library;
     iface: GirClass;
@@ -170,6 +177,37 @@ const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => 
         : getChain(context, view);
 };
 
+const validateControlledProp = (element: ControlledElement, jsName: string, controlled: ControlledProp): void => {
+    const { glibName, properties, members, editing } = element;
+    const { signal, reportedBy = [], refusedSignal, enabledBy, range = [], positionIn, refusedUnless } = controlled;
+    const path = `elements.config.${glibName}.controlledProps.${jsName}`;
+    const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
+
+    if (property === undefined || !property.writable || property.constructOnly) {
+        throw new Error(`${path} must name a property of ${glibName} that can be written after construction`);
+    }
+
+    const unknownSignal = [signal, ...reportedBy, refusedSignal].find(
+        (name) => name !== undefined && !hasSignal(members, name),
+    );
+
+    if (unknownSignal !== undefined) {
+        throw new Error(`${path} lists '${unknownSignal}', which is not a signal of ${glibName}`);
+    }
+
+    const unknownProp = [...range, positionIn, refusedUnless].find(
+        (name) => name !== undefined && !hasProp(members, name),
+    );
+
+    if (unknownProp !== undefined) {
+        throw new Error(`${path} lists '${unknownProp}', which is not a prop of ${glibName}`);
+    }
+
+    if (enabledBy !== undefined && !hasProp(editing, enabledBy)) {
+        throw new Error(`${path}.enabledBy is '${enabledBy}', which the widget that edits it does not have`);
+    }
+};
+
 const validateControlledProps = (library: Library, table: Record<string, Record<string, ControlledProp>>): void => {
     const context = buildGirIndex(library);
 
@@ -182,45 +220,10 @@ const validateControlledProps = (library: Library, table: Record<string, Record<
 
         const properties = getChain(context, entry).flatMap((klass) => klass.properties);
         const members = getMemberChain(context, entry);
-        const editing = getEditingChain(context, members);
+        const element = { glibName, properties, members, editing: getEditingChain(context, members) };
 
         for (const [jsName, controlled] of Object.entries(props)) {
-            const {
-                signal,
-                reportedBy = [],
-                refusedSignal,
-                enabledBy,
-                range = [],
-                positionIn,
-                refusedUnless,
-            } = controlled;
-
-            const path = `elements.config.${glibName}.controlledProps.${jsName}`;
-            const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
-
-            if (property === undefined || !property.writable || property.constructOnly) {
-                throw new Error(`${path} must name a property of ${glibName} that can be written after construction`);
-            }
-
-            const unknownSignal = [signal, ...reportedBy, refusedSignal].find(
-                (name) => name !== undefined && !hasSignal(members, name),
-            );
-
-            if (unknownSignal !== undefined) {
-                throw new Error(`${path} lists '${unknownSignal}', which is not a signal of ${glibName}`);
-            }
-
-            const unknownProp = [...range, positionIn, refusedUnless].find(
-                (name) => name !== undefined && !hasProp(members, name),
-            );
-
-            if (unknownProp !== undefined) {
-                throw new Error(`${path} lists '${unknownProp}', which is not a prop of ${glibName}`);
-            }
-
-            if (enabledBy !== undefined && !hasProp(editing, enabledBy)) {
-                throw new Error(`${path}.enabledBy is '${enabledBy}', which the widget that edits it does not have`);
-            }
+            validateControlledProp(element, jsName, controlled);
         }
     }
 };
@@ -263,14 +266,13 @@ const renderObjectPropType = (
     state: PropCollectorState,
     declaring: DeclaringType,
     property: GirProperty,
-    jsName: string,
     tsType: string,
 ): string => {
     if (!isReactElementProp(state.owner.library, declaring, property)) {
         return tsType;
     }
 
-    state.objectPropNames.push(jsName);
+    state.objectPropNames.push(toCamelIdentifier(property.name));
 
     return `${tsType} | ReactElement`;
 };
@@ -312,7 +314,7 @@ const appendPropertyLines = (
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);
 
     if (isObjectProp(state.owner.library, property)) {
-        const objectType = renderObjectPropType(state, declaring, property, jsName, writeType);
+        const objectType = renderObjectPropType(state, declaring, property, writeType);
         state.propLines.push(`${doc}${name}: ${objectType}${nullable};`);
     } else if (isConstructableProperty(property)) {
         state.propLines.push(`${doc}${name}: ${writeType}${nullable};`);

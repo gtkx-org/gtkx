@@ -95,10 +95,10 @@ const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>)
     return withVersionSkewCheck(command);
 };
 
-const createCommand = (options: CommandOptions = {}) => {
-    const forwarding = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withKnownArgs(name, command, true);
+const forwarding = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
+    withKnownArgs(name, command, true);
 
+const createCommand = (options: CommandOptions = {}) => {
     const standalone = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
         withKnownArgs(name, withoutApplicationArgs(name, command, options.applicationArgs));
 

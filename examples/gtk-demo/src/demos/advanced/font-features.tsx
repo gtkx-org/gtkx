@@ -432,8 +432,21 @@ const createInitialRadioStates = (): Map<string, string> => {
     return states;
 };
 
-function useFontFeaturesState() {
+const useFontDescription = () => {
     const [fontDesc, setFontDesc] = useState(createDefaultFontDesc);
+    const size = Pango.unitsToDouble(fontDesc.getSize());
+
+    const setSize = (nextSize: number) => {
+        setFontDesc((current) =>
+            Pango.unitsToDouble(current.getSize()) === nextSize ? current : fontDescriptionWithSize(current, nextSize),
+        );
+    };
+
+    return { fontDesc, setFontDesc, size, setSize };
+};
+
+function useFontFeaturesState() {
+    const fontDescription = useFontDescription();
     const [checkStates, setCheckStates] = useState<Map<string, FeatureState>>(createInitialCheckStates);
     const [radioStates, setRadioStates] = useState<Map<string, string>>(createInitialRadioStates);
     const [fgColor, setFgColor] = useState<Gdk.RGBA>(createDefaultFgColor);
@@ -449,17 +462,9 @@ function useFontFeaturesState() {
     const editTextViewRef = useRef<Gtk.TextView | null>(null);
     const editTextTagRef = useRef<Gtk.TextTag | null>(null);
     const editScrolledWindowRef = useRef<Gtk.ScrolledWindow | null>(null);
-    const size = Pango.unitsToDouble(fontDesc.getSize());
-
-    const setSize = (nextSize: number) => {
-        setFontDesc((current) =>
-            Pango.unitsToDouble(current.getSize()) === nextSize ? current : fontDescriptionWithSize(current, nextSize),
-        );
-    };
 
     return {
-        fontDesc,
-        setFontDesc,
+        ...fontDescription,
         checkStates,
         setCheckStates,
         radioStates,
@@ -468,8 +473,6 @@ function useFontFeaturesState() {
         setFgColor,
         bgColor,
         setBgColor,
-        size,
-        setSize,
         letterSpacing,
         setLetterSpacing,
         lineHeight,

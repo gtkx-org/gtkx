@@ -1,4 +1,5 @@
 import type { Plugin } from "vitest/config";
+import type { TestProject } from "vitest/node";
 import {
     assertSupportedNodeVersion,
     configCandidatePaths,
@@ -48,6 +49,16 @@ const ELEMENTS_SETUP_PATH = fileURLToPath(new URL("elements-setup.js", import.me
 
 const hasConfigFile = (root: string, configFile: string | undefined): boolean =>
     configFile === undefined ? configCandidatePaths(root).some(existsSync) : existsSync(resolve(root, configFile));
+
+const assertSupportedProject = ({ config, sharedViteServer }: TestProject): void => {
+    if (!config.isolate) {
+        throw new Error(SHARED_WORKER_MESSAGE);
+    }
+
+    if (sharedViteServer) {
+        throw new Error(SHARED_SERVER_MESSAGE);
+    }
+};
 
 const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => {
     const url = new URL("worker-preload.js", import.meta.url);
@@ -167,14 +178,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
     return {
         ...configPlugin,
         configureVitest({ project }) {
-            if (!project.config.isolate) {
-                throw new Error(SHARED_WORKER_MESSAGE);
-            }
-
-            if (project.sharedViteServer) {
-                throw new Error(SHARED_SERVER_MESSAGE);
-            }
-
+            assertSupportedProject(project);
             resolveHeadlessExecutables();
         },
     };

@@ -9,6 +9,22 @@ import {
     type ReleasePackage,
 } from "./verify-release.ts";
 
+const findRegistry = (key: string, directory: string): URL | undefined => {
+    const result = spawnSync("pnpm", ["config", "get", key], { cwd: directory, encoding: "utf8" });
+
+    if (result.error) {
+        throw result.error;
+    }
+
+    const value = result.status === 0 ? result.stdout.trim() : "";
+
+    if (value === "" || value === "undefined" || value === "null") {
+        return undefined;
+    }
+
+    return new URL(value.endsWith("/") ? value : `${value}/`);
+};
+
 const resolveRegistry = (entry: ReleasePackage): RegistryPackage => {
     if (entry.registry !== undefined) {
         return { ...entry, registry: entry.registry };
@@ -16,17 +32,11 @@ const resolveRegistry = (entry: ReleasePackage): RegistryPackage => {
 
     const scope = entry.name.startsWith("@") ? entry.name.split("/", 1)[0] : undefined;
 
-    for (const key of [...(scope === undefined ? [] : [`${scope}:registry`]), "registry"]) {
-        const result = spawnSync("pnpm", ["config", "get", key], { cwd: entry.directory, encoding: "utf8" });
+    for (const key of scope === undefined ? ["registry"] : [`${scope}:registry`, "registry"]) {
+        const registry = findRegistry(key, entry.directory);
 
-        if (result.error) {
-            throw result.error;
-        }
-
-        const value = result.status === 0 ? result.stdout.trim() : "";
-
-        if (value !== "" && value !== "undefined" && value !== "null") {
-            return { ...entry, registry: new URL(value.endsWith("/") ? value : `${value}/`) };
+        if (registry !== undefined) {
+            return { ...entry, registry };
         }
     }
 

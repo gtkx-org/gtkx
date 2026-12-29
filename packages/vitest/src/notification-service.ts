@@ -1,8 +1,14 @@
 import { TEST_NOTIFICATIONS_SERVICE } from "@gtkx/utils";
-import { type InterfaceDescriptor, type ReplyError, sessionBus } from "@homebridge/dbus-native";
+import { type InterfaceDescriptor, type MessageBus, type ReplyError, sessionBus } from "@homebridge/dbus-native";
 import packageManifest from "../package.json" with { type: "json" };
 
 type ShownNotification = { summary: string; body: string; actions: string[] };
+
+type Startup = {
+    isPending: () => boolean;
+    succeed: () => boolean;
+    fail: (error: Error) => boolean;
+};
 
 const NOTIFICATIONS_NAME = "org.freedesktop.Notifications";
 const NOTIFICATIONS_PATH = "/org/freedesktop/Notifications";
@@ -50,6 +56,72 @@ const toError = (cause: ReplyError): Error => {
     return new Error(cause.message === undefined || cause.message === "" ? name : `${name}: ${cause.message}`);
 };
 
+const createStartup = (resolve: () => void, reject: (error: Error) => void): Startup => {
+    let isPending = true;
+
+    const settle = (complete: () => void): boolean => {
+        if (!isPending) {
+            return false;
+        }
+
+        isPending = false;
+        clearTimeout(timer);
+        complete();
+
+        return true;
+    };
+
+    const fail = (error: Error): boolean =>
+        settle(() => {
+            reject(error);
+        });
+
+    const timer = setTimeout(() => {
+        fail(
+            new Error(
+                `The notifications service did not acquire ${NOTIFICATIONS_NAME} and ${TEST_NOTIFICATIONS_SERVICE.name} within ${String(NAME_TIMEOUT_MS)}ms`,
+            ),
+        );
+    }, NAME_TIMEOUT_MS);
+
+    return { isPending: () => isPending, succeed: () => settle(resolve), fail };
+};
+
+const watchConnection = (
+    { connection }: MessageBus,
+    busAddress: string,
+    startup: Startup,
+    onFailure: (cause: ReplyError) => void,
+): void => {
+    connection.on("error", (cause: ReplyError) => {
+        if (!startup.isPending() || !connection.stream.destroyed) {
+            onFailure(cause);
+        }
+    });
+
+    connection.on("end", () => {
+        if (!startup.isPending()) {
+            onFailure(new Error(`the D-Bus session bus closed the connection to ${busAddress}`));
+        }
+    });
+};
+
+const requestNames = (bus: MessageBus, startup: Startup, onFailure: (cause: ReplyError) => void): void => {
+    bus.requestName(NOTIFICATIONS_NAME, DBUS_NAME_FLAG_ALLOW_REPLACEMENT, (error) => {
+        if (error) {
+            onFailure(error);
+        }
+    });
+
+    bus.requestName(TEST_NOTIFICATIONS_SERVICE.name, 0, (error) => {
+        if (error) {
+            onFailure(error);
+        } else {
+            startup.succeed();
+        }
+    });
+};
+
 const startNotificationService = async (
     busAddress: string,
     closedReason: () => Promise<Error>,
@@ -61,76 +133,25 @@ const startNotificationService = async (
     let isReporting = true;
 
     await new Promise<void>((resolve, reject) => {
-        let isPending = true;
+        const startup = createStartup(resolve, reject);
 
-        const wasPending = (): boolean => {
-            const isFirst = isPending;
-            isPending = false;
-
-            return isFirst;
-        };
-
-        const timer = setTimeout(() => {
-            if (wasPending()) {
-                reject(
-                    new Error(
-                        `The notifications service did not acquire ${NOTIFICATIONS_NAME} and ${TEST_NOTIFICATIONS_SERVICE.name} within ${String(NAME_TIMEOUT_MS)}ms`,
-                    ),
-                );
-            }
-        }, NAME_TIMEOUT_MS);
-
-        const rejectStartup = (error: Error): boolean => {
-            if (!wasPending()) {
-                return false;
-            }
-
-            clearTimeout(timer);
-            reject(error);
-
-            return true;
-        };
-
-        const fail = (cause: ReplyError): void => {
+        const onFailure = (cause: ReplyError): void => {
             const error = toError(cause);
 
-            if (!rejectStartup(error) && isReporting) {
+            if (!startup.fail(error) && isReporting) {
                 process.stderr.write(`[gtkx] the D-Bus session bus connection failed: ${error.message}\n`);
             }
         };
 
-        bus.connection.on("error", (cause: ReplyError) => {
-            if (!isPending || !bus.connection.stream.destroyed) {
-                fail(cause);
-            }
-        });
-
-        bus.connection.on("end", () => {
-            if (!isPending) {
-                fail(new Error(`the D-Bus session bus closed the connection to ${busAddress}`));
-            }
-        });
+        watchConnection(bus, busAddress, startup, onFailure);
 
         bus.connection.stream.once("close", () => {
-            if (isPending) {
-                void closedReason().then(rejectStartup);
+            if (startup.isPending()) {
+                void closedReason().then(startup.fail);
             }
         });
 
-        bus.requestName(NOTIFICATIONS_NAME, DBUS_NAME_FLAG_ALLOW_REPLACEMENT, (error) => {
-            if (error) {
-                fail(error);
-            }
-        });
-
-        bus.requestName(TEST_NOTIFICATIONS_SERVICE.name, 0, (error) => {
-            if (error) {
-                fail(error);
-            } else if (wasPending()) {
-                clearTimeout(timer);
-                resolve();
-            }
-        });
+        requestNames(bus, startup, onFailure);
     });
 
     bus.connection.stream.unref();

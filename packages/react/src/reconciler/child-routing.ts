@@ -79,11 +79,7 @@ const syncPlacement = (node: PlaceableNode, parent: ParentNode): void => {
     }
 };
 
-const syncVisibility = (node: AnyNode): void => {
-    if (node.kind === PROP_KIND) {
-        return;
-    }
-
+const syncOwnVisibility = (node: Exclude<AnyNode, PropNode>): void => {
     const { parent } = node;
 
     if (node.kind === ELEMENT_KIND && hidesThroughVisible(node)) {
@@ -93,6 +89,14 @@ const syncVisibility = (node: AnyNode): void => {
     } else if (parent !== null && node.kind !== TEXT_KIND && !hidesThroughChildren(node)) {
         syncPlacement(node, parent);
     }
+};
+
+const syncVisibility = (node: AnyNode): void => {
+    if (node.kind === PROP_KIND) {
+        return;
+    }
+
+    syncOwnVisibility(node);
 
     if (hidesThroughChildren(node)) {
         for (const child of node.children) {

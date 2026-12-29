@@ -1,4 +1,5 @@
 import type { Library } from "../gir/library.js";
+import type { GirAlias } from "../gir/namespace.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { CArrayType, ListType, TypeId } from "../gir/type-id.js";
 import type { GirType } from "../gir/type.js";
@@ -85,6 +86,21 @@ const cTypePointerDepth = (cType: string | undefined): number =>
 const isOpaqueCType = (cType: string | undefined): boolean =>
     /^(?:gpointer|gconstpointer|(?:const\s+)?void\s*\*)$/u.test(cType?.trim() ?? "");
 
+const isScalarPointerAlias = (library: Library, alias: GirAlias): boolean =>
+    isScalarRef(library, alias.target) &&
+    primitiveCategoryThroughAliases(library, alias.target) !== "pointer" &&
+    (cTypePointerDepth(alias.cType) > 0 || cTypePointerDepth(alias.targetCType) > 0);
+
+const isScalarPointerArray = (library: Library, type: CArrayType, hasOutIndirection: boolean): boolean => {
+    if (!isScalarRef(library, type.element) || (isOpaqueCType(type.arrayCType) && isOpaqueCType(type.elementCType))) {
+        return false;
+    }
+
+    const elementPointers = primitiveCategoryThroughAliases(library, type.element) === "pointer" ? 1 : 0;
+
+    return cTypePointerDepth(type.elementCType) > elementPointers + (hasOutIndirection ? 1 : 0);
+};
+
 const hasScalarPointer = (
     library: Library,
     ref: TypeId | undefined,
@@ -97,25 +113,10 @@ const hasScalarPointer = (
         (isScalarRef(library, ref) && cTypePointerDepth(cType) > 0) ||
         hasTypeMatching(library, ref, (type) => {
             if (type.kind === "alias") {
-                return (
-                    isScalarRef(library, type.value.target) &&
-                    primitiveCategoryThroughAliases(library, type.value.target) !== "pointer" &&
-                    (cTypePointerDepth(type.value.cType) > 0 || cTypePointerDepth(type.value.targetCType) > 0)
-                );
+                return isScalarPointerAlias(library, type.value);
             }
 
-            if (type.kind !== "carray" || !isScalarRef(library, type.element)) {
-                return false;
-            }
-
-            if (isOpaqueCType(type.arrayCType) && isOpaqueCType(type.elementCType)) {
-                return false;
-            }
-
-            const pointers = cTypePointerDepth(type.elementCType);
-            const elementPointers = primitiveCategoryThroughAliases(library, type.element) === "pointer" ? 1 : 0;
-
-            return pointers > elementPointers + (type === outerArray ? 1 : 0);
+            return type.kind === "carray" && isScalarPointerArray(library, type, type === outerArray);
         })
     );
 };

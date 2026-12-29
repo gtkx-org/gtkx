@@ -37,6 +37,8 @@ type CatalogProject = {
     template: string;
 };
 
+type CatalogTemplates = { template: string; initialization: string };
+
 type PreparedCatalog = {
     content: Buffer;
     isChanged: boolean;
@@ -305,8 +307,7 @@ const writeMergeSource = (catalog: Catalog, content: Buffer, initialization: str
 const mergeCatalog = (
     catalog: Catalog,
     content: Buffer,
-    template: string,
-    initialization: string,
+    { template, initialization }: CatalogTemplates,
     output: string,
 ): void => {
     const stagingDir = dirname(output);
@@ -323,19 +324,14 @@ const mergeCatalog = (
     chmodSync(output, statSync(catalog.path).mode & MODE_MASK);
 };
 
-const prepareCatalog = (
-    catalog: Catalog,
-    template: string,
-    initialization: string,
-    stagingDir: string,
-): PreparedCatalog => {
+const prepareCatalog = (catalog: Catalog, templates: CatalogTemplates, stagingDir: string): PreparedCatalog => {
     const output = join(stagingDir, basename(catalog.path));
     const source = readCatalog(catalog.path);
 
     if (source === null) {
-        initializeCatalog(catalog, initialization, output);
+        initializeCatalog(catalog, templates.initialization, output);
     } else {
-        mergeCatalog(catalog, source, template, initialization, output);
+        mergeCatalog(catalog, source, templates, output);
     }
 
     const content = readFileSync(output);
@@ -369,11 +365,13 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
     requireFile(project.template);
     using stagingDir = createStagingDirectory(project.root, "catalog-");
     mkdirSync(join(stagingDir.path, PO_DIRNAME));
-    const initialization = initializationTemplate(project.template, stagingDir.path);
 
-    const merged = project.catalogs.map((catalog) =>
-        prepareCatalog(catalog, project.template, initialization, stagingDir.path),
-    );
+    const templates: CatalogTemplates = {
+        template: project.template,
+        initialization: initializationTemplate(project.template, stagingDir.path),
+    };
+
+    const merged = project.catalogs.map((catalog) => prepareCatalog(catalog, templates, stagingDir.path));
 
     return merged
         .values()

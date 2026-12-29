@@ -8,6 +8,7 @@ import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, 
 type NotifyBinding = { property: string | null };
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
 type EndSignals = { names: ReadonlySet<string>; last: string };
+type NewHandler = Pick<HandlerRecord, "signal" | "handler" | "isBlockable"> & { isAfter?: boolean };
 type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
 
 const NOTIFY_SIGNAL = "notify";
@@ -272,6 +273,34 @@ const queueAfterCommit = (
     return undefined;
 };
 
+const isAwaitingCommit = (owner: SignalTarget): boolean =>
+    isUncommitted(owner) && (!isRendering() || !isFromCurrentRender(owner));
+
+const receiveSignal = (
+    record: HandlerRecord,
+    notify: NotifyBinding | null,
+    args: unknown[],
+    deliver: () => unknown,
+): unknown => {
+    if (isUncommitted(record.owner) && notify !== null) {
+        return holdNotify(record, notify, args, deliver);
+    }
+
+    if (isAwaitingCommit(record.owner)) {
+        return undefined;
+    }
+
+    if (record.isBlockable && isApplyingWrite()) {
+        return notify === null ? undefined : handleNotify(record, notify, args, deliver);
+    }
+
+    if (insertedHandlers.has(record) && !signalReturnsValue(record.object, record.signal)) {
+        return queueAfterCommit(record, notify, args, deliver);
+    }
+
+    return deliver();
+};
+
 const wrapHandler =
     (reference: WeakRef<HandlerRecord>, dispatch: Dispatch, notify: NotifyBinding | null): SignalHandler =>
     (...args: unknown[]): unknown => {
@@ -281,42 +310,27 @@ const wrapHandler =
             return undefined;
         }
 
-        const deliver = (): unknown => dispatch(() => invokeHandler(record, notify, args));
-
-        if (isUncommitted(record.owner) && notify !== null) {
-            return holdNotify(record, notify, args, deliver);
-        }
-
-        if (isUncommitted(record.owner) && (!isRendering() || !isFromCurrentRender(record.owner))) {
-            return undefined;
-        }
-
-        if (record.isBlockable && isApplyingWrite()) {
-            return notify === null ? undefined : handleNotify(record, notify, args, deliver);
-        }
-
-        if (insertedHandlers.has(record) && !signalReturnsValue(record.object, record.signal)) {
-            return queueAfterCommit(record, notify, args, deliver);
-        }
-
-        return deliver();
+        return receiveSignal(record, notify, args, () => dispatch(() => invokeHandler(record, notify, args)));
     };
 
-const connectHandler = (
-    target: SignalTarget,
-    prop: string,
-    signal: string,
-    handler: SignalHandler,
-    isBlockable: boolean = isBlockableSignal(typeInfoFor(target.typeName), signal),
-    isAfter = false,
-): void => {
+const didReplaceHandler = (target: SignalTarget, prop: string, signal: string, handler: SignalHandler): boolean => {
     const existing = target.handlers.get(prop);
 
-    if (existing?.signal === signal && existing.object === target.object) {
-        existing.handler = handler;
-
-        return;
+    if (existing?.signal !== signal || existing.object !== target.object) {
+        return false;
     }
+
+    existing.handler = handler;
+
+    return true;
+};
+
+const addHandler = (
+    target: SignalTarget,
+    prop: string,
+    { signal, handler, isBlockable, isAfter = false }: NewHandler,
+): void => {
+    const existing = target.handlers.get(prop);
 
     if (existing !== undefined) {
         offSignal(existing.object, existing.signal, existing.wrapped);
@@ -337,11 +351,37 @@ const connectHandler = (
     target.handlers.set(prop, record);
 };
 
+const connectHandler = (target: SignalTarget, prop: string, signal: string, handler: SignalHandler): void => {
+    if (!didReplaceHandler(target, prop, signal, handler)) {
+        const isBlockable = isBlockableSignal(typeInfoFor(target.typeName), signal);
+        addHandler(target, prop, { signal, handler, isBlockable });
+    }
+};
+
+const connectInternalHandler = (target: SignalTarget, key: string, signal: string, handler: SignalHandler): void => {
+    if (!didReplaceHandler(target, key, signal, handler)) {
+        addHandler(target, key, { signal, handler, isBlockable: false });
+    }
+};
+
+const connectInternalHandlerAfter = (
+    target: SignalTarget,
+    key: string,
+    signal: string,
+    handler: SignalHandler,
+): void => {
+    if (!didReplaceHandler(target, key, signal, handler)) {
+        addHandler(target, key, { signal, handler, isBlockable: false, isAfter: true });
+    }
+};
+
 const moveSignalTarget = (target: SignalTarget, object: GObject.Object): void => {
     target.object = object;
 
-    for (const [prop, { signal, handler, isBlockable }] of target.handlers) {
-        connectHandler(target, prop, signal, handler, isBlockable);
+    for (const [prop, { signal, handler, isBlockable, object: connected }] of target.handlers) {
+        if (connected !== object) {
+            addHandler(target, prop, { signal, handler, isBlockable });
+        }
     }
 };
 
@@ -397,6 +437,8 @@ export {
     applyPlacement,
     applyWrite,
     connectHandler,
+    connectInternalHandler,
+    connectInternalHandlerAfter,
     disconnectHandler,
     disconnectHandlersExcept,
     type EndSignals,

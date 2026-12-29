@@ -93,6 +93,8 @@ import {
     applyPlacement,
     applyWrite,
     connectHandler,
+    connectInternalHandler,
+    connectInternalHandlerAfter,
     disconnectHandler,
     isApplyingWrite,
     releaseNotifies,
@@ -256,17 +258,18 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
     for (const name of names) {
         if (isHandlerName(name) && !hasProperty(info, name)) {
             signalForHandler(typeName, info, name, null);
-        } else {
-            const isTaken =
-                !info.omittedProps.has(name) &&
-                (takesUnnamedProps ||
-                    isReservedName(name, info) ||
-                    consumed.has(name) ||
-                    isKnownProp(info, wrapperPrototype(typeName), name));
+            continue;
+        }
 
-            if (!isTaken && !isSlotName(info, name)) {
-                throw unknownPropError(typeName, info, name, consumed);
-            }
+        const isTaken =
+            !info.omittedProps.has(name) &&
+            (takesUnnamedProps ||
+                isReservedName(name, info) ||
+                consumed.has(name) ||
+                isKnownProp(info, wrapperPrototype(typeName), name));
+
+        if (!isTaken && !isSlotName(info, name)) {
+            throw unknownPropError(typeName, info, name, consumed);
         }
     }
 };
@@ -309,28 +312,35 @@ const isWritableProp = (
     return false;
 };
 
+const getSignalOwner = (typeName: string, object: GObject.Object | null): bigint =>
+    object === null ? typeFromName(typeName) : getInstanceType(object);
+
+const notifySignalFor = (typeName: string, info: TypeInfo, name: string, object: GObject.Object | null): string => {
+    const type = getSignalOwner(typeName, object);
+    const accessor = notifiedAccessor(name);
+
+    const property =
+        (object === null ? undefined : getPropertyName(object, accessor)) ??
+        propertyNameFor(info, accessor) ??
+        unsanitizeIdentifier(kebabCase(accessor));
+
+    if (!hasProperty(info, accessor) && (type === TYPE_INVALID || !isReadableObjectProperty(type, property))) {
+        throw unknownNotifyError(typeName, info, name);
+    }
+
+    return `notify::${property}`;
+};
+
 const signalForHandler = (typeName: string, info: TypeInfo, name: string, object: GObject.Object | null): string => {
     if (name === NOTIFY_PREFIX) {
         return "notify";
     }
 
-    const type = object === null ? typeFromName(typeName) : getInstanceType(object);
-
     if (name.startsWith(NOTIFY_PREFIX)) {
-        const accessor = notifiedAccessor(name);
-
-        const property =
-            (object === null ? undefined : getPropertyName(object, accessor)) ??
-            propertyNameFor(info, accessor) ??
-            unsanitizeIdentifier(kebabCase(accessor));
-
-        if (!hasProperty(info, accessor) && (type === TYPE_INVALID || !isReadableObjectProperty(type, property))) {
-            throw unknownNotifyError(typeName, info, name);
-        }
-
-        return `notify::${property}`;
+        return notifySignalFor(typeName, info, name, object);
     }
 
+    const type = getSignalOwner(typeName, object);
     const signal = info.signals[name] ?? (type === TYPE_INVALID ? undefined : signalForHandlerName(type, name));
 
     if (signal === undefined) {
@@ -541,17 +551,11 @@ const stopWaiting = (node: ElementNode, name: string): void => {
 const waitForChild = (node: ElementNode, name: string): void => {
     waitingDefaults.getOrInsertComputed(node, () => new Set()).add(name);
 
-    connectHandler(
-        node,
-        waitingHandlerKey(name),
-        `notify::${kebabCase(name)}`,
-        () => {
-            if (!isApplyingWrite()) {
-                stopWaiting(node, name);
-            }
-        },
-        false,
-    );
+    connectInternalHandler(node, waitingHandlerKey(name), `notify::${kebabCase(name)}`, () => {
+        if (!isApplyingWrite()) {
+            stopWaiting(node, name);
+        }
+    });
 };
 
 const writeReferencedChild = (node: ElementNode, name: string): void => {
@@ -611,7 +615,7 @@ const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): vo
 
         const model = childModel(node, property);
 
-        connectHandler(
+        connectInternalHandler(
             { object: model, handlers: node.handlers, typeName: node.typeName, dispatch: node.dispatch },
             positionHandlerKey(name),
             "items-changed",
@@ -620,7 +624,6 @@ const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): vo
                     placedPositions.getOrInsertComputed(node, () => new Set()).add(name);
                 }
             },
-            false,
         );
     }
 };
@@ -673,59 +676,32 @@ const showsMountingWindow = (node: ElementNode, name: string, value: unknown): b
     value === true &&
     (mountingWindows.has(node) || (isUncommitted(node) && node.object instanceof Gtk.Window));
 
-const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consumed: Set<string>): void => {
-    const { name, value, prevValue } = delta;
-
+const didApplyContent = (node: ElementNode, name: string, value: unknown): boolean => {
     if (value !== undefined && isBufferText(node, name)) {
         applyBufferText(node.object, value as string);
 
-        return;
+        return true;
     }
 
     if (typeof value === "string" && isEntryBufferText(node, name)) {
         applyEntryBufferText(node.object, node.bufferEditable, value);
 
-        return;
+        return true;
     }
 
     if (isContentPaintableProp(node, name)) {
         markTextDirty(node);
 
-        return;
+        return true;
     }
 
-    if (info.siblingNameProps.has(name) && !isUncommitted(node)) {
-        yieldName(node, name);
+    return false;
+};
 
-        return;
-    }
+const isWithoutValue = (node: ElementNode, { name, value, prevValue }: PropDelta): boolean =>
+    (value === null && prevValue === undefined) || (value === undefined && isRoutedSlot(node, name));
 
-    if (
-        !isWritableProp(node, info, delta, consumed) ||
-        (value === null && prevValue === undefined) ||
-        (value === undefined && isRoutedSlot(node, name))
-    ) {
-        return;
-    }
-
-    if (showsMountingWindow(node, name, value)) {
-        return;
-    }
-
-    if (value instanceof GObject.Object || prevValue instanceof GObject.Object) {
-        placeObjectProp(node, info, delta);
-
-        return;
-    }
-
-    if (name === ACTIVE_PROP && isGroupedButton(node.object)) {
-        if (!isUncommitted(node)) {
-            changedActives.add(node);
-        }
-
-        return;
-    }
-
+const writeEntry = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
     const returning = returningProps(info, name, value);
 
     const write = (): void => {
@@ -737,6 +713,42 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
     } else {
         placeDependingProps(node, write, returning);
     }
+};
+
+const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consumed: Set<string>): void => {
+    const { name, value, prevValue } = delta;
+
+    if (didApplyContent(node, name, value)) {
+        return;
+    }
+
+    if (info.siblingNameProps.has(name) && !isUncommitted(node)) {
+        yieldName(node, name);
+
+        return;
+    }
+
+    if (
+        !isWritableProp(node, info, delta, consumed) ||
+        isWithoutValue(node, delta) ||
+        showsMountingWindow(node, name, value)
+    ) {
+        return;
+    }
+
+    if (value instanceof GObject.Object || prevValue instanceof GObject.Object) {
+        placeObjectProp(node, info, delta);
+
+        return;
+    }
+
+    if (name === ACTIVE_PROP && isGroupedButton(node.object)) {
+        queueSettle(node, changedActives);
+
+        return;
+    }
+
+    writeEntry(node, info, name, value);
 };
 
 const isGroupedButton = (object: GObject.Object): boolean =>
@@ -1080,7 +1092,7 @@ const warnMissingChildren = (node: ElementNode, info: TypeInfo): void => {
 
         if (namesMissingChild(node, info, name, value)) {
             const given = isWaitingDefault(node, name) ? defaultPropName(name) : name;
-            warnMissingChild(node.object, node.props, given, value, "child");
+            warnMissingChild(node, given, value, "child");
         }
     }
 };
@@ -1289,23 +1301,17 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
         if (next[prop] === undefined) {
             disconnectHandler(node, refusedHandlerKey(prop));
         } else if (controlled.refusedSignal !== undefined) {
-            connectHandler(node, refusedHandlerKey(prop), controlled.refusedSignal, refuse, false, true);
+            connectInternalHandlerAfter(node, refusedHandlerKey(prop), controlled.refusedSignal, refuse);
         }
 
         for (const [name, signal] of watchedSignals(prop, controlled)) {
             if (next[prop] === undefined) {
                 disconnectHandler(node, controlledHandlerKey(name));
             } else {
-                connectHandler(
-                    node,
-                    controlledHandlerKey(name),
-                    signal,
-                    () => {
-                        queueSettle(node, isApplyingWrite() ? committedControlled : changedControlled);
-                        watchPlacement(node, info, prop);
-                    },
-                    false,
-                );
+                connectInternalHandler(node, controlledHandlerKey(name), signal, () => {
+                    queueSettle(node, isApplyingWrite() ? committedControlled : changedControlled);
+                    watchPlacement(node, info, prop);
+                });
 
                 queueSettle(node, committedControlled);
             }
@@ -1445,22 +1451,9 @@ const restorePageNames = (): void => {
     }
 };
 
-const applyAdoptedProps = (
-    node: LazyNode,
-    object: GObject.Object,
-    prev: Props,
-    next: Props,
-    isAdopting = false,
-): void => {
-    const target = lazyTarget(node, object);
+const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, next: Props): void => {
+    const { object } = target;
     const info = typeInfoFor(node.typeName);
-
-    if (isAdopting) {
-        runInitHooks(object, info);
-    } else {
-        applyHandlers(target, info, prev, next);
-    }
-
     const consumed = runBehaviorUpdates(target, info, prev, next);
 
     eachChangedName(prev, next, (name) => {
@@ -1485,12 +1478,25 @@ const applyAdoptedProps = (
             releaseSetProp(object, info, name, next);
         }
     });
+};
 
-    applyAccessible(object, info, isAdopting ? null : prev, next);
+const applyAdoptedProps = (node: LazyNode, object: GObject.Object, prev: Props, next: Props): void => {
+    const target = lazyTarget(node, object);
+    const info = typeInfoFor(node.typeName);
+    applyHandlers(target, info, prev, next);
+    applyAdoptedValues(node, target, prev, next);
+    applyAccessible(object, info, prev, next);
+};
 
-    if (isAdopting) {
-        applyHandlers(target, info, prev, next);
-    }
+const adoptProps = (node: LazyNode, object: GObject.Object): void => {
+    const target = lazyTarget(node, object);
+    const info = typeInfoFor(node.typeName);
+    const prev: Props = {};
+    const next = node.props;
+    runInitHooks(object, info);
+    applyAdoptedValues(node, target, prev, next);
+    applyAccessible(object, info, null, next);
+    applyHandlers(target, info, prev, next);
 };
 
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
@@ -1768,29 +1774,28 @@ const hidesThroughVisible = (node: ElementNode): boolean => hasProperty(typeInfo
 const getPageContent = ({ object, parent }: ElementNode): Gtk.Widget | null =>
     object instanceof Gtk.Widget && parent !== null && isPageNode(parent) && !parent.isParentOwned ? object : null;
 
-const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
+const hideSubtreeForActivity = (node: ElementNode): void => {
     const content = getPageContent(node);
+    const { anchoredProps } = typeInfoFor(node.typeName);
+    hideForActivity(node, content === null ? [VISIBLE_PROP, ...anchoredProps] : [...anchoredProps]);
 
-    if (isHidden) {
-        const { anchoredProps } = typeInfoFor(node.typeName);
-        hideForActivity(node, content === null ? [VISIBLE_PROP, ...anchoredProps] : [...anchoredProps]);
-
-        if (content !== null) {
-            applyMutation(() => {
-                hidePageContent(content);
-            });
-        }
-
-        for (const element of elementsBelow(node)) {
-            const names = popoverProps(element, typeInfoFor(element.typeName));
-
-            if (names.length > 0) {
-                hideForActivity(element, names);
-            }
-        }
-
-        return;
+    if (content !== null) {
+        applyMutation(() => {
+            hidePageContent(content);
+        });
     }
+
+    for (const element of elementsBelow(node)) {
+        const names = popoverProps(element, typeInfoFor(element.typeName));
+
+        if (names.length > 0) {
+            hideForActivity(element, names);
+        }
+    }
+};
+
+const revealSubtreeForActivity = (node: ElementNode): void => {
+    const content = getPageContent(node);
 
     if (content !== null) {
         applyMutation(() => {
@@ -1800,6 +1805,14 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
 
     for (const element of [node, ...elementsBelow(node)]) {
         revealForActivity(element);
+    }
+};
+
+const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
+    if (isHidden) {
+        hideSubtreeForActivity(node);
+    } else {
+        revealSubtreeForActivity(node);
     }
 };
 
@@ -1903,6 +1916,27 @@ const hasGivenProp = (names: Record<string, unknown>, props: Props): boolean =>
 const isOpeningWanted = (node: ElementNode, name: string, { isUncontrolled }: Opening): boolean =>
     node.props[name] === true || (node.props[name] === undefined && isUncontrolled);
 
+const finishOpening = (node: ElementNode, widget: Gtk.Widget, name: string, opening: Opening): void => {
+    if (pendingOpenings.get(node) !== opening) {
+        return;
+    }
+
+    pendingOpenings.delete(node);
+
+    if (isOpeningWanted(node, name, opening)) {
+        if (opening.isQuiet) {
+            applyMutation(() => {
+                writeValue(widget, name, true);
+            });
+        } else {
+            writeValue(widget, name, true);
+        }
+    }
+
+    committedControlled.add(node);
+    flushControlledProps();
+};
+
 const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, request: Opening): void => {
     const pending = pendingOpenings.get(node);
 
@@ -1918,54 +1952,43 @@ const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, requ
 
     queueMicrotask(() => {
         showOnScreen(widget, () => {
-            if (pendingOpenings.get(node) !== opening) {
-                return;
-            }
-
-            pendingOpenings.delete(node);
-
-            if (isOpeningWanted(node, name, opening)) {
-                if (opening.isQuiet) {
-                    applyMutation(() => {
-                        writeValue(widget, name, true);
-                    });
-                } else {
-                    writeValue(widget, name, true);
-                }
-            }
-
-            committedControlled.add(node);
-            flushControlledProps();
+            finishOpening(node, widget, name, opening);
         });
     });
 };
 
+const writeDefaultProp = (node: ElementNode, info: TypeInfo, name: string, prop: string): void => {
+    const { object, props } = node;
+    const value = props[name];
+
+    if (
+        value === undefined ||
+        props[prop] !== undefined ||
+        node.behaviorProps.has(name) ||
+        showsMountingWindow(node, prop, value)
+    ) {
+        return;
+    }
+
+    if (info.anchoredProps.has(prop) && value === true && object instanceof Gtk.Widget) {
+        if (!recordWhileHidden(object, prop, true)) {
+            writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
+        }
+    } else if (refersToMissingChild(node, info, prop, value)) {
+        waitForChild(node, prop);
+    } else {
+        writeValue(object, prop, value);
+        settleQueuedNotifies(object, prop);
+    }
+};
+
 const writeDefaultProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
-    const { object } = node;
 
     if (hasGivenProp(info.defaultProps, node.props)) {
         applyMutation(() => {
             for (const [name, prop] of Object.entries(info.defaultProps)) {
-                if (
-                    node.props[name] === undefined ||
-                    node.props[prop] !== undefined ||
-                    node.behaviorProps.has(name) ||
-                    showsMountingWindow(node, prop, node.props[name])
-                ) {
-                    continue;
-                }
-
-                if (info.anchoredProps.has(prop) && node.props[name] === true && object instanceof Gtk.Widget) {
-                    if (!recordWhileHidden(object, prop, true)) {
-                        writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
-                    }
-                } else if (refersToMissingChild(node, info, prop, node.props[name])) {
-                    waitForChild(node, prop);
-                } else {
-                    writeValue(object, prop, node.props[name]);
-                    settleQueuedNotifies(object, prop);
-                }
+                writeDefaultProp(node, info, name, prop);
             }
         });
     }
@@ -2077,6 +2100,7 @@ export {
     applyElementProps,
     rewriteProps,
     applyAdoptedProps,
+    adoptProps,
     assertPropsCanChange,
     isReplacedByChild,
     isSameNativeValue,

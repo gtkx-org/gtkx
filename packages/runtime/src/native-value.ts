@@ -1,7 +1,7 @@
 import type { AnyClass } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import { callLayout } from "./call-layout.js";
-import { compileCallPlan, createCall } from "./call.js";
+import { callSignature, compileCallPlan, createCall } from "./call.js";
 import { toHashTableEntries } from "./collections.js";
 import {
     type ArrayDescriptor,
@@ -171,10 +171,8 @@ function decodedCallbackCallable(
             invoke = createCall(
                 bindFunctionPointer(
                     target.function,
-                    plans.args.map((argument) => argument.compiled),
-                    plans.returns.compiled,
                     "decoded callback",
-                    callLayout(argDescriptors, undefined, canThrow),
+                    callSignature(plans, callLayout(argDescriptors, undefined, canThrow)),
                 ),
                 plans,
             );

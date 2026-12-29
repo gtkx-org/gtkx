@@ -22,6 +22,7 @@ type SpecChange = { file: string; location: string; name: string; to: string } &
 );
 
 type KeptSpec = { file: string; name: string; spec: string };
+type ManifestSpec = { field: DependencyField; name: string; spec: string; to: string | null };
 
 type UpgradeTarget = {
     version: string;
@@ -106,34 +107,35 @@ const missingPeers = (
 const withDependency = (specs: Record<string, string>, name: string, range: string): Record<string, string> =>
     Object.fromEntries(Object.entries({ ...specs, [name]: range }).sort(([a], [b]) => (a < b ? -1 : 1)));
 
+const listGtkxSpecs = (manifest: Manifest, target: UpgradeTarget): ManifestSpec[] =>
+    ALL_FIELDS.flatMap((field) =>
+        Object.entries(manifest[field] ?? {})
+            .filter(([name]) => isGtkxPackage(name))
+            .map(([name, spec]) => ({
+                field,
+                name,
+                spec,
+                to: field === PEER_FIELD ? peerSpec(spec, target) : installedSpec(spec, target),
+            })),
+    );
+
+const excludesVersion = ({ field, spec }: ManifestSpec, version: string): boolean =>
+    field === PEER_FIELD && validRange(spec) !== null && !acceptsVersion(spec, version);
+
 const planManifest = (directory: string, target: UpgradeTarget): UpgradePlan => {
     const file = manifestPath(directory);
     const text = readFileSync(file, "utf8");
     const document = z.record(z.string(), z.unknown()).parse(JSON.parse(text));
     const manifest = parseManifest(document);
+    const specs = listGtkxSpecs(manifest, target);
+    const unresolved = specs.filter(({ to }) => to === null);
     const changes: SpecChange[] = [];
-    const kept: KeptSpec[] = [];
-    const excludingPeers: KeptSpec[] = [];
 
-    for (const field of ALL_FIELDS) {
-        const specs = manifest[field] ?? {};
-
-        for (const [name, spec] of Object.entries(specs).filter(([name]) => isGtkxPackage(name))) {
-            const to = field === PEER_FIELD ? peerSpec(spec, target) : installedSpec(spec, target);
-
-            if (to === null) {
-                if (!spec.startsWith(CATALOG_PROTOCOL)) {
-                    kept.push({ file, name, spec });
-                }
-
-                if (field === PEER_FIELD && validRange(spec) !== null && !acceptsVersion(spec, target.version)) {
-                    excludingPeers.push({ file, name, spec });
-                }
-            } else if (to !== spec) {
-                specs[name] = to;
-                document[field] = specs;
-                changes.push({ file, location: field, name, from: spec, to });
-            }
+    for (const { field, name, spec, to } of specs) {
+        if (to !== null && to !== spec) {
+            manifest[field] = { ...manifest[field], [name]: to };
+            document[field] = manifest[field];
+            changes.push({ file, location: field, name, from: spec, to });
         }
     }
 
@@ -157,8 +159,12 @@ const planManifest = (directory: string, target: UpgradeTarget): UpgradePlan => 
 
     return {
         changes,
-        kept,
-        excludingPeers,
+        kept: unresolved
+            .filter(({ spec }) => !spec.startsWith(CATALOG_PROTOCOL))
+            .map(({ name, spec }) => ({ file, name, spec })),
+        excludingPeers: unresolved
+            .filter((spec) => excludesVersion(spec, target.version))
+            .map(({ name, spec }) => ({ file, name, spec })),
         write: () => {
             writeFileSync(
                 file,

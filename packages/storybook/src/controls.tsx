@@ -19,6 +19,8 @@ type ControlProps = {
     onChange: (update: Args) => void;
 };
 
+type Bounds = { min: number; max: number; step: number };
+
 const NO_SELECTION_ID = "no-selection";
 const NO_SELECTION_LABEL = "Choose option...";
 
@@ -27,6 +29,33 @@ const isObject = (value: unknown): value is Args =>
 
 const isWithinBoundsOrAbsent = (value: unknown, min: number, max: number): boolean =>
     value === undefined || (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max);
+
+const getBounds = (settings: Args): Bounds | null => {
+    const min = settings.min ?? -Number.MAX_SAFE_INTEGER;
+    const max = settings.max ?? Number.MAX_SAFE_INTEGER;
+    const step = settings.step ?? 1;
+
+    if (
+        typeof min !== "number" ||
+        typeof max !== "number" ||
+        typeof step !== "number" ||
+        !Number.isFinite(min) ||
+        !Number.isFinite(max) ||
+        !Number.isFinite(step) ||
+        step <= 0 ||
+        min > max
+    ) {
+        return null;
+    }
+
+    return { min, max, step };
+};
+
+const getControlType = (control: unknown): string => {
+    const type = isObject(control) ? control.type : control;
+
+    return typeof type === "string" ? type : "unknown";
+};
 
 const controlTitle = (name: unknown, argument: string): string => (typeof name === "string" ? name : argument);
 
@@ -54,24 +83,13 @@ const NumberControl = ({
     isDisabled,
     onChange,
 }: Omit<ControlProps, "type" | "options">): ReactNode => {
-    const min = settings.min ?? -Number.MAX_SAFE_INTEGER;
-    const max = settings.max ?? Number.MAX_SAFE_INTEGER;
-    const step = settings.step ?? 1;
+    const bounds = getBounds(settings);
 
-    if (
-        typeof min !== "number" ||
-        typeof max !== "number" ||
-        typeof step !== "number" ||
-        !Number.isFinite(min) ||
-        !Number.isFinite(max) ||
-        !Number.isFinite(step) ||
-        step <= 0 ||
-        min > max ||
-        !isWithinBoundsOrAbsent(value, min, max)
-    ) {
+    if (bounds === null || !isWithinBoundsOrAbsent(value, bounds.min, bounds.max)) {
         return <NoControl title={title} description="Provide a finite number and valid bounds." />;
     }
 
+    const { min, max, step } = bounds;
     const currentValue = typeof value === "number" ? value : Math.max(min, Math.min(0, max));
 
     return (
@@ -222,17 +240,14 @@ const Controls = ({ argTypes, args, globals, onChange }: ControlsProps): ReactNo
                 return null;
             }
 
-            const settings = isObject(control) ? control : {};
-            const type = typeof control === "string" ? control : settings.type;
-
             return (
                 <Control
                     key={argument}
                     argument={argument}
                     title={controlTitle(annotation?.name, argument)}
                     value={args[argument]}
-                    type={typeof type === "string" ? type : "unknown"}
-                    settings={settings}
+                    type={getControlType(control)}
+                    settings={isObject(control) ? control : {}}
                     options={annotation?.options}
                     isDisabled={table.readonly === true}
                     onChange={onChange}

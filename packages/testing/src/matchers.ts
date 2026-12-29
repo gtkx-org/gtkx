@@ -908,39 +908,6 @@ function toHaveAccessibleState(
     });
 }
 
-const propertyLabel = (property: Gtk.AccessibleProperty): string =>
-    `accessible property ${Gtk.AccessibleProperty[property]}`;
-
-const propertyExpectation = (
-    widget: Gtk.Accessible,
-    property: Gtk.AccessibleProperty,
-    expected: AccessibleAttributeValue | AsymmetricTextMatcher,
-    actual: AccessibleAttributeValue | null,
-    equals: MatcherContext["equals"],
-): AttributeExpectation => {
-    const label = propertyLabel(property);
-
-    if (typeof expected === "number" && isAccessibleNumberProperty(property)) {
-        return {
-            label,
-            comparison: `within ${String(ACCESSIBLE_NUMBER_TOLERANCE)} of`,
-            expected,
-            actual,
-            isPass: isAccessibleNumberMatch(widget, property, expected),
-            isReadingRounded: actual !== null,
-        };
-    }
-
-    return {
-        label,
-        comparison: "equal to",
-        expected,
-        actual,
-        isPass: equals(actual, expected),
-        isReadingRounded: false,
-    };
-};
-
 function toHaveAccessibleProperty(
     this: MatcherContext,
     received: unknown,
@@ -949,12 +916,31 @@ function toHaveAccessibleProperty(
 ): MatcherResult {
     const widget = asAccessible(received, "toHaveAccessibleProperty");
     const actual = readAccessibleProperty(widget, property);
+    const label = `accessible property ${Gtk.AccessibleProperty[property]}`;
 
     if (expected === undefined) {
-        return attributeSetResult(widget, propertyLabel(property), actual);
+        return attributeSetResult(widget, label, actual);
     }
 
-    return attributeValueResult(widget, propertyExpectation(widget, property, expected, actual, this.equals));
+    if (typeof expected === "number" && isAccessibleNumberProperty(property)) {
+        return attributeValueResult(widget, {
+            label,
+            comparison: `within ${String(ACCESSIBLE_NUMBER_TOLERANCE)} of`,
+            expected,
+            actual,
+            isPass: isAccessibleNumberMatch(widget, property, expected),
+            isReadingRounded: actual !== null,
+        });
+    }
+
+    return attributeValueResult(widget, {
+        label,
+        comparison: "equal to",
+        expected,
+        actual,
+        isPass: this.equals(actual, expected),
+        isReadingRounded: false,
+    });
 }
 
 function toBePartiallyPressed(received: unknown): MatcherResult {

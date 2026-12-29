@@ -864,8 +864,7 @@ const hasOtherClosePageHandler = (view: Adw.TabView, ownHandler: SignalHandlerId
             findNativeSignalHandler(
                 getHandle(view),
                 match,
-                GObject.signalLookup("close-page", Adw.TabView),
-                0,
+                { id: GObject.signalLookup("close-page", Adw.TabView), detail: 0 },
                 null,
             ) !== 0n
         );

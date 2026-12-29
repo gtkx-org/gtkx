@@ -8,6 +8,19 @@ import cc0 from "../../data/licenses/CC0-1.0.txt?raw";
 import lgpl from "../../data/licenses/LGPL-2.1.txt?raw";
 import notice from "../../NOTICE.txt?raw";
 
+const getDebugInfo = (): string =>
+    [
+        "GTKX Adwaita Demo",
+        "Reference: libadwaita 1.9.3 (5789add99c79cee0fae624b56706c7c0bea7fb2b)",
+        `Node.js: ${process.version}`,
+        `GTK: ${Gtk.getMajorVersion()}.${Gtk.getMinorVersion()}.${Gtk.getMicroVersion()}`,
+        `Adwaita: ${Adw.getMajorVersion()}.${Adw.getMinorVersion()}.${Adw.getMicroVersion()}`,
+        `System: ${GLib.getOsInfo("NAME") ?? os.type()} ${GLib.getOsInfo("VERSION") ?? os.release()}`,
+        `Architecture: ${os.arch()}`,
+        `Desktop: ${process.env.XDG_CURRENT_DESKTOP ?? "unknown"}`,
+        `Session: ${process.env.XDG_SESSION_TYPE ?? "unknown"}`,
+    ].join("\n");
+
 const AppAboutDialog = ({ onClose }: { onClose: () => void }) => {
     return (
         <AdwAboutDialog
@@ -46,17 +59,7 @@ const AppAboutDialog = ({ onClose }: { onClose: () => void }) => {
             comments="The official libadwaita 1.9.3 demo reimplemented with GTKX."
             licenseType={Gtk.License.MPL_2_0}
             copyright="Original demo © 2017–2022 Purism SPC, © 2023–2024 GNOME Foundation Inc."
-            debugInfo={[
-                "GTKX Adwaita Demo",
-                "Reference: libadwaita 1.9.3 (5789add99c79cee0fae624b56706c7c0bea7fb2b)",
-                `Node.js: ${process.version}`,
-                `GTK: ${Gtk.getMajorVersion()}.${Gtk.getMinorVersion()}.${Gtk.getMicroVersion()}`,
-                `Adwaita: ${Adw.getMajorVersion()}.${Adw.getMinorVersion()}.${Adw.getMicroVersion()}`,
-                `System: ${GLib.getOsInfo("NAME") ?? os.type()} ${GLib.getOsInfo("VERSION") ?? os.release()}`,
-                `Architecture: ${os.arch()}`,
-                `Desktop: ${process.env.XDG_CURRENT_DESKTOP ?? "unknown"}`,
-                `Session: ${process.env.XDG_SESSION_TYPE ?? "unknown"}`,
-            ].join("\n")}
+            debugInfo={getDebugInfo()}
             debugInfoFilename="gtkx-adwaita-demo-debug-info.txt"
             onClosed={onClose}
         />

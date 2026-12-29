@@ -216,8 +216,7 @@ const renderPromisifiedNamespaceFunction = (options: NamespaceFunctionOptions, f
         context,
         fn,
         { fn: finish.fn, expression: finish.exportName },
-        bindingName,
-        (signature, returnType) => `export function ${name}(${signature}): ${returnType}`,
+        { bindingName, header: (signature, returnType) => `export function ${name}(${signature}): ${returnType}` },
     );
 };
 

@@ -1,6 +1,7 @@
 {
     "$schema": "./node_modules/oxlint/configuration_schema.json",
     "plugins": ["react"],
+    "jsPlugins": ["oxlint-plugin-complexity"],
     "categories": {
         "correctness": "off"
     },
@@ -12,7 +13,10 @@
     },
     "ignorePatterns": [".codescythe-*/**", "**/*.vue", "tutorial/**"],
     "rules": {
+        "complexity/complexity": ["error", { "cognitive": 10, "cyclomatic": 1000, "minLines": 0 }],
         "curly": ["error", "all"],
+        "max-lines-per-function": ["error", { "max": 50, "skipBlankLines": true, "skipComments": true }],
+        "max-params": ["error", { "max": 4 }],
         "react/jsx-curly-brace-presence": ["error", { "props": "never", "children": "never" }]
     },
     "overrides": [
@@ -142,10 +146,38 @@
         {
             "files": ["**/fixtures/**", "website/figures/{guide,tutorial}/**"],
             "rules": {
+                "complexity/complexity": "off",
                 "curly": "off",
+                "max-lines-per-function": "off",
+                "max-params": "off",
                 "react/jsx-curly-brace-presence": "off"
             },
             "plugins": ["react"]
+        },
+        {
+            "files": ["**/tests/**", "**/*.{test,spec,bench}.{ts,tsx}"],
+            "rules": {
+                "max-lines-per-function": "off"
+            }
+        },
+        {
+            "files": [
+                "packages/cairo/src/**",
+                "packages/codegen/overrides/**",
+                "packages/e2e/tests/native/gstreamer-ownership.test.ts",
+                "packages/gl/src/**",
+                "packages/react/src/hooks/{use-dbus-object,use-object-value}.ts",
+                "packages/vitest/src/notification-service.ts"
+            ],
+            "rules": {
+                "max-params": ["error", { "max": 7 }]
+            }
+        },
+        {
+            "files": ["packages/react/src/reconciler/host-config.ts"],
+            "rules": {
+                "max-params": "off"
+            }
         },
         {
             "files": ["**/gtkx-env.d.ts"],

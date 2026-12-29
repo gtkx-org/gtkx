@@ -218,10 +218,7 @@ function useSettings2Context(): Settings2ContextValue {
     return ctx;
 }
 
-function ListViewSettings2Provider({ children }: DemoProviderProps) {
-    const [searchText, setSearchText] = useState("");
-    const [isSearchActive, setIsSearchActive] = useState(false);
-
+const useSchemaKeys = () => {
     const [schemaIds] = useState(
         () =>
             Gio.SettingsSchemaSource.getDefault()
@@ -239,17 +236,6 @@ function ListViewSettings2Provider({ children }: DemoProviderProps) {
         );
     }, []);
 
-    const handleSearchChanged = (entry: Gtk.SearchEntry) => {
-        setSearchText(entry.getText());
-    };
-
-    const handleStopSearch = () => {
-        setIsSearchActive(false);
-        setSearchText("");
-    };
-
-    const filteredSchemaKeys = filterSchemaKeys(allSchemaKeys, searchText.toLowerCase());
-
     const handleValueEdit = (key: KeyItem, entry: Gtk.Entry) => {
         if (entry.getText() === key.value) {
             return;
@@ -263,6 +249,25 @@ function ListViewSettings2Provider({ children }: DemoProviderProps) {
             entry.errorBell();
         }
     };
+
+    return { schemaIds, allSchemaKeys, handleSchemaLoaded, handleValueEdit };
+};
+
+function ListViewSettings2Provider({ children }: DemoProviderProps) {
+    const [searchText, setSearchText] = useState("");
+    const [isSearchActive, setIsSearchActive] = useState(false);
+    const { schemaIds, allSchemaKeys, handleSchemaLoaded, handleValueEdit } = useSchemaKeys();
+
+    const handleSearchChanged = (entry: Gtk.SearchEntry) => {
+        setSearchText(entry.getText());
+    };
+
+    const handleStopSearch = () => {
+        setIsSearchActive(false);
+        setSearchText("");
+    };
+
+    const filteredSchemaKeys = filterSchemaKeys(allSchemaKeys, searchText.toLowerCase());
 
     const value = {
         searchText,

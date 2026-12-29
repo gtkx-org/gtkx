@@ -158,11 +158,20 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
     }
 };
 
-const capacityRefOut = (
+const scalarRefOut = (
     plan: Extract<ParamPlan, { kind: "ref-out" }>,
     cellName: string,
     tsType: string,
 ): OutArgFields => {
+    if (plan.capacity <= 1) {
+        return {
+            value: `${cellName}.value`,
+            seed: `const ${cellName} = { value: ${scalarZero(plan.scalar)} };`,
+            tsType,
+            descriptor: tRef(plan.scalar.descriptor),
+        };
+    }
+
     const types = new Array<string>(plan.capacity).fill(tsType).join(", ");
     const zeros = new Array<string>(plan.capacity).fill(scalarZero(plan.scalar)).join(", ");
 
@@ -180,18 +189,7 @@ const outArgFields = (options: OutArgFieldsOptions): OutArgFields => {
 
     switch (plan.kind) {
         case "ref-out": {
-            const tsType = track(scalarAliasOrGroup(plan.scalar, param.group));
-
-            if (plan.capacity > 1) {
-                return capacityRefOut(plan, cellName, tsType);
-            }
-
-            return {
-                value,
-                seed: `const ${cellName} = { value: ${scalarZero(plan.scalar)} };`,
-                tsType,
-                descriptor: tRef(plan.scalar.descriptor),
-            };
+            return scalarRefOut(plan, cellName, track(scalarAliasOrGroup(plan.scalar, param.group)));
         }
         case "ref-array-out": {
             const sizeIndex = paramIndexByName(command, plan.lenParamName);

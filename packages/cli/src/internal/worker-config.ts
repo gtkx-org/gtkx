@@ -5,12 +5,16 @@ import { resolve } from "node:path";
 import { namespaceDomains, resolveCatalogProject } from "../i18n/catalogs.js";
 import { workerConfigPath } from "./worker-files.js";
 
+type WorkerConfigOverrides = {
+    localeDir: string | null | undefined;
+    applicationId?: string;
+};
+
 const writeWorkerConfig = async (
     workerDir: string,
     root: string,
     loadConfig: ConfigLoader,
-    localeDir: string | null | undefined,
-    applicationId?: string,
+    { localeDir, applicationId }: WorkerConfigOverrides,
 ): Promise<void> => {
     const config = await loadConfig.resolve(root);
 

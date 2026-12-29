@@ -44,6 +44,14 @@ import { flushSync } from "@gtkx/react";
 import { Fragment, useState } from "react";
 import { useDemo } from "../context.js";
 
+type StylesDialogName = "status" | "sidebar";
+
+type MiscStylesProps = {
+    progress: boolean;
+    onProgressChange: (progress: boolean) => void;
+    onOpen: (dialog: StylesDialogName) => void;
+};
+
 const galleryCondition = Adw.BreakpointCondition.parse("max-width: 550sp");
 const statusCondition = Adw.BreakpointCondition.parse("max-width: 450sp");
 const sidebarCondition = Adw.BreakpointCondition.parse("max-width: 400sp");
@@ -60,6 +68,50 @@ const textStyles = [
     ["Warning", "warning"],
     ["Error", "error"],
 ] as const;
+
+const checkStyles = [
+    { label: "Regular", accessibleLabel: "Regular check button", tooltipText: undefined, cssClasses: [] },
+    {
+        label: "Selection Mode",
+        accessibleLabel: "Selection mode check button",
+        tooltipText: "selection-mode",
+        cssClasses: ["selection-mode"],
+    },
+];
+
+const ButtonShapes = () => (
+    <GtkBox spacing={6} marginTop={12}>
+        <GtkBox spacing={6} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} hexpand tooltipText="circular">
+            <GtkButton
+                iconName="list-add-symbolic"
+                accessibleLabel="Add"
+                halign={Gtk.Align.CENTER}
+                valign={Gtk.Align.CENTER}
+                tooltipText="pill"
+                cssClasses={["circular"]}
+            />
+            <GtkButton label="A" tooltipText="circular" cssClasses={["circular"]} />
+        </GtkBox>
+        <GtkButton
+            label="Pill Button"
+            halign={Gtk.Align.CENTER}
+            valign={Gtk.Align.CENTER}
+            hexpand
+            tooltipText="pill"
+            canShrink
+            cssClasses={["pill"]}
+        />
+        <GtkBox spacing={6} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} hexpand>
+            <GtkButton
+                iconName="go-previous-symbolic"
+                accessibleLabel="Previous"
+                tooltipText="osd"
+                cssClasses={["osd"]}
+            />
+            <GtkButton iconName="go-next-symbolic" accessibleLabel="Next" tooltipText="osd" cssClasses={["osd"]} />
+        </GtkBox>
+    </GtkBox>
+);
 
 const ButtonStyles = ({ narrow }: { narrow: boolean }) => (
     <AdwPreferencesGroup
@@ -94,37 +146,7 @@ const ButtonStyles = ({ narrow }: { narrow: boolean }) => (
                 </GtkBox>
             </GtkBox>
         </GtkBox>
-        <GtkBox spacing={6} marginTop={12}>
-            <GtkBox spacing={6} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} hexpand tooltipText="circular">
-                <GtkButton
-                    iconName="list-add-symbolic"
-                    accessibleLabel="Add"
-                    halign={Gtk.Align.CENTER}
-                    valign={Gtk.Align.CENTER}
-                    tooltipText="pill"
-                    cssClasses={["circular"]}
-                />
-                <GtkButton label="A" tooltipText="circular" cssClasses={["circular"]} />
-            </GtkBox>
-            <GtkButton
-                label="Pill Button"
-                halign={Gtk.Align.CENTER}
-                valign={Gtk.Align.CENTER}
-                hexpand
-                tooltipText="pill"
-                canShrink
-                cssClasses={["pill"]}
-            />
-            <GtkBox spacing={6} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} hexpand>
-                <GtkButton
-                    iconName="go-previous-symbolic"
-                    accessibleLabel="Previous"
-                    tooltipText="osd"
-                    cssClasses={["osd"]}
-                />
-                <GtkButton iconName="go-next-symbolic" accessibleLabel="Next" tooltipText="osd" cssClasses={["osd"]} />
-            </GtkBox>
-        </GtkBox>
+        <ButtonShapes />
     </AdwPreferencesGroup>
 );
 
@@ -335,23 +357,21 @@ const CheckStyles = () => (
         description='The "selection-mode" style class can be used with GtkCheckButton to make them large and round'
     >
         <GtkGrid rowSpacing={6} columnSpacing={12} halign={Gtk.Align.START}>
-            {[false, true].map((selection, index) => (
-                <Fragment key={String(selection)}>
+            {checkStyles.map(({ label, ...style }, index) => (
+                <Fragment key={label}>
                     {[true, false].map((active, offset) => (
                         <GtkGridLayoutChild key={String(active)} column={index * 2 + offset} row={0}>
                             <GtkCheckButton
                                 halign={active ? Gtk.Align.END : Gtk.Align.START}
                                 valign={Gtk.Align.END}
                                 active={active}
-                                accessibleLabel={selection ? "Selection mode check button" : "Regular check button"}
-                                tooltipText={selection ? "selection-mode" : undefined}
-                                cssClasses={selection ? ["selection-mode"] : []}
+                                {...style}
                             />
                         </GtkGridLayoutChild>
                     ))}
                     <GtkGridLayoutChild column={index * 2} row={1} columnSpan={2}>
                         <GtkLabel
-                            label={selection ? "Selection Mode" : "Regular"}
+                            label={label}
                             xalign={0.5}
                             marginStart={12}
                             marginEnd={12}
@@ -419,6 +439,24 @@ const BackgroundStyles = () => (
     </AdwPreferencesGroup>
 );
 
+const CompactStatusPage = () => (
+    <AdwStatusPage
+        iconName="welcome-symbolic"
+        title="Compact"
+        description='This status page has the "compact" style class'
+        tooltipText="compact"
+        cssClasses={["compact"]}
+    >
+        <GtkButton label="Button" halign={Gtk.Align.CENTER} cssClasses={["pill"]} />
+    </AdwStatusPage>
+);
+
+const RegularStatusPage = () => (
+    <AdwStatusPage hexpand iconName="welcome-symbolic" title="Regular" description="This is a regular status page">
+        <GtkButton label="Button" halign={Gtk.Align.CENTER} cssClasses={["pill"]} />
+    </AdwStatusPage>
+);
+
 const StatusStylesDialog = ({ onClose }: { onClose: () => void }) => {
     const [collapsed, setCollapsed] = useState(false);
     const [showSidebar, setShowSidebar] = useState(true);
@@ -458,31 +496,27 @@ const StatusStylesDialog = ({ onClose }: { onClose: () => void }) => {
                     collapsed={collapsed}
                     showSidebar={showSidebar}
                     onNotifyShowSidebar={(value) => setShowSidebar(value ?? false)}
-                    sidebar={
-                        <AdwStatusPage
-                            iconName="welcome-symbolic"
-                            title="Compact"
-                            description='This status page has the "compact" style class'
-                            tooltipText="compact"
-                            cssClasses={["compact"]}
-                        >
-                            <GtkButton label="Button" halign={Gtk.Align.CENTER} cssClasses={["pill"]} />
-                        </AdwStatusPage>
-                    }
+                    sidebar={<CompactStatusPage />}
                 >
-                    <AdwStatusPage
-                        hexpand
-                        iconName="welcome-symbolic"
-                        title="Regular"
-                        description="This is a regular status page"
-                    >
-                        <GtkButton label="Button" halign={Gtk.Align.CENTER} cssClasses={["pill"]} />
-                    </AdwStatusPage>
+                    <RegularStatusPage />
                 </AdwOverlaySplitView>
             </AdwToolbarView>
         </AdwDialog>
     );
 };
+
+const SidebarItems = ({ collapsed, onActivated }: { collapsed: boolean; onActivated: () => void }) => (
+    <GtkListBox
+        tooltipText="navigation-sidebar"
+        selectionMode={collapsed ? Gtk.SelectionMode.NONE : Gtk.SelectionMode.BROWSE}
+        onRowActivated={onActivated}
+        cssClasses={["navigation-sidebar"]}
+    >
+        {[1, 2, 3, 4, 5].map((index) => (
+            <GtkLabel key={index} label={`Item ${index}`} ellipsize={Pango.EllipsizeMode.END} xalign={0} />
+        ))}
+    </GtkListBox>
+);
 
 const SidebarStylesDialog = ({ onClose }: { onClose: () => void }) => {
     const [collapsed, setCollapsed] = useState(false);
@@ -514,21 +548,7 @@ const SidebarStylesDialog = ({ onClose }: { onClose: () => void }) => {
                     <AdwNavigationPage title="Sidebar">
                         <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
                             <GtkScrolledWindow hscrollbarPolicy={Gtk.PolicyType.NEVER}>
-                                <GtkListBox
-                                    tooltipText="navigation-sidebar"
-                                    selectionMode={collapsed ? Gtk.SelectionMode.NONE : Gtk.SelectionMode.BROWSE}
-                                    onRowActivated={() => setShowContent(true)}
-                                    cssClasses={["navigation-sidebar"]}
-                                >
-                                    {[1, 2, 3, 4, 5].map((index) => (
-                                        <GtkLabel
-                                            key={index}
-                                            label={`Item ${index}`}
-                                            ellipsize={Pango.EllipsizeMode.END}
-                                            xalign={0}
-                                        />
-                                    ))}
-                                </GtkListBox>
+                                <SidebarItems collapsed={collapsed} onActivated={() => setShowContent(true)} />
                             </GtkScrolledWindow>
                         </AdwToolbarView>
                     </AdwNavigationPage>
@@ -547,11 +567,59 @@ const SidebarStylesDialog = ({ onClose }: { onClose: () => void }) => {
     );
 };
 
-const StyleDemoDialog = ({ onClose }: { onClose: () => void }) => {
+const MiscStyles = ({ progress, onProgressChange, onOpen }: MiscStylesProps) => {
     const { devel, setDevel } = useDemo();
+
+    return (
+        <AdwPreferencesGroup title="Misc">
+            <AdwActionRow
+                title="Status Pages"
+                activatable
+                onActivated={() => onOpen("status")}
+                suffix={<GtkImage iconName="go-next-symbolic" cssClasses={["dimmed"]} />}
+            />
+            <AdwActionRow
+                title="Sidebar"
+                activatable
+                onActivated={() => onOpen("sidebar")}
+                suffix={<GtkImage iconName="go-next-symbolic" cssClasses={["dimmed"]} />}
+            />
+            <AdwSwitchRow
+                title="Development Window"
+                subtitle='"devel" style class on GtkWindow'
+                active={devel}
+                onNotifyActive={(value) => setDevel(value ?? false)}
+            />
+            <AdwSwitchRow
+                title="OSD Progress Bar"
+                subtitle='"osd" style class on GtkProgressBar'
+                active={progress}
+                onNotifyActive={(value) => onProgressChange(value ?? false)}
+            />
+        </AdwPreferencesGroup>
+    );
+};
+
+const StyleGallery = ({ narrow, progress, onProgressChange, onOpen }: MiscStylesProps & { narrow: boolean }) => (
+    <AdwPreferencesPage widthRequest={360} description="Hover over widgets to see their exact style class names">
+        <ButtonStyles narrow={narrow} />
+        <EntryStyles narrow={narrow} />
+        <ToggleStyles narrow={narrow} />
+        <LinkedStyles />
+        <LabelStyles narrow={narrow} />
+        <CardStyles />
+        <AppIconStyles />
+        <CheckStyles />
+        <ToolbarStyles />
+        <BackgroundStyles />
+        <MiscStyles progress={progress} onProgressChange={onProgressChange} onOpen={onOpen} />
+    </AdwPreferencesPage>
+);
+
+const StyleDemoDialog = ({ onClose }: { onClose: () => void }) => {
     const [narrow, setNarrow] = useState(false);
     const [progress, setProgress] = useState(false);
-    const [dialog, setDialog] = useState<"status" | "sidebar" | null>(null);
+    const [dialog, setDialog] = useState<StylesDialogName | null>(null);
 
     return (
         <AdwDialog
@@ -583,47 +651,12 @@ const StyleDemoDialog = ({ onClose }: { onClose: () => void }) => {
                         />
                     }
                 >
-                    <AdwPreferencesPage
-                        widthRequest={360}
-                        description="Hover over widgets to see their exact style class names"
-                    >
-                        <ButtonStyles narrow={narrow} />
-                        <EntryStyles narrow={narrow} />
-                        <ToggleStyles narrow={narrow} />
-                        <LinkedStyles />
-                        <LabelStyles narrow={narrow} />
-                        <CardStyles />
-                        <AppIconStyles />
-                        <CheckStyles />
-                        <ToolbarStyles />
-                        <BackgroundStyles />
-                        <AdwPreferencesGroup title="Misc">
-                            <AdwActionRow
-                                title="Status Pages"
-                                activatable
-                                onActivated={() => setDialog("status")}
-                                suffix={<GtkImage iconName="go-next-symbolic" cssClasses={["dimmed"]} />}
-                            />
-                            <AdwActionRow
-                                title="Sidebar"
-                                activatable
-                                onActivated={() => setDialog("sidebar")}
-                                suffix={<GtkImage iconName="go-next-symbolic" cssClasses={["dimmed"]} />}
-                            />
-                            <AdwSwitchRow
-                                title="Development Window"
-                                subtitle='"devel" style class on GtkWindow'
-                                active={devel}
-                                onNotifyActive={(value) => setDevel(value ?? false)}
-                            />
-                            <AdwSwitchRow
-                                title="OSD Progress Bar"
-                                subtitle='"osd" style class on GtkProgressBar'
-                                active={progress}
-                                onNotifyActive={(value) => setProgress(value ?? false)}
-                            />
-                        </AdwPreferencesGroup>
-                    </AdwPreferencesPage>
+                    <StyleGallery
+                        narrow={narrow}
+                        progress={progress}
+                        onProgressChange={setProgress}
+                        onOpen={setDialog}
+                    />
                 </GtkOverlay>
                 {dialog === "status" && <StatusStylesDialog onClose={() => setDialog(null)} />}
                 {dialog === "sidebar" && <SidebarStylesDialog onClose={() => setDialog(null)} />}

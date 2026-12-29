@@ -485,6 +485,24 @@ function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined
     return key;
 }
 
+function findFundamentalWrapper(key: number): object | undefined {
+    const wrapper = getFundamentalWrapper(key);
+
+    if (wrapper === undefined) {
+        return undefined;
+    }
+
+    const handle = WrapperHandle.find(wrapper);
+
+    if (handle !== undefined && ownedFundamentalKey(handle) === key) {
+        return wrapper;
+    }
+
+    forgetFundamentalWrapper(key);
+
+    return undefined;
+}
+
 function wrapFundamentalHandle(
     handle: ExternalObject<Handle> | null | undefined,
     resolveClass: () => AnyClass,
@@ -495,19 +513,10 @@ function wrapFundamentalHandle(
 
     const ownedKey = findOwnedFundamentalKey(handle);
     const key = ownedKey ?? findBorrowedFundamentalKey(handle);
+    const existing = key === null ? undefined : findFundamentalWrapper(key);
 
-    if (key !== null) {
-        const existing = getFundamentalWrapper(key);
-
-        if (existing !== undefined) {
-            const existingHandle = WrapperHandle.find(existing);
-
-            if (existingHandle !== undefined && ownedFundamentalKey(existingHandle) === key) {
-                return existing;
-            }
-
-            forgetFundamentalWrapper(key);
-        }
+    if (existing !== undefined) {
+        return existing;
     }
 
     const instance: object = Object.create(resolveClass().prototype) as object;

@@ -110,6 +110,12 @@ type PropertyDispatchSource = {
     methods: ReadonlyMap<string, unknown>;
 };
 
+type ConstructTarget = {
+    gtype: bigint;
+    wrapper: object;
+    isFitting: boolean;
+};
+
 type ConstructProperty = {
     name: string;
     value: ExternalObject<Handle>;
@@ -462,13 +468,26 @@ function propertyCheckFor(gtype: bigint, name: string): PropertyCheck | null {
     return checks.getOrInsertComputed(name, () => lookupPropertyCheck(gtype, name));
 }
 
-function convertPropertyValue<T>(instance: object, gtype: bigint, name: string, value: unknown, convert: () => T): T {
-    try {
-        return convert();
-    } catch (error) {
-        const check = propertyCheckFor(gtype, name);
+function declaredPropertyCheckFor(gtype: bigint, name: string): PropertyCheck {
+    const check = propertyCheckFor(gtype, name);
 
-        if (check === null || canHoldValue(instance, check, value)) {
+    if (check === null) {
+        throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
+    }
+
+    return check;
+}
+
+function convertPropertyValue(
+    instance: object,
+    check: PropertyCheck,
+    descriptor: Descriptor,
+    value: unknown,
+): ExternalObject<Handle> {
+    try {
+        return toValueForType(descriptor, value, check.valueType);
+    } catch (error) {
+        if (canHoldValue(instance, check, value)) {
             throw error;
         }
 
@@ -499,42 +518,26 @@ function fittedNumberValue(check: PropertyCheck, value: unknown): ExternalObject
 }
 
 function constructValueForDescriptor(
-    wrapper: object,
-    gtype: bigint,
+    { gtype, wrapper, isFitting }: ConstructTarget,
     name: string,
     descriptor: Descriptor,
     value: unknown,
-    isFitting: boolean,
 ): ExternalObject<Handle> {
-    const check = propertyCheckFor(gtype, name);
-
-    if (check === null) {
-        throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
-    }
-
+    const check = declaredPropertyCheckFor(gtype, name);
     const fitted = isFitting ? fittedNumberValue(check, value) : undefined;
 
     if (fitted !== undefined) {
         return fitted;
     }
 
-    const gValue = convertPropertyValue(wrapper, gtype, name, value, () =>
-        toValueForType(descriptor, value, check.valueType),
-    );
-
+    const gValue = convertPropertyValue(wrapper, check, descriptor, value);
     assertValueValidates(wrapper, check, value, gValue);
 
     return gValue;
 }
 
 function propertyValueType(gtype: bigint, name: string): bigint {
-    const check = propertyCheckFor(gtype, name);
-
-    if (check === null) {
-        throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
-    }
-
-    return check.valueType;
+    return declaredPropertyCheckFor(gtype, name).valueType;
 }
 
 function objectPropertyCheckFor(instance: object, name: string): PropertyCheck {
@@ -671,11 +674,9 @@ function getObjectPropertyDefault(obj: object, propertyName: string): unknown {
 }
 
 function constructPropertyFor(
-    gtype: bigint,
+    { gtype, wrapper, isFitting }: ConstructTarget,
     name: string,
     value: unknown,
-    wrapper: object,
-    isFitting: boolean,
 ): ConstructProperty | undefined {
     const klass = getTypeClass(gtype);
     const pspec = findPropertySpec(klass, name);
@@ -1232,6 +1233,7 @@ export {
     constructPropertyFor,
     constructValueForDescriptor,
     convertPropertyValue,
+    declaredPropertyCheckFor,
     GET_PROPERTY_VFUNC,
     makeGetProperty,
     makeSetProperty,
@@ -1249,6 +1251,7 @@ export {
     writableObjectPropertyFor,
     writePropertyValue,
     type ConstructProperty,
+    type ConstructTarget,
     type PropertyDispatch,
     type PropertySpec,
     type PropertyVfunc,

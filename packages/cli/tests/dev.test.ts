@@ -2951,41 +2951,35 @@ describe("gtkx dev", () => {
         rmSync(readyPath);
         frontend.close();
 
-        await withSession(
-            "dev",
-            project.root,
-            readyPath,
-            async () => {
-                const firstPid = readFileSync(readyPath, "utf8");
-                await expect.poll(() => frontend.attempts()).toBeGreaterThan(0);
-                frontend.open();
-                await expect.poll(() => frontend.connections).toEqual([naming("Greeting")]);
-                expect(frontend.connections[0]).not.toContain("Element");
-                const beforeReopen = frontend.attempts();
-                frontend.close();
-                await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeReopen);
-                frontend.open();
-                await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Greeting")]);
-                project.write("src/probe.tsx", probe("Farewell"));
-                await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Farewell")]);
-                const configPath = join(project.root, "gtkx.config.ts");
-                project.write("gtkx.config.ts", `${readFileSync(configPath, "utf8")}\n`);
+        await withSession({ name: "dev", args: ["--devtools"] }, project.root, readyPath, async () => {
+            const firstPid = readFileSync(readyPath, "utf8");
+            await expect.poll(() => frontend.attempts()).toBeGreaterThan(0);
+            frontend.open();
+            await expect.poll(() => frontend.connections).toEqual([naming("Greeting")]);
+            expect(frontend.connections[0]).not.toContain("Element");
+            const beforeReopen = frontend.attempts();
+            frontend.close();
+            await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeReopen);
+            frontend.open();
+            await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Greeting")]);
+            project.write("src/probe.tsx", probe("Farewell"));
+            await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Farewell")]);
+            const configPath = join(project.root, "gtkx.config.ts");
+            project.write("gtkx.config.ts", `${readFileSync(configPath, "utf8")}\n`);
 
-                await expect
-                    .poll(() => frontend.connections)
-                    .toEqual([naming("Greeting"), naming("Farewell"), naming("Farewell")]);
+            await expect
+                .poll(() => frontend.connections)
+                .toEqual([naming("Greeting"), naming("Farewell"), naming("Farewell")]);
 
-                await expect.poll(() => readFileSync(readyPath, "utf8")).not.toBe(firstPid);
-                const beforeQuit = frontend.attempts();
-                frontend.close();
-                await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeQuit);
-                const attemptsAtQuit = frontend.attempts();
-                project.write("quit", "");
-                await expect.poll(() => isRunning(Number(readFileSync(readyPath, "utf8")))).toBe(false);
-                expect(frontend.attempts()).toBe(attemptsAtQuit);
-            },
-            ["--devtools"],
-        );
+            await expect.poll(() => readFileSync(readyPath, "utf8")).not.toBe(firstPid);
+            const beforeQuit = frontend.attempts();
+            frontend.close();
+            await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeQuit);
+            const attemptsAtQuit = frontend.attempts();
+            project.write("quit", "");
+            await expect.poll(() => isRunning(Number(readFileSync(readyPath, "utf8")))).toBe(false);
+            expect(frontend.attempts()).toBe(attemptsAtQuit);
+        });
 
         rmSync(readyPath);
         rmSync(quitPath);
@@ -3283,79 +3277,73 @@ describe("gtkx dev", () => {
         const ownerID = (owners: { id: number; displayName: string }[], label: string): number =>
             owners.find(({ displayName }) => displayName.includes(label))?.id ?? -1;
 
-        await withSession(
-            "dev",
-            project.root,
-            statusPath,
-            async () => {
-                await expect
-                    .poll(() => frontend.connections)
-                    .toEqual([expect.arrayContaining([expect.stringContaining("Second")])]);
+        await withSession({ name: "dev", args: ["--devtools"] }, project.root, statusPath, async () => {
+            await expect
+                .poll(() => frontend.connections)
+                .toEqual([expect.arrayContaining([expect.stringContaining("Second")])]);
 
-                const owners = await pick("Second");
-                expect(owners.map(({ displayName }) => displayName).join(" ")).toContain("Second");
-                expect(owners.map(({ displayName }) => displayName).join(" ")).not.toContain("First");
-                expect(frontend.payloads("stopInspectingHost")).toEqual([true]);
-                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
-                const limited = await pick("Limited");
-                expect(limited.map(({ displayName }) => displayName).join(" ")).toContain("Limited");
-                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
-                project.write("open", "");
-                await expect.poll(() => status().isPopoverOpen).toBe(true);
-                const popped = await pick("Popped");
-                expect(popped.map(({ displayName }) => displayName).join(" ")).toContain("Popped");
-                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
-                press("Popped");
-                await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
-                const paged = await pick("PageA");
-                highlight(ownerID(paged, "Pages"));
-                await expect.poll(outlinedWidgets).toEqual(["PageA box", "PageB box"]);
-                frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets).toEqual([]);
-                highlight(ownerID(paged, "PageContent"));
-                await expect.poll(outlinedWidgets).toEqual(["PageA box"]);
-                frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets).toEqual([]);
-                highlight(ownerID(paged, "Root"));
-                await expect.poll(outlinedWidgets).toEqual(["Main window", "Spare window"]);
-                frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets).toEqual([]);
-                const tabbed = await pick("Tabbed");
-                highlight(ownerID(tabbed, "Tabbed"));
-                await expect.poll(outlinedWidgets).toEqual(["Tab box", "Tabbed box"]);
-                frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets).toEqual([]);
-                const anchored = await pick("Anchored");
-                highlight(ownerID(anchored, "Buffered"));
-                await expect.poll(outlinedWidgets).toEqual(["Anchored button"]);
-                frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets).toEqual([]);
-                highlight(ownerID(owners, "Second"));
-                await expect.poll(() => status().classes).toEqual(outlined);
-                await expect.poll(() => status().edge).toEqual(outlineColor);
-                frontend.send("clearHostInstanceHighlight");
-                await expect.poll(() => status().classes).toEqual(plain);
+            const owners = await pick("Second");
+            expect(owners.map(({ displayName }) => displayName).join(" ")).toContain("Second");
+            expect(owners.map(({ displayName }) => displayName).join(" ")).not.toContain("First");
+            expect(frontend.payloads("stopInspectingHost")).toEqual([true]);
+            expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
+            const limited = await pick("Limited");
+            expect(limited.map(({ displayName }) => displayName).join(" ")).toContain("Limited");
+            expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
+            project.write("open", "");
+            await expect.poll(() => status().isPopoverOpen).toBe(true);
+            const popped = await pick("Popped");
+            expect(popped.map(({ displayName }) => displayName).join(" ")).toContain("Popped");
+            expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
+            press("Popped");
+            await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
+            const paged = await pick("PageA");
+            highlight(ownerID(paged, "Pages"));
+            await expect.poll(outlinedWidgets).toEqual(["PageA box", "PageB box"]);
+            frontend.send("clearHostInstanceHighlight");
+            await expect.poll(outlinedWidgets).toEqual([]);
+            highlight(ownerID(paged, "PageContent"));
+            await expect.poll(outlinedWidgets).toEqual(["PageA box"]);
+            frontend.send("clearHostInstanceHighlight");
+            await expect.poll(outlinedWidgets).toEqual([]);
+            highlight(ownerID(paged, "Root"));
+            await expect.poll(outlinedWidgets).toEqual(["Main window", "Spare window"]);
+            frontend.send("clearHostInstanceHighlight");
+            await expect.poll(outlinedWidgets).toEqual([]);
+            const tabbed = await pick("Tabbed");
+            highlight(ownerID(tabbed, "Tabbed"));
+            await expect.poll(outlinedWidgets).toEqual(["Tab box", "Tabbed box"]);
+            frontend.send("clearHostInstanceHighlight");
+            await expect.poll(outlinedWidgets).toEqual([]);
+            const anchored = await pick("Anchored");
+            highlight(ownerID(anchored, "Buffered"));
+            await expect.poll(outlinedWidgets).toEqual(["Anchored button"]);
+            frontend.send("clearHostInstanceHighlight");
+            await expect.poll(outlinedWidgets).toEqual([]);
+            highlight(ownerID(owners, "Second"));
+            await expect.poll(() => status().classes).toEqual(outlined);
+            await expect.poll(() => status().edge).toEqual(outlineColor);
+            frontend.send("clearHostInstanceHighlight");
+            await expect.poll(() => status().classes).toEqual(plain);
 
-                await expect
-                    .poll(() => status().edge)
-                    .toSatisfy((edge: number[] | null) => edge !== null && !isDeepStrictEqual(edge, outlineColor));
+            await expect
+                .poll(() => status().edge)
+                .toSatisfy((edge: number[] | null) => edge !== null && !isDeepStrictEqual(edge, outlineColor));
 
-                press("Second");
-                await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
-                highlight(ownerID(owners, "Second"));
-                await expect.poll(() => status().classes).toEqual(outlined);
-                frontend.close();
-                await expect.poll(() => status().classes).toEqual(plain);
-                frontend.open();
-                await expect.poll(() => frontend.connections).toHaveLength(2);
-                const reconnected = await pick("Second");
-                highlight(ownerID(reconnected, "Second"));
-                await expect.poll(() => status().classes).toEqual(outlined);
-                project.write("unmount", "");
-                await expect.poll(() => status().classes).toEqual(plain);
-            },
-            ["--devtools"],
-        );
+            press("Second");
+            await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
+            highlight(ownerID(owners, "Second"));
+            await expect.poll(() => status().classes).toEqual(outlined);
+            frontend.close();
+            await expect.poll(() => status().classes).toEqual(plain);
+            frontend.open();
+            await expect.poll(() => frontend.connections).toHaveLength(2);
+            const reconnected = await pick("Second");
+            highlight(ownerID(reconnected, "Second"));
+            await expect.poll(() => status().classes).toEqual(outlined);
+            project.write("unmount", "");
+            await expect.poll(() => status().classes).toEqual(plain);
+        });
     });
 
     it("gives React DevTools the source lines of elements and hooks", async () => {
@@ -3383,38 +3371,32 @@ describe("gtkx dev", () => {
             ].join("\n"),
         );
 
-        await withSession(
-            "dev",
-            project.root,
-            readyPath,
-            async () => {
-                await expect.poll(() => frontend.elementID("Counter")).toBeDefined();
+        await withSession({ name: "dev", args: ["--devtools"] }, project.root, readyPath, async () => {
+            await expect.poll(() => frontend.elementID("Counter")).toBeDefined();
 
-                frontend.send("inspectElement", {
-                    forceFullData: true,
-                    id: frontend.elementID("Counter"),
-                    path: null,
-                    rendererID: frontend.rendererID(),
-                    requestID: 1,
-                });
+            frontend.send("inspectElement", {
+                forceFullData: true,
+                id: frontend.elementID("Counter"),
+                path: null,
+                rendererID: frontend.rendererID(),
+                requestID: 1,
+            });
 
-                await expect.poll(() => frontend.payloads("inspectedElement")).toHaveLength(1);
+            await expect.poll(() => frontend.payloads("inspectedElement")).toHaveLength(1);
 
-                const [{ value }] = frontend.payloads("inspectedElement") as [
-                    {
-                        value: {
-                            stack: [name: string, file: string, line: number][];
-                            hooks: { data: { hookSource: { fileName: string; lineNumber: number } }[] };
-                        };
-                    },
-                ];
+            const [{ value }] = frontend.payloads("inspectedElement") as [
+                {
+                    value: {
+                        stack: [name: string, file: string, line: number][];
+                        hooks: { data: { hookSource: { fileName: string; lineNumber: number } }[] };
+                    };
+                },
+            ];
 
-                const file: unknown = expect.stringMatching(/\/src\/content\.tsx$/);
-                expect(value.stack[0]?.slice(1, 3)).toEqual([file, 9]);
-                expect(value.hooks.data[0]?.hookSource).toMatchObject({ fileName: file, lineNumber: 4 });
-            },
-            ["--devtools"],
-        );
+            const file: unknown = expect.stringMatching(/\/src\/content\.tsx$/);
+            expect(value.stack[0]?.slice(1, 3)).toEqual([file, 9]);
+            expect(value.hooks.data[0]?.hookSource).toMatchObject({ fileName: file, lineNumber: 4 });
+        });
     });
 
     it("outlines the widgets of the components that render while React DevTools highlights updates", async () => {
@@ -3469,30 +3451,24 @@ describe("gtkx dev", () => {
             });
         };
 
-        await withSession(
-            "dev",
-            project.root,
-            readyPath,
-            async () => {
-                await expect.poll(() => frontend.elementID("Second")).toBeDefined();
+        await withSession({ name: "dev", args: ["--devtools"] }, project.root, readyPath, async () => {
+            await expect.poll(() => frontend.elementID("Second")).toBeDefined();
 
-                frontend.send("highlightHostInstance", {
-                    id: frontend.elementID("First"),
-                    rendererID: frontend.rendererID(),
-                    displayName: null,
-                    hideAfterTimeout: false,
-                    openBuiltinElementsPanel: false,
-                    scrollIntoView: false,
-                });
+            frontend.send("highlightHostInstance", {
+                id: frontend.elementID("First"),
+                rendererID: frontend.rendererID(),
+                displayName: null,
+                hideAfterTimeout: false,
+                openBuiltinElementsPanel: false,
+                scrollIntoView: false,
+            });
 
-                await expect.poll(() => outlines("First")).toEqual(["outlined"]);
-                frontend.send("setTraceUpdatesEnabled", true);
-                render("Second", "rendered");
-                await expect.poll(() => outlines("Second").at(0)).toBe("outlined");
-                await expect.poll(() => outlines("Second").at(-1)).toBe("plain");
-                expect(outlines("First")).toEqual(["outlined"]);
-            },
-            ["--devtools"],
-        );
+            await expect.poll(() => outlines("First")).toEqual(["outlined"]);
+            frontend.send("setTraceUpdatesEnabled", true);
+            render("Second", "rendered");
+            await expect.poll(() => outlines("Second").at(0)).toBe("outlined");
+            await expect.poll(() => outlines("Second").at(-1)).toBe("plain");
+            expect(outlines("First")).toEqual(["outlined"]);
+        });
     });
 });

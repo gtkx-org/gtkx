@@ -20,6 +20,11 @@ import { getDoc } from "./doc-spec.js";
 import { isAsyncReadyCallback } from "./method.js";
 import { isNullablePropertyWrite } from "./property-accessor.js";
 
+type ConstructRequirements = {
+    required: ReadonlySet<string>;
+    alternatives: GirProperty[][];
+};
+
 type ClassConstructorSpec = {
     klass: GirClass;
     className: string;
@@ -162,14 +167,18 @@ const alternativeProps = (context: ModuleContext, klass: GirClass): GirProperty[
     );
 };
 
+const constructRequirements = (context: ModuleContext, klass: GirClass): ConstructRequirements => ({
+    required: requiredConstructPropNames(context.library, klass, context.namespace.name),
+    alternatives: alternativeProps(context, klass),
+});
+
 const codeName = (name: string): string => `\`${name}\``;
 
 const renderPropsConstructorDoc = (
     context: ModuleContext,
     className: string,
     settings: "fields" | "properties",
-    required: ReadonlySet<string> = new Set(),
-    alternatives: GirProperty[][] = [],
+    { required, alternatives }: ConstructRequirements = { required: new Set(), alternatives: [] },
 ): string => {
     const missing = [
         ...[...required].map(codeName),
@@ -369,9 +378,7 @@ const renderClassConstructorDoc = (context: ModuleContext, klass: GirClass, clas
     }
 
     if (!SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
-        const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
-
-        return renderPropsConstructorDoc(context, className, "properties", required, alternativeProps(context, klass));
+        return renderPropsConstructorDoc(context, className, "properties", constructRequirements(context, klass));
     }
 
     const qualified = `${context.namespace.name}.${className}`;
@@ -426,8 +433,7 @@ const renderBindingFlags = (
     context: ModuleContext,
     klass: GirClass,
     property: GirProperty,
-    required: ReadonlySet<string>,
-    alternatives: GirProperty[][],
+    { required, alternatives }: ConstructRequirements,
 ): string => {
     const holdsNull = !isScalarRef(context.library, property.type);
 
@@ -471,13 +477,12 @@ const renderConstructBindings = (
     context: ModuleContext,
     klass: GirClass,
     props: GirProperty[],
-    required: ReadonlySet<string>,
-    alternatives: GirProperty[][],
+    requirements: ConstructRequirements,
 ): string => {
     const entries = props.map((property) => {
         const descriptor = renderDescriptor(context, property.type, property.transferOwnership);
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
-        const flags = renderBindingFlags(context, klass, property, required, alternatives);
+        const flags = renderBindingFlags(context, klass, property, requirements);
 
         return `${key}: [${sourceStringLiteral(property.name)}, ${descriptor}${flags}],`;
     });
@@ -491,15 +496,15 @@ const renderTranslatingConstructor = (
     spec: ClassConstructorSpec,
 ): string => {
     const { klass, className } = spec;
-    const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
-    const alternatives = alternativeProps(context, klass);
+    const requirements = constructRequirements(context, klass);
+    const { required, alternatives } = requirements;
     const defaultProps = required.size === 0 && alternatives.length === 0 ? " = {}" : "";
     const admitted = props.filter((property) => isEmittableProperty(context.library, property));
 
     if (admitted.length > 0) {
         context.addRuntimeInternalImport("t");
         context.addRuntimeInternalImport("registerConstructProperties");
-        const bindings = renderConstructBindings(context, klass, admitted, required, alternatives);
+        const bindings = renderConstructBindings(context, klass, admitted, requirements);
         const target = privateName(className);
         context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);
     }
@@ -511,7 +516,7 @@ const renderTranslatingConstructor = (
         return renderSubclassConstructor(context, spec, header);
     }
 
-    const doc = renderPropsConstructorDoc(context, className, "properties", required, alternatives);
+    const doc = renderPropsConstructorDoc(context, className, "properties", requirements);
 
     return `${doc}${renderBlock(header, "super(props);")}`;
 };

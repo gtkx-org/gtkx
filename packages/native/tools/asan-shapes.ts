@@ -66,6 +66,8 @@ const fundamentalKinds: Partial<Record<string, string>> = {
 };
 
 const SIGNAL_HANDLER = "The handler for signal ";
+const values = new WeakMap<ExternalObject<CompiledDescriptor>, Value>();
+const signatures = new WeakMap<ExternalObject<FunctionSignature>, Signature>();
 
 const kindFor = (descriptor: Descriptor): string => {
     switch (descriptor.kind) {
@@ -193,154 +195,164 @@ const creditReleaseCheck = (): void => {
     }
 };
 
-const recordShapes = (binding: Binding): Binding => {
-    const native = { ...binding };
-    const shapes: RecordedShapes = { exercised: new Set(), pending: new Set(), released: new Set() };
-    const values = new WeakMap<ExternalObject<CompiledDescriptor>, Value>();
-    const signatures = new WeakMap<ExternalObject<FunctionSignature>, Signature>();
-    globalThis.gtkxNativeShapes = shapes;
+const recordCells = (cells: string[]): void => {
+    const { exercised, pending } = getRecordedShapes();
 
-    const record = (cells: string[]): void => {
-        for (const cell of cells) {
-            shapes.exercised.add(cell);
-            shapes.pending.add(cell);
-        }
-    };
+    for (const cell of cells) {
+        exercised.add(cell);
+        pending.add(cell);
+    }
+};
 
-    const valueFor = (descriptor: ExternalObject<CompiledDescriptor>): Value => {
-        const value = values.get(descriptor);
+const valueFor = (descriptor: ExternalObject<CompiledDescriptor>): Value => {
+    const value = values.get(descriptor);
 
-        if (value === undefined) {
-            throw new Error("The shape recorder did not see this descriptor compiled");
-        }
+    if (value === undefined) {
+        throw new Error("The shape recorder did not see this descriptor compiled");
+    }
 
-        return value;
-    };
+    return value;
+};
 
-    const signatureFor = (signature: ExternalObject<FunctionSignature>): Signature => {
-        const recorded = signatures.get(signature);
+const signatureFor = (signature: ExternalObject<FunctionSignature>): Signature => {
+    const recorded = signatures.get(signature);
 
-        if (recorded === undefined) {
-            throw new Error("The shape recorder did not see this signature bound");
-        }
+    if (recorded === undefined) {
+        throw new Error("The shape recorder did not see this signature bound");
+    }
 
-        return recorded;
-    };
+    return recorded;
+};
 
-    const invoked = (signature: Signature, family: Family, fn: Callable): Callable => {
-        const { entry, exit } = cellsFor(signature, family);
+const invoked = (signature: Signature, family: Family, fn: Callable): Callable => {
+    const { entry, exit } = cellsFor(signature, family);
 
-        return function (this: unknown, ...args: never[]): unknown {
-            record(entry);
-            const result: unknown = Reflect.apply(fn, this, args);
-            record(exit);
-
-            return result;
-        };
-    };
-
-    const callbackInput = (signature: Signature, index: number, input: unknown): unknown => {
-        const callback = signature.args[index]?.signature;
-
-        return callback !== undefined && isCallable(input) ? invoked(callback, "callback", input) : input;
-    };
-
-    const vfuncs = (list: RegisterClassVfunc[]): RegisterClassVfunc[] =>
-        list.map((vfunc) => ({ ...vfunc, fn: invoked(signatureFor(vfunc.signature), "vfunc", vfunc.fn) }));
-
-    const familyFor = (signature: Signature, options: FunctionOptions): Family | undefined => {
-        if (options.kind === "pointer") {
-            return "callback";
-        }
-
-        if (!options.genericMarshal) {
-            return undefined;
-        }
-
-        return signature.label.startsWith(SIGNAL_HANDLER) ? "signal" : "callback";
-    };
-
-    const marshalled = <T>(position: string, descriptor: ExternalObject<CompiledDescriptor>, result: T): T => {
-        const value = valueFor(descriptor);
-        record([`${position} ${value.kind} ${value.transfer}`]);
+    return function (this: unknown, ...args: never[]): unknown {
+        recordCells(entry);
+        const result: unknown = Reflect.apply(fn, this, args);
+        recordCells(exit);
 
         return result;
     };
+};
+
+const callbackInput = (signature: Signature, index: number, input: unknown): unknown => {
+    const callback = signature.args[index]?.signature;
+
+    return callback !== undefined && isCallable(input) ? invoked(callback, "callback", input) : input;
+};
+
+const invokedVfuncs = (vfuncs: RegisterClassVfunc[]): RegisterClassVfunc[] =>
+    vfuncs.map((vfunc) => ({ ...vfunc, fn: invoked(signatureFor(vfunc.signature), "vfunc", vfunc.fn) }));
+
+const familyFor = (signature: Signature, options: FunctionOptions): Family | undefined => {
+    if (options.kind === "pointer") {
+        return "callback";
+    }
+
+    if (!options.genericMarshal) {
+        return undefined;
+    }
+
+    return signature.label.startsWith(SIGNAL_HANDLER) ? "signal" : "callback";
+};
+
+const marshalled = <T>(position: string, descriptor: ExternalObject<CompiledDescriptor>, result: T): T => {
+    const value = valueFor(descriptor);
+    recordCells([`${position} ${value.kind} ${value.transfer}`]);
+
+    return result;
+};
+
+const descriptorWrappers = (native: Binding): Pick<Binding, "compileDescriptor" | "bindFunction"> => ({
+    compileDescriptor: (descriptor) => {
+        const compiled = native.compileDescriptor(descriptor);
+
+        values.set(compiled, {
+            kind: kindFor(descriptor),
+            transfer: transferFor(descriptor),
+            mode: modeFor(descriptor),
+            ...(descriptor.kind === "callback" ? { signature: signatureFor(descriptor.signature) } : {}),
+        });
+
+        return compiled;
+    },
+    bindFunction: (args, returns, label, ...rest) => {
+        const signature = native.bindFunction(args, returns, label, ...rest);
+        const recorded = args.map(valueFor);
+
+        signatures.set(signature, {
+            label,
+            args: recorded,
+            returns: valueFor(returns),
+            hasCallbacks: recorded.some((value) => value.signature !== undefined),
+            cells: new Map(),
+        });
+
+        return signature;
+    },
+});
+
+const callWrappers = (native: Binding): Pick<Binding, "bindCall" | "createFunction" | "registerClass"> => ({
+    bindCall: (signature, target) => {
+        const recorded = signatureFor(signature);
+        const bound = native.bindCall(signature, target);
+
+        return (options, collect, ...inputs) => {
+            const produce = options?.produce;
+
+            const result = !recorded.hasCallbacks
+                ? bound(options, collect, ...inputs)
+                : produce === undefined
+                  ? bound(options, collect, ...inputs.map((input, index) => callbackInput(recorded, index, input)))
+                  : bound({ ...options, produce: (index) => callbackInput(recorded, index, produce(index)) }, collect);
+
+            recordCells(cellsFor(recorded, "call").exit);
+
+            return result;
+        };
+    },
+    createFunction: (signature, callback, options) => {
+        const recorded = signatureFor(signature);
+        const family = familyFor(recorded, options);
+
+        return native.createFunction(
+            signature,
+            family !== undefined && isCallable(callback) ? invoked(recorded, family, callback) : callback,
+            options,
+        );
+    },
+    registerClass: (name, parentType, options) =>
+        native.registerClass(name, parentType, {
+            ...options,
+            vfuncs: invokedVfuncs(options.vfuncs),
+            interfaces: options.interfaces.map((entry) => ({ ...entry, vfuncs: invokedVfuncs(entry.vfuncs) })),
+        }),
+});
+
+const storageWrappers = (
+    native: Binding,
+): Pick<Binding, "readField" | "readValueField" | "writeField" | "writeValueField" | "setValuePointer"> => ({
+    readField: (descriptor, handle, offset) =>
+        marshalled("field.read", descriptor, native.readField(descriptor, handle, offset)),
+    readValueField: (descriptor, handle, offset) =>
+        marshalled("field.read", descriptor, native.readValueField(descriptor, handle, offset)),
+    writeField: (descriptor, handle, offset, input) =>
+        marshalled("field.write", descriptor, native.writeField(descriptor, handle, offset, input)),
+    writeValueField: (descriptor, handle, offset, input) =>
+        marshalled("field.write", descriptor, native.writeValueField(descriptor, handle, offset, input)),
+    setValuePointer: (value, descriptor, input, isCallScoped) =>
+        marshalled("gvalue.set", descriptor, native.setValuePointer(value, descriptor, input, isCallScoped)),
+});
+
+const recordShapes = (binding: Binding): Binding => {
+    const native = { ...binding };
+    globalThis.gtkxNativeShapes = { exercised: new Set(), pending: new Set(), released: new Set() };
 
     const wrappers: Pick<Binding, Marshalling | "compileDescriptor" | "registerClass"> = {
-        compileDescriptor: (descriptor) => {
-            const compiled = native.compileDescriptor(descriptor);
-
-            values.set(compiled, {
-                kind: kindFor(descriptor),
-                transfer: transferFor(descriptor),
-                mode: modeFor(descriptor),
-                ...(descriptor.kind === "callback" ? { signature: signatureFor(descriptor.signature) } : {}),
-            });
-
-            return compiled;
-        },
-        bindFunction: (args, returns, label, layout, callback) => {
-            const signature = native.bindFunction(args, returns, label, layout, callback);
-            const recorded = args.map(valueFor);
-
-            signatures.set(signature, {
-                label,
-                args: recorded,
-                returns: valueFor(returns),
-                hasCallbacks: recorded.some((value) => value.signature !== undefined),
-                cells: new Map(),
-            });
-
-            return signature;
-        },
-        bindCall: (signature, target) => {
-            const recorded = signatureFor(signature);
-            const bound = native.bindCall(signature, target);
-
-            return (options, collect, ...inputs) => {
-                const produce = options?.produce;
-
-                const result = !recorded.hasCallbacks
-                    ? bound(options, collect, ...inputs)
-                    : produce === undefined
-                      ? bound(options, collect, ...inputs.map((input, index) => callbackInput(recorded, index, input)))
-                      : bound(
-                            { ...options, produce: (index) => callbackInput(recorded, index, produce(index)) },
-                            collect,
-                        );
-
-                record(cellsFor(recorded, "call").exit);
-
-                return result;
-            };
-        },
-        createFunction: (signature, callback, options) => {
-            const recorded = signatureFor(signature);
-            const family = familyFor(recorded, options);
-
-            return native.createFunction(
-                signature,
-                family !== undefined && isCallable(callback) ? invoked(recorded, family, callback) : callback,
-                options,
-            );
-        },
-        registerClass: (name, parentType, options) =>
-            native.registerClass(name, parentType, {
-                ...options,
-                vfuncs: vfuncs(options.vfuncs),
-                interfaces: options.interfaces.map((entry) => ({ ...entry, vfuncs: vfuncs(entry.vfuncs) })),
-            }),
-        readField: (descriptor, handle, offset) =>
-            marshalled("field.read", descriptor, native.readField(descriptor, handle, offset)),
-        readValueField: (descriptor, handle, offset) =>
-            marshalled("field.read", descriptor, native.readValueField(descriptor, handle, offset)),
-        writeField: (descriptor, handle, offset, input) =>
-            marshalled("field.write", descriptor, native.writeField(descriptor, handle, offset, input)),
-        writeValueField: (descriptor, handle, offset, input) =>
-            marshalled("field.write", descriptor, native.writeValueField(descriptor, handle, offset, input)),
-        setValuePointer: (value, descriptor, input, isCallScoped) =>
-            marshalled("gvalue.set", descriptor, native.setValuePointer(value, descriptor, input, isCallScoped)),
+        ...descriptorWrappers(native),
+        ...callWrappers(native),
+        ...storageWrappers(native),
     };
 
     return { ...native, ...wrappers };

@@ -15,7 +15,7 @@ function gtkxWorkerPreload(loadConfig: ConfigLoader, localeDir: string | null | 
 
         async config(config: UserConfig) {
             const workerDir = staging.retain();
-            await writeWorkerConfig(workerDir, viteProjectRoot(config), loadConfig, localeDir);
+            await writeWorkerConfig(workerDir, viteProjectRoot(config), loadConfig, { localeDir });
 
             return { test: { execArgv: workerPreloadArgs(workerDir) } };
         },

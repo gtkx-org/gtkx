@@ -14,13 +14,72 @@ import { GtkCenterBox, GtkSwitch } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 import { useDemo } from "../context.js";
 
-const BannersPage = () => {
-    const { notify } = useDemo();
+type BannerState = ReturnType<typeof useBannerState>;
+
+const useBannerState = () => {
     const [revealed, setRevealed] = useState(true);
     const [title, setTitle] = useState("Metered connection — updates paused");
     const [buttonLabel, setButtonLabel] = useState("_Network Settings");
     const [hasButton, setHasButton] = useState(true);
     const [suggested, setSuggested] = useState(false);
+
+    return {
+        revealed,
+        setRevealed,
+        title,
+        setTitle,
+        buttonLabel,
+        setButtonLabel,
+        hasButton,
+        setHasButton,
+        suggested,
+        setSuggested,
+    };
+};
+
+const BannerPreferences = ({ banner }: { banner: BannerState }) => (
+    <AdwPreferencesGroup>
+        <AdwSwitchRow
+            title="Show Banner"
+            active={banner.revealed}
+            onNotifyActive={(value) => banner.setRevealed(value ?? false)}
+        />
+        <AdwEntryRow
+            title="Title"
+            useUnderline
+            text={banner.title}
+            onNotifyText={(value) => banner.setTitle(value ?? "")}
+            inputHints={Gtk.InputHints.SPELLCHECK | Gtk.InputHints.WORD_COMPLETION | Gtk.InputHints.UPPERCASE_SENTENCES}
+        />
+        <AdwEntryRow
+            title="Button"
+            useUnderline
+            text={banner.buttonLabel}
+            onNotifyText={(value) => banner.setButtonLabel(value ?? "")}
+            editable={banner.hasButton}
+            inputHints={Gtk.InputHints.SPELLCHECK | Gtk.InputHints.WORD_COMPLETION | Gtk.InputHints.UPPERCASE_WORDS}
+            suffix={
+                <GtkSwitch
+                    accessibleLabel="Show banner button"
+                    valign={Gtk.Align.CENTER}
+                    active={banner.hasButton}
+                    onNotifyActive={(value) => banner.setHasButton(value ?? false)}
+                />
+            }
+        />
+        <AdwSwitchRow
+            title="Suggested Style"
+            sensitive={banner.hasButton}
+            active={banner.suggested}
+            onNotifyActive={(value) => banner.setSuggested(value ?? false)}
+        />
+    </AdwPreferencesGroup>
+);
+
+const BannersPage = () => {
+    const { notify } = useDemo();
+    const banner = useBannerState();
+    const { revealed, setRevealed, title, buttonLabel, hasButton, suggested } = banner;
 
     return (
         <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
@@ -44,50 +103,7 @@ const BannersPage = () => {
                         description="A bar with contextual information"
                     >
                         <AdwClamp maximumSize={400} tighteningThreshold={300}>
-                            <AdwPreferencesGroup>
-                                <AdwSwitchRow
-                                    title="Show Banner"
-                                    active={revealed}
-                                    onNotifyActive={(value) => setRevealed(value ?? false)}
-                                />
-                                <AdwEntryRow
-                                    title="Title"
-                                    useUnderline
-                                    text={title}
-                                    onNotifyText={(value) => setTitle(value ?? "")}
-                                    inputHints={
-                                        Gtk.InputHints.SPELLCHECK |
-                                        Gtk.InputHints.WORD_COMPLETION |
-                                        Gtk.InputHints.UPPERCASE_SENTENCES
-                                    }
-                                />
-                                <AdwEntryRow
-                                    title="Button"
-                                    useUnderline
-                                    text={buttonLabel}
-                                    onNotifyText={(value) => setButtonLabel(value ?? "")}
-                                    editable={hasButton}
-                                    inputHints={
-                                        Gtk.InputHints.SPELLCHECK |
-                                        Gtk.InputHints.WORD_COMPLETION |
-                                        Gtk.InputHints.UPPERCASE_WORDS
-                                    }
-                                    suffix={
-                                        <GtkSwitch
-                                            accessibleLabel="Show banner button"
-                                            valign={Gtk.Align.CENTER}
-                                            active={hasButton}
-                                            onNotifyActive={(value) => setHasButton(value ?? false)}
-                                        />
-                                    }
-                                />
-                                <AdwSwitchRow
-                                    title="Suggested Style"
-                                    sensitive={hasButton}
-                                    active={suggested}
-                                    onNotifyActive={(value) => setSuggested(value ?? false)}
-                                />
-                            </AdwPreferencesGroup>
+                            <BannerPreferences banner={banner} />
                         </AdwClamp>
                     </AdwStatusPage>
                 }

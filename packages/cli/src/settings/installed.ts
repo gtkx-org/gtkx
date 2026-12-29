@@ -1,7 +1,13 @@
 import { dataDirs } from "@gtkx/utils";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { createSchemaResolver, type ParsedSchemaFile, parseSchemaFile, type RawSchemaFile } from "./parser.js";
+import {
+    createSchemaResolver,
+    type ParsedSchemaFile,
+    parseSchemaFile,
+    type RawSchema,
+    type RawSchemaFile,
+} from "./parser.js";
 
 const INSTALLED_SCHEMA_PREFIX = "gsettings:";
 const SCHEMA_DIR = join("glib-2.0", "schemas");
@@ -25,6 +31,9 @@ const mentions = (path: string, name: string): boolean => {
     return text.includes(`"${name}"`) || text.includes(`'${name}'`);
 };
 
+const schemaReferences = ({ extendsId, keys }: RawSchema): string[] =>
+    [extendsId, ...keys.map(({ values }) => values)].filter((reference) => typeof reference === "string");
+
 const parseDeclarations = (paths: string[], id: string): RawSchemaFile[] => {
     const files: Map<string, RawSchemaFile> = new Map();
     const visited: Set<string> = new Set();
@@ -40,14 +49,14 @@ const parseDeclarations = (paths: string[], id: string): RawSchemaFile[] => {
             files.set(path, parseSchemaFile(path, basename(path)));
         }
 
-        for (const schema of files.values().flatMap((file) => file.schemas)) {
-            if (schema.id === name) {
-                for (const reference of [schema.extendsId, ...schema.keys.map((key) => key.values)]) {
-                    if (typeof reference === "string") {
-                        visit(reference);
-                    }
-                }
-            }
+        const references = files
+            .values()
+            .flatMap((file) => file.schemas)
+            .filter((schema) => schema.id === name)
+            .flatMap(schemaReferences);
+
+        for (const reference of references) {
+            visit(reference);
         }
     };
 

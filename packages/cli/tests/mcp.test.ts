@@ -1447,21 +1447,15 @@ describe("gtkx mcp", () => {
             );
 
             await withMcpClient(project.root, async (client) => {
-                await withSession(
-                    "dev",
-                    project.root,
-                    readyPath,
-                    async () => {
-                        const tree = await callTool(client, "gtkx_get_widget_tree", {
-                            applicationId: registeredId,
-                            maxDepth: 0,
-                        });
+                await withSession({ name: "dev", args: ["src/greeter.tsx"] }, project.root, readyPath, async () => {
+                    const tree = await callTool(client, "gtkx_get_widget_tree", {
+                        applicationId: registeredId,
+                        maxDepth: 0,
+                    });
 
-                        expect(tree.isError).toBe(false);
-                        expect(tree.text).toContain("Greeter");
-                    },
-                    ["src/greeter.tsx"],
-                );
+                    expect(tree.isError).toBe(false);
+                    expect(tree.text).toContain("Greeter");
+                });
             });
         }
     });

@@ -6,6 +6,7 @@ import { type ExternalObject, type Handle, isHandleAlive } from "./native.js";
 import { getHandle } from "./registry.js";
 
 type NativeHandle = ExternalObject<Handle>;
+type DetailedSignal = { id: number; detail: number };
 
 const findHandler = bind(
     LIB,
@@ -37,11 +38,10 @@ const isNativeHandleAlive: (handle: NativeHandle) => boolean = isHandleAlive;
 function findNativeSignalHandler(
     instance: NativeHandle,
     mask: number,
-    signal: number,
-    detail: number,
+    signal: DetailedSignal,
     data: NativeHandle | null,
 ): SignalHandlerId {
-    return findHandler(instance, mask, signal, detail, null, null, data) as SignalHandlerId;
+    return findHandler(instance, mask, signal.id, signal.detail, null, null, data) as SignalHandlerId;
 }
 
 function disconnectNativeSignalHandlers(handle: NativeHandle, ids: Iterable<SignalHandlerId>): void {

@@ -358,6 +358,22 @@ const locateAim = (display: Gdk.Display, at: Point, aim: Aim): Point | null => {
         : null;
 };
 
+const locateOrRaise = async (
+    pointer: DisplayPointer,
+    at: Point,
+    aim: Aim,
+    landed: Gdk.Surface | null,
+): Promise<Point | null> => {
+    const located = locateAim(aim.surface.getDisplay(), at, aim);
+    const { surface: toplevel } = toToplevelPoint(aim);
+
+    if (located === null && landed !== null && toplevel instanceof Gdk.Toplevel) {
+        await raise(pointer, toplevel);
+    }
+
+    return located;
+};
+
 const reach = async (pointer: DisplayPointer, aim: Aim): Promise<Point> => {
     const { surface: goalSurface, point: goal, estimate } = aim;
     const display = goalSurface.getDisplay();
@@ -379,13 +395,7 @@ const reach = async (pointer: DisplayPointer, aim: Aim): Promise<Point> => {
             throw usageError(new Error(UNREACHABLE));
         }
 
-        const located = locateAim(display, at, aim);
-        const { surface: toplevel } = toToplevelPoint(aim);
-
-        if (located === null && surface !== null && toplevel instanceof Gdk.Toplevel) {
-            await raise(pointer, toplevel);
-        }
-
+        const located = await locateOrRaise(pointer, at, aim, surface);
         at = located ?? (at === estimate ? middle : estimate);
     }
 };

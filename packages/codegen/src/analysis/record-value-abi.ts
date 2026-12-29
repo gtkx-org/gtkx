@@ -1,8 +1,9 @@
 import type { GirField } from "../gir/field.js";
 import type { GirRecord } from "../gir/record.js";
-import type { TypeId } from "../gir/type-id.js";
+import type { CArrayType, TypeId } from "../gir/type-id.js";
+import type { EntityType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
-import { PRIMITIVE_SIZE } from "../gir/primitives.js";
+import { PRIMITIVE_SIZE, type PrimitiveCategory } from "../gir/primitives.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
 import { cTypePointerDepth, underlyingType } from "./type-shape.js";
 
@@ -10,6 +11,37 @@ type Atom = { kind: string; size: number; offset: number };
 type Layout = { atoms: Atom[]; size: number };
 
 const integerKind = (size: number): string => (size === 8 ? "biguint64" : `uint${String(size * 8)}`);
+const atomLayout = (kind: string, size: number): Layout => ({ atoms: [{ kind, size, offset: 0 }], size });
+
+const placeAtoms = ({ atoms }: Layout, offset: number): Atom[] =>
+    atoms.map((atom) => ({ ...atom, offset: atom.offset + offset }));
+
+const isSameLayout = (layout: Layout, other: Layout): boolean =>
+    layout.size === other.size &&
+    layout.atoms.length === other.atoms.length &&
+    layout.atoms.every((atom, index) => {
+        const counterpart = other.atoms[index];
+
+        return counterpart?.kind === atom.kind && counterpart.size === atom.size && counterpart.offset === atom.offset;
+    });
+
+const unionLayout = (members: Layout[], atoms: Atom[], size: number): Layout | undefined => {
+    const [first] = members;
+
+    if (first === undefined || atoms.length === 0 || size > 8) {
+        return undefined;
+    }
+
+    if (members.every((member) => isSameLayout(member, first))) {
+        return first;
+    }
+
+    const isFloatOnly = atoms.every((atom) => atom.kind.startsWith("float"));
+
+    return isFloatOnly || Math.max(...atoms.map((atom) => atom.size)) !== size
+        ? undefined
+        : atomLayout(integerKind(size), size);
+};
 
 const fieldsLayout = (
     context: ModuleContext,
@@ -32,46 +64,55 @@ const fieldsLayout = (
         }
 
         members.push(layout);
-        atoms.push(...layout.atoms.map((atom) => ({ ...atom, offset: atom.offset + slot.byteOffset })));
+        atoms.push(...placeAtoms(layout, slot.byteOffset));
     }
 
-    if (union) {
-        if (atoms.length === 0 || size > 8) {
-            return undefined;
-        }
+    return union ? unionLayout(members, atoms, size) : { atoms, size };
+};
 
-        const first = members[0];
+const primitiveLayout = (category: PrimitiveCategory): Layout | undefined => {
+    const size = PRIMITIVE_SIZE[category];
 
-        if (first === undefined) {
-            return undefined;
-        }
-
-        if (
-            members.every(
-                (member) =>
-                    member.size === first.size &&
-                    member.atoms.length === first.atoms.length &&
-                    member.atoms.every((atom, index) => {
-                        const other = first.atoms[index];
-
-                        return other?.kind === atom.kind && other.size === atom.size && other.offset === atom.offset;
-                    }),
-            )
-        ) {
-            return first;
-        }
-
-        if (
-            atoms.every((atom) => atom.kind.startsWith("float")) ||
-            Math.max(...atoms.map((atom) => atom.size)) !== size
-        ) {
-            return undefined;
-        }
-
-        return { atoms: [{ kind: integerKind(size), size, offset: 0 }], size };
+    if (size === 0) {
+        return undefined;
     }
 
-    return { atoms, size };
+    return atomLayout(category === "float32" || category === "float64" ? category : integerKind(size), size);
+};
+
+const fixedArrayLayout = (context: ModuleContext, type: CArrayType, seen: Set<string>): Layout | undefined => {
+    if (type.fixedSize === undefined) {
+        return undefined;
+    }
+
+    const item = typeLayout(context, type.element, type.elementCType, seen);
+
+    if (item === undefined) {
+        return undefined;
+    }
+
+    return {
+        atoms: Array.from({ length: type.fixedSize }, (_, index) => placeAtoms(item, index * item.size)).flat(),
+        size: item.size * type.fixedSize,
+    };
+};
+
+const recordLayout = (
+    context: ModuleContext,
+    { namespace, value }: Extract<EntityType, { kind: "record" }>,
+    seen: Set<string>,
+): Layout | undefined => {
+    const key = `${namespace.name}.${value.name}`;
+
+    if (seen.has(key) || value.opaque || value.disguised || value.fields.length === 0) {
+        return undefined;
+    }
+
+    seen.add(key);
+    const layout = fieldsLayout(context, value.fields, value.isUnion, seen);
+    seen.delete(key);
+
+    return layout;
 };
 
 function typeLayout(
@@ -81,57 +122,35 @@ function typeLayout(
     seen: Set<string>,
 ): Layout | undefined {
     if (cTypePointerDepth(cType) > 0) {
-        return { atoms: [{ kind: "buffer", size: 8, offset: 0 }], size: 8 };
+        return atomLayout("buffer", 8);
     }
 
     const type = underlyingType(context.library, ref);
 
-    if (type?.kind === "primitive") {
-        const size = PRIMITIVE_SIZE[type.category];
-
-        if (size === 0) {
+    switch (type?.kind) {
+        case "primitive": {
+            return primitiveLayout(type.category);
+        }
+        case "enum": {
+            return atomLayout("int32", 4);
+        }
+        case "carray": {
+            return fixedArrayLayout(context, type, seen);
+        }
+        case "record": {
+            return recordLayout(context, type, seen);
+        }
+        case undefined:
+        case "alias":
+        case "callback":
+        case "class":
+        case "hashtable":
+        case "interface":
+        case "list":
+        case "varargs": {
             return undefined;
         }
-
-        const kind = type.category === "float32" || type.category === "float64" ? type.category : integerKind(size);
-
-        return { atoms: [{ kind, size, offset: 0 }], size };
     }
-
-    if (type?.kind === "enum") {
-        return { atoms: [{ kind: "int32", size: 4, offset: 0 }], size: 4 };
-    }
-
-    if (type?.kind === "carray" && type.fixedSize !== undefined) {
-        const item = typeLayout(context, type.element, type.elementCType, seen);
-
-        if (item === undefined) {
-            return undefined;
-        }
-
-        return {
-            atoms: Array.from({ length: type.fixedSize }, (_, index) =>
-                item.atoms.map((atom) => ({ ...atom, offset: atom.offset + index * item.size })),
-            ).flat(),
-            size: item.size * type.fixedSize,
-        };
-    }
-
-    if (type?.kind !== "record") {
-        return undefined;
-    }
-
-    const key = `${type.namespace.name}.${type.value.name}`;
-
-    if (seen.has(key) || type.value.opaque || type.value.disguised || type.value.fields.length === 0) {
-        return undefined;
-    }
-
-    seen.add(key);
-    const layout = fieldsLayout(context, type.value.fields, type.value.isUnion, seen);
-    seen.delete(key);
-
-    return layout;
 }
 
 const recordValueAbi = (context: ModuleContext, record: GirRecord): string[] | undefined => {

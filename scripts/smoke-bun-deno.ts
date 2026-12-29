@@ -117,7 +117,7 @@ const checkAssets = async (runtime: Runtime, dir: string, what: string): Promise
     process.stdout.write(`${what}: GTK found the bundled application icon and font\n`);
 };
 
-const smoke = async (runtime: Runtime): Promise<void> => {
+const checkGlib = async (runtime: Runtime): Promise<void> => {
     const glib = start(runtime, glibCheck);
     await expectExit(glib, { code: 0, signal: null }, `${runtime.name} GLib check`);
 
@@ -126,27 +126,31 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     }
 
     process.stdout.write(`${runtime.name}: GLib sources dispatched, the check exited on its own\n`);
+};
 
-    if (runtime.name === "Bun") {
-        const arrays = start(runtime, arrayCheck);
-        await expectExit(arrays, { code: 0, signal: null }, "Bun array check");
+const checkBunArrays = async (runtime: Runtime): Promise<void> => {
+    const arrays = start(runtime, arrayCheck);
+    await expectExit(arrays, { code: 0, signal: null }, "Bun array check");
 
-        if (!arrays.output().includes(FAST_ARRAY)) {
-            throw new Error(`Bun stored a new array slowly once wrappers could be collected:\n${arrays.output()}`);
-        }
-
-        process.stdout.write("Bun: arrays kept their fast storage once wrappers could be collected\n");
-    } else {
-        const lastHolder = start(runtime, resolve(lastHolderDir, "bundle.mjs"), "ignored");
-        await expectExit(lastHolder, { code: 0, signal: null }, "Deno last holder check");
-
-        if (!lastHolder.output().endsWith(CONNECTIONS_CLOSED)) {
-            throw new Error(`Deno kept the connections nothing holds open:\n${lastHolder.output()}`);
-        }
-
-        process.stdout.write("Deno: the connections nothing held closed while the program was idle\n");
+    if (!arrays.output().includes(FAST_ARRAY)) {
+        throw new Error(`Bun stored a new array slowly once wrappers could be collected:\n${arrays.output()}`);
     }
 
+    process.stdout.write("Bun: arrays kept their fast storage once wrappers could be collected\n");
+};
+
+const checkDenoLastHolder = async (runtime: Runtime): Promise<void> => {
+    const lastHolder = start(runtime, resolve(lastHolderDir, "bundle.mjs"), "ignored");
+    await expectExit(lastHolder, { code: 0, signal: null }, "Deno last holder check");
+
+    if (!lastHolder.output().endsWith(CONNECTIONS_CLOSED)) {
+        throw new Error(`Deno kept the connections nothing holds open:\n${lastHolder.output()}`);
+    }
+
+    process.stdout.write("Deno: the connections nothing held closed while the program was idle\n");
+};
+
+const checkAppExits = async (runtime: Runtime): Promise<void> => {
     const closed = start(runtime, bundle);
     onWindow(await waitForWindow(closed, `${runtime.name} app`), "kill");
     await expectExit(closed, { code: 0, signal: null }, `${runtime.name} app`);
@@ -156,11 +160,17 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     terminated.child.kill("SIGTERM");
     await expectExit(terminated, { code: null, signal: "SIGTERM" }, `${runtime.name} app`);
     process.stdout.write(`${runtime.name}: the app ended on SIGTERM\n`);
+};
+
+const checkUntouchedApp = async (runtime: Runtime): Promise<void> => {
     const untouched = start(runtime, resolve(untouchedDir, "bundle.mjs"));
     const untouchedApp = `${runtime.name} app built with ${UNTOUCHED_FLAG}`;
     onWindow(await waitForWindow(untouched, untouchedApp), "kill");
     await expectExit(untouched, { code: 0, signal: null }, untouchedApp);
     process.stdout.write(`${untouchedApp}: it opened its window and exited with status 0 once it closed\n`);
+};
+
+const checkGlitterApp = async (runtime: Runtime): Promise<void> => {
     const glitter = start(runtime, resolve(glitterDir, "bundle.mjs"));
     const glitterApp = `${runtime.name} app built with Glitter`;
     const glitterPid = await waitForWindow(glitter, glitterApp);
@@ -173,8 +183,9 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     }
 
     process.stdout.write(`${glitterApp}: it opened its window on the GTK and libadwaita beside its bundle\n`);
-    await checkAssets(runtime, assetCheckDir, `${runtime.name} asset check`);
-    await checkAssets(runtime, untouchedAssetCheckDir, `${runtime.name} asset check built with ${UNTOUCHED_FLAG}`);
+};
+
+const checkFork = async (runtime: Runtime): Promise<void> => {
     const forked = start(runtime, resolve(forkCheckDir, "bundle.mjs"));
     await expectExit(forked, { code: 0, signal: null }, `${runtime.name} fork check`);
 
@@ -183,6 +194,9 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     }
 
     process.stdout.write(`${runtime.name}: a bundled child process imported GTKX and replied\n`);
+};
+
+const checkRelaunch = async (runtime: Runtime): Promise<void> => {
     const relaunched = start(runtime, resolve(relaunchCheckDir, "bundle.mjs"));
     await expectExit(relaunched, { code: 0, signal: null }, `${runtime.name} relaunch check`);
 
@@ -191,6 +205,18 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     }
 
     process.stdout.write(`${runtime.name}: an app that relaunched opened its window again\n`);
+};
+
+const smoke = async (runtime: Runtime): Promise<void> => {
+    await checkGlib(runtime);
+    await (runtime.name === "Bun" ? checkBunArrays(runtime) : checkDenoLastHolder(runtime));
+    await checkAppExits(runtime);
+    await checkUntouchedApp(runtime);
+    await checkGlitterApp(runtime);
+    await checkAssets(runtime, assetCheckDir, `${runtime.name} asset check`);
+    await checkAssets(runtime, untouchedAssetCheckDir, `${runtime.name} asset check built with ${UNTOUCHED_FLAG}`);
+    await checkFork(runtime);
+    await checkRelaunch(runtime);
 };
 
 const build = (args: string[], what: string): void => {

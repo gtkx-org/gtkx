@@ -16,13 +16,16 @@ const APPLICATION_SOURCE_DEPENDENCIES: readonly string[] = ["@gtkx/i18n", "@gtkx
 
 const isLinkedSource = (directory: string): boolean => !directory.split(sep).includes("node_modules");
 
+const thirdPartyDirectory = (dependent: string, name: string): string | null =>
+    isGtkxPackage(name) ? null : installedDirectory(dependent, name);
+
 const linkedSourcePackages = (root: string): string[] => {
     const project = realpathSync(root);
     const sources: Set<string> = new Set([project]);
 
     const visit = (directory: string, manifest: Manifest, fields: readonly DependencyField[]): void => {
         for (const name of dependencyNames(manifest, fields)) {
-            const linked = isGtkxPackage(name) ? null : installedDirectory(directory, name);
+            const linked = thirdPartyDirectory(directory, name);
 
             if (linked !== null && isLinkedSource(linked) && !sources.has(linked)) {
                 sources.add(linked);
@@ -50,27 +53,19 @@ const libraryPackages = (root: string): string[] => {
     const project = realpathSync(root);
     const found: Set<string> = new Set([project]);
 
-    let level: [string, readonly DependencyField[]][] = existsSync(manifestPath(project))
+    const pending: [string, readonly DependencyField[]][] = existsSync(manifestPath(project))
         ? [[project, PROJECT_FIELDS]]
         : [];
 
-    while (level.length > 0) {
-        const next: [string, readonly DependencyField[]][] = [];
+    for (const [directory, fields] of pending) {
+        for (const name of dependencyNames(readManifest(directory), fields)) {
+            const library = thirdPartyDirectory(directory, name);
 
-        for (const [directory, fields] of level) {
-            const manifest = readManifest(directory);
-
-            for (const name of dependencyNames(manifest, fields)) {
-                const library = isGtkxPackage(name) ? null : installedDirectory(directory, name);
-
-                if (library !== null && !found.has(library) && usesApplicationSources(readManifest(library))) {
-                    found.add(library);
-                    next.push([library, PACKAGE_FIELDS]);
-                }
+            if (library !== null && !found.has(library) && usesApplicationSources(readManifest(library))) {
+                found.add(library);
+                pending.push([library, PACKAGE_FIELDS]);
             }
         }
-
-        level = next;
     }
 
     found.delete(project);

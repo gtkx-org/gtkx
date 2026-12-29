@@ -1,6 +1,7 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import { kebabCase } from "@gtkx/utils";
 import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
@@ -39,7 +40,7 @@ const createControlledComponent = <P extends GObject.Object, V>(
                 ? undefined
                 : (appHandlerNameFor(nativeProps[dismissedThrough]) ?? dismissedThrough);
 
-        const notify = useControlledValue(ref, value, prop, operations, handlerName);
+        const notify = useControlledValue(ref, { prop, value, handlerName }, operations);
 
         const context = useMemo(
             () =>
@@ -237,68 +238,49 @@ const createToggleGroupComponent = (Component: NamedComponent<Props>): NamedComp
 const createOpenStateComponent = <P extends GObject.Object>(
     Component: NamedComponent<Props>,
     prop: string,
-    property: string,
-    read: (object: P) => boolean,
-    write: (object: P, value: boolean) => void,
-    options: Pick<ControlledValue<P, boolean>, "canApply" | "observe"> = {},
+    operations: Omit<ControlledValue<P, boolean>, "signal">,
 ): NamedComponent<object> =>
     createControlledComponent<P, boolean>(Component, prop, {
-        signal: `notify::${property}`,
-        read,
-        write,
-        ...options,
+        signal: `notify::${kebabCase(prop)}`,
+        ...operations,
         ...(process.env.NODE_ENV === "production"
             ? {}
             : { dismissedThrough: `onNotify${prop.charAt(0).toUpperCase()}${prop.slice(1)}` }),
     });
 
 const createOverlaySplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
-    createOpenStateComponent<Adw.OverlaySplitView>(
-        Component,
-        "showSidebar",
-        "show-sidebar",
-        (view) => view.getShowSidebar(),
-        (view, show) => {
+    createOpenStateComponent<Adw.OverlaySplitView>(Component, "showSidebar", {
+        read: (view) => view.getShowSidebar(),
+        write: (view, show) => {
             view.setShowSidebar(show);
         },
-    );
+    });
 
 const createNavigationSplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
-    createOpenStateComponent<Adw.NavigationSplitView>(
-        Component,
-        "showContent",
-        "show-content",
-        (view) => view.getShowContent(),
-        (view, show) => {
+    createOpenStateComponent<Adw.NavigationSplitView>(Component, "showContent", {
+        read: (view) => view.getShowContent(),
+        write: (view, show) => {
             view.setShowContent(show);
         },
-    );
+    });
 
 const createTabOverviewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
-    createOpenStateComponent<Adw.TabOverview>(
-        Component,
-        "open",
-        "open",
-        (overview) => overview.getOpen(),
-        (overview, open) => {
+    createOpenStateComponent<Adw.TabOverview>(Component, "open", {
+        read: (overview) => overview.getOpen(),
+        write: (overview, open) => {
             overview.setOpen(open);
         },
-        {
-            canApply: (overview) => (overview.getView()?.getNPages() ?? 0) > 0,
-            observe: (overview) => overview.getView()?.getPages() ?? null,
-        },
-    );
+        canApply: (overview) => (overview.getView()?.getNPages() ?? 0) > 0,
+        observe: (overview) => overview.getView()?.getPages() ?? null,
+    });
 
 const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
-    createOpenStateComponent<Gtk.SearchBar>(
-        Component,
-        "searchModeEnabled",
-        "search-mode-enabled",
-        (bar) => bar.getSearchMode(),
-        (bar, enabled) => {
+    createOpenStateComponent<Gtk.SearchBar>(Component, "searchModeEnabled", {
+        read: (bar) => bar.getSearchMode(),
+        write: (bar, enabled) => {
             bar.setSearchMode(enabled);
         },
-    );
+    });
 
 const isSheetClosing = (props: Props): boolean => props.open === undefined || typeof props.onNotifyOpen === "function";
 
@@ -326,15 +308,12 @@ const useSheetCloseWarnings = (props: Props): Props => {
 };
 
 const createBottomSheetComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
-    const ControlledSheet = createOpenStateComponent<Adw.BottomSheet>(
-        Component,
-        "open",
-        "open",
-        (sheet) => sheet.getOpen(),
-        (sheet, open) => {
+    const ControlledSheet = createOpenStateComponent<Adw.BottomSheet>(Component, "open", {
+        read: (sheet) => sheet.getOpen(),
+        write: (sheet, open) => {
             sheet.setOpen(open);
         },
-    );
+    });
 
     const useSheetProps = process.env.NODE_ENV === "production" ? useSheetCloseRequests : useSheetCloseWarnings;
     const BottomSheet = (props: object): ReactNode => ControlledSheet(useSheetProps({ ...props }));

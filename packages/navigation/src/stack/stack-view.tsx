@@ -39,6 +39,22 @@ type StackPageProps = {
     onHidden: (key: string) => void;
 };
 
+type StackSyncOptions = {
+    viewRef: ViewRef;
+    state: StackNavigationState<ParamListBase>;
+    options: RefObject<OptionsByKey>;
+    offset: number;
+    syncRequest: number;
+};
+
+type PoppedHandlerOptions = {
+    viewRef: ViewRef;
+    navigation: StackNavigationHelpers;
+    descriptors: StackDescriptorMap;
+    offset: number;
+    requestSync: () => void;
+};
+
 type TransitionEvent = keyof StackNavigationEventMap;
 
 const previousDescriptor = (
@@ -53,13 +69,7 @@ const previousDescriptor = (
     return previousKey === undefined ? undefined : descriptors[previousKey];
 };
 
-const useStackSync = (
-    viewRef: ViewRef,
-    state: StackNavigationState<ParamListBase>,
-    options: RefObject<OptionsByKey>,
-    offset: number,
-    syncRequest: number,
-): void => {
+const useStackSync = ({ viewRef, state, options, offset, syncRequest }: StackSyncOptions): void => {
     const isInitialRef = useRef(true);
 
     useEffect(() => {
@@ -75,13 +85,13 @@ const useStackSync = (
     }, [viewRef, state, options, offset, syncRequest]);
 };
 
-const usePoppedHandler = (
-    viewRef: ViewRef,
-    navigation: StackNavigationHelpers,
-    descriptors: StackDescriptorMap,
-    offset: number,
-    requestSync: () => void,
-): (() => void) => {
+const usePoppedHandler = ({
+    viewRef,
+    navigation,
+    descriptors,
+    offset,
+    requestSync,
+}: PoppedHandlerOptions): (() => void) => {
     const navigationRef = useLatestRef(navigation);
     const descriptorsRef = useLatestRef(descriptors);
     const isScheduledRef = useRef(false);
@@ -163,8 +173,8 @@ const StackView = (props: StackViewProps): ReactNode => {
     const { pages, release } = useStackPages(pageState, descriptors, describe, offset);
     const options = useLatestRef<OptionsByKey>(Object.fromEntries(pages.map((page) => [page.route.key, page.options])));
     const [syncRequest, requestSync] = useReducer((count: number) => count + 1, 0);
-    const onPopped = usePoppedHandler(viewRef, navigation, descriptors, offset, requestSync);
-    useStackSync(viewRef, pageState, options, offset, syncRequest);
+    const onPopped = usePoppedHandler({ viewRef, navigation, descriptors, offset, requestSync });
+    useStackSync({ viewRef, state: pageState, options, offset, syncRequest });
 
     return (
         <>

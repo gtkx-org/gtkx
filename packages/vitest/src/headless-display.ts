@@ -61,11 +61,6 @@ type WaitForSocketsOptions = {
     timeout?: number;
 };
 
-type DisplaySockets = {
-    compositorMonitor: ChildMonitor;
-    busMonitor: ChildMonitor;
-};
-
 type CapturedStderr = {
     chunks: string[];
     logPath: string;
@@ -180,6 +175,12 @@ const resolveHeadlessExecutables = (): HeadlessExecutables => {
     }
 
     return { bus, compositor };
+};
+
+const compositorEnv = (runtimeDir: string): Record<string, string> => {
+    const ipcSocketPath = join(runtimeDir, COMPOSITOR_IPC_SOCKET);
+
+    return { ...COMPOSITOR_ENV, SWAYSOCK: ipcSocketPath, I3SOCK: ipcSocketPath };
 };
 
 const startCompositor = (executable: string, runtimeDir: string, options: HeadlessOptions): ChildProcess => {
@@ -396,9 +397,6 @@ const watchCompositorExit = (child: ChildProcess, captured: CapturedStderr): (()
     return () => child.removeListener("exit", report);
 };
 
-const waitForDisplaySockets = ({ compositorMonitor, busMonitor }: DisplaySockets): Promise<void> =>
-    waitForSockets({ monitors: [busMonitor, compositorMonitor] });
-
 const pause = (duration: number): Promise<void> =>
     new Promise((resolve) => {
         setTimeout(resolve, duration);
@@ -472,6 +470,14 @@ const waitUntilConnectable = async (monitor: ChildMonitor): Promise<void> => {
     }
 };
 
+const waitUntilAvailable = async (monitors: ChildMonitor[]): Promise<void> => {
+    await waitForSockets({ monitors });
+
+    for (const monitor of monitors) {
+        await waitUntilConnectable(monitor);
+    }
+};
+
 const killSpawned = (children: ChildProcess[]): void => {
     for (const child of children) {
         child.kill("SIGTERM");
@@ -541,6 +547,32 @@ const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
     }
 };
 
+const recordHelper = ({ cleanupDirectory, owner, helpers }: HeadlessRuntime, child: ChildProcess): void => {
+    const identity = child.pid === undefined ? undefined : readProcessIdentity(child.pid);
+
+    if (identity === undefined) {
+        return;
+    }
+
+    helpers.push(identity);
+    const runtimeDir = cleanupDirectory.path;
+    const pending = join(runtimeDir, `${HEADLESS_RUNTIME_MARKER}.tmp`);
+    writeFileSync(pending, createHeadlessRuntimeMarker(runtimeDir, owner, helpers), { mode: 0o600 });
+    renameSync(pending, join(runtimeDir, HEADLESS_RUNTIME_MARKER));
+};
+
+const startSessionBus = (
+    executable: string,
+    runtimeDir: string,
+    recordChild: (child: ChildProcess) => void,
+): ChildMonitor => {
+    const socketPath = join(runtimeDir, "bus");
+    const child = startBus(executable, runtimeDir, socketPath);
+    recordChild(child);
+
+    return monitorChild(child, "D-Bus session bus", socketPath);
+};
+
 const startHeadlessDisplay = async (
     options: HeadlessOptions,
     runtimeRoot: string = headlessRuntimeRoot(),
@@ -556,49 +588,25 @@ const startHeadlessDisplay = async (
     const recordChild = (child: ChildProcess): void => {
         spawned.push(child);
         child.unref();
-        const identity = child.pid === undefined ? undefined : readProcessIdentity(child.pid);
-
-        if (identity === undefined) {
-            return;
-        }
-
-        runtime.helpers.push(identity);
-        const pending = join(runtimeDir, `${HEADLESS_RUNTIME_MARKER}.tmp`);
-
-        writeFileSync(pending, createHeadlessRuntimeMarker(runtimeDir, runtime.owner, runtime.helpers), {
-            mode: 0o600,
-        });
-
-        renameSync(pending, join(runtimeDir, HEADLESS_RUNTIME_MARKER));
+        recordHelper(runtime, child);
     };
 
     try {
         applyEnv(env, STATIC_HEADLESS_ENV);
         applyEnv(env, { XDG_RUNTIME_DIR: runtimeDir, DISPLAY: undefined });
-        const busSocketPath = join(runtimeDir, "bus");
-        const busChild = startBus(executables.bus, runtimeDir, busSocketPath);
-        recordChild(busChild);
-        const busMonitor = monitorChild(busChild, "D-Bus session bus", busSocketPath);
+        const busMonitor = startSessionBus(executables.bus, runtimeDir, recordChild);
         monitorStops.push(busMonitor.stop);
-        applyEnv(env, { DBUS_SESSION_BUS_ADDRESS: `unix:path=${busSocketPath}` });
-        applyEnv(env, COMPOSITOR_ENV);
-        const ipcSocketPath = join(runtimeDir, COMPOSITOR_IPC_SOCKET);
-        applyEnv(env, { SWAYSOCK: ipcSocketPath, I3SOCK: ipcSocketPath });
+        const busAddress = `unix:path=${busMonitor.path}`;
+        applyEnv(env, { DBUS_SESSION_BUS_ADDRESS: busAddress });
+        applyEnv(env, compositorEnv(runtimeDir));
         const compositor = startCompositor(executables.compositor, runtimeDir, options);
         recordChild(compositor);
-        const compositorSocketPath = join(runtimeDir, COMPOSITOR_SOCKET);
-        const compositorMonitor = monitorChild(compositor, "Compositor", compositorSocketPath);
+        const compositorMonitor = monitorChild(compositor, "Compositor", join(runtimeDir, COMPOSITOR_SOCKET));
         monitorStops.push(compositorMonitor.stop);
         applyEnv(env, { WAYLAND_DISPLAY: COMPOSITOR_SOCKET });
-        await waitForDisplaySockets({ compositorMonitor, busMonitor });
-        await waitUntilConnectable(busMonitor);
-        await waitUntilConnectable(compositorMonitor);
-        const stopVirtualSeat = await startVirtualSeat(compositorSocketPath, () => exitFailure(compositorMonitor));
-
-        const stopNotifications = await startNotificationService(`unix:path=${busSocketPath}`, () =>
-            exitFailure(busMonitor),
-        );
-
+        await waitUntilAvailable([busMonitor, compositorMonitor]);
+        const stopVirtualSeat = await startVirtualSeat(compositorMonitor.path, () => exitFailure(compositorMonitor));
+        const stopNotifications = await startNotificationService(busAddress, () => exitFailure(busMonitor));
         runCleanups(monitorStops);
         const capturedStderr = captureCompositorStderr(compositor, join(runtimeDir, "compositor.stderr.log"));
         const stopExitWatch = watchCompositorExit(compositor, capturedStderr);

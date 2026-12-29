@@ -117,6 +117,21 @@ const extractCatalogs = (chapter: string, domain: string): string => {
     return join(projectDir, "po");
 };
 
+const checkCatalog = (chapter: string, catalog: string, extractedDir: string): void => {
+    const snapshot = join(snapshotsDir, chapter, "po", catalog);
+    const extracted = readFileSync(join(extractedDir, catalog), "utf8");
+
+    if (withoutCreationDate(extracted) === withoutCreationDate(readFileSync(snapshot, "utf8"))) {
+        return;
+    }
+
+    if (isWrite) {
+        writeFileSync(snapshot, extracted);
+    } else {
+        problems.push(`figures/tutorial/${chapter}/po/${catalog} differs from what extraction produces`);
+    }
+};
+
 const checkCatalogs = (): void => {
     for (const chapter of chapters) {
         const poDir = join(snapshotsDir, chapter, "po");
@@ -135,17 +150,7 @@ const checkCatalogs = (): void => {
         const extractedDir = extractCatalogs(chapter, basename(template, ".pot"));
 
         for (const catalog of catalogs) {
-            const extracted = readFileSync(join(extractedDir, catalog), "utf8");
-
-            if (withoutCreationDate(extracted) === withoutCreationDate(readFileSync(join(poDir, catalog), "utf8"))) {
-                continue;
-            }
-
-            if (isWrite) {
-                writeFileSync(join(poDir, catalog), extracted);
-            } else {
-                problems.push(`figures/tutorial/${chapter}/po/${catalog} differs from what extraction produces`);
-            }
+            checkCatalog(chapter, catalog, extractedDir);
         }
     }
 };

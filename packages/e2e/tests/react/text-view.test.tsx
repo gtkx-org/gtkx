@@ -1829,10 +1829,22 @@ describe("render - TextBuffer tag ranges", () => {
     });
 
     it.each([
-        ["two texts", ["a\ud83d", "\ude42b"], "cd", "a🙂bcde", "...cd."],
-        ["the text before the tag and the text in it", ["a\ud83d"], "\ude42cd", "a🙂cde", "..cd."],
-        ["two texts with an empty one between them", ["a\ud83d", "", "\ude42b"], "cd", "a🙂bcde", "...cd."],
-    ])("keeps a tag on its text when an emoji is split between %s", async (_, before, tagged, text, expected) => {
+        { split: "two texts", before: ["a\ud83d", "\ude42b"], tagged: "cd", text: "a🙂bcde", expected: "...cd." },
+        {
+            split: "the text before the tag and the text in it",
+            before: ["a\ud83d"],
+            tagged: "\ude42cd",
+            text: "a🙂cde",
+            expected: "..cd.",
+        },
+        {
+            split: "two texts with an empty one between them",
+            before: ["a\ud83d", "", "\ude42b"],
+            tagged: "cd",
+            text: "a🙂bcde",
+            expected: "...cd.",
+        },
+    ])("keeps a tag on its text when an emoji is split between $split", async ({ before, tagged, text, expected }) => {
         const { buffer, rerender } = await renderTextBuffer(before, (texts: string[]) => (
             <>
                 {...texts}

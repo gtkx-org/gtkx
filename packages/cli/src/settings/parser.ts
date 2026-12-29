@@ -311,4 +311,11 @@ const createSchemaResolver = (files: RawSchemaFile[]): ((file: RawSchemaFile) =>
     });
 };
 
-export { parseSchemaFile, createSchemaResolver, type ParsedSchema, type ParsedSchemaFile, type RawSchemaFile };
+export {
+    parseSchemaFile,
+    createSchemaResolver,
+    type ParsedSchema,
+    type ParsedSchemaFile,
+    type RawSchema,
+    type RawSchemaFile,
+};

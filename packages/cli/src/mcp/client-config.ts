@@ -17,12 +17,16 @@ type ClientResult =
     | { kind: "manual"; path: string; snippet: string }
     | { kind: "unreadable"; path: string; key: string; snippet: string; reason: string };
 
+type TableHeader = { path: string; isArray: boolean };
+type CodexLine = { index: number; line: string; table: string; header: TableHeader | undefined };
+
 const SERVER_NAME = "gtkx";
 const JSON_INDENT = "    ";
 const COMMAND = "npx";
 const ARGS = ["--no", "gtkx", "mcp"];
 const CODEX_PATH = join(".codex", "config.toml");
 const SERVER_PATH = `mcp_servers.${SERVER_NAME}`;
+const STRING_OR_COMMENT = /"(?:\\.|[^"\\])*"|'[^']*'|#.*/gs;
 
 const CODEX_SNIPPET = [
     `[mcp_servers.${SERVER_NAME}]`,
@@ -122,7 +126,7 @@ const unquoteKey = (key: string): string =>
         .map((part) => part.trim().replace(/^(["'])(.*)\1$/, "$2"))
         .join(".");
 
-const tableHeader = (line: string): { path: string; isArray: boolean } | undefined => {
+const tableHeader = (line: string): TableHeader | undefined => {
     const match = /^\s*\[(\[?)([^\]]*)\]/.exec(line);
 
     return match === null ? undefined : { path: unquoteKey(match[2] ?? ""), isArray: match[1] === "[" };
@@ -134,6 +138,8 @@ const keyPath = (line: string): string | undefined => {
     return match === null ? undefined : unquoteKey(match[1] ?? "");
 };
 
+const countMatches = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+
 const isSingleLineValue = (line: string): boolean => {
     const value = line.slice(line.indexOf("=") + 1);
 
@@ -141,30 +147,10 @@ const isSingleLineValue = (line: string): boolean => {
         return false;
     }
 
-    let quote: string | undefined;
-    let depth = 0;
+    const code = value.replaceAll(STRING_OR_COMMENT, "");
+    const hasOpenQuote = /["']/.test(code);
 
-    for (let index = 0; index < value.length; index++) {
-        const char = value[index];
-
-        if (quote !== undefined) {
-            if (char === "\\" && quote === '"') {
-                index++;
-            } else if (char === quote) {
-                quote = undefined;
-            }
-        } else if (char === '"' || char === "'") {
-            quote = char;
-        } else if (char === "#") {
-            break;
-        } else if (char === "[" || char === "{") {
-            depth++;
-        } else if (char === "]" || char === "}") {
-            depth--;
-        }
-    }
-
-    return quote === undefined && depth === 0;
+    return !hasOpenQuote && countMatches(code, /[[{]/g) === countMatches(code, /[\]}]/g);
 };
 
 const isBlankOrComment = (line: string): boolean => /^\s*(#.*)?$/.test(line);
@@ -172,58 +158,66 @@ const isBlankOrComment = (line: string): boolean => /^\s*(#.*)?$/.test(line);
 const opensMultilineString = (line: string): string | undefined =>
     [`"""`, `'''`].find((delimiter) => line.split(delimiter).length % 2 === 0);
 
-const findCodexServer = (lines: string[]): "absent" | "unsafe" | { start: number; end: number } => {
+const readableLines = (lines: string[]): CodexLine[] => {
+    const readable: CodexLine[] = [];
     let table = "";
     let fence: string | undefined;
-    let range: { start: number; end: number } | undefined;
 
     for (const [index, line] of lines.entries()) {
         if (fence !== undefined) {
-            if (line.split(fence).length % 2 === 0) {
-                fence = undefined;
-            }
-
+            fence = line.split(fence).length % 2 === 0 ? undefined : fence;
             continue;
         }
 
         const header = tableHeader(line);
-
-        if (header !== undefined) {
-            table = header.path;
-
-            if (table === SERVER_PATH && !header.isArray && range === undefined) {
-                range = { start: index, end: index };
-            } else if (table === SERVER_PATH || table.startsWith(`${SERVER_PATH}.`)) {
-                return "unsafe";
-            }
-
-            continue;
-        }
-
-        const key = keyPath(line);
-
-        if (table === SERVER_PATH) {
-            if (key === undefined ? !isBlankOrComment(line) : !isSingleLineValue(line)) {
-                return "unsafe";
-            }
-
-            if (key !== undefined && range !== undefined) {
-                range.end = index;
-            }
-
-            continue;
-        }
-
-        const path = key === undefined || table === "" ? key : `${table}.${key}`;
-
-        if (path === "mcp_servers" || path === SERVER_PATH || path?.startsWith(`${SERVER_PATH}.`)) {
-            return "unsafe";
-        }
-
-        fence = opensMultilineString(line);
+        table = header?.path ?? table;
+        fence = header === undefined && table !== SERVER_PATH ? opensMultilineString(line) : undefined;
+        readable.push({ index, line, table, header });
     }
 
-    return range ?? "absent";
+    return readable;
+};
+
+const isServerSubTable = (path: string): boolean => path.startsWith(`${SERVER_PATH}.`);
+
+const isUnsafeLine = ({ line, table, header }: CodexLine): boolean => {
+    if (header !== undefined) {
+        return isServerSubTable(table) || (table === SERVER_PATH && header.isArray);
+    }
+
+    const key = keyPath(line);
+
+    if (key === undefined) {
+        return table === SERVER_PATH && !isBlankOrComment(line);
+    }
+
+    if (table === SERVER_PATH) {
+        return !isSingleLineValue(line);
+    }
+
+    const path = table === "" ? key : `${table}.${key}`;
+
+    return path === "mcp_servers" || path === SERVER_PATH || isServerSubTable(path);
+};
+
+const findCodexServer = (lines: string[]): "absent" | "unsafe" | { start: number; end: number } => {
+    const readable = readableLines(lines);
+    const server = readable.filter(({ table }) => table === SERVER_PATH);
+    const headers = server.filter(({ header }) => header !== undefined);
+
+    if (headers.length > 1 || readable.some(isUnsafeLine)) {
+        return "unsafe";
+    }
+
+    const [header] = headers;
+
+    if (header === undefined) {
+        return "absent";
+    }
+
+    const lastEntry = server.findLast(({ line }) => keyPath(line) !== undefined);
+
+    return { start: header.index, end: lastEntry?.index ?? header.index };
 };
 
 const writeCodexConfig = (root: string): ClientResult => {

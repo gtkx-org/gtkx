@@ -108,18 +108,12 @@ const canImport = (fromNodeModules: string, targetNodeModules: string): boolean 
 const storeOptions = (
     nodeModules: string,
     name: string,
-    version: string,
-    owner: string,
-    dependencies: Record<string, string>,
-): StoreOptions => {
-    return {
-        storeDir: join(nodeModules, STORE_DIR, name),
-        linkDir: join(nodeModules, SCOPE, name),
-        version,
-        owner,
-        dependencies,
-    };
-};
+    contents: Pick<StoreOptions, "version" | "owner" | "dependencies">,
+): StoreOptions => ({
+    storeDir: join(nodeModules, STORE_DIR, name),
+    linkDir: join(nodeModules, SCOPE, name),
+    ...contents,
+});
 
 const resolveRuntime = (projectRoot: string): ResolvedPackage => {
     const runtime = resolvePackage(projectRoot, "@gtkx/runtime");
@@ -300,8 +294,11 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
     checkSharedDependencies(owner, nodeModules, { ...giDependencies, ...jsxDependencies });
 
     return {
-        gi: storeOptions(nodeModules, "gi", runtime.version, owner, giDependencies),
-        jsx: react === null ? null : storeOptions(nodeModules, "jsx", react.version, owner, jsxDependencies),
+        gi: storeOptions(nodeModules, "gi", { version: runtime.version, owner, dependencies: giDependencies }),
+        jsx:
+            react === null
+                ? null
+                : storeOptions(nodeModules, "jsx", { version: react.version, owner, dependencies: jsxDependencies }),
     };
 };
 

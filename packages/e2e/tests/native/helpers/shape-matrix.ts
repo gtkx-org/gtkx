@@ -151,11 +151,9 @@ const parameter = (name: string, transfer: string, type: string, attributes = ""
 
 const callable = (
     element: string,
-    name: string,
-    identifier: string,
+    { name, identifier = name, attributes = "" }: { name: string; identifier?: string; attributes?: string },
     returnValue: string,
     parameters: string[],
-    attributes = "",
 ) =>
     `<${element} name="${name}" c:identifier="gtkx_shapes_${identifier}"${attributes}>
        ${returnValue}
@@ -163,15 +161,17 @@ const callable = (
      </${element}>`;
 
 const fn = (name: string, returnValue: string, parameters: string[] = [], attributes = "") =>
-    callable("function", name, name, returnValue, parameters, attributes);
+    callable("function", { name, attributes }, returnValue, parameters);
 
 const method = (owner: string, name: string, returnValue: string, type: string) =>
-    callable("method", name, `${owner}_${name}`, returnValue, [
+    callable("method", { name, identifier: `${owner}_${name}` }, returnValue, [
         `<instance-parameter name="self" transfer-ownership="none">${type}</instance-parameter>`,
     ]);
 
 const constructor = (owner: string, type: string) =>
-    callable("constructor", "new", `${owner}_new`, returns("full", type), [parameter("value", "none", uint)]);
+    callable("constructor", { name: "new", identifier: `${owner}_new` }, returns("full", type), [
+        parameter("value", "none", uint),
+    ]);
 
 const asyncPair = (name: string, parameters: string[], finishReturn: string, finishParameters: string[] = []) =>
     `${fn(`${name}_async`, returns("none", none), [
@@ -554,7 +554,7 @@ const jsResults = `
       .join("")}
   <class name="Emitter" c:type="GtkxShapesEmitter" parent="GObject.Object" glib:type-name="GtkxShapesEmitter"
     glib:get-type="gtkx_shapes_emitter_get_type" glib:type-struct="EmitterClass">
-    ${callable("constructor", "new", "emitter_new", returns("full", emitter), [])}
+    ${callable("constructor", { name: "new", identifier: "emitter_new" }, returns("full", emitter), [])}
     ${signal("out-value", returns("none", none), [parameter("value", "full", '<type name="guint" c:type="gpointer"/>', out)])}
     ${signal("fill-plain", returns("none", none), [parameter("plain", "none", plain, callerAllocated)])}
     ${signal("make-counted", returns("full", counted), [parameter("value", "none", uint)])}
@@ -811,7 +811,7 @@ const lentValues = `
       .join("")}
   <class name="Sender" c:type="GtkxShapesSender" parent="GObject.Object" glib:type-name="GtkxShapesSender"
     glib:get-type="gtkx_shapes_sender_get_type" glib:type-struct="SenderClass">
-    ${callable("constructor", "new", "sender_new", returns("full", sender), [])}
+    ${callable("constructor", { name: "new", identifier: "sender_new" }, returns("full", sender), [])}
     ${senderSignals.map(({ name, parameters }) => signal(name, returns("none", none), parameters)).join("")}
   </class>
   <record name="SenderClass" c:type="GtkxShapesSenderClass" glib:is-gtype-struct-for="Sender">
@@ -828,7 +828,7 @@ const lentValues = `
   <class name="Holder" c:type="GtkxShapesHolder" parent="GObject.Object" glib:type-name="GtkxShapesHolder"
     glib:get-type="gtkx_shapes_holder_get_type" glib:type-struct="HolderClass">
     <implements name="Gio.Initable"/>
-    ${callable("constructor", "new", "holder_new", returns("full", holder), [])}
+    ${callable("constructor", { name: "new", identifier: "holder_new" }, returns("full", holder), [])}
     <property name="labels" writable="1" transfer-ownership="full">${labelTable}</property>
     <property name="items" writable="1" transfer-ownership="none">${ptrArray(item)}</property>
     <property name="counteds" writable="1" transfer-ownership="none">${ptrArray(counted)}</property>
@@ -845,8 +845,8 @@ const floatingParameter = parameter("floating", "none", boolean);
 const fullParams = `
   <class name="Param" c:type="GtkxShapesParam" parent="GObject.ParamSpec" glib:type-name="GtkxShapesParam"
     glib:get-type="gtkx_shapes_param_get_type" glib:fundamental="1">
-    ${callable("constructor", "new", "param_new", returns("full", shapesParam), [valueParameter, floatingParameter])}
-    ${callable("method", "copy", "param_copy", returns("full", paramSpec), [
+    ${callable("constructor", { name: "new", identifier: "param_new" }, returns("full", shapesParam), [valueParameter, floatingParameter])}
+    ${callable("method", { name: "copy", identifier: "param_copy" }, returns("full", paramSpec), [
         `<instance-parameter name="self" transfer-ownership="none">${shapesParam}</instance-parameter>`,
         floatingParameter,
     ])}

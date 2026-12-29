@@ -53,186 +53,168 @@ const classOwner = (node: ts.ClassLikeDeclaration): string | undefined => {
     return undefined;
 };
 
+const functionSurface = (namespace: string, name: string): Surface => ({
+    owner: namespace,
+    name,
+    kind: "function",
+    isStatic: false,
+});
+
+const interfaceNames = (declaration: ts.SourceFile): Set<string> =>
+    new Set(
+        declaration.statements
+            .filter(ts.isVariableStatement)
+            .flatMap((statement) => statement.declarationList.declarations)
+            .flatMap(({ name, type }) =>
+                ts.isIdentifier(name) &&
+                type !== undefined &&
+                ts.isTypeReferenceNode(type) &&
+                ts.isIdentifier(type.typeName) &&
+                type.typeName.text === "InterfaceClass"
+                    ? [name.text]
+                    : [],
+            ),
+    );
+
+const functionNames = (statement: ts.Statement): string[] => {
+    if (!hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+        return [];
+    }
+
+    if (ts.isFunctionDeclaration(statement)) {
+        return statement.name === undefined ? [] : [statement.name.text];
+    }
+
+    return ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap(({ name, type }) =>
+              ts.isIdentifier(name) && type !== undefined && ts.isFunctionTypeNode(type) ? [name.text] : [],
+          )
+        : [];
+};
+
+const interfaceMemberKinds = (member: ts.TypeElement): string[] => {
+    if (ts.isMethodSignature(member)) {
+        return ["method"];
+    }
+
+    if (!ts.isPropertySignature(member)) {
+        return [];
+    }
+
+    return hasModifier(member, ts.SyntaxKind.ReadonlyKeyword) ? ["get"] : ["get", "set"];
+};
+
+const interfaceSurfaces = (statement: ts.InterfaceDeclaration): Surface[] =>
+    statement.members.flatMap((member) => {
+        const name = getName(member);
+
+        if (name === undefined || name.startsWith("__") || ["on", "connect", "emit"].includes(name)) {
+            return [];
+        }
+
+        return interfaceMemberKinds(member).map((kind) => ({
+            owner: statement.name.text,
+            name,
+            kind,
+            isStatic: false,
+        }));
+    });
+
+const memberSurfaces = (owner: string, member: ts.ClassElement): Surface[] => {
+    const name = ts.isConstructorDeclaration(member) ? "constructor" : getName(member);
+
+    return name === undefined || name.startsWith("__") || ts.isPropertyDeclaration(member)
+        ? []
+        : [{ owner, name, kind: getKind(member), isStatic: hasModifier(member, ts.SyntaxKind.StaticKeyword) }];
+};
+
+const classSurfaces = (statement: ts.ClassDeclaration): Surface[] => {
+    const owner = classOwner(statement);
+
+    if (owner === undefined) {
+        return [];
+    }
+
+    const isAbstract = hasModifier(statement, ts.SyntaxKind.AbstractKeyword);
+
+    return statement.members
+        .filter((member) => !(isAbstract && ts.isConstructorDeclaration(member)))
+        .flatMap((member) => memberSurfaces(owner, member));
+};
+
+const declaredSurfaces = (namespace: string, declaration: ts.SourceFile): Surface[] => {
+    const interfaces = interfaceNames(declaration);
+
+    return declaration.statements.flatMap((statement) => {
+        if (ts.isInterfaceDeclaration(statement)) {
+            return interfaces.has(statement.name.text) ? interfaceSurfaces(statement) : [];
+        }
+
+        return ts.isClassDeclaration(statement)
+            ? classSurfaces(statement)
+            : functionNames(statement).map((name) => functionSurface(namespace, name));
+    });
+};
+
+const assignedName = (fn: ts.ArrowFunction | ts.FunctionExpression): string | undefined =>
+    ts.isVariableDeclaration(fn.parent) ? getName(fn.parent) : undefined;
+
+const implementedSurfaces = (namespace: string, node: ts.Node): Surface[] => {
+    if (ts.isClassElement(node) && ts.isClassLike(node.parent)) {
+        const owner = classOwner(node.parent);
+
+        return owner === undefined ? [] : memberSurfaces(owner, node);
+    }
+
+    if (ts.isFunctionDeclaration(node)) {
+        return node.name === undefined ? [] : [functionSurface(namespace, node.name.text)];
+    }
+
+    const name = ts.isArrowFunction(node) || ts.isFunctionExpression(node) ? assignedName(node) : undefined;
+
+    return name === undefined ? [] : [functionSurface(namespace, name)];
+};
+
+const executedKeys = (namespace: string, script: ScriptReport): string[] => {
+    const source = ts.createSourceFile(script.url, script.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    const implementations: { node: ts.Node; key: string }[] = [];
+
+    const visit = (node: ts.Node): void => {
+        implementations.push(
+            ...implementedSurfaces(namespace, node).map((surface) => ({ node, key: keyFor(surface) })),
+        );
+
+        ts.forEachChild(node, visit);
+    };
+
+    visit(source);
+
+    return script.functions.flatMap(({ ranges: [range] }) => {
+        if (range === undefined || range.count === 0) {
+            return [];
+        }
+
+        const match = implementations.find(
+            ({ node }) => node.getStart(source) <= range.startOffset && node.end === range.endOffset,
+        );
+
+        return match === undefined ? [] : [match.key];
+    });
+};
+
 const inventoryFor = (namespace: string, reports: ReturnType<typeof readReports>) => {
     const module = namespace.toLowerCase();
     const file = join(tests, "node_modules/@gtkx/gi", module, `${module}.d.ts`);
     const declaration = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-    const surfaces: Surface[] = [];
-
-    const interfaces = new Set(
-        declaration.statements.flatMap((statement) =>
-            ts.isVariableStatement(statement)
-                ? statement.declarationList.declarations.flatMap((variable) =>
-                      ts.isIdentifier(variable.name) &&
-                      variable.type !== undefined &&
-                      ts.isTypeReferenceNode(variable.type) &&
-                      ts.isIdentifier(variable.type.typeName) &&
-                      variable.type.typeName.text === "InterfaceClass"
-                          ? [variable.name.text]
-                          : [],
-                  )
-                : [],
-        ),
-    );
-
-    for (const statement of declaration.statements) {
-        if (
-            ts.isFunctionDeclaration(statement) &&
-            statement.name !== undefined &&
-            hasModifier(statement, ts.SyntaxKind.ExportKeyword)
-        ) {
-            surfaces.push({ owner: namespace, name: statement.name.text, kind: "function", isStatic: false });
-        }
-
-        if (ts.isVariableStatement(statement) && hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
-            for (const variable of statement.declarationList.declarations) {
-                if (
-                    ts.isIdentifier(variable.name) &&
-                    variable.type !== undefined &&
-                    ts.isFunctionTypeNode(variable.type)
-                ) {
-                    surfaces.push({ owner: namespace, name: variable.name.text, kind: "function", isStatic: false });
-                }
-            }
-        }
-
-        if (ts.isInterfaceDeclaration(statement) && interfaces.has(statement.name.text)) {
-            for (const member of statement.members) {
-                const name = getName(member);
-
-                if (name === undefined || name.startsWith("__") || ["on", "connect", "emit"].includes(name)) {
-                    continue;
-                }
-
-                if (ts.isMethodSignature(member)) {
-                    surfaces.push({ owner: statement.name.text, name, kind: "method", isStatic: false });
-                }
-
-                if (ts.isPropertySignature(member)) {
-                    surfaces.push({ owner: statement.name.text, name, kind: "get", isStatic: false });
-
-                    if (!hasModifier(member, ts.SyntaxKind.ReadonlyKeyword)) {
-                        surfaces.push({ owner: statement.name.text, name, kind: "set", isStatic: false });
-                    }
-                }
-            }
-        }
-
-        if (!ts.isClassDeclaration(statement) || statement.name === undefined) {
-            continue;
-        }
-
-        const owner = statement.name.text.replace(/^\$/, "");
-
-        for (const member of statement.members) {
-            if (ts.isConstructorDeclaration(member)) {
-                if (!hasModifier(statement, ts.SyntaxKind.AbstractKeyword)) {
-                    surfaces.push({ owner, name: "constructor", kind: "constructor", isStatic: false });
-                }
-
-                continue;
-            }
-
-            const name = getName(member);
-
-            if (name === undefined || name.startsWith("__") || ts.isPropertyDeclaration(member)) {
-                continue;
-            }
-
-            surfaces.push({
-                owner,
-                name,
-                kind: getKind(member),
-                isStatic: hasModifier(member, ts.SyntaxKind.StaticKeyword),
-            });
-        }
-    }
-
-    const required = new Map(surfaces.map((surface) => [keyFor(surface), surface]));
+    const required = new Map(declaredSurfaces(namespace, declaration).map((surface) => [keyFor(surface), surface]));
     const evidence = new Map<string, Set<string>>();
 
     for (const report of reports) {
-        for (const script of report.scripts.filter((script) => script.url.includes(`/${module}/${module}.js`))) {
-            const source = ts.createSourceFile(
-                script.url,
-                script.source,
-                ts.ScriptTarget.Latest,
-                true,
-                ts.ScriptKind.JS,
-            );
+        const scripts = report.scripts.filter((script) => script.url.includes(`/${module}/${module}.js`));
 
-            const nodes: { node: ts.Node; key: string }[] = [];
-
-            const visit = (node: ts.Node): void => {
-                if (ts.isFunctionDeclaration(node) && node.name !== undefined) {
-                    nodes.push({
-                        node,
-                        key: keyFor({ owner: namespace, name: node.name.text, kind: "function", isStatic: false }),
-                    });
-                }
-
-                if (
-                    (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
-                    ts.isVariableDeclaration(node.parent) &&
-                    ts.isIdentifier(node.parent.name)
-                ) {
-                    nodes.push({
-                        node,
-                        key: keyFor({
-                            owner: namespace,
-                            name: node.parent.name.text,
-                            kind: "function",
-                            isStatic: false,
-                        }),
-                    });
-                }
-
-                if (
-                    (ts.isMethodDeclaration(node) ||
-                        ts.isGetAccessorDeclaration(node) ||
-                        ts.isSetAccessorDeclaration(node) ||
-                        ts.isConstructorDeclaration(node)) &&
-                    ts.isClassLike(node.parent)
-                ) {
-                    const owner = classOwner(node.parent);
-                    const name = ts.isConstructorDeclaration(node) ? "constructor" : getName(node);
-
-                    if (owner !== undefined && name !== undefined) {
-                        nodes.push({
-                            node,
-                            key: keyFor({
-                                owner,
-                                name,
-                                kind: getKind(node),
-                                isStatic: hasModifier(node, ts.SyntaxKind.StaticKeyword),
-                            }),
-                        });
-                    }
-                }
-
-                ts.forEachChild(node, visit);
-            };
-
-            visit(source);
-
-            for (const fn of script.functions) {
-                const range = fn.ranges[0];
-
-                if (range === undefined || range.count === 0) {
-                    continue;
-                }
-
-                const match = nodes.find(
-                    ({ node }) => node.getStart(source) <= range.startOffset && node.end === range.endOffset,
-                );
-
-                if (match === undefined || !required.has(match.key)) {
-                    continue;
-                }
-
-                const suites = evidence.get(match.key) ?? new Set();
-                suites.add(report.name);
-                evidence.set(match.key, suites);
+        for (const key of scripts.flatMap((script) => executedKeys(namespace, script))) {
+            if (required.has(key)) {
+                evidence.getOrInsertComputed(key, () => new Set()).add(report.name);
             }
         }
     }

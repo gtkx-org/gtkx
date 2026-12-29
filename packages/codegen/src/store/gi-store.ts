@@ -23,6 +23,11 @@ type GiNamespaceInput = {
     girFile: string;
 };
 
+type SplitNamespaces = {
+    namespaces: GiNamespaceInput[];
+    externalPackages: string[];
+};
+
 type GiStoreRecords = {
     fingerprint: GiFingerprint;
     libraries: GeneratedLibraries;
@@ -86,8 +91,7 @@ const storePeerDependencies = (externalPackages: string[]): Record<string, strin
 
 const writeGiStore = (
     options: StoreOptions,
-    namespaces: GiNamespaceInput[],
-    externalPackages: string[],
+    { namespaces, externalPackages }: SplitNamespaces,
     records: GiStoreRecords,
     { sharedLibraries, future }: StoreBootstrap,
 ): PreparedStore => {
@@ -123,4 +127,4 @@ const writeGiStore = (
     });
 };
 
-export { barrelSource, collectStoreSources, writeGiStore, type GiNamespaceInput };
+export { barrelSource, collectStoreSources, writeGiStore, type GiNamespaceInput, type SplitNamespaces };

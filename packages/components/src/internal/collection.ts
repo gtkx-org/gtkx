@@ -236,7 +236,8 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
                 store.splice(0, 0, groups.map(groupModel));
             });
         } else {
-            spliceSections(store, previous, { sections: groups, keys, positions }, announce, {
+            spliceSections(previous, { sections: groups, keys, positions }, announce, {
+                store,
                 getModel: groupModel,
                 getSize: groupSize,
                 sync,
@@ -386,6 +387,18 @@ function expandedIds(state: CollectionState): string[] {
     return expandedRows(state).map(({ id }) => id);
 }
 
+function matchRoots({ root, tree }: Group, offset: number, wanted: ReadonlySet<string>, matches: Match[]): void {
+    for (const id of wanted) {
+        for (const index of indexesFor(root, id)) {
+            const position = tree === null ? index : tree.model.getChildRow(index)?.getPosition();
+
+            if (position !== undefined) {
+                matches.push({ position: offset + position, id });
+            }
+        }
+    }
+}
+
 function matchChildren(
     { row, offset }: ExpandedRow,
     store: ListModelStore<ListItem>,
@@ -414,18 +427,7 @@ function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
     let offset = 0;
 
     for (const group of state.groups) {
-        const { root, tree } = group;
-
-        for (const id of wanted) {
-            for (const index of indexesFor(root, id)) {
-                const position = tree === null ? index : tree.model.getChildRow(index)?.getPosition();
-
-                if (position !== undefined) {
-                    matches.push({ position: offset + position, id });
-                }
-            }
-        }
-
+        matchRoots(group, offset, wanted, matches);
         offset += groupSize(group);
     }
 
@@ -551,13 +553,15 @@ function indexOf(state: CollectionState, object: ItemObject, position: number): 
     return position;
 }
 
-function expandWanted(
-    group: Group,
-    tree: Tree<ListItem>,
-    wanted: ReadonlySet<string>,
-    offset: number,
-    announce: Announce,
-): void {
+function expandRow(row: Gtk.TreeListRow, children: ListModelStore<ListItem>, announce: Announce): void {
+    if (!row.getExpanded()) {
+        announce({ start: row.getPosition() + 1, removed: 0, added: children.current.keys.length }, () => {
+            row.setExpanded(true);
+        });
+    }
+}
+
+function expandWanted(group: Group, tree: Tree<ListItem>, wanted: ReadonlySet<string>, announce: Announce): void {
     const levels: Level[] = [{ store: group.root, rowAt: (index) => tree.model.getChildRow(index) }];
 
     for (let level = levels.pop(); level !== undefined; level = levels.pop()) {
@@ -572,14 +576,7 @@ function expandWanted(
                 continue;
             }
 
-            if (!row.getExpanded()) {
-                const start = offset + row.getPosition() + 1;
-
-                announce({ start, removed: 0, added: children.current.keys.length }, () => {
-                    row.setExpanded(true);
-                });
-            }
-
+            expandRow(row, children, announce);
             group.expanded.add(row);
             levels.push({ store: children, rowAt: (child) => row.getChildRow(child) });
         }
@@ -609,7 +606,9 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
 
             for (const group of state.groups) {
                 if (group.tree !== null) {
-                    expandWanted(group, group.tree, wanted, offset, announce);
+                    expandWanted(group, group.tree, wanted, (rows, splice) => {
+                        announce({ ...rows, start: offset + rows.start }, splice);
+                    });
                 }
 
                 offset += groupSize(group);

@@ -100,12 +100,11 @@ const resolveElementNode = (
     props: Props,
     dispatch: Dispatch,
     routedObjects: Props,
-    isParentOwned: boolean,
 ): ElementNode | LazyNode => {
     const info = typeInfoFor(typeName);
 
-    if (info.isLazy || isParentOwned) {
-        return createLazyNode(typeName, props, dispatch, isParentOwned);
+    if (info.isLazy) {
+        return createLazyNode(typeName, props, dispatch, false);
     }
 
     refuseProvidedObject(typeName);

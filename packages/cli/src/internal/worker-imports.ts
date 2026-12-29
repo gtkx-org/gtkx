@@ -101,13 +101,11 @@ const namesBySource = (module: EcmaScriptModule): Map<string, Set<string>> => {
 
 const namespaceRequest = (source: string): string => JSON.stringify(NAMESPACE_SCHEME + source);
 
-const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): void => {
-    const code = edited.original;
-
-    for (const { start, end, moduleRequest, entries } of module.staticImports) {
+const renameNamespaceImports = (edited: MagicString, { staticImports }: EcmaScriptModule): void => {
+    for (const { start, end, moduleRequest, entries } of staticImports) {
         const hasNamespace = entries.some(({ importName, isType }) => !isType && nameFor(importName) === NAMESPACE);
 
-        if (hasNamespace && !code.slice(moduleRequest.end, end).includes("{")) {
+        if (hasNamespace && !edited.original.slice(moduleRequest.end, end).includes("{")) {
             const bindings = entries.map(
                 ({ importName, localName }) => `${JSON.stringify(nameFor(importName))} as ${localName.value}`,
             );
@@ -119,8 +117,10 @@ const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): 
             );
         }
     }
+};
 
-    for (const { start, end, entries } of module.staticExports) {
+const renameNamespaceExports = (edited: MagicString, { staticExports }: EcmaScriptModule): void => {
+    for (const { start, end, entries } of staticExports) {
         for (const { moduleRequest, importName, exportName, isType } of entries) {
             if (moduleRequest !== null && !isType && nameFor(importName) === NAMESPACE) {
                 edited.overwrite(
@@ -131,8 +131,12 @@ const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): 
             }
         }
     }
+};
 
-    for (const { start, end, moduleRequest } of module.dynamicImports) {
+const renameDynamicNamespaces = (edited: MagicString, { dynamicImports }: EcmaScriptModule): void => {
+    const code = edited.original;
+
+    for (const { start, end, moduleRequest } of dynamicImports) {
         if (
             IMPORT_CALL_RE.test(code.slice(start, moduleRequest.start)) &&
             !code.slice(moduleRequest.end, end).includes(",")
@@ -142,6 +146,12 @@ const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): 
             edited.appendLeft(end, '.then((module) => module["*"])');
         }
     }
+};
+
+const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): void => {
+    renameNamespaceImports(edited, module);
+    renameNamespaceExports(edited, module);
+    renameDynamicNamespaces(edited, module);
 };
 
 const prepareModule = (url: string, loaded: LoadFnOutput): LoadFnOutput => {

@@ -1338,15 +1338,16 @@ describe("gtkx deploy", () => {
                 executables(release).filter(([path]) => !/^(?:share\/gir|lib\/girepository)-1\.0/.test(String(path))),
             );
 
-            for (const library of [
-                "glitter.node",
-                "lib/libgtk-4.so.1",
-                "lib/libgtksourceview-5.so.0",
-                "lib/libshumate-1.0.so.1",
-                "lib/libvte-2.91-gtk4.so.0",
-            ]) {
-                expect(readElfInfo(join(staged, library)).machine).toBe(readElfInfo(join(release, library)).machine);
-            }
+            const machines = (dir: string) =>
+                [
+                    "glitter.node",
+                    "lib/libgtk-4.so.1",
+                    "lib/libgtksourceview-5.so.0",
+                    "lib/libshumate-1.0.so.1",
+                    "lib/libvte-2.91-gtk4.so.0",
+                ].map((library) => readElfInfo(join(dir, library)).machine);
+
+            expect(machines(staged)).toEqual(machines(release));
 
             const readRelations = (name: string) =>
                 JSON.parse(readFileSync(join(release, name), "utf8")) as Record<

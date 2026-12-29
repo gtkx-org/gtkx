@@ -233,18 +233,16 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
         }
 
         override quit(): void {
-            if (!shuttingDownApplications.has(this)) {
-                if (requestApplicationQuit(this)) {
-                    return;
-                }
-
-                finishApplication(this);
+            if (shuttingDownApplications.has(this)) {
+                quitApplications.add(this);
+                super.quit();
 
                 return;
             }
 
-            quitApplications.add(this);
-            super.quit();
+            if (!requestApplicationQuit(this)) {
+                finishApplication(this);
+            }
         }
     }
 
@@ -253,6 +251,20 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
     derivedClasses.set(derived, derived);
 
     return derived;
+};
+
+const scheduleCompletionAfterStartup = (application: Application): void => {
+    const activity = refreshApplicationActivity(application);
+
+    if (
+        activity.uses === 0 &&
+        activity.idleDeadline === undefined &&
+        (application.getFlags() & ApplicationFlags.IS_SERVICE) !== 0
+    ) {
+        activity.idleDeadline = performance.now() + 10_000;
+    }
+
+    scheduleApplicationCompletion(application);
 };
 
 const isDerivedApplication = (application: object): application is ManagedApplication => {
@@ -485,17 +497,7 @@ Application.prototype.runAsync = function (argv: readonly string[] | null): Prom
             applicationRuns.delete(this);
             run.resolve(result.exitStatus);
         } else {
-            const activity = refreshApplicationActivity(this);
-
-            if (
-                activity.uses === 0 &&
-                activity.idleDeadline === undefined &&
-                (this.getFlags() & ApplicationFlags.IS_SERVICE) !== 0
-            ) {
-                activity.idleDeadline = performance.now() + 10_000;
-            }
-
-            scheduleApplicationCompletion(this);
+            scheduleCompletionAfterStartup(this);
         }
     } catch (error) {
         run.starting = false;

@@ -10,6 +10,15 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 
+const AlignmentToggles = () => (
+    <AdwToggleGroup valign={Gtk.Align.CENTER} cssClasses={["flat"]}>
+        <AdwToggle iconName="format-justify-left-symbolic" tooltip="Left Align" name="left" />
+        <AdwToggle iconName="format-justify-center-symbolic" tooltip="Center Align" name="center" />
+        <AdwToggle iconName="format-justify-right-symbolic" tooltip="Right Align" name="right" />
+        <AdwToggle iconName="format-justify-fill-symbolic" tooltip="Justify" name="fill" />
+    </AdwToggleGroup>
+);
+
 const TogglesPage = () => (
     <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
         <AdwStatusPage
@@ -38,25 +47,7 @@ const TogglesPage = () => (
                             </AdwToggleGroup>
                         }
                     />
-                    <AdwActionRow
-                        title="Flat Group"
-                        suffix={
-                            <AdwToggleGroup valign={Gtk.Align.CENTER} cssClasses={["flat"]}>
-                                <AdwToggle iconName="format-justify-left-symbolic" tooltip="Left Align" name="left" />
-                                <AdwToggle
-                                    iconName="format-justify-center-symbolic"
-                                    tooltip="Center Align"
-                                    name="center"
-                                />
-                                <AdwToggle
-                                    iconName="format-justify-right-symbolic"
-                                    tooltip="Right Align"
-                                    name="right"
-                                />
-                                <AdwToggle iconName="format-justify-fill-symbolic" tooltip="Justify" name="fill" />
-                            </AdwToggleGroup>
-                        }
-                    />
+                    <AdwActionRow title="Flat Group" suffix={<AlignmentToggles />} />
                     <AdwActionRow
                         title="Round Group"
                         suffix={

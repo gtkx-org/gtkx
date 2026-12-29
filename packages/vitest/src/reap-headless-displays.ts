@@ -384,6 +384,26 @@ const killProcesses = (identities: readonly ProcessIdentity[], userId: number, d
     );
 };
 
+const isSessionLeader = (member: ProcessSnapshot, leader: ProcessIdentity): boolean =>
+    member.pid === leader.pid &&
+    member.startTime === leader.startTime &&
+    member.processGroupId === leader.pid &&
+    member.sessionId === leader.pid;
+
+const sessionMembers = (leader: ProcessIdentity, members: readonly ProcessSnapshot[]): ProcessSnapshot[] => {
+    if (!members.some((member) => isSessionLeader(member, leader))) {
+        return [];
+    }
+
+    const current = readProcessSnapshot(leader.pid);
+
+    if (current === undefined || !isSessionLeader(current, leader)) {
+        return [];
+    }
+
+    return members.filter((member) => member.processGroupId === leader.pid || member.sessionId === leader.pid);
+};
+
 const runtimeHelpers = (
     recorded: readonly ProcessIdentity[],
     processes: RuntimeProcesses,
@@ -399,26 +419,8 @@ const runtimeHelpers = (
     }
 
     for (const leader of recorded) {
-        const matchesLeader = (member: ProcessSnapshot): boolean =>
-            member.pid === leader.pid &&
-            member.startTime === leader.startTime &&
-            member.processGroupId === leader.pid &&
-            member.sessionId === leader.pid;
-
-        if (!processes.members.some(matchesLeader)) {
-            continue;
-        }
-
-        const current = readProcessSnapshot(leader.pid);
-
-        if (current === undefined || !matchesLeader(current)) {
-            continue;
-        }
-
-        for (const member of processes.members) {
-            if (member.processGroupId === leader.pid || member.sessionId === leader.pid) {
-                helpers.set(member.pid, member);
-            }
+        for (const member of sessionMembers(leader, processes.members)) {
+            helpers.set(member.pid, member);
         }
     }
 

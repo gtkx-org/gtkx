@@ -3,7 +3,7 @@ import type { GirCallback } from "../gir/callback.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
-import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
+import type { CArrayType, HashTableType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { LibraryContext, ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
@@ -213,6 +213,40 @@ const argIndexOptions = (options: RenderDescriptorOptions): ArgIndexOptions => (
     isReceived: options.isReceived === true,
 });
 
+const callScopedCallback = (
+    context: ModuleContext,
+    ref: TypeId,
+    callback: GirCallback,
+    argOverrides: Map<number, string> | undefined,
+): string => {
+    const userDataIndex = callbackUserDataIndex(context.library, callback.parameters);
+
+    return callbackDescriptor(
+        context,
+        callback,
+        [
+            ...callbackNameOption(context, ref),
+            ...skippedCallOptions(context, ref),
+            'scope: "call"',
+            ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
+        ],
+        argOverrides,
+    );
+};
+
+const hashTableExpression = (
+    context: ModuleContext,
+    type: HashTableType,
+    transfer: ParameterTransfer,
+    indexOptions: ArgIndexOptions,
+): string => {
+    const elementTransfer = deriveElementTransfer(transfer);
+    const key = renderDescriptor(context, type.key, elementTransfer, indexOptions);
+    const value = renderDescriptor(context, type.value, elementTransfer, indexOptions);
+
+    return tHashTable(key, value, transferOwnership(transfer));
+};
+
 const renderDescriptor = (
     context: ModuleContext,
     ref: TypeId | undefined,
@@ -239,19 +273,7 @@ const renderDescriptor = (
             return tVoid;
         }
         case "callback": {
-            const userDataIndex = callbackUserDataIndex(context.library, type.value.parameters);
-
-            return callbackDescriptor(
-                context,
-                type.value,
-                [
-                    ...callbackNameOption(context, ref),
-                    ...skippedCallOptions(context, ref),
-                    'scope: "call"',
-                    ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
-                ],
-                options.argOverrides,
-            );
+            return callScopedCallback(context, ref, type.value, options.argOverrides);
         }
         case "class":
         case "interface":
@@ -271,11 +293,7 @@ const renderDescriptor = (
             return listExpression(context, type, transfer, indexOptions);
         }
         case "hashtable": {
-            const elementTransfer = deriveElementTransfer(transfer);
-            const key = renderDescriptor(context, type.key, elementTransfer, indexOptions);
-            const value = renderDescriptor(context, type.value, elementTransfer, indexOptions);
-
-            return tHashTable(key, value, ownership);
+            return hashTableExpression(context, type, transfer, indexOptions);
         }
     }
 };
@@ -579,12 +597,11 @@ const callbackDescriptor = (
 
 const renderCallbackType = (
     context: ModuleContext,
-    ref: TypeId | undefined,
-    owningParameter: GirParameter,
+    parameter: GirParameter,
     argOverrides?: Map<number, string>,
     argIndexOffset?: number,
 ): string | undefined => {
-    const callback = resolveCallbackType(context, ref);
+    const callback = resolveCallbackType(context, parameter.type);
 
     if (callback === undefined) {
         return undefined;
@@ -594,10 +611,10 @@ const renderCallbackType = (
         context,
         callback,
         [
-            ...callbackNameOption(context, ref),
-            ...skippedCallOptions(context, ref),
+            ...callbackNameOption(context, parameter.type),
+            ...skippedCallOptions(context, parameter.type),
             ...callbackOptionsArg(
-                owningParameter,
+                parameter,
                 callbackUserDataIndex(context.library, callback.parameters),
                 callback.throws,
                 argIndexOffset,
@@ -1093,8 +1110,8 @@ const enumExpression = (resolved: Extract<EntityType, { kind: "enum" }>): string
         const name = `${resolved.namespace.name}.${resolved.value.name}`;
 
         return isBitfield
-            ? tFlags("", "", isSigned, name, hiddenBits(resolved))
-            : tEnum("", "", isSigned, name, enumMembers(resolved));
+            ? tFlags("", "", isSigned, { name, refusedBits: hiddenBits(resolved) })
+            : tEnum("", "", isSigned, { name, members: enumMembers(resolved) });
     }
 
     return isBitfield ? tFlags(lib, getter, isSigned) : tEnum(lib, getter, isSigned);

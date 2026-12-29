@@ -27,6 +27,7 @@ type ViewRowMenuProps = RowMenuProps & {
 };
 
 type MenuOpenerProps = Omit<ViewRowMenuProps, "view"> & { view: ItemView };
+type OpenMenu = (row: Gtk.Widget, area: Gdk.Rectangle) => boolean;
 
 const MENU_KEYS = "Menu|<Shift>F10";
 
@@ -58,10 +59,27 @@ function getShownArea(view: ItemView, row: Gtk.Widget): Gdk.Rectangle {
     return shown;
 }
 
+function openAtFocus(view: ItemView, open: OpenMenu): boolean {
+    const row = findFocusedRow(view);
+    const position = row === null ? null : findRowPosition(row);
+
+    if (row === null || position === null) {
+        return false;
+    }
+
+    scrollToPosition(view, position, getList(view)?.getOrientation());
+
+    afterLayout(view, () => {
+        open(row, getShownArea(view, row));
+    });
+
+    return true;
+}
+
 function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): ReactNode {
     const [place, setPlace] = useState<Gdk.Rectangle | null>(null);
 
-    const open = (row: Gtk.Widget, area: Gdk.Rectangle): boolean => {
+    const open: OpenMenu = (row, area) => {
         const position = findRowPosition(row);
         const id = position === null ? null : idAt(state, position);
 
@@ -84,23 +102,6 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
         }
     };
 
-    const openAtFocus = (): boolean => {
-        const row = findFocusedRow(view);
-        const position = row === null ? null : findRowPosition(row);
-
-        if (row === null || position === null) {
-            return false;
-        }
-
-        scrollToPosition(view, position, getList(view)?.getOrientation());
-
-        afterLayout(view, () => {
-            open(row, getShownArea(view, row));
-        });
-
-        return true;
-    };
-
     return (
         <>
             <GtkGestureClick
@@ -112,7 +113,7 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
                 shortcuts={
                     <GtkShortcut
                         trigger={<GtkShortcutTrigger accelerator={MENU_KEYS} />}
-                        action={<GtkCallbackAction callback={openAtFocus} />}
+                        action={<GtkCallbackAction callback={() => openAtFocus(view, open)} />}
                     />
                 }
             />

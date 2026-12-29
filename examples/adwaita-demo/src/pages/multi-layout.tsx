@@ -15,6 +15,33 @@ import { GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { flushSync } from "@gtkx/react";
 import { type ReactNode, useMemo, useState } from "react";
 
+const SidebarLayouts = (): ReactNode => (
+    <>
+        <AdwLayout name="wide">
+            <AdwOverlaySplitView
+                sidebar={
+                    <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
+                        <AdwLayoutSlot id="sidebar" />
+                    </AdwToolbarView>
+                }
+            >
+                <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
+                    <AdwLayoutSlot id="content" />
+                </AdwToolbarView>
+            </AdwOverlaySplitView>
+        </AdwLayout>
+        <AdwLayout name="narrow">
+            <AdwToolbarView
+                top={<AdwHeaderBar showTitle={false} />}
+                bottomBarStyle={Adw.ToolbarStyle.RAISED}
+                bottom={<AdwLayoutSlot id="sidebar" heightRequest={100} />}
+            >
+                <AdwLayoutSlot id="content" />
+            </AdwToolbarView>
+        </AdwLayout>
+    </>
+);
+
 const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
     const [narrow, setNarrow] = useState(false);
 
@@ -42,32 +69,7 @@ const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =>
                 layoutName={narrow ? "narrow" : "wide"}
                 sidebarSlot={<GtkLabel label="Sidebar" cssClasses={["title-1"]} />}
                 contentSlot={<GtkLabel label="Content" cssClasses={["title-1"]} />}
-                layouts={
-                    <>
-                        <AdwLayout name="wide">
-                            <AdwOverlaySplitView
-                                sidebar={
-                                    <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
-                                        <AdwLayoutSlot id="sidebar" />
-                                    </AdwToolbarView>
-                                }
-                            >
-                                <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
-                                    <AdwLayoutSlot id="content" />
-                                </AdwToolbarView>
-                            </AdwOverlaySplitView>
-                        </AdwLayout>
-                        <AdwLayout name="narrow">
-                            <AdwToolbarView
-                                top={<AdwHeaderBar showTitle={false} />}
-                                bottomBarStyle={Adw.ToolbarStyle.RAISED}
-                                bottom={<AdwLayoutSlot id="sidebar" heightRequest={100} />}
-                            >
-                                <AdwLayoutSlot id="content" />
-                            </AdwToolbarView>
-                        </AdwLayout>
-                    </>
-                }
+                layouts={<SidebarLayouts />}
             />
         </AdwDialog>
     );

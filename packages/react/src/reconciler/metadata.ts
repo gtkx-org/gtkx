@@ -171,6 +171,30 @@ const addAll = <T>(target: Set<T>, source: Iterable<T> | undefined): void => {
     }
 };
 
+const accumulateControlledProps = (info: TypeInfo, ancestor: string): void => {
+    for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
+        info.controlledProps[prop] ??= controlled;
+    }
+
+    for (const [prop, { namesChild, positionIn, isAnchored }] of Object.entries(
+        declaredControlledProps[ancestor] ?? {},
+    )) {
+        info.defaultProps[defaultPropName(prop)] ??= prop;
+
+        if (namesChild === true) {
+            info.childNamingProps.add(prop);
+        }
+
+        if (positionIn !== undefined && !info.childPositionProps.has(prop)) {
+            info.childPositionProps.set(prop, positionIn);
+        }
+
+        if (isAnchored === true) {
+            info.anchoredProps.add(prop);
+        }
+    }
+};
+
 const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     const config = ELEMENTS[ancestor];
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
@@ -206,28 +230,7 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     addAll(info.expectedParents, EXPECTED_PARENTS[ancestor]);
     addAll(info.expectedAncestors, EXPECTED_ANCESTORS[ancestor]);
     addAll(info.showingProps, WIDGET_SHOWING_PROPS[ancestor]);
-
-    for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
-        info.controlledProps[prop] ??= controlled;
-    }
-
-    for (const [prop, { namesChild, positionIn, isAnchored }] of Object.entries(
-        declaredControlledProps[ancestor] ?? {},
-    )) {
-        info.defaultProps[defaultPropName(prop)] ??= prop;
-
-        if (namesChild === true) {
-            info.childNamingProps.add(prop);
-        }
-
-        if (positionIn !== undefined && !info.childPositionProps.has(prop)) {
-            info.childPositionProps.set(prop, positionIn);
-        }
-
-        if (isAnchored === true) {
-            info.anchoredProps.add(prop);
-        }
-    }
+    accumulateControlledProps(info, ancestor);
 
     if (config?.props?.composition === "factory" && ancestor !== info.typeName) {
         return;
@@ -311,48 +314,49 @@ const omitContainerConstructedProps = (info: TypeInfo): void => {
     }
 };
 
+const createTypeInfo = (name: string, chain: readonly string[]): TypeInfo => ({
+    typeName: name,
+    contentKind: chain.map((ancestor) => CONTENT_KINDS[ancestor]).find((kind) => kind !== undefined) ?? null,
+    properties: {},
+    signals: {},
+    userEventSignals: new Set(),
+    controlledProps: {},
+    defaultProps: {},
+    childNamingProps: new Set(),
+    childPositionProps: new Map(),
+    anchoredProps: new Set(),
+    behaviors: [],
+    omittedProps: new Set(),
+    unsupportedProps: new Set(),
+    flaggedUnsupportedProps: new Set(),
+    unresettableProps: new Set(),
+    setupProps: new Set(),
+    committedProps: new Set(),
+    selfFilledProps: new Set(),
+    siblingNameProps: new Set(),
+    exclusiveProps: new Map(),
+    setProps: new Map(),
+    shorthandProps: new Map(),
+    requiredParents: new Set(),
+    expectedParents: new Set(),
+    expectedAncestors: new Set(),
+    showingProps: new Set(),
+    createProps: new Set(),
+    declaredConstructOnly: new Set(),
+    isLazy: false,
+    isPresented: chain.some((ancestor) => REQUIRED_PARENTS[ancestor]?.length === 0),
+    isAccessible: chain.includes(ACCESSIBLE_TYPE),
+    isRebuilt: false,
+    hasInitHook: false,
+    hasCommittedHook: false,
+    constructOnly: new Set(),
+    construct: new Set(),
+    neverNull: new Set(),
+});
+
 const buildTypeInfo = (name: string): TypeInfo => {
     const chain = ancestryFor(name);
-
-    const info: TypeInfo = {
-        typeName: name,
-        contentKind: chain.map((ancestor) => CONTENT_KINDS[ancestor]).find((kind) => kind !== undefined) ?? null,
-        properties: {},
-        signals: {},
-        userEventSignals: new Set(),
-        controlledProps: {},
-        defaultProps: {},
-        childNamingProps: new Set(),
-        childPositionProps: new Map(),
-        anchoredProps: new Set(),
-        behaviors: [],
-        omittedProps: new Set(),
-        unsupportedProps: new Set(),
-        flaggedUnsupportedProps: new Set(),
-        unresettableProps: new Set(),
-        setupProps: new Set(),
-        committedProps: new Set(),
-        selfFilledProps: new Set(),
-        siblingNameProps: new Set(),
-        exclusiveProps: new Map(),
-        setProps: new Map(),
-        shorthandProps: new Map(),
-        requiredParents: new Set(),
-        expectedParents: new Set(),
-        expectedAncestors: new Set(),
-        showingProps: new Set(),
-        createProps: new Set(),
-        declaredConstructOnly: new Set(),
-        isLazy: false,
-        isPresented: chain.some((ancestor) => REQUIRED_PARENTS[ancestor]?.length === 0),
-        isAccessible: chain.includes(ACCESSIBLE_TYPE),
-        isRebuilt: false,
-        hasInitHook: false,
-        hasCommittedHook: false,
-        constructOnly: new Set(),
-        construct: new Set(),
-        neverNull: new Set(),
-    };
+    const info = createTypeInfo(name, chain);
 
     for (const ancestor of chain) {
         accumulateAncestor(info, ancestor);

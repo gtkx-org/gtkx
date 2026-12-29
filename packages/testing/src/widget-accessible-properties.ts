@@ -599,6 +599,17 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
 
 const hasVisibleText = (text: string | null): text is string => text !== null && /\S/.test(text);
 
+const getReferencedParts = (target: Gtk.Widget, property: TextProperty, visited: Set<Gtk.Widget>): string[] => {
+    visited.add(target);
+    const parts = getTextParts(target, property, visited, "reference");
+
+    if (parts.length === 0) {
+        visited.delete(target);
+    }
+
+    return parts;
+};
+
 const getRelatedParts = (
     accessible: Gtk.Accessible,
     property: TextProperty,
@@ -618,14 +629,7 @@ const getRelatedParts = (
         if (visited.has(target)) {
             isTargetVisited = true;
         } else {
-            visited.add(target);
-            const targetParts = getTextParts(target, property, visited, "reference");
-
-            if (targetParts.length === 0) {
-                visited.delete(target);
-            }
-
-            parts.push(...targetParts);
+            parts.push(...getReferencedParts(target, property, visited));
         }
     }
 
@@ -654,30 +658,53 @@ const isTooltipText = (widget: Gtk.Widget, property: TextProperty, tooltip: stri
     hasVisibleText(tooltip) &&
     (property === Gtk.AccessibleProperty.LABEL || tooltip !== getWidgetAccessibleName(widget));
 
+const isHiddenFrom = (source: TextSource, accessible: Gtk.Accessible): boolean =>
+    source !== "reference" && readAccessibleFlag(accessible, Gtk.AccessibleState.HIDDEN) === true;
+
+const getAuthorParts = (
+    accessible: Gtk.Accessible,
+    property: TextProperty,
+    visited: Set<Gtk.Widget>,
+    source: TextSource,
+): string[] | null => {
+    const related = source === "reference" ? null : getRelatedParts(accessible, property, visited);
+
+    if (related !== null) {
+        return related;
+    }
+
+    const text = readAccessibleString(accessible, property);
+
+    return text ? [text] : null;
+};
+
+const getLinkParts = (accessible: Gtk.Accessible, property: TextProperty): string[] => {
+    const text = property === Gtk.AccessibleProperty.LABEL ? getLinkText(accessible) : null;
+
+    return text ? [text] : [];
+};
+
+const getTooltipParts = (widget: Gtk.Widget, property: TextProperty): string[] => {
+    const tooltip = widget.getTooltipText();
+
+    return isTooltipText(widget, property, tooltip) ? [tooltip] : [];
+};
+
 const getTextParts = (
     accessible: Gtk.Accessible,
     property: TextProperty,
     visited: Set<Gtk.Widget>,
     source: TextSource,
 ): string[] => {
-    if (source !== "reference" && readAccessibleFlag(accessible, Gtk.AccessibleState.HIDDEN) === true) {
+    if (isHiddenFrom(source, accessible)) {
         return [];
     }
 
     const role = accessible.getAccessibleRole();
+    const authorParts = isNameFromAuthor(role) ? getAuthorParts(accessible, property, visited, source) : null;
 
-    if (isNameFromAuthor(role)) {
-        const related = source === "reference" ? null : getRelatedParts(accessible, property, visited);
-
-        if (related !== null) {
-            return related;
-        }
-
-        const text = readAccessibleString(accessible, property);
-
-        if (text) {
-            return [text];
-        }
+    if (authorParts !== null) {
+        return authorParts;
     }
 
     const controlValue =
@@ -690,24 +717,15 @@ const getTextParts = (
     }
 
     if (!(accessible instanceof Gtk.Widget)) {
-        const text = property === Gtk.AccessibleProperty.LABEL ? getLinkText(accessible) : null;
-
-        return text ? [text] : [];
+        return getLinkParts(accessible, property);
     }
 
-    if (source !== "widget" || isNameFromContent(role)) {
-        const content = contentChildren(accessible).flatMap((child) =>
-            getTextParts(child, property, visited, "content"),
-        );
+    const content =
+        source !== "widget" || isNameFromContent(role)
+            ? contentChildren(accessible).flatMap((child) => getTextParts(child, property, visited, "content"))
+            : [];
 
-        if (content.length > 0) {
-            return content;
-        }
-    }
-
-    const tooltip = accessible.getTooltipText();
-
-    return isTooltipText(accessible, property, tooltip) ? [tooltip] : [];
+    return content.length > 0 ? content : getTooltipParts(accessible, property);
 };
 
 const isButtonWrapper = (button: Gtk.Button, parent: Gtk.Widget): boolean =>

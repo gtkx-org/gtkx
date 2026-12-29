@@ -16,6 +16,7 @@ import { trackReducedMotion } from "./reduced-motion.js";
 
 type AnimatedInput = { ref?: Ref<object> | undefined; [key: string]: unknown };
 type Wrappable = Exclude<ElementType, string>;
+type AnimatedHost = { instanceRef: RefObject<object | null>; appliedRef: RefObject<Lookup> };
 
 const CHILDREN_PROP = "children";
 const STYLE_PROP = "style";
@@ -189,8 +190,7 @@ const useObserver = (observer: PropsObserver): void => {
 };
 
 const useCommitSync = (
-    instanceRef: RefObject<object | null>,
-    appliedRef: RefObject<Lookup>,
+    { instanceRef, appliedRef }: AnimatedHost,
     props: Lookup,
     rendered: Lookup,
     forceUpdate: () => void,
@@ -211,12 +211,7 @@ const useCommitSync = (
 };
 
 const useAnimatedUpdate =
-    (
-        instanceRef: RefObject<object | null>,
-        appliedRef: RefObject<Lookup>,
-        props: Lookup,
-        forceUpdate: () => void,
-    ): (() => void) =>
+    ({ instanceRef, appliedRef }: AnimatedHost, props: Lookup, forceUpdate: () => void): (() => void) =>
     () => {
         if (!didApplyChanges(instanceRef.current, resolveProps(props, true), appliedRef.current)) {
             rerenders.add(forceUpdate);
@@ -235,9 +230,9 @@ const createAnimatedComponent = (Component: Wrappable): AnimatedComponent<Wrappa
         const ref = useMergedRef(givenRef, instanceRef);
         const rendered = resolveProps(props, false);
         const [, forceUpdate] = useReducer((count: number) => count + 1, 0);
-        const update = useAnimatedUpdate(instanceRef, appliedRef, props, forceUpdate);
+        const update = useAnimatedUpdate({ instanceRef, appliedRef }, props, forceUpdate);
         useObserver(new PropsObserver(update, getDependencies(props)));
-        useCommitSync(instanceRef, appliedRef, props, rendered, forceUpdate);
+        useCommitSync({ instanceRef, appliedRef }, props, rendered, forceUpdate);
 
         return <Component {...rendered} ref={ref} />;
     };

@@ -61,50 +61,43 @@ const allocateArray = (descriptor: Extract<NativeDescriptor, { kind: "array" }>,
     return { value: alloc(bytes) };
 };
 
+const nonEmptyBytes = (encoded: unknown): unknown => (isUint8Array(encoded) && encoded.length === 0 ? null : encoded);
+
+const seedEncoder = (
+    descriptor: RefDescriptor,
+    inner: NativeDescriptor,
+    convert: Conversion,
+): ((seed: unknown) => Ref) => {
+    if (inner.kind === "bytes" && inner.length !== undefined && inner.length !== null) {
+        const { length } = inner;
+
+        return (seed) => ({ value: fixedBuffer(seed == null ? seed : (convert(seed) as Uint8Array), length) });
+    }
+
+    if (descriptor.inout === true) {
+        return (seed) => ({ value: seed == null ? seed : convert(seed) });
+    }
+
+    if (inner.kind === "array" && inner.isCallerAllocated) {
+        return (seed) => allocateArray(inner, seed);
+    }
+
+    if (inner.kind === "array" && inner.arrayKind === "gbytearray") {
+        return (seed) => ({ value: seed == null ? null : nonEmptyBytes(convert(seed)) });
+    }
+
+    return (seed) => ({ value: seed == null ? null : convert(seed) });
+};
+
 const compileReferencePlan = (
     descriptor: RefDescriptor,
     inner: NativeDescriptor,
     convert: Conversion,
 ): ReferencePlan => {
+    const encodeSeed = seedEncoder(descriptor, inner, convert);
+
     return {
-        encode(value) {
-            if (value == null) {
-                return value;
-            }
-
-            const seed: unknown = Reflect.get(value, "value");
-
-            if (inner.kind === "bytes" && inner.length !== undefined && inner.length !== null) {
-                return {
-                    value: fixedBuffer(seed == null ? seed : (convert(seed) as Uint8Array), inner.length),
-                };
-            }
-
-            if (descriptor.inout === true) {
-                return { value: seed == null ? seed : convert(seed) };
-            }
-
-            if (inner.kind === "array" && inner.isCallerAllocated) {
-                return allocateArray(inner, seed);
-            }
-
-            if (seed == null) {
-                return { value: null };
-            }
-
-            const encoded = convert(seed);
-
-            if (
-                inner.kind === "array" &&
-                inner.arrayKind === "gbytearray" &&
-                isUint8Array(encoded) &&
-                encoded.length === 0
-            ) {
-                return { value: null };
-            }
-
-            return { value: encoded };
-        },
+        encode: (value) => (value == null ? value : encodeSeed(Reflect.get(value, "value"))),
         read: (value) => (value as Ref).value,
         write(value, replacement) {
             (value as Ref).value = replacement;

@@ -8,6 +8,43 @@ type Output = { status: number | null; stdout: string };
 type Query = { command: string; args: string[]; output: Promise<Output> };
 type Library = { pkg: string; filename: string; version: Query; libdir: Query };
 
+const NATIVE_VARIABLES = [
+    "CARGO_ENCODED_RUSTFLAGS",
+    "CC",
+    "CXX",
+    "CFLAGS",
+    "CXXFLAGS",
+    "CPPFLAGS",
+    "AR",
+    "LD",
+    "LDFLAGS",
+    "PKG_CONFIG",
+    "LIBRARY_PATH",
+    "LD_LIBRARY_PATH",
+    "CPATH",
+    "C_INCLUDE_PATH",
+    "CPLUS_INCLUDE_PATH",
+];
+
+const NATIVE_PREFIXES = [
+    "RUST",
+    "CARGO_BUILD_",
+    "CARGO_TARGET_",
+    "CARGO_PROFILE_",
+    "CC_",
+    "CXX_",
+    "CFLAGS_",
+    "CXXFLAGS_",
+    "AR_",
+    "PKG_CONFIG_",
+    "HOST_",
+    "TARGET_",
+    "LIBFFI_",
+    "GLIB_",
+    "GOBJECT_",
+    "GIO_",
+];
+
 const hash = createHash("sha256");
 const mode = process.argv[2];
 
@@ -148,43 +185,7 @@ const addRuntime = async (): Promise<void> => {
 };
 
 const addNative = async (): Promise<void> => {
-    addEnvironment(
-        [
-            "CARGO_ENCODED_RUSTFLAGS",
-            "CC",
-            "CXX",
-            "CFLAGS",
-            "CXXFLAGS",
-            "CPPFLAGS",
-            "AR",
-            "LD",
-            "LDFLAGS",
-            "PKG_CONFIG",
-            "LIBRARY_PATH",
-            "LD_LIBRARY_PATH",
-            "CPATH",
-            "C_INCLUDE_PATH",
-            "CPLUS_INCLUDE_PATH",
-        ],
-        [
-            "RUST",
-            "CARGO_BUILD_",
-            "CARGO_TARGET_",
-            "CARGO_PROFILE_",
-            "CC_",
-            "CXX_",
-            "CFLAGS_",
-            "CXXFLAGS_",
-            "AR_",
-            "PKG_CONFIG_",
-            "HOST_",
-            "TARGET_",
-            "LIBFFI_",
-            "GLIB_",
-            "GOBJECT_",
-            "GIO_",
-        ],
-    );
+    addEnvironment(NATIVE_VARIABLES, NATIVE_PREFIXES);
 
     const commands = new Set(
         ["cc", "c++", "ar", "ld", process.env.CC, process.env.CXX].filter(

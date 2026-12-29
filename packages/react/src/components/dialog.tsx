@@ -14,6 +14,7 @@ import { createPortaledComponent } from "./portaled.js";
 import { withToastTarget } from "./toast-host.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog> & { parent?: Gtk.Widget | null | undefined };
+type Presentation = { window: Gtk.Window | null; moves: number };
 
 const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
@@ -26,6 +27,29 @@ const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
         },
         [parent],
     );
+};
+
+const useTargetWindow = (parent: Gtk.Widget | null | undefined): Gtk.Window | null => {
+    const nearest = useParentWindow();
+    const root = useProperty(parent, "root");
+
+    if (parent == null) {
+        return nearest;
+    }
+
+    return root instanceof Gtk.Window ? root : null;
+};
+
+const usePresentation = (target: Gtk.Window | null, dialog: Adw.Dialog | null): Presentation => {
+    const [presentation, setPresentation] = useState<Presentation>({ window: target, moves: 0 });
+    const { window, moves } = presentation;
+
+    if (target !== null && target !== window) {
+        const isShown = window !== null || (dialog !== null && dialog.getRoot() !== null);
+        setPresentation({ window: target, moves: isShown ? moves + 1 : moves });
+    }
+
+    return presentation;
 };
 
 const isClosing = (props: Props): boolean => CLOSING_ANSWERS.some((name) => typeof props[name] === "function");
@@ -74,17 +98,10 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
     );
 
     const DialogOverWindow = ({ parent, ref, ...props }: DialogComponentProps): ReactNode => {
-        const nearest = useParentWindow();
-        const root = useProperty(parent, "root");
-        const target = parent == null ? nearest : root instanceof Gtk.Window ? root : null;
+        const target = useTargetWindow(parent);
         const [dialog, setDialog] = useState<Adw.Dialog | null>(null);
         const mergedRef = useMergedRef<Adw.Dialog>(ref, setDialog);
-        const [{ window, moves }, setPresentation] = useState({ window: target, moves: 0 });
-
-        if (target !== null && target !== window) {
-            const isShown = window !== null || (dialog !== null && dialog.getRoot() !== null);
-            setPresentation({ window: target, moves: isShown ? moves + 1 : moves });
-        }
+        const { window, moves } = usePresentation(target, dialog);
 
         if (parent != null && window === null) {
             return null;

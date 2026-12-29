@@ -23,6 +23,7 @@ import { vfuncMemberKey } from "./vtable.js";
 
 type OwnerType = Extract<EntityType, { kind: "class" | "interface" | "record" | "enum" }>;
 type NameFinder = () => string | undefined;
+type SymbolEntry = [cName: string | undefined, findName: NameFinder];
 
 type LibraryScope = {
     library: Library;
@@ -230,62 +231,76 @@ const ownerTypes = (namespace: GirNamespace): OwnerType[] => [
     ...namespace.enums.map<OwnerType>((value) => ({ kind: "enum", namespace, value })),
 ];
 
+const nameIf = (isDeclared: boolean, namespace: GirNamespace, name: string): string | undefined =>
+    isDeclared ? `${namespace.name}.${name}` : undefined;
+
+const functionEntries = (scope: LibraryScope, namespace: GirNamespace): SymbolEntry[] =>
+    namespace.functions.map((fn) => [
+        fn.cIdentifier,
+        () => namespaceFunctionName(scope, namespace, boundCallable(namespace.functions, fn)),
+    ]);
+
+const enumMemberEntries = (
+    { library }: LibraryScope,
+    owner: Extract<OwnerType, { kind: "enum" }>,
+    typeName: string,
+): SymbolEntry[] =>
+    owner.value.members.map(({ cIdentifier, name }) => [
+        cIdentifier,
+        () => nameIf(isEmittedOwner(library, owner), owner.namespace, `${typeName}.${enumMemberKey(name)}`),
+    ]);
+
+const callableEntries = (scope: LibraryScope, owner: Exclude<OwnerType, { kind: "enum" }>): SymbolEntry[] =>
+    [owner.value.constructors, owner.value.functions, owner.value.methods].flatMap((callables) =>
+        callables.map<SymbolEntry>((callable) => [
+            callable.cIdentifier,
+            () => memberName(scope, owner, boundCallable(callables, callable)),
+        ]),
+    );
+
+const ownerEntries = (scope: LibraryScope, owner: OwnerType): SymbolEntry[] => {
+    const typeName = sanitizeTypeIdentifier(owner.value.name);
+
+    return [
+        [owner.value.cType, () => nameIf(isEmittedOwner(scope.library, owner), owner.namespace, typeName)],
+        ...(owner.kind === "enum" ? enumMemberEntries(scope, owner, typeName) : callableEntries(scope, owner)),
+    ];
+};
+
+const declarationEntries = ({ library }: LibraryScope, namespace: GirNamespace): SymbolEntry[] => [
+    ...namespace.callbacks.map<SymbolEntry>((callback) => [
+        callback.cType,
+        () =>
+            nameIf(
+                isEmittableEntity(callback) && isSupportedCallback(library, callback),
+                namespace,
+                sanitizeTypeIdentifier(callback.name),
+            ),
+    ]),
+    ...namespace.aliases.map<SymbolEntry>((alias) => [
+        alias.cType,
+        () => nameIf(isEmittableAlias(library, alias), namespace, sanitizeTypeIdentifier(alias.name)),
+    ]),
+    ...namespace.constants.map<SymbolEntry>((constant) => [
+        constant.cIdentifier,
+        () => nameIf(isEmittableConstant(library, constant), namespace, sanitizeIdentifier(constant.name)),
+    ]),
+];
+
+const namespaceEntries = (scope: LibraryScope, namespace: GirNamespace): SymbolEntry[] => [
+    ...functionEntries(scope, namespace),
+    ...ownerTypes(namespace).flatMap((owner) => ownerEntries(scope, owner)),
+    ...declarationEntries(scope, namespace),
+];
+
 const indexSymbols = (scope: LibraryScope): Map<string, NameFinder[]> => {
-    const { library } = scope;
     const symbols: Map<string, NameFinder[]> = new Map();
 
-    const add = (cName: string | undefined, findName: NameFinder): void => {
-        if (cName !== undefined) {
-            symbols.set(cName, [...(symbols.get(cName) ?? []), findName]);
-        }
-    };
-
-    for (const namespace of library.namespaces.values()) {
-        const nameIf = (isDeclared: boolean, name: string): string | undefined =>
-            isDeclared ? `${namespace.name}.${name}` : undefined;
-
-        for (const fn of namespace.functions) {
-            add(fn.cIdentifier, () => namespaceFunctionName(scope, namespace, boundCallable(namespace.functions, fn)));
-        }
-
-        for (const owner of ownerTypes(namespace)) {
-            const typeName = sanitizeTypeIdentifier(owner.value.name);
-            add(owner.value.cType, () => nameIf(isEmittedOwner(library, owner), typeName));
-
-            if (owner.kind === "enum") {
-                for (const { cIdentifier, name } of owner.value.members) {
-                    add(cIdentifier, () =>
-                        nameIf(isEmittedOwner(library, owner), `${typeName}.${enumMemberKey(name)}`),
-                    );
-                }
-
-                continue;
+    for (const namespace of scope.library.namespaces.values()) {
+        for (const [cName, findName] of namespaceEntries(scope, namespace)) {
+            if (cName !== undefined) {
+                symbols.set(cName, [...(symbols.get(cName) ?? []), findName]);
             }
-
-            for (const callables of [owner.value.constructors, owner.value.functions, owner.value.methods]) {
-                for (const callable of callables) {
-                    add(callable.cIdentifier, () => memberName(scope, owner, boundCallable(callables, callable)));
-                }
-            }
-        }
-
-        for (const callback of namespace.callbacks) {
-            add(callback.cType, () =>
-                nameIf(
-                    isEmittableEntity(callback) && isSupportedCallback(library, callback),
-                    sanitizeTypeIdentifier(callback.name),
-                ),
-            );
-        }
-
-        for (const alias of namespace.aliases) {
-            add(alias.cType, () => nameIf(isEmittableAlias(library, alias), sanitizeTypeIdentifier(alias.name)));
-        }
-
-        for (const constant of namespace.constants) {
-            add(constant.cIdentifier, () =>
-                nameIf(isEmittableConstant(library, constant), sanitizeIdentifier(constant.name)),
-            );
         }
     }
 

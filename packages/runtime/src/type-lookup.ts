@@ -12,15 +12,11 @@ const resolveType = (sharedLibrary: string, typeFnName: string): bigint => {
             return 0n;
         }
 
-        const descriptor = bindFunctionPointer(
-            handle,
-            [],
-            compileDescriptor({ kind: "biguint64", isDirectWord: false }),
-            typeFnName,
-            {
-                argOrder: [],
-            },
-        );
+        const descriptor = bindFunctionPointer(handle, typeFnName, {
+            argDescriptors: [],
+            returnDescriptor: compileDescriptor({ kind: "biguint64", isDirectWord: false }),
+            layout: { argOrder: [] },
+        });
 
         return call(descriptor, []) as bigint;
     });

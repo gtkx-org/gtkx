@@ -162,6 +162,22 @@ const warnGraduatedFuture = (config: unknown, root: string): void => {
     warn(`GTKX 2 ignores graduated future flags: ${keys.join(", ")}. Remove them from gtkx.config.ts.`);
 };
 
+const readConfigFile = (cwd: string, configFile: string | undefined, mode: string | undefined) =>
+    captureConfigDependencies(() =>
+        loadConfigFile<Config>({
+            name: "gtkx",
+            cwd,
+            rcFile: false,
+            globalRc: false,
+            packageJson: false,
+            envName: false,
+            context: { mode },
+            jiti: createConfigImporter(),
+            resolve: rejectMissingLocalConfig,
+            ...(configFile !== undefined && { configFile }),
+        }),
+    );
+
 /**
  * Loads and validates the `gtkx.config.ts` file for a project.
  * @param cwd Directory the configuration file is looked up in; parent directories are not searched.
@@ -173,22 +189,7 @@ const loadConfig = async (cwd: string, options: LoadConfigOptions = {}): Promise
     const searched = resolve(cwd);
     const requestedConfigFile = selectedConfigFile(searched, options.configFile);
     const c12ConfigFile = explicitConfigFile(searched, requestedConfigFile);
-
-    const captured = await captureConfigDependencies(() =>
-        loadConfigFile<Config>({
-            name: "gtkx",
-            cwd: searched,
-            rcFile: false,
-            globalRc: false,
-            packageJson: false,
-            envName: false,
-            context: { mode: options.mode },
-            jiti: createConfigImporter(),
-            resolve: rejectMissingLocalConfig,
-            ...(c12ConfigFile !== undefined && { configFile: c12ConfigFile }),
-        }),
-    );
-
+    const captured = await readConfigFile(searched, c12ConfigFile, options.mode);
     const result = captured.value;
     const configFile = result.configFile;
     const root = result.cwd ?? searched;

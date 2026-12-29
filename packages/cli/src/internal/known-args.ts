@@ -1,4 +1,4 @@
-import type { ArgsDef, CommandDef } from "citty";
+import type { ArgDef, ArgsDef, CommandDef, Resolvable } from "citty";
 import { camelCase, kebabCase } from "@gtkx/utils";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { applicationArgsHint, splitApplicationArgs } from "./application-args.js";
@@ -10,6 +10,7 @@ type ArgumentToken = Exclude<
 >;
 
 type OptionToken = Extract<ArgumentToken, { kind: "option" }>;
+type PositionalToken = Extract<ArgumentToken, { kind: "positional" }>;
 type CommandShape = Pick<CommandDef, "args" | "subCommands">;
 
 type CommandArguments = {
@@ -24,6 +25,17 @@ const HELP_SHORT = "h";
 
 const nameVariants = (name: string): string[] => [...new Set([name, camelCase(name), kebabCase(name)])];
 
+const optionConfig = (name: string, definition: ArgDef): ParseArgsOptionsConfig => {
+    const type = definition.type === "boolean" ? "boolean" : "string";
+    const aliases = "alias" in definition && definition.alias !== undefined ? [definition.alias].flat() : [];
+    const short = aliases.find((alias) => alias.length === 1);
+    const variants = [...nameVariants(name), ...aliases.filter((alias) => alias.length > 1)];
+
+    return Object.fromEntries(
+        variants.map((variant) => [variant, { type, ...(variant === name && short !== undefined && { short }) }]),
+    );
+};
+
 const commandArguments = (args: ArgsDef): CommandArguments => {
     const positionals: string[] = [];
     const names: string[] = [];
@@ -36,15 +48,12 @@ const commandArguments = (args: ArgsDef): CommandArguments => {
             continue;
         }
 
-        const type = definition.type === "boolean" ? "boolean" : "string";
-        const aliases = "alias" in definition && definition.alias !== undefined ? [definition.alias].flat() : [];
-        const short = aliases.find((alias) => alias.length === 1);
+        const options = optionConfig(name, definition);
         names.push(name);
+        Object.assign(config, options);
 
-        for (const variant of [...nameVariants(name), ...aliases.filter((alias) => alias.length > 1)]) {
-            config[variant] = { type, ...(variant === name && short !== undefined && { short }) };
-
-            if (type === "boolean") {
+        if (definition.type === "boolean") {
+            for (const variant of Object.keys(options)) {
                 booleans.add(variant);
             }
         }
@@ -130,6 +139,21 @@ const unknownArgumentsError = (
 const misplacedOptionsError = (command: string, name: string, rawArgs: string[]): Error =>
     new Error(`Put the options of ${command} after "${name}", as in "${[command, ...rawArgs].join(" ")}".`);
 
+const assertKnownSubCommandArgs = async (
+    command: string,
+    { value: name, index }: PositionalToken,
+    subCommand: Resolvable<CommandShape>,
+    rawArgs: string[],
+): Promise<void> => {
+    const subCommandName = `${command} ${name}`;
+    const subCommandArgs = rawArgs.toSpliced(index, 1);
+    await assertKnownArgs(subCommandName, await resolveValue(subCommand), subCommandArgs, undefined);
+
+    if (index > 0) {
+        throw misplacedOptionsError(subCommandName, name, subCommandArgs);
+    }
+};
+
 const assertKnownArgs = async (
     command: string,
     definition: CommandShape,
@@ -148,23 +172,13 @@ const assertKnownArgs = async (
 
     const subCommands = await resolveValue(definition.subCommands ?? {});
     const positionals = tokens.filter((token) => token.kind === "positional");
-    const [firstPositional] = positionals;
+    const [first] = positionals;
 
     const subCommand =
-        firstPositional !== undefined && Object.hasOwn(subCommands, firstPositional.value)
-            ? { name: firstPositional.value, index: firstPositional.index }
-            : undefined;
+        first !== undefined && Object.hasOwn(subCommands, first.value) ? subCommands[first.value] : undefined;
 
-    const selected = subCommand === undefined ? undefined : subCommands[subCommand.name];
-
-    if (subCommand !== undefined && selected !== undefined) {
-        const subCommandName = `${command} ${subCommand.name}`;
-        const subCommandArgs = rawArgs.toSpliced(subCommand.index, 1);
-        await assertKnownArgs(subCommandName, await resolveValue(selected), subCommandArgs, undefined);
-
-        if (subCommand.index > 0) {
-            throw misplacedOptionsError(subCommandName, subCommand.name, subCommandArgs);
-        }
+    if (first !== undefined && subCommand !== undefined) {
+        await assertKnownSubCommandArgs(command, first, subCommand, rawArgs);
 
         return;
     }

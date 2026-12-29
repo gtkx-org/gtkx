@@ -307,6 +307,30 @@ const sourceBuildCommand = (settings: DeploySettings): string => {
     return `npx gtkx build --config ${pathArgument(configFile)}`;
 };
 
+const flatpakSources = async (
+    payload: DeployPayload,
+    pin: PnpmPin | null,
+    yarnPin: YarnPin | null,
+): Promise<(FlatpakModule | string)[]> => {
+    const settings = payload.settings;
+
+    return [
+        resolveGitSource(settings),
+        ...(pin === null ? [] : await pnpmSources(pin, moduleDirFor(settings))),
+        ...(yarnPin === null ? [] : await yarnSources(yarnPin, moduleDirFor(settings))),
+        GENERATED_SOURCES,
+        ...stagedMetadataSources(payload),
+        inlineSource(LAUNCHER_FILENAME, renderLauncher(settings)),
+        inlineSource(I18N_RUNTIME_CONFIG_FILENAME, renderInstalledI18nConfig(settings)),
+        inlineSource(
+            NOTICES_FILENAME,
+            renderNotices(settings, payload.notices.flatpak) +
+                `The bundled files listed below are installed in ${RUNTIME_PREFIX}/lib/${settings.binaryName}.\n\n`,
+        ),
+        ...activationSource(settings),
+    ];
+};
+
 const flatpakSourceModule = async (payload: DeployPayload): Promise<FlatpakModule> => {
     const settings = payload.settings;
     const manager = detectPackageManager(settings);
@@ -328,21 +352,7 @@ const flatpakSourceModule = async (payload: DeployPayload): Promise<FlatpakModul
             strip: false,
             "no-debuginfo": true,
         },
-        sources: [
-            resolveGitSource(settings),
-            ...(pin === null ? [] : await pnpmSources(pin, moduleDirFor(settings))),
-            ...(yarnPin === null ? [] : await yarnSources(yarnPin, moduleDirFor(settings))),
-            GENERATED_SOURCES,
-            ...stagedMetadataSources(payload),
-            inlineSource(LAUNCHER_FILENAME, renderLauncher(settings)),
-            inlineSource(I18N_RUNTIME_CONFIG_FILENAME, renderInstalledI18nConfig(settings)),
-            inlineSource(
-                NOTICES_FILENAME,
-                renderNotices(settings, payload.notices.flatpak) +
-                    `The bundled files listed below are installed in ${RUNTIME_PREFIX}/lib/${settings.binaryName}.\n\n`,
-            ),
-            ...activationSource(settings),
-        ],
+        sources: await flatpakSources(payload, pin, yarnPin),
         "build-commands": [
             ...(pin === null ? [] : pnpmSetupCommands(pin)),
             ...(yarnPin === null ? [] : yarnSetupCommands(moduleDirFor(settings), nodeExtensionPath)),

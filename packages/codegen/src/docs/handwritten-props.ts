@@ -181,23 +181,25 @@ const toPropTypeField = (context: ExportContext, field: ts.Symbol): PropTypeFiel
     };
 };
 
+const getComponentTypes = (checker: ts.TypeChecker, type: ts.Type): ts.Type[] => {
+    if (type.isUnion()) {
+        return type.types;
+    }
+
+    const element = checker.isArrayType(type) ? checker.getIndexTypeOfType(type, ts.IndexKind.Number) : undefined;
+
+    return element === undefined ? [] : [element];
+};
+
 const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] => {
     const { checker } = context;
     const shapes: Map<string, PropTypeShape> = new Map();
 
     const visit = (candidate: ts.Type): void => {
-        if (candidate.isUnion()) {
-            candidate.types.forEach(visit);
+        const components = getComponentTypes(checker, candidate);
 
-            return;
-        }
-
-        const element = checker.isArrayType(candidate)
-            ? checker.getIndexTypeOfType(candidate, ts.IndexKind.Number)
-            : undefined;
-
-        if (element !== undefined) {
-            visit(element);
+        if (components.length > 0) {
+            components.forEach(visit);
 
             return;
         }

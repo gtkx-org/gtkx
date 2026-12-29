@@ -62,6 +62,21 @@ const LOCALE_URL_PLACEHOLDER = "__GTKX_BUNDLE_LOCALE_CONFIG__";
 const LOCALE_MODULE_PATHS = new Set(["dist/locale.js", "src/locale.ts"]);
 const LOCALE_URL_PATTERN = /new URL\((["'])gtkx-i18n\.json\1,\s*import\.meta\.url\)/;
 
+const createI18nState = (entryPath: string, onCatalogsWritten: CatalogWriteListener): I18nState => ({
+    entryPath,
+    entryBootstrap: "",
+    elementsImport: "",
+    bootstrapFileName: "",
+    isBuild: false,
+    entryLoadsRuntime: false,
+    extraction: Promise.resolve(),
+    i18nRoot: "",
+    messages: null,
+    outDir: "",
+    project: null,
+    onCatalogsWritten,
+});
+
 const isI18nLocaleModule = (state: I18nState, id: string): boolean => {
     if (state.i18nRoot.length === 0) {
         return false;
@@ -121,6 +136,12 @@ const loadsRuntime = (context: Rollup.PluginContext, entryId: string): boolean =
 
 const isEntryModule = (state: I18nState, id: string): boolean => resolve(stripQuery(id)) === state.entryPath;
 
+const entryLoadsRuntime = (context: Rollup.PluginContext, state: I18nState): boolean => {
+    const entryId = [...context.getModuleIds()].find((id) => id !== ENTRY_BOOTSTRAP_ID && isEntryModule(state, id));
+
+    return entryId !== undefined && loadsRuntime(context, entryId);
+};
+
 const importSpecifier = (fromFileName: string, toFileName: string): string => {
     const path = posix.relative(posix.dirname(fromFileName), toFileName);
 
@@ -136,6 +157,31 @@ const importBootstrap = (state: I18nState, code: MagicString, chunk: Rollup.Rend
     ) {
         prependStatement(code, `import ${JSON.stringify(importSpecifier(chunk.fileName, state.bootstrapFileName))};`);
     }
+};
+
+const bootstrapEntry = (state: I18nState, code: string, id: string): Rollup.SourceDescription | undefined => {
+    const bootstrap = (state.isBuild ? "" : state.entryBootstrap) + state.elementsImport;
+
+    return bootstrap.length === 0 || !isEntryModule(state, id)
+        ? undefined
+        : editedCode(prependStatement(new MagicString(code), bootstrap));
+};
+
+const renderI18nChunk = (
+    state: I18nState,
+    code: string,
+    chunk: Rollup.RenderedChunk,
+    options: Rollup.NormalizedOutputOptions,
+): ReturnType<typeof editedCode> | string | null => {
+    const edited = new MagicString(code);
+    rebaseLocaleUrl(state, edited, chunk);
+    importBootstrap(state, edited, chunk);
+
+    if (!edited.hasChanged()) {
+        return null;
+    }
+
+    return options.sourcemap === false ? edited.toString() : editedCode(edited);
 };
 
 const hasPackage = (projectRequire: NodeJS.Require, name: string): boolean => {
@@ -178,7 +224,7 @@ const applyResolvedConfig = async (
             : importStatement(GTKX_ELEMENTS_VIRTUAL_ID);
 };
 
-const buildCatalogs = (state: I18nState): void => {
+const emitCatalogs = (ctx: Pick<Rollup.PluginContext, "emitFile">, state: I18nState): void => {
     const project = state.project;
 
     if (project === null) {
@@ -187,6 +233,12 @@ const buildCatalogs = (state: I18nState): void => {
 
     mkdirSync(state.outDir, { recursive: true });
     compileCatalogs(project, resolve(state.outDir, LOCALE_DIRNAME));
+
+    ctx.emitFile({
+        type: "asset",
+        fileName: I18N_RUNTIME_CONFIG_FILENAME,
+        source: renderI18nRuntimeConfig(LOCALE_DIRNAME),
+    });
 };
 
 const extractProjectMessages = async (state: I18nState, shouldPreserveMetadataMessages: boolean): Promise<void> => {
@@ -268,20 +320,7 @@ const gtkxI18n = ({
     shouldPreserveMetadataMessages = true,
     shouldRecoverExtractionErrors = false,
 }: I18nPluginOptions): Plugin => {
-    const state: I18nState = {
-        entryPath,
-        entryBootstrap: "",
-        elementsImport: "",
-        bootstrapFileName: "",
-        isBuild: false,
-        entryLoadsRuntime: false,
-        extraction: Promise.resolve(),
-        i18nRoot: "",
-        messages: null,
-        outDir: "",
-        project: null,
-        onCatalogsWritten,
-    };
+    const state = createI18nState(entryPath, onCatalogsWritten);
 
     return {
         name: "gtkx:i18n",
@@ -308,15 +347,8 @@ const gtkxI18n = ({
         },
 
         buildEnd() {
-            const entryId = [...this.getModuleIds()].find(
-                (id) => id !== ENTRY_BOOTSTRAP_ID && isEntryModule(state, id),
-            );
-
             state.entryLoadsRuntime =
-                state.isBuild &&
-                state.entryBootstrap.length > 0 &&
-                entryId !== undefined &&
-                loadsRuntime(this, entryId);
+                state.isBuild && state.entryBootstrap.length > 0 && entryLoadsRuntime(this, state);
         },
 
         hotUpdate: ({ file }) => refreshProjectMessages(state, file, shouldPreserveMetadataMessages),
@@ -326,45 +358,17 @@ const gtkxI18n = ({
                 await refreshProjectMessages(state, stripQuery(id), shouldPreserveMetadataMessages);
             }
 
-            if (isI18nLocaleModule(state, id)) {
-                return markLocaleUrl(code);
-            }
-
-            const bootstrap = (state.isBuild ? "" : state.entryBootstrap) + state.elementsImport;
-
-            if (bootstrap.length === 0 || !isEntryModule(state, id)) {
-                return;
-            }
-
-            return editedCode(prependStatement(new MagicString(code), bootstrap));
+            return isI18nLocaleModule(state, id) ? markLocaleUrl(code) : bootstrapEntry(state, code, id);
         },
 
-        renderChunk(code, chunk, options) {
-            const edited = new MagicString(code);
-            rebaseLocaleUrl(state, edited, chunk);
-            importBootstrap(state, edited, chunk);
-
-            if (!edited.hasChanged()) {
-                return null;
-            }
-
-            return options.sourcemap === false ? edited.toString() : editedCode(edited);
-        },
+        renderChunk: (code, chunk, options) => renderI18nChunk(state, code, chunk, options),
 
         generateBundle(_options, bundle) {
             if (state.isBuild && !state.entryLoadsRuntime) {
                 Reflect.deleteProperty(bundle, state.bootstrapFileName);
             }
 
-            buildCatalogs(state);
-
-            if (state.project !== null) {
-                this.emitFile({
-                    type: "asset",
-                    fileName: I18N_RUNTIME_CONFIG_FILENAME,
-                    source: renderI18nRuntimeConfig(LOCALE_DIRNAME),
-                });
-            }
+            emitCatalogs(this, state);
         },
     };
 };

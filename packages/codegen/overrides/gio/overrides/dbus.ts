@@ -351,6 +351,7 @@ type DBusInterfaceProxy<Xml extends string = string, Name extends string = strin
           RemoteProperties<Described<Xml, Name>, CachedProperties<Described<Xml, Name>>>;
 
 type Arguments = { signature: string; count: number };
+type PropertyChange = [name: string, value: Variant | null];
 
 type Introspected = {
     info: DBusInterfaceInfo;
@@ -444,6 +445,17 @@ const findDescriptor = (object: object | null, name: string): PropertyDescriptor
 
 const hasFlag = (flags: DBusPropertyInfoFlags, flag: DBusPropertyInfoFlags): boolean => (flags & flag) !== 0;
 
+const providesProperty = (implementation: object, { name, flags }: Introspected["properties"][number]): boolean => {
+    const descriptor = findDescriptor(implementation, name);
+    const isReadable = descriptor !== undefined && (descriptor.get !== undefined || "value" in descriptor);
+    const isWritable = descriptor?.set !== undefined || descriptor?.writable === true;
+
+    return (
+        (isReadable || !hasFlag(flags, DBusPropertyInfoFlags.READABLE)) &&
+        (isWritable || !hasFlag(flags, DBusPropertyInfoFlags.WRITABLE))
+    );
+};
+
 const checkImplementation = (iface: Introspected, implementation: object): void => {
     for (const { name } of iface.methods) {
         if (typeof Reflect.get(implementation, name) !== "function") {
@@ -451,16 +463,9 @@ const checkImplementation = (iface: Introspected, implementation: object): void 
         }
     }
 
-    for (const { name, flags } of iface.properties) {
-        const descriptor = findDescriptor(implementation, name);
-        const isReadable = descriptor !== undefined && (descriptor.get !== undefined || "value" in descriptor);
-        const isWritable = descriptor?.set !== undefined || descriptor?.writable === true;
-
-        if (
-            (hasFlag(flags, DBusPropertyInfoFlags.READABLE) && !isReadable) ||
-            (hasFlag(flags, DBusPropertyInfoFlags.WRITABLE) && !isWritable)
-        ) {
-            throw new TypeError(`The implementation of ${iface.name} does not provide property ${name}`);
+    for (const property of iface.properties) {
+        if (!providesProperty(implementation, property)) {
+            throw new TypeError(`The implementation of ${iface.name} does not provide property ${property.name}`);
         }
     }
 };
@@ -555,6 +560,105 @@ const checkTimeout = (timeoutMsec: number): void => {
     }
 };
 
+const handleMethodCall = (
+    iface: Introspected,
+    implementation: object,
+    methodName: string,
+    parameters: Variant,
+    invocation: unknown,
+): void => {
+    if (!(invocation instanceof DBusMethodInvocation)) {
+        throw new TypeError("Expected a D-Bus method invocation");
+    }
+
+    const reply = (result: unknown): void => {
+        try {
+            replyTo(invocation, declared(iface, iface.methods, "method", methodName).outArgs, result);
+        } catch (error) {
+            replyWithError(invocation, error);
+        }
+    };
+
+    let result: unknown;
+
+    try {
+        const method = Reflect.get(implementation, methodName) as (...args: unknown[]) => unknown;
+        result = method.apply(implementation, [...(parameters.deepUnpack() as unknown[]), invocation]);
+    } catch (error) {
+        replyWithError(invocation, error);
+
+        return;
+    }
+
+    if (isPromiseLike(result)) {
+        result.then(reply, (error: unknown) => {
+            replyWithError(invocation, error);
+        });
+    } else {
+        reply(result);
+    }
+};
+
+const readProperty = (iface: Introspected, implementation: object, name: string): Variant | null => {
+    try {
+        return packProperty(iface, implementation, name);
+    } catch {
+        return null;
+    }
+};
+
+const writeProperty = (implementation: object, name: string, value: Variant): boolean => {
+    try {
+        return Reflect.set(implementation, name, value.deepUnpack());
+    } catch {
+        return false;
+    }
+};
+
+const registerInterface = (
+    connection: DBusConnection,
+    objectPath: string,
+    iface: Introspected,
+    getImplementation: () => object,
+): number =>
+    connection.registerObjectWithClosures2(
+        objectPath,
+        iface.info,
+        (
+            _connection: DBusConnection,
+            _sender: string | null,
+            _objectPath: string,
+            _interfaceName: string | null,
+            methodName: string,
+            parameters: Variant,
+            invocation: unknown,
+        ): void => {
+            handleMethodCall(iface, getImplementation(), methodName, parameters, invocation);
+        },
+        (
+            _connection: DBusConnection,
+            _sender: string | null,
+            _objectPath: string,
+            _interfaceName: string,
+            propertyName: string,
+        ): Variant | null => readProperty(iface, getImplementation(), propertyName),
+        (
+            _connection: DBusConnection,
+            _sender: string | null,
+            _objectPath: string,
+            _interfaceName: string,
+            propertyName: string,
+            value: Variant,
+        ): boolean => writeProperty(getImplementation(), propertyName, value),
+    );
+
+const packPropertyChanges = (iface: Introspected, changes: PropertyChange[]): Variant =>
+    new Variant("(sa{sv}as)", [
+        iface.name,
+        Object.fromEntries(changes.filter((change): change is [string, Variant] => change[1] !== null)),
+        changes.filter(([, value]) => value === null).map(([name]) => name),
+    ]);
+
 /**
  * Exports an object implementing one interface of D-Bus introspection XML at a path on a connection, as GJS's
  * `Gio.DBusExportedObject.wrapJSObject` and `export` do. When `xml` is a string literal, the implementation, the
@@ -621,93 +725,12 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
     let current: object = implementation;
     let reported: Map<string, Variant> | undefined;
 
-    const emitPropertiesChanged = (changed: Record<string, Variant>, invalidated: string[]): void => {
-        connection.emitSignal(
-            null,
-            objectPath,
-            PROPERTIES_INTERFACE,
-            "PropertiesChanged",
-            new Variant("(sa{sv}as)", [iface.name, changed, invalidated]),
-        );
+    const emitPropertiesChanged = (changes: PropertyChange[]): void => {
+        const parameters = packPropertyChanges(iface, changes);
+        connection.emitSignal(null, objectPath, PROPERTIES_INTERFACE, "PropertiesChanged", parameters);
     };
 
-    const handleMethodCall = (
-        _connection: DBusConnection,
-        _sender: string | null,
-        _objectPath: string,
-        _interfaceName: string | null,
-        methodName: string,
-        parameters: Variant,
-        invocation: unknown,
-    ): void => {
-        if (!(invocation instanceof DBusMethodInvocation)) {
-            throw new TypeError("Expected a D-Bus method invocation");
-        }
-
-        const reply = (result: unknown): void => {
-            try {
-                replyTo(invocation, declared(iface, iface.methods, "method", methodName).outArgs, result);
-            } catch (error) {
-                replyWithError(invocation, error);
-            }
-        };
-
-        let result: unknown;
-
-        try {
-            const method = Reflect.get(current, methodName) as (...args: unknown[]) => unknown;
-            result = method.apply(current, [...(parameters.deepUnpack() as unknown[]), invocation]);
-        } catch (error) {
-            replyWithError(invocation, error);
-
-            return;
-        }
-
-        if (isPromiseLike(result)) {
-            result.then(reply, (error: unknown) => {
-                replyWithError(invocation, error);
-            });
-        } else {
-            reply(result);
-        }
-    };
-
-    const handleGetProperty = (
-        _connection: DBusConnection,
-        _sender: string | null,
-        _objectPath: string,
-        _interfaceName: string,
-        propertyName: string,
-    ): Variant | null => {
-        try {
-            return packProperty(iface, current, propertyName);
-        } catch {
-            return null;
-        }
-    };
-
-    const handleSetProperty = (
-        _connection: DBusConnection,
-        _sender: string | null,
-        _objectPath: string,
-        _interfaceName: string,
-        propertyName: string,
-        value: Variant,
-    ): boolean => {
-        try {
-            return Reflect.set(current, propertyName, value.deepUnpack());
-        } catch {
-            return false;
-        }
-    };
-
-    const registrationId = connection.registerObjectWithClosures2(
-        objectPath,
-        iface.info,
-        handleMethodCall,
-        handleGetProperty,
-        handleSetProperty,
-    );
+    const registrationId = registerInterface(connection, objectPath, iface, () => current);
 
     return {
         emitSignal(name, ...args): void {
@@ -717,11 +740,11 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         emitPropertyChanged(name): void {
             if (isOnlyInvalidated(iface, name)) {
                 reported?.delete(name);
-                emitPropertiesChanged({}, [name]);
+                emitPropertiesChanged([[name, null]]);
             } else {
                 const value = packProperty(iface, current, name);
                 reported?.set(name, value);
-                emitPropertiesChanged({ [name]: value }, []);
+                emitPropertiesChanged([[name, value]]);
             }
         },
         setImplementation(next): void {
@@ -733,8 +756,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
 
             if (changed.length > 0) {
                 emitPropertiesChanged(
-                    Object.fromEntries(changed.filter(([name]) => !isOnlyInvalidated(iface, name))),
-                    changed.map(([name]) => name).filter((name) => isOnlyInvalidated(iface, name)),
+                    changed.map(([name, value]) => [name, isOnlyInvalidated(iface, name) ? null : value]),
                 );
             }
         },
@@ -754,6 +776,16 @@ const defineMember = (proxy: DBusProxy, name: string, descriptor: PropertyDescri
 
 const callOptions = (args: unknown[], count: number): DBusCallOptions =>
     (args.length > count ? (args.pop() as DBusCallOptions | undefined) : undefined) ?? {};
+
+const unpackOutArguments = (reply: Variant, count: number): unknown => {
+    const values = reply.deepUnpack() as unknown[];
+
+    if (count === 0) {
+        return undefined;
+    }
+
+    return count === 1 ? values[0] : values;
+};
 
 const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
     for (const { name, inArgs, outArgs } of iface.methods) {
@@ -779,8 +811,7 @@ const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
                     cancellable,
                 );
 
-                const values = reply.deepUnpack() as unknown[];
-                const value = outArgs.count === 1 ? values[0] : outArgs.count === 0 ? undefined : values;
+                const value = unpackOutArguments(reply, outArgs.count);
 
                 return hasFileDescriptors ? [value, replyFdList] : value;
             },

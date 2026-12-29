@@ -2,7 +2,7 @@ import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirClass } from "../gir/class.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
-import { ancestorChain, resolveInterfaces } from "../gir/ancestry.js";
+import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../gir/ancestry.js";
 import { isBindableCallable } from "../store/gi/callables.js";
 import { memberName } from "../store/gi/method.js";
 import { ModuleContext } from "../writer/context.js";
@@ -24,6 +24,18 @@ const inheritedPropertyNames = (library: Library, klass: GirClass, namespaceName
         }
     };
 
+    const addMethods = ({ klass: owner, namespace }: ResolvedAncestor): void => {
+        const context = new ModuleContext(namespace, library);
+
+        for (const method of owner.methods) {
+            const name = memberName(method.name);
+
+            if (!properties.has(name) && isBindableCallable(context, method)) {
+                methods.add(name);
+            }
+        }
+    };
+
     for (const ancestor of ancestorChain(library, klass, namespaceName).toArray().toReversed()) {
         for (const iface of resolveInterfaces(library, ancestor.namespaceName, ancestor.klass.implements)) {
             addProperties(iface.klass);
@@ -33,16 +45,7 @@ const inheritedPropertyNames = (library: Library, klass: GirClass, namespaceName
             break;
         }
 
-        const context = new ModuleContext(ancestor.namespace, library);
-
-        for (const method of ancestor.klass.methods) {
-            const name = memberName(method.name);
-
-            if (!properties.has(name) && isBindableCallable(context, method)) {
-                methods.add(name);
-            }
-        }
-
+        addMethods(ancestor);
         addProperties(ancestor.klass);
     }
 

@@ -333,25 +333,34 @@ const sharedKeyPrefix = <I>(previous: I[], current: I[], key: (item: I) => strin
     return mismatch === -1 ? current.length : mismatch;
 };
 
+const updateKeyedItems = <P extends GObject.Object, I>(
+    object: P,
+    previous: I[],
+    current: I[],
+    hooks: KeyedListHooks<P, I>,
+): void => {
+    const kept = sharedKeyPrefix(previous, current, hooks.key);
+
+    for (const item of previous.slice(kept)) {
+        hooks.remove(object, item);
+    }
+
+    for (const [index, item] of current.entries()) {
+        if (index >= kept) {
+            hooks.add(object, item);
+        } else if (!isDeepEqual(previous[index], item)) {
+            hooks.update(object, item);
+        }
+    }
+};
+
 const keyedList = <P extends GObject.Object, I>(prop: string, hooks: KeyedListHooks<P, I>): ElementBehavior<P> => ({
     update: (object, prev, next) => {
         const previous = (prev[prop] as I[] | null | undefined) ?? [];
         const current = (next[prop] as I[] | null | undefined) ?? [];
 
         if (!isDeepEqual(previous, current)) {
-            const kept = sharedKeyPrefix(previous, current, hooks.key);
-
-            for (const item of previous.slice(kept)) {
-                hooks.remove(object, item);
-            }
-
-            for (const [index, item] of current.entries()) {
-                if (index >= kept) {
-                    hooks.add(object, item);
-                } else if (!isDeepEqual(previous[index], item)) {
-                    hooks.update(object, item);
-                }
-            }
+            updateKeyedItems(object, previous, current, hooks);
         }
 
         return [prop];

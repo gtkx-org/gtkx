@@ -8,7 +8,7 @@ import { inputParameters, parameterIdentifier } from "../../analysis/param-struc
 import { renderParameterTsType } from "../../analysis/ts-type.js";
 import { type GirRecord, isBoxedRecord, plainRecordTypeName } from "../../gir/record.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
+import { joinArgs, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { callableNote, callableSpec } from "./callable-doc.js";
 import {
     constructorMemberName,
@@ -51,6 +51,7 @@ type RecordConstructorSpec = {
     isErrorSubclass: boolean;
 };
 
+type RecordInitialization = { handle: string; writes: string[]; hasFields: boolean };
 type RecordConstructor = { doc: string; member: string; parameters?: string };
 
 const isWritableFieldSlot = (
@@ -221,9 +222,7 @@ const renderEmptyConstructor = (
 const renderFieldsConstructor = (
     context: ModuleContext,
     spec: RecordConstructorSpec,
-    handle: string,
-    writes: string[],
-    hasFields = writes.length > 0,
+    { handle, writes, hasFields }: RecordInitialization,
 ): RecordConstructor => {
     const header = `constructor(props: ${constructorPropsRef(context, spec.className)} = {})`;
 
@@ -261,13 +260,13 @@ const renderConstructedRecord = (
 ): RecordConstructor => {
     context.addRuntimeInternalImport("getHandle");
     context.addRuntimeInternalImport("setHandle");
+    const writes = renderFieldWrites(context, recordFieldOwner(context, spec.record), slots);
 
-    return renderFieldsConstructor(
-        context,
-        spec,
-        `getHandle(${constructorCall} as ${spec.className})`,
-        renderFieldWrites(context, recordFieldOwner(context, spec.record), slots),
-    );
+    return renderFieldsConstructor(context, spec, {
+        handle: `getHandle(${constructorCall} as ${spec.className})`,
+        writes,
+        hasFields: writes.length > 0,
+    });
 };
 
 const renderRecordConstructor = (
@@ -299,13 +298,11 @@ const renderRecordConstructor = (
     const allocated = writable.filter((entry) => entry.slot.bitWidth === undefined);
     const bitfields = writable.filter((entry) => entry.slot.bitWidth !== undefined);
 
-    return renderFieldsConstructor(
-        context,
-        spec,
-        renderAllocation(context, record, size, allocated),
-        bitfields.map((entry) => renderFieldWrite(context, entry)),
-        writable.length > 0,
-    );
+    return renderFieldsConstructor(context, spec, {
+        handle: renderAllocation(context, record, size, allocated),
+        writes: bitfields.map((entry) => renderFieldWrite(context, entry)),
+        hasFields: writable.length > 0,
+    });
 };
 
 const renderAllocation = (
@@ -314,12 +311,13 @@ const renderAllocation = (
     size: number,
     entries: WritableFieldSlot[],
 ): string => {
-    const args = allocArgs(context, record, size).join(", ");
+    const { gtype, recordType } = allocTypes(context, record);
 
     if (entries.length === 0) {
         context.addRuntimeInternalImport("alloc");
+        const holdsPointers = recordType === undefined ? undefined : "undefined";
 
-        return `alloc(${args})`;
+        return `alloc(${joinArgs([String(size), gtype, holdsPointers, recordType])})`;
     }
 
     context.addRuntimeInternalImport("allocRecord");
@@ -329,20 +327,21 @@ const renderAllocation = (
     );
 
     const values = entries.map((entry) => `props.${toCamelIdentifier(entry.field.name)}`);
+    const layout = context.hoistDescriptor(`{ fields: [${fields.join(", ")}], size: ${String(size)} }`);
 
-    return `allocRecord(${context.hoistDescriptor(`[${fields.join(", ")}]`)}, [${values.join(", ")}], ${args})`;
+    return `allocRecord(${joinArgs([layout, `[${values.join(", ")}]`, gtype, recordType])})`;
 };
 
-const allocArgs = (context: ModuleContext, record: GirRecord, size: number): string[] => {
+const allocTypes = (context: ModuleContext, record: GirRecord): { gtype: string; recordType?: string } => {
     if (hasBoxedZeroInitialization(context.namespace.name, record)) {
-        return [String(size), "this.__type__"];
+        return { gtype: "this.__type__" };
     }
 
     const recordType = isBoxedRecord(record)
         ? "this.__type__"
         : sourceStringLiteral(plainRecordTypeName(context.namespace.name, record));
 
-    return [String(size), "undefined", "undefined", recordType];
+    return { gtype: "undefined", recordType };
 };
 
 const renderFieldDescriptor = (context: ModuleContext, entry: WritableFieldSlot): string =>
