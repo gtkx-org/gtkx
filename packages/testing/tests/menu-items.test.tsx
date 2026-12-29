@@ -67,7 +67,7 @@ describe("the items of a menu with nested submenus", () => {
 
     it("open their submenu again in a menu opened again", async () => {
         await userEvent.hover(item("Share"));
-        await userEvent.keyboard("{Escape}");
+        await userEvent.keyboard("{Escape}{Escape}");
         await openMenu();
         await userEvent.hover(item("Share"));
 
@@ -81,7 +81,7 @@ describe("the items of a menu with nested submenus", () => {
                 await userEvent.hover(item(name));
             }
 
-            await userEvent.keyboard("{Escape}");
+            await userEvent.keyboard(hovered.includes("Share") ? "{Escape}{Escape}" : "{Escape}");
             await delay(SUBMENU_DELAY * 2);
 
             expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Anchor" })).toHaveFocus();
