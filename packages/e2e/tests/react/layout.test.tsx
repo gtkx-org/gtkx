@@ -1695,6 +1695,17 @@ describe("render - AdwMultiLayoutView", () => {
         expect(ref.current?.getLayoutName()).toBe("narrow");
     });
 
+    it("rejects a widget child outside a layout", async () => {
+        await expect(
+            render(
+                <AdwMultiLayoutView layoutName="wide">
+                    {LAYOUTS}
+                    <GtkLabel>Loose</GtkLabel>
+                </AdwMultiLayoutView>,
+            ),
+        ).rejects.toThrow();
+    });
+
     it("keeps a popover child out of its layouts", async () => {
         const ref = createRef<Adw.MultiLayoutView>();
         const popover = createRef<Gtk.Popover>();

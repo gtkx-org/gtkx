@@ -1163,9 +1163,19 @@ const overlaySlot = (name: string) =>
 const controllerShortcuts = (name: string) =>
     methodSlot<Gtk.ShortcutController, Gtk.Shortcut>(name, Gtk.Shortcut, "addShortcut", "removeShortcut");
 
+const refuseLooseContent = (view: Adw.MultiLayoutView, { slot: name, typeName }: SlotPlaceInfo): void => {
+    if (name === "children" && typeName !== "AdwLayout") {
+        throw new Error(
+            `<${typeName}> cannot be a child of <${getTypeName(view)}>. Put it in an <AdwLayout>, or pass it as the prop ` +
+                "of the <AdwLayoutSlot> that shows it, such as sidebarSlot for the id sidebar.",
+        );
+    }
+};
+
 const multiLayoutLayouts = (name: string) =>
     slot<Adw.MultiLayoutView, Gtk.Widget>(name, Gtk.Widget, {
         attach: (view, content, info) => {
+            refuseLooseContent(view, info);
             const layout = new Adw.Layout({ content });
             view.addLayout(layout);
 
