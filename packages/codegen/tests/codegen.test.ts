@@ -13064,6 +13064,7 @@ describe("built-in element reference", () => {
         expect(block("gtk", "constraint-layout", "vfl")).toContain("- `views?: Map<string, Gtk.ConstraintTarget>`");
         expect(block("gio", "menu", "items")).toContain("- `submenu?: MenuItem[] | NativeInstance<Gio.MenuModel>`");
         expect(block("gio", "menu", "items")).toContain("- `hiddenWhen?:");
+        expect(block("gio", "menu", "items")).toContain("- `icon?: (string | NativeInstance<Gio.Icon>) | null`");
         expect(block("gtk", "widget", "style")).not.toContain("- `");
         expect(block("adw", "alert-dialog", "responses")).toContain("- `appearance?: Adw.ResponseAppearance`");
         expect(block("gtk", "widget", "textDirection")).toContain("`Gtk.TextDirection | null | undefined`");

@@ -17,7 +17,14 @@ import { fileURLToPath } from "node:url";
 import { Component, createRef, memo, type ReactNode, useLayoutEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Crate, CrateElement, createdLids, OpenCrateElement } from "../fixtures/crate.js";
-import { BookElement, CornerShelfElement, type Leaf, LeafElement, TaggedElement } from "../fixtures/declared-props.js";
+import {
+    BookElement,
+    CornerShelfElement,
+    initializedLeaves,
+    type Leaf,
+    LeafElement,
+    TaggedElement,
+} from "../fixtures/declared-props.js";
 import { Plot, PlotElement } from "../fixtures/plot.js";
 import { events, Reel, ReelElement, ShotElement } from "../fixtures/reel.js";
 import { REFUSED_NAME, Shelf, ShelfElement } from "../fixtures/shelf.js";
@@ -111,6 +118,36 @@ describe("a behavior hook that throws while React commits", () => {
         expect(shelfLabels()).toEqual(["C", "B"]);
         await rerender(shelf(["C", "B"]));
         expect(shelfLabels()).toEqual(["C", "B"]);
+    });
+});
+
+describe("a behavior's init hook", () => {
+    beforeEach(() => {
+        events.length = 0;
+        initializedLeaves.length = 0;
+    });
+
+    it("runs once, before the first update", async () => {
+        const { rerender } = await render(<ShotElement name="shot" start={5} />);
+        expect(events).toEqual(["init shot", "update shot at 5", "committed shot at 5"]);
+        await rerender(<ShotElement name="shot" start={8} />);
+        expect(events.filter((event) => event.startsWith("init"))).toEqual(["init shot"]);
+    });
+
+    it("runs for each object a parent creates for an element", async () => {
+        const book = (owners: string[]) => (
+            <BookElement>
+                {owners.map((owner) => (
+                    <LeafElement key={owner} owner={owner}>
+                        <GtkLabel label={owner} />
+                    </LeafElement>
+                ))}
+            </BookElement>
+        );
+
+        const { rerender } = await render(book(["Ann"]));
+        await rerender(book(["Ann", "Bob"]));
+        expect(initializedLeaves).toEqual(["Ann", "Bob"]);
     });
 });
 

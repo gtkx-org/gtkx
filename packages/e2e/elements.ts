@@ -3,6 +3,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import { defineBehavior, defineElements, mergeElementConfigs } from "@gtkx/react/config";
 import { adaptAdjustment } from "./tests/fixtures/adjustment-adapter.js";
+import { recordPageSize } from "./tests/fixtures/completion-init.js";
 
 export default mergeElementConfigs(
     defineElements({
@@ -36,6 +37,7 @@ export default mergeElementConfigs(
                 }),
             ],
         },
+        GtkSourceCompletion: { behaviors: [recordPageSize] },
         GtkxE2eAdjustmentAdapter: { behaviors: [adaptAdjustment] },
         GtkWidget: {
             behaviors: [

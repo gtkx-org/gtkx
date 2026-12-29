@@ -110,6 +110,10 @@ const spellOutFlaggedTypes = (node: ts.Node): ts.Node => {
     const name = node.typeName.getText();
     const [element] = visited.typeArguments ?? [];
 
+    if (name === "WiderProp" && visited.typeArguments !== undefined) {
+        return ts.factory.createUnionTypeNode(visited.typeArguments);
+    }
+
     if (name === "SlotNode") {
         const reactElement = ts.factory.createTypeReferenceNode("ReactElement");
 

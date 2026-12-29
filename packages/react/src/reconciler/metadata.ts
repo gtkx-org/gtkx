@@ -78,6 +78,7 @@ type TypeInfo = {
     isPresented: boolean;
     isAccessible: boolean;
     isRebuilt: boolean;
+    hasInitHook: boolean;
     hasCommittedHook: boolean;
     constructOnly: Set<string>;
     construct: Set<string>;
@@ -346,6 +347,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         isPresented: chain.some((ancestor) => REQUIRED_PARENTS[ancestor]?.length === 0),
         isAccessible: chain.includes(ACCESSIBLE_TYPE),
         isRebuilt: false,
+        hasInitHook: false,
         hasCommittedHook: false,
         constructOnly: new Set(),
         construct: new Set(),
@@ -357,6 +359,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
     }
 
     resolveBehaviorFlags(info);
+    info.hasInitHook = info.behaviors.some((behavior) => behavior.init !== undefined);
     info.hasCommittedHook = info.behaviors.some((behavior) => behavior.committed !== undefined);
     info.isLazy = chain.some((ancestor) => ELEMENTS[ancestor]?.isLazy === true);
 

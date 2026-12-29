@@ -46,6 +46,9 @@
         },
         {
             "path": "./tests/react/optional-schema-path/tsconfig.json"
+        },
+        {
+            "path": "./tests/react/wider-prop-types/tsconfig.json"
         }
     ]
 }

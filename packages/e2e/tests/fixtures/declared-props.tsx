@@ -77,12 +77,22 @@ const bookLeaves = defineBehavior<Book>({
     resolve: (_book, child) => (child instanceof Gtk.Widget ? (leaves.get(child) ?? null) : null),
 });
 
+const initializedLeaves: string[] = [];
+
+const leafOwners = defineBehavior<Leaf>({
+    init: (leaf) => {
+        initializedLeaves.push(leaf.owner);
+    },
+});
+
 export {
     Book,
     BookElement,
     bookLeaves,
+    initializedLeaves,
     Leaf,
     LeafElement,
+    leafOwners,
     type LeafProps,
     CornerShelf,
     CornerShelfElement,
